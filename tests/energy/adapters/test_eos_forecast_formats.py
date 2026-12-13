@@ -65,6 +65,8 @@ class FakeEOS:
             if isinstance(self.health, Exception):
                 raise self.health
             return self.health
+        if path == 'v1/config':
+            return {'general': {'timezone': 'Europe/Madrid'}}
         raise AssertionError(path)
 
 
@@ -127,3 +129,14 @@ def test_a_solution_without_a_known_start_is_not_shown(answer):
 def test_an_unreachable_health_endpoint_is_reported_as_a_forecast_failure():
     with pytest.raises(TimeoutError):
         fetch(rc4_solution(), TimeoutError('busy'))
+
+
+def test_the_solution_start_hour_is_compared_in_the_configured_timezone():
+    # Real EOS health timestamps are UTC (Z) while start_hour is the local hour
+    # in the timezone configured in EOS (Europe/Madrid here, UTC+1 in the fixture).
+    start_utc = START.astimezone(timezone.utc)
+    solution, _ = fetch(rc4_solution(), health(start_utc))
+
+    assert solution['start_solution_datetime'] == start_utc.isoformat()
+    rows = forecast_rows(solution, NOW)
+    assert rows[0]['solar'] == FIRST / SLOT_H

@@ -53,7 +53,24 @@ class EOS:
             health = self.health()
             management = health.get("energy-management") if isinstance(health, dict) else None
             start = instant(management.get("start_datetime")) if isinstance(management, dict) else None
-            if start is None or start.hour != solution.get("start_hour"):
+            if start is None:
+                raise ValueError("EOS solution start is unknown")
+            # start_hour is the hour in EOS's configured timezone, while health
+            # timestamps arrive in UTC (Z): compare in the configured timezone.
+            local_start = start
+            try:
+                configuration = request(self.url + "/v1/config")
+                general = configuration.get("general") if isinstance(configuration, dict) else None
+                tz_name = general.get("timezone") if isinstance(general, dict) else None
+            except Exception:
+                tz_name = None
+            if isinstance(tz_name, str) and tz_name:
+                try:
+                    from zoneinfo import ZoneInfo
+                    local_start = start.astimezone(ZoneInfo(tz_name))
+                except Exception:
+                    local_start = start
+            if local_start.hour != solution.get("start_hour"):
                 raise ValueError("EOS solution start is unknown")
             solution = {**solution, "start_solution_datetime": start.isoformat()}
         return solution
