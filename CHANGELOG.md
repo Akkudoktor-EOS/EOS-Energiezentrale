@@ -1,9 +1,24 @@
 # Changelog
 
-Die CI erzeugt Version und Releasedatum. Neue Einträge stehen unter New Version;
-die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Release-Tag.
+## 1.0.7 - 2026-12-13
 
-## New Version
+### Features
+
+- Keine.
+
+### Bugfixes
+
+- GitHub Action `github/codeql-action/upload-sarif` von Commit `915412ff23e8b7659517e607487dbeae018f2934` auf Commit `819595899d1cfe1cc8699600736abce75d59edb3` aktualisiert (CI); automatisch erfasst.
+
+### Breaking Changes
+
+- Keine.
+
+### Security
+
+- Keine.
+
+## 1.0.6 - 2026-12-11
 
 ### Features
 
@@ -15,6 +30,8 @@ die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Rele
 - CI, Code scanning: `npm audit` erscheint jetzt wie pip-audit unter **Security → Code scanning** (Tool „npm audit“, Fundstelle in `frontend/package.json`). Neue Advisories bereits gepinnter Abhängigkeiten erschienen in der Standardansicht erst nach dem nächsten Push auf `main`; ein täglicher Zeitplan-Lauf scannt `main` jetzt ohne Push. Er führt nur „Source security“ aus und veröffentlicht nichts.
 - NRGkick (lokale API): Ein Phasenwechsel wurde als Wallbox-Fehler gemeldet und pausierte die Regelung, obwohl die Box umgeschaltet hatte, weil sie die neue Phasenzahl erst einige Sekunden nach dem Befehl meldet. Der Befehl wird jetzt gesendet und über die folgenden Messungen bestätigt (pausierte, leistungslose Box mit der angeforderten Phasenzahl, höchstens 45 s); bis dahin bleibt die Box pausiert. Siehe `docs/PLUGINS.md`.
 - Ladeplan: Netzlade-Intervalle unterschiedlicher Leistung wurden zu einem Abschnitt zusammengefasst und mit gemittelter Leistung und daraus abgeleiteten Phasen angezeigt (z. B. „1-phasig mit 2,9 kW“, während die Wallbox 7,5 kW dreiphasig lud). Netzladen wird jetzt nur bei etwa gleicher Leistung zusammengefasst; jede Ladestufe zeigt ihre eigene Leistung und Phasen. Siehe `README.md`.
+- Abhängigkeit `vite` von 8.3.8 auf 8.4.0 aktualisiert (`frontend/package.json`); automatisch erfasst.
+- Abhängigkeit `homeassistant` von 2026.12.0 auf 2026.12.1 aktualisiert (`requirements-test.txt`); automatisch erfasst.
 
 ### Breaking Changes
 
