@@ -11,6 +11,7 @@ die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Rele
 
 ### Bugfixes
 
+- CI, Code scanning: Pull Requests aus Forks ließen sich nicht mergen („Code scanning is waiting for results from CodeQL“), weil das CodeQL-Default-Setup von GitHub keine Fork-PRs analysiert, das Ruleset für `main` aber CodeQL-Ergebnisse verlangt. CodeQL läuft jetzt als eigener Workflow (`.github/workflows/codeql.yml`) für Python, JavaScript/TypeScript und GitHub Actions bei jedem PR nach `main`, auch aus Forks, sowie bei Pushes auf `main` und wöchentlich. Das Default setup muss dafür einmalig deaktiviert werden. Siehe `docs/CI.md`.
 - Prognose (EOS 0.4.0): Lieferte EOS die Startzeit der Optimierung in UTC (`…Z`), wurde die Prognose außerhalb von UTC nie angezeigt („The EOS forecast could not be read“, `EOS solution start is unknown`). Die Startstunde wird jetzt in der in EOS eingestellten Zeitzone (`general.timezone`) verglichen; die Zeitzone wird höchstens stündlich neu gelesen. Ist sie nicht gesetzt oder unbekannt, gilt wie bisher die Zeitangabe von EOS. Kann EOS die Konfiguration nicht liefern, zeigen Diagnose und Log jetzt die eigentliche Ursache, etwa eine Zeitüberschreitung (Beitrag von @rafasalsa75).
 
 ### Breaking Changes
