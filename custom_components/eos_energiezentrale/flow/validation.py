@@ -3,6 +3,7 @@ import json
 import re
 from zoneinfo import ZoneInfo
 
+from ..const import LANGUAGES
 from ..energy.sdk.states import ENTITY
 from ..energy.adapters.eos_api import EOS, EOS_TIMEOUT_S, eos_timeout
 from ..energy.adapters.influx import Influx
@@ -36,7 +37,7 @@ def validate_options(options):
             continue
         if not isinstance(options[key], str) or not ENTITY.fullmatch(options[key]) or not options[key].startswith("sensor."):
             raise ValueError("Invalid source entity")
-    if options["language"] not in {"auto", "en", "de"} or options["car_soc_scale"] not in {"factor", "percent"}:
+    if options["language"] not in LANGUAGES or options["car_soc_scale"] not in {"factor", "percent"}:
         raise ValueError("Invalid language or SoC unit")
     if options.get("heat_load_scale","percent") not in {"percent","factor"}:
         raise ValueError("Invalid heat pump load scale")

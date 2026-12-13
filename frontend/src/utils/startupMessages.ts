@@ -1,5 +1,7 @@
+export type StartupCode = 'de' | 'en' | 'es'
+
 /** Texts shown before the language pack is loaded (startup and connection errors). */
-export const STARTUP_MESSAGES: Readonly<Record<'de' | 'en', Readonly<Record<string, string>>>> = {
+export const STARTUP_MESSAGES: Readonly<Record<StartupCode, Readonly<Record<string, string>>>> = {
   en: {
     "error.bridge_not_ready": "Home Assistant is still connecting. Please wait briefly.",
     "error.not_ready": "The integration is still loading or is not active. Wait briefly; if this persists, check the integration in Devices & services.",
@@ -79,5 +81,45 @@ export const STARTUP_MESSAGES: Readonly<Record<'de' | 'en', Readonly<Record<stri
     "error.control_rejected": "Steuerfreigabe abgelehnt",
     "error.change_unconfirmed": "Änderung konnte nicht bestätigt werden",
     "action.interface": "UI-Dateien"
+  },
+  es: {
+    "error.bridge_not_ready": "Home Assistant aún se está conectando. Espere un momento.",
+    "error.not_ready": "La integración aún se está cargando o no está activa. Espere un momento; si persiste, compruebe la integración en Dispositivos y servicios.",
+    "error.timeout": "Home Assistant no ha respondido en 30 segundos. Compruebe la conexión y vuelva a intentarlo.",
+    "error.unauthorized": "Acceso denegado. Abra este panel con una cuenta de administrador de Home Assistant.",
+    "error.unknown_command": "La API de la integración no está disponible. Recargue la integración o reinicie Home Assistant tras actualizar.",
+    "error.language_invalid": "El paquete de idioma está incompleto o no es válido. Actualice la integración completa, incluida la carpeta i18n.",
+    "error.language_unavailable": "No se ha podido leer el paquete de idioma. Compruebe que los archivos de la integración se copiaron por completo.",
+    "error.history_unavailable": "No se ha podido cargar el historial. Las lecturas actuales pueden seguir disponibles; compruebe la conexión del historial/base de datos.",
+    "error.history_invalid": "No se ha podido procesar la respuesta del historial. Compruebe el registro de la integración.",
+    "error.invalid_report": "La solicitud del informe no es válida. Compruebe el periodo, la fecha y los ajustes de costes.",
+    "error.report_unavailable": "Los datos de consumo y costes no están disponibles temporalmente. El control del dispositivo es independiente de este informe.",
+    "error.internal_error": "Se ha producido un error interno de la integración. Compruebe el registro de Home Assistant para ver la acción afectada.",
+    "error.asset_mismatch": "Los archivos de UI tienen versiones distintas. Actualice la integración completa y vuelva a intentarlo para recargar todos los archivos de UI.",
+    "startup.language": "No se ha podido cargar el idioma",
+    "startup.view": "No se ha podido mostrar la interfaz",
+    "startup.retry": "Reintentar",
+    "startup.details": "Detalles técnicos",
+    "startup.unexpected": "Se ha producido un error inesperado del navegador. Recargue la UI; si persiste, compruebe los detalles técnicos.",
+    "action.language": "Idioma",
+    "action.snapshot": "Valores actuales",
+    "action.history": "Historial",
+    "action.settings": "Guardar ajustes",
+    "action.control": "Cambiar el control del dispositivo",
+    "action.accounting": "Informe de consumo y costes",
+    "notice.eos": "Plan EOS no disponible; compruebe el estado de EOS y su conexión.",
+    "notice.eos_cached": "EOS no disponible temporalmente; se usa el último plan válido durante hasta cinco minutos.",
+    "notice.accounting": "La contabilidad de consumo/costes no está disponible temporalmente.",
+    "notice.runtime": "Ha fallado un comando de dispositivo; compruebe los diagnósticos y el registro de la integración.",
+    "error.request": "Error en la solicitud",
+    "error.ingress_only": "Abra el panel desde Home Assistant",
+    "error.not_found": "Página o acción no encontrada",
+    "error.data_unavailable": "Datos no disponibles temporalmente",
+    "error.browser_request": "Solicitud del navegador no válida",
+    "error.invalid_json": "JSON no válido",
+    "error.invalid_settings": "Ajustes no válidos. Compruebe los rangos, la fecha de salida y los días de la semana seleccionados.",
+    "error.control_rejected": "Solicitud de control rechazada",
+    "error.change_unconfirmed": "No se ha podido confirmar el cambio",
+    "action.interface": "Archivos de UI"
   }
 }

@@ -2555,9 +2555,9 @@ class HomeAssistantRequirements(HomeAssistantCase):
         sensors = [TileSensor(coordinator, item, field) for item in items
                    for field in (('range_km', 'reached_at') if item['id'] == 'vehicle' else (None,))]
         strings = {lang: json.loads((ROOT/'custom_components/eos_energiezentrale/translations'/f'{lang}.json')
-                                    .read_text(encoding='utf-8'))['entity']['sensor'] for lang in ('de', 'en')}
+                                    .read_text(encoding='utf-8'))['entity']['sensor'] for lang in ('de', 'en', 'es')}
         for sensor in sensors:
-            for lang in ('de', 'en'):
+            for lang in ('de', 'en', 'es'):
                 self.assertIn(sensor.translation_key, strings[lang], sensor.translation_key)
         self.assertEqual(len({sensor.unique_id for sensor in sensors}), len(sensors))
         enabled = sorted(sensor.translation_key for sensor in sensors if sensor.entity_registry_enabled_default)

@@ -31,7 +31,7 @@ class Entities(HomeAssistantCase):
         self.controller()
         found = await self.entities()
         names = {lang: json.loads((INTEGRATION / 'translations' / f'{lang}.json').read_text(encoding='utf-8'))['entity']
-                 for lang in ('de', 'en')}
+                 for lang in ('de', 'en', 'es')}
         unique = [entity.unique_id for entities in found.values() for entity in entities]
         self.assertEqual(len(unique), len(set(unique)))
         for platform, entities in found.items():
@@ -40,7 +40,7 @@ class Entities(HomeAssistantCase):
                 with self.subTest(platform=platform, key=entity.translation_key):
                     self.assertTrue(entity.unique_id.startswith(self.entry.entry_id + '_'))
                     self.assertTrue(entity.has_entity_name)
-                    for lang in ('de', 'en'):
+                    for lang in ('de', 'en', 'es'):
                         self.assertTrue(names[lang][platform][entity.translation_key]['name'])
 
     async def test_power_sensors_report_kilowatts_as_measurements(self):

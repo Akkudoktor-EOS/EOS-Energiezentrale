@@ -7,7 +7,7 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
-from .const import DEFAULTS, DOMAIN, GROUPS
+from .const import DEFAULTS, DOMAIN, GROUPS, LANGUAGES
 from .energy.adapters.eos_api import EOS_TIMEOUT_S, eos_timeout
 from .energy.sdk.http import request
 from .flow.validation import validate_options
@@ -50,7 +50,7 @@ def schema_for(group, values):
         elif isinstance(default, bool):
             field = selector.BooleanSelector()
         elif key in {"language", "car_soc_scale", "heat_load_scale", "battery_type", "wallbox_type"}:
-            choices = {"language": ["auto", "en", "de"], "car_soc_scale": ["factor", "percent"], "heat_load_scale": ["percent","factor"],
+            choices = {"language": list(LANGUAGES), "car_soc_scale": ["factor", "percent"], "heat_load_scale": ["percent","factor"],
                        "battery_type": plugin_choices(BATTERY_DRIVERS), "wallbox_type": plugin_choices(WALLBOX_DRIVERS)}[key]
             field = selector.SelectSelector(selector.SelectSelectorConfig(options=choices))
         elif isinstance(default, (int, float)):
