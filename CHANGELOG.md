@@ -11,7 +11,7 @@ die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Rele
 
 ### Bugfixes
 
-- Keine.
+- CI, Code scanning: Pull Requests aus Forks ließen sich nicht mergen („Code scanning is waiting for results from CodeQL“), weil das CodeQL-Default-Setup von GitHub keine Fork-PRs analysiert, das Ruleset für `main` aber CodeQL-Ergebnisse verlangt. CodeQL läuft jetzt als eigener Workflow (`.github/workflows/codeql.yml`) für Python, JavaScript/TypeScript und GitHub Actions bei jedem PR nach `main`, auch aus Forks, sowie bei Pushes auf `main` und wöchentlich. Das Default setup muss dafür einmalig deaktiviert werden. Siehe `docs/CI.md`.
 
 ### Breaking Changes
 
