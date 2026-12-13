@@ -1,7 +1,9 @@
 """EOS REST API client."""
 from datetime import timedelta
+from time import monotonic
 from urllib.error import HTTPError
 from urllib.parse import quote, urlencode
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import re
 
 from ..eos.battery_profile import (
@@ -31,6 +33,10 @@ def eos_timeout(value):
     return float(value)
 
 
+# The EOS timezone only changes with its configuration; the forecast reuses it this long.
+TIMEZONE_MAX_AGE_S = 3600
+
+
 # EOS profile names as written by the setup wizard (eos_setup.NAME).
 PROFILE_NAME = re.compile(r'[A-Za-z0-9_.-]{1,64}\Z')
 
@@ -41,6 +47,8 @@ class EOS:
         self._configuration_lock = configuration_lock(self.url)
         if timeout is not None:
             set_backend_timeout(self.url, eos_timeout(timeout))
+        # (zone or None, monotonic time read) of general.timezone; see timezone().
+        self._timezone = None
 
     def plan(self):
         return request(self.url + "/v1/energy-management/plan")
@@ -55,28 +63,34 @@ class EOS:
             start = instant(management.get("start_datetime")) if isinstance(management, dict) else None
             if start is None:
                 raise ValueError("EOS solution start is unknown")
-            # start_hour is the hour in EOS's configured timezone, while health
-            # timestamps arrive in UTC (Z): compare in the configured timezone.
-            local_start = start
-            try:
-                configuration = request(self.url + "/v1/config")
-                general = configuration.get("general") if isinstance(configuration, dict) else None
-                tz_name = general.get("timezone") if isinstance(general, dict) else None
-            except Exception:
-                tz_name = None
-            if isinstance(tz_name, str) and tz_name:
-                try:
-                    from zoneinfo import ZoneInfo
-                    local_start = start.astimezone(ZoneInfo(tz_name))
-                except Exception:
-                    local_start = start
-            if local_start.hour != solution.get("start_hour"):
+            # start_hour is the hour in the timezone configured in EOS; the health start may
+            # arrive in UTC (Z). Without a usable timezone, the start's own offset applies.
+            zone = self.timezone()
+            if (start.astimezone(zone) if zone is not None else start).hour != solution.get("start_hour"):
                 raise ValueError("EOS solution start is unknown")
             solution = {**solution, "start_solution_datetime": start.isoformat()}
         return solution
 
     def health(self):
         return request(self.url + '/v1/health')
+
+    def timezone(self):
+        """The timezone configured in EOS (general.timezone), or None if missing or unknown.
+
+        It is read again after TIMEZONE_MAX_AGE_S. A failed read is raised, not cached.
+        """
+        cached = self._timezone
+        if cached is not None and monotonic() - cached[1] < TIMEZONE_MAX_AGE_S:
+            return cached[0]
+        configuration = request(self.url + "/v1/config")
+        general = configuration.get("general") if isinstance(configuration, dict) else None
+        name = general.get("timezone") if isinstance(general, dict) else None
+        try:
+            zone = ZoneInfo(name) if isinstance(name, str) and name else None
+        except (ZoneInfoNotFoundError, ValueError):
+            zone = None
+        self._timezone = (zone, monotonic())
+        return zone
 
     def electricity_prices(self, now):
         """Raw prediction slots, with EOS fees applied; independent of optimization readiness."""

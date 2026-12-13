@@ -11,11 +11,48 @@ die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Rele
 
 ### Bugfixes
 
+- Prognose (EOS 0.4.0): Lieferte EOS die Startzeit der Optimierung in UTC (`…Z`), wurde die Prognose außerhalb von UTC nie angezeigt („The EOS forecast could not be read“, `EOS solution start is unknown`). Die Startstunde wird jetzt in der in EOS eingestellten Zeitzone (`general.timezone`) verglichen; die Zeitzone wird höchstens stündlich neu gelesen. Ist sie nicht gesetzt oder unbekannt, gilt wie bisher die Zeitangabe von EOS. Kann EOS die Konfiguration nicht liefern, zeigen Diagnose und Log jetzt die eigentliche Ursache, etwa eine Zeitüberschreitung (Beitrag von @rafasalsa75).
+
+### Breaking Changes
+
+- Keine.
+
+### Security
+
+- Keine.
+
+## 1.0.7 - 2026-12-13
+
+### Features
+
+- Keine.
+
+### Bugfixes
+
+- GitHub Action `github/codeql-action/upload-sarif` von Commit `915412ff23e8b7659517e607487dbeae018f2934` auf Commit `819595899d1cfe1cc8699600736abce75d59edb3` aktualisiert (CI); automatisch erfasst.
+
+### Breaking Changes
+
+- Keine.
+
+### Security
+
+- Keine.
+
+## 1.0.6 - 2026-12-11
+
+### Features
+
+- Keine.
+
+### Bugfixes
+
 - CI: Bekannte Advisories aus `pip-audit` oder `npm audit` blockierten jeden Lauf, auch wenn es keine behobene Version gibt (aktuell `orjson` 3.13.0, von Home Assistant exakt gepinnt). Ein vollständiger Audit-Bericht, der nur bekannte Advisories enthält, erzeugt jetzt je Advisory eine Warnung und eine Tabelle in der Zusammenfassung des Laufs; der neue Job „Accept dependency findings“ wartet am geschützten Environment `dependency-findings` auf die Annahme durch einen Freigeber. **Reject** oder keine Freigabe lässt „Required checks“ fehlschlagen. Scannerfehler, unvollständige Berichte und alle übrigen Scanner bleiben harte Fehler; ohne Required reviewer am Environment schlägt der Job fehl. Siehe `docs/CI.md`.
 - CI, Code scanning: `npm audit` erscheint jetzt wie pip-audit unter **Security → Code scanning** (Tool „npm audit“, Fundstelle in `frontend/package.json`). Neue Advisories bereits gepinnter Abhängigkeiten erschienen in der Standardansicht erst nach dem nächsten Push auf `main`; ein täglicher Zeitplan-Lauf scannt `main` jetzt ohne Push. Er führt nur „Source security“ aus und veröffentlicht nichts.
 - NRGkick (lokale API): Ein Phasenwechsel wurde als Wallbox-Fehler gemeldet und pausierte die Regelung, obwohl die Box umgeschaltet hatte, weil sie die neue Phasenzahl erst einige Sekunden nach dem Befehl meldet. Der Befehl wird jetzt gesendet und über die folgenden Messungen bestätigt (pausierte, leistungslose Box mit der angeforderten Phasenzahl, höchstens 45 s); bis dahin bleibt die Box pausiert. Siehe `docs/PLUGINS.md`.
 - Ladeplan: Netzlade-Intervalle unterschiedlicher Leistung wurden zu einem Abschnitt zusammengefasst und mit gemittelter Leistung und daraus abgeleiteten Phasen angezeigt (z. B. „1-phasig mit 2,9 kW“, während die Wallbox 7,5 kW dreiphasig lud). Netzladen wird jetzt nur bei etwa gleicher Leistung zusammengefasst; jede Ladestufe zeigt ihre eigene Leistung und Phasen. Siehe `README.md`.
-- Prognose (GENETIC): Außerhalb UTC wurde die Prognose nicht gelesen (`EOS solution start is unknown`), weil `start_hour` (lokale Stunde in `general.timezone`, z. B. `Europe/Madrid`) mit der UTC-Stunde aus `/v1/health` verglichen wurde. Der Start wird jetzt in die konfigurierte Zeitzone umgewandelt; neuer Test mit UTC-Health-Zeiten. Siehe `energy/adapters/eos_api.py`.
+- Abhängigkeit `vite` von 8.3.8 auf 8.4.0 aktualisiert (`frontend/package.json`); automatisch erfasst.
+- Abhängigkeit `homeassistant` von 2026.12.0 auf 2026.12.1 aktualisiert (`requirements-test.txt`); automatisch erfasst.
 
 ### Breaking Changes
 
