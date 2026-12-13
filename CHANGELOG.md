@@ -1,9 +1,6 @@
 # Changelog
 
-Die CI erzeugt Version und Releasedatum. Neue Einträge stehen unter New Version;
-die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Release-Tag.
-
-## New Version
+## 1.0.8b49169420979 - 2026-12-13
 
 ### Features
 

@@ -1,0 +1,10 @@
+{
+  "branch": "bug/huawei-forcible-own",
+  "bundle_sha256": "6763b148c011db94cb61dbd6d97aaa63872afd98313364fafd238b4d68336849",
+  "channel": "beta",
+  "date": "2026-12-13",
+  "notes_sha256": "6e77237abf1b42d0789f064b2e915389c0c35f9f9b2731beab813fb3eb07affa",
+  "source_changelog_sha256": "a04fd36f333ccf177ea78a9807b524035e6e4903a2e056cc6974015f12842390",
+  "source_commit": "5bd13a6a22ceac5970feeb3f535d28fffa545cba",
+  "version": "1.0.8b49169420979"
+}
