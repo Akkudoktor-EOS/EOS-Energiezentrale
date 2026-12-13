@@ -598,9 +598,13 @@ Plugin Befehle ab und ändert den Modus nicht.
   15 Sekunden gilt er als fehlgeschlagen. Scheitert der Start einer erzwungenen
   Ladung, stoppt das Plugin sie.
 - Eine erzwungene Ladung oder Entladung, die nicht vom Plugin stammt, wird nicht
-  übernommen; Befehle werden dann abgewiesen. Nach einem Neustart von Home
-  Assistant gilt das auch für eine eigene, noch laufende; sie endet nach
-  höchstens 5 Minuten.
+  übernommen; Befehle werden dann abgewiesen und die Steuerung schaltet sich ab.
+  Bis knapp 6 Minuten nach dem letzten eigenen Start (5 Minuten Laufzeit plus
+  Bestätigungszeit) gilt eine aktive erzwungene Ladung oder Entladung als eigene:
+  Der SDongle übernimmt einen Start mitunter erst nach Ablauf der Bestätigung. Sie
+  wird dann wie eine eigene erneuert oder beendet. Nach einem Neustart von Home
+  Assistant kennt das Plugin seine eigene, noch laufende nicht mehr; Befehle
+  werden abgewiesen, bis sie nach höchstens 5 Minuten endet.
 
 **Rückgabe:** Eine eigene erzwungene Ladung oder Entladung wird beendet, und die
 maximale Lade- und Entladeleistung werden auf die Höchstwerte des Akkus

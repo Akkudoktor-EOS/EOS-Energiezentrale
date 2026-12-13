@@ -33,6 +33,10 @@ LIMITS_MAX_AGE_S = 600
 TELEMETRY_MAX_AGE_S = 10
 # Forcible charge/discharge ends on its own after this period unless renewed.
 FORCIBLE_PERIOD_MIN = 5
+# A start the SDongle confirms too late, or a stop it reports late, can show a forcible
+# command of this plugin after the plugin no longer counts it as its own. Until its
+# period could have run out (plus the confirmation time), it is still taken as own.
+FORCIBLE_OWN_S = FORCIBLE_PERIOD_MIN*60+CONFIRM_TIMEOUT_S+30
 SELF_CONSUMPTION = 2
 LUNA2000 = 2
 # Storage running status: standby, running, sleep. Offline (0) and fault (3) are not valid.
@@ -261,6 +265,8 @@ class HuaweiModbus(BatteryDriver):
         self.measurement_keys=BatteryDriver.measurement_keys+('solar','inverter_ac')+(
             ('grid','house_total') if self.connection.grid else ())
         self.owns_forcible=False
+        # Monotonic time until which an active forcible command may still be this plugin's.
+        self.forcible_own_until=None
         self.limited=False
 
     @property
@@ -290,6 +296,8 @@ class HuaweiModbus(BatteryDriver):
         if mode!=SELF_CONSUMPTION:
             connection.fail('working_mode',47086,1,'Storage working mode must be maximise self-consumption')
         forcible=connection.registers(47100,1,'forcible_state')[0]
+        if forcible in (1,2) and self.recent_forcible():
+            self.owns_forcible=True
         if forcible not in (0,1,2) or forcible and not self.owns_forcible:
             connection.fail('forcible_state',47100,1,'Forcible charge/discharge active outside this plugin')
         maximum_charge,maximum_discharge=connection.limits(cached=True)
@@ -313,6 +321,7 @@ class HuaweiModbus(BatteryDriver):
                 connection.update(47247 if target==1 else 47249,words32(charge if target==1 else discharge),
                                   'forcible_power')
                 self.owns_forcible=True
+                self.forcible_own_until=monotonic()+FORCIBLE_OWN_S
                 # Renew the period on every command; the battery stops by itself if HA does not.
                 connection.write(47083,[FORCIBLE_PERIOD_MIN],'forcible_period')
                 connection.write(47100,[target],'forcible_start')
@@ -321,6 +330,10 @@ class HuaweiModbus(BatteryDriver):
                 try: self._stop_forcible()
                 except (OSError,ValueError): pass
             raise
+
+    def recent_forcible(self):
+        """True while a forcible command this plugin started may still be running."""
+        return self.forcible_own_until is not None and monotonic()<self.forcible_own_until
 
     def _stop_forcible(self):
         if self.connection.registers(47100,1,'forcible_state')[0]!=0:
@@ -334,7 +347,7 @@ class HuaweiModbus(BatteryDriver):
         connection.identity(True)
         # A forcible command from elsewhere is left alone; an own leftover from before a
         # restart ends with its period.
-        if self.owns_forcible: self._stop_forcible()
+        if self.owns_forcible or self.recent_forcible(): self._stop_forcible()
         data=connection.registers(47075,4,'power_settings')
         limits=[u32(data[:2]),u32(data[2:])]
         if self.limited or 0 in limits:
