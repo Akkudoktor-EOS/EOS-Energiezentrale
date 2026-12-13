@@ -40,7 +40,9 @@ class LanguageTests(unittest.TestCase):
         self.assertEqual(german["messages"].keys(), pack["messages"].keys())
         self.assertEqual(load_language("auto", ha_language="de-AT")["messages"]["settings.save"], "Speichern")
         self.assertEqual(load_language("en", ha_language="de")["messages"]["settings.save"], "Save")
-        self.assertEqual(load_language("auto", ha_language="es"), pack)
+        spanish = json.loads((PACKS / "es.json").read_text(encoding="utf-8"))
+        self.assertEqual(spanish["messages"].keys(), pack["messages"].keys())
+        self.assertEqual(load_language("auto", ha_language="es-ES")["messages"]["settings.save"], "Guardar")
 
     def test_optional_pack_merges_and_invalid_language_falls_back(self):
         with temporary_project_directory() as directory:
