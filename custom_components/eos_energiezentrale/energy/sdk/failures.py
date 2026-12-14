@@ -104,3 +104,36 @@ IDLE_REASONS = frozenset({
     'vehicle_complete', 'vehicle_waiting', 'access_control', 'load_management', 'ocpp', 'grid_monitoring',
     'unbalanced_load', 'charger_overtemperature', 'charger_error', 'charger_logic', 'simulating_unplug',
     'phase_switch', 'min_pause', 'reconnect_delay', 'adapter', 'unknown'})
+
+
+class SolutionStartUnknown(ValueError):
+    """The start of an EOS solution could not be matched to its energy management run."""
+
+
+# Why the EOS forecast could not be read; each selects a fixed panel text (notice.forecast_<reason>).
+FORECAST_REASONS = frozenset({'timeout', 'unreachable', 'http_error', 'start_unknown', 'invalid_solution', 'unknown'})
+
+
+def forecast_failure_reason(error):
+    """The fixed cause of a failed forecast read (FORECAST_REASONS); no response content or URL is kept.
+
+    A timeout counts even when it is wrapped (URLError reason, exception chain).
+    """
+    from urllib.error import HTTPError
+    if isinstance(error, SolutionStartUnknown):
+        return 'start_unknown'
+    if isinstance(error, HTTPError):
+        return 'http_error'
+    current = error
+    for _ in range(6):
+        if isinstance(current, TimeoutError):
+            return 'timeout'
+        nested = getattr(current, 'reason', None)
+        current = nested if isinstance(nested, BaseException) else (current.__cause__ or current.__context__)
+        if not isinstance(current, BaseException):
+            break
+    if connection_lost(error) or isinstance(error, OSError):
+        return 'unreachable'
+    if isinstance(error, (ValueError, TypeError, KeyError, ArithmeticError)):
+        return 'invalid_solution'
+    return 'unknown'

@@ -11,6 +11,7 @@ import pytest
 
 from custom_components.eos_energiezentrale.energy.adapters.eos_api import EOS, TIMEZONE_MAX_AGE_S
 from custom_components.eos_energiezentrale.energy.adapters.history import forecast_rows
+from custom_components.eos_energiezentrale.energy.sdk.failures import SolutionStartUnknown
 
 REQUEST = 'custom_components.eos_energiezentrale.energy.adapters.eos_api.request'
 LOCAL = timezone(timedelta(hours=1))
@@ -176,5 +177,5 @@ def test_an_unreadable_eos_configuration_keeps_its_cause_and_is_read_again():
 def test_without_a_usable_eos_timezone_the_start_keeps_its_own_offset(config):
     solution, _ = fetch(rc4_solution(), health(START), config)
     assert solution['start_solution_datetime'] == START.isoformat()
-    with pytest.raises(ValueError, match='start is unknown'):
+    with pytest.raises(SolutionStartUnknown, match='start is unknown'):
         fetch(rc4_solution(), health(START.astimezone(timezone.utc)), config)

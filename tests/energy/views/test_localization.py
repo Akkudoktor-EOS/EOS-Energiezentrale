@@ -31,6 +31,8 @@ class LanguageTests(unittest.TestCase):
         keys.update('settings.battery_limits_'+key for key in BATTERY_LIMIT_STATUSES)
         keys.update('status.'+key for key in CONNECTION_STATUSES)
         keys.update(ERROR_MESSAGES.values())
+        from custom_components.eos_energiezentrale.energy.sdk.failures import FORECAST_REASONS
+        keys.update('notice.forecast_'+reason for reason in FORECAST_REASONS)
         keys.update(('notice.unknown', 'notice.eos_cached', 'notice.sources_missing',
                      'notice.sources_unavailable', 'timeline.history', 'timeline.plan'))
         self.assertEqual(keys - pack["messages"].keys(), set())
