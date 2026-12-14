@@ -94,8 +94,12 @@ der Optimierer OHMRAKEL42; der GENETIC-Endpunkt bleibt als Kompatibilitätsforma
 erhalten, aber mit drei Unterschieden:
 
 - `start_solution_datetime` ist leer. Die Startzeit von Slot 0 kommt dann aus
-  `/v1/health` (`energy-management.start_datetime`); passt ihre Stunde nicht zu
-  `start_hour`, wird die Lösung verworfen und beim nächsten Abruf neu gelesen.
+  `/v1/health` (`energy-management.start_datetime`). `start_hour` ist die Stunde in
+  der in EOS eingestellten Zeitzone (`general.timezone` aus `/v1/config`, höchstens
+  stündlich neu gelesen); `/v1/health` kann die Zeit auch in UTC (`…Z`) liefern.
+  Die Startzeit wird deshalb in diese Zeitzone umgerechnet; ohne gültige Zeitzone
+  gilt ihr eigener Versatz. Passt die Stunde nicht, wird die Lösung verworfen und
+  beim nächsten Abruf neu gelesen.
 - Die Eingangsreihen in `parameters.ems` (PV, Last, Preise) beginnen um lokale
   Mitternacht statt bei Slot 0. Den Versatz bestimmt die Startzeit; an Tagen mit
   Zeitumstellung bestätigen die geplanten Preise der Ergebnisreihe die richtige Stunde.
