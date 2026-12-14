@@ -1252,6 +1252,15 @@ Fahrzeugansicht zeigt „Spät laden ab …“ bzw. „Spät laden · lädt bis 
 Fahrzeug-SoC, ohne bekannte Ladeleistung oder Kapazität und bei Schnellladen wird nichts
 zurückgehalten.
 
+**Ersatzladen ohne EOS-Plan:** Liefert EOS länger als 15 Minuten keinen verwendbaren Plan
+für das Fahrzeug, etwa weil in EOS ein Prognoseanbieter wie der Wetterdienst ausgefallen ist,
+lädt die Energiezentrale ein aktives Ladeziel mit Abfahrt selbst. Sie wählt aus der
+EOS-Preisprognose die günstigsten Zeiten vor der Abfahrt (mit 30 Minuten Puffer), die die
+noch fehlende Ladezeit samt 15 % Reserve abdecken, und lädt dann mit voller Leistung. Fehlen
+Preise oder reichen die bekannten Preiszeiten nicht, lädt sie sofort. Der Hinweis „Ersatzladen“
+nennt den Zustand; mit dem nächsten gültigen EOS-Plan endet das Ersatzladen. Bei
+**Spät laden**, Schnellladen und ohne Fahrzeug-SoC gilt es nicht.
+
 Unter **Einstellungen → Kalender** Bundesland und gegebenenfalls
 Augsburg als örtliche Sonderregelung auswählen. Für betroffene Gemeinden Bayerns,
 Sachsens und Thüringens können örtliche katholische Feiertage aktiviert werden.

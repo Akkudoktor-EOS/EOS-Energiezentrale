@@ -31,7 +31,9 @@ class LanguageTests(unittest.TestCase):
         keys.update('settings.battery_limits_'+key for key in BATTERY_LIMIT_STATUSES)
         keys.update('status.'+key for key in CONNECTION_STATUSES)
         keys.update(ERROR_MESSAGES.values())
-        keys.update(('notice.unknown', 'notice.eos_cached', 'notice.sources_missing',
+        keys.update(('notice.unknown', 'notice.eos_cached', 'notice.sources_missing', 'notice.eos_plan_stale',
+                     'notice.eos_plan_incomplete', 'notice.plan_fallback_charge', 'notice.plan_fallback_wait',
+                     'notice.plan_fallback_no_prices',
                      'notice.sources_unavailable', 'timeline.history', 'timeline.plan'))
         self.assertEqual(keys - pack["messages"].keys(), set())
         self.assertEqual(pack["locale"], "en-GB")

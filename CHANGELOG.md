@@ -8,6 +8,7 @@ die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Rele
 ### Features
 
 - Spanisch (es-ES) als Sprache: vollständiges Panel-Sprachpaket (Beitrag von @rafasalsa75), spanische Einrichtungs- und Options-Dialoge, Entitätsnamen und Startmeldungen des Panels. `es` ist in der Option „Panel-Sprache“ wählbar; mit `auto` folgt das Panel einer spanischen Home-Assistant-Sprache. Spanisch wird künftig wie Deutsch und Englisch bei jeder Textänderung mitgepflegt. Siehe `README.md`.
+- Laden ohne EOS-Plan: Lieferte EOS keinen neuen Plan, etwa weil sein Wetterdienst stundenlang ausfiel, lud ein Fahrzeug mit Ladeziel gar nicht und verfehlte das Ziel. Fehlt der Plan für das Fahrzeug länger als 15 Minuten, lädt die Energiezentrale ein aktives Ladeziel jetzt ersatzweise selbst in den günstigsten Zeiten der EOS-Preisprognose vor der Abfahrt, ohne Preise sofort („Ersatzladen“, Hinweis und Log `plan_fallback`). Der Hinweis zu einem unbrauchbaren EOS-Plan nennt außerdem die Ursache: kein neuer Plan seit über einer Stunde (`plan_stale`) oder fehlende Anweisung für ein Gerät (`plan_incomplete`). Siehe `README.md` und `docs/LOGGING.md`.
 
 ### Bugfixes
 
