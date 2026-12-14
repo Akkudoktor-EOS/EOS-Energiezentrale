@@ -387,6 +387,23 @@ describe('overview figures and EOS plan', () => {
     expect(root.querySelector('#plan-panel .mode-detail')?.textContent).toMatch(/Eigenverbrauch$/)
   })
 
+  it('names a planned interval by what the battery does, not by the EOS mode alone (#146)', async () => {
+    // NON_EXPORT at night only forbids export: the forecast shows no PV and no battery power.
+    open(base({ mode_timeline: { battery: [
+      { start: NOW - 3 * HOUR, end: NOW, mode: 'SELF_CONSUMPTION', kind: 'history' },
+      { start: NOW, end: NOW + 6 * HOUR, mode: 'NON_EXPORT', kind: 'plan', effect: 'hold' },
+      { start: NOW + 6 * HOUR, end: NOW + 8 * HOUR, mode: 'FORCED_CHARGE', kind: 'plan', effect: 'charge_grid' },
+    ] } }))
+    await flush()
+    const labels = [...root.querySelectorAll('.plan-track .mode-segment')].map(item => item.textContent?.trim())
+    expect(labels).toEqual(['Eigenverbrauch', 'Hält Ladestand', 'Netzladen'])
+    // The legend still explains the colours, i.e. the EOS modes.
+    expect([...root.querySelectorAll('#plan-panel .mode-legend span')].map(item => item.textContent)).toEqual(['Eigenverbrauch', 'PV-Laden', 'Netzladen'])
+    root.querySelectorAll<HTMLButtonElement>('.plan-track .mode-segment')[1]?.click()
+    await flush()
+    expect(root.querySelector('#plan-panel .mode-detail')?.textContent).toMatch(/^Plan · .* · Speicher hält seinen Ladestand \(EOS-Modus: PV-Laden\)$/)
+  })
+
   it('reads upcoming battery and car changes as everyday sentences with time and price', async () => {
     for (const code of ['de', 'en'] as const) {
       reset()

@@ -30,7 +30,7 @@ from ..vehicles.limits import (
 from .late_charging import LateCharging, charge_power, latest_start
 from .plan_fallback import FALLBACK_AFTER_S, PlanFallback, charge_seconds
 from ..eos.measurements import MeasurementSync, device_samples
-from ..sdk.failures import BackendError, DeviceReadError, brief_device_failure, connection_lost
+from ..sdk.failures import BackendError, DeviceReadError, brief_device_failure, connection_lost, forecast_failure_reason
 from ..sdk.issues import DEVICE_READ_GRACE_S, TransientGrace, failure_details
 from .pv_support import PVSupport
 from ..vehicles.projection import RANGE_MIN_SOC, RangeFactors, car_range_view, projected_vehicle_soc
@@ -846,7 +846,8 @@ class Controller:
             if self.forecast_failure_since is None or now < self.forecast_failure_since:
                 self.forecast_failure_since = now
             self.forecast_failure = type(error).__name__
-            self.error_details['forecast'] = failure_details(error)
+            # The fixed cause selects the panel text and is logged with the issue.
+            self.error_details['forecast'] = {**failure_details(error), 'reason': forecast_failure_reason(error)}
             self.report_forecast_availability(now)
 
     def report_forecast_availability(self, now):

@@ -63,6 +63,16 @@ describe('device pages', () => {
     expect(segments[0]?.getAttribute('aria-pressed')).toBe('true')
   })
 
+  it('explain a planned interval by its forecast effect and keep the EOS modes in the legend', async () => {
+    const data = snapshot({ mode_timeline: { battery: [{ start: NOW, end: NOW + 6 * 3_600_000, mode: 'NON_EXPORT', kind: 'plan', effect: 'hold' }] } })
+    const { text } = open('battery', data)
+    await flush()
+    expect(text('#timeline .mode-legend')).toBe('PV-Laden')
+    root.querySelector<HTMLButtonElement>('.mode-track .mode-segment')?.click()
+    await flush()
+    expect(text('#timeline .mode-detail')).toMatch(/^Plan · .* bis .* · Speicher hält seinen Ladestand \(EOS-Modus: PV-Laden\)$/)
+  })
+
   it('show measured and forecast values under the pointer and with the keyboard', async () => {
     open('battery')
     await flush()

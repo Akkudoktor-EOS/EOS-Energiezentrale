@@ -48,11 +48,11 @@ export function createPlanOverview(host: Host, format: Format, states: StateLabe
       if (!rows.some(row => row.kind === 'plan' && row.mode)) return null
       const at = (stamp: number) => `${((stamp - start) * 100 / span).toFixed(2)}%`
       const segments: TrackSegment[] = rows.map(row => {
-        const label = row.mode ? states.mode(row.mode) : t('timeline.no_data')
+        const { label, detail } = states.interval(row)
         const color = row.mode && MODES[row.mode] ? MODES[row.mode]![1] : 'edge'
         return {
           id: `${row.kind}:${row.start}`,
-          info: t('timeline.interval', { kind: t(`timeline.${row.kind}`), start: format.whenDated(row.start), end: format.whenDated(row.end), mode: label }),
+          info: t('timeline.interval', { kind: t(`timeline.${row.kind}`), start: format.whenDated(row.start), end: format.whenDated(row.end), mode: detail }),
           // Only a segment of at least 1.5 h has room for its name.
           label: row.end - row.start >= 5_400_000 ? label : '',
           color,
