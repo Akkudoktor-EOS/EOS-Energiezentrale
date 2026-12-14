@@ -1,9 +1,6 @@
 # Changelog
 
-Die CI erzeugt Version und Releasedatum. Neue Einträge stehen unter New Version;
-die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Release-Tag.
-
-## New Version
+## 1.1.0 - 2026-12-14
 
 ### Features
 
@@ -18,6 +15,7 @@ die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Rele
 - NRGkick Gen2 (lokale API): Ladevorgänge brachen beim Start immer wieder ab („Vehicle charging paused by control: reason=wallbox_power_missing“ bzw. `wallbox_phases_missing`). Die NRGkick meldet in den ersten Sekunden eines Ladevorgangs eine leicht negative Leistung (z. B. −21 W) und bei „lädt“ noch offene Relais (`relay_state` 0); beides galt als fehlender Messwert und pausierte die Regelung sofort. Leistungen bis −100 W gelten jetzt als 0 W, und bei offenen Relais gilt die eingestellte Phasenzahl. Siehe `docs/PLUGINS.md`.
 - Prognose: Konnte die EOS-Prognose nicht gelesen werden, zeigte das Panel nur „Die EOS-Prognose konnte nicht gelesen werden“ ohne Ursache (#146). Hinweis und Log nennen jetzt die Ursache: Zeitüberschreitung, EOS nicht erreichbar, HTTP-Fehler von EOS, Start der Lösung passt nicht zum Lauf (Zeitzone oder laufende Berechnung) oder unvollständige Antwort. Die Diagnosedaten enthalten sie unter `details.reason`; ein Ursachenwechsel wird protokolliert. Siehe `docs/LOGGING.md`.
 - Tests, Prognose: Die Formatprüfung der EOS-Prognose stützte sich nur auf künstliche Testdaten mit lokalem Zeitversatz (`+01:00`); dadurch fiel der UTC-Fall (`…Z`) aus #143 in der CI nicht auf (#146). Anonymisierte echte Antworten von EOS 0.4.0-Dev (Health mit `…Z`, stündliche GENETIC-Lösung, Preisprognose; Beitrag von @rafasalsa75) liegen jetzt in `tests/fixtures/eos/` und werden in beiden Schreibweisen der Startzeit geprüft. Keine Änderung an der Integration. Siehe `docs/EOS_COMPATIBILITY.md`.
+- Abhängigkeit `homeassistant` von 2026.12.1 auf 2026.12.2 aktualisiert (`requirements-test.txt`); automatisch erfasst.
 
 ### Breaking Changes
 
