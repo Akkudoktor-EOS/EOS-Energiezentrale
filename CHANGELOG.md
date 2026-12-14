@@ -7,6 +7,24 @@ die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Rele
 
 ### Features
 
+- Keine.
+
+### Bugfixes
+
+- Modbus-Speicher (u. a. Huawei SUN2000/LUNA2000): Quittierte ein ausgelastetes Gerät einen Speicherbefehl einmal nicht korrekt (`not_acknowledged`) oder meldete es sich mit der Modbus-Ausnahme 5/6 als beschäftigt, schaltete sich die Steuerung sofort und dauerhaft ab, obwohl Modbus gleich danach wieder normal lief (#153). Solche Fehler gelten jetzt wie eine verspätete Rückmeldung als kurz: Der Befehl wird bis zu 30 Sekunden lang erneut gesendet und per Rücklesen bestätigt; erst danach schaltet die Steuerung wie bisher ab. Außerdem nennen Log, Diagnosedaten und Hinweis die Ursache eines fehlgeschlagenen Gerätebefehls (`reason`, `exception_code`; z. B. „Gerät hat Befehle nicht korrekt bestätigt“ oder „Gerät ausgelastet“), und das Huawei-Plugin führt auch fehlgeschlagene Schreibzugriffe in seinen Diagnosedaten. Siehe `docs/LOGGING.md`.
+
+### Breaking Changes
+
+- Keine.
+
+### Security
+
+- Keine.
+
+## 1.1.0 - 2026-12-14
+
+### Features
+
 - Spanisch (es-ES) als Sprache: vollständiges Panel-Sprachpaket (Beitrag von @rafasalsa75), spanische Einrichtungs- und Options-Dialoge, Entitätsnamen und Startmeldungen des Panels. `es` ist in der Option „Panel-Sprache“ wählbar; mit `auto` folgt das Panel einer spanischen Home-Assistant-Sprache. Spanisch wird künftig wie Deutsch und Englisch bei jeder Textänderung mitgepflegt. Siehe `README.md`.
 - Laden ohne EOS-Plan: Lieferte EOS keinen neuen Plan, etwa weil sein Wetterdienst stundenlang ausfiel, lud ein Fahrzeug mit Ladeziel gar nicht und verfehlte das Ziel. Fehlt der Plan für das Fahrzeug länger als 15 Minuten, lädt die Energiezentrale ein aktives Ladeziel jetzt ersatzweise selbst in den günstigsten Zeiten der EOS-Preisprognose vor der Abfahrt, ohne Preise sofort („Ersatzladen“, Hinweis und Log `plan_fallback`). Der Hinweis zu einem unbrauchbaren EOS-Plan nennt außerdem die Ursache: kein neuer Plan seit über einer Stunde (`plan_stale`) oder fehlende Anweisung für ein Gerät (`plan_incomplete`). Siehe `README.md` und `docs/LOGGING.md`.
 
@@ -18,6 +36,7 @@ die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Rele
 - NRGkick Gen2 (lokale API): Ladevorgänge brachen beim Start immer wieder ab („Vehicle charging paused by control: reason=wallbox_power_missing“ bzw. `wallbox_phases_missing`). Die NRGkick meldet in den ersten Sekunden eines Ladevorgangs eine leicht negative Leistung (z. B. −21 W) und bei „lädt“ noch offene Relais (`relay_state` 0); beides galt als fehlender Messwert und pausierte die Regelung sofort. Leistungen bis −100 W gelten jetzt als 0 W, und bei offenen Relais gilt die eingestellte Phasenzahl. Siehe `docs/PLUGINS.md`.
 - Prognose: Konnte die EOS-Prognose nicht gelesen werden, zeigte das Panel nur „Die EOS-Prognose konnte nicht gelesen werden“ ohne Ursache (#146). Hinweis und Log nennen jetzt die Ursache: Zeitüberschreitung, EOS nicht erreichbar, HTTP-Fehler von EOS, Start der Lösung passt nicht zum Lauf (Zeitzone oder laufende Berechnung) oder unvollständige Antwort. Die Diagnosedaten enthalten sie unter `details.reason`; ein Ursachenwechsel wird protokolliert. Siehe `docs/LOGGING.md`.
 - Tests, Prognose: Die Formatprüfung der EOS-Prognose stützte sich nur auf künstliche Testdaten mit lokalem Zeitversatz (`+01:00`); dadurch fiel der UTC-Fall (`…Z`) aus #143 in der CI nicht auf (#146). Anonymisierte echte Antworten von EOS 0.4.0-Dev (Health mit `…Z`, stündliche GENETIC-Lösung, Preisprognose; Beitrag von @rafasalsa75) liegen jetzt in `tests/fixtures/eos/` und werden in beiden Schreibweisen der Startzeit geprüft. Keine Änderung an der Integration. Siehe `docs/EOS_COMPATIBILITY.md`.
+- Abhängigkeit `homeassistant` von 2026.12.1 auf 2026.12.2 aktualisiert (`requirements-test.txt`); automatisch erfasst.
 
 ### Breaking Changes
 
