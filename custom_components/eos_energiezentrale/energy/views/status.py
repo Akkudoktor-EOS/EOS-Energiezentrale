@@ -35,7 +35,7 @@ def view_state(data, now):
         for index, vehicle in enumerate(vehicles[1:], 2)]
     for source, scope, name in scopes:
         for area, value in source.get('errors', {}).items():
-            if scope != 'system' and area not in {'goal', 'vehicle_limits', 'wallbox', 'wallbox_stop', 'vehicle_idle'}:
+            if scope != 'system' and area not in {'goal', 'vehicle_limits', 'wallbox', 'wallbox_stop', 'vehicle_idle', 'plan_fallback'}:
                 continue
             code = 'eos_cached' if area == 'eos' and source.get('eos_cache') else area
             message = 'notice.eos_cached' if code == 'eos_cached' else ERROR_MESSAGES.get(area, 'notice.unknown')
@@ -47,6 +47,11 @@ def view_state(data, now):
                 message = 'notice.vehicle_idle_' + (reason if reason in IDLE_REASONS else 'unknown')
             elif area == 'forecast' and details.get('reason') in FORECAST_REASONS:
                 message = 'notice.forecast_' + details['reason']
+            elif area == 'eos' and code == 'eos' and details.get('reason') in ('plan_stale', 'plan_incomplete'):
+                message = 'notice.eos_' + details['reason']
+            elif area == 'plan_fallback':
+                message = ('notice.plan_fallback_wait' if details.get('reason') == 'wait' else
+                           'notice.plan_fallback_charge' if details.get('prices') else 'notice.plan_fallback_no_prices')
             notices.append({'id': f'{scope}/{area}', 'code': code, 'message': message,
                 'severity': 'error' if area in CRITICAL else 'warning', 'scope': scope,
                 'vehicle_name': name, 'details': details})

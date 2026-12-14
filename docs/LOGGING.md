@@ -286,6 +286,16 @@ oder unerwartete Antwort) oder `unknown`. Panel und Log zeigen dieselbe Ursache;
 und Antworttext werden nicht übernommen. Ein Ursachenwechsel wird als Änderung, ein
 erfolgreicher Abruf als Behebung protokolliert.
 
+Kann ein EOS-Plan nicht verwendet werden, nennt der Hinweis `eos` (`PlanIncomplete`) die
+Ursache unter `details.reason`: `plan_stale`, wenn EOS seit über einer Stunde keinen neuen
+Plan liefert (häufig ein ausgefallener Prognoseanbieter in EOS, siehe EOS-Log), oder
+`plan_incomplete`, wenn dem Plan eine aktuelle Anweisung für ein Gerät fehlt. Lädt die
+Energiezentrale deshalb ein Ladeziel ersatzweise selbst, erscheint `plan_fallback`
+(Kennung `system/plan_fallback` bzw. `vehicle/<n>/plan_fallback`) als Warnung mit
+`details.reason` `charge` oder `wait` und `details.prices`. Das Log enthält nur
+`Vehicle plan fallback: state=…`, ohne Ladestand, Ziel oder Preise; fehlen die Preise, zusätzlich
+den Ausnahmetyp. Mit einem gültigen Plan wird der Hinweis als behoben protokolliert.
+
 Kann die Zuordnung von Fahrzeugen zu Wallboxen nicht in `assignment.json` gespeichert
 werden, erscheint `assignment_save` (Kennung `system/assignment_save`) mit dem
 Ausnahmetyp. Die Regelung arbeitet mit der Zuordnung im Speicher weiter; nach einem
@@ -543,6 +553,15 @@ solution start does not match the run, e.g. a different time zone or a running
 optimization), `invalid_solution` (incomplete or unexpected response) or `unknown`. Panel
 and log show the same cause; address and response text are not included. A changed
 cause is logged as a change, a successful read as resolved.
+
+If an EOS plan cannot be used, the `eos` notice (`PlanIncomplete`) names the cause in
+`details.reason`: `plan_stale` when EOS has not delivered a new plan for over an hour (often a
+failed prediction provider in EOS, see the EOS log), or `plan_incomplete` when the plan lacks a
+current instruction for a device. If the Energiezentrale therefore charges a charge goal on its
+own, `plan_fallback` (ID `system/plan_fallback` or `vehicle/<n>/plan_fallback`) appears as a
+warning with `details.reason` `charge` or `wait` and `details.prices`. The log only contains
+`Vehicle plan fallback: state=…` without SoC, goal or prices; without prices also the exception
+type. A valid plan logs the notice as resolved.
 
 If the assignment of vehicles to wallboxes cannot be saved to `assignment.json`,
 `assignment_save` (ID `system/assignment_save`) appears with the exception type.
