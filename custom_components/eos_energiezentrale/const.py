@@ -47,6 +47,8 @@ DEFAULTS = {'display_transition_s': 30, 'sensor_alignment_s': 10, 'command_settl
  'influx_user': '',
  'influx_password': '',
  'influx_password_env': ''}
+# Panel languages offered in the options; HA dialogs use translations/<code>.json.
+LANGUAGES = ('auto', 'en', 'de', 'es')
 GROUPS = {'connection': ['eos_url', 'eos_timeout_s', 'language', 'battery_resource', 'vehicle_resource'],
  'sensors': ['weather_entity', 'pv_entity',
              'backup_mode_entity', 'backup_active_state', 'backup_inactive_state',

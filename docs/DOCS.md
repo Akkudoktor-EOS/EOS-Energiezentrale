@@ -137,9 +137,12 @@ bleiben sie zur Wiederherstellung erhalten.
 ## Sprache
 
 `auto` übernimmt die Frontend-Sprache von Home Assistant; nicht unterstützte
-Sprachen fallen auf Englisch zurück. Inbetriebnahme-Option: `auto`, `en`, `de`.
+Sprachen fallen auf Englisch zurück. Inbetriebnahme-Option: `auto`, `en`, `de`, `es`.
 Panel-Sprachdateien liegen in `energy/i18n`, native Dialog- und Entitätstexte in
-`translations`. Weitere Sprachen ergänzen beide Bereiche, die Sprachauswahl und Tests.
+`translations`. Weitere Sprachen ergänzen beide Bereiche, die Sprachauswahl
+(`LANGUAGES` in `const.py`), die Startmeldungen in `frontend/src/utils/startupMessages.ts`
+und Tests. Deutsch, Englisch und Spanisch (`es`) werden vollständig gepflegt; die Tests
+verlangen für alle drei dieselben Schlüssel. Englisch bleibt der Rückfall.
 
 
 ## Persistente Steuerfreigabe

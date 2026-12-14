@@ -138,7 +138,8 @@ Referenzen: [Dependabot-Konfiguration](https://docs.github.com/en/code-security/
   Templatecompiler. Das gebaute Bundle `panel/web/vue/` nicht committen; die CI baut es
   für Releases. npm-Abhängigkeiten exakt pinnen, Lifecycle-Skripte bleiben deaktiviert.
 - Native HA-Übersetzungen liegen in `translations`, Panel-Texte in `energy/i18n`.
-  Deutsch und Englisch pflegen; Englisch bleibt der Rückfall.
+  Deutsch, Englisch und Spanisch pflegen (gleiche Schlüssel und Platzhalter);
+  Englisch bleibt der Rückfall.
 - Fachliche Berechnungen, Statusbewertungen und Warnungen im Backend halten.
   Das Frontend übermittelt Eingaben und übernimmt Darstellung und Formatierung.
   Backend-Warnungen und -Fehler müssen unabhängig von Browserabrufen protokolliert

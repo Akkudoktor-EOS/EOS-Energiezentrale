@@ -9,7 +9,7 @@ type Pack = { locale: string; messages: Record<string, string> }
 // Panel texts are maintained in the integration (energy/i18n); tests read them from there.
 const PACKS = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'custom_components', 'eos_energiezentrale', 'energy', 'i18n')
 
-export function languagePack(code: 'de' | 'en'): Pack {
+export function languagePack(code: 'de' | 'en' | 'es'): Pack {
   return JSON.parse(readFileSync(join(PACKS, `${code}.json`), 'utf8')) as Pack
 }
 

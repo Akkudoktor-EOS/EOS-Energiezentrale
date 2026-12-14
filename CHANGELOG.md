@@ -7,7 +7,7 @@ die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Rele
 
 ### Features
 
-- Keine.
+- Spanisch (es-ES) als Sprache: vollständiges Panel-Sprachpaket (Beitrag von @rafasalsa75), spanische Einrichtungs- und Options-Dialoge, Entitätsnamen und Startmeldungen des Panels. `es` ist in der Option „Panel-Sprache“ wählbar; mit `auto` folgt das Panel einer spanischen Home-Assistant-Sprache. Spanisch wird künftig wie Deutsch und Englisch bei jeder Textänderung mitgepflegt. Siehe `README.md`.
 
 ### Bugfixes
 
