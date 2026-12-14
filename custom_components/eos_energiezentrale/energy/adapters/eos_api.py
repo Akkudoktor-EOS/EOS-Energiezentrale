@@ -10,7 +10,7 @@ from ..eos.battery_profile import (
     accounting_values, confirmed, limits_patch, matches, profiled, updated_collection,
 )
 from ..eos.efficiency_curves import CurveError, battery_curves, inverter_curves
-from ..sdk.failures import BackendError
+from ..sdk.failures import BackendError, SolutionStartUnknown
 from ..sdk.http import base_url, configuration_lock, request, set_backend_timeout
 from ..sdk.values import instant, number
 
@@ -62,12 +62,12 @@ class EOS:
             management = health.get("energy-management") if isinstance(health, dict) else None
             start = instant(management.get("start_datetime")) if isinstance(management, dict) else None
             if start is None:
-                raise ValueError("EOS solution start is unknown")
+                raise SolutionStartUnknown("EOS solution start is unknown")
             # start_hour is the hour in the timezone configured in EOS; the health start may
             # arrive in UTC (Z). Without a usable timezone, the start's own offset applies.
             zone = self.timezone()
             if (start.astimezone(zone) if zone is not None else start).hour != solution.get("start_hour"):
-                raise ValueError("EOS solution start is unknown")
+                raise SolutionStartUnknown("EOS solution start is unknown")
             solution = {**solution, "start_solution_datetime": start.isoformat()}
         return solution
 
@@ -92,12 +92,18 @@ class EOS:
         self._timezone = (zone, monotonic())
         return zone
 
-    def electricity_prices(self, now):
-        """Raw prediction slots, with EOS fees applied; independent of optimization readiness."""
+    def electricity_prices(self, now, until=None):
+        """Raw prediction slots, with EOS fees applied; independent of optimization readiness.
+
+        ``until`` extends the default three hours, at most to 48 hours.
+        """
         from ..eos.prices import price_intervals
+        end = now + timedelta(hours=3)
+        if until is not None:
+            end = min(max(until, end), now + timedelta(hours=48))
         query = urlencode({'key': 'elecprice_marketprice_wh', 'processing': 'raw', 'dropna': 'false',
                            'start_datetime': (now.replace(minute=0, second=0, microsecond=0) - timedelta(hours=1)).isoformat(),
-                           'end_datetime': (now + timedelta(hours=3)).isoformat()})
+                           'end_datetime': end.isoformat()})
         return price_intervals(request(self.url + '/v1/prediction/series?' + query), now)
 
     def feedin_accounting(self, now):
