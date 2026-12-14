@@ -152,7 +152,8 @@ def mode_timeline(data, rows, now):
         historical = [(instant(row.get('time')), row.get('car_actual_mode' if key == 'car' else 'battery_mode')) for row in rows]
         future = [(instant(row.get('time')), row.get('mode')) for row in data.get('plan', {}).get(key, [])]
         result[key] = intervals(historical, now-timedelta(days=1), now, timedelta(seconds=120), 'history')
-        result[key] += intervals(future, now, max(now, end), None, 'plan')
+        planned = intervals(future, now, max(now, end), None, 'plan')
+        result[key] += with_battery_effects(planned, data.get('forecast')) if key == 'battery' else planned
         if end < now+timedelta(days=1):
             result[key] += intervals([], max(now,end), now+timedelta(days=1), None, 'plan')
     return result
@@ -216,6 +217,35 @@ def battery_effect(rows, start, stop):
     if power > BATTERY_IDLE_W:
         return 'charge_pv' if solar >= power * .8 else 'charge_grid'
     return 'discharge' if power < -BATTERY_IDLE_W else 'hold'
+
+
+def with_battery_effects(rows, forecast):
+    """Planned battery intervals split at full hours where the forecast effect changes.
+
+    The EOS mode alone can mislead: NON_EXPORT only forbids export, so at night it holds the
+    charge instead of charging from PV. Each part carries the effect of its forecast
+    (see battery_effect); a part without forecast keeps the mode only.
+    """
+    from datetime import datetime, timedelta, timezone
+    result = []
+    for row in rows:
+        if row['mode'] is None or not forecast:
+            result.append(row)
+            continue
+        start, stop = (datetime.fromtimestamp(row[key] / 1000, timezone.utc) for key in ('start', 'end'))
+        parts, begin = [], start
+        while begin < stop:
+            following = min(stop, begin.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1))
+            effect = battery_effect(forecast, begin, following)
+            begin_ms, end_ms = begin.timestamp() * 1000, following.timestamp() * 1000
+            if parts and parts[-1].get('effect') == effect:
+                parts[-1]['end'] = end_ms
+            else:
+                parts.append({**row, 'start': begin_ms, 'end': end_ms,
+                              **({'effect': effect} if effect is not None else {})})
+            begin = following
+        result.extend(parts)
+    return result
 
 
 def plan_events(data, now, hours=24, limit=6):

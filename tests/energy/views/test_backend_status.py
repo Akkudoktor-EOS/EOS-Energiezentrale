@@ -183,3 +183,36 @@ def test_notice_since_survives_cause_changes_and_resolution_is_listed_without_de
     assert resolved[0]['since'] == since['system/eos'] and resolved[0]['code'] == 'eos'
     assert 'details' not in resolved[0] and 'private-car' not in json.dumps(resolved)
     assert log.recently_resolved('state', now + timedelta(hours=25)) == []
+
+
+def test_planned_battery_intervals_carry_the_forecast_effect_instead_of_the_mode_name_alone():
+    # Night in the EOS plan (#146): NON_EXPORT forbids export only; without PV the battery holds.
+    night = NOW.replace(hour=1, minute=0, second=0, microsecond=0)
+    at = lambda hours: (night + timedelta(hours=hours)).isoformat()
+    forecast = [{'time': at(hour), 'end': at(hour + 1), 'solar': 0, 'battery': 0} for hour in range(6)]
+    forecast += [{'time': at(6), 'end': at(7), 'solar': 0, 'battery': 2812}]
+    forecast += [{'time': at(hour), 'end': at(hour + 1), 'solar': 3000, 'battery': 2000} for hour in range(7, 10)]
+    data = {'plan_end': at(10), 'forecast': forecast, 'plan': {'battery': [
+        {'time': at(0), 'mode': 'NON_EXPORT'}, {'time': at(6), 'mode': 'FORCED_CHARGE'},
+        {'time': at(7), 'mode': 'NON_EXPORT'}]}}
+    plan = [row for row in mode_timeline(data, [], night)['battery'] if row['kind'] == 'plan' and row['mode']]
+    hours = lambda row: ((row['start'] - night.timestamp() * 1000) / 3600000, (row['end'] - night.timestamp() * 1000) / 3600000)
+    assert [(row['mode'], row.get('effect'), hours(row)) for row in plan] == [
+        ('NON_EXPORT', 'hold', (0, 6)), ('FORCED_CHARGE', 'charge_grid', (6, 7)), ('NON_EXPORT', 'charge_pv', (7, 10))]
+
+
+def test_planned_battery_intervals_split_where_the_effect_changes_and_keep_the_mode_without_forecast():
+    start = NOW.replace(minute=30, second=0, microsecond=0)
+    at = lambda minutes: (start + timedelta(minutes=minutes)).isoformat()
+    # PV surplus until the next full hour, then the battery supplies the house; no forecast later.
+    forecast = [{'time': at(0), 'end': at(30), 'solar': 2000, 'battery': 1500},
+                {'time': at(30), 'end': at(150), 'solar': 0, 'battery': -800}]
+    data = {'plan_end': at(240), 'forecast': forecast, 'plan': {'battery': [{'time': at(0), 'mode': 'SELF_CONSUMPTION'}]}}
+    plan = [row for row in mode_timeline(data, [], start)['battery'] if row['kind'] == 'plan' and row['mode']]
+    assert [row.get('effect') for row in plan] == ['charge_pv', 'discharge', None]
+    assert all(row['mode'] == 'SELF_CONSUMPTION' for row in plan)
+    assert plan[0]['start'] == start.timestamp() * 1000 and plan[-1]['end'] == (start + timedelta(minutes=240)).timestamp() * 1000
+    assert all(left['end'] == right['start'] for left, right in zip(plan, plan[1:]))
+    # Vehicles keep their mode intervals unchanged.
+    data['plan']['car'] = [{'time': at(0), 'mode': 'FORCED_CHARGE'}]
+    assert all('effect' not in row for row in mode_timeline(data, [], start)['car'])
