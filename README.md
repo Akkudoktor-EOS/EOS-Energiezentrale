@@ -530,7 +530,7 @@ Diese Werte stehen im Bereich **Technische Grenzen** der Integration:
 |---|---|---|
 | `capacity_wh` | `77000` | 1000–300000 Wh; nutzbare Fahrzeug-Batteriekapazität für die SoC-Schätzung. |
 | `charging_efficiency` | `0.9` | 0,1–1; angenommener Fahrzeug-Ladewirkungsgrad. |
-| `grid_limit_w` | `17250` | 1380–100000 W; Begrenzung der gesamten Netzbezugsleistung. |
+| `grid_limit_w` | `17250` | 1380–100000 W; Begrenzung der gesamten Netzbezugsleistung. Sie gilt für das Laden der Fahrzeuge und das Netzladen des Speichers gemeinsam. Gerade befohlene Leistung zählt mit, bis der Netzzähler sie enthalten kann; nach einer Verringerung wird Leistung erst frei, wenn auch das Gerät neu gemessen hat. Ohne frischen Netzmesswert wird der Speicher nicht aus dem Netz geladen. |
 | `battery_charge_w` | `4760` | 0–50000 W; Ladebasis des Speichers. Bei mehreren Speichern gilt stattdessen die Summe der Ladeleistungen der Geräte. |
 | `battery_discharge_w` | `4760` | 0–50000 W; Entladebasis des Speichers. Bei mehreren Speichern gilt stattdessen die Summe der Entladeleistungen der Geräte. |
 | `allow_battery_export` | `false` | Erlaubnis für erzwungene Speicherentladung ins Netz; benötigt eine passende `grid_discharge`-Entität. |
@@ -613,7 +613,7 @@ Speicher-Untergrenze und die konfigurierte Entladeleistungsgrenze gelten weiterh
 
 Vor der Ladefreigabe wird die Speicherladung gesperrt und Entladung zur
 Eigenverbrauchsdeckung bestätigt. Es wird keine erzwungene Netzentladung
-verwendet. Während dieser lokalen PV-Unterstützung hat die Deckung der
+verwendet; der Speicher entlädt erst, wenn das Fahrzeug tatsächlich Leistung bezieht. Während dieser lokalen PV-Unterstützung hat die Deckung der
 Fahrzeug-Mindestleistung Vorrang vor dem EOS-Speicherauftrag. Bei ausreichend
 PV-Leistung geht die Regelung in normales PV-Laden über; ein späterer Rückgang
 aktiviert die Unterstützung innerhalb derselben Ladung ohne erneute Startwartezeit.
@@ -658,6 +658,7 @@ Die Einstellungen stehen zusätzlich als zwei `number`-Entitäten unter dem Ger�
 EOS Energiezentrale zur Verfügung. Ein zusätzlicher Binärsensor meldet
 **EOS-Speichergrenzen bestätigt**. Die tatsächlichen Entity-IDs im HA-Gerät nachsehen.
 Bei Änderungen einzeln über Entitäten muss nach jedem Schritt Mindest-SoC < Maximal-SoC gelten.
+Enthält die Geräteliste keinen Speicher, werden keine Speichergrenzen an EOS übertragen.
 
 Die Übergabe verwendet die konfigurierte Speicherressource, standardmäßig
 `battery1`. In der EOS-Antwort von `GET /v1/config` sind die Werte hier zu finden
@@ -1347,7 +1348,8 @@ Die Frist beginnt beim ersten fehlgeschlagenen Abruf und wird durch weitere Fehl
 nicht verlängert. Neue gültige Stoppanweisungen, bekannte geplante Stopps und explizite
 Gültigkeitsenden gelten sofort. Ohne vorherigen gültigen Plan wird keine Ladung erfunden.
 Nach Ablauf wird die EOS-abhängige Ladung pausiert; die Steuerfreigabe bleibt gesetzt,
-damit nach Erholung automatisch fortgesetzt werden kann. Lokale Sicherheitsgrenzen
+damit nach Erholung automatisch fortgesetzt werden kann. Nur wenn EOS zuletzt eine
+laufende Berechnung gemeldet hat, wird darauf bis zu 15 Minuten gewartet. Lokale Sicherheitsgrenzen
 und die Frische der HA-Messwerte werden weiterhin geprüft. Pro Fahrzeug wird ein
 eigener Plan gepuffert. Die Diagnose zeigt den aktiven Puffer und seine Restzeit.
 
@@ -1485,7 +1487,11 @@ Bilanz, das Ergebnis wird stündlich gespeichert:
   einschließlich der Lade- und Entladeverluste bei der jeweiligen Leistung. **Mit der
   Energiezentrale** sind die Kosten genau die der Bilanz in denselben Stunden: Netto ohne
   Grundpreis, mit Speicherstrom zum Speicherpreis, also auch Netzladung zum Netzpreis beim
-  Laden. Die Grundgebühr ist in beiden Häusern gleich und fällt heraus.
+  Laden. Die Grundgebühr ist in beiden Häusern gleich und fällt heraus. Ein rückwirkend
+  eingetragener fester Arbeitspreis gilt für den Netzbezug beider Häuser. Für Stunden, die eine
+  frühere Version gebucht hat, ist der Netzbezug des Vergleichshauses dabei angenähert (**≈**).
+  War ihr Netzbezug ganz ohne Preis gebucht, gilt der feste Arbeitspreis für beide Häuser; war
+  der Preis nur für einen Teil der Stunde bekannt, fehlt sie im Vergleich.
 - **Auto:** Im Vergleichshaus lädt das Auto ab dem Anstecken mit voller Leistung, bis die
   Energie für das aktuelle Ladeziel geladen ist, mindestens aber so viel wie tatsächlich.
   Maßgeblich sind der SoC beim Anstecken sowie das aktuelle Ladeziel und die Akkugröße; ein
@@ -1662,6 +1668,8 @@ Leistungen verlieren so mehr Energie als mittlere, wie in der EOS-Planung. Die K
 werden wie in EOS ausgewertet: linear oder nächster Stützpunkt, außerhalb des
 Bereichs der Randwert. Fehlt das Profil oder die Profil-API, gelten die bisherigen
 festen EOS-Werte; fehlt nur der zugeordnete Wechselrichter, gilt die Akkukurve allein.
+Ein fester Wirkungsgrad in `profile_adjustment` des Speichers ersetzt wie in EOS die
+Akkukurve seiner Richtung.
 Die Einstellungen zeigen den verwendeten Bereich und gegebenenfalls den Grund. Bereits
 gebuchte Akkuinhalte behalten ihren damaligen Wirkungsgrad; Preis- und
 Bestandsschätzungen ohne Messleistung verwenden die festen EOS-Werte.
@@ -1695,7 +1703,8 @@ wird `GET /v1/prediction/series?key=feed_in_tariff_wh` verwendet; dessen €/Wh 
 Ein fehlender Tarif ist nicht gleich 0: Direkte PV-Nutzung und neue PV-Speicherladungen
 werden bis zum Vorliegen eines Tarifs mit unbekannten Kosten geführt. Während eines
 vorübergehenden Fehlers bleibt ein zuletzt gelesener konstanter Tarif erhalten; zeitabhängige
-Tarife werden nur innerhalb ihrer gültigen Intervalle verwendet. Tarife werden alle fünf
+Tarife werden nur innerhalb ihrer gültigen Intervalle verwendet; eine Lücke in der Preisreihe
+gilt als unbekannter Preis und übernimmt nicht den vorherigen. Tarife werden alle fünf
 Minuten erneut gelesen, nach Fehlern nach einer Minute.
 
 Die frühere Standardeinstellung 0 wird auf automatische EOS-Übernahme umgestellt;

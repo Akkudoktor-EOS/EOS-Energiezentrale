@@ -3,6 +3,7 @@ import json
 import sqlite3
 from contextlib import closing
 from datetime import timedelta
+from zoneinfo import ZoneInfo
 
 from ..model.domain import house_only
 from ..sdk.values import instant, number
@@ -33,12 +34,17 @@ def forecast_offset(solution, ems, result, start, step):
     """Index of slot 0 in the forecast inputs.
 
     Older EOS versions start the inputs at slot 0. EOS 0.4.0rc4 (``first_slot_fraction``) starts
-    them at local midnight; on a clock change day the planned prices show the hour to use.
+    them at midnight of its timezone (``start_timezone``), whatever offset ``start`` carries. Without
+    that timezone the planned prices show the hour to use on a clock change day.
     """
     if "first_slot_fraction" not in solution:
         return 0
-    elapsed = start - start.replace(hour=0, minute=0, second=0, microsecond=0)
-    wall, per_hour = int(elapsed.total_seconds() // step), round(3600 / step)
+    zone = solution.get("start_timezone")
+    if zone:
+        start = start.astimezone(ZoneInfo(zone))
+    midnight = start.replace(hour=0, minute=0, second=0, microsecond=0)
+    # Real time since midnight: a day with a clock change has 23 or 25 hours.
+    wall, per_hour = int((start.timestamp() - midnight.timestamp()) // step), round(3600 / step)
     inputs, planned = ems.get("electricity_price_per_wh"), result.get("electricity_price")
     if isinstance(inputs, list) and isinstance(planned, list) and planned:
         for offset in (wall, wall - per_hour, wall + per_hour, 0):

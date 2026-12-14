@@ -321,6 +321,7 @@ def test_a_released_vehicle_that_reports_complete_is_restarted_at_most_twice_by_
         charge_at(driver, clock, 60)
         # The charger's own setting is enabled and confirmed, then the session is restarted.
         assert server.writes == [{'sua': True}, {'frc': 1}, {'frc': 2}]
+        assert driver.restarts == 1
         assert server.data['sua'] is True and server.data['alw']
         assert any('go-e simulated unplugging' in record.getMessage() and 'enabled' in record.getMessage()
                    for record in caplog.records)
@@ -341,6 +342,8 @@ def test_a_released_vehicle_that_reports_complete_is_restarted_at_most_twice_by_
         charge_at(driver, clock, 4000)
         charge_at(driver, clock, 4060)
         assert server.writes[5:] == [{'frc': 1}, {'frc': 2}]
+        # Never reset, unlike the attempts: control compares it around each hold.
+        assert driver.restarts == 3
 
 
 @pytest.mark.parametrize('power_w', [0., 1500.])

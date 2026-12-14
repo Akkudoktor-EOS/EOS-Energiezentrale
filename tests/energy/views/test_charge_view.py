@@ -167,3 +167,32 @@ def test_a_forecast_without_pv_values_keeps_the_rest_of_a_charge_as_pv():
     plan = charge_plan(data(rows), NOW, pv_price_ct=8.)
     assert [item['kind'] for item in plan['segments']] == ['pv', 'pause']
     assert plan['pv_kwh'] == pytest.approx(3.7) and plan['battery_kwh'] == 0
+
+
+def test_immediate_charging_counts_pv_only_until_it_finishes():
+    rows = [row(0, 0, 78, solar=1500, house=500)]
+    plan = charge_plan(data(rows, live={'car_soc': 78, 'car_connected': True},
+                            charge_limits={**LIMITS, 'maximum_w': 10000}), NOW, pv_price_ct=8.)
+    # 1 kWh takes six minutes; the 1 kW surplus contributes 0.1 kWh.
+    now = plan['immediate_cost']
+    assert now['pv_kwh'] == pytest.approx(.1) and now['grid_kwh'] == pytest.approx(.9)
+    assert now['eur'] == pytest.approx(.278) and now['reached_at'] == (NOW + timedelta(minutes=6)).isoformat()
+
+
+def test_a_target_reached_exactly_at_departure_is_reached():
+    departure = NOW + timedelta(hours=1)
+    rows = [row(0, 1000, 78, grid=1000), row(1, 5000, 80, grid=5000)]
+    plan = charge_plan(data(rows, live={'car_soc': 78, 'car_connected': True}, charge_departure=departure.isoformat()),
+                       NOW, pv_price_ct=8.)
+    assert plan['reached_at'] == departure.isoformat() and plan['buffer_s'] == 0
+    assert plan['curve'][-1] == {'time': departure.isoformat(), 'soc': 80}
+    # The energy after the departure stays out of the plan.
+    assert plan['grid_kwh'] == pytest.approx(1)
+
+
+@pytest.mark.parametrize('fast', [False, True])
+def test_battery_control_alone_leaves_the_vehicle_plan_display_only(fast):
+    control = {'battery': {'enabled': True}, 'vehicle': {'enabled': False}}
+    assert charge_plan(data(plan_rows(), control=control, settings={'fast': fast}), NOW, 8.)['state'] == 'read_only'
+    control['vehicle']['enabled'] = True
+    assert charge_plan(data(plan_rows(), control=control), NOW, 8.)['state'] == 'active'

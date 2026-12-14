@@ -205,7 +205,8 @@ Es sind bis zu acht Speicher/PV-Geräte möglich. Mehrere Batterien benötigen
 jeweils ihre Kapazität und maximale Lade-/Entladeleistung. Das gemeinsame Budget
 aus **Technische Grenzen** gilt zusätzlich. Meldet ein Speicher-Plugin aktuelle
 Leistungsgrenzen, begrenzen diese die Zuteilung ebenfalls. Bei gemischten Plugins
-werden vor jeder Verteilung zunächst neutrale Grenzen auf allen Speichern bestätigt;
+werden vor jedem Wechsel von Modus oder Richtung zunächst neutrale Grenzen auf allen
+Speichern bestätigt; bei unveränderter Richtung werden Reduzierungen vor Erhöhungen gesendet;
 reine PV-Plugins besitzen keine Schreibmethoden. Bei Fehlern wird die Automatik-Rückgabe
 auf allen Speichern versucht. Die letzte Batterie kann entfernt werden; ohne
 Speicher bleibt die Speichersteuerung unbenutzbar und die Verbindungsansicht zeigt
@@ -1169,11 +1170,16 @@ Optional ist `_hold(self, amps, state)`: Die Regelung ruft es auf, wenn eine bes
 Ladefreigabe mit unverändertem Strom weiterläuft und deshalb kein `_charge` folgt.
 Standardmäßig sendet es nichts; ein Plugin kann damit etwa ein Fahrzeug neu starten,
 das trotz Freigabe von selbst aufgehört hat (siehe go-e `simulate_unplugging`).
+Es erhöht dann `self.restarts`, damit die Regelung die Leistung neu reserviert.
 Ebenfalls optional ist `idle_reason(self)` ohne Geräteabfrage: Es erklärt, warum ein
 freigegebenes, angeschlossenes Fahrzeug keinen Strom aufnimmt, mit einer festen Ursache
 aus `energy/sdk/failures.py` (`IDLE_REASONS`) oder `None`. Die Energiezentrale nutzt
 sie nur für den Hinweis „Fahrzeug lädt trotz Freigabe nicht“; Fehler darin ändern die
 Regelung nicht.
+Schaltet ein Wallbox-Plugin über einen HA-Schalter frei, beweist dessen „aus“ kurz nach dem
+Start noch keinen Stopp. `PendingStart` aus `energy/sdk` merkt sich den eigenen Start
+(`begin()` vor dem Einschalten, `observe()` beim Lesen) und bestätigt ein Ausschalten mit
+`stop()` erst durch eine danach gemeldete Rückmeldung; `EntityWallbox` nutzt es bereits.
 Ein optionales `close(self)` beendet nach bestätigter Geräterückgabe beim Entladen
 der Integration eigene Listener oder Verbindungen (siehe OCPP). Feldtyp `password`
 zeigt ein verdecktes Eingabefeld; der gespeicherte Wert wird nie als Vorgabewert an
@@ -1221,7 +1227,9 @@ HA-Speicher melden ihre Register- beziehungsweise Leistungsentitätsgrenzen.
 Die beiden SoC-Werte sind pro Gerät anzuwendende Entlade-/Ladegrenzen.
 `net_demand_w` beschreibt den gemeinsamen Bedarf vor Speicherunterstützung;
 positiv bedeutet Entladebedarf, negativ Ladeüberschuss. `required_discharge_w`
-verlangt eine vor dem PV-Ladestart verfügbare Gruppenleistung. Einzelgeräte können
+verlangt eine vor dem PV-Ladestart verfügbare Gruppenleistung. Sie ist kein Entladeziel:
+Solange das Fahrzeug noch nichts bezieht, würde eine erzwungene Entladung ins Netz fließen.
+Einzelgeräte können
 diese Angaben weiterhin ignorieren. Ein Plugin mit
 `requires_dispatch_context = True` erhält sie vom Controller; fehlender oder
 ungültiger Kontext darf keine ungesicherte Gruppensteuerung auslösen.

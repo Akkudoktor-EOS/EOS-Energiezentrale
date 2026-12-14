@@ -75,6 +75,10 @@ Profilgrenzen auflösbar bleiben. Eine unveränderte positive Nennleistung ist
 dabei keine Ladefreigabe. Beim Wiederverbinden werden die erkannten Ladegrenzen
 und anschließend das geplante Ladeziel erneut synchronisiert.
 
+Ein gelöschtes Ladeziel eines verbundenen Fahrzeugs mit Profil setzt die obere
+SoC-Grenze auf das technische Minimum des Profils statt auf 0 %. Eine Grenze
+darunter ergäbe eine leere SoC-Spanne, mit der EOS die gesamte Planung ablehnt.
+
 Die Kostenschätzung verwendet die `effective_*`-Kapazität und Wirkungsgrade aus
 EOS. Diese Profilwerte gelten am Referenzbetriebspunkt und sind eine Näherung,
 keine zeitaktuelle Messung der Verluste. Fehlen sie, wird keine Null-Effizienz
@@ -100,9 +104,10 @@ erhalten, aber mit drei Unterschieden:
   Die Startzeit wird deshalb in diese Zeitzone umgerechnet; ohne gültige Zeitzone
   gilt ihr eigener Versatz. Passt die Stunde nicht, wird die Lösung verworfen und
   beim nächsten Abruf neu gelesen.
-- Die Eingangsreihen in `parameters.ems` (PV, Last, Preise) beginnen um lokale
-  Mitternacht statt bei Slot 0. Den Versatz bestimmt die Startzeit; an Tagen mit
-  Zeitumstellung bestätigen die geplanten Preise der Ergebnisreihe die richtige Stunde.
+- Die Eingangsreihen in `parameters.ems` (PV, Last, Preise) beginnen um Mitternacht
+  der EOS-Zeitzone statt bei Slot 0. Den Versatz bestimmt die seitdem tatsächlich
+  vergangene Zeit, unabhängig von der Schreibweise der Startzeit und auch an Tagen mit
+  Zeitumstellung; die geplanten Preise der Ergebnisreihe bestätigen die richtige Stunde.
 - Der erste Ergebnis-Slot deckt nur `first_slot_fraction` seines Intervalls ab;
   seine Energie wird über diese kürzere Dauer in Leistung umgerechnet.
 
@@ -134,7 +139,9 @@ new API and rejected before writing, never replaced with a fictitious positive
 or unlimited rating.
 
 Absent vehicles use zero charge rates and cleared goals, with the profile's
-configured SoC policy range kept at 0–100 %. Positive nameplate power does not
+configured SoC policy range kept at 0–100 %. Clearing the goal of a connected vehicle with
+a profile sets the upper SoC limit to the technical minimum of the profile rather than
+0 %: EOS refuses the whole plan for an empty SoC range. Positive nameplate power does not
 enable charging. Reconnection re-synchronizes limits and goals. Accounting reads
 resolved effective capacity/efficiencies at the profile reference point; missing
 values remain unavailable, while the existing ledger retains its last valid data.
@@ -163,10 +170,11 @@ with zero.
 
 The charts read the GENETIC solution. EOS 0.4.0rc4 (optimizer OHMRAKEL42) still
 serves it as a compatibility format, but without `start_solution_datetime`, with
-`parameters.ems` indexed from local midnight and with a first result slot covering
+`parameters.ems` indexed from midnight of the EOS timezone and with a first result slot covering
 only `first_slot_fraction` of its interval. The start of slot 0 is then read from
 `/v1/health` (`energy-management.start_datetime`) and must match `start_hour`; the
-input offset follows from it, confirmed by the planned prices on clock change days.
+input offset is the real time since that midnight, whatever offset the start carries and
+also on clock change days, confirmed by the planned prices.
 Older answers without `first_slot_fraction` are read as before, without a health request.
 
 Anonymized real EOS answers (health, hourly GENETIC solution and price prediction, UTC times)
