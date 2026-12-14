@@ -28,8 +28,9 @@ from ..vehicles.limits import (
     charging_profile, fixed_phases, optional_charger, reported_box, vehicle_box, vehicle_phases,
 )
 from .late_charging import LateCharging, charge_power, latest_start
+from .plan_fallback import FALLBACK_AFTER_S, PlanFallback, charge_seconds
 from ..eos.measurements import MeasurementSync, device_samples
-from ..sdk.failures import BackendError, DeviceReadError, brief_device_failure, connection_lost
+from ..sdk.failures import BackendError, DeviceReadError, brief_device_failure, connection_lost, forecast_failure_reason
 from ..sdk.issues import DEVICE_READ_GRACE_S, TransientGrace, failure_details
 from .pv_support import PVSupport
 from ..vehicles.projection import RANGE_MIN_SOC, RangeFactors, car_range_view, projected_vehicle_soc
@@ -199,6 +200,8 @@ class Controller:
         # Charging as late as possible for goals marked "late" (see late_charging).
         self.late_charging = LateCharging()
         self.late_logged = 'off'
+        self.plan_fallback = PlanFallback()
+        self.fallback_logged = 'off'
         # The wallbox reading of this cycle as the plugin reported it (see reported_box).
         self.wallbox_reading = None
         # Last logged cause of a control-initiated wallbox pause (see note_car_pause).
@@ -766,6 +769,9 @@ class Controller:
         if self.vehicle_idle.active() is not None:
             # Display only: an idle vehicle never blocks control.
             errors[VEHICLE_IDLE] = 'VehicleNotCharging'
+        if self.plan_fallback.state != 'off':
+            # Display only: the fallback itself is regular control without an EOS plan.
+            errors['plan_fallback'] = 'PlanFallback'
         present = [area for area in EOS_ISSUE_AREAS if area in errors]
         self.eos_grace.retain(present)
         for area in present:
@@ -812,8 +818,12 @@ class Controller:
             if accepted:
                 self.plan = candidate
             if incomplete:
+                # A plan older than an hour means EOS delivers no new plan, e.g. after a failed
+                # prediction provider; otherwise the plan lacks an instruction for a device.
+                age = (now - instant(candidate["generated_at"])).total_seconds()
                 self.errors["eos"] = "PlanIncomplete"
-                self.error_details['eos'] = {'exception': 'PlanIncomplete'}
+                self.error_details['eos'] = {'exception': 'PlanIncomplete',
+                                             'reason': 'plan_stale' if age >= 3600 else 'plan_incomplete'}
             else:
                 self.errors.pop("eos", None)
         except Exception as error:
@@ -836,7 +846,8 @@ class Controller:
             if self.forecast_failure_since is None or now < self.forecast_failure_since:
                 self.forecast_failure_since = now
             self.forecast_failure = type(error).__name__
-            self.error_details['forecast'] = failure_details(error)
+            # The fixed cause selects the panel text and is logged with the issue.
+            self.error_details['forecast'] = {**failure_details(error), 'reason': forecast_failure_reason(error)}
             self.report_forecast_availability(now)
 
     def report_forecast_availability(self, now):
@@ -1039,19 +1050,55 @@ class Controller:
         """'off', 'hold' or 'charge' for the selected goal, and its latest start."""
         from .charge_plans import selected_late
         options, daily = self.config.options, self.config.daily
-        phases = self.live.get('phases') if isinstance(getattr(self, 'live', None), dict) else None
-        if vehicle_phases(options) == 1:
-            phases = 1
-        elif phases not in (1, 3):
-            phases = vehicle_phases(options)
         power = charge_power(self.vehicle_profile[0] if self.vehicle_profile else None,
-                             options.get('max_current_a'), phases)
+                             options.get('max_current_a'), self.charge_phases())
         target = self.goal_target(now)
         start = latest_start(self.soc, target, options.get('capacity_wh'), options.get('charging_efficiency'),
                              power, departure)
         late = (selected_late(daily, now, self.config.zone) and not daily['fast']
                 and self.vehicle_connected is not False and self.soc_mode != 'none')
         return self.late_charging.decide(late, target, departure, self.soc, start, now), start
+
+    def fallback_decision(self, now, clock, departure, enabled):
+        """'off', 'wait' or 'charge' while EOS delivers no vehicle plan for an active goal."""
+        options = self.config.options
+        since = self.eos_failure_since.get(options.get('vehicle_resource'))
+        active = (enabled and not self.config.daily['fast'] and self.vehicle_connected is not False
+                  and self.soc_mode != 'none' and self.goal_active(now)
+                  and since is not None and (now - since).total_seconds() >= FALLBACK_AFTER_S)
+        target = self.goal_target(now)
+        if active and self.soc is not None and self.soc < target and self.plan_fallback.needs_prices(clock):
+            try:
+                rows = self.config.eos.electricity_prices(now, until=departure)
+                prices = [(instant(row['time']), instant(row['end']), row['price_ct']) for row in rows]
+            except Exception as error:
+                # Without prices the fallback charges right away; the cause stays visible.
+                _LOGGER.warning('Vehicle plan fallback without prices: %s', type(error).__name__)
+                prices = None
+            self.plan_fallback.store_prices(prices, clock)
+        power = charge_power(self.vehicle_profile[0] if self.vehicle_profile else None,
+                             options.get('max_current_a'), self.charge_phases())
+        needed = charge_seconds(self.soc, target, options.get('capacity_wh'),
+                                options.get('charging_efficiency'), power)
+        state = self.plan_fallback.decide(active, self.soc, target, departure, needed, now)
+        if state == 'off':
+            self.error_details.pop('plan_fallback', None)
+        else:
+            self.error_details['plan_fallback'] = {'exception': 'PlanFallback', 'reason': state,
+                                                   'prices': bool(self.plan_fallback.prices)}
+        if state != self.fallback_logged:
+            # Only the decision; SoC, target and prices are not logged.
+            log = _LOGGER.warning if state != 'off' and self.fallback_logged == 'off' else _LOGGER.info
+            log('Vehicle plan fallback: state=%s', state)
+            self.fallback_logged = state
+        return state
+
+    def charge_phases(self):
+        options = self.config.options
+        phases = self.live.get('phases') if isinstance(getattr(self, 'live', None), dict) else None
+        if vehicle_phases(options) == 1:
+            return 1
+        return phases if phases in (1, 3) else vehicle_phases(options)
 
     def goal_active(self, now):
         """Whether an active charge goal with a coming departure applies."""
@@ -1434,8 +1481,13 @@ class Controller:
         elif late == 'hold' and planned > 0:
             # Before the latest start the grid charge waits; PV surplus may still charge.
             planned, plan_pv, pv = 0, True, True
+        fallback = self.fallback_decision(now, clock, departure, car_enabled and late == 'off')
+        if fallback == 'charge' and planned == 0:
+            planned, plan_pv = maximum_power, False
+        live['plan_fallback'] = fallback
         live['late_charging'] = {'state': late, 'latest_start': late_start.isoformat() if late_start else None}
-        planned, pv = self.hold_plan_decision(car_enabled and (plan_ready or late == 'charge'), planned, bool(plan_pv),
+        planned, pv = self.hold_plan_decision(car_enabled and (plan_ready or late == 'charge' or fallback != 'off'),
+                                              planned, bool(plan_pv),
                                               pv, box, now, clock)
         if not (pv and planned == 0):
             self.pv_session = False

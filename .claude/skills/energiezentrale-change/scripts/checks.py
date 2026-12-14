@@ -127,10 +127,11 @@ def consistency(files):
     """Cheap repository rules that the CI does not check; returns warnings."""
     warnings = []
     for directory in (f'{INTEGRATION}/energy/i18n', f'{INTEGRATION}/translations'):
-        de, en = (flat(json.loads((ROOT / directory / f'{lang}.json').read_text(encoding='utf-8')))
-                  for lang in ('de', 'en'))
-        if de != en:
-            warnings.append(f'{directory}: de/en keys differ ({len(de - en)} only de, {len(en - de)} only en)')
+        en = flat(json.loads((ROOT / directory / 'en.json').read_text(encoding='utf-8')))
+        for lang in ('de', 'es'):
+            other = flat(json.loads((ROOT / directory / f'{lang}.json').read_text(encoding='utf-8')))
+            if other != en:
+                warnings.append(f'{directory}: {lang}/en keys differ ({len(other - en)} only {lang}, {len(en - other)} only en)')
     strings = flat(json.loads((ROOT / INTEGRATION / 'strings.json').read_text(encoding='utf-8')))
     english = flat(json.loads((ROOT / INTEGRATION / 'translations/en.json').read_text(encoding='utf-8')))
     if strings != english:

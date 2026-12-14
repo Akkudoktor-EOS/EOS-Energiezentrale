@@ -1,14 +1,16 @@
 """EOS REST API client."""
 from datetime import timedelta
+from time import monotonic
 from urllib.error import HTTPError
 from urllib.parse import quote, urlencode
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import re
 
 from ..eos.battery_profile import (
     accounting_values, confirmed, limits_patch, matches, profiled, updated_collection,
 )
 from ..eos.efficiency_curves import CurveError, battery_curves, inverter_curves
-from ..sdk.failures import BackendError
+from ..sdk.failures import BackendError, SolutionStartUnknown
 from ..sdk.http import base_url, configuration_lock, request, set_backend_timeout
 from ..sdk.values import instant, number
 
@@ -31,6 +33,10 @@ def eos_timeout(value):
     return float(value)
 
 
+# The EOS timezone only changes with its configuration; the forecast reuses it this long.
+TIMEZONE_MAX_AGE_S = 3600
+
+
 # EOS profile names as written by the setup wizard (eos_setup.NAME).
 PROFILE_NAME = re.compile(r'[A-Za-z0-9_.-]{1,64}\Z')
 
@@ -41,6 +47,8 @@ class EOS:
         self._configuration_lock = configuration_lock(self.url)
         if timeout is not None:
             set_backend_timeout(self.url, eos_timeout(timeout))
+        # (zone or None, monotonic time read) of general.timezone; see timezone().
+        self._timezone = None
 
     def plan(self):
         return request(self.url + "/v1/energy-management/plan")
@@ -53,20 +61,49 @@ class EOS:
             health = self.health()
             management = health.get("energy-management") if isinstance(health, dict) else None
             start = instant(management.get("start_datetime")) if isinstance(management, dict) else None
-            if start is None or start.hour != solution.get("start_hour"):
-                raise ValueError("EOS solution start is unknown")
+            if start is None:
+                raise SolutionStartUnknown("EOS solution start is unknown")
+            # start_hour is the hour in the timezone configured in EOS; the health start may
+            # arrive in UTC (Z). Without a usable timezone, the start's own offset applies.
+            zone = self.timezone()
+            if (start.astimezone(zone) if zone is not None else start).hour != solution.get("start_hour"):
+                raise SolutionStartUnknown("EOS solution start is unknown")
             solution = {**solution, "start_solution_datetime": start.isoformat()}
         return solution
 
     def health(self):
         return request(self.url + '/v1/health')
 
-    def electricity_prices(self, now):
-        """Raw prediction slots, with EOS fees applied; independent of optimization readiness."""
+    def timezone(self):
+        """The timezone configured in EOS (general.timezone), or None if missing or unknown.
+
+        It is read again after TIMEZONE_MAX_AGE_S. A failed read is raised, not cached.
+        """
+        cached = self._timezone
+        if cached is not None and monotonic() - cached[1] < TIMEZONE_MAX_AGE_S:
+            return cached[0]
+        configuration = request(self.url + "/v1/config")
+        general = configuration.get("general") if isinstance(configuration, dict) else None
+        name = general.get("timezone") if isinstance(general, dict) else None
+        try:
+            zone = ZoneInfo(name) if isinstance(name, str) and name else None
+        except (ZoneInfoNotFoundError, ValueError):
+            zone = None
+        self._timezone = (zone, monotonic())
+        return zone
+
+    def electricity_prices(self, now, until=None):
+        """Raw prediction slots, with EOS fees applied; independent of optimization readiness.
+
+        ``until`` extends the default three hours, at most to 48 hours.
+        """
         from ..eos.prices import price_intervals
+        end = now + timedelta(hours=3)
+        if until is not None:
+            end = min(max(until, end), now + timedelta(hours=48))
         query = urlencode({'key': 'elecprice_marketprice_wh', 'processing': 'raw', 'dropna': 'false',
                            'start_datetime': (now.replace(minute=0, second=0, microsecond=0) - timedelta(hours=1)).isoformat(),
-                           'end_datetime': (now + timedelta(hours=3)).isoformat()})
+                           'end_datetime': end.isoformat()})
         return price_intervals(request(self.url + '/v1/prediction/series?' + query), now)
 
     def feedin_accounting(self, now):

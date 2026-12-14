@@ -44,12 +44,32 @@ def test_current_limit_uses_both_hardware_and_attachment_and_refreshes():
         assert driver.read({},NOW).maximum==16
 
 
-@pytest.mark.parametrize('power',[None,True,-1,float('nan'),float('inf')])
+@pytest.mark.parametrize('power',[None,True,-101,float('nan'),float('inf')])
 def test_invalid_power_is_unknown_never_zero(power):
     with api() as (driver,server):
         server.values['powerflow']['total_active_power']=power
         measured=driver.read({},NOW)
         assert measured.watts is None and measured.sample is None
+
+
+@pytest.mark.parametrize('power',[-6,-21,-100])
+def test_slightly_negative_power_at_a_charge_start_reads_as_zero(power):
+    # Real NRGkick Gen2 readings a few seconds after a charge was released.
+    with api() as (driver,server):
+        server.values['general'].update(status=3,relay_state=15)
+        server.values['powerflow']['total_active_power']=power
+        measured=driver.read({},NOW)
+        assert (measured.watts,measured.sample,measured.phases)==(0,NOW,3)
+
+
+def test_open_relays_while_charging_starts_keep_the_selected_phases():
+    with api() as (driver,server):
+        server.values['general'].update(status=3,relay_state=0)
+        server.values['powerflow']['total_active_power']=1915
+        assert driver.read({},NOW).phases==3
+        # Two closed phase relays are no valid phase count.
+        server.values['general'].update(relay_state=7)
+        assert driver.read({},NOW).phases is None
 
 
 def test_read_failure_still_allows_independent_confirmed_pause():

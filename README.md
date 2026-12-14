@@ -108,7 +108,12 @@ protokolliert den Fehler, bis eine neue Anordnung gespeichert ist.
 
 ### Hausspeicher: Verlauf und EOS-Plan
 
-Die farbige Zeitleiste zeigt vergangene und geplante Betriebsmodi. Darunter stehen
+Die farbige Zeitleiste zeigt vergangene und geplante Betriebsmodi; die Farben und die
+Legende stehen für den EOS-Modus. Geplante Abschnitte heißen danach, was der Speicher laut
+Prognose tut (PV-Laden, Netzladen, deckt das Haus, hält Ladestand), stundenweise geteilt,
+wenn sich das ändert; ein angetippter Abschnitt nennt zusätzlich den EOS-Modus. So
+erscheint etwa `NON_EXPORT` (nur „nicht einspeisen“) nachts ohne PV als „Hält Ladestand“
+statt als PV-Laden. Das gilt auch für den Zeitstrahl der Übersicht. Darunter stehen
 Lade-/Entladeleistung, PV-Produktion, Ladezustand und Strompreis. Durchgezogene
 Linien zeigen Messwerte, gestrichelte Linien die Prognose.
 
@@ -304,7 +309,7 @@ Add-on-Build `0.3.0.dev2611122196862169`.
 |---|---|---|
 | EOS-API-Basisadresse / `eos_url` | `http://homeassistant.local:8503` | Erreichbare Adresse des separat laufenden EOS-Servers, einschließlich Port. |
 | Wartezeit auf EOS-Antworten / `eos_timeout_s` | `10` | 3–60 Sekunden ohne Daten von EOS, bevor ein Abruf als Zeitüberschreitung gilt. Während der Optimierung antwortet EOS auf einem ausgelasteten Host verzögert; dann den Wert erhöhen. Eine Messwertübertragung an EOS kann einen Regelzyklus höchstens so lange aufhalten. |
-| Panel-Sprache / `language` | `auto` | Übernimmt die Sprache des HA-Frontends. Alternativen: `de`, `en`; Rückfall ist Englisch. |
+| Panel-Sprache / `language` | `auto` | Übernimmt die Sprache des HA-Frontends. Alternativen: `de`, `en`, `es`; Rückfall ist Englisch. |
 | EOS-Speicherressource / `battery_resource` | `battery1` | Ressourcen-ID des Hausspeichers im EOS-Plan. |
 | EOS-Fahrzeugressource / `vehicle_resource` | `ev1` | Ressourcen-ID des Autos im EOS-Plan. |
 
@@ -1251,6 +1256,15 @@ Ziel, auch ohne aktuellen EOS-Plan, und bleibt dabei, bis das Ziel erreicht ist.
 Fahrzeugansicht zeigt „Spät laden ab …“ bzw. „Spät laden · lädt bis zum Ziel“. Ohne
 Fahrzeug-SoC, ohne bekannte Ladeleistung oder Kapazität und bei Schnellladen wird nichts
 zurückgehalten.
+
+**Ersatzladen ohne EOS-Plan:** Liefert EOS länger als 15 Minuten keinen verwendbaren Plan
+für das Fahrzeug, etwa weil in EOS ein Prognoseanbieter wie der Wetterdienst ausgefallen ist,
+lädt die Energiezentrale ein aktives Ladeziel mit Abfahrt selbst. Sie wählt aus der
+EOS-Preisprognose die günstigsten Zeiten vor der Abfahrt (mit 30 Minuten Puffer), die die
+noch fehlende Ladezeit samt 15 % Reserve abdecken, und lädt dann mit voller Leistung. Fehlen
+Preise oder reichen die bekannten Preiszeiten nicht, lädt sie sofort. Der Hinweis „Ersatzladen“
+nennt den Zustand; mit dem nächsten gültigen EOS-Plan endet das Ersatzladen. Bei
+**Spät laden**, Schnellladen und ohne Fahrzeug-SoC gilt es nicht.
 
 Unter **Einstellungen → Kalender** Bundesland und gegebenenfalls
 Augsburg als örtliche Sonderregelung auswählen. Für betroffene Gemeinden Bayerns,
