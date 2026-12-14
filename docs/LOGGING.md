@@ -277,6 +277,15 @@ Ein Ursachenwechsel wird als Änderung, Laden oder das Ende der Freigabe als Beh
 protokolliert. Der Hinweis beeinflusst die Regelung nicht. Ohne Fahrzeug-SoC (Gastfahrzeug
 oder Fahrzeug ohne SoC-Sensor) erscheint er auch, wenn das Fahrzeug voll ist.
 
+Kann die EOS-Prognose nicht gelesen werden, erscheint `forecast` (Kennung
+`system/forecast`) mit der festen Ursache unter `details.reason`: `timeout` (EOS antwortet
+nicht rechtzeitig), `unreachable` (keine Verbindung), `http_error` (EOS meldet einen
+HTTP-Fehler), `start_unknown` (Start der Lösung passt nicht zum Lauf, etwa durch eine
+abweichende Zeitzone oder eine laufende Berechnung), `invalid_solution` (unvollständige
+oder unerwartete Antwort) oder `unknown`. Panel und Log zeigen dieselbe Ursache; Adresse
+und Antworttext werden nicht übernommen. Ein Ursachenwechsel wird als Änderung, ein
+erfolgreicher Abruf als Behebung protokolliert.
+
 Kann die Zuordnung von Fahrzeugen zu Wallboxen nicht in `assignment.json` gespeichert
 werden, erscheint `assignment_save` (Kennung `system/assignment_save`) mit dem
 Ausnahmetyp. Die Regelung arbeitet mit der Zuordnung im Speicher weiter; nach einem
@@ -526,6 +535,14 @@ fixed cause is in `details.reason`, e.g. `vehicle_complete`, `vehicle_waiting`,
 as a change; charging or the end of the release as resolved. The notice never affects
 control. Without a vehicle SoC (guest vehicle or vehicle without SoC sensor) it also
 appears when the vehicle is full.
+
+If the EOS forecast cannot be read, `forecast` (ID `system/forecast`) appears with the
+fixed cause in `details.reason`: `timeout` (EOS did not answer in time), `unreachable`
+(no connection), `http_error` (EOS returned an HTTP error), `start_unknown` (the
+solution start does not match the run, e.g. a different time zone or a running
+optimization), `invalid_solution` (incomplete or unexpected response) or `unknown`. Panel
+and log show the same cause; address and response text are not included. A changed
+cause is logged as a change, a successful read as resolved.
 
 If the assignment of vehicles to wallboxes cannot be saved to `assignment.json`,
 `assignment_save` (ID `system/assignment_save`) appears with the exception type.
