@@ -22,6 +22,9 @@ from ..sdk import (
 REQUEST_DEADLINE_S = 5
 
 
+# Readings down to this many watts below zero are noise around zero, e.g. at a charge start.
+NOISE_W = 100
+
 class NRGkickAPIError(HardwareAPIError):
     """Safe error text: no credentials, URLs or private response bodies."""
 
@@ -148,8 +151,13 @@ class NRGkickLocal(WallboxDriver):
             relay = general.get("relay_state")
             if status == "charging":
                 active = (relay & 14).bit_count() if type(relay) is int and 0 <= relay <= 15 else None
-                selected = active if active in (1, 3) else None
-            watts = bounded(power.get("total_active_power"), 0, 25000)
+                # While a charge starts or stops the relays can still be open (0): the selected
+                # phase count applies. Any other count than one or three phases stays unknown.
+                selected = active if active in (1, 3) else selected if active == 0 else None
+            watts = bounded(power.get("total_active_power"), -NOISE_W, 25000)
+            if watts is not None:
+                # The meter reads a few watts below zero around the start of a charge.
+                watts = max(0., watts)
             maximum_phases = (min(phases,3 if grid == 7 else 1) if type(phases) is int and phases in (1,3)
                               and type(grid) is int and grid in (1,7) else None)
             if maximum_phases is not None and not self.features.phase_switching:

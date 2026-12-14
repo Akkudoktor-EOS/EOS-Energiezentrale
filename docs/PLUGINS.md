@@ -785,7 +785,11 @@ Gerät verfügbar. Weiterleitungen und Umgebungs-Proxys werden nicht benutzt.
 `/info` liefert Geräte-/Adaptergrenzen und die angeschlossenen Phasen; `/values`
 liefert aktuelle Gesamtwirkleistung und Gerätestatus; `/control` liefert die
 eingestellten Ladeparameter. Es werden frische Abfragen ohne alten Messwertcache
-verwendet. Fehlende, fehlerhafte oder ungültige Daten bleiben unbekannt. Die gültige
+verwendet. Fehlende, fehlerhafte oder ungültige Daten bleiben unbekannt. Eine leicht
+negative Gesamtwirkleistung bis −100 W, wie sie die NRGkick in den ersten Sekunden eines
+Ladevorgangs meldet, gilt als 0 W. Beim Laden zählt die Phasenzahl der geschlossenen
+Relais (`relay_state`); sind beim Start oder Ende noch alle Relais offen, gilt die
+eingestellte Phasenzahl. Die gültige
 Maximalstromstärke ist durch Gerät und Adapter begrenzt und wird vor Ladebefehlen
 erneut geprüft. Der Regler berücksichtigt zusätzlich die eigenen technischen
 Grenzen und die gemeinsame Netzanschlussleistung. Stromvorgaben erfolgen in 0,1 A.
