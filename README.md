@@ -108,7 +108,12 @@ protokolliert den Fehler, bis eine neue Anordnung gespeichert ist.
 
 ### Hausspeicher: Verlauf und EOS-Plan
 
-Die farbige Zeitleiste zeigt vergangene und geplante Betriebsmodi. Darunter stehen
+Die farbige Zeitleiste zeigt vergangene und geplante Betriebsmodi; die Farben und die
+Legende stehen für den EOS-Modus. Geplante Abschnitte heißen danach, was der Speicher laut
+Prognose tut (PV-Laden, Netzladen, deckt das Haus, hält Ladestand), stundenweise geteilt,
+wenn sich das ändert; ein angetippter Abschnitt nennt zusätzlich den EOS-Modus. So
+erscheint etwa `NON_EXPORT` (nur „nicht einspeisen“) nachts ohne PV als „Hält Ladestand“
+statt als PV-Laden. Das gilt auch für den Zeitstrahl der Übersicht. Darunter stehen
 Lade-/Entladeleistung, PV-Produktion, Ladezustand und Strompreis. Durchgezogene
 Linien zeigen Messwerte, gestrichelte Linien die Prognose.
 
