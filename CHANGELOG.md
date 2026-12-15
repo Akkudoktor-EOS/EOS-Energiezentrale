@@ -11,6 +11,24 @@ die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Rele
 
 ### Bugfixes
 
+- Bilanz: Rückwirkende Festpreise gelten auch für das Vergleichshaus und erzeugen keine scheinbare Ersparnis mehr, auch nicht in älteren Stunden mit Netzbezug ohne Preis; ältere Stunden mit nur teilweise bekanntem Preis fehlen im Vergleich. Lücken in der Einspeisevergütung, auch eine von EOS für jetzt gemeldete, und unbekannte Preise bleiben unbekannt; unvollständige Netzkosten, Vergleiche und Hochrechnungen sind gekennzeichnet oder nicht verfügbar. Feste Wirkungsgrade aus der EOS-Profilanpassung ersetzen die Akkukurve, und der Grund für fehlende Kurven bleibt sichtbar. In der Übersicht sind Kostenvergleich, Kostenprognose und Einspeisevergütung ohne bekannten Preis nicht verfügbar statt 0 €; nur teilweise bekannte Kosten, auch die Netzkosten mit Netzladen des Speichers ohne Preis, sind als bekannter Anteil gekennzeichnet, ebenso Netzbezug und Netzsaldo in der Auswertung. Siehe `README.md`.
+
+### Breaking Changes
+
+- Keine.
+
+### Security
+
+- Keine.
+
+## 1.1.1 - 2026-12-14
+
+### Features
+
+- Keine.
+
+### Bugfixes
+
 - Modbus-Speicher (u. a. Huawei SUN2000/LUNA2000): Quittierte ein ausgelastetes Gerät einen Speicherbefehl einmal nicht korrekt (`not_acknowledged`) oder meldete es sich mit der Modbus-Ausnahme 5/6 als beschäftigt, schaltete sich die Steuerung sofort und dauerhaft ab, obwohl Modbus gleich danach wieder normal lief (#153). Solche Fehler gelten jetzt wie eine verspätete Rückmeldung als kurz: Der Befehl wird bis zu 30 Sekunden lang erneut gesendet und per Rücklesen bestätigt; erst danach schaltet die Steuerung wie bisher ab. Außerdem nennen Log, Diagnosedaten und Hinweis die Ursache eines fehlgeschlagenen Gerätebefehls (`reason`, `exception_code`; z. B. „Gerät hat Befehle nicht korrekt bestätigt“ oder „Gerät ausgelastet“), und das Huawei-Plugin führt auch fehlgeschlagene Schreibzugriffe in seinen Diagnosedaten. Siehe `docs/LOGGING.md`.
 
 ### Breaking Changes

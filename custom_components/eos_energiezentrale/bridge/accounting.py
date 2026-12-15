@@ -83,8 +83,9 @@ class AccountingService:
                     or self.revision != revision):
                 return
             for key in ('last_eos_attempt', 'eos_battery', 'eos_error', 'eos_failure_details',
+                        'curves_reason', '_curve_state',
                         'last_pv_attempt', 'pv_tariff', 'pv_error', 'pv_failure_details'):
-                setattr(ledger, key, getattr(detached, key))
+                setattr(ledger, key, getattr(detached, key, None))
             coordinator.report_success('accounting_refresh')
             now = datetime.now(timezone.utc)
             for key in ('eos_error', 'pv_error'):

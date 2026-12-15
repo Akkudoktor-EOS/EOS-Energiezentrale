@@ -17,8 +17,10 @@ from the latest simulated charging hours of that session, energy and cost, so bo
 deliver the same energy in every period and day. A vehicle that stays plugged in then
 starts a new session at its current SoC; without an active goal it follows the energy
 it really receives. The virtual battery is not simulated again for
-those hours; the removed energy counts as grid import, as a vehicle charging at full
-power on plug-in draws far more than the battery's discharging power. While a session
+those hours; the removed energy lowers the grid import by the vehicle's share of it in
+that hour. An hour of an earlier release lacks that share: there all of it counts as grid
+import, as a vehicle charging at full power on plug-in draws far more than the battery's
+discharging power. While a session
 is open, its comparison is provisional.
 
 Costs are valued like the ledger values consumption: grid import at the grid price,
@@ -30,6 +32,7 @@ ledger report of the same hours, so they match its net cost without the grid bas
 which is the same in both homes. Amounts are kWh/EUR on the AC side.
 """
 import logging
+from dataclasses import dataclass
 
 from ..sdk.values import number
 from ..eos.efficiency_curves import efficiency
@@ -53,6 +56,10 @@ FIELDS = ('actual_eur', 'rest_eur', 'full_eur', 'car_actual_kwh', 'car_baseline_
 FLOWS = ('pv_kwh', 'real_load_kwh', 'real_import_kwh', 'real_export_kwh', 'real_charge_kwh', 'real_discharge_kwh',
          'sim_load_kwh', 'sim_import_kwh', 'sim_export_kwh', 'sim_direct_kwh', 'sim_charge_kwh', 'sim_discharge_kwh',
          'sim_battery_eur')
+# Grid import of both scenarios with its booked cost, for a tariff changed afterwards (see reprice).
+# Every vehicle keeps its part of the difference under the same two names without the scenario.
+IMPORTS = ('full_import_kwh', 'full_import_eur', 'rest_import_kwh', 'rest_import_eur')
+VEHICLE_IMPORTS = ('import_kwh', 'import_eur')
 # Real costs and consumption of the ledger consumers in the same hours, added by the report.
 SPLITS = ('costs', 'energy')
 
@@ -63,14 +70,61 @@ VERSION = 4
 MIN_COMPARISON_EUR = .01
 
 
+@dataclass
+class Slot:
+    """What the comparison vehicle of a session charged in one hour.
+
+    Stored as a list, ``[kwh, eur, session_kwh, import_kwh, import_eur]``, as earlier releases
+    read it. Hours of an earlier release lack the later fields: ``None`` means unknown.
+    """
+    kwh: float = 0.
+    eur: float = 0.
+    # Session energy at the end of the hour, for the simulated SoC.
+    session_kwh: float | None = None
+    # Grid import of the vehicle and its booked cost, for a tariff changed afterwards.
+    import_kwh: float | None = None
+    import_eur: float | None = None
+
+    @classmethod
+    def load(cls, value):
+        """A stored slot; anything else than a list of numbers is an empty hour."""
+        values = [number(item) for item in value[:5]] if isinstance(value, list) else []
+        values += [None] * (5 - len(values))
+        return cls(values[0] or 0., values[1] or 0., *values[2:])
+
+    def dump(self):
+        values = [self.kwh, self.eur, self.session_kwh, self.import_kwh, self.import_eur]
+        while values[-1] is None:
+            values.pop()
+        # A gap before a known field is stored as 0 like before.
+        return [0. if value is None else value for value in values]
+
+    def imports(self):
+        """The booked import fields, or none for an hour of an earlier release."""
+        if self.import_kwh is None or self.import_eur is None:
+            return {}
+        return {'import_kwh': self.import_kwh, 'import_eur': self.import_eur}
+
+
+def _sessions(sessions, convert):
+    """Copy of the sessions with their slots converted between list and Slot."""
+    return {key: {**value, **({'slots': {slot: convert(entry) for slot, entry in value['slots'].items()}}
+                              if isinstance(value.get('slots'), dict) else {})}
+            for key, value in sessions.items()}
+
+
 def empty():
-    return {**dict.fromkeys(FIELDS + FLOWS, 0.), 'vehicles': {}, **{key: {} for key in SPLITS}, 'soc': {}}
+    return {**dict.fromkeys(FIELDS + FLOWS + IMPORTS, 0.), 'vehicles': {}, **{key: {} for key in SPLITS}, 'soc': {}}
 
 
 def add(target, source):
     """Add ``source`` to ``target``; amounts are summed, the battery SoCs keep the latest value."""
     for key in FIELDS + FLOWS:
         target[key] = target.get(key, 0.) + source.get(key, 0.)
+    # An hour begun by an earlier release has no import costs; a part of them would mislead.
+    for key in IMPORTS:
+        if key in target:
+            target[key] += source.get(key, 0.)
     soc = target.setdefault('soc', {})
     soc.update({key: value for key, value in (source.get('soc') or {}).items() if value is not None})
     for split in SPLITS:
@@ -82,6 +136,9 @@ def add(target, source):
         entry = vehicles.setdefault(key, {'eur': 0., 'kwh': 0.})
         entry['eur'] += value.get('eur', 0.)
         entry['kwh'] += value.get('kwh', 0.)
+        for name in VEHICLE_IMPORTS:
+            if name in value:
+                entry[name] = entry.get(name, 0.) + value[name]
     return target
 
 
@@ -146,14 +203,15 @@ class SavingsModel:
         self.content = {key: number((state.get('content') or {}).get(key)) for key in SCENARIOS}
         self.value = {key: number((state.get('value') or {}).get(key)) or 0. for key in SCENARIOS}
         sessions = state.get('sessions')
-        self.sessions = {key: dict(value) for key, value in sessions.items()
-                         if isinstance(key, str) and isinstance(value, dict)} if isinstance(sessions, dict) else {}
+        self.sessions = _sessions({key: value for key, value in sessions.items()
+                                   if isinstance(key, str) and isinstance(value, dict)}, Slot.load) \
+            if isinstance(sessions, dict) else {}
         # Corrections of sessions settled while their vehicle stays plugged in, for interval().
         self.pending = []
 
     def state(self):
         return {'version': VERSION, 'content': dict(self.content), 'value': dict(self.value),
-                'sessions': {key: dict(value) for key, value in self.sessions.items()}}
+                'sessions': _sessions(self.sessions, Slot.dump)}
 
     def start(self, window):
         """Begin both virtual batteries empty, at their minimum SoC."""
@@ -273,11 +331,10 @@ class SavingsModel:
         """Remember the simulated charge per hour and the session energy at its end."""
         if slot is None or 'slots' not in session:
             return
-        entry = session['slots'].setdefault(slot, [0., 0., 0.])
-        # Hours restored from an earlier release carry no session energy yet.
-        entry.extend([0.] * (3 - len(entry)))
-        entry[0] += delivered
-        entry[2] = session['baseline_kwh']
+        # A new hour books its imports; one restored from an earlier release has none.
+        entry = session['slots'].setdefault(slot, Slot(import_kwh=0., import_eur=0.))
+        entry.kwh += delivered
+        entry.session_kwh = session['baseline_kwh']
 
     def finish(self, key, reason):
         """Corrections of the stored hours for what the comparison vehicle charged beyond
@@ -295,17 +352,19 @@ class SavingsModel:
             for slot, entry in reversed(list(slots.items())):
                 if remaining <= 1e-9:
                     break
-                kwh, eur = entry[0], entry[1]
-                take = min(kwh, remaining)
+                take = min(entry.kwh, remaining)
                 if take > 1e-12:
-                    corrections[slot] = {'slot': slot, 'vehicle': key, 'kwh': -take, 'eur': -eur * take / kwh}
+                    share = take / entry.kwh
+                    corrections[slot] = {'slot': slot, 'vehicle': key, 'kwh': -take, 'eur': -entry.eur * share,
+                                         **{name: -value * share for name, value in entry.imports().items()}}
                     remaining -= take
             if remaining > 1e-9:
                 corrections[None] = {'slot': None, 'vehicle': key, 'kwh': -remaining,
                                      'eur': -remaining * session['marginal_eur'] / session['baseline_kwh']}
             # The simulated SoC of every hour follows the corrected energy.
             for slot, entry in slots.items():
-                soc = self.simulated_soc(session, min(entry[2], session['actual_kwh'])) if len(entry) > 2 else None
+                soc = (self.simulated_soc(session, min(entry.session_kwh, session['actual_kwh']))
+                       if entry.session_kwh is not None else None)
                 if soc is not None:
                     corrections.setdefault(slot, {'slot': slot, 'vehicle': key, 'kwh': 0., 'eur': 0.})['sim_soc'] = soc
         _LOGGER.info('Savings comparison vehicle session ended: vehicle=%s reason=%s corrected_hours=%d',
@@ -371,19 +430,28 @@ class SavingsModel:
             if result['battery'] is not None:
                 self.content[key], self.value[key] = result['battery']
             amount[key + '_eur'] = result['cost_eur']
+            import_eur = result['import_kwh'] * (price_ct or 0.) / 100
+            amount.update({key + '_import_kwh': result['import_kwh'], key + '_import_eur': import_eur})
             if key == 'full':
                 self.flows(amount, row, result, max(0., load), loads['full'], max(0., pv), hours, window)
         total = sum(baseline.values())
         marginal = amount['full_eur'] - amount['rest_eur']
         for key, energy in baseline.items():
             share = marginal * energy / total if total > 0 else 0.
-            amount['vehicles'][key] = {'eur': share, 'kwh': energy}
+            imports = {name: (amount['full_' + name] - amount['rest_' + name]) * energy / total if total > 0 else 0.
+                       for name in VEHICLE_IMPORTS}
+            amount['vehicles'][key] = {'eur': share, 'kwh': energy, **imports}
             session = self.sessions.get(key)
             if session is None:
                 continue
             session['marginal_eur'] += share
             if slot is not None and 'slots' in session:
-                session['slots'][slot][1] += share
+                entry = session['slots'][slot]
+                entry.eur += share
+                # Hours restored from an earlier release carry no imports.
+                if entry.imports():
+                    entry.import_kwh += imports['import_kwh']
+                    entry.import_eur += imports['import_eur']
         amount['car_baseline_kwh'] = total
         amount['soc'].update({key: value for key, value in socs.items() if value is not None})
         stored = []
@@ -408,13 +476,67 @@ def correct(amount, item, energy=True):
     amount['full_eur'] = amount.get('full_eur', 0.) + eur
     if energy:
         amount['sim_load_kwh'] = max(0., amount.get('sim_load_kwh', 0.) + kwh)
-        amount['sim_import_kwh'] = max(0., amount.get('sim_import_kwh', 0.) + kwh)
+        # The grid share of the removed charging, as the fixed tariff reprices it; an hour of an
+        # earlier release does not know it and counts all of it as grid import.
+        imported = item.get('import_kwh', kwh) if IMPORTS[0] in amount else kwh
+        amount['sim_import_kwh'] = max(0., amount.get('sim_import_kwh', 0.) + imported)
     entry = amount.setdefault('vehicles', {}).setdefault(key, {'eur': 0., 'kwh': 0.})
     entry['eur'] += eur
     entry['kwh'] += kwh
+    if energy and IMPORTS[0] in amount:
+        for name in VEHICLE_IMPORTS:
+            amount['full_' + name] += item.get(name, 0.)
+            entry[name] = entry.get(name, 0.) + item.get(name, 0.)
     if item.get('sim_soc') is not None:
         amount.setdefault('soc', {})[key + '|sim'] = item['sim_soc']
     return amount
+
+
+# Simulated flows with a cost other than the grid import.
+PRICED_FLOWS = ('pv_kwh', 'sim_direct_kwh', 'sim_export_kwh', 'sim_charge_kwh', 'sim_discharge_kwh', 'sim_battery_eur')
+
+
+def import_price(amount):
+    """Grid price [ct/kWh] the stored comparison of an hour valued its import with, or None.
+
+    Only an hour whose comparison home bought everything from the grid shows it: without PV
+    and virtual battery its cost is the import alone.
+    """
+    kwh = amount.get('sim_import_kwh', 0.)
+    if kwh <= 1e-9 or any(abs(amount.get(name, 0.)) > 1e-9 for name in PRICED_FLOWS):
+        return None
+    return amount.get('full_eur', 0.) / kwh * 100
+
+
+def reprice(amount, price_ct, booked_ct):
+    """Value the simulated grid import of a report copy at the fixed price of its day.
+
+    The ledger report does the same with the real grid import; both homes keep one tariff.
+    The virtual battery holds only PV surplus, so nothing else depends on the grid price.
+    Hours of an earlier release lack the booked import cost: ``booked_ct`` is the price the
+    ledger booked in that hour or ``import_price``, and the vehicle's energy counts as grid
+    import. Returns False without such a price: the hour then has no comparison at the tariff
+    of the report.
+    """
+    if price_ct is None:
+        return True
+    vehicles = amount.get('vehicles') or {}
+    if IMPORTS[0] not in amount:
+        full = amount.get('sim_import_kwh', 0.)
+        if booked_ct is None:
+            return full <= 1e-9
+        if abs(booked_ct - price_ct) < 1e-9:
+            return True
+        rest = max(0., full - amount.get('car_baseline_kwh', 0.))
+        energy = sum(value.get('kwh', 0.) for value in vehicles.values())
+        for entry, prefix, kwh in [(amount, 'full_', full), (amount, 'rest_', rest)] + [
+                (value, '', (full - rest) * value.get('kwh', 0.) / energy) for value in vehicles.values() if energy > 0]:
+            entry.update({prefix + 'import_kwh': kwh, prefix + 'import_eur': kwh * booked_ct / 100})
+        amount['estimated_seconds'] = amount.get('seconds', 0.)
+    for entry, prefix in [(amount, 'full_'), (amount, 'rest_')] + [(value, '') for value in vehicles.values()]:
+        entry[prefix + 'eur'] = (entry.get(prefix + 'eur', 0.) - entry.get(prefix + 'import_eur', 0.)
+                                 + entry.get(prefix + 'import_kwh', 0.) * price_ct / 100)
+    return True
 
 
 def coverage(booked, consumers):
