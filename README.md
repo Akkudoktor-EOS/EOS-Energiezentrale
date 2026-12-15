@@ -658,6 +658,7 @@ Die Einstellungen stehen zusätzlich als zwei `number`-Entitäten unter dem Ger�
 EOS Energiezentrale zur Verfügung. Ein zusätzlicher Binärsensor meldet
 **EOS-Speichergrenzen bestätigt**. Die tatsächlichen Entity-IDs im HA-Gerät nachsehen.
 Bei Änderungen einzeln über Entitäten muss nach jedem Schritt Mindest-SoC < Maximal-SoC gelten.
+Enthält die Geräteliste keinen Speicher, werden keine Speichergrenzen an EOS übertragen.
 
 Die Übergabe verwendet die konfigurierte Speicherressource, standardmäßig
 `battery1`. In der EOS-Antwort von `GET /v1/config` sind die Werte hier zu finden

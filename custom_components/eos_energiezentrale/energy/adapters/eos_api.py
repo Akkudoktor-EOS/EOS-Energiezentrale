@@ -10,7 +10,7 @@ from ..eos.battery_profile import (
     accounting_values, confirmed, limits_patch, matches, profiled, updated_collection,
 )
 from ..eos.efficiency_curves import CurveError, battery_curves, inverter_curves
-from ..sdk.failures import BackendError, SolutionStartUnknown
+from ..sdk.failures import BatteryMissing, BackendError, SolutionStartUnknown
 from ..sdk.http import base_url, configuration_lock, request, set_backend_timeout
 from ..sdk.values import instant, number
 
@@ -143,9 +143,9 @@ class EOS:
 
     def battery_accounting(self, resource):
         configuration = request(self.url + "/v1/config")
-        battery = configuration.get("devices", {}).get("batteries", {}).get(resource)
+        battery = (configuration.get("devices", {}).get("batteries") or {}).get(resource)
         if not isinstance(battery, dict):
-            raise ValueError("Stationary battery configuration missing")
+            raise BatteryMissing("Stationary battery configuration missing")
         values = accounting_values(battery)
         values["curves"], values["curves_reason"] = self.efficiency_curves(configuration, resource, battery)
         return values

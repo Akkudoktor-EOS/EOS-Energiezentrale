@@ -277,6 +277,16 @@ class EnergyAccountingRequirements(TestCase):
         self.ledger.refresh_eos(eos,"battery1",NOW+timedelta(hours=2))
         self.assertEqual(self.ledger.effective()["charge_efficiency"],.96)
 
+    def test_a_site_without_storage_needs_no_battery_in_eos(self):
+        from custom_components.eos_energiezentrale.energy.sdk.failures import BatteryMissing
+        eos=Mock()
+        eos.battery_accounting.side_effect=BatteryMissing("Stationary battery configuration missing")
+        self.ledger.refresh_eos(eos,"battery1",NOW,storage=False)
+        self.assertIsNone(self.ledger.eos_error)
+        # With storage in the device list the missing battery stays a visible problem.
+        self.ledger.refresh_eos(eos,"battery1",NOW+timedelta(hours=1))
+        self.assertEqual(self.ledger.eos_error,"unavailable")
+
     def test_invalid_settings_and_report_input_are_rejected(self):
         for values in ({"charge_efficiency":0},{"pv_price_ct":float('nan')},{"capacity_wh":True},{"extra":1}):
             with self.subTest(values=values), self.assertRaises(ValueError):

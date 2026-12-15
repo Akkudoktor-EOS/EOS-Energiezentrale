@@ -238,6 +238,7 @@ class FleetController(Controller):
         child.plan=self.plan
         child.resource_plans=self.resource_plans
         child.eos_failure_since=self.eos_failure_since
+        child.plan_failure_since=self.plan_failure_since
         child.forecast=[dict(row) for row in self.forecast]
         child.forecast_vehicle_resource=self.forecast_vehicle_resource
         child.forecast_failure_since=self.forecast_failure_since
@@ -498,8 +499,9 @@ class FleetController(Controller):
 
         Every vehicle controller, including the first, only reads the battery (MeterOnlyBattery).
         """
-        return device_samples(self.config.options.get('battery_resource'),soc=battery.soc,
-                              charge_w=battery.charge,discharge_w=battery.discharge)+super().eos_measurement_samples(battery,box)
+        storage=[] if self.storage_absent() else device_samples(self.config.options.get('battery_resource'),soc=battery.soc,
+                              charge_w=battery.charge,discharge_w=battery.discharge)
+        return storage+super().eos_measurement_samples(battery,box)
 
     def snapshot(self,now):
         from .charge_plans import plan_view

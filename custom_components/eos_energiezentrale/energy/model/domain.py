@@ -53,17 +53,24 @@ def plan_series(plan, resource):
     return sorted(result, key=lambda item: item.when)
 
 
-def current_instruction(plan, resource, now):
+def plan_valid(plan, now):
+    """Whether a plan was generated within the last hour and covers ``now``."""
     if not isinstance(plan, dict):
-        return None
+        return False
     generated = instant(plan.get("generated_at"))
     if not generated or not timedelta(0) <= now - generated < timedelta(hours=1):
-        return None
+        return False
     for key, is_valid in (("valid_from", lambda t: t <= now), ("valid_until", lambda t: now < t)):
         if plan.get(key) is not None:
             bound = instant(plan[key])
             if bound is None or not is_valid(bound):
-                return None
+                return False
+    return True
+
+
+def current_instruction(plan, resource, now):
+    if not plan_valid(plan, now):
+        return None
     raw = plan.get("instructions")
     if not isinstance(raw, list):
         return None

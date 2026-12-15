@@ -73,8 +73,8 @@ class AccountingService:
         coordinator = self.coordinator
         try:
             await coordinator.hass.async_add_executor_job(
-                detached.refresh_eos, self.app.config.eos, self.app.config.options['battery_resource'],
-                datetime.now(timezone.utc))
+                detached.refresh_eos, self.app.config.eos,
+                self.app.config.options['battery_resource'], datetime.now(timezone.utc), not self.app.storage_absent())
         except Exception as error:
             coordinator.report_failure('accounting_refresh', error, 'accounting')
             return
