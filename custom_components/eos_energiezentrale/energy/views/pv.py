@@ -4,6 +4,7 @@ from datetime import datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from ..sdk.values import instant, number
+from .charge import pv_surplus_w
 
 HOUR = timedelta(hours=1)
 # Hours with less forecast PV than this count as dark and may be folded into a night block.
@@ -133,18 +134,20 @@ def _battery_grid(forecast, now, end):
     for start, stop, power, row in _slots(forecast, 'battery'):
         if stop <= now or start >= end:
             continue
-        solar = number(row.get('solar')) or 0.
-        charging = power > CHARGING_W and solar < power * .8
+        # PV that covers the house load does not reach the battery; only the rest comes from the grid.
+        surplus = pv_surplus_w(row) or 0.
+        charging = power > CHARGING_W and surplus < power * .8
         if charging:
             hours = (stop - max(start, now)).total_seconds() / 3600
             price = number(row.get('price'))
+            kwh = (power - surplus) * hours / 1000
             if run is None:
                 run = {'start':max(start, now), 'end':stop, 'kwh':0., 'cost':0., 'priced':0., 'soc':None}
             run['end'] = stop
-            run['kwh'] += power * hours / 1000
+            run['kwh'] += kwh
             if price is not None:
-                run['cost'] += power * hours / 1000 * price
-                run['priced'] += power * hours / 1000
+                run['cost'] += kwh * price
+                run['priced'] += kwh
         elif run is not None:
             run['soc'] = number(row.get('battery_soc'))
             break

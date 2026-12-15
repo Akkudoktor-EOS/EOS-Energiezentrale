@@ -83,6 +83,11 @@ def _ratio(numerator, denominator, scale=100):
     return numerator / denominator * scale if denominator > 1e-9 else None
 
 
+def _priced(kwh, unknown):
+    """Whether a cost can be stated: no energy, or at least a part of it has a known price."""
+    return kwh <= 1e-9 or kwh - unknown > max(1e-12, kwh * 1e-9)
+
+
 # Where PV energy went, and how the consumption PV did not cover was supplied.
 PV_FLOWS = ('house', 'car', 'heat', 'storage', 'export')
 PV_GAPS = ('battery_pv', 'battery_grid', 'battery_unknown', 'grid', 'unknown')
@@ -152,6 +157,7 @@ def balance_values(report, consumers=('house', 'heat', 'car')):
             target = bins.setdefault(row['time'], {'time':row['time'], 'consumption_kwh':0., 'export_kwh':0.,
                                                    'storage_kwh':0., 'grid_import_kwh':0., 'grid_import_eur':0.,
                                                    'export_eur':0., 'cost_partial':False, 'pv_kwh':0.,
+                                                   'grid_import_unknown_kwh':0., 'export_unknown_kwh':0.,
                                                    'pv_direct_kwh':0., 'pv_storage_kwh':0., 'pv_export_kwh':0.,
                                                    'pv_flow':dict.fromkeys(PV_FLOWS, 0.), 'pv_gap':dict.fromkeys(PV_GAPS, 0.)})
             target[field] += row.get('kwh', 0)
@@ -162,6 +168,7 @@ def balance_values(report, consumers=('house', 'heat', 'car')):
             else:
                 target['grid_import_kwh'] += grid.get('kwh', 0)
                 target['grid_import_eur'] += grid.get('cost_eur', 0)
+            target['export_unknown_kwh' if key == EXPORT else 'grid_import_unknown_kwh'] += grid.get('cost_unknown_kwh', 0)
             target['cost_partial'] = target['cost_partial'] or grid.get('cost_unknown_kwh', 0) > .0001
             # PV production of the bin by its use: consumed directly, stored or fed in.
             pv = (row.get('sources', {}).get('pv') or {}).get('kwh', 0)
@@ -308,13 +315,13 @@ def grid_facts(balance, period):
     unit = UNITS.get(period, 'hour')
     bins = balance['bins']
     facts = []
-    for fact, field, price in (('max_export', 'export_kwh', 'feed_in_price_ct'),
-                               ('max_import', 'grid_import_kwh', 'grid_import_price_ct')):
+    for fact, field, cost, missing in (('max_export', 'export_kwh', 'export_eur', 'export_unknown_kwh'),
+                                       ('max_import', 'grid_import_kwh', 'grid_import_eur', 'grid_import_unknown_kwh')):
         row = max(bins, key=lambda item: item[field], default=None)
         if row is not None and row[field] > NOTABLE_KWH:
-            rate = balance[price]
             facts.append({'id': fact, 'time': row['time'], 'unit': unit, 'kwh': row[field],
-                          'eur': row[field] * rate / 100 if rate is not None else None})
+                          'eur': row[cost] if _priced(row[field], row[missing]) else None,
+                          **({'cost_partial': True} if row[missing] > .0001 else {})})
     days = balance['base_days']
     if facts and period != 'day' and days > 1:
         facts.append({'id': 'grid_per_day', 'export_kwh': balance['export_kwh'] / days,

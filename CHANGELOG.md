@@ -11,6 +11,26 @@ die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Rele
 
 ### Bugfixes
 
+- Einstellungen: Bei Speicher, Regelung und Feiertagen werden nur geänderte Felder gespeichert; zwischenzeitlich in Home Assistant geänderte Akkugrenzen bleiben erhalten. Ob ein Speichern die Akkugrenzen an EOS übergibt, entscheidet jetzt das Backend: Das erste Speichern dieser Einstellungen im Panel übergibt sie weiterhin, auch wenn nur andere Felder geändert wurden; bei Anlagen ohne Speicher und bei Änderungen über Home-Assistant-Entitäten nicht. Ein manueller PV-Preis darf nicht leer sein; ein gespeicherter genauerer Preis blockiert das Speichern anderer Kosten nicht. Ändert sich der Zustand während der Rückfrage zur Steuerung, wird neu gefragt statt umgekehrt geschaltet.
+- Ladeplan: Neue und geänderte Ladeziele gehen beim ersten Aktualisieren nicht mehr verloren. Sofortladen zählt PV nur bis zum Ladeende, ein genau zur Abfahrt erreichtes Ziel gilt als erreicht, und ohne Fahrzeugsteuerung steht „nur Anzeige“.
+- Auswertung und Übersicht: Negative Stromkosten erscheinen im Euro-Diagramm mit genau einem Vorzeichen, Spitzenstunden zeigen ihre gebuchten Kosten (bei nur teilweise bekanntem Preis als bekannter Anteil gekennzeichnet), und im Euro-Diagramm zeigt die Achse das Vorzeichen, die Legende keine feste Richtung mehr. Nach einem Ladefehler stehen keine Werte eines anderen Zeitraums unter der Überschrift, statt „kein Verbrauch“ steht, dass der Bericht nicht geladen werden konnte, und der Fehler einer schon verlassenen Auswahl verwirft den angezeigten Bericht nicht. Akkuladung gilt nur dann als PV-Überschuss, wenn die PV-Leistung nach dem Hausverbrauch ausreicht; bei gemischter Ladung zählt nur der Netzanteil als Netzladung.
+
+### Breaking Changes
+
+- Keine.
+
+### Security
+
+- Keine.
+
+## 1.1.1 - 2026-12-14
+
+### Features
+
+- Keine.
+
+### Bugfixes
+
 - Modbus-Speicher (u. a. Huawei SUN2000/LUNA2000): Quittierte ein ausgelastetes Gerät einen Speicherbefehl einmal nicht korrekt (`not_acknowledged`) oder meldete es sich mit der Modbus-Ausnahme 5/6 als beschäftigt, schaltete sich die Steuerung sofort und dauerhaft ab, obwohl Modbus gleich danach wieder normal lief (#153). Solche Fehler gelten jetzt wie eine verspätete Rückmeldung als kurz: Der Befehl wird bis zu 30 Sekunden lang erneut gesendet und per Rücklesen bestätigt; erst danach schaltet die Steuerung wie bisher ab. Außerdem nennen Log, Diagnosedaten und Hinweis die Ursache eines fehlgeschlagenen Gerätebefehls (`reason`, `exception_code`; z. B. „Gerät hat Befehle nicht korrekt bestätigt“ oder „Gerät ausgelastet“), und das Huawei-Plugin führt auch fehlgeschlagene Schreibzugriffe in seinen Diagnosedaten. Siehe `docs/LOGGING.md`.
 
 ### Breaking Changes

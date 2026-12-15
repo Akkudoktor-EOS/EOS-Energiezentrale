@@ -319,6 +319,48 @@ describe('report pages', () => {
     expect(page.$('#usage-charts svg')?.getAttribute('aria-label')).toBe(de['billing.cost_chart'])
   })
 
+  it('draw negative import costs below zero and give every amount one sign', async () => {
+    const stamps = ['2026-02-01', '2026-02-02'] as const
+    const data = report({
+      date: stamps[0], end: '2026-03-01', base_days: 28,
+      consumers: {
+        house: { total: amount(8, 0.9), bins: [{ time: stamps[0], ...amount(4, 1.2) }, { time: stamps[1], ...amount(4, -0.3) }] },
+        export: { total: pvAmount(3, -0.24), bins: [{ time: stamps[0], ...pvAmount(3, -0.24) }] },
+      },
+    })
+    const page = open(() => data)
+    page.page.show('grid')
+    await flush()
+    const { charts, text } = page.page.store
+    const chart = charts.grid(data.balance?.bins ?? [], slotsOf(data, 'month', 'de-DE', 'Europe/Berlin'), true, { width: 1000 })
+    const zero = chart?.axis.find(item => item.strong)?.y ?? 0
+    const [first, second] = chart?.groups ?? []
+    // Paying for the feed-in stacks on the import cost; being paid for the import points down.
+    expect(first?.shapes[0]?.y).toBeLessThan(zero)
+    expect(first?.shapes[1]).toMatchObject({ height: expect.closeTo((first?.shapes[0]?.height ?? 0) / 5, 3) })
+    expect((first?.shapes[1]?.y ?? 0) + (first?.shapes[1]?.height ?? 0)).toBeCloseTo(first?.shapes[0]?.y ?? 0, 3)
+    expect(second?.shapes[0]?.y).toBeCloseTo(zero, 3)
+    expect(second?.shapes[0]?.height).toBeGreaterThan(10)
+    // Below zero lies a credit for the import here, not feed-in: the axis keeps the sign and the legend names no direction.
+    expect(chart?.axis.filter(item => item.y > zero).every(item => item.label.startsWith('-'))).toBe(true)
+    page.page.store.unit.value = 'eur'
+    await flush()
+    expect(page.text('.series-legend')).not.toMatch(/[↑↓]/)
+    page.page.store.unit.value = 'kwh'
+    await flush()
+    expect(page.text('.series-legend')).toContain('↑')
+    const shown = [first?.tooltip, ...text.prices('grid', data).rows.map(row => row.value), text.figures('grid', data, 'month').kpis[0]?.context,
+      text.fact({ id: 'max_export', time: stamps[0], unit: 'day', kwh: 3, eur: -0.24 }).tag].join(' | ')
+    expect(shown).toContain('-0,24')
+    expect(shown).not.toMatch(/[+−-]\s*[+−-]\d/)
+  })
+
+  it('say when the cost of a notable grid hour covers only its priced part', () => {
+    const { text } = open(() => report({ date: '2026-02-01', end: '2026-03-01', consumers: {} })).page.store
+    expect(text.fact({ id: 'max_import', time: '2026-02-01', unit: 'day', kwh: 2, eur: 0.3, cost_partial: true }).text).toContain(de['billing.known_portion'])
+    expect(text.fact({ id: 'max_import', time: '2026-02-01', unit: 'day', kwh: 2, eur: 0.3 }).text).not.toContain(de['billing.known_portion'])
+  })
+
   it('draw the power profile of a day in kW; costs and older days stay hourly', async () => {
     const hours = ['2026-11-18T08:00:00+00:00', '2026-11-18T09:00:00+00:00']
     const point = (time: string, pv: number, grid: number) => ({ time, house: { pv, battery: 0, grid, unknown: 0 }, total: { pv, battery: 0, grid, unknown: 0 }, grid: { import: grid, export: 0 } })
@@ -504,6 +546,56 @@ describe('report selection', () => {
       expect(page.page.store.selectPeriod('year')).toBe(true)
       reset()
     }
+  })
+
+  it('never shows the figures of another period under a heading whose report failed', async () => {
+    const data = report({ date: '2026-03-01', end: '2026-04-01', consumers: { house: { total: amount(123, 30), bins: [{ time: '2026-03-01', ...amount(123, 30) }] } } })
+    let fail = false
+    const page = open(() => { if (fail) throw new Error('timeout'); return data })
+    page.page.show('house')
+    await flush()
+    expect(page.kpis()[0]?.[1]).toBe('123 kWh')
+    fail = true
+    // A failed refresh of the same period keeps its report.
+    await page.page.store.load(true)
+    await flush()
+    expect(page.kpis()[0]?.[1]).toBe('123 kWh')
+    await page.click('[data-billing-bin]')
+    expect(page.text('[role="status"]')).toBe('timeout')
+    expect(page.kpis()[0]?.[1]).toBe('—')
+    // A timeout proves neither zero consumption nor missing intervals.
+    expect(root.textContent).not.toContain(de['usage.lead_none'])
+    expect(root.textContent).not.toContain(de['billing.no_data'])
+    expect(page.text('#usage-charts')).toBe(de['billing.report_unavailable'])
+    expect(page.text('.pnav b')).toBe('1. März 2026')
+    // The way forward stays open without a report.
+    expect(page.$<HTMLButtonElement>('.pnav [aria-label="' + de['billing.next'] + '"]')?.disabled).toBe(false)
+  })
+
+  it('ignores the failure of a selection that was left before it failed', async () => {
+    const month = report({ date: '2026-11-01', end: '2026-12-01', consumers: { house: { total: amount(123, 30), bins: [] } } })
+    let failYear: (reason: Error) => void = () => undefined
+    let failMonth = false
+    const page = open(values => {
+      if (values['period'] === 'year') return new Promise((_, reject) => { failYear = reject })
+      if (failMonth) throw new Error('timeout')
+      return month
+    })
+    page.page.show('house')
+    await flush()
+    expect(page.kpis()[0]?.[1]).toBe('123 kWh')
+    const { store } = page.page
+    store.selectPeriod('year')
+    const pending = store.load(true)
+    await flush()
+    // Back to the month before the year request fails; its refresh fails as well.
+    store.selectPeriod('month')
+    failMonth = true
+    failYear(new Error('year timeout'))
+    await pending
+    await flush()
+    expect(page.text('[role="status"]')).toBe('timeout')
+    expect(page.kpis()[0]?.[1]).toBe('123 kWh')
   })
 
   it('reloads a shown report at most once a minute while the panel refreshes', async () => {

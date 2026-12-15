@@ -1953,6 +1953,30 @@ class HomeAssistantRequirements(HomeAssistantCase):
         self.assertTrue(app.battery_sync_managed())
         app.config.eos.set_battery_limits.assert_called_once_with("battery1", *app.battery_limits_request())
 
+    async def test_first_panel_save_of_other_site_settings_hands_the_limits_over(self):
+        app = Controller(Mock(), Configuration(dict(DEFAULTS), Mock(), self.directory))
+        app.config.eos = Mock()
+        coordinator = EnergyCoordinator(self.hass, self.entry, app)
+        # The panel sends only the edited fields; the limits shown with them are confirmed as well.
+        await coordinator.async_change(settings={"regulation_interval_s": 30})
+        await self.settle()
+        self.assertTrue(app.battery_sync_managed())
+        app.config.eos.set_battery_limits.assert_called_once_with("battery1", *app.battery_limits_request())
+
+    async def test_other_settings_from_entities_or_without_storage_keep_the_limits_unmanaged(self):
+        for source, battery_count in (("entity:user", None), ("panel", 0)):
+            with self.subTest(source=source):
+                app = Controller(Mock(), Configuration(dict(DEFAULTS), Mock(), self.directory))
+                app.config.eos = Mock()
+                app.config.battery_limits_managed = False
+                if battery_count is not None:
+                    app.config.battery = Mock(driver=Mock(site_summary={'battery_count': battery_count}))
+                coordinator = EnergyCoordinator(self.hass, self.entry, app)
+                await coordinator.async_change(settings={"reserve_w": 200}, source=source)
+                await self.settle()
+                self.assertFalse(app.battery_sync_managed())
+                app.config.eos.set_battery_limits.assert_not_called()
+
     async def test_eos_sync_failure_log_excludes_exception_details_and_repeated_retries(self):
         app = Controller(Mock(), Configuration(dict(DEFAULTS), Mock(), self.directory))
         coordinator = EnergyCoordinator(self.hass, self.entry, app)

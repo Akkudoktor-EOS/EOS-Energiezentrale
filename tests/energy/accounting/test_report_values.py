@@ -105,6 +105,7 @@ def test_balance_combines_consumers_feed_in_storage_and_base_price_without_doubl
     assert balance['savings_eur'] == pytest.approx(6 * .30 - .62)
     assert balance['bins'] == [{'time':'h1', 'consumption_kwh':12, 'export_kwh':5, 'storage_kwh':0., 'grid_import_kwh':6,
                                'grid_import_eur':pytest.approx(1.80), 'export_eur':pytest.approx(.40), 'cost_partial':False,
+                               'grid_import_unknown_kwh':0., 'export_unknown_kwh':0.,
                                'pv_kwh':9, 'pv_direct_kwh':4, 'pv_storage_kwh':0., 'pv_export_kwh':5,
                                'pv_flow':{'house':4, 'car':0., 'heat':0., 'storage':0., 'export':5},
                                'pv_gap':{'battery_pv':0., 'battery_grid':0., 'battery_unknown':2, 'grid':6, 'unknown':0.}}]
@@ -193,3 +194,20 @@ def test_grid_charged_battery_energy_does_not_count_as_self_supply():
     assert view['savings_eur'] == pytest.approx(6 * .30 - .96)
     facts = {fact['id']: fact for fact in view['facts']}
     assert facts['best']['time'] == '2026-11-01' and facts['best']['percent'] == pytest.approx(200 / 3)
+
+
+def test_notable_grid_hours_cost_what_was_booked_in_them():
+    cheap, dear = amount(2, .20), amount(1, .70)
+    sold, unpriced = amount(3, .15, source='pv'), amount(1, 0, unknown=1, source='pv')
+    result = report_values({'period': 'day', 'consumers': {
+        'house': {'total': amount(3, .90), 'bins': [{'time': 'h1', **cheap}, {'time': 'h2', **dear}]},
+        'export': {'total': amount(4, .15, unknown=1, source='pv'),
+                   'bins': [{'time': 'h1', **sold}, {'time': 'h2', **unpriced}]}}}, ['house'])
+    facts = {fact['id']: fact for fact in result['views']['grid']['facts']}
+    assert facts['max_import']['time'] == 'h1' and facts['max_import']['eur'] == pytest.approx(.20)
+    assert facts['max_export']['eur'] == pytest.approx(.15) and 'cost_partial' not in facts['max_export']
+    partly = amount(5, .20, unknown=3)
+    result = report_values({'period': 'day', 'consumers': {
+        'house': {'total': partly, 'bins': [{'time': 'h1', **partly}]}}}, ['house'])
+    fact = result['views']['grid']['facts'][0]
+    assert fact['eur'] == pytest.approx(.20) and fact['cost_partial'] is True

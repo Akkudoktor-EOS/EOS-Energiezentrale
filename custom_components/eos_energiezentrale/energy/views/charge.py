@@ -79,7 +79,9 @@ def _absorb_short(segments):
 def _state(data, connected, soc, target, has_plan):
     if connected is False:
         return 'disconnected'
-    if not data.get('armed'):
+    # Battery control alone does not command the wallbox.
+    vehicle = (data.get('control') or {}).get('vehicle') or {}
+    if not data.get('armed') or not vehicle.get('enabled', True):
         return 'read_only'
     if WALLBOX_ERRORS & set(data.get('errors') or {}):
         return 'suspended'
@@ -90,12 +92,15 @@ def _state(data, connected, soc, target, has_plan):
     return 'active' if has_plan else 'no_plan'
 
 
-def _surplus_kwh(row, hours):
+def pv_surplus_w(row):
     """Forecast PV surplus over the house load in a row; None when the row has no PV forecast."""
     solar = number(row.get('solar'))
-    if solar is None:
-        return None
-    return max(0., solar - max(0., number(row.get('house_total')) or 0.)) * hours / 1000
+    return None if solar is None else max(0., solar - max(0., number(row.get('house_total')) or 0.))
+
+
+def _surplus_kwh(row, hours):
+    surplus = pv_surplus_w(row)
+    return None if surplus is None else surplus * hours / 1000
 
 
 def _sources(row, kwh, hours):
@@ -126,7 +131,9 @@ def _immediate(rows, now, need_kwh, maximum_w, pv_price, efficiency):
     for begin, end, hours, row in rows:
         price = number(row.get('price'))
         energy = min(left, maximum_w * hours / 1000)
-        surplus = _surplus_kwh(row, hours) or 0.
+        # Only the PV generated while charging counts, not that of the whole row.
+        used = energy / maximum_w * 1000
+        surplus = _surplus_kwh(row, used) or 0.
         from_pv = min(energy, surplus)
         from_grid = energy - from_pv
         if price is None:
@@ -135,7 +142,7 @@ def _immediate(rows, now, need_kwh, maximum_w, pv_price, efficiency):
         grid, pv = grid + from_grid, pv + from_pv
         left -= energy
         if left <= 1e-6:
-            reached = begin + timedelta(hours=energy / maximum_w * 1000)
+            reached = begin + timedelta(hours=used)
             return {'eur': cost, 'kwh': grid + pv, 'price_ct': cost / (grid + pv) * 100 if grid + pv else None,
                     'reached_at': reached.isoformat(), 'grid_kwh': grid, 'pv_kwh': pv}
     return None
@@ -173,6 +180,11 @@ def charge_plan(data, now, pv_price_ct=None):
         value = number(row.get('car_soc'))
         if value is not None and 0 <= value <= 100 and begin > now:
             result['curve'].append({'time':begin.isoformat(), 'soc':value})
+    # The level a row starts with at the very end still belongs to the plan; its energy does not.
+    final = next((value for row in data.get('forecast') or [] if instant(row.get('time')) == end
+                  and (value := number(row.get('car_soc'))) is not None and 0 <= value <= 100), None)
+    if final is not None:
+        result['curve'].append({'time':end.isoformat(), 'soc':final})
     if result['curve'] and target is not None:
         reached = next((point['time'] for point in result['curve'] if point['soc'] >= target - SOC_TOLERANCE), None)
         result['reached_at'] = reached

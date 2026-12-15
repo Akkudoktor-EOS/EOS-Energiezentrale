@@ -638,6 +638,23 @@ class Controller:
             return driver.site_summary['capacity_wh']
         return None
 
+    def has_storage(self):
+        """False only for a device site whose device list contains no storage."""
+        group=getattr(getattr(self.config.battery,'driver',self.config.battery),'site_summary',None)
+        return not (isinstance(group,dict) and group.get('battery_count')==0)
+
+    def hands_over_battery_limits(self, keys, *, panel):
+        """Whether saving these daily settings hands the storage limits over to EOS.
+
+        Explicit limits always do. Saving the site settings in the panel does as well, also when
+        only other fields were edited: the panel shows the limits with them and sends only the
+        edited fields. A site without storage has no limits to hand over.
+        """
+        if keys & {"battery_min_soc","battery_max_soc"}:
+            return True
+        from .fleet import SHARED_BATTERY_SETTINGS
+        return panel and bool(keys & SHARED_BATTERY_SETTINGS) and self.has_storage()
+
     def battery_sync_managed(self):
         return bool(getattr(self.config,'battery_limits_managed',False) or self.battery_group_capacity() is not None)
 
