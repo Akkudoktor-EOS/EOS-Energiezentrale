@@ -5,7 +5,7 @@ import json
 import re
 
 from ..sdk.states import reading
-from .controller import Controller
+from .controller import SHARED_BATTERY_SETTINGS, Controller
 from ..eos.measurements import device_samples
 from ..measurements.consumption import ConsumptionBalance, apply_balance, split_vehicles
 from ..sdk.contracts import BatteryCommand
@@ -20,10 +20,6 @@ from .alignment import ChargeTransitionDisplay, report_times
 from ..vehicles.limits import optional_charger
 from ..sdk.power_supply import configured_supply, requires_pause, supply_view
 from ..vehicles.assignment import DEFAULT_WINDOW_S, Assignments, car_profile, load_assignments
-
-SHARED_BATTERY_SETTINGS = {'battery_min_soc','battery_max_soc','battery_pv_support',
-                           'battery_pv_start','battery_pv_min_soc','battery_pv_wait_s','battery_pv_surplus_w',
-                           'reserve_w', 'regulation_interval_s', 'holiday_state', 'holiday_locality', 'holiday_catholic'}
 
 
 def vehicle_options(options, *, include_vehicles=False):
