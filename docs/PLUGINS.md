@@ -1224,6 +1224,12 @@ Die beiden SoC-Werte sind pro Gerät anzuwendende Entlade-/Ladegrenzen.
 positiv bedeutet Entladebedarf, negativ Ladeüberschuss. `required_discharge_w`
 verlangt eine vor dem PV-Ladestart verfügbare Gruppenleistung. Sie ist kein Entladeziel:
 Solange das Fahrzeug noch nichts bezieht, würde eine erzwungene Entladung ins Netz fließen.
+In einer Speichergruppe erhält jeder entladende Speicher nicht den gesamten
+Entladebedarf, sondern den Anteil von `net_demand_w`, der seinem Anteil an der zugeteilten
+Entladeleistung entspricht (`net_demand_w × discharge_w / Summe aller discharge_w`).
+Die Summe der Anteile ergibt wieder den gemeinsamen Bedarf, sodass mehrere Speicher, die
+jeweils auf ihren Wert regeln, den Bedarf nicht mehrfach decken. Speicher ohne Entladeanteil
+sowie ein Ladeüberschuss (`net_demand_w` ≤ 0) erhalten den Wert unverändert.
 Einzelgeräte können
 diese Angaben weiterhin ignorieren. Ein Plugin mit
 `requires_dispatch_context = True` erhält sie vom Controller; fehlender oder
