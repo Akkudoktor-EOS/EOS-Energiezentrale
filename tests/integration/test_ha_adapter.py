@@ -28,24 +28,27 @@ class Adapter(HomeAssistantCase):
 
     async def test_commands_become_the_matching_service_call(self):
         for domain, service in (('switch', 'turn_on'), ('switch', 'turn_off'), ('number', 'set_value'),
-                                ('select', 'select_option')):
+                                ('select', 'select_option'), ('button', 'press')):
             self.register(domain, service)
         await self.send('switch.wallbox', True)
         await self.send('switch.wallbox', False)
         await self.send('number.current', 16)
         await self.send('select.mode', 'pv')
+        await self.send('button.flex_start', True)
         self.assertEqual(self.calls, [
             ('switch', 'turn_on', {'entity_id': 'switch.wallbox'}),
             ('switch', 'turn_off', {'entity_id': 'switch.wallbox'}),
             ('number', 'set_value', {'entity_id': 'number.current', 'value': 16}),
-            ('select', 'select_option', {'entity_id': 'select.mode', 'option': 'pv'})])
+            ('select', 'select_option', {'entity_id': 'select.mode', 'option': 'pv'}),
+            ('button', 'press', {'entity_id': 'button.flex_start'})])
 
     async def test_malformed_or_unsupported_commands_never_reach_home_assistant(self):
-        for domain, service in (('switch', 'turn_on'), ('number', 'set_value'), ('light', 'turn_on')):
+        for domain, service in (('switch', 'turn_on'), ('number', 'set_value'), ('light', 'turn_on'), ('button', 'press')):
             self.register(domain, service)
         for entity, value in (('switch.wallbox; rm', True), ('', True), (None, True), ('switch.wallbox', 'on'),
                               ('switch.wallbox', 1), ('number.current', True), ('number.current', float('nan')),
-                              ('light.garage', True), ('sensor.power', 1)):
+                              ('light.garage', True), ('sensor.power', 1),
+                              ('button.flex_start', False), ('button.flex_start', 'press')):
             with self.subTest(entity=entity, value=value):
                 with self.assertRaises(ValueError):
                     await self.send(entity, value)

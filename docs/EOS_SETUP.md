@@ -344,14 +344,15 @@ Raumtemperaturverlauf, fehlende Außentemperatur in der Wetterprognose, fehlende
 oder veralteter Messwert oder sonstige Ursache. Der Text von EOS kann Messwerte
 enthalten und wird nicht übernommen. Ohne Wärmeplan bleibt der bisherige Hinweis.
 
-## SG-Ready-Empfehlung (Schattenbetrieb)
+## SG-Ready-Empfehlung und Relais
 
-EOS 0.4.0rc4 kennt kein SG-Ready. Unter **Konfigurieren → SG-Ready-Wärmepumpe
-(Schattenbetrieb)** leitet die Energiezentrale aus dem EOS-Wärmeplan einen
-SG-Ready-Zustand ab. Im Schattenbetrieb zeigt die Wärmepumpenseite die Empfehlung
-mit Grund und Beginn, und das Log hält jede Änderung fest; **kein Kontakt wird
-geschaltet**. Die Empfehlung braucht Raum- und Außentemperatur sowie einen
-aktuellen EOS-Wärmeplan (siehe oben).
+EOS 0.4.0rc4 kennt kein SG-Ready. Unter **Konfigurieren → SG-Ready-Wärmepumpe**
+leitet die Energiezentrale aus dem EOS-Wärmeplan einen SG-Ready-Zustand ab. Im
+Schattenbetrieb zeigt die Wärmepumpenseite die Empfehlung mit Grund und Beginn,
+und das Log hält jede Änderung fest; **kein Kontakt wird geschaltet**. Im Betrieb
+**Steuerung** schalten zwei Relais die Kontakte (siehe
+[Relais schalten](#relais-schalten)). Die Empfehlung braucht Raum- und
+Außentemperatur sowie einen aktuellen EOS-Wärmeplan (siehe oben).
 
 | Zustand | Wann |
 |---|---|
@@ -399,9 +400,162 @@ Warmwassertemperatur liefert wolflink als `sensor.warmwassertemperatur`.
 Die Empfehlung beginnt nach jedem Neustart der Integration ohne Sperrhistorie.
 Unter **Einstellungen → Diagnose · Messquellen** zeigt der Abschnitt
 **Wärmepumpe** die Eingänge (Warmwasserladung, Sperranforderung,
-Warmwassertemperatur) mit Alter und Status sowie die Empfehlung mit der jetzt
-geplanten und der mittleren geplanten Wärme, an der sie sich ausrichtet.
+Warmwassertemperatur, Relais) mit Alter und Status sowie die Empfehlung mit der
+jetzt geplanten und der mittleren geplanten Wärme, an der sie sich ausrichtet.
 
+### Relais schalten
+
+Für den Betrieb **Steuerung** werden zwei Relais als `switch` oder
+`input_boolean` eingetragen: **SG_0** am EVU-Eingang (Wolf X1 9/10) und **SG_1**
+am PV-Eingang (Wolf X1 11/12). Beide müssen Schließer sein, die stromlos offen
+sind; beide offen ist Zustand 2.
+
+| SG_0 | SG_1 | Zustand |
+|---|---|---|
+| offen | offen | 2 Normal |
+| geschlossen | geschlossen | 4 Anhebung |
+| geschlossen | offen | 1 Sperre (noch nicht geschaltet) |
+
+- **Vorerst nur Normal und Anhebung.** Empfiehlt der Plan oder die externe
+  Sperranforderung eine Sperre, bleiben die Kontakte auf Normal; die Seite nennt
+  „Sperre noch nicht freigegeben“. Damit entfällt auch die Kachelofensperre über
+  den EVU-Eingang, solange dort SG_0 angeschlossen ist.
+- **Reihenfolge:** Zur Anhebung schließt zuerst SG_1, beim Zurückschalten öffnet
+  zuerst SG_0. Dazwischen liegt kurz Zustand 3 (Einschaltempfehlung), nie die
+  Sperre.
+- **Bestätigung:** Jeder Schaltbefehl muss innerhalb von 5 Sekunden vom
+  Relaiszustand bestätigt werden. Bleibt die Bestätigung aus, erscheint der
+  Hinweis `system/sg_relay`, das Log meldet `Heat pump SG-Ready relay command not
+  confirmed`, und die Energiezentrale öffnet bis zum nächsten Start der
+  Integration nur noch (höchstens ein Versuch je Minute). Die übrige Regelung
+  läuft weiter.
+- **Nur bei aktiver Steuerung:** Die Relais folgen der Empfehlung nur, solange
+  die Steuerung der Energiezentrale (Akku oder Fahrzeug) eingeschaltet ist und
+  weder Notstrom noch das Warten nach einem Neustart sie pausiert. Beim
+  Ausschalten der Steuerung, nach einem Regelfehler, beim Stoppen der Integration
+  und in den Betrieben Aus und Schatten öffnet sie konfigurierte Relais.
+- **Nicht erreichbare Relais** werden nicht geschaltet; die Seite zeigt
+  „Relais nicht erreichbar“.
+- **ESPHome:** Beide Relais mit `restore_mode: ALWAYS_OFF` anlegen. Verliert das
+  Gerät die Verbindung zu Home Assistant, startet ESPHome nach `api:
+  reboot_timeout` (Vorgabe 15 min) neu und öffnet damit die Kontakte; den Wert
+  nicht auf 0 setzen.
+- Die Wärmepumpenseite und die Diagnose zeigen die Kontakte mit ihrem bestätigten
+  Zustand. Wolflink-Werte (Kesselsoll, Verdichterstatus) dienen noch nicht als
+  Bestätigung.
+
+### EEBus statt Relais (Wolf CHA)
+
+Wärmepumpen mit EEBus wie die Wolf CHA (mit Link home, ab der EEBus-Firmware)
+bieten die **Verdichter-Flexibilität** (EEBus OHPCF) an: Die Wärmepumpe meldet,
+dass sie jetzt einen Verdichterlauf mit etwa X W machen könnte, und ein
+Energiemanager darf ihn starten, pausieren oder fortsetzen. Die Leistung und
+was geheizt wird, wählt die Wärmepumpe selbst. Sollwerte lassen sich über EEBus
+bei der Wolf nicht anheben; eine echte Anhebung bleibt den SG-Ready-Kontakten
+vorbehalten.
+
+Die EEBus-Verbindung stellt eine EEBus-Bridge in Home Assistant her, z. B. das
+Add-on und die Integration [EEBUS von CoreTex](https://github.com/CoreTex/homeassistant-eebus):
+
+1. Firmware des Link home auf den EEBus-Stand bringen lassen (Wolf-Service,
+   auch aus der Ferne), EEBus in der Smartset-App einschalten.
+2. Add-on-Repository `https://github.com/CoreTex/homeassistant-eebus`
+   hinzufügen, **EEBUS Bridge** installieren und starten. Die „Local SKI“ aus dem
+   Add-on-Log in Smartset als Energiemanager eintragen bzw. ihr vertrauen.
+3. Die SKI der Wärmepumpe in der Add-on-Option `trusted_skis` eintragen (oder in
+   Home Assistant den Schalter „Trusted“ nutzen) und `enable_eg_control`
+   einschalten; ohne diese Option nimmt die Bridge keine Befehle an.
+4. Die Integration **EEBUS** über HACS installieren und mit Port 7050
+   einrichten.
+5. Die **Verbrauchsbegrenzung** (LPC) der Bridge ausgeschaltet lassen: Eine Wolf
+   CHA bietet keine Flexibilität an, solange irgendein Limit aktiv ist. Auch
+   „Use PV surplus“ der Bridge ausgeschaltet lassen, sonst steuern zwei
+   Energiemanager denselben Lauf.
+
+In den Optionen unter **SG-Ready-Wärmepumpe** statt der Relais eintragen: den
+Angebotssensor der Bridge („Optional consumption“, Zustände `available`,
+`scheduled`, `running`, `paused`, `completed`, `stopped`, `none`) sowie die
+Tasten **Start**, **Pause** und **Fortsetzen**. Relais und EEBus schließen
+sich aus.
+
+- **Anhebung (4)** startet einen angebotenen Lauf oder setzt einen eigenen,
+  pausierten Lauf nach der Mindestpause der Wärmepumpe fort. Bietet die
+  Wärmepumpe nichts an, zeigt die Seite „Die Wärmepumpe bietet gerade keinen
+  Verdichterlauf an“.
+- **Jeder andere Zustand** pausiert einen eigenen Lauf nach der Mindestlaufzeit
+  der Wärmepumpe, sofern sie eine Pause erlaubt. Eine empfohlene Sperre startet
+  nichts. Gestoppt wird nie, weil das das Angebot beendet. Läufe, die ein anderer
+  Energiemanager gestartet hat, bleiben unverändert.
+- **Bestätigung:** Jeder Befehl muss innerhalb von 60 Sekunden am Angebotssensor
+  ankommen (`running`/`scheduled` nach Start, `running` nach Fortsetzen,
+  `paused` nach Pause). Die Bestätigung wird in den folgenden Regelzyklen
+  geprüft und hält die Regelung nicht auf. Bleibt sie aus oder schlägt der
+  Tastendruck fehl, erscheint der Hinweis `system/sg_flex`, und eigene Läufe
+  werden bis zum nächsten Start der Integration nur noch pausiert.
+- Wie bei den Relais gilt das nur bei aktiver Steuerung, nicht im Notstrom; beim
+  Ausschalten der Steuerung wird ein eigener Lauf pausiert. Ein unbekannter
+  Angebotszustand wird angezeigt und nie beschaltet.
+- Wärmepumpenseite und Diagnose zeigen **EEBus-Flexibilität** mit dem
+  bestätigten Zustand (4, solange ein eigener Lauf geplant ist oder läuft,
+  sonst 2), dem Angebot der Wärmepumpe und dem Grund einer Abweichung. Der
+  digitale Zwilling folgt in der Steuerung diesem bestätigten Zustand.
+
+
+## Digitaler Zwilling: Normalbetrieb gegen SG-Ready
+
+Mit SG-Ready im Schattenbetrieb oder in der Steuerung rechnet ein digitaler Zwilling
+(`energy/heating/twin.py`) die Wärmepumpe zweimal mit demselben Wetter und demselben
+Warmwasserverbrauch:
+
+- **Normalbetrieb:** Die Wärmepumpe folgt ihrer Heizkurve und hält das Komfortziel der Zone.
+  Der Speicher lädt, sobald er unter Soll minus Hysterese fällt.
+- **SG-Ready:** Zustand 4 hebt das Raumsoll um `sg_twin_raise_k` (höchstens bis zum
+  Komfortmaximum) und das Warmwasser-Soll auf `sg_twin_dhw_raise_c`. Zustand 1 stoppt den
+  Verdichter, hält den Raum aber 0,3 K über dem Komfortminimum und das Warmwasser bei
+  `sg_dhw_min_c`. Im Schattenbetrieb folgt der Zwilling der Empfehlung, in der Steuerung den
+  bestätigten Kontakten (eine empfohlene Sperre bleibt dort Normal).
+
+**Gebäude und Wärmepumpe:** das RC2-Gebäudemodell, mit dem EOS plant (Raum und
+Bausubstanz). In jedem Schritt liefert die Wärmepumpe die Wärme, die den Raum auf sein Ziel
+bringt, höchstens so viel, wie der Verdichter bei der Vorlauftemperatur der Heizkurve kann,
+und oberhalb der Heizgrenze nichts. Die Stromaufnahme ist die Wärme geteilt durch den COP des
+Kennfelds. Alle Werte liest die Energiezentrale stündlich aus der EOS-Konfiguration
+(`devices.heat_sources.heatpump1`, `thermal.zones.zone1`); sie braucht ein Profil mit
+COP-Kennfeld aus dem Assistenten und Gebäudeparameter (**Aus Verlauf schätzen**).
+
+**Warmwasser:** Mit `sg_dhw_temperature_entity` und einem Speichervolumen bildet der Zwilling
+den Speicher als durchmischtes Volumen mit Stillstandsverlust nach. Die Zapfungen schätzt er
+aus der gemessenen Speichertemperatur und der Wärme, die die echte Wärmepumpe während der
+Warmwasserladung (`heat_dhw_entity`) geliefert hat; beide Varianten zapfen gleich viel.
+Während der Speicher lädt, heizt die Wärmepumpe die Zone nicht (Warmwasservorrang). Ohne
+Speichermodell übernehmen beide Varianten die gemessene Warmwasserleistung unverändert.
+Bei einem Kombi- oder Hygienespeicher als Volumen nur den Warmwasserbereich eintragen (oft
+das obere Drittel) und den Fühler dort verwenden; den Heizungspuffer darunter und den
+Wärmeaustausch zwischen beiden Bereichen bildet der Zwilling nicht nach.
+
+**Externe Sperranforderung und Kachelofen:** Die externe Sperranforderung hat die
+Wärmepumpe schon vor der Energiezentrale gesperrt; sie sperrt deshalb beide Varianten
+(Warmwasser unter `sg_dhw_min_c` hat Vorrang) und ergibt keine Ersparnis. Heizt die Quelle
+dahinter den Speicher mit, etwa ein wasserführender Kachelofen, `sg_twin_block_is_heat`
+einschalten: Ein Anstieg der Speichertemperatur während der Anforderung, den die Wärmepumpe
+nicht geliefert hat, gilt dann als Ofenwärme in beiden Speichern des Zwillings. Ohne die
+Option zählt er als negative Zapfung und wird mit späteren Zapfungen verrechnet. Weil der
+Ofen auch die Räume heizt, kalibriert der Zwilling während der Anforderung nicht; die
+Wärme, die der Ofen danach noch abgibt, sieht er nicht.
+
+**Kalibrierung:** Das Gebäudemodell ist ein Modell. Solange die echte Wärmepumpe normal
+läuft (SG-Ready aus oder im Schattenbetrieb), vergleicht der Zwilling die gemessene
+Heizleistung über Standby mit seiner eigenen. Das Verhältnis über etwa eine Woche
+(gleitend, 0,5 bis 2) skaliert die Heizleistung beider Varianten. Ohne genügend
+Normalbetrieb (5 kWh) gilt der Faktor 1, und der Bericht kennzeichnet den Zwilling als
+nicht kalibriert. Ohne Warmwasserzustand zählt die gemessene Warmwasserladung als Heizung.
+
+**Bewertung:** Wie die Autos in der Ersparnisrechnung: drei weitere Vergleichshäuser mit
+eigenem virtuellem Akku (ohne Wärmepumpe, mit Zwilling normal, mit Zwilling SG-Ready). Die
+Kosten jeder Variante sind ihre Mehrkosten gegenüber dem Haus ohne Wärmepumpe. In der
+Steuerung rechnet das Vergleichshaus mit dem Zwilling im Normalbetrieb statt mit der
+gemessenen Wärmepumpe. Den Zustand des Zwillings und die Ersparnis des Tages zeigt die
+Wärmepumpenseite; ist er nicht verfügbar, steht dort der Grund.
 ## Smartphone-Standort
 
 **Aktuellen Standort verwenden** fragt die Browser-Geolocation genau einmal ab.

@@ -543,16 +543,19 @@ bildet keine individuelle Überwachung oder Absicherung jeder einzelnen Phase ab
 `NON_EXPORT` sperrt in der Speicherregelung die Entladung; eine anlagenweite
 Null-Einspeisung wird damit nicht eingerichtet.
 
-### SG-Ready-Wärmepumpe (Schattenbetrieb)
+### SG-Ready-Wärmepumpe
 
 Nur in den Optionen, nicht im ersten Einrichtungsablauf. Die Energiezentrale
 empfiehlt aus dem EOS-Wärmeplan SG-Ready-Zustand 1 (Sperre), 2 (Normal) oder 4
-(Anhebung) und zeigt ihn mit Grund auf der Wärmepumpenseite; es wird noch kein
-Kontakt geschaltet. Regeln und Wolf-CHA-Hinweise stehen in `docs/EOS_SETUP.md`.
+(Anhebung) und zeigt ihn mit Grund auf der Wärmepumpenseite. Im Betrieb
+`control` schalten zwei Relais die Kontakte, vorerst nur 2 und 4; eine empfohlene
+Sperre bleibt Normal. Regeln, Relais und Wolf-CHA-Hinweise stehen in
+`docs/EOS_SETUP.md`.
 
 | Schlüssel | Standard | Bereich / Bedeutung |
 |---|---|---|
-| `sg_mode` | `off` | `off` oder `shadow` (nur empfehlen und protokollieren). |
+| `sg_mode` | `off` | `off`, `shadow` (nur empfehlen und protokollieren) oder `control` (Relais schalten: Normal und Anhebung). |
+| `sg_relay_sg0_entity`, `sg_relay_sg1_entity` | leer | Relais für die Kontakte SG_0 und SG_1 (`switch`, `input_boolean`); nur beide zusammen, für `control` nötig. In jedem anderen Betrieb und ohne aktive Steuerung hält die Energiezentrale sie offen. |
 | `sg_block_request_entity`, `sg_block_request_state` | leer, `on` | Optionale externe Sperranforderung (`binary_sensor`, `sensor`, `input_boolean`), z. B. Kachelofensteuerung; sperrt unabhängig vom Plan. |
 | `sg_dhw_temperature_entity` | leer | Warmwassertemperatur (`sensor`); ohne aktuellen Wert sperrt der Plan nie. |
 | `sg_dhw_min_c` | `45` | 20–70 °C; darunter keine Sperre, auch nicht auf externe Anforderung. |
@@ -561,6 +564,23 @@ Kontakt geschaltet. Regeln und Wolf-CHA-Hinweise stehen in `docs/EOS_SETUP.md`.
 | `sg_blocks_per_day` | `3` | 1–12; Sperren je 24 Stunden. |
 | `sg_raise_min_outdoor_c` | `-5` | −30–20 °C; darunter keine Anhebung. |
 | `sg_block_min_outdoor_c` | `-10` | −30–20 °C; darunter keine Sperre. |
+| `sg_twin_raise_k` | `1` | 0–3 K; Zwilling: Anhebung des Raumsolls in Zustand 4, höchstens bis zum Komfortmaximum. |
+| `sg_twin_dhw_volume_l` | `200` | 0–2000 l; Zwilling: Warmwasservolumen des Speichers, bei Kombi- oder Hygienespeichern nur der Warmwasserbereich (oft das obere Drittel). `0` oder ohne Warmwassertemperatur übernimmt der Zwilling den gemessenen Warmwasserverbrauch unverändert. |
+| `sg_twin_dhw_target_c`, `sg_twin_dhw_hysteresis_k` | `50`, `5` | 30–65 °C, 1–15 K; Zwilling: Warmwasser-Soll und Hysterese im Normalbetrieb. |
+| `sg_twin_dhw_raise_c` | `55` | 30–75 °C, mindestens das normale Soll; Zwilling: Warmwasser-Soll in Zustand 4. |
+| `sg_twin_dhw_loss_w_k` | `1,5` | 0–10 W/K; Zwilling: Speicherverlust je Kelvin über 20 °C (Bereitschaftsverlust in kWh/24 h × 1000 ÷ 24 ÷ 45 K, anteilig für den Warmwasserbereich). |
+| `sg_twin_block_is_heat` | aus | Zwilling: Die externe Sperranforderung heizt den Speicher (z. B. wasserführender Kachelofen). Die Anforderung sperrt in beiden Betriebsarten des Zwillings; eingeschaltet gilt ein Anstieg der Warmwassertemperatur währenddessen als Ofenwärme. |
+
+**Digitaler Zwilling:** Mit SG-Ready im Schattenbetrieb oder in der Steuerung rechnet die
+Energiezentrale die Wärmepumpe zweimal mit demselben Wetter und demselben
+Warmwasserverbrauch: im **Normalbetrieb** nach ihrer Heizkurve und mit **SG-Ready**. Daraus
+ergibt sich, wie viel SG-Ready gegenüber dem Normalbetrieb spart. Die Wärmepumpenseite
+zeigt die Ersparnis des Tages, unter **Verbrauch → Simulation** steht sie für jeden Zeitraum
+(siehe [Ersparnis durch die Energiezentrale](#ersparnis-durch-die-energiezentrale)).
+Gebäudemodell, Heizkurve, COP-Kennfeld, Komfortbereich und maximale Leistung liest der
+Zwilling aus der EOS-Konfiguration des Assistenten (Schritt **Wärmepumpe**); ein
+EOS-Preset ohne COP-Kennfeld genügt nicht. Die Werte für Zustand 4 sollten den
+Einstellungen im Wärmepumpenregler entsprechen. Details in `docs/EOS_SETUP.md`.
 
 ### InfluxDB-Verbindung für historische Daten
 
@@ -995,12 +1015,13 @@ Darunter stehen die abgeleiteten Werte, gemessener und berechneter
 Hausverbrauch sowie die gerade geschätzten Werte mit Grund (siehe
 [Hausverbrauch aus der Energiebilanz](#hausverbrauch-aus-der-energiebilanz)).
 
-Ist eine Warmwasserladung, eine externe Sperranforderung oder eine
-Warmwassertemperatur konfiguriert oder die SG-Ready-Empfehlung eingeschaltet,
-folgt der Abschnitt **Wärmepumpe**: diese Eingänge mit Quelle, Wert, Alter und
-Status (Zustandsentitäten nur als ja/nein, nicht mit ihrem Rohzustand) sowie die
-Empfehlung mit Grund, Beginn, jetzt geplanter und mittlerer geplanter Wärme. Der
-Text-Export enthält denselben Abschnitt.
+Ist eine Warmwasserladung, eine externe Sperranforderung, eine
+Warmwassertemperatur oder ein SG-Ready-Relais konfiguriert oder die
+SG-Ready-Empfehlung eingeschaltet, folgt der Abschnitt **Wärmepumpe**: diese
+Eingänge mit Quelle, Wert, Alter und Status (Zustandsentitäten und Relais nur als
+ja/nein, nicht mit ihrem Rohzustand) sowie die Empfehlung mit Betrieb, Grund,
+Beginn, jetzt geplanter und mittlerer geplanter Wärme und, mit Relais, der
+bestätigte Zustand der Kontakte. Der Text-Export enthält denselben Abschnitt.
 
 ### Hausverbrauch aus der Energiebilanz
 
@@ -1522,8 +1543,23 @@ Bilanz, das Ergebnis wird stündlich gespeichert:
   ladenden Autos im Vergleichshaus und den tatsächlichen Autokosten der Bilanz. Der Rest der
   Gesamtersparnis entfällt auf die **übrigen Verbraucher** (Speichersteuerung, Netzladen,
   Einspeisung). Beide Teile ergeben zusammen immer die Gesamtersparnis. Bei mehreren
-  Fahrzeugen hat jedes seinen eigenen Wert. Haus und Wärmepumpe teilen sich die Ersparnis
-  der übrigen Verbraucher und deren Vergleichskosten nach ihrem Verbrauch.
+  Fahrzeugen hat jedes seinen eigenen Wert. Die **Wärmepumpe** erhält wie die Autos ihre
+  Mehrkosten gegenüber dem Vergleichshaus ohne Wärmepumpe; ihre tatsächlichen Kosten stammen
+  aus der Bilanz, das **Haus** erhält den Rest. Für Stunden, die vor diesem Update gerechnet
+  wurden, teilen sich Haus und Wärmepumpe die Ersparnis der übrigen Verbraucher und deren
+  Vergleichskosten wie bisher nach ihrem Verbrauch.
+- **Wärmepumpe (digitaler Zwilling):** Mit SG-Ready rechnet ein Zwilling die Wärmepumpe im
+  Normalbetrieb und mit SG-Ready (siehe [SG-Ready-Wärmepumpe](#sg-ready-wärmepumpe)). Im
+  Schattenbetrieb läuft die echte Wärmepumpe normal; das Vergleichshaus behält ihre gemessene
+  Leistung, und der Abschnitt **Wärmepumpe: Normalbetrieb gegen SG-Ready** zeigt, was
+  SG-Ready sparen würde. In der **Steuerung** folgt die echte Wärmepumpe SG-Ready; das
+  Vergleichshaus rechnet dann mit dem Zwilling im Normalbetrieb, und die Tabelle zeigt
+  Energie und Kosten der Wärmepumpe getrennt. Die Kosten jeder Variante sind die Mehrkosten
+  der Wärmepumpe gegenüber dem Haus ohne Wärmepumpe, mit PV und virtuellem Akku. Diagramme
+  je Stunde, Tag oder Monat zeigen Kosten, laufende Ersparnis und Strom (SG-Ready,
+  Normalbetrieb, gemessen); die Tagesansicht zusätzlich Raum- und Warmwassertemperatur beider
+  Varianten und die gemessenen Werte am Ende jeder Stunde, um den Zwilling mit der
+  Wirklichkeit zu vergleichen.
 - **Prozent:** Der Prozentwert ist die Ersparnis bezogen auf die Kosten ohne Steuerung,
   z. B. 5 %; war die Steuerung teurer, ist er negativ. Liegen die Kosten ohne Steuerung unter
   1 ct, entfällt er.

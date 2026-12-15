@@ -157,16 +157,50 @@ describe('device pages', () => {
     open('heat', snapshot({ sg_ready: { mode: 'shadow', state: 1, reason: 'external_request', held: false,
       since: new Date(NOW).toISOString(), planned_w: 0, baseline_w: 2000 } }))
     await flush()
-    expect(root.textContent).toContain('SG-Ready-Empfehlung (Schatten)')
+    expect(root.textContent).toContain('SG-Ready-Empfehlung')
+    expect(root.textContent).toContain('Schattenbetrieb')
     expect(root.textContent).toContain('1 · Sperre')
+    // Without relays there is no contact card.
+    expect(root.textContent).not.toContain('SG-Ready-Kontakte')
     expect(root.textContent).toContain('Externe Sperranforderung')
     open('heat', snapshot({ sg_ready: { mode: 'shadow', state: 4, reason: 'plan_raise', held: true } }))
     await flush()
     expect(root.textContent).toContain('4 · Anhebung')
     expect(root.textContent).toContain('Mindestdauer 30 min')
+    open('heat', snapshot({ sg_ready: { mode: 'control', state: 4, reason: 'plan_raise', relay_state: null, relay_note: 'relay_unavailable' } }))
+    await flush()
+    expect(root.textContent).toContain('SG-Ready-Kontakte')
+    expect(root.textContent).toContain('Relais nicht erreichbar')
+    open('heat', snapshot({ sg_ready: { mode: 'control', state: 4, reason: 'plan_raise', relay_state: 4, relay_note: null } }))
+    await flush()
+    expect([...root.textContent!.matchAll(/4 · Anhebung/g)].length).toBe(2)
+    open('heat', snapshot({ sg_ready: { mode: 'control', state: 4, reason: 'plan_raise', flex_state: 2, flex_offer: 'none', flex_note: 'flex_no_offer' } }))
+    await flush()
+    expect(root.textContent).toContain('EEBus-Flexibilität')
+    expect(root.textContent).toContain('kein Angebot · Die Wärmepumpe bietet gerade keinen Verdichterlauf an')
+    expect(root.textContent).not.toContain('SG-Ready-Kontakte')
     open('heat')
     await flush()
     expect(root.textContent).not.toContain('SG-Ready')
+  })
+
+  it('show the heat pump twin with today\'s SG-Ready saving or why it is unavailable', async () => {
+    const today = { comparison_eur: 2, actual_eur: 1.6, optimized_eur: 1.6, saving_eur: 0.4, percent: 20, estimated: false, normal_kwh: 8,
+      optimized_kwh: 9, measured_kwh: 8.5, normal_dhw_kwh: 2, optimized_dhw_kwh: 2.5, coverage: 1, uncalibrated: false, compared_seconds: 0 }
+    const sgReady = { mode: 'shadow', state: 4, reason: 'plan_raise', held: false }
+    open('heat', snapshot({ sg_ready: sgReady, heat_twin: { status: 'ready', reason: 'ready', calibrated: true, factor: 1.12,
+      normal: { room_c: 21, dhw_c: 48.2 }, optimized: { room_c: 21.84, dhw_c: 54.9 }, today } }))
+    await flush()
+    const text = root.textContent ?? ''
+    expect(text).toContain('SG-Ready-Ersparnis heute (Zwilling)')
+    expect(text).toMatch(/0,40\s?€/)
+    expect(text).toContain('kalibriert, Faktor 1,12')
+    expect(text).toContain('Raum 21 °C / 21,8 °C')
+    expect(text).toContain('Warmwasser 48,2 °C / 54,9 °C')
+    open('heat', snapshot({ sg_ready: sgReady, heat_twin: { status: 'unavailable', reason: 'profile_unsupported', calibrated: false, factor: null } }))
+    await flush()
+    expect(root.textContent).toContain('Nicht verfügbar')
+    expect(root.textContent).toContain('Wärmepumpenprofil ohne COP-Kennfeld')
   })
 
   it('ignore other routes', () => {

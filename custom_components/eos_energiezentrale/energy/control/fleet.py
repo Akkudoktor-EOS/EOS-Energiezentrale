@@ -184,6 +184,7 @@ class FleetController(Controller):
                 config.battery=MeterOnlyBattery(self.battery_driver)
                 controller=Controller(proxy,config)
                 controller.update_eos=lambda now,clock,child=controller:self._share_plan(child)
+                controller.heat_pump_owner=False
             controller.support_driver = self.battery_driver
             # Vehicles move between wallboxes; each one keeps its learned range factor.
             controller.range_factors = self.range_factors

@@ -473,7 +473,8 @@ class HomeAssistantRequirements(HomeAssistantCase):
         form=await flow.async_step_sg_ready()
         fields={str(key):value for key,value in form['data_schema'].schema.items()}
         self.assertEqual(fields['sg_block_request_entity'].config['domain'],['binary_sensor','sensor','input_boolean'])
-        self.assertEqual(fields['sg_mode'].config['options'],['off','shadow'])
+        self.assertEqual(fields['sg_mode'].config['options'],['off','shadow','control'])
+        self.assertEqual(fields['sg_relay_sg0_entity'].config['domain'],['switch','input_boolean'])
         values={'sg_mode':'shadow','sg_block_request_entity':'input_boolean.stove','sg_block_request_state':'on',
                 'sg_dhw_temperature_entity':'sensor.dhw','sg_dhw_min_c':42.0,'sg_block_max_min':90,'sg_block_pause_min':60,
                 'sg_blocks_per_day':3,'sg_raise_min_outdoor_c':-5.0,'sg_block_min_outdoor_c':-10.0}
@@ -487,6 +488,14 @@ class HomeAssistantRequirements(HomeAssistantCase):
         result=await flow.async_step_sg_ready({**values,'sg_block_request_entity':'switch.relay'})
         self.assertEqual(result['type'],'form')
         self.assertTrue(result['errors'])
+        # Control switches two relays: without both it is refused, with both it is saved.
+        result=await flow.async_step_sg_ready({**values,'sg_mode':'control','sg_relay_sg0_entity':'switch.sg0'})
+        self.assertEqual(result['type'],'form')
+        self.assertTrue(result['errors'])
+        result=await flow.async_step_sg_ready({**values,'sg_mode':'control','sg_relay_sg0_entity':'switch.sg0',
+                                               'sg_relay_sg1_entity':'switch.sg1'})
+        self.assertEqual(result['type'],'create_entry')
+        self.assertEqual((result['data']['sg_mode'],result['data']['sg_relay_sg1_entity']),('control','switch.sg1'))
 
     async def test_native_nrgkick_form_contains_no_entity_fields_and_saves_without_network(self):
         flow=OptionsFlow();flow.hass=self.hass;flow.handler=self.entry.entry_id;flow.context={"entry_id":self.entry.entry_id}
@@ -1437,6 +1446,7 @@ class HomeAssistantRequirements(HomeAssistantCase):
         coordinator = EnergyCoordinator(self.hass, self.entry, app)
         ledger = SimpleNamespace(settings={}, refresh_eos=Mock(), last_eos_attempt=None, eos_battery=None,
             eos_error='unavailable', eos_failure_details={'exception':'TimeoutError'},
+            last_heat_attempt=None, eos_heat=None,
             last_pv_attempt=None, pv_tariff=None, pv_error='unavailable',
             pv_failure_details={'exception':'HTTPError','http_status':404})
         coordinator.accounting.current = ledger

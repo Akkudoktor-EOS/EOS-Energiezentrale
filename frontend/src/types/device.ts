@@ -1,5 +1,6 @@
 /** Backend data of the device pages (live values, history, forecast rows and EOS mode timeline). */
 import type { CarSnapshot } from '@/types/car'
+import type { SavingsTwin } from '@/types/usage'
 
 /** Device pages with their own route; "car" also has the vehicle pages "car/<id>". */
 export type DeviceKey = 'solar' | 'grid' | 'battery' | 'house' | 'heat' | 'car' | 'energy'
@@ -41,19 +42,50 @@ export interface PvForecastTotal {
   readonly complete?: boolean
 }
 
-/** SG-Ready state the backend recommends from the EOS heat plan; shown only, never switched here. */
+/** SG-Ready state the backend recommends from the EOS heat plan, and the contacts it switched. */
 export interface SgReadyView {
-  readonly mode: 'shadow'
+  readonly mode: 'shadow' | 'control'
   readonly state: 1 | 2 | 4
   readonly reason: string
   readonly held?: boolean
   readonly since?: string
   readonly planned_w?: number | null
   readonly baseline_w?: number | null
+  /** Confirmed state of the relay contacts (3 between two commands), null when unknown; absent without relays. */
+  readonly relay_state?: 1 | 2 | 3 | 4 | null
+  /** Fixed reason why the contacts differ from the recommendation. */
+  readonly relay_note?: string | null
+  /** EEBus flexibility: 4 while a run started by the integration is scheduled or running, otherwise 2; null when unknown; absent without EEBus. */
+  readonly flex_state?: 2 | 4 | null
+  /** Offer state the heat pump reports (available, running, paused, …), null when unknown. */
+  readonly flex_offer?: string | null
+  /** Fixed reason why the flexibility differs from the recommendation. */
+  readonly flex_note?: string | null
+}
+
+/** One operation of the heat pump twin (heating.twin): its room, cylinder and electrical input now. */
+export interface HeatTwinVariant {
+  readonly room_c?: number | null
+  readonly dhw_c?: number | null
+  readonly power_w?: number | null
+  readonly charging?: boolean
+}
+
+/** The heat pump twin for the heat pump page: its state and today's comparison. */
+export interface HeatTwinView {
+  readonly status: 'ready' | 'unavailable'
+  /** Fixed reason of the status, shown translated. */
+  readonly reason: string
+  readonly calibrated: boolean
+  readonly factor: number | null
+  readonly normal?: HeatTwinVariant
+  readonly optimized?: HeatTwinVariant
+  readonly today?: SavingsTwin | null
 }
 
 export interface DeviceSnapshot extends Omit<CarSnapshot, 'live' | 'display' | 'pv_forecast_totals' | 'forecast'> {
   readonly sg_ready?: SgReadyView | null
+  readonly heat_twin?: HeatTwinView | null
   readonly live: Readonly<Record<string, unknown>> & CarSnapshot['live']
   readonly display?: Readonly<Record<string, RetainedValue | null | undefined>>
   readonly flow_display?: Readonly<Record<string, RetainedValue | null | undefined>>

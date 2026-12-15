@@ -61,7 +61,20 @@ DEFAULTS = {'display_transition_s': 30, 'sensor_alignment_s': 10, 'command_settl
  'sg_block_pause_min': 60,
  'sg_blocks_per_day': 3,
  'sg_raise_min_outdoor_c': -5.0,
- 'sg_block_min_outdoor_c': -10.0}
+ 'sg_block_min_outdoor_c': -10.0,
+ 'sg_relay_sg0_entity': '',
+ 'sg_relay_sg1_entity': '',
+ 'sg_flex_state_entity': '',
+ 'sg_flex_start_entity': '',
+ 'sg_flex_pause_entity': '',
+ 'sg_flex_resume_entity': '',
+ 'sg_twin_raise_k': 1.0,
+ 'sg_twin_dhw_volume_l': 200,
+ 'sg_twin_dhw_target_c': 50.0,
+ 'sg_twin_dhw_hysteresis_k': 5.0,
+ 'sg_twin_dhw_raise_c': 55.0,
+ 'sg_twin_dhw_loss_w_k': 1.5,
+ 'sg_twin_block_is_heat': False}
 GROUPS = {'connection': ['eos_url', 'eos_timeout_s', 'language', 'battery_resource', 'vehicle_resource'],
  'sensors': ['weather_entity', 'pv_entity',
              'backup_mode_entity', 'backup_active_state', 'backup_inactive_state',
@@ -98,7 +111,10 @@ GROUPS = {'connection': ['eos_url', 'eos_timeout_s', 'language', 'battery_resour
             'regulation_interval_s'],
  'history': ['influx_url', 'influx_database', 'influx_user', 'influx_password', 'influx_password_env'],
  # Options only: the initial setup ends with the history step.
- 'sg_ready': ['sg_mode', 'sg_block_request_entity', 'sg_block_request_state', 'sg_dhw_temperature_entity',
+ 'sg_ready': ['sg_mode', 'sg_relay_sg0_entity', 'sg_relay_sg1_entity',
+              'sg_flex_state_entity', 'sg_flex_start_entity', 'sg_flex_pause_entity', 'sg_flex_resume_entity', 'sg_block_request_entity', 'sg_block_request_state', 'sg_dhw_temperature_entity',
               'sg_dhw_min_c', 'sg_block_max_min', 'sg_block_pause_min', 'sg_blocks_per_day',
-              'sg_raise_min_outdoor_c', 'sg_block_min_outdoor_c']}
+              'sg_raise_min_outdoor_c', 'sg_block_min_outdoor_c',
+              'sg_twin_raise_k', 'sg_twin_dhw_volume_l', 'sg_twin_dhw_target_c', 'sg_twin_dhw_hysteresis_k',
+              'sg_twin_dhw_raise_c', 'sg_twin_dhw_loss_w_k', 'sg_twin_block_is_heat']}
 SETUP_GROUPS = ('connection', 'sensors', 'hardware', 'limits', 'history')

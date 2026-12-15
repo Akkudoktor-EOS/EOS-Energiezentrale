@@ -3,7 +3,7 @@
  * Same rules as the former app.js detail view; nothing is calculated beyond presentation.
  */
 import type { Host } from '@/types/host'
-import type { DeviceKey, DeviceSnapshot, PanelHistory, SeriesRow, SgReadyView } from '@/types/device'
+import type { DeviceKey, DeviceSnapshot, HeatTwinView, PanelHistory, SeriesRow, SgReadyView } from '@/types/device'
 import type { VehicleData } from '@/types/car'
 import type { ChartSpec, SeriesSpec } from '@/utils/chartSeries'
 import { isNumber, type Format } from '@/utils/format'
@@ -93,9 +93,54 @@ export function createDevicePage(host: Host, format: Format, states: StateLabels
     return {
       title: t('metric.sg_ready'),
       value: t(`sg_ready.state.${view.state}`),
-      context: [reason, view.held ? t('sg_ready.held') : '', view.since ? t('sg_ready.since', { time: format.when(view.since) }) : '']
+      context: [t(`sg_ready.mode.${view.mode}`), reason, view.held ? t('sg_ready.held') : '',
+                view.since ? t('sg_ready.since', { time: format.when(view.since) }) : '']
         .filter(Boolean).join(' · '),
     }
+  }
+
+  /** Confirmed state of the SG-Ready relay contacts, only with configured relays. */
+  function sgRelayCards(view: SgReadyView): Card[] {
+    const cards: Card[] = []
+    if (view.relay_state !== undefined) {
+      cards.push({
+        title: t('metric.sg_relays'),
+        value: view.relay_state == null ? t('sg_ready.relay_unknown') : t(`sg_ready.state.${view.relay_state}`),
+        context: view.relay_note ? t(`sg_ready.relay_note.${view.relay_note}`) : '',
+      })
+    }
+    if (view.flex_state !== undefined) {
+      cards.push({
+        title: t('metric.sg_flex'),
+        value: view.flex_state == null ? t('sg_ready.relay_unknown') : t(`sg_ready.state.${view.flex_state}`),
+        context: [view.flex_offer ? t(`sg_ready.flex_offer.${view.flex_offer}`) : '',
+                  view.flex_note ? t(`sg_ready.flex_note.${view.flex_note}`) : ''].filter(Boolean).join(' · '),
+      })
+    }
+    return cards
+  }
+
+  /** The heat pump twin: today's SG-Ready saving and both twins' room and hot water, as the backend computed them. */
+  function heatTwinCards(view: HeatTwinView): Card[] {
+    if (view.status !== 'ready') {
+      return [{ title: t('metric.heat_twin_today'), value: t('heat_twin.unavailable'), context: t(`heat_twin.reason.${view.reason}`) }]
+    }
+    const day = view.today
+    const calibration = view.calibrated && isNumber(view.factor)
+      ? t('heat_twin.calibrated', { factor: host.decimal(view.factor, 2) }) : t('heat_twin.uncalibrated')
+    const celsius = (value: number | null | undefined) => (isNumber(value) ? `${host.decimal(value, 1)} °C` : '—')
+    const pair = (key: 'room_c' | 'dhw_c') => ({ normal: celsius(view.normal?.[key]), optimized: celsius(view.optimized?.[key]) })
+    const hotWater = isNumber(view.normal?.dhw_c) || isNumber(view.optimized?.dhw_c)
+    return [{
+      title: t('metric.heat_twin_today'),
+      value: day ? (day.estimated ? '≈ ' : '') + format.euro(day.saving_eur) : '—',
+      context: [day ? t('heat_twin.costs', { normal: format.euro(day.comparison_eur), optimized: format.euro(day.optimized_eur) }) : '',
+                calibration].filter(Boolean).join(' · '),
+    }, {
+      title: t('metric.heat_twin_state'),
+      value: t('heat_twin.room', pair('room_c')),
+      context: hotWater ? t('heat_twin.dhw', pair('dhw_c')) : '',
+    }]
   }
 
   return {
@@ -131,7 +176,8 @@ export function createDevicePage(host: Host, format: Format, states: StateLabels
           { title: t('chart.soc'), value: format.percentText(values.displayed('car_soc')), context: states.state('source', snapshot.live.soc_source) },
           { title: t('metric.target'), value: format.percentText(snapshot.charge_target_soc ?? snapshot.settings?.target_soc), context: snapshot.live.departure ? format.dateTime(snapshot.live.departure) : t('metric.no_departure') },
         ],
-        heat: snapshot.sg_ready ? [sgReadyCard(snapshot.sg_ready)] : [],
+        heat: [...(snapshot.sg_ready ? [sgReadyCard(snapshot.sg_ready), ...sgRelayCards(snapshot.sg_ready)] : []),
+               ...(snapshot.heat_twin ? heatTwinCards(snapshot.heat_twin) : [])],
       }
       return [current, ...extra[key]]
     },

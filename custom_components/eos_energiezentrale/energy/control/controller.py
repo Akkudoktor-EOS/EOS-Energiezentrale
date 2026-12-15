@@ -24,7 +24,8 @@ from .plugin_registry import describe
 from .alignment import ChargeTransitionDisplay, report_times
 from ..sdk.measurements import CAR_SOC_MAX_AGE_S, TEMPERATURE_MAX_AGE_S
 from ..heating.dhw import dhw_active
-from ..heating.sg_ready import Inputs as SgReadyInputs, SgReady, block_request, input_rows as heat_input_rows
+from ..heating.sg_ready import Inputs as SgReadyInputs, SgReady, SgRelays, block_request, input_rows as heat_input_rows
+from ..heating.eebus_flex import EebusFlex
 from ..measurements.sources import resolve_sources
 from ..vehicles.limits import (
     charging_profile, fixed_phases, optional_charger, reported_box, vehicle_box, vehicle_phases,
@@ -155,6 +156,10 @@ class Controller:
         self.thermal = []
         # Shadow recommendation only: no SG-Ready contact is switched.
         self.sg_ready = SgReady()
+        self.sg_relays = SgRelays()
+        self.sg_flex = EebusFlex()
+        # In a fleet only the primary controller handles the heat pump.
+        self.heat_pump_owner = True
         self.sg_view = None
         self.heat_inputs = []
         self.forecast_failure_since = None
@@ -386,6 +391,7 @@ class Controller:
                 self.errors.pop("runtime", None)
                 return
             self.armed = False
+            self.sync_heat_pump(self.config.options, monotonic(), False, force=True)
             self.pv_support.reset()
             self.commanded_car_w = None
             self.restore_pending = False
@@ -628,6 +634,7 @@ class Controller:
                             self.release(self.ha.states(), datetime.now(timezone.utc))
                         except Exception:
                             self.errors["release"] = "Gerätefreigabe nicht bestätigt"
+                    self.sync_heat_pump(self.config.options, started, False)
                     self.armed = False
                     self.restore_pending = False
                     if not paused:
@@ -1397,11 +1404,14 @@ class Controller:
         live["weather"] = weather_display(states,opts,now)
         live["heat_dhw"] = dhw_active(states, opts, now)
         dhw_entity = opts.get('sg_dhw_temperature_entity') or ''
+        live['dhw_temperature'] = reading(states, dhw_entity, now, 'temperature', TEMPERATURE_MAX_AGE_S) if dhw_entity else None
+        live['heat_block_request'] = block_request(states, opts)
         self.sg_view = self.sg_ready.update(opts, SgReadyInputs(
             now=now, plan=tuple(self.thermal), room_c=live['room_temperature'],
             outdoor_c=live['outdoor_temperature'],
-            dhw_c=reading(states, dhw_entity, now, 'temperature', TEMPERATURE_MAX_AGE_S) if dhw_entity else None,
-            request=block_request(states, opts)))
+            dhw_c=live['dhw_temperature'],
+            request=live['heat_block_request'])) if self.heat_pump_owner else None
+        self.sync_heat_pump(opts, clock, self.armed and not self.backup_paused and not self.restore_pending)
         self.heat_inputs = heat_input_rows(states, opts, now)
         car_enabled = opts.get("wallbox_type") != "none"
         heat_enabled = bool(opts.get("heat_entity"))
@@ -1547,6 +1557,24 @@ class Controller:
             command = self.battery_dispatch(command, live, minimum)
             self.battery_call(self.config.battery.apply, command, states)
         live["battery_control"] = self.battery_control_mode = command.mode if command else "auto"
+
+    def sync_heat_pump(self, opts, clock, allowed, *, force=False):
+        """Switch the SG-Ready relays or the EEBus flexibility; a failure never stops battery or vehicle control."""
+        if not self.heat_pump_owner:
+            return
+        for key, actuator in (('sg_relay', self.sg_relays), ('sg_flex', self.sg_flex)):
+            try:
+                actuator.sync(self.ha, opts, self.sg_view, allowed, clock, force=force)
+            except Exception:
+                pass  # Latched in actuator.fault, shown below.
+            if actuator.fault is not None:
+                self.errors[key] = actuator.fault['exception']
+                self.error_details[key] = dict(actuator.fault)
+            else:
+                self.errors.pop(key, None)
+                self.error_details.pop(key, None)
+            if self.sg_view is not None:
+                self.sg_view.update(actuator.view())
 
     def battery_call(self, action, *args):
         """Send a storage command; a failure is remembered so that a brief one is retried."""

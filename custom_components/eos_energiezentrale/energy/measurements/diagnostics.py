@@ -90,7 +90,8 @@ def _heat_pump(data, now):
               | {'age_s': _age(row.get('sample'), now) if row.get('sample') else None}
               for row in data.get('heat_inputs') or () if isinstance(row, dict)]
     view = data.get('sg_ready') if isinstance(data.get('sg_ready'), dict) else None
-    sg_ready = ({key: view.get(key) for key in ('state', 'reason', 'held', 'since', 'planned_w', 'baseline_w')}
+    sg_ready = ({key: view.get(key) for key in ('mode', 'state', 'reason', 'held', 'since', 'planned_w', 'baseline_w')}
+                | {key: view[key] for key in ('relay_state', 'relay_note', 'flex_state', 'flex_offer', 'flex_note') if key in view}
                 if view else None)
     return {'inputs': inputs, 'sg_ready': sg_ready} if inputs or sg_ready else None
 

@@ -118,9 +118,17 @@ def test_heat_pump_inputs_and_the_sg_ready_recommendation_have_their_own_section
         'sg_ready': {'mode': 'shadow', 'state': 2, 'reason': 'dhw_unknown', 'held': False, 'since': NOW.isoformat(),
                      'planned_w': 0, 'baseline_w': 1980}}
     heat = source_diagnostics(data, NOW)['heat_pump']
+    # Without relays the view carries no relay state.
+    assert 'relay_state' not in heat['sg_ready']
     assert [(row['key'], row['state'], row['age_s'], row['reason']) for row in heat['inputs']] == [
         ('heat_dhw', True, 120., None), ('sg_dhw_temperature', None, 14400., 'stale')]
-    assert heat['sg_ready'] == {'state': 2, 'reason': 'dhw_unknown', 'held': False, 'since': NOW.isoformat(),
+    assert heat['sg_ready'] == {'mode': 'shadow', 'state': 2, 'reason': 'dhw_unknown', 'held': False, 'since': NOW.isoformat(),
                                 'planned_w': 0, 'baseline_w': 1980}
+    data['sg_ready'].update(mode='control', relay_state=2, relay_note='block_not_enabled')
+    view = source_diagnostics(data, NOW)['heat_pump']['sg_ready']
+    assert (view['relay_state'], view['relay_note']) == (2, 'block_not_enabled')
+    data['sg_ready'].update(flex_state=4, flex_offer='running', flex_note=None)
+    view = source_diagnostics(data, NOW)['heat_pump']['sg_ready']
+    assert (view['flex_state'], view['flex_offer'], view['flex_note']) == (4, 'running', None)
     # Without configured inputs and with SG-Ready switched off there is no section.
     assert source_diagnostics(snapshot(), NOW)['heat_pump'] is None

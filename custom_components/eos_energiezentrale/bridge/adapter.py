@@ -79,6 +79,8 @@ class HomeAssistantAdapter:
             service, extra = "select_option", {"option": value}
         elif domain in {"number","input_number"} and type(value) is not bool and number(value) is not None:
             service, extra = "set_value", {"value": value}
+        elif domain == "button" and value is True:
+            service, extra = "press", {}
         else:
             raise ValueError("Unsupported driver command")
         self._wait(self.hass.services.async_call(domain, service,

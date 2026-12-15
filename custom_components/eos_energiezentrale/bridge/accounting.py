@@ -13,6 +13,7 @@ from ..energy.accounting.history import merge_reconstruction, reconstruct
 from ..energy.accounting.ledger import Accounting
 from ..energy.accounting.report_values import report_values
 from ..energy.control.controller import Controller
+from ..energy.heating.twin import DEFAULTS as TWIN_DEFAULTS
 from ..energy.sdk.issues import TransientGrace
 from ..energy.views.power_profile import battery_origin, day_bounds, power_profile
 from ..energy.views.pv_report import pv_forecast
@@ -20,6 +21,26 @@ from ..energy.views.pv_report import pv_forecast
 # Reconstructed history is reused for this long and for at most this many reports.
 HISTORY_CACHE_S = 600
 HISTORY_CACHE_SIZE = 32
+
+
+def heat_context(options, live, sg_view):
+    """Inputs of the heat pump twin (``heating.twin``), or None without SG-Ready.
+
+    The optimized twin follows the contacts' confirmed state in control operation and the
+    recommendation otherwise.
+    """
+    if not isinstance(sg_view, dict) or sg_view.get('mode') not in ('shadow', 'control'):
+        return None
+    state = sg_view.get('state')
+    if sg_view.get('mode') == 'control' and sg_view.get('relay_state') in (1, 2, 4):
+        state = sg_view['relay_state']
+    elif sg_view.get('mode') == 'control' and sg_view.get('flex_state') in (2, 4):
+        state = sg_view['flex_state']
+    twin_options = {key: options.get(key) for key in (*TWIN_DEFAULTS, 'sg_dhw_min_c') if options.get(key) is not None}
+    return {'sg_mode': sg_view['mode'], 'sg_state': state, 'outdoor_c': live.get('outdoor_temperature'),
+            'room_c': live.get('room_temperature'),
+            'dhw_c': live.get('dhw_temperature'), 'dhw_active': live.get('heat_dhw'),
+            'external_block': live.get('heat_block_request') is True, 'options': twin_options}
 
 
 class AccountingService:
@@ -47,11 +68,13 @@ class AccountingService:
         return self.current
 
     def savings_context(self, result):
-        """Battery limits and the single vehicle's goal for the savings comparison."""
+        """Battery limits, the single vehicle's goal and the heat pump twin's inputs for the
+        savings comparison."""
         options, daily = self.app.config.options, getattr(self.app.config, 'daily', {}) or {}
         limits = result.get('charge_limits') if isinstance(result.get('charge_limits'), dict) else {}
         live = result.get('live') if isinstance(result.get('live'), dict) else {}
-        return {'battery': {'min_soc': daily.get('battery_min_soc'), 'max_soc': daily.get('battery_max_soc'),
+        return {'heat': heat_context(options, live, result.get('sg_ready')),
+                'battery': {'min_soc': daily.get('battery_min_soc'), 'max_soc': daily.get('battery_max_soc'),
                             'charge_w': options.get('battery_charge_w'), 'discharge_w': options.get('battery_discharge_w')},
                 'vehicle': {'connected': live.get('car_connected'), 'soc': live.get('car_soc'),
                             'target_soc': result.get('charge_target_soc'), 'goal_active': result.get('charge_goal_active'),
@@ -83,7 +106,7 @@ class AccountingService:
                     or self.revision != revision):
                 return
             for key in ('last_eos_attempt', 'eos_battery', 'eos_error', 'eos_failure_details',
-                        'last_pv_attempt', 'pv_tariff', 'pv_error', 'pv_failure_details'):
+                        'last_heat_attempt', 'eos_heat', 'last_pv_attempt', 'pv_tariff', 'pv_error', 'pv_failure_details'):
                 setattr(ledger, key, getattr(detached, key))
             coordinator.report_success('accounting_refresh')
             now = datetime.now(timezone.utc)

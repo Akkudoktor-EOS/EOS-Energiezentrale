@@ -295,6 +295,31 @@ def build(heat, current, supported, sensors):
     }
 
 
+def twin_config(current):
+    """Heat pump and zone values the digital twin needs (``heating.twin``), read from the EOS setup.
+
+    Returns ``{'reason': ...}`` when EOS does not plan the heat pump with the values the twin uses:
+    an enabled heat source and zone, building parameters and a profile with COP points.
+    """
+    if not isinstance(current, dict):
+        return {'reason': 'config_unavailable'}
+    source, zone = current_source(current), current_zone(current)
+    if not source.get('enabled') or not zone.get('enabled'):
+        return {'reason': 'heat_pump_disabled'}
+    heat_pump = source.get('heat_pump') or {}
+    profile = heat_pump.get('custom_profile')
+    if not isinstance(profile, dict) or not profile.get('cop_points'):
+        # EOS presets and operating-point profiles carry no COP map the twin can read.
+        return {'reason': 'profile_unsupported'}
+    electrical = heat_pump.get('electrical') or {}
+    comfort = zone.get('comfort') or {}
+    return {'room_model': current_room_model(zone), 'curve': heat_pump.get('heating_curve'),
+            'cop_points': profile.get('cop_points'),
+            'comfort': [comfort.get(key) for key in ('min_temperature_c', 'target_temperature_c', 'max_temperature_c')],
+            'max_electric_w': source.get('max_electric_power_w'),
+            'standby_w': electrical.get('standby_power_w') if electrical.get('extras_are_outside_cop') else 0}
+
+
 def switches_profile(patch, current):
     """Whether the write clears a setting of the configured heat pump: ``preset`` or
     ``custom_profile``, or the heat meter binding ``thermal_power_measurement_key``.

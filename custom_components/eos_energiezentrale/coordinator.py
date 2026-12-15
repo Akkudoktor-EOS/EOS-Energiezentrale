@@ -108,7 +108,11 @@ class EnergyCoordinator(DataUpdateCoordinator):
                 ledger = self.accounting.open()
                 ledger.observe(result["live"], result.get("vehicles", []), self.accounting.savings_context(result))
                 consumers = ['house'] + (['heat'] if result.get('features', {}).get('heat') else []) + (['car'] if result.get('features', {}).get('car') else [])
-                result["accounting"] = current_day_values(ledger.report({"period":"day"}, now), self.accounting.day_historical, consumers)
+                day = ledger.report({"period":"day"}, now)
+                result["accounting"] = current_day_values(day, self.accounting.day_historical, consumers)
+                # The heat pump twin for the heat pump page: its state and today's comparison.
+                result["heat_twin"] = ({**ledger.savings.twin.view(), "today": (day.get("savings") or {}).get("heat_twin")}
+                                       if result.get("sg_ready") else None)
                 local = self.history.read_for_view(now)
                 result['pv_today_kwh'] = measured_pv_energy(local, self.history.influx_rows, now, result['zone'])
                 result['pv_price_ct'] = ledger.pv_price(now.isoformat())
@@ -117,6 +121,7 @@ class EnergyCoordinator(DataUpdateCoordinator):
                 # Reporting failures must never stop an otherwise safe charge.
                 self.app.errors["accounting"] = type(error).__name__
                 result['accounting'] = None
+                result['heat_twin'] = None
                 result['pv_today_kwh'] = None
                 result['pv_price_ct'] = None
                 if isinstance(self.app, Controller):

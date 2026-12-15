@@ -53,6 +53,8 @@ export const COMPARE_COLORS = {
   car: 'var(--car)',
   carSim: 'color-mix(in srgb,var(--car) 40%,transparent)',
   saving: 'var(--ok)',
+  heat: 'var(--heat)',
+  heatSim: 'color-mix(in srgb,var(--heat) 40%,transparent)',
 } as const
 
 const chartWidth = (viewport: Viewport) => Math.max(280, Math.min(1000, viewport.width - 100))

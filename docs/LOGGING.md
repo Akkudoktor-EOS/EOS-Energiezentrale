@@ -52,12 +52,33 @@ einer Änderung; Messwerte, Ziel-SoC und Abfahrtszeit werden nicht protokolliert
   Start ist erreicht, es wird mit voller Leistung geladen, auch ohne EOS-Plan).
   SoC, Ziel und Startzeit werden nicht protokolliert.
 
-Die SG-Ready-Empfehlung der Wärmepumpe im Schattenbetrieb steht bei jeder Änderung
-von Zustand oder Grund als INFO im Log: `Heat pump SG-Ready recommendation:
-state=<1|2|4> reason=<grund> mode=shadow`, beim Abschalten `state=off`. Der Grund
+Die SG-Ready-Empfehlung der Wärmepumpe steht bei jeder Änderung von Zustand oder
+Grund als INFO im Log: `Heat pump SG-Ready recommendation: state=<1|2|4>
+reason=<grund> mode=<shadow|control>`, beim Abschalten `state=off`. Der Grund
 ist dieselbe feste Kennung wie auf der Wärmepumpenseite (z. B. `plan_block`,
 `external_request`, `dhw_low`, `room_low`, `block_daily_limit`). Temperaturen und
-geplante Wärme werden nicht protokolliert. Siehe `docs/EOS_SETUP.md`.
+geplante Wärme werden nicht protokolliert. Mit Relais steht jede Änderung des
+bestätigten Kontaktzustands als INFO `Heat pump SG-Ready relays:
+state=<1|2|3|4|unknown> note=<none|block_not_enabled|control_paused|relay_fault|relay_unavailable>`.
+Ein nicht bestätigter Schaltbefehl meldet einmal die WARNUNG `Heat pump SG-Ready
+relay command not confirmed: target=<2|4> error=<Ausnahmeart>` und den Hinweis
+`system/sg_relay`, der bis zum nächsten Start der Integration bleibt. Entitäten
+werden nicht protokolliert. Mit EEBus-Flexibilität statt Relais steht jede
+Änderung als INFO `Heat pump EEBus flexibility: state=<2|4|unknown>
+offer=<available|scheduled|running|paused|completed|stopped|none|unknown>
+note=<none|block_not_enabled|control_paused|flex_fault|flex_unavailable|flex_pending|flex_no_offer|flex_foreign|flex_not_pausable|flex_min_run|flex_min_pause>`.
+Ein nicht bestätigter oder fehlgeschlagener Befehl meldet einmal die WARNUNG
+`Heat pump EEBus flexibility command not confirmed: action=<start|pause|resume>
+error=<Ausnahmeart>` und den Hinweis `system/sg_flex`, der bis zum nächsten Start
+der Integration bleibt. Siehe `docs/EOS_SETUP.md`.
+
+Der digitale Zwilling der Wärmepumpe meldet jeden Statuswechsel einmal als INFO
+`Heat pump twin: status=<status>` (z. B. `ready`, `sg_off`, `outdoor_unknown`,
+`heat_unknown`, `config_unavailable`, `profile_unsupported`, `room_model_missing`).
+Ein Rechenfehler im Modell meldet einmal die WARNUNG `Heat pump twin: status=model_error
+error=<Ausnahmeart>`; der Schritt entfällt, und das Vergleichshaus rechnet mit der
+gemessenen Wärmepumpe. Derselbe Status steht mit Erklärung auf der Wärmepumpenseite.
+Temperaturen, Leistungen und Kosten werden nicht protokolliert.
 
 Änderungen an Einstellungen und Steuerung stehen als INFO mit ihrer Quelle im Log:
 `Charging mode changed: mode=<fast|pv|phase_auto|battery_pv_support|battery_pv_start>
@@ -476,11 +497,31 @@ which plan controls charging: `Vehicle goal sent to EOS: reason=…`,
 "as late as possible", `Vehicle late charging decision: state=<off|hold|charge>`.
 Measurements, target SoC, departure and the latest start time are not logged.
 
-The SG-Ready recommendation for the heat pump (shadow operation) is logged at INFO
-on each change of state or reason: `Heat pump SG-Ready recommendation:
-state=<1|2|4> reason=<reason> mode=shadow`, and `state=off` when switched off. The
-reason is the same fixed identifier the heat pump page shows; temperatures and
-planned heat are not logged.
+The SG-Ready recommendation for the heat pump is logged at INFO on each change of
+state or reason: `Heat pump SG-Ready recommendation: state=<1|2|4> reason=<reason>
+mode=<shadow|control>`, and `state=off` when switched off. The reason is the same
+fixed identifier the heat pump page shows; temperatures and planned heat are not
+logged. With relays each change of the confirmed contact state is logged at INFO
+as `Heat pump SG-Ready relays: state=<1|2|3|4|unknown> note=<none|block_not_enabled|control_paused|relay_fault|relay_unavailable>`.
+An unconfirmed relay command logs the WARNING `Heat pump SG-Ready relay command not
+confirmed: target=<2|4> error=<exception kind>` once and raises the notice
+`system/sg_relay`, which stays until the integration starts again. Entities are
+not logged. With EEBus flexibility instead of relays each change is logged at INFO
+as `Heat pump EEBus flexibility: state=<2|4|unknown>
+offer=<available|scheduled|running|paused|completed|stopped|none|unknown>
+note=<none|block_not_enabled|control_paused|flex_fault|flex_unavailable|flex_pending|flex_no_offer|flex_foreign|flex_not_pausable|flex_min_run|flex_min_pause>`.
+An unconfirmed or failed command logs the WARNING `Heat pump EEBus flexibility
+command not confirmed: action=<start|pause|resume> error=<exception kind>` once
+and raises the notice `system/sg_flex`, which stays until the integration starts
+again.
+
+The heat pump's digital twin logs each change of its status once at INFO as
+`Heat pump twin: status=<status>` (for example `ready`, `sg_off`, `outdoor_unknown`,
+`heat_unknown`, `config_unavailable`, `profile_unsupported`, `room_model_missing`).
+A model error logs the WARNING `Heat pump twin: status=model_error error=<exception kind>`
+once; the step is left out and the comparison home uses the measured heat pump. The
+heat pump page shows the same status with an explanation. Temperatures, power and costs
+are not logged.
 
 Settings and control changes are logged at INFO with their source:
 `Charging mode changed: mode=<fast|pv|phase_auto|battery_pv_support|battery_pv_start>

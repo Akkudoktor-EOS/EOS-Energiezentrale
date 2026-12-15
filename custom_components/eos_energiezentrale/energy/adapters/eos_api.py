@@ -121,6 +121,11 @@ class EOS:
             raise ValueError("No current feed-in tariff")
         return {"series":rows}
 
+    def heat_twin_config(self):
+        """Heat pump and zone values of the EOS setup for the digital twin (read-only)."""
+        from ..eos.heat_setup import twin_config
+        return twin_config(request(self.url + "/v1/config"))
+
     def battery_accounting(self, resource):
         configuration = request(self.url + "/v1/config")
         battery = configuration.get("devices", {}).get("batteries", {}).get(resource)

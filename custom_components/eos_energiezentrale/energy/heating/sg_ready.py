@@ -22,23 +22,32 @@ input) blocks regardless of the plan; only hot water below its minimum overrides
 neither against the block limits nor against the pause.
 
 A state chosen from the plan holds for at least one 30-minute block before the plan may change it
-again; protection and the external request act at once. Nothing here switches a device: in shadow
-operation the recommendation is only shown and logged.
+again; protection and the external request act at once. In shadow operation the recommendation is
+only shown and logged.
+
+``SgRelays`` drives the two potential-free contacts in operation ``control``: SG_0 (utility block
+input) and SG_1 (PV input); both open is state 2, both closed state 4, only SG_0 closed state 1.
+For now only states 2 and 4 are switched; a recommended block keeps state 2. Every relay command is
+confirmed by the relay state. Without control permission, during backup power, with an unconfirmed
+command or with configured relays in any other operation, the contacts are held open (state 2).
 """
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 import logging
 from math import isfinite
 
+from ..sdk.device_io import confirmed_state
+from ..sdk.issues import failure_details
 from ..sdk.measurements import TEMPERATURE_MAX_AGE_S
 from ..sdk.states import ENTITY, reading
 from ..sdk.values import instant, number
 from .dhw import dhw_value
+from .eebus_flex import DEFAULTS as FLEX_DEFAULTS, validate_flex_options
 
 _LOGGER = logging.getLogger(__name__)
 
 BLOCK, NORMAL, RAISE = 1, 2, 4
-MODES = ('off', 'shadow')
+MODES = ('off', 'shadow', 'control')
 HOLD_S = 1800
 ROOM_MARGIN_K = 0.3
 RAISE_FACTOR = 1.5
@@ -49,13 +58,21 @@ BASELINE_H = 24
 MIN_COVERAGE_H = 6
 DAY = timedelta(hours=24)
 REQUEST_DOMAINS = ('binary_sensor', 'sensor', 'input_boolean')
+RELAY_KEYS = ('sg_relay_sg0_entity', 'sg_relay_sg1_entity')
+RELAY_DOMAINS = ('switch', 'input_boolean')
+# Contacts (SG_0, SG_1) per state; (open, closed) is state 3, which is never commanded.
+CONTACTS = {NORMAL: (False, False), RAISE: (True, True), BLOCK: (True, False)}
+SWITCHED = frozenset((NORMAL, RAISE))
+RELAY_CONFIRM_S = 5
+RELAY_RETRY_S = 60
 # Option, lower bound, upper bound; defaults are in const.DEFAULTS.
 LIMITS = (('sg_dhw_min_c', 20.0, 70.0), ('sg_block_max_min', 30, 360), ('sg_block_pause_min', 30, 720),
           ('sg_blocks_per_day', 1, 12), ('sg_raise_min_outdoor_c', -30.0, 20.0), ('sg_block_min_outdoor_c', -30.0, 20.0))
 DEFAULTS = {'sg_mode': 'off', 'sg_block_request_entity': '', 'sg_block_request_state': 'on',
             'sg_dhw_temperature_entity': '', 'sg_dhw_min_c': 45.0, 'sg_block_max_min': 120,
             'sg_block_pause_min': 60, 'sg_blocks_per_day': 3, 'sg_raise_min_outdoor_c': -5.0,
-            'sg_block_min_outdoor_c': -10.0}
+            'sg_block_min_outdoor_c': -10.0, 'sg_relay_sg0_entity': '', 'sg_relay_sg1_entity': '',
+            **FLEX_DEFAULTS}
 # Reasons that act at once; every other change waits for the hold time.
 FORCED = frozenset(('external_request', 'dhw_low', 'dhw_unknown', 'room_unknown', 'outdoor_unknown', 'no_plan',
                     'room_low', 'room_high', 'too_cold_raise', 'too_cold_block', 'block_max_duration'))
@@ -101,7 +118,9 @@ def input_rows(states, options, now):
     rows = []
     for key, entity, max_age in (('heat_dhw', options.get('heat_dhw_entity') or '', DHW_MAX_AGE_S),
                                  ('sg_block_request', option(options, 'sg_block_request_entity'), None),
-                                 ('sg_dhw_temperature', option(options, 'sg_dhw_temperature_entity'), TEMPERATURE_MAX_AGE_S)):
+                                 ('sg_dhw_temperature', option(options, 'sg_dhw_temperature_entity'), TEMPERATURE_MAX_AGE_S),
+                                 ('sg_relay_sg0', option(options, 'sg_relay_sg0_entity'), None),
+                                 ('sg_relay_sg1', option(options, 'sg_relay_sg1_entity'), None)):
         if not entity:
             continue
         row = states.get(entity, {})
@@ -114,7 +133,8 @@ def input_rows(states, options, now):
         else:
             value = None
             state = (dhw_active(states, options, now) if key == 'heat_dhw'
-                     else block_request(states, options))
+                     else block_request(states, options) if key == 'sg_block_request'
+                     else dhw_value(row.get('state'), 'on'))
             known = dhw_value(row.get('state'), 'on') is not None
         available = value is not None or state is not None
         reason = (None if available else 'state_unavailable' if not known
@@ -216,7 +236,8 @@ class SgReady:
 
     def update(self, options, inputs):
         """Recommendation view, or None when switched off; logs each change of state or reason."""
-        if option(options, 'sg_mode') != 'shadow':
+        mode = option(options, 'sg_mode')
+        if mode not in ('shadow', 'control'):
             if self.state is not None:
                 _LOGGER.info('Heat pump SG-Ready recommendation: state=off')
             self.reset()
@@ -236,16 +257,123 @@ class SgReady:
         if state != self.state:
             self.since = now
         if (state, reason) != (self.state, self.reason):
-            _LOGGER.info('Heat pump SG-Ready recommendation: state=%s reason=%s mode=shadow', state, reason)
+            _LOGGER.info('Heat pump SG-Ready recommendation: state=%s reason=%s mode=%s', state, reason, mode)
         self.state, self.reason = state, reason
-        return {'mode': 'shadow', 'state': state, 'reason': reason, 'held': held, 'since': self.since.isoformat(),
+        return {'mode': mode, 'state': state, 'reason': reason, 'held': held, 'since': self.since.isoformat(),
                 'planned_w': None if self.planned_w is None else round(self.planned_w),
                 'baseline_w': None if self.baseline_w is None else round(self.baseline_w)}
 
 
+def relay_entities(options):
+    """``(SG_0, SG_1)`` relay entities, or None when not both are configured."""
+    entities = tuple(option(options, key) for key in RELAY_KEYS)
+    return entities if all(entities) else None
+
+
+def contacts_state(contacts):
+    """SG-Ready state of the contacts (SG_0, SG_1); 3 for SG_1 alone."""
+    return next((state for state, pair in CONTACTS.items() if pair == contacts), 3)
+
+
+class SgRelays:
+    """Switches the SG-Ready contacts and confirms each command by the relay state.
+
+    An unconfirmed command latches a fault: from then on the contacts are only opened (state 2)
+    until the integration starts again. Commands are retried at most once a minute, so a
+    broken relay does not delay the regular control cycle.
+    """
+
+    def __init__(self):
+        self.fault = None
+        self.retry_at = None
+        self.applied = None
+        self.note = None
+        self.logged = None
+        self.configured = False
+
+    def target(self, view, allowed):
+        """``(state, note)`` the contacts should show; the note says why it is not the recommendation."""
+        if self.fault is not None:
+            return NORMAL, 'relay_fault'
+        if view is None or view.get('mode') != 'control':
+            return NORMAL, None
+        if not allowed:
+            return NORMAL, 'control_paused'
+        if view['state'] not in SWITCHED:
+            return NORMAL, 'block_not_enabled'
+        return view['state'], None
+
+    def sync(self, ha, options, view, allowed, clock, *, force=False):
+        """Bring the contacts to the target; raises when a command is not confirmed."""
+        entities = relay_entities(options)
+        self.configured = entities is not None
+        if entities is None:
+            self.applied = self.note = None
+            return
+        state, self.note = self.target(view, allowed)
+        rows = [ha.state(entity) for entity in entities]
+        current = tuple(dhw_value((row or {}).get('state'), 'on') for row in rows)
+        if None in current:
+            self.applied, self.note = None, 'relay_unavailable'
+            self.log()
+            return
+        self.applied = contacts_state(current)
+        wanted = CONTACTS[state]
+        if current != wanted and (force or self.retry_at is None or clock >= self.retry_at):
+            # Close SG_1 first and open SG_0 first: a change never passes through the block state.
+            order = sorted(range(2), key=lambda index: (0 if index == 1 and wanted[1] else 2 if index == 1 else 1))
+            try:
+                for index in order:
+                    if current[index] != wanted[index]:
+                        ha.set(entities[index], wanted[index])
+                        expected = 'on' if wanted[index] else 'off'
+                        confirmed_state(ha, entities[index], lambda row, expected=expected: (row or {}).get('state') == expected,
+                                        timeout=RELAY_CONFIRM_S)
+                        current = tuple(wanted[i] if i == index else current[i] for i in range(2))
+            except Exception as error:
+                self.applied = contacts_state(current)
+                self.retry_at = clock + RELAY_RETRY_S
+                if self.fault is None:
+                    self.fault = failure_details(error)
+                    _LOGGER.warning('Heat pump SG-Ready relay command not confirmed: target=%s error=%s',
+                                    state, type(error).__name__)
+                self.note = 'relay_fault'
+                self.log()
+                raise
+            self.retry_at = None
+            self.applied = state
+        self.log()
+
+    def log(self):
+        status = (self.applied, self.note)
+        if status != self.logged:
+            _LOGGER.info('Heat pump SG-Ready relays: state=%s note=%s',
+                         'unknown' if self.applied is None else self.applied, self.note or 'none')
+            self.logged = status
+
+    def view(self):
+        """Relay state for the heat pump view; empty without configured relays."""
+        return {'relay_state': self.applied, 'relay_note': self.note} if self.configured else {}
+
+
 def validate_sg_options(options):
-    if option(options, 'sg_mode') not in MODES:
+    mode = option(options, 'sg_mode')
+    if mode not in MODES:
         raise ValueError('Invalid SG-Ready mode')
+    relays = [option(options, key) for key in RELAY_KEYS]
+    for entity in relays:
+        if not isinstance(entity, str) or (entity and (
+                not ENTITY.fullmatch(entity) or entity.split('.')[0] not in RELAY_DOMAINS)):
+            raise ValueError('Invalid SG-Ready relay entity')
+    if any(relays) and not all(relays):
+        raise ValueError('Both SG-Ready relays are required')
+    if all(relays) and (relays[0] == relays[1] or option(options, 'sg_block_request_entity') in relays):
+        raise ValueError('SG-Ready relays must be distinct entities')
+    flex = validate_flex_options(options)
+    if all(relays) and flex:
+        raise ValueError('Choose either SG-Ready relays or EEBus flexibility')
+    if mode == 'control' and not all(relays) and not flex:
+        raise ValueError('SG-Ready control needs both relays or EEBus flexibility')
     entity = option(options, 'sg_block_request_entity')
     if not isinstance(entity, str) or (entity and (
             not ENTITY.fullmatch(entity) or entity.split('.')[0] not in REQUEST_DOMAINS)):
@@ -261,3 +389,5 @@ def validate_sg_options(options):
         value = options.get(key, DEFAULTS[key])
         if type(value) is bool or number(value) is None or not low <= number(value) <= high:
             raise ValueError(f'Invalid SG-Ready limit: {key}')
+    from .twin import validate_twin_options
+    validate_twin_options(options)

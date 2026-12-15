@@ -75,6 +75,12 @@ const rows = computed<Row[]>(() => {
     cost(t('usage.simulation_vehicle_cost'), car.real_cost_eur, car.sim_cost_eur),
     cost(t('usage.simulation_other_cost'), homes.other.real_cost_eur, homes.other.sim_cost_eur),
   ] : []
+  // The heat pump once the simulated home ran its normal twin (SG-Ready control).
+  const heat = homes.heat
+  const heatRows: Row[] = heat ? [
+    { label: t('usage.simulation_heat_energy'), real: energy(heat.real_kwh), sim: energy(heat.sim_kwh), diff: signed(heat.real_kwh - heat.sim_kwh, text.energy) },
+    cost(t('usage.simulation_heat_cost'), heat.real_cost_eur, heat.sim_cost_eur),
+  ] : []
   return [
     { label: t('usage.simulation_pv'), real: energy(homes.pv_kwh), sim: energy(homes.pv_kwh), diff: '' },
     kwh(t('usage.simulation_load'), 'load_kwh'),
@@ -86,9 +92,88 @@ const rows = computed<Row[]>(() => {
     share(t('usage.simulation_self_consumption'), 'self_consumption_percent'),
     ...(soc ? [{ label: t('usage.simulation_soc_end'), real: percent(homes.real.soc), sim: percent(homes.sim.soc), diff: '' }] : []),
     ...split,
+    ...heatRows,
     { label: t('usage.simulation_cost'), real: money(homes.real.cost_eur), sim: money(homes.sim.cost_eur), diff: signed(homes.real.cost_eur - homes.sim.cost_eur, text.money), sum: true },
   ]
 })
+
+/** The heat pump twin of the period: SG-Ready beside normal operation, or null without SG-Ready. */
+const twin = computed(() => savings.value?.heat_twin ?? null)
+const twinCards = computed(() => {
+  const value = twin.value
+  return value ? [{ title: t('usage.twin_saving'), value: money(value.saving_eur), context: percent(value.percent) }] : []
+})
+const twinRows = computed<Row[]>(() => {
+  const value = twin.value
+  if (!value) return []
+  const kwh = (label: string, optimized: number, normal: number): Row =>
+    ({ label, real: energy(optimized), sim: energy(normal), diff: signed(optimized - normal, text.energy) })
+  return [
+    kwh(t('usage.twin_energy'), value.optimized_kwh, value.normal_kwh),
+    kwh(t('usage.twin_dhw'), value.optimized_dhw_kwh, value.normal_dhw_kwh),
+    { label: t('usage.twin_cost'), real: money(value.optimized_eur), sim: money(value.comparison_eur), diff: signed(value.optimized_eur - value.comparison_eur, text.money), sum: true },
+  ]
+})
+const twinNotes = computed(() => {
+  const value = twin.value
+  if (!value) return []
+  return [
+    t('usage.twin_measured', { energy: energy(value.measured_kwh) }),
+    ...(isNumber(value.coverage) && value.coverage < 0.99 ? [t('usage.twin_coverage', { percent: percent(value.coverage * 100) })] : []),
+    ...(value.uncalibrated ? [t('usage.twin_uncalibrated')] : []),
+    t('usage.twin_note'),
+  ]
+})
+
+/** Charts of the twin per hour, day or month; the day adds room and cylinder at the end of each hour. */
+const optimized = t('usage.twin_optimized')
+const normal = t('usage.twin_normal')
+const measured = t('usage.twin_measured_label')
+const twinOf = (bin: CompareBin) => bin.heat_twin ?? null
+const twinCostChart = computed(() => (twin.value ? charts.bars(t('usage.twin_cost_chart'), bins.value, slots.value, [
+  { label: optimized, color: COMPARE_COLORS.heat, value: bin => twinOf(bin)?.optimized_eur ?? null },
+  { label: normal, color: COMPARE_COLORS.sim, value: bin => twinOf(bin)?.comparison_eur ?? null },
+], (bin, slot) => line(slot, [`${optimized} ${money(twinOf(bin)?.optimized_eur)}`, `${normal} ${money(twinOf(bin)?.comparison_eur)}`,
+  `${t('usage.twin_saving')} ${money(twinOf(bin)?.saving_eur)}`]), viewport.value, 2) : null))
+const twinSavingChart = computed(() => (twin.value ? charts.lines(t('usage.twin_saving_chart'), bins.value, slots.value, [
+  { label: t('usage.simulation_cumulative'), color: COMPARE_COLORS.saving, value: bin => twinOf(bin)?.cumulative_saving_eur ?? null },
+], (bin, slot) => line(slot, [`${t('usage.simulation_cumulative')} ${money(twinOf(bin)?.cumulative_saving_eur)}`,
+  `${t('usage.simulation_in_bin')} ${money(twinOf(bin)?.saving_eur)}`]), viewport.value, undefined, 2) : null))
+const twinEnergyChart = computed(() => (twin.value ? charts.bars(t('usage.twin_energy_chart'), bins.value, slots.value, [
+  { label: optimized, color: COMPARE_COLORS.heat, value: bin => twinOf(bin)?.optimized_kwh ?? null },
+  { label: normal, color: COMPARE_COLORS.sim, value: bin => twinOf(bin)?.normal_kwh ?? null },
+  { label: measured, color: COMPARE_COLORS.heatSim, value: bin => twinOf(bin)?.measured_kwh ?? null },
+], (bin, slot) => {
+  const value = twinOf(bin)
+  return line(slot, [`${optimized} ${energy(value?.optimized_kwh)}`, `${normal} ${energy(value?.normal_kwh)}`, `${measured} ${energy(value?.measured_kwh)}`,
+    `${t('usage.twin_dhw')} ${energy(value?.optimized_dhw_kwh)} / ${energy(value?.normal_dhw_kwh)}`])
+}, viewport.value) : null))
+type Place = 'room' | 'dhw'
+const celsius = (value: number | null | undefined) => (isNumber(value) ? `${decimal(value, 1)} °C` : '—')
+/** Temperatures at the end of each hour of the day, on an axis around their own range. */
+function temperatureChart(place: Place, title: string) {
+  if (!twin.value || period.value !== 'day') return null
+  const key = (variant: 'normal' | 'optimized' | 'measured') => `${place}_${variant}` as const
+  const value = (bin: CompareBin, variant: 'normal' | 'optimized' | 'measured') => twinOf(bin)?.temperatures?.[key(variant)] ?? null
+  const values = bins.value.flatMap(bin => (['normal', 'optimized', 'measured'] as const).map(variant => value(bin, variant))).filter(isNumber)
+  if (!values.length) return null
+  const range: [number, number] = [Math.floor(Math.min(...values)) - 1, Math.ceil(Math.max(...values)) + 1]
+  return charts.lines(title, bins.value, slots.value, [
+    { label: optimized, color: COMPARE_COLORS.heat, value: bin => value(bin, 'optimized') },
+    { label: normal, color: COMPARE_COLORS.sim, value: bin => value(bin, 'normal'), dashed: true },
+    { label: measured, color: COMPARE_COLORS.real, value: bin => value(bin, 'measured') },
+  ], (bin, slot) => line(slot, [`${optimized} ${celsius(value(bin, 'optimized'))}`, `${normal} ${celsius(value(bin, 'normal'))}`,
+    `${measured} ${celsius(value(bin, 'measured'))}`]), viewport.value, range, 0)
+}
+const roomChart = computed(() => temperatureChart('room', t('usage.twin_room_chart')))
+const dhwChart = computed(() => temperatureChart('dhw', t('usage.twin_dhw_chart')))
+const twinLegends = computed(() => ({
+  pair: [{ label: optimized, color: COMPARE_COLORS.heat }, { label: normal, color: COMPARE_COLORS.sim }],
+  saving: [{ label: t('usage.simulation_cumulative'), color: COMPARE_COLORS.saving }],
+  energy: [{ label: optimized, color: COMPARE_COLORS.heat }, { label: normal, color: COMPARE_COLORS.sim }, { label: measured, color: COMPARE_COLORS.heatSim }],
+  temperature: [{ label: optimized, color: COMPARE_COLORS.heat }, { label: normal, color: COMPARE_COLORS.sim, dashed: true },
+    { label: measured, color: COMPARE_COLORS.real }],
+}))
 
 const real = t('usage.simulation_real')
 const sim = t('usage.simulation_sim')
@@ -184,6 +269,26 @@ const virtualPrice = computed(() => {
         </div>
         <p v-if="virtualPrice" class="footnote">{{ virtualPrice }}</p>
         <p v-if="savings.vehicle_pending" class="footnote">{{ t('usage.simulation_vehicle_pending') }}</p>
+      </section>
+      <section v-if="twin" class="plan-panel">
+        <div class="panel-heading"><h2>{{ t('usage.twin_title') }}</h2></div>
+        <KpiCards :cards="twinCards" />
+        <div class="compare-table" role="table" :aria-label="t('usage.twin_title')">
+          <div class="compare-row head" role="row">
+            <span role="columnheader"></span><span role="columnheader">{{ t('usage.twin_optimized') }}</span><span role="columnheader">{{ t('usage.twin_normal') }}</span><span role="columnheader">{{ t('usage.simulation_diff') }}</span>
+          </div>
+          <div v-for="(row, index) in twinRows" :key="index" class="compare-row" :class="{ sum: row.sum }" role="row">
+            <span role="rowheader">{{ row.label }}</span><span class="num" role="cell">{{ row.real }}</span><span class="num" role="cell">{{ row.sim }}</span><span class="num dim" role="cell">{{ row.diff }}</span>
+          </div>
+        </div>
+        <p v-for="(note, index) in twinNotes" :key="index" class="footnote">{{ note }}</p>
+        <div class="chart-panel compare-charts twin-charts">
+          <CompareChart v-if="twinCostChart" :model="twinCostChart" :legend="twinLegends.pair" :hint="hint" />
+          <CompareChart v-if="twinSavingChart" :model="twinSavingChart" :legend="twinLegends.saving" :hint="hint" />
+          <CompareChart v-if="twinEnergyChart" :model="twinEnergyChart" :legend="twinLegends.energy" :hint="hint" />
+          <CompareChart v-if="roomChart" :model="roomChart" :legend="twinLegends.temperature" :hint="hint" />
+          <CompareChart v-if="dhwChart" :model="dhwChart" :legend="twinLegends.temperature" :hint="hint" />
+        </div>
       </section>
       <section class="chart-panel compare-charts">
         <CompareChart v-if="costChart" :model="costChart" :legend="legends.pair" :hint="hint" />

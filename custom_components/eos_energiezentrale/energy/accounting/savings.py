@@ -28,11 +28,20 @@ its energy costs the feed-in tariff of the PV that charged it, divided by the ch
 and discharging efficiencies at the power of the moment. The real costs come from the
 ledger report of the same hours, so they match its net cost without the grid base fee,
 which is the same in both homes. Amounts are kWh/EUR on the AC side.
+
+The heat pump (``heating.twin``): with SG-Ready in shadow or control operation, a digital twin runs
+the heat pump in normal operation and following SG-Ready on the same weather and hot water use.
+Three more homes with their own virtual battery value it like the vehicles: ``base`` without the
+heat pump, ``twin_normal`` and ``twin_optimized`` with the twin's input. Their difference to
+``base`` is the heat pump's cost in each case. In control operation the real heat pump is
+optimized, so the comparison home ('rest', 'full') runs the normal twin instead of the measured
+input; otherwise the real heat pump runs normally and the comparison home keeps its measured input.
 """
 import logging
 
 from ..sdk.values import number
 from ..eos.efficiency_curves import efficiency
+from ..heating.twin import HeatTwin
 
 _LOGGER = logging.getLogger(__name__)
 # A vehicle reported unplugged keeps its session this long, so a brief wallbox outage
@@ -47,7 +56,16 @@ def percent_value(value):
 # Two scenarios: 'rest' runs house and heat pump only, 'full' adds the vehicles that
 # charge at once. Their difference is the vehicles' share of the comparison cost.
 SCENARIOS = ('rest', 'full')
-FIELDS = ('actual_eur', 'rest_eur', 'full_eur', 'car_actual_kwh', 'car_baseline_kwh', 'estimated_seconds', 'seconds')
+# Homes of the heat pump twin: without the heat pump, and with the normal or optimized twin.
+TWIN_SCENARIOS = ('base', 'twin_normal', 'twin_optimized')
+BATTERIES = SCENARIOS + TWIN_SCENARIOS
+FIELDS = ('actual_eur', 'rest_eur', 'full_eur', 'car_actual_kwh', 'car_baseline_kwh', 'estimated_seconds', 'seconds',
+          # Heat pump: the home without it, the twin's homes and energies, and the hours in which the
+          # comparison home ran the normal twin instead of the measured heat pump (control operation).
+          'base_eur', 'base_seconds', 'twin_seconds', 'twin_base_eur', 'twin_normal_eur', 'twin_optimized_eur',
+          'twin_normal_kwh', 'twin_optimized_kwh', 'twin_measured_kwh', 'twin_normal_dhw_kwh',
+          'twin_optimized_dhw_kwh', 'twin_uncalibrated_seconds', 'heat_compared_seconds', 'heat_real_kwh',
+          'heat_sim_kwh')
 # Energy flows of the real home (measured) and of the simulated home ('full' scenario) for the
 # comparison view, in kWh on the AC side; sim_battery_eur is the value of the virtual battery's energy.
 FLOWS = ('pv_kwh', 'real_load_kwh', 'real_import_kwh', 'real_export_kwh', 'real_charge_kwh', 'real_discharge_kwh',
@@ -64,15 +82,16 @@ MIN_COMPARISON_EUR = .01
 
 
 def empty():
-    return {**dict.fromkeys(FIELDS + FLOWS, 0.), 'vehicles': {}, **{key: {} for key in SPLITS}, 'soc': {}}
+    return {**dict.fromkeys(FIELDS + FLOWS, 0.), 'vehicles': {}, **{key: {} for key in SPLITS}, 'soc': {}, 'temps': {}}
 
 
 def add(target, source):
     """Add ``source`` to ``target``; amounts are summed, the battery SoCs keep the latest value."""
     for key in FIELDS + FLOWS:
         target[key] = target.get(key, 0.) + source.get(key, 0.)
-    soc = target.setdefault('soc', {})
-    soc.update({key: value for key, value in (source.get('soc') or {}).items() if value is not None})
+    for latest in ('soc', 'temps'):
+        values = target.setdefault(latest, {})
+        values.update({key: value for key, value in (source.get(latest) or {}).items() if value is not None})
     for split in SPLITS:
         values = target.setdefault(split, {})
         for key, value in (source.get(split) or {}).items():
@@ -143,8 +162,9 @@ class SavingsModel:
 
     def __init__(self, state=None):
         state = state if isinstance(state, dict) else {}
-        self.content = {key: number((state.get('content') or {}).get(key)) for key in SCENARIOS}
-        self.value = {key: number((state.get('value') or {}).get(key)) or 0. for key in SCENARIOS}
+        self.content = {key: number((state.get('content') or {}).get(key)) for key in BATTERIES}
+        self.value = {key: number((state.get('value') or {}).get(key)) or 0. for key in BATTERIES}
+        self.twin = HeatTwin(state.get('twin'))
         sessions = state.get('sessions')
         self.sessions = {key: dict(value) for key, value in sessions.items()
                          if isinstance(key, str) and isinstance(value, dict)} if isinstance(sessions, dict) else {}
@@ -153,11 +173,11 @@ class SavingsModel:
 
     def state(self):
         return {'version': VERSION, 'content': dict(self.content), 'value': dict(self.value),
-                'sessions': {key: dict(value) for key, value in self.sessions.items()}}
+                'sessions': {key: dict(value) for key, value in self.sessions.items()}, 'twin': self.twin.state()}
 
     def start(self, window):
-        """Begin both virtual batteries empty, at their minimum SoC."""
-        for key in SCENARIOS:
+        """Begin the virtual batteries empty, at their minimum SoC."""
+        for key in BATTERIES:
             if self.content[key] is None:
                 self.content[key], self.value[key] = window['min_kwh'], 0.
 
@@ -329,7 +349,45 @@ class SavingsModel:
                          'sim': content / window['capacity_kwh'] * 100
                          if window is not None and content is not None else None}
 
-    def interval(self, row, hours, price_ct, feed_in_ct, window, vehicles, slot=None):
+    def heat(self, row, hours, heat):
+        """Measured heat pump input in W and the twin's step, or (None, None)."""
+        measured = number((row.get('consumers') or {}).get('heat'))
+        if measured is None:
+            return None, None
+        measured = max(0., measured)
+        if not isinstance(heat, dict):
+            return measured, None
+        try:
+            twin = self.twin.step(heat.get('config'), heat.get('options') or {}, {**heat, 'heat_w': measured},
+                                  hours * 3600)
+        except (ArithmeticError, ValueError, TypeError, KeyError) as error:
+            self.twin.failed(error)
+            twin = None
+        return measured, twin
+
+    @staticmethod
+    def book_heat(amount, hours, base, measured, twin, compared, heat=None):
+        """Book the heat pump's homes, the twin's energies and the hours of the comparison."""
+        kwh, seconds = hours / 1000, hours * 3600
+        if base is not None:
+            amount['base_seconds'] = seconds
+        if twin is not None:
+            amount.update(twin_seconds=seconds, twin_base_eur=amount['base_eur'],
+                          twin_normal_kwh=twin['normal_w'] * kwh, twin_optimized_kwh=twin['optimized_w'] * kwh,
+                          twin_measured_kwh=measured * kwh, twin_normal_dhw_kwh=twin['normal_dhw_w'] * kwh,
+                          twin_optimized_dhw_kwh=twin['optimized_dhw_w'] * kwh)
+            if not twin['calibrated']:
+                amount['twin_uncalibrated_seconds'] = seconds
+            # Room and cylinder of both twins and the measured ones at the end of the interval.
+            measured_c = heat or {}
+            amount['temps'] = {'room_normal': twin['normal_room_c'], 'room_optimized': twin['optimized_room_c'],
+                               'room_measured': number(measured_c.get('room_c')),
+                               'dhw_normal': twin['normal_dhw_c'], 'dhw_optimized': twin['optimized_dhw_c'],
+                               'dhw_measured': number(measured_c.get('dhw_c'))}
+        if compared:
+            amount.update(heat_compared_seconds=seconds, heat_real_kwh=measured * kwh, heat_sim_kwh=twin['normal_w'] * kwh)
+
+    def interval(self, row, hours, price_ct, feed_in_ct, window, vehicles, slot=None, heat=None):
         """Book one interval of the comparison home; returns its amounts or None when the
         inputs are incomplete.
 
@@ -337,6 +395,8 @@ class SavingsModel:
         vehicle key to (actual charging power in W, context). ``slot`` names the stored
         hour ('<hour>|<day>'); corrections of earlier hours are returned under
         'corrections' for the caller to apply to its stored hours (see ``correct``).
+        ``heat`` carries the twin's inputs (see ``heating.twin.HeatTwin.step``) and its
+        ``config`` and ``options``; without it the heat pump stays as measured.
         """
         pv, load = number(row.get('solar')), number(row.get('house_total'))
         if pv is None or load is None or hours <= 0:
@@ -364,8 +424,20 @@ class SavingsModel:
         for key in [key for key in self.sessions if key not in vehicles]:
             corrections += self.finish(key, 'removed')
         corrections, self.pending = corrections + self.pending, []
+        measured_heat, twin = self.heat(row, hours, heat)
+        base = max(0., rest - measured_heat) if measured_heat is not None else None
+        # In control operation the comparison home runs the heat pump normally, as the twin does.
+        compared = twin is not None and heat.get('sg_mode') == 'control'
+        if compared:
+            rest = base + twin['normal_w']
         loads = {'rest': rest, 'full': rest + sum(baseline.values()) * 1000 / hours}
-        for key in SCENARIOS:
+        if base is not None:
+            loads['base'] = base
+        if twin is not None:
+            loads.update(twin_normal=base + twin['normal_w'], twin_optimized=base + twin['optimized_w'])
+        for key in BATTERIES:
+            if key not in loads:
+                continue
             battery = (self.content[key], self.value[key]) if self.content[key] is not None else None
             result = step(battery, pv, loads[key], hours, window, price_ct, feed_in_ct)
             if result['battery'] is not None:
@@ -373,6 +445,7 @@ class SavingsModel:
             amount[key + '_eur'] = result['cost_eur']
             if key == 'full':
                 self.flows(amount, row, result, max(0., load), loads['full'], max(0., pv), hours, window)
+        self.book_heat(amount, hours, base, measured_heat, twin, compared, heat)
         total = sum(baseline.values())
         marginal = amount['full_eur'] - amount['rest_eur']
         for key, energy in baseline.items():
@@ -449,6 +522,7 @@ def ledger_amounts(consumers, export=None, share=1.):
         if name == 'car' or name.startswith('car/'):
             amount['costs'][name] = cost
         elif name in ('house', 'heat'):
+            amount['costs'][name] = cost
             amount['energy'][name] = (number(value.get('kwh')) or 0.) * share
         if '/' not in name:
             amount['actual_eur'] += cost
@@ -484,7 +558,43 @@ def compare(total):
                'real_soc': soc.get(single + '|real') if single else None,
                'sim_soc': soc.get(single + '|sim') if single else None}
     other = {'real_cost_eur': total['actual_eur'] - (car_cost or 0.), 'sim_cost_eur': total['rest_eur']}
-    return {'pv_kwh': pv, **homes, 'vehicle': vehicle, 'other': other}
+    result = {'pv_kwh': pv, **homes, 'vehicle': vehicle, 'other': other}
+    # The heat pump separately, once the comparison home ran its normal twin (control operation).
+    if (total.get('heat_compared_seconds') or 0.) > 0 and _heat_marginal(total):
+        result['heat'] = {'real_kwh': total.get('heat_real_kwh', 0.), 'sim_kwh': total.get('heat_sim_kwh', 0.),
+                          'real_cost_eur': (total.get('costs') or {}).get('heat'),
+                          'sim_cost_eur': total['rest_eur'] - total.get('base_eur', 0.)}
+    return result
+
+
+def _heat_marginal(total):
+    """Whether the heat pump's cost is the difference of the home with and without it: every
+    hour of the period booked the home without the heat pump, and the ledger has its cost."""
+    return ((total.get('base_seconds') or 0.) >= (total.get('seconds') or 0.) - 1
+            and (total.get('costs') or {}).get('heat') is not None)
+
+
+def twin_report(total, estimated):
+    """The heat pump twin's normal and optimized operation of the period, or None.
+
+    Both costs are the extra cost of the heat pump in the home without it; the saving is what
+    SG-Ready saves on the twin's heat pump, whether the real one followed it or not.
+    """
+    seconds = total.get('twin_seconds') or 0.
+    if seconds <= 0:
+        return None
+    normal = total.get('twin_normal_eur', 0.) - total.get('twin_base_eur', 0.)
+    optimized = total.get('twin_optimized_eur', 0.) - total.get('twin_base_eur', 0.)
+    return {**entry(normal, normal - optimized, estimated), 'optimized_eur': optimized,
+            'normal_kwh': total.get('twin_normal_kwh', 0.), 'optimized_kwh': total.get('twin_optimized_kwh', 0.),
+            'measured_kwh': total.get('twin_measured_kwh', 0.),
+            'normal_dhw_kwh': total.get('twin_normal_dhw_kwh', 0.),
+            'optimized_dhw_kwh': total.get('twin_optimized_dhw_kwh', 0.),
+            'coverage': min(1., seconds / total['seconds']) if total.get('seconds') else None,
+            'uncalibrated': (total.get('twin_uncalibrated_seconds') or 0.) > 0,
+            'compared_seconds': total.get('heat_compared_seconds', 0.),
+            # Temperatures at the end of the period (the last booked interval).
+            'temperatures': {key: value for key, value in (total.get('temps') or {}).items() if value is not None}}
 
 
 def entry(comparison, saving, estimated):
@@ -498,8 +608,10 @@ def report(total):
     """Savings of a period from its booked amounts and the ledger's real costs.
 
     The vehicles' comparison cost is the extra cost of charging them at once and their
-    actual cost comes from the ledger; the rest belongs to house and heat pump, which
-    share it and its saving by their consumption.
+    actual cost comes from the ledger. The heat pump's comparison cost is the extra cost of the
+    comparison home's heat pump over the home without it, its actual cost comes from the ledger;
+    the house takes the rest. Hours booked before the home without the heat pump existed have no
+    such split: house and heat pump then share the rest and its saving by their consumption.
     """
     costs, energy = total.get('costs') or {}, total.get('energy') or {}
     estimated = total['estimated_seconds'] > 0
@@ -513,10 +625,20 @@ def report(total):
     for key, value in vehicles.items():
         if key != 'car':
             consumers[key] = entry(value['eur'], value['eur'] - (costs.get(key) or 0.), estimated)
-    used = {key: max(0., energy.get(key) or 0.) for key in ('house', 'heat')}
-    for key, kwh in used.items():
-        share = kwh / sum(used.values()) if sum(used.values()) > 0 else (1. if key == 'house' else 0.)
-        consumers[key] = entry(other['comparison_eur'] * share, other['saving_eur'] * share, estimated)
-    return {**overall, 'car_eur': car['saving_eur'], 'other_eur': other['saving_eur'],
-            'car_actual_kwh': total['car_actual_kwh'], 'car_baseline_kwh': total['car_baseline_kwh'],
-            'seconds': total['seconds'], 'compare': compare(total), 'consumers': consumers}
+    if _heat_marginal(total):
+        heat_comparison = total['rest_eur'] - total.get('base_eur', 0.)
+        consumers['heat'] = entry(heat_comparison, heat_comparison - costs['heat'], estimated)
+        consumers['house'] = entry(total.get('base_eur', 0.), other['saving_eur'] - consumers['heat']['saving_eur'],
+                                   estimated)
+    else:
+        used = {key: max(0., energy.get(key) or 0.) for key in ('house', 'heat')}
+        for key, kwh in used.items():
+            share = kwh / sum(used.values()) if sum(used.values()) > 0 else (1. if key == 'house' else 0.)
+            consumers[key] = entry(other['comparison_eur'] * share, other['saving_eur'] * share, estimated)
+    result = {**overall, 'car_eur': car['saving_eur'], 'other_eur': other['saving_eur'],
+              'car_actual_kwh': total['car_actual_kwh'], 'car_baseline_kwh': total['car_baseline_kwh'],
+              'seconds': total['seconds'], 'compare': compare(total), 'consumers': consumers}
+    twin = twin_report(total, estimated)
+    if twin is not None:
+        result['heat_twin'] = twin
+    return result

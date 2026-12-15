@@ -191,7 +191,8 @@ def test_each_change_is_logged_once_without_values(caplog):
         'Heat pump SG-Ready recommendation: state=1 reason=plan_block mode=shadow',
         'Heat pump SG-Ready recommendation: state=2 reason=dhw_low mode=shadow',
         'Heat pump SG-Ready recommendation: state=off']
-    assert '51' not in caplog.text and '40' not in caplog.text
+    messages = ' '.join(record.getMessage() for record in caplog.records)
+    assert '51' not in messages and '40' not in messages
 
 
 def test_the_view_carries_the_planned_heat_and_its_mean():
@@ -246,8 +247,10 @@ def test_invalid_options_are_refused(options):
 def test_the_module_defaults_match_the_integration_defaults():
     from custom_components.eos_energiezentrale.const import DEFAULTS as INTEGRATION, GROUPS
     from custom_components.eos_energiezentrale.energy.heating.sg_ready import DEFAULTS
+    from custom_components.eos_energiezentrale.energy.heating.twin import DEFAULTS as TWIN
     assert {key: INTEGRATION[key] for key in DEFAULTS} == DEFAULTS
-    assert set(GROUPS['sg_ready']) == set(DEFAULTS)
+    assert {key: INTEGRATION[key] for key in TWIN} == TWIN
+    assert set(GROUPS['sg_ready']) == set(DEFAULTS) | set(TWIN)
 
 
 def test_input_rows_show_each_configured_input_with_the_value_control_uses():

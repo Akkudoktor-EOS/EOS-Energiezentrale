@@ -7,7 +7,7 @@ from ..sdk.issues import safe_kind
 ERROR_MESSAGES = {key: 'notice.' + key for key in (
     'eos', 'eos_price', 'accounting', 'device_pending', 'goal', 'runtime', 'forecast', 'release',
     'battery_limits', 'vehicle_limits', 'eos_measurements', 'wallbox', 'wallbox_stop', 'battery_read', 'wallbox_read', 'control_persistence', 'connection', 'control_resume',
-    'vehicle_idle', 'assignment_save', 'thermal')}
+    'vehicle_idle', 'assignment_save', 'thermal', 'sg_relay', 'sg_flex')}
 CRITICAL = {'runtime', 'release', 'wallbox_stop', 'control_persistence'}
 CONTROL_STATUSES = ('waiting', 'read_only', 'backup', 'power_supply_waiting', 'cached_eos', 'syncing_vehicle', 'planning_vehicle', 'active')
 BATTERY_LIMIT_STATUSES = ('failed', 'confirmed', 'pending', 'unmanaged')

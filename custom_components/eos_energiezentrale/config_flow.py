@@ -24,7 +24,13 @@ from .flow.menus import show_menu
 STATE_ENTITIES = ('backup_mode_entity', 'heat_dhw_entity')
 # Optional SG-Ready entities; the block request may also be a helper switch.
 SG_ENTITIES = {'sg_block_request_entity': ['binary_sensor', 'sensor', 'input_boolean'],
-               'sg_dhw_temperature_entity': 'sensor'}
+               'sg_dhw_temperature_entity': 'sensor',
+               'sg_relay_sg0_entity': ['switch', 'input_boolean'],
+               'sg_relay_sg1_entity': ['switch', 'input_boolean'],
+               'sg_flex_state_entity': 'sensor',
+               'sg_flex_start_entity': 'button',
+               'sg_flex_pause_entity': 'button',
+               'sg_flex_resume_entity': 'button'}
 
 
 class OptionalWeatherSelector(selector.EntitySelector):
@@ -58,7 +64,7 @@ def schema_for(group, values):
         elif isinstance(default, bool):
             field = selector.BooleanSelector()
         elif key in {"language", "car_soc_scale", "heat_load_scale", "battery_type", "wallbox_type", "sg_mode"}:
-            choices = {"language": ["auto", "en", "de"], "sg_mode": ["off", "shadow"], "car_soc_scale": ["factor", "percent"], "heat_load_scale": ["percent","factor"],
+            choices = {"language": ["auto", "en", "de"], "sg_mode": ["off", "shadow", "control"], "car_soc_scale": ["factor", "percent"], "heat_load_scale": ["percent","factor"],
                        "battery_type": plugin_choices(BATTERY_DRIVERS), "wallbox_type": plugin_choices(WALLBOX_DRIVERS)}[key]
             field = selector.SelectSelector(selector.SelectSelectorConfig(
                 options=choices, **({'translation_key': key} if key == 'sg_mode' else {})))

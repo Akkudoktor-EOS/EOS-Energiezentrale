@@ -186,6 +186,30 @@ export interface SavingsCompare {
   readonly vehicle?: CompareVehicle
   /** Costs of house and heat pump without the vehicles. */
   readonly other?: { readonly real_cost_eur: number; readonly sim_cost_eur: number }
+  /** The heat pump separately, once the simulated home ran the normal twin (SG-Ready control). */
+  readonly heat?: { readonly real_kwh: number; readonly sim_kwh: number; readonly real_cost_eur: number | null; readonly sim_cost_eur: number }
+}
+
+/**
+ * The heat pump twin's normal operation (comparison) against SG-Ready (actual) in one period
+ * (savings.twin_report); costs are the heat pump's extra cost over the home without it.
+ */
+export interface SavingsTwin extends SavingsEntry {
+  readonly optimized_eur: number
+  readonly normal_kwh: number
+  readonly optimized_kwh: number
+  readonly measured_kwh: number
+  readonly normal_dhw_kwh: number
+  readonly optimized_dhw_kwh: number
+  /** Share of the period the twin covers, 0..1. */
+  readonly coverage: number | null
+  readonly uncalibrated: boolean
+  /** Seconds in which the simulated home ran the normal twin (control operation). */
+  readonly compared_seconds: number
+  /** Room and cylinder of both twins and the measured ones at the end of the period, °C. */
+  readonly temperatures?: Readonly<Partial<Record<'room_normal' | 'room_optimized' | 'room_measured' | 'dhw_normal' | 'dhw_optimized' | 'dhw_measured', number>>>
+  /** Per chart bin: the twin's saving of the period up to the end of the bin. */
+  readonly cumulative_saving_eur?: number
 }
 
 export interface SavingsTotal extends SavingsEntry {
@@ -195,6 +219,7 @@ export interface SavingsTotal extends SavingsEntry {
   readonly car_baseline_kwh: number
   readonly seconds: number
   readonly compare?: SavingsCompare
+  readonly heat_twin?: SavingsTwin
 }
 
 /** Savings of the whole home, per consumer ('house', 'heat', 'car', 'car/<id>') and per chart bin. */

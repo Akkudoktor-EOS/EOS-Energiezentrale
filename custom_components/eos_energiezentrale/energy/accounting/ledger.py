@@ -106,6 +106,9 @@ class Accounting:
         self.previous = None
         self.last_eos_attempt = None
         self.eos_battery = None
+        # Heat pump and zone of the EOS setup for the heat pump twin, refreshed hourly.
+        self.eos_heat = None
+        self.last_heat_attempt = None
         self.curves_reason = None
         self.capacity_override = None
         self.eos_error = None
@@ -226,6 +229,7 @@ class Accounting:
 
     def refresh_eos(self, eos, resource, now):
         self.refresh_tariff(eos,now)
+        self.refresh_heat(eos,now)
         if self.last_eos_attempt is not None and (now-self.last_eos_attempt).total_seconds() < (60 if self.eos_error else 3600):
             return
         self.last_eos_attempt = now
@@ -251,6 +255,22 @@ class Accounting:
             self.eos_error = "unavailable"
             from ..sdk.issues import failure_details
             self.eos_failure_details = failure_details(error)
+
+    def refresh_heat(self, eos, now):
+        """Heat pump and zone values for the twin, only while SG-Ready runs (see ``heating.twin``)."""
+        context=(getattr(self,'savings_context',None) or {}).get('heat')
+        if not isinstance(context,dict) or context.get('sg_mode') not in ('shadow','control'):
+            return
+        failed=isinstance(self.eos_heat,dict) and self.eos_heat.get('reason')=='config_unavailable'
+        if self.last_heat_attempt is not None and (now-self.last_heat_attempt).total_seconds() < (300 if failed else 3600):
+            return
+        self.last_heat_attempt = now
+        try:
+            self.eos_heat = eos.heat_twin_config()
+        except (ValueError, OSError, TimeoutError, KeyError, TypeError) as error:
+            # Logged by the twin as status config_unavailable; the details stay out of the log.
+            _LOGGER.debug('EOS heat pump setup for the twin unavailable: %s', type(error).__name__)
+            self.eos_heat = {'reason': 'config_unavailable'}
 
     def record_curves(self, curves, reason):
         """Log which efficiency model the accounting uses, once per change."""
@@ -478,8 +498,10 @@ class Accounting:
 
     def book_savings(self,db,row,hours,effective,vehicles,hour,day):
         window=savings.battery_window(effective,self.savings_context.get('battery'))
+        heat=self.savings_context.get('heat')
+        heat={**heat,'config':self.eos_heat} if isinstance(heat,dict) else None
         amount=self.savings.interval(row,hours,self.grid_price(row),self.pv_price(row.get('time')),window,
-                                     self.vehicle_contexts(row,vehicles),f'{hour}|{day}')
+                                     self.vehicle_contexts(row,vehicles),f'{hour}|{day}',heat)
         if amount is None: return
         corrections=amount.pop('corrections',[])
         old=db.execute('SELECT payload FROM savings WHERE hour=? AND day=?',(hour,day)).fetchone()
@@ -531,11 +553,14 @@ class Accounting:
         def compact(value):
             return {key:item for key,item in value.items() if key!='consumers'}
         result=[]
-        cumulative=0.
+        cumulative=twin=0.
         for key,value in sorted(bins.items()):
             entry=compact(savings.report(value))
             # Running saving of the period up to the end of this bin, for the comparison chart.
             cumulative+=entry['saving_eur']
+            if 'heat_twin' in entry:
+                twin+=entry['heat_twin']['saving_eur']
+                entry['heat_twin']['cumulative_saving_eur']=twin
             result.append({'time':key,**entry,'cumulative_saving_eur':cumulative})
         # An open vehicle session that charged more than reality still gets corrected.
         pending=any(value['baseline_kwh']>value['actual_kwh']+1e-3

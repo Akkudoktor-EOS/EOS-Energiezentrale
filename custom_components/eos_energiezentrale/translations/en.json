@@ -465,9 +465,15 @@
       },
       "sg_ready": {
         "title": "SG-Ready heat pump",
-        "description": "Recommends an SG-Ready state from the EOS heat plan. In shadow mode the recommendation is only shown on the heat pump page and logged; no contact is switched.",
+        "description": "Recommends an SG-Ready state from the EOS heat plan. In shadow mode the recommendation is only shown on the heat pump page and logged. In control mode two relays switch the contacts SG_0 and SG_1; for now only normal (2) and raise (4), a recommended block keeps normal. Relays are only switched while control is enabled; otherwise, and in every other mode, configured relays are held open (normal).",
         "data": {
           "sg_mode": "Operation",
+          "sg_relay_sg0_entity": "Relay SG_0 (utility block input, Wolf X1 9/10)",
+          "sg_relay_sg1_entity": "Relay SG_1 (PV input, Wolf X1 11/12)",
+          "sg_flex_state_entity": "EEBus flexibility offer (sensor of the EEBus bridge)",
+          "sg_flex_start_entity": "EEBus flexibility: start button",
+          "sg_flex_pause_entity": "EEBus flexibility: pause button",
+          "sg_flex_resume_entity": "EEBus flexibility: resume button",
           "sg_block_request_entity": "External block request (optional, e.g. stove controller)",
           "sg_block_request_state": "State of the block request (e.g. on)",
           "sg_dhw_temperature_entity": "Hot water temperature (needed for a block)",
@@ -476,12 +482,28 @@
           "sg_block_pause_min": "Normal operation between blocks (minutes)",
           "sg_blocks_per_day": "Blocks per 24 hours at most",
           "sg_raise_min_outdoor_c": "No raise below outdoor temperature (°C)",
-          "sg_block_min_outdoor_c": "No block below outdoor temperature (°C)"
+          "sg_block_min_outdoor_c": "No block below outdoor temperature (°C)",
+          "sg_twin_raise_k": "Twin: room set point raise in state 4 (K)",
+          "sg_twin_dhw_volume_l": "Twin: hot water volume of the cylinder (litres, 0 = as measured)",
+          "sg_twin_dhw_target_c": "Twin: normal hot water set point (°C)",
+          "sg_twin_dhw_hysteresis_k": "Twin: hot water hysteresis (K)",
+          "sg_twin_dhw_raise_c": "Twin: hot water set point in state 4 (°C)",
+          "sg_twin_dhw_loss_w_k": "Twin: cylinder standing loss (W per K above 20 °C)",
+          "sg_twin_block_is_heat": "Twin: the external block request heats the cylinder (e.g. stove with water jacket)"
         },
         "data_description": {
+          "sg_relay_sg0_entity": "Normally open contact; closed together with SG_1 means raise (4). Required for control unless EEBus flexibility is used.",
+          "sg_relay_sg1_entity": "Normally open contact; both open means normal (2). Required for control unless EEBus flexibility is used.",
+          "sg_flex_state_entity": "Instead of relays: the optional consumption (OHPCF) of an EEBus heat pump such as the Wolf CHA, for example the \"Optional consumption\" sensor of the EEBUS integration. Raise (4) starts an offered compressor run, otherwise it is paused.",
+          "sg_flex_start_entity": "Button that starts the offered compressor run.",
+          "sg_flex_pause_entity": "Button that pauses it.",
+          "sg_flex_resume_entity": "Button that resumes it.",
           "sg_block_request_entity": "Blocks the heat pump regardless of the EOS plan, like the utility block input before; only hot water below its minimum overrides it.",
           "sg_dhw_temperature_entity": "A block also stops hot water. Without a current temperature the plan never blocks.",
-          "sg_raise_min_outdoor_c": "Below it the compressor alone no longer covers a raised set point (bivalence point)."
+          "sg_raise_min_outdoor_c": "Below it the compressor alone no longer covers a raised set point (bivalence point).",
+          "sg_twin_raise_k": "The digital twin compares normal operation with SG-Ready on the same weather and hot water use. Use the values set in the heat pump controller for SG-Ready state 4.",
+          "sg_twin_dhw_volume_l": "With the hot water temperature above, the twin models the cylinder and estimates the draws from it. For a combination or hygiene cylinder enter only its hot water part (often the upper third). 0 takes the measured hot water input unchanged into both operations.",
+          "sg_twin_block_is_heat": "The external block request blocks both operations of the twin, as it blocked the heat pump before. When switched on, a rise of the hot water temperature during the request counts as heat from that source in both operations, and the twin does not calibrate meanwhile."
         }
       }
     },
@@ -1564,7 +1586,8 @@
     "sg_mode": {
       "options": {
         "off": "Off",
-        "shadow": "Shadow (recommend and log only)"
+        "shadow": "Shadow (recommend and log only)",
+        "control": "Control (switch relays: normal and raise)"
       }
     }
   },

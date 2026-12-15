@@ -456,11 +456,24 @@ describe('source diagnostics', () => {
     expect(rows()).toContainEqual(['Warmwasserladung', 'Sensor: sensor.valve', 'ja', '0 s', 'OK'])
     expect(rows()).toContainEqual(['Externe Sperranforderung', 'Sensor: input_boolean.stove', 'nein', '0 s', 'OK'])
     expect(rows()).toContainEqual(['Warmwassertemperatur', 'Sensor: sensor.dhw', '—', '14.400 s', 'veraltet (max. 10800 s)'])
-    expect(rows()).toContainEqual(['SG-Ready-Empfehlung (Schatten)', '2 · Normal · Warmwassertemperatur unbekannt'])
+    expect(rows()).toContainEqual(['SG-Ready-Empfehlung', 'Schattenbetrieb · 2 · Normal · Warmwassertemperatur unbekannt'])
+    expect(rows().some(row => row[0] === 'SG-Ready-Kontakte')).toBe(false)
     expect(rows()).toContainEqual(['Mittlere geplante Wärme, nächste 24 h', '1.980 W'])
     await click('#diagnostics-copy')
     expect(copied).toMatch(/\nWärmepumpe\nWarmwasserladung +Sensor: sensor\.valve +ja +0 s +OK\n/)
-    expect(copied).toMatch(/SG-Ready-Empfehlung \(Schatten\) +2 · Normal · Warmwassertemperatur unbekannt/)
+    expect(copied).toMatch(/SG-Ready-Empfehlung +Schattenbetrieb · 2 · Normal · Warmwassertemperatur unbekannt/)
+  })
+
+  it('show the confirmed state of the SG-Ready relays with the reason it differs from the recommendation', async () => {
+    const heat = { ...data, heat_inputs: [
+      { key: 'sg_relay_sg0', source: 'switch.sg0', source_type: 'sensor', value: null, state: false, unit: '', available: true, reason: null, sample: iso, max_age_s: null }],
+    sg_ready: { mode: 'control', state: 1, reason: 'plan_block', held: false, since: iso, planned_w: 0, baseline_w: 1980,
+      relay_state: 2, relay_note: 'block_not_enabled' } }
+    open({ source_diagnostics: backend('sourceDiagnostics', heat, { now }) })
+    await flush()
+    expect(rows()).toContainEqual(['SG-Ready-Relais SG_0 (EVU-Eingang)', 'Sensor: switch.sg0', 'nein', '0 s', 'OK'])
+    expect(rows()).toContainEqual(['SG-Ready-Empfehlung', 'Steuerung · 1 · Sperre · EOS plant jetzt keine Wärme'])
+    expect(rows()).toContainEqual(['SG-Ready-Kontakte', '2 · Normal · Sperre noch nicht freigegeben, Kontakte bleiben auf Normal'])
   })
 
   it('say when there are no diagnostics yet', async () => {

@@ -33,7 +33,7 @@ export interface DiagnosticsView {
   readonly vehicles?: readonly { readonly name: string; readonly connected?: boolean; readonly car?: number | null; readonly car_soc?: number | null; readonly soc_source?: string | null; readonly car_range?: number | null }[]
   readonly heat_pump?: {
     readonly inputs?: readonly HeatPumpInput[]
-    readonly sg_ready?: { readonly state: number; readonly reason: string; readonly held?: boolean; readonly since?: string | null; readonly planned_w?: number | null; readonly baseline_w?: number | null } | null
+    readonly sg_ready?: { readonly mode?: string; readonly relay_state?: number | null; readonly relay_note?: string | null; readonly flex_state?: number | null; readonly flex_offer?: string | null; readonly flex_note?: string | null; readonly state: number; readonly reason: string; readonly held?: boolean; readonly since?: string | null; readonly planned_w?: number | null; readonly baseline_w?: number | null } | null
   } | null
 }
 
@@ -86,10 +86,21 @@ export function createDiagnostics(host: Pick<Host, 't' | 'decimal' | 'locale'>, 
     if (!item) return []
     const reason = t(`sg_ready.reason.${item.reason}`) + (item.held ? ` · ${t('sg_ready.held')}` : '')
     return [
-      { label: t('metric.sg_ready'), value: `${t(`sg_ready.state.${item.state}`)} · ${reason}` },
+      { label: t('metric.sg_ready'), value: [item.mode ? t(`sg_ready.mode.${item.mode}`) : '', t(`sg_ready.state.${item.state}`), reason].filter(Boolean).join(' · ') },
       { label: t('diagnostics.sg_since'), value: stamp(item.since, { dateStyle: 'short', timeStyle: 'short' }) },
       { label: t('diagnostics.sg_planned'), value: format(item.planned_w, 'W') },
       { label: t('diagnostics.sg_baseline'), value: format(item.baseline_w, 'W') },
+      ...(item.relay_state === undefined ? [] : [{
+        label: t('metric.sg_relays'),
+        value: [item.relay_state == null ? t('sg_ready.relay_unknown') : t(`sg_ready.state.${item.relay_state}`),
+                item.relay_note ? t(`sg_ready.relay_note.${item.relay_note}`) : ''].filter(Boolean).join(' · '),
+      }]),
+      ...(item.flex_state === undefined ? [] : [{
+        label: t('metric.sg_flex'),
+        value: [item.flex_state == null ? t('sg_ready.relay_unknown') : t(`sg_ready.state.${item.flex_state}`),
+                item.flex_offer ? t(`sg_ready.flex_offer.${item.flex_offer}`) : '',
+                item.flex_note ? t(`sg_ready.flex_note.${item.flex_note}`) : ''].filter(Boolean).join(' · '),
+      }]),
     ]
   }
 

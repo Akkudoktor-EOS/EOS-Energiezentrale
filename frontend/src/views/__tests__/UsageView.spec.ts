@@ -201,6 +201,47 @@ describe('report pages', () => {
     expect(none.text('#simulation-report')).toBe(messages['usage.simulation_empty'])
   })
 
+  it.each(['de', 'en'] as const)('compare the heat pump twin in normal operation with SG-Ready (%s)', async code => {
+    const messages = code === 'de' ? de : en
+    const home = { load_kwh: 10, import_kwh: 4, export_kwh: 1, charge_kwh: 0, discharge_kwh: 0, cost_eur: 1.5, autarky_percent: 60,
+      self_consumption_percent: 80, soc: null }
+    const twin = { comparison_eur: 2, actual_eur: 1.6, optimized_eur: 1.6, saving_eur: 0.4, percent: 20, estimated: false,
+      normal_kwh: 8, optimized_kwh: 9, measured_kwh: 8.5, normal_dhw_kwh: 2, optimized_dhw_kwh: 2.5, coverage: 0.5,
+      uncalibrated: true, compared_seconds: 3600 }
+    const hours = ['2026-11-18T10:00:00+00:00', '2026-11-18T11:00:00+00:00']
+    const temperatures = { room_normal: 21, room_optimized: 21.8, room_measured: 21.3, dhw_normal: 52, dhw_optimized: 56, dhw_measured: 53 }
+    const bin = (time: string, cumulative: number) => ({ time, comparison_eur: 1, actual_eur: 0.8, saving_eur: 0.2, percent: 20, estimated: false,
+      car_eur: 0, other_eur: 0.2, car_actual_kwh: 0, car_baseline_kwh: 0, seconds: 3600,
+      heat_twin: { ...twin, saving_eur: 0.2, cumulative_saving_eur: cumulative, temperatures } })
+    const savings = { comparison_eur: 2.5, actual_eur: 1.5, saving_eur: 1, percent: 40, estimated: false, car_eur: 0, other_eur: 1,
+      car_actual_kwh: 0, car_baseline_kwh: 0, seconds: 7200, consumers: {}, bins: [bin(hours[0] as string, 0.2), bin(hours[1] as string, 0.4)], heat_twin: twin,
+      compare: { pv_kwh: 5, real: home, sim: { ...home, cost_eur: 2.5 }, heat: { real_kwh: 8.5, sim_kwh: 8, real_cost_eur: 1.2, sim_cost_eur: 2 } } }
+    const page = open(() => report({ period: 'day', date: '2026-11-18', end: '2026-11-19', hours, savings,
+      consumers: { house: { total: amount(10, 1.5), bins: [] } } }), { code, storage: memory({ 'eos-energiezentrale.billing-period': 'day' }) })
+    page.page.show('simulation')
+    await flush()
+    const row = (label: string) => [...root.querySelectorAll('.compare-row')].find(item => item.firstElementChild?.textContent === label)?.textContent ?? ''
+    // In control operation the simulated home ran the normal twin: the heat pump has its own rows.
+    expect(row(messages['usage.simulation_heat_energy'] as string)).toMatch(/\+\s?0[.,]5/)
+    expect(row(messages['usage.simulation_heat_cost'] as string)).toMatch(/−\s?€?0[.,]80/)
+    const report_ = page.text('#simulation-report')
+    expect(report_).toContain(messages['usage.twin_title'])
+    expect(page.kpis().map(card => card[0])).toContain(messages['usage.twin_saving'])
+    // SG-Ready beside normal operation: 1 kWh more electricity, 0.40 € less cost.
+    expect(row(messages['usage.twin_energy'] as string)).toMatch(/\+\s?1\s?kWh/)
+    expect(row(messages['usage.twin_cost'] as string)).toMatch(/−\s?€?0[.,]40/)
+    expect(report_).toContain(messages['usage.twin_uncalibrated'])
+    expect(report_).toContain((messages['usage.twin_coverage'] as string).replace('{percent}', '50 %'))
+    // The twin's charts per hour; the day adds room and hot water at the end of each hour.
+    const titles = [...root.querySelectorAll('.twin-charts .compare-chart h3')].map(item => item.textContent)
+    expect(titles).toEqual(['usage.twin_cost_chart', 'usage.twin_saving_chart', 'usage.twin_energy_chart', 'usage.twin_room_chart',
+      'usage.twin_dhw_chart'].map(key => messages[key]))
+    const room = root.querySelectorAll('.twin-charts .compare-chart')[3] as HTMLElement
+    room.querySelector('.compare-hit')?.dispatchEvent(new Event('pointerdown'))
+    await flush()
+    expect(room.querySelector('.compare-readout')?.textContent).toMatch(/21[.,]8\s?°C.*21\s?°C.*21[.,]3\s?°C/)
+  })
+
   it('show total consumption for every period from backend totals, without ledger rows as consumers', async () => {
     for (const period of ['day', 'month', 'year'] as const) {
       const stamp = period === 'day' ? '2026-02-01T00:00:00+00:00' : period === 'month' ? '2026-02-01' : '2026-02'

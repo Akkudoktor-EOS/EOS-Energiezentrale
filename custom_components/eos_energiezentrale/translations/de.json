@@ -465,9 +465,15 @@
       },
       "sg_ready": {
         "title": "SG-Ready-Wärmepumpe",
-        "description": "Empfiehlt aus dem EOS-Wärmeplan einen SG-Ready-Zustand. Im Schattenbetrieb wird die Empfehlung nur auf der Wärmepumpenseite angezeigt und protokolliert; kein Kontakt wird geschaltet.",
+        "description": "Empfiehlt aus dem EOS-Wärmeplan einen SG-Ready-Zustand. Im Schattenbetrieb wird die Empfehlung nur auf der Wärmepumpenseite angezeigt und protokolliert. Im Betrieb Steuerung schalten zwei Relais die Kontakte SG_0 und SG_1; vorerst nur Normal (2) und Anhebung (4), eine empfohlene Sperre bleibt Normal. Die Relais schalten nur bei aktiver Steuerung; sonst und in jedem anderen Betrieb hält die Energiezentrale konfigurierte Relais offen (Normal).",
         "data": {
           "sg_mode": "Betrieb",
+          "sg_relay_sg0_entity": "Relais SG_0 (EVU-Eingang, Wolf X1 9/10)",
+          "sg_relay_sg1_entity": "Relais SG_1 (PV-Eingang, Wolf X1 11/12)",
+          "sg_flex_state_entity": "EEBus-Flexibilität: Angebot (Sensor der EEBus-Bridge)",
+          "sg_flex_start_entity": "EEBus-Flexibilität: Taste Start",
+          "sg_flex_pause_entity": "EEBus-Flexibilität: Taste Pause",
+          "sg_flex_resume_entity": "EEBus-Flexibilität: Taste Fortsetzen",
           "sg_block_request_entity": "Externe Sperranforderung (optional, z. B. Kachelofensteuerung)",
           "sg_block_request_state": "Zustand der Sperranforderung (z. B. on)",
           "sg_dhw_temperature_entity": "Warmwassertemperatur (für eine Sperre nötig)",
@@ -476,12 +482,28 @@
           "sg_block_pause_min": "Normalbetrieb zwischen Sperren (Minuten)",
           "sg_blocks_per_day": "Höchstens Sperren je 24 Stunden",
           "sg_raise_min_outdoor_c": "Keine Anhebung unter Außentemperatur (°C)",
-          "sg_block_min_outdoor_c": "Keine Sperre unter Außentemperatur (°C)"
+          "sg_block_min_outdoor_c": "Keine Sperre unter Außentemperatur (°C)",
+          "sg_twin_raise_k": "Zwilling: Anhebung Raumsoll in Zustand 4 (K)",
+          "sg_twin_dhw_volume_l": "Zwilling: Warmwasservolumen des Speichers (Liter, 0 = wie gemessen)",
+          "sg_twin_dhw_target_c": "Zwilling: Warmwasser-Soll im Normalbetrieb (°C)",
+          "sg_twin_dhw_hysteresis_k": "Zwilling: Warmwasser-Hysterese (K)",
+          "sg_twin_dhw_raise_c": "Zwilling: Warmwasser-Soll in Zustand 4 (°C)",
+          "sg_twin_dhw_loss_w_k": "Zwilling: Speicherverlust (W je K über 20 °C)",
+          "sg_twin_block_is_heat": "Zwilling: Externe Sperranforderung heizt den Speicher (z. B. wasserführender Kachelofen)"
         },
         "data_description": {
+          "sg_relay_sg0_entity": "Schließer; zusammen mit SG_1 geschlossen bedeutet Anhebung (4). Für die Steuerung nötig, außer bei EEBus-Flexibilität.",
+          "sg_relay_sg1_entity": "Schließer; beide offen bedeutet Normal (2). Für die Steuerung nötig, außer bei EEBus-Flexibilität.",
+          "sg_flex_state_entity": "Statt Relais: die Verdichter-Flexibilität (OHPCF) einer EEBus-Wärmepumpe wie der Wolf CHA, z. B. der Sensor „Optional consumption“ der EEBUS-Integration. Anhebung (4) startet einen angebotenen Verdichterlauf, sonst wird er pausiert.",
+          "sg_flex_start_entity": "Taste, die den angebotenen Verdichterlauf startet.",
+          "sg_flex_pause_entity": "Taste, die ihn pausiert.",
+          "sg_flex_resume_entity": "Taste, die ihn fortsetzt.",
           "sg_block_request_entity": "Sperrt die Wärmepumpe unabhängig vom EOS-Plan, wie bisher der EVU-Eingang; nur Warmwasser unter seiner Mindesttemperatur hat Vorrang.",
           "sg_dhw_temperature_entity": "Eine Sperre stoppt auch das Warmwasser. Ohne aktuelle Temperatur sperrt der Plan nie.",
-          "sg_raise_min_outdoor_c": "Darunter deckt der Verdichter allein ein angehobenes Soll nicht mehr (Bivalenzpunkt)."
+          "sg_raise_min_outdoor_c": "Darunter deckt der Verdichter allein ein angehobenes Soll nicht mehr (Bivalenzpunkt).",
+          "sg_twin_raise_k": "Der digitale Zwilling vergleicht den Normalbetrieb mit SG-Ready bei gleichem Wetter und gleichem Warmwasserverbrauch. Die im Wärmepumpenregler für SG-Ready-Zustand 4 eingestellten Werte verwenden.",
+          "sg_twin_dhw_volume_l": "Mit der Warmwassertemperatur oben bildet der Zwilling den Speicher nach und schätzt daraus die Zapfungen. Bei Kombi- oder Hygienespeichern nur den Warmwasserbereich eintragen (oft das obere Drittel). 0 übernimmt den gemessenen Warmwasserverbrauch unverändert in beide Betriebsarten.",
+          "sg_twin_block_is_heat": "Die externe Sperranforderung sperrt beide Betriebsarten des Zwillings, wie sie die Wärmepumpe schon vorher gesperrt hat. Eingeschaltet zählt ein Anstieg der Warmwassertemperatur während der Anforderung als Wärme dieser Quelle in beiden Betriebsarten, und der Zwilling kalibriert währenddessen nicht."
         }
       }
     },
@@ -1564,7 +1586,8 @@
     "sg_mode": {
       "options": {
         "off": "Aus",
-        "shadow": "Schatten (nur empfehlen und protokollieren)"
+        "shadow": "Schatten (nur empfehlen und protokollieren)",
+        "control": "Steuerung (Relais schalten: Normal und Anhebung)"
       }
     }
   },
