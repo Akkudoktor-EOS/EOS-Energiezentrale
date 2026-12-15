@@ -25,7 +25,7 @@ from .alignment import ChargeTransitionDisplay, report_times
 from ..sdk.measurements import CAR_SOC_MAX_AGE_S
 from ..measurements.sources import resolve_sources
 from ..vehicles.limits import (
-    charging_profile, fixed_phases, optional_charger, reported_box, vehicle_box, vehicle_phases,
+    charging_profile, fixed_phases, optional_charger, plan_power, reported_box, vehicle_box, vehicle_phases,
 )
 from .late_charging import LateCharging, charge_power, latest_start
 from .plan_fallback import FALLBACK_AFTER_S, PlanFallback, charge_seconds
@@ -135,6 +135,8 @@ class Controller:
         self.valid_reads = {}
         self.read_hold = set()
         self.logged_holds = set()
+        # Arguments of the EOS measurement exchange of the last cycle, sent after control.
+        self.unsent_measurements = None
         self.battery_control_mode = None
         self.backup_paused = False
         self.backup_pause_applied = False
@@ -716,14 +718,7 @@ class Controller:
                 self.apply_eos_plan(None, now, error)
             else:
                 self.apply_eos_plan(candidate, now)
-        # While EOS computes, its solution is in flux: keep showing the last finished forecast and
-        # fetch the new one as soon as the run ends. A run stuck beyond EOS_RUN_HOLD_S no longer holds.
-        run = self.eos_run.snapshot(now)
-        calculating = run['state'] == 'calculating' and run['elapsed_s'] < EOS_RUN_HOLD_S
-        if self.eos_was_calculating and not calculating:
-            self.last_forecast_fetch = -1000
-        self.eos_was_calculating = calculating
-        if not calculating and clock - self.last_forecast_fetch >= 60:
+        if self.forecast_due(now, clock - self.last_forecast_fetch >= 60):
             self.last_forecast_fetch = clock
             try:
                 solution = self.config.eos.solution()
@@ -731,6 +726,16 @@ class Controller:
                 self.apply_eos_forecast(None, now, error)
             else:
                 self.apply_eos_forecast(solution, now)
+
+    def forecast_due(self, now, interval_over):
+        """Whether to read the EOS solution now; both ways of polling EOS ask here.
+
+        While EOS computes, its solution is in flux: keep showing the last finished forecast and
+        fetch the new one as soon as the run ends. A run stuck beyond EOS_RUN_HOLD_S no longer holds.
+        Only reads: the background polling asks from the event loop, while the state changes in
+        apply_eos_health and apply_eos_forecast, serialised in the executor.
+        """
+        return not self.eos_run.busy(now, EOS_RUN_HOLD_S) and (interval_over or self.eos_was_calculating)
 
     def needs_eos_prices(self):
         if self.config.options.get('price_entity'):
@@ -756,6 +761,9 @@ class Controller:
     def apply_eos_health(self, health, now):
         with self.lock:
             self.eos_run.update(health, now)
+            if self.eos_run.busy(now, EOS_RUN_HOLD_S):
+                # Read again as soon as the run ends, see forecast_due.
+                self.eos_was_calculating = True
 
     def eos_run_state(self, now):
         failures = list(self.eos_failure_since.values())
@@ -832,6 +840,13 @@ class Controller:
             self.record_failure("eos", error)
 
     def apply_eos_forecast(self, solution, now, error=None):
+        # ``now`` may be the time of the request, before the calculation was reported.
+        running = self.eos_run.running_since
+        self.eos_was_calculating = running is not None and self.eos_run.busy(max(now, running), EOS_RUN_HOLD_S)
+        if self.eos_was_calculating and self.forecast:
+            # Asked before or while EOS calculates: its solution is in flux. The finished forecast
+            # stays, and the new one is read as soon as the run ends.
+            return
         try:
             if error is not None:
                 raise error
@@ -1322,7 +1337,19 @@ class Controller:
                 self.errors.pop('wallbox_stop', None)
 
     def tick(self, now, clock):
+        """One control cycle, then the exchange with EOS that nothing here waits for."""
+        self.control_tick(now, clock)
+        self.send_measurements()
+
+    def send_measurements(self):
+        """Send the measurements of the last control cycle to EOS."""
+        unsent, self.unsent_measurements = self.unsent_measurements, None
+        if unsent is not None:
+            self.sync_eos_measurements(*unsent)
+
+    def control_tick(self, now, clock):
         self.control_step = "read_inputs"
+        self.unsent_measurements = None
         self.read_hold = set()
         self.vehicle_idle.begin()
         self.error_details.pop(VEHICLE_IDLE, None)
@@ -1405,7 +1432,8 @@ class Controller:
         departure = next_departure(daily, now, self.config.zone)
         live["departure"] = departure.isoformat() if departure else None
         self.live = live
-        self.sync_eos_measurements(now, clock, battery, box)
+        # Sent after control (tick): a slow EOS must not delay a stop or age the readings.
+        self.unsent_measurements = (now, clock, battery, box)
         minute = int(now.timestamp()) // 60
         if minute != self.last_minute:
             self.history.write(now, live)
@@ -1453,7 +1481,7 @@ class Controller:
         if car_enabled:
             self.note_vehicle_plan(plan_ready, car_order, now)
         planned = 0
-        maximum_power = min(11000, opts["max_current_a"] * 690)
+        maximum_power = plan_power(opts)
         if optional_charger(self.config.wallbox):
             maximum_power = self.vehicle_profile[0] or 0
         if self.vehicle_connected is False:
@@ -1806,7 +1834,12 @@ class Controller:
             self.plan_decision = (planned, plan_pv, clock)
             self.end_plan_hold('plan_ready')
             return planned, pv
-        waiting = (not daily["fast"] and self.vehicle_connected is not False
+        resource = self.config.options.get('vehicle_resource')
+        # EOS has delivered nothing usable beyond the outage allowance: unless it is known to
+        # calculate, that is no replanning.
+        expired = (resource in self.eos_failure_since and self.plan_for(resource, now) is None
+                   and not self.eos_run.busy(now, PLAN_HOLD_S))
+        waiting = (not daily["fast"] and self.vehicle_connected is not False and not expired
                    and self.vehicle_planning_state(now) is not None)
         decision = self.plan_decision
         if not waiting or decision is None or not (decision[0] > 0 or decision[1]) or not box.enabled:

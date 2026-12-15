@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 import json
 import logging
 from pathlib import Path
+from time import monotonic
 from types import MappingProxyType, SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
@@ -1791,6 +1792,28 @@ class HomeAssistantRequirements(HomeAssistantCase):
         app.config.eos.solution.return_value = {}
         await coordinator.eos_sync.poll('solution')
         self.assertNotIn('forecast',app.snapshot(datetime.now(timezone.utc))['errors'])
+
+    async def test_the_background_poll_keeps_the_forecast_while_eos_calculates(self):
+        app = Controller(Mock(), Configuration(dict(DEFAULTS), Mock(), self.directory))
+        app.config.eos = Mock()
+        app.config.eos.solution.side_effect = TimeoutError()
+        coordinator = EnergyCoordinator(self.hass, self.entry, app)
+        sync, now = coordinator.eos_sync, datetime.now(timezone.utc)
+        app.forecast = [{'time': now.isoformat()}]
+        health = {'status': 'alive', 'energy-management': {'stage': 'OPTIMIZATION', 'start_datetime': now.isoformat()}}
+        app.apply_eos_health(health, now)
+        sync.poll_started = {'plan': float('inf'), 'prices': float('inf')}
+        sync.schedule_polling()
+        self.assertNotIn('solution', sync.poll_tasks)
+        # Asked just before the calculation began: the answer fails, the finished forecast stays.
+        await sync.poll('solution')
+        self.assertTrue(app.forecast)
+        app.config.eos.solution.reset_mock(side_effect=True)
+        sync.poll_started['solution'] = monotonic()
+        app.apply_eos_health({**health, 'energy-management': {'stage': 'IDLE'}}, datetime.now(timezone.utc))
+        sync.schedule_polling()
+        await self.hass.async_block_till_done(wait_background_tasks=True)
+        app.config.eos.solution.assert_called_once()
 
     async def test_individual_vehicle_sensors_use_distinct_values_and_stable_identity(self):
         from custom_components.eos_energiezentrale.sensor import VehicleSensor

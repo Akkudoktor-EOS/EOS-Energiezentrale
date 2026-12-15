@@ -11,6 +11,27 @@ die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Rele
 
 ### Bugfixes
 
+- EOS-Ausfall: Nach Ablauf der fünf Minuten lief eine Ladung nach Plan bis zu 15 Minuten weiter, auch über einen bekannten Stopp hinaus. Das gilt nur noch, solange EOS eine laufende Berechnung meldet. Siehe `README.md`.
+- Langsame EOS-Antworten: Messwerte gehen erst nach der Regelung an EOS und verzögern Stopps und Gerätebefehle eines Zyklus nicht mehr. Während einer Berechnung bleibt die letzte Prognose im Panel erhalten, auch bei einer Abfrage im Hintergrund, die schon vor Beginn der Berechnung lief, und wird nach deren Ende sofort neu gelesen.
+- Einrichtungsassistent: Neue Fahrzeuge an Ladegeräten ohne laufende Grenzwert-Übertragung erhalten Stromstufen ab 6 A statt dauerhaft `charge_rates: [0]`; ein erneuter Durchlauf gibt gesperrte Fahrzeuge frei. Die Speicherkapazität stammt aus der Geräteliste, auch bei einem einzelnen Speicher. Eine geänderte Wechselrichter-ID wird abgelehnt, solange ein anderer Wechselrichter denselben Speicher verwendet. Siehe `docs/EOS_SETUP.md`.
+- EOS: Ein gelöschtes Ladeziel hinterlässt bei Fahrzeugen mit Profil keine leere SoC-Spanne mehr, mit der EOS die Planung ablehnt; wird ein Fahrzeug ohne Ladeziel wieder freigegeben, plant EOS es auch nicht bis 100 %. Prognosewerte werden unabhängig vom Zeitzonen-Offset und an Umstellungstagen dem richtigen Zeitabschnitt zugeordnet. Siehe `docs/EOS_COMPATIBILITY.md`.
+
+### Breaking Changes
+
+- Keine.
+
+### Security
+
+- Keine.
+
+## 1.1.1 - 2026-12-14
+
+### Features
+
+- Keine.
+
+### Bugfixes
+
 - Modbus-Speicher (u. a. Huawei SUN2000/LUNA2000): Quittierte ein ausgelastetes Gerät einen Speicherbefehl einmal nicht korrekt (`not_acknowledged`) oder meldete es sich mit der Modbus-Ausnahme 5/6 als beschäftigt, schaltete sich die Steuerung sofort und dauerhaft ab, obwohl Modbus gleich danach wieder normal lief (#153). Solche Fehler gelten jetzt wie eine verspätete Rückmeldung als kurz: Der Befehl wird bis zu 30 Sekunden lang erneut gesendet und per Rücklesen bestätigt; erst danach schaltet die Steuerung wie bisher ab. Außerdem nennen Log, Diagnosedaten und Hinweis die Ursache eines fehlgeschlagenen Gerätebefehls (`reason`, `exception_code`; z. B. „Gerät hat Befehle nicht korrekt bestätigt“ oder „Gerät ausgelastet“), und das Huawei-Plugin führt auch fehlgeschlagene Schreibzugriffe in seinen Diagnosedaten. Siehe `docs/LOGGING.md`.
 
 ### Breaking Changes
