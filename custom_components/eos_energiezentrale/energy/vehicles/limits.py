@@ -59,6 +59,10 @@ def reported_box(box, reading, driver, options):
     return box
 
 
+# The control never releases more to a wallbox without its own limits: 16 A on three phases.
+VEHICLE_MAX_W = 16 * 3 * 230
+
+
 def charging_profile(box, driver, options, daily, connected):
     if box.max_phases is None or box.maximum is None or box.nominal_voltage is None:
         return (None, None, (0.,), False)

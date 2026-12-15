@@ -2,6 +2,7 @@
 from ..sdk.states import reading
 from ..sdk.contracts import WallboxFeatures
 from ..sdk.values import number, instant
+from ..vehicles.limits import VEHICLE_MAX_W
 
 
 def heat_utilization(states,options,now):
@@ -22,7 +23,7 @@ def power_references(options,live,features):
     if options.get("max_phases", 3) == 1 and phases in (1, 3):
         phases = 1
     current = number(options.get("max_current_a",16))
-    car = min(11000,current*230*phases) if current is not None and phases in (1,3) else None
+    car = min(VEHICLE_MAX_W,current*230*phases) if current is not None and phases in (1,3) else None
     if isinstance(features,WallboxFeatures) and features.optional_connection:
         car = live.get('effective_charge_power_w')
     return {"solar":options.get("pv_peak_w",10000),"car":car,
