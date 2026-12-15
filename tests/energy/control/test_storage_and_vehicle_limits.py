@@ -86,6 +86,40 @@ class TestStorageGroup:
         assert self.modes(rows) == [Fronius.modes['grid_charge']] * 2
 
 
+    def sent(self, site):
+        """Record the share each storage receives, without changing what it does."""
+        shares = {}
+        for row, driver in site.batteries:
+            def spy(command, states, apply=driver.apply, name=row['id']):
+                shares[name] = command
+                return apply(command, states)
+            driver.apply = spy
+        return shares
+
+    def test_each_discharging_storage_covers_only_its_share_of_the_demand(self):
+        site, _, rows = self.group()
+        site.batteries[1][0]['discharge_w'] = 1000
+        shares = self.sent(site)
+        self.apply(site, rows, BatteryCommand('limits', charge_w=0, discharge_w=4000, net_demand_w=3000))
+        assert shares['a'].discharge_w > shares['b'].discharge_w > 0
+        # Each storage regulates to its own share; together they cover the demand once.
+        assert sum(share.net_demand_w for share in shares.values()) == pytest.approx(3000)
+        for share in shares.values():
+            assert share.net_demand_w == pytest.approx(share.discharge_w)
+
+    def test_a_storage_without_discharge_and_a_surplus_keep_the_whole_value(self):
+        site, _, rows = self.group()
+        rows['sensor.b_soc']['state'] = '10'  # At its lower bound: no discharge share.
+        shares = self.sent(site)
+        self.apply(site, rows, BatteryCommand('limits', charge_w=0, discharge_w=4000, net_demand_w=2000))
+        assert shares['b'].discharge_w == 0 and shares['b'].net_demand_w == 2000
+        assert shares['a'].discharge_w == shares['a'].net_demand_w == 2000
+        shares.clear()
+        rows['sensor.b_soc']['state'] = '50'
+        self.apply(site, rows, BatteryCommand('limits', charge_w=4000, discharge_w=0, net_demand_w=-2000))
+        assert [shares[name].net_demand_w for name in ('a', 'b')] == [-2000, -2000]
+
+
 def test_the_latest_start_counts_real_hours_when_the_clocks_change():
     departure = datetime(2026, 3, 29, 4, tzinfo=ZoneInfo('Europe/Berlin'))
     start = latest_start(50, 70, 36800, 1, 3680, departure)
