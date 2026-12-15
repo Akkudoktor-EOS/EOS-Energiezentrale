@@ -196,6 +196,34 @@ def test_grid_charged_battery_energy_does_not_count_as_self_supply():
     assert facts['best']['time'] == '2026-11-01' and facts['best']['percent'] == pytest.approx(200 / 3)
 
 
+def test_energy_without_a_known_price_neither_saves_nor_costs_nothing():
+    house = amount(1, .30)
+    house['sources']['pv'].update(kwh=3, cost_unknown_kwh=3)
+    house.update(kwh=4, cost_unknown_kwh=3)
+    result = report_values({'period': 'day', 'consumers': {
+        'house': {'total': house, 'bins': [{'time': 'h1', **house}]},
+        'storage': {'total': amount(1, 0, unknown=1), 'bins': []}}}, ['house'])
+    assert result['balance']['savings_eur'] is None and result['views']['house']['savings_eur'] is None
+    assert 'savings' not in {fact['id'] for fact in result['views']['house']['facts']}
+    # Only the known part of partly priced own energy is compared.
+    house['sources']['pv'].update(cost_eur=.08, cost_unknown_kwh=2)
+    house.update(cost_eur=.38, cost_unknown_kwh=2)
+    result = report_values({'period': 'day', 'consumers': {'house': {'total': house, 'bins': []}}}, ['house'])
+    assert result['balance']['savings_eur'] == pytest.approx(.30 - .08)
+
+
+def test_unpriced_grid_charging_of_the_storage_makes_the_grid_cost_incomplete():
+    entries = {'house': {'total': empty(), 'bins': []}, 'storage': {'total': amount(1, 0, unknown=1), 'bins': []}}
+    balance = report_values({'period': 'day', 'consumers': entries}, ['house'])['balance']
+    assert balance['grid_cost_partial'] and balance['grid_balance_partial']
+    assert balance['grid_import_cost_eur'] is None and balance['grid_balance_eur'] is None
+    entries['house']['total'] = amount(1, .30)
+    balance = report_values({'period': 'day', 'consumers': entries}, ['house'])['balance']
+    assert balance['grid_import_cost_eur'] == pytest.approx(.30) and balance['grid_cost_partial']
+    # The consumers' own costs are complete.
+    assert not balance['cost_partial']
+
+
 def test_notable_grid_hours_cost_what_was_booked_in_them():
     cheap, dear = amount(2, .20), amount(1, .70)
     sold, unpriced = amount(3, .15, source='pv'), amount(1, 0, unknown=1, source='pv')

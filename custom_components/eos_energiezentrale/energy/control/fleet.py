@@ -238,6 +238,7 @@ class FleetController(Controller):
         child.plan=self.plan
         child.resource_plans=self.resource_plans
         child.eos_failure_since=self.eos_failure_since
+        child.plan_failure_since=self.plan_failure_since
         child.forecast=[dict(row) for row in self.forecast]
         child.forecast_vehicle_resource=self.forecast_vehicle_resource
         child.forecast_failure_since=self.forecast_failure_since
@@ -420,7 +421,7 @@ class FleetController(Controller):
             command=self.battery_dispatch(command,self.live,max(self.config.daily['battery_min_soc'],minimum))
             required=max((app.pv_support.required_w for _,app,_ in self.controllers if app.pv_support.active),default=0)
             if command.net_demand_w is not None and required:
-                command=replace(command,net_demand_w=max(command.net_demand_w,required),required_discharge_w=required)
+                command=replace(command,required_discharge_w=required)
             self.battery_call(self.battery_driver.apply,command,rows)
 
     def release_battery(self,states):
@@ -498,8 +499,9 @@ class FleetController(Controller):
 
         Every vehicle controller, including the first, only reads the battery (MeterOnlyBattery).
         """
-        return device_samples(self.config.options.get('battery_resource'),soc=battery.soc,
-                              charge_w=battery.charge,discharge_w=battery.discharge)+super().eos_measurement_samples(battery,box)
+        storage=[] if self.storage_absent() else device_samples(self.config.options.get('battery_resource'),soc=battery.soc,
+                              charge_w=battery.charge,discharge_w=battery.discharge)
+        return storage+super().eos_measurement_samples(battery,box)
 
     def snapshot(self,now):
         from .charge_plans import plan_view

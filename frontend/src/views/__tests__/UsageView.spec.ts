@@ -284,6 +284,24 @@ describe('report pages', () => {
     expect(page.text('.usage-two > details:first-child .ph')).toBe('Ø — ct/kWh')
   })
 
+  it('mark the grid cost as incomplete when the storage charged from the grid at an unknown price', async () => {
+    const stamp = '2026-02-01'
+    const data = report({
+      date: stamp, end: '2026-03-01', base_days: 28, settings: { base_price_eur_month: 10 },
+      consumers: {
+        house: { total: amount(4, 1.2), bins: [{ time: stamp, ...amount(4, 1.2) }] },
+        storage: { total: amount(1, 0, 1), bins: [{ time: stamp, ...amount(1, 0, 1) }] },
+      },
+    })
+    const page = open(() => data)
+    page.page.show('grid')
+    await flush()
+    // The consumers' costs are complete; the grid import of the storage is not.
+    expect(data.balance?.cost_partial).toBe(false)
+    expect(page.kpis()[1]?.[2]).toMatch(/^≈ 1,20/)
+    expect(page.text('.usage-two')).toMatch(/≈ 1,20/)
+  })
+
   it('show grid import above and feed-in below, prices and where the PV energy went', async () => {
     const stamp = '2026-02-01'
     const data = report({

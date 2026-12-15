@@ -204,7 +204,7 @@ export function createUsageText(host: Host, zone: () => string | undefined, vehi
         lead: balance ? t('usage.lead_grid', { feed: energy(balance.export_kwh), import: energy(balance.grid_import_kwh), share: percent(balance.self_consumption_percent) }) : '',
         kpis: [
           card(t('usage.feed_in'), energyOr(balance?.export_kwh), feedContext),
-          card(t('usage.import'), energyOr(balance?.grid_import_kwh), `${moneyOr(balance?.grid_import_cost_eur, balance?.cost_partial)} · ${t('billing.average_unit_price', { price: price(balance?.grid_import_price_ct) })}`),
+          card(t('usage.import'), energyOr(balance?.grid_import_kwh), `${moneyOr(balance?.grid_import_cost_eur, balance?.grid_cost_partial)} · ${t('billing.average_unit_price', { price: price(balance?.grid_import_price_ct) })}`),
           card(t('usage.self_consumption'), percent(balance?.self_consumption_percent), t('usage.self_consumption_note')),
           card(t('usage.autarky'), percent(balance?.autarky_percent), t('usage.autarky_note')),
         ],
@@ -294,12 +294,11 @@ export function createUsageText(host: Host, zone: () => string | undefined, vehi
       isNumber(b.feed_in_price_ct) || b.export_kwh <= 0.0001 ? credit(b.export_eur ?? 0) : '—')
     if (key === 'pv' && balance) return { heading: null, rows: [feed(balance)], note: null }
     if (key === 'grid' && balance) {
-      const approx = balance.cost_partial
       return {
         heading: t('usage.grid_price', { price: price(balance.grid_import_price_ct) }),
         rows: [
-          row(t('usage.grid_import', { energy: energy(balance.grid_import_kwh) }), price(balance.grid_import_price_ct), moneyOr(balance.grid_import_cost_eur, approx)),
-          ...base(balance), feed(balance), row(t('usage.grid_balance'), '', moneyOr(balance.grid_balance_eur, approx), true),
+          row(t('usage.grid_import', { energy: energy(balance.grid_import_kwh) }), price(balance.grid_import_price_ct), moneyOr(balance.grid_import_cost_eur, balance.grid_cost_partial)),
+          ...base(balance), feed(balance), row(t('usage.grid_balance'), '', moneyOr(balance.grid_balance_eur, balance.grid_balance_partial), true),
         ],
         note: (balance.storage_grid_kwh ?? 0) > 0.0001 ? t('usage.price_note_grid', { energy: energy(balance.storage_grid_kwh ?? 0) }) : null,
       }

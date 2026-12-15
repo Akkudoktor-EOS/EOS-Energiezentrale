@@ -311,6 +311,17 @@ describe('overview figures and EOS plan', () => {
     ])
   })
 
+  it('marks a comparison and a projection that know only a part of the costs', async () => {
+    const layout = [{ id: 'cost_compare', period: 'month' }, { id: 'cost_forecast', period: 'month' }]
+    const month = { date: '2026-11-01', end: '2026-12-01', total: { total: { kwh: 300, cost_eur: 40, cost_partial: true } } }
+    const previous = { month: { total: { total: { kwh: 900, cost_eur: 110, cost_partial: true } } } }
+    open(base({ overview: { layout } }), 'de', vi.fn(async () => tileValues(layout, { month }, { previous })) as unknown as BackendRequest)
+    await flush()
+    const known = languagePack('de').messages['billing.known_portion']
+    const cards = [...root.querySelectorAll('.overview-kpis > div')].map(card => card.children[2]?.textContent?.replace(/[\u00a0\u202f]/g, ' '))
+    expect(cards).toEqual([`Vormonat 110,00 € (${known}) · ${known}`, `Hochrechnung · bisher 40,00 € · ${known}`])
+  })
+
   it('shows the cheapest grid window, PV tomorrow, the battery outlook, the next EOS event and the vehicle', async () => {
     const half = 30 * 60_000
     const forecast = [30, 31, 29, 20, 18, 26].map((price, index) => ({
