@@ -510,8 +510,7 @@ class Accounting:
         ``hourly`` maps (hour, day) to the report's repaired and repriced ledger amounts
         per consumer; only hours with a booked comparison count, so both homes cover the
         same time and the real costs match the ledger's net cost without the base fee.
-        ``booked`` maps them to the real direct grid import before repricing as (kWh with a
-        price, EUR, kWh).
+        ``booked`` maps them to the real direct grid import before repricing (BookedImport).
         """
         first=int(datetime.combine(start,time(),self.zone).timestamp())//3600*3600-MAX_GAP_SECONDS
         last=int(datetime.combine(end,time(),self.zone).timestamp())+MAX_GAP_SECONDS
@@ -521,24 +520,19 @@ class Accounting:
         if not rows:
             return None
         total,bins=savings.empty(),{}
-        paid={}
-        for (hour,day),(kwh,eur,_) in booked.items():
-            if kwh>1e-9:
-                paid.setdefault(day,{})[hour]=eur/kwh*100
         for hour,day,payload in rows:
             key=datetime.fromtimestamp(hour,timezone.utc).isoformat() if period=='day' else day if period=='month' else day[:7]
             amount=json.loads(payload)
-            prices=paid.get(day) or {}
-            known,_,imported=booked.get((hour,day),(0.,0.,0.))
+            grid=booked.get((hour,day)) or savings.BookedImport()
             # Without own grid import in the hour only the stored comparison can tell its price;
             # the price of another hour of a changing tariff would be a guess.
-            booked_ct=prices.get(hour)
+            booked_ct=grid.price_ct()
             if booked_ct is None:
                 booked_ct=savings.import_price(amount)
-            if imported>1e-9 and imported-known>1e-9:
+            if grid.kwh>1e-9 and grid.kwh-grid.priced_kwh>1e-9:
                 # Import without a price was booked as free, also in the comparison. With a price
                 # for a part of the hour it is unknown which part the comparison covers.
-                booked_ct=None if known>1e-9 else 0.
+                booked_ct=None if grid.priced_kwh>1e-9 else 0.
             if not savings.reprice(amount,fixed_grid_price(self.settings,day),booked_ct):
                 continue
             consumers={}
@@ -762,10 +756,7 @@ class Accounting:
             if amount is None:
                 amount = json.loads(payload)
             if consumer in ('house', 'heat', 'car'):
-                grid = amount['sources']['grid']
-                kwh, eur, imported = booked_grid.get((hour, day), (0., 0., 0.))
-                booked_grid[(hour, day)] = (kwh + grid['kwh'] - grid.get('cost_unknown_kwh', 0.),
-                                            eur + grid['cost_eur'], imported + grid['kwh'])
+                booked_grid.setdefault((hour, day), savings.BookedImport()).add(amount['sources']['grid'])
             if consumer != EXPORT:
                 reprice_grid(amount, fixed_grid_price(self.settings, day))
                 grid_inventory.reprice_battery(amount, self.settings)

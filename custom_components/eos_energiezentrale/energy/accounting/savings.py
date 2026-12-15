@@ -71,6 +71,25 @@ MIN_COMPARISON_EUR = .01
 
 
 @dataclass
+class BookedImport:
+    """Real direct grid import of an hour as the ledger booked it, before repricing."""
+    kwh: float = 0.
+    # The part of ``kwh`` with a known price, and its cost.
+    priced_kwh: float = 0.
+    eur: float = 0.
+
+    def add(self, grid):
+        """Add the grid source of one consumer of the hour."""
+        self.kwh += grid['kwh']
+        self.priced_kwh += grid['kwh'] - grid.get('cost_unknown_kwh', 0.)
+        self.eur += grid['cost_eur']
+
+    def price_ct(self):
+        """Booked price [ct/kWh] of the priced import; None without one."""
+        return self.eur / self.priced_kwh * 100 if self.priced_kwh > 1e-9 else None
+
+
+@dataclass
 class Slot:
     """What the comparison vehicle of a session charged in one hour.
 
