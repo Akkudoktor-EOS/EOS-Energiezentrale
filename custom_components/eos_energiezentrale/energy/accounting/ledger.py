@@ -13,7 +13,7 @@ from datetime import date, datetime, time, timedelta, timezone
 
 from ..model.domain import energy_balance
 from ..sdk.values import instant, number
-from ..sdk.failures import BackendError
+from ..sdk.failures import BackendError, BatteryMissing
 from .estimates import FIELDS, MAX_GAP_SECONDS, interpolate, repair, known_rate
 from ..measurements.estimates import estimate_sources
 from .base_prices import checked_history, fixed_grid_price, reprice_grid
@@ -224,7 +224,8 @@ class Accounting:
                 source['grid_charges_estimated'] = True
         return amount
 
-    def refresh_eos(self, eos, resource, now):
+    def refresh_eos(self, eos, resource, now, storage=True):
+        """Update tariff and battery data from EOS; a site without ``storage`` needs no battery there."""
         self.refresh_tariff(eos,now)
         if self.last_eos_attempt is not None and (now-self.last_eos_attempt).total_seconds() < (60 if self.eos_error else 3600):
             return
@@ -247,6 +248,10 @@ class Accounting:
             self.record_curves(battery.get("curves"), reason if reason in CURVE_REASONS else None)
             self.eos_battery = battery
             self.eos_error = None
+        except BatteryMissing as error:
+            from ..sdk.issues import failure_details
+            self.eos_error = "unavailable" if storage else None
+            self.eos_failure_details = failure_details(error)
         except (ValueError, OSError, TimeoutError, KeyError, TypeError) as error:
             self.eos_error = "unavailable"
             from ..sdk.issues import failure_details
