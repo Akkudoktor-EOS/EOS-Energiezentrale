@@ -613,7 +613,7 @@ Speicher-Untergrenze und die konfigurierte Entladeleistungsgrenze gelten weiterh
 
 Vor der Ladefreigabe wird die Speicherladung gesperrt und Entladung zur
 Eigenverbrauchsdeckung bestätigt. Es wird keine erzwungene Netzentladung
-verwendet. Während dieser lokalen PV-Unterstützung hat die Deckung der
+verwendet; der Speicher entlädt erst, wenn das Fahrzeug tatsächlich Leistung bezieht. Während dieser lokalen PV-Unterstützung hat die Deckung der
 Fahrzeug-Mindestleistung Vorrang vor dem EOS-Speicherauftrag. Bei ausreichend
 PV-Leistung geht die Regelung in normales PV-Laden über; ein späterer Rückgang
 aktiviert die Unterstützung innerhalb derselben Ladung ohne erneute Startwartezeit.
@@ -658,6 +658,7 @@ Die Einstellungen stehen zusätzlich als zwei `number`-Entitäten unter dem Ger�
 EOS Energiezentrale zur Verfügung. Ein zusätzlicher Binärsensor meldet
 **EOS-Speichergrenzen bestätigt**. Die tatsächlichen Entity-IDs im HA-Gerät nachsehen.
 Bei Änderungen einzeln über Entitäten muss nach jedem Schritt Mindest-SoC < Maximal-SoC gelten.
+Enthält die Geräteliste keinen Speicher, werden keine Speichergrenzen an EOS übertragen.
 
 Die Übergabe verwendet die konfigurierte Speicherressource, standardmäßig
 `battery1`. In der EOS-Antwort von `GET /v1/config` sind die Werte hier zu finden

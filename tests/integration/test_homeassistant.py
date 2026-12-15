@@ -1971,6 +1971,16 @@ class HomeAssistantRequirements(HomeAssistantCase):
         self.assertTrue(app.battery_sync_managed())
         app.config.eos.set_battery_limits.assert_called_once_with("battery1", *app.battery_limits_request())
 
+    async def test_a_site_without_storage_never_sends_battery_limits(self):
+        app = Controller(Mock(), Configuration(dict(DEFAULTS), Mock(), self.directory))
+        app.config.eos = Mock()
+        # Saved by an earlier release; EOS holds no battery for this site.
+        app.config.battery_limits_managed = True
+        app.config.battery = Mock(driver=Mock(site_summary={'battery_count': 0}))
+        coordinator = EnergyCoordinator(self.hass, self.entry, app)
+        coordinator.eos_sync.schedule_battery()
+        self.assertIsNone(coordinator.eos_sync.battery_task)
+
     async def test_eos_sync_failure_log_excludes_exception_details_and_repeated_retries(self):
         app = Controller(Mock(), Configuration(dict(DEFAULTS), Mock(), self.directory))
         coordinator = EnergyCoordinator(self.hass, self.entry, app)
