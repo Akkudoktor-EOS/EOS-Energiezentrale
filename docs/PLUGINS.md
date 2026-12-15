@@ -1174,6 +1174,14 @@ freigegebenes, angeschlossenes Fahrzeug keinen Strom aufnimmt, mit einer festen 
 aus `energy/sdk/failures.py` (`IDLE_REASONS`) oder `None`. Die Energiezentrale nutzt
 sie nur für den Hinweis „Fahrzeug lädt trotz Freigabe nicht“; Fehler darin ändern die
 Regelung nicht.
+Schaltet ein Wallbox-Plugin über einen HA-Schalter frei, beweist dessen „aus“ kurz nach dem
+Start noch keinen Stopp: Home Assistant zeigt den eigenen Start womöglich noch nicht.
+`PendingStart` aus `energy/sdk` merkt sich den eigenen Start (`begin()` vor dem Einschalten,
+`observe(row)` mit dem gelesenen Schalter) und schaltet mit `stop(ha, entity)` aus. Der Stopp
+gilt erst durch ein nach der ersten Stopp-Anfrage gemeldetes „aus“ als bestätigt, auch wenn
+es erst bei einer Wiederholung ankommt; Meldungen mit einem Zeitpunkt in der Zukunft zählen nie.
+Sonst löst `stop()` `DeviceConfirmationError` aus und die Regelung wiederholt ihn. `active()` sagt, ob ein Start
+noch aussteht. `EntityWallbox` und `switched_socket` nutzen es bereits.
 Ein optionales `close(self)` beendet nach bestätigter Geräterückgabe beim Entladen
 der Integration eigene Listener oder Verbindungen (siehe OCPP). Feldtyp `password`
 zeigt ein verdecktes Eingabefeld; der gespeicherte Wert wird nie als Vorgabewert an

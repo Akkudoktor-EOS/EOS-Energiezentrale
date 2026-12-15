@@ -7,6 +7,25 @@ die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Rele
 
 ### Features
 
+- Plugin-SDK: `PendingStart` aus `energy/sdk` hilft Wallbox-Plugins, die über einen HA-Schalter freigeben. Es merkt sich den eigenen Start und bestätigt ein Ausschalten erst durch eine danach gemeldete Rückmeldung, weil ein „aus“ kurz nach dem Start noch den Zustand von vor dem Start zeigen kann. `EntityWallbox` und `switched_socket` nutzen es. Siehe `docs/PLUGINS.md`.
+
+### Bugfixes
+
+- Mehrere Wallboxen, Ausschalten: Wurde die Steuerung kurz nach einem Ladestart ausgeschaltet, blieben die Wallboxen eingeschaltet und die Freigabe galt trotzdem als erledigt, weil der Stopp den Zustand von vor dem Start prüfte. Der Stopp liest jetzt den aktuellen Zustand. Zeigt Home Assistant den eigenen Start noch nicht, wird der Stopp trotzdem gesendet und gilt erst mit einer späteren Rückmeldung als bestätigt. Eine geschaltete Steckdose in einer Anlage mit mehreren Wallboxen löste außerdem bei jedem Start einen Fehler aus; nach dem Ausschalten bleibt sie nicht mehr reserviert. Siehe `docs/PLUGINS.md`.
+- Wallbox antwortet nicht: Überlast kurz nach dem Start, ein erreichtes Ladeziel und die Speicher-Untergrenze der PV-Unterstützung stoppen die Ladung jetzt auch während einer überbrückten Ablesung. Ein gescheiterter Stopp wird wiederholt, bis er bestätigt ist, auch wenn sein Anlass inzwischen entfallen ist, und eine Speicherunterstützung endet mit dem Stopp. Siehe `docs/LOGGING.md`.
+
+### Breaking Changes
+
+- Keine.
+
+### Security
+
+- Keine.
+
+## 1.1.1 - 2026-12-14
+
+### Features
+
 - Keine.
 
 ### Bugfixes

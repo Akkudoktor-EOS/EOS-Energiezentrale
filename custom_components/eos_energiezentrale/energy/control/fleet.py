@@ -103,7 +103,13 @@ class MeteredAdapter:
         self.ha,self.options,self.identity,self.targets=ha,options,identity,targets
         self.rows=None
         self.commanded={}
-        self.ids=WALLBOX_DRIVERS[options["wallbox_type"]](None,json.loads(options["wallbox_parameters"])).ids
+        driver=WALLBOX_DRIVERS[options["wallbox_type"]](None,json.loads(options["wallbox_parameters"]))
+        self.ids=driver.ids
+        # A charger with a fixed current has no entities for current and phases. Only a plugin
+        # that names its current and phases has a known power; others are reserved as before.
+        amps,phases=getattr(driver,"amps",None),getattr(driver,"phase_count",None)
+        self.fixed_w=(amps*phases*230 if getattr(driver.features,"fixed_current",False) is True
+                      and isinstance(amps,(int,float)) and isinstance(phases,(int,float)) else None)
     def states(self):
         return deepcopy(self.rows) if self.rows is not None else self.ha.states()
     def state(self,entity):
@@ -112,16 +118,19 @@ class MeteredAdapter:
         self.ha.set(entity,value)
         if entity in {self.ids["enable"],self.ids["current"],self.ids["phases"]}:
             self.commanded[entity]=value
-            enabled=self.commanded.get(self.ids["enable"],self.ha.state(self.ids["enable"]).get("state")=="on")
-            if not enabled:
-                self.targets[self.identity]=0
-            else:
-                try:
-                    amps=float(self.commanded.get(self.ids["current"],self.ha.state(self.ids["current"]).get("state")))
-                    phases=float(self.commanded.get(self.ids["phases"],self.ha.state(self.ids["phases"]).get("state")))
-                    self.targets[self.identity]=amps*phases*230
-                except (KeyError,ValueError,TypeError):
-                    raise ValueError("Wallbox setpoint cannot be reserved") from None
+            self.targets[self.identity]=self.setpoint(self.commanded)
+    def setpoint(self,commanded):
+        """Power [W] the commanded wallbox state may draw; reserved for the other vehicles."""
+        if not commanded.get(self.ids["enable"],self.ha.state(self.ids["enable"]).get("state")=="on"):
+            return 0
+        if self.fixed_w is not None:
+            return self.fixed_w
+        try:
+            amps=float(commanded.get(self.ids["current"],self.ha.state(self.ids["current"]).get("state")))
+            phases=float(commanded.get(self.ids["phases"],self.ha.state(self.ids["phases"]).get("state")))
+            return amps*phases*230
+        except (KeyError,ValueError,TypeError):
+            raise ValueError("Wallbox setpoint cannot be reserved") from None
     def publish_soc(self,*args):
         pass
 
@@ -266,6 +275,14 @@ class FleetController(Controller):
             self.config.update({**self.config.daily,**{key:shared_checked[key] for key in shared}},manage_battery_limits=bool(shared.keys() & {"battery_min_soc","battery_max_soc"}))
 
     def tick(self,now,clock):
+        try:
+            self.fleet_tick(now,clock)
+        finally:
+            # The snapshot only holds for this cycle: a release afterwards needs current states.
+            for _,_,proxy in self.controllers:
+                proxy.rows=None
+
+    def fleet_tick(self,now,clock):
         rows=self.real_ha.states()
         opts=self.config.options
         if any(app.backup_paused for _,app,_ in self.controllers):
@@ -319,7 +336,7 @@ class FleetController(Controller):
                     app.restore_pending=True
             try:
                 Controller.tick(app,now,clock)
-                if getattr(app.config.wallbox,"device_key",None):
+                if getattr(app.config.wallbox,"device_key",None) or proxy.fixed_w is not None:
                     target=app.commanded_car_w
                     if target is None and box.enabled and box.phases is not None and box.amps is not None:
                         target=box.phases*box.amps*(box.nominal_voltage or 230)
@@ -474,6 +491,9 @@ class FleetController(Controller):
                     app.config.wallbox.pause(app.config.wallbox.read(states,now))
             except Exception as error:
                 errors.append(error)
+            else:
+                # Nothing is commanded any more; a later tick must not reserve it again.
+                app.commanded_car_w=None
             app.pv_session=False
             app.phase_target=app.candidate=None
             self.targets[key]=0
