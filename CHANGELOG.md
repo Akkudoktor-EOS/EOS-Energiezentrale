@@ -11,6 +11,24 @@ die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Rele
 
 ### Bugfixes
 
+- Speicher (Huawei SUN2000/LUNA2000): War im Wechselrichter „Laden aus dem Netz“ ausgeschaltet, schaltete ein von EOS geplantes Netzladen die Steuerung jedes Mal ab, und Log und Hinweis nannten nur einen allgemeinen `ModbusError` (#153). Jetzt läuft die Steuerung weiter, hält stattdessen den Ladestand (keine Entladung, PV-Laden bleibt möglich) und zeigt die Warnung `battery_grid_charge`, bis Netzladen wieder angenommen wird oder nicht mehr geplant ist. Verbietet der Gerätezustand einen anderen Speicherbefehl (falscher Betriebsmodus, fremde erzwungene Ladung, fehlender Akkuzustand, falsches Gerät, ungültige Leistungsgrenzen), schaltet die Steuerung wie bisher ab, nennt die Ursache aber jetzt in Log, Diagnosedaten und Hinweis (`reason`). Plugins melden ein abgelehntes Netzladen über die neue SDK-Ausnahme `GridChargeUnavailable`. Siehe `docs/LOGGING.md` und `docs/PLUGINS.md`.
+
+### Breaking Changes
+
+- Keine.
+
+### Security
+
+- Keine.
+
+## 1.1.1 - 2026-12-14
+
+### Features
+
+- Keine.
+
+### Bugfixes
+
 - Modbus-Speicher (u. a. Huawei SUN2000/LUNA2000): Quittierte ein ausgelastetes Gerät einen Speicherbefehl einmal nicht korrekt (`not_acknowledged`) oder meldete es sich mit der Modbus-Ausnahme 5/6 als beschäftigt, schaltete sich die Steuerung sofort und dauerhaft ab, obwohl Modbus gleich danach wieder normal lief (#153). Solche Fehler gelten jetzt wie eine verspätete Rückmeldung als kurz: Der Befehl wird bis zu 30 Sekunden lang erneut gesendet und per Rücklesen bestätigt; erst danach schaltet die Steuerung wie bisher ab. Außerdem nennen Log, Diagnosedaten und Hinweis die Ursache eines fehlgeschlagenen Gerätebefehls (`reason`, `exception_code`; z. B. „Gerät hat Befehle nicht korrekt bestätigt“ oder „Gerät ausgelastet“), und das Huawei-Plugin führt auch fehlgeschlagene Schreibzugriffe in seinen Diagnosedaten. Siehe `docs/LOGGING.md`.
 
 ### Breaking Changes

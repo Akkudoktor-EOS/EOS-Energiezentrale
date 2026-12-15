@@ -6,6 +6,8 @@ import pytest
 from custom_components.eos_energiezentrale.energy.plugins._transport import modbus_tcp as _modbus_tcp
 from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_tcp import ModbusError
 from custom_components.eos_energiezentrale.energy.sdk.contracts import UnsupportedFeature
+from custom_components.eos_energiezentrale.energy.sdk.failures import GridChargeUnavailable
+from custom_components.eos_energiezentrale.energy.sdk.issues import failure_details
 from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryCommand
 from custom_components.eos_energiezentrale.energy.control.drivers import BATTERY_DRIVERS, INVERTER_DRIVERS
 from custom_components.eos_energiezentrale.energy.plugins import huawei_modbus
@@ -181,8 +183,13 @@ def test_grid_charge_uses_a_renewed_forcible_period_and_starts_last():
 def test_grid_charge_requires_the_inverter_grid_charge_function():
     with huawei() as (driver,server,_):
         server.registers[47087]=0
-        with pytest.raises(ModbusError,match='grid'): driver.apply(BatteryCommand('grid_charge',2500),{})
-        assert not server.writes
+        with pytest.raises(GridChargeUnavailable) as raised: driver.apply(BatteryCommand('grid_charge',2500),{})
+        assert raised.value.reason=='grid_charge_disabled' and not server.writes
+        # A refusal by the inverter's own setting is no device failure in the plugin diagnostics.
+        assert getattr(driver,'telemetry_status',[])==[]
+        # Holding the charge instead needs no grid charge function.
+        driver.apply(BatteryCommand('block_discharge',2500),{})
+        assert server.registers[47100]==0 and get32(server,47075)==2500 and get32(server,47077)==0
 
 
 def test_grid_discharge_needs_opt_in_and_uses_forcible_discharge():
@@ -194,12 +201,16 @@ def test_grid_discharge_needs_opt_in_and_uses_forcible_discharge():
         assert server.registers[47100]==2 and get32(server,47249)==4500 and get32(server,47075)==0
 
 
-@pytest.mark.parametrize('register,value',[(47086,5),(47100,1),(47100,7)])
-def test_foreign_working_mode_or_forcible_command_fails_without_writes(register,value):
+@pytest.mark.parametrize('register,value,reason',[(47086,5,'storage_mode'),(47100,1,'forcible_foreign'),
+                                                  (47100,7,'forcible_foreign')])
+def test_foreign_working_mode_or_forcible_command_fails_without_writes(register,value,reason):
     with huawei() as (driver,server,_):
         server.registers[register]=value
-        with pytest.raises(ModbusError): driver.apply(BatteryCommand('limits',1000,1000),{})
+        with pytest.raises(ModbusError) as raised: driver.apply(BatteryCommand('limits',1000,1000),{})
         assert not server.writes
+        # The cause reaches the notice and the log, the register value does not.
+        assert failure_details(raised.value)['reason']==reason
+        assert driver.telemetry_status[0]['details']['reason']==reason
         driver.release({})
         assert not server.writes and server.registers[register]==value
 
@@ -272,8 +283,8 @@ def test_a_command_reuses_the_cycle_reading_and_cached_power_limits():
 def test_missing_battery_telemetry_blocks_commands():
     with huawei() as (driver,server,_):
         server.registers[37762]=3
-        with pytest.raises(ModbusError,match='telemetry'): driver.apply(BatteryCommand('limits',1000,1000),{})
-        assert not server.writes
+        with pytest.raises(ModbusError,match='telemetry') as raised: driver.apply(BatteryCommand('limits',1000,1000),{})
+        assert not server.writes and raised.value.reason=='telemetry_missing'
 
 
 def test_power_limits_come_from_the_battery():
