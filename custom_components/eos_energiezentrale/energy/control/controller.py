@@ -25,7 +25,7 @@ from .alignment import ChargeTransitionDisplay, report_times
 from ..sdk.measurements import CAR_SOC_MAX_AGE_S
 from ..measurements.sources import resolve_sources
 from ..vehicles.limits import (
-    charging_profile, fixed_phases, optional_charger, reported_box, vehicle_box, vehicle_phases,
+    VEHICLE_MAX_W, charging_profile, fixed_phases, optional_charger, reported_box, vehicle_box, vehicle_phases,
 )
 from .late_charging import LateCharging, charge_power, latest_start
 from .plan_fallback import FALLBACK_AFTER_S, PlanFallback, charge_seconds
@@ -563,7 +563,11 @@ class Controller:
         self.errors.pop(area, None)
         if read_failed(value):
             held = self.held_read(area, now, value)
-            return value if held is None else held
+            if held is None:
+                return value
+            supply = checked_supply(value.power_supply, now) if isinstance(value, BatteryReading) else None
+            # Only the missing numbers are bridged, never a fresh report of the power supply.
+            return replace(held, power_supply=supply) if supply is not None and supply.mode != 'unknown' else held
         self.valid_reads[area] = (value, now)
         self.read_hold.discard(area)
         self.note_hold_end(area, 'valid_reading')
@@ -1453,7 +1457,7 @@ class Controller:
         if car_enabled:
             self.note_vehicle_plan(plan_ready, car_order, now)
         planned = 0
-        maximum_power = min(11000, opts["max_current_a"] * 690)
+        maximum_power = min(VEHICLE_MAX_W, opts["max_current_a"] * 230 * vehicle_phases(opts))
         if optional_charger(self.config.wallbox):
             maximum_power = self.vehicle_profile[0] or 0
         if self.vehicle_connected is False:
@@ -1634,7 +1638,7 @@ class Controller:
             self.candidate = self.phase_target = None
             return
         grid, discharge = live["grid"], max(0, live["battery_discharge"])
-        limit = (self.vehicle_profile[0] or 0) if optional_charger(driver) else 11000
+        limit = (self.vehicle_profile[0] or 0) if optional_charger(driver) else VEHICLE_MAX_W
         hard = min(limit, max(0, box.watts + opts["grid_limit_w"] - grid - discharge - 100))
         if supported:
             hard = min(limit, max(0, box.watts-grid+live['battery_charge']
@@ -1747,8 +1751,6 @@ class Controller:
         values = [live.get(key) for key in ('grid','battery_discharge','battery_charge')]
         demand = values[0]+values[1]-values[2] if all(value is not None for value in values) else None
         required=self.pv_support.required_w if self.pv_support.active else 0
-        if demand is not None and required:
-            demand=max(demand,required)
         return replace(command, min_soc=self.config.daily['battery_min_soc'] if minimum is None else minimum,
                        max_soc=self.config.daily['battery_max_soc'], net_demand_w=demand,
                        required_discharge_w=required)

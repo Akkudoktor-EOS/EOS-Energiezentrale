@@ -11,6 +11,28 @@ die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Rele
 
 ### Bugfixes
 
+- Notstrom: Meldete der Speicher Notstrombetrieb, aber gerade keine Messwerte, galt bis zu 30 Sekunden weiter die alte Meldung „Netzbetrieb“. Die frische Meldung zählt jetzt sofort; überbrückt werden nur die fehlenden Messwerte.
+- Deye und Speichergruppen, PV-Unterstützung: Ein Deye-Speicher entlud bereits ins Netz, bevor das Fahrzeug Leistung bezog. Die benötigte Leistung wird jetzt nur noch geprüft bzw. freigegeben. Siehe `docs/PLUGINS.md`.
+- Einphasige Fahrzeuge erhielten bei anteiliger EOS-Planung bis zum Doppelten des geplanten Stroms. Dreiphasig gilt als volle Leistung einheitlich 16 A × 3 × 230 V = 11.040 W statt 11.000 W, wie der Einrichtungsassistent sie an EOS überträgt. Ein knapp gerundeter EOS-Faktor ergibt keinen Strom unter 6 A und damit keinen Stopp mehr; Geräte- und Netzgrenzen werden dabei nie aufgerundet.
+- Mehrere Fronius-Speicher wechselten beim Netzladen in jedem Zyklus zwischen Laden und Neutralstellung. Die Neutralstellung wird nur noch vor einem Wechsel von Modus oder Richtung bestätigt; bei unveränderter Richtung werden Reduzierungen vor Erhöhungen gesendet. Siehe `docs/PLUGINS.md`.
+- „Spät laden“ begann in der Nacht der Zeitumstellung im Frühjahr bis zu eine Stunde zu spät. Ein Fahrzeug ohne eigene Wallbox und ohne Kapazität an einer fremden Wallbox schaltete die Steuerung ab. Ohne Kapazität gilt jetzt nur ein gemessener SoC; fällt der Sensor aus, ist der SoC unbekannt statt eingefroren.
+
+### Breaking Changes
+
+- Keine.
+
+### Security
+
+- Keine.
+
+## 1.1.1 - 2026-12-14
+
+### Features
+
+- Keine.
+
+### Bugfixes
+
 - Modbus-Speicher (u. a. Huawei SUN2000/LUNA2000): Quittierte ein ausgelastetes Gerät einen Speicherbefehl einmal nicht korrekt (`not_acknowledged`) oder meldete es sich mit der Modbus-Ausnahme 5/6 als beschäftigt, schaltete sich die Steuerung sofort und dauerhaft ab, obwohl Modbus gleich danach wieder normal lief (#153). Solche Fehler gelten jetzt wie eine verspätete Rückmeldung als kurz: Der Befehl wird bis zu 30 Sekunden lang erneut gesendet und per Rücklesen bestätigt; erst danach schaltet die Steuerung wie bisher ab. Außerdem nennen Log, Diagnosedaten und Hinweis die Ursache eines fehlgeschlagenen Gerätebefehls (`reason`, `exception_code`; z. B. „Gerät hat Befehle nicht korrekt bestätigt“ oder „Gerät ausgelastet“), und das Huawei-Plugin führt auch fehlgeschlagene Schreibzugriffe in seinen Diagnosedaten. Siehe `docs/LOGGING.md`.
 
 ### Breaking Changes
