@@ -22,6 +22,7 @@ die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Rele
 
 ### Bugfixes
 
+- Übersicht: War der Browser länger nicht aktiv, blieben die Kacheln mit Monats-, Jahres- und Vergleichswerten leer („Wird geladen …“ bzw. „Noch keine Werte“), bis die Seite neu geladen wurde oder nach bis zu 5 Minuten die nächste Abfrage kam. Home Assistant trennt die Verbindung eines Browsers im Hintergrund; die Abfrage der Kachelwerte schlug dann fehl. Jetzt fragt die Übersicht die Werte erneut ab, sobald wieder ein Snapshot eintrifft, frühestens 15 Sekunden nach dem Fehler.
 - EOS-Assistent: Lehnte EOS die Einstellungen beim Übernehmen mit HTTP 422 ab, zeigte der Assistent nur „Die EOS-Anfrage konnte nicht abgeschlossen werden“, und das Log enthielt keinen Grund. Jetzt meldet er, dass EOS die Einstellungen abgelehnt und nichts geändert hat; der Hinweis im Home-Assistant-Log nennt die betroffenen Einstellungspfade und Fehlerarten ohne Werte.
 
 ### Breaking Changes
