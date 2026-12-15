@@ -116,7 +116,7 @@ def test_a_session_of_the_previous_release_gets_its_hours_from_the_stored_compar
             db.execute("INSERT OR REPLACE INTO meta VALUES ('savings',?)", (json.dumps(state),))
         restarted = Accounting(directory, zone)
         assert restarted.savings.sessions['car/v']['slots'] == {
-            f'{hour}|2026-12-01': [4., 1.2], f'{hour + 3600}|2026-12-01': [11., 3.3]}
+            f'{hour}|2026-12-01': savings.Slot(4., 1.2), f'{hour + 3600}|2026-12-01': savings.Slot(11., 3.3)}
         # The restored session keeps booking, also into a restored hour, with its fixed need.
         context = {'connected': True, 'soc': 48, 'target_soc': 50, 'capacity_wh': 77000, 'max_power_w': 11000}
         amount = restarted.savings.interval({'solar': 0, 'grid': 500, 'house_total': 500}, 1 / 60, 30, 8, None,

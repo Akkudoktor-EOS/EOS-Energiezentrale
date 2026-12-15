@@ -437,6 +437,42 @@ class EnergyAccountingRequirements(TestCase):
         self.assertAlmostEqual(self.ledger.pv_price((start+timedelta(minutes=15)).isoformat()),-1)
         self.assertIsNone(self.ledger.pv_price((start+timedelta(hours=1)).isoformat()))
 
+    def test_missing_feed_in_prices_stay_unknown_instead_of_inheriting_the_previous_one(self):
+        from unittest.mock import patch
+        start=NOW.replace(minute=0,second=0,microsecond=0)
+        at=lambda minutes:(start+timedelta(minutes=minutes)).isoformat()
+        for missing in ({at(15):None},{}):
+            with self.subTest(missing=missing):
+                series={"data":{at(0):.0001,**missing,at(30):.0002,at(45):.0003}}
+                with patch('custom_components.eos_energiezentrale.energy.adapters.eos_api.request',
+                           side_effect=[{"feedintariff":{"provider":"FeedInTariffImport"}},series]) as request:
+                    tariff=EOS('http://eos:8503').feedin_accounting(start)
+                self.assertIn('dropna=false',request.call_args.args[0])
+                self.ledger.configure({"pv_price_source":"eos"});self.ledger.pv_tariff=tariff
+                self.assertAlmostEqual(self.ledger.pv_price(at(14)),10)
+                self.assertIsNone(self.ledger.pv_price(at(20)))
+                self.assertAlmostEqual(self.ledger.pv_price(at(30)),20)
+
+    def test_a_gap_reported_now_replaces_the_cached_price_but_a_failed_request_keeps_it(self):
+        from unittest.mock import patch
+        start=NOW.replace(minute=0,second=0,microsecond=0)
+        at=lambda minutes:(start+timedelta(minutes=minutes)).isoformat()
+        self.ledger.configure({"pv_price_source":"eos"})
+        def refresh(*answers):
+            self.ledger.last_pv_attempt=None
+            with patch('custom_components.eos_energiezentrale.energy.adapters.eos_api.request',
+                       side_effect=[{"feedintariff":{"provider":"FeedInTariffImport"}},*answers]):
+                self.ledger.refresh_tariff(EOS('http://eos:8503'),start)
+        refresh({"data":{at(0):.0001,at(15):.0002}})
+        self.assertAlmostEqual(self.ledger.pv_price(at(5)),10)
+        refresh(OSError("timeout"))
+        self.assertAlmostEqual(self.ledger.pv_price(at(5)),10)
+        self.assertEqual(self.ledger.pv_error,"unavailable")
+        refresh({"data":{at(0):None,at(15):.0002}})
+        self.assertIsNone(self.ledger.pv_price(at(5)))
+        self.assertAlmostEqual(self.ledger.pv_price(at(15)),20)
+        self.assertIsNone(self.ledger.pv_error)
+
     def test_legacy_zero_default_migrates_to_eos_but_nonzero_override_is_preserved(self):
         import json
         from contextlib import closing

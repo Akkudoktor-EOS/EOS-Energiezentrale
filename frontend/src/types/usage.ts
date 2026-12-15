@@ -100,6 +100,9 @@ export interface Balance {
   readonly grid_import_cost_eur?: Num
   readonly grid_import_price_ct?: Num
   readonly grid_balance_eur?: Num
+  /** Some of the grid import (consumers and storage), or of the grid balance, has no known price. */
+  readonly grid_cost_partial?: boolean
+  readonly grid_balance_partial?: boolean
   readonly storage_grid_kwh?: number
   readonly self_consumption_percent?: Num
   readonly autarky_percent?: Num

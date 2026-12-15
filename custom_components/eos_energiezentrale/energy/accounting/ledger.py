@@ -459,7 +459,7 @@ class Accounting:
             for hour,day,payload in rows:
                 entry=(json.loads(payload).get('vehicles') or {}).get(key)
                 if entry is None: break
-                slots.append((f'{hour}|{day}',[number(entry.get('kwh')) or 0.,number(entry.get('eur')) or 0.]))
+                slots.append((f'{hour}|{day}',savings.Slot(number(entry.get('kwh')) or 0.,number(entry.get('eur')) or 0.)))
             self.savings.sessions[key]['slots']=dict(reversed(slots))
             _LOGGER.info('Savings comparison vehicle session restored: vehicle=%s hours=%d',key,len(slots))
 
@@ -504,12 +504,13 @@ class Accounting:
                 payload=savings.correct(json.loads(stored[0]),item)
             db.execute('INSERT OR REPLACE INTO savings VALUES (?,?,?)',(*key,json.dumps(payload)))
 
-    def savings_report(self, start, end, period, hourly, now):
+    def savings_report(self, start, end, period, hourly, booked, now):
         """Savings of the report period, in total and per chart bin.
 
         ``hourly`` maps (hour, day) to the report's repaired and repriced ledger amounts
         per consumer; only hours with a booked comparison count, so both homes cover the
         same time and the real costs match the ledger's net cost without the base fee.
+        ``booked`` maps them to the real direct grid import before repricing (BookedImport).
         """
         first=int(datetime.combine(start,time(),self.zone).timestamp())//3600*3600-MAX_GAP_SECONDS
         last=int(datetime.combine(end,time(),self.zone).timestamp())+MAX_GAP_SECONDS
@@ -522,6 +523,18 @@ class Accounting:
         for hour,day,payload in rows:
             key=datetime.fromtimestamp(hour,timezone.utc).isoformat() if period=='day' else day if period=='month' else day[:7]
             amount=json.loads(payload)
+            grid=booked.get((hour,day)) or savings.BookedImport()
+            # Without own grid import in the hour only the stored comparison can tell its price;
+            # the price of another hour of a changing tariff would be a guess.
+            booked_ct=grid.price_ct()
+            if booked_ct is None:
+                booked_ct=savings.import_price(amount)
+            if grid.kwh>1e-9 and grid.kwh-grid.priced_kwh>1e-9:
+                # Import without a price was booked as free, also in the comparison. With a price
+                # for a part of the hour it is unknown which part the comparison covers.
+                booked_ct=None if grid.priced_kwh>1e-9 else 0.
+            if not savings.reprice(amount,fixed_grid_price(self.settings,day),booked_ct):
+                continue
             consumers={}
             for name,value in (hourly.get((hour,day)) or {}).items():
                 value=deepcopy(value)
@@ -533,6 +546,8 @@ class Accounting:
             savings.add(amount,savings.ledger_amounts(consumers,export,savings.coverage(amount,consumers)))
             savings.add(total,amount)
             savings.add(bins.setdefault(key,savings.empty()),amount)
+        if not bins:
+            return None
         def compact(value):
             return {key:item for key,item in value.items() if key!='consumers'}
         result=[]
@@ -729,6 +744,7 @@ class Accounting:
         consumers = {}
         # The same repaired and repriced amounts per hour, for the real costs of the savings.
         ledger_hours = {}
+        booked_grid = {}
         # Self-supplied energy of the whole home per hour, for the avoided CO2.
         own_by_hour = {}
         for hour, day, consumer, payload in rows:
@@ -739,6 +755,8 @@ class Accounting:
             amount = repaired.get((consumer,datetime.fromtimestamp(hour,timezone.utc).isoformat(),day))
             if amount is None:
                 amount = json.loads(payload)
+            if consumer in ('house', 'heat', 'car'):
+                booked_grid.setdefault((hour, day), savings.BookedImport()).add(amount['sources']['grid'])
             if consumer != EXPORT:
                 reprice_grid(amount, fixed_grid_price(self.settings, day))
                 grid_inventory.reprice_battery(amount, self.settings)
@@ -768,5 +786,5 @@ class Accounting:
                 "started":self.started,"settings":self.settings,"effective":self.effective(),
                 "efficiency_curves":summary(self.effective()),"efficiency_curves_reason":self.curves_reason_view(),
                 "eos_error":self.eos_error,"pv_tariff":self.pv_tariff,"pv_price_ct":self.pv_price(now.isoformat()),"pv_error":self.pv_error,"stock":self.stock,"method":"proportional",
-                "savings":self.savings_report(start,end,period,ledger_hours,now),
+                "savings":self.savings_report(start,end,period,ledger_hours,booked_grid,now),
                 "co2":self.co2_report(own_by_hour)}
