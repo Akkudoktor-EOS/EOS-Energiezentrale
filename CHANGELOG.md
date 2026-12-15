@@ -11,6 +11,24 @@ die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Rele
 
 ### Bugfixes
 
+- Anlagen ohne Speicher: Die Fahrzeugsteuerung wartete ohne Hinweis dauerhaft auf Speicher-Messwerte und auf eine Speicher-Anweisung von EOS. Ein Speicher, den die Geräteliste nicht enthält, gilt jetzt als 0 W; ein gültiger EOS-Plan ohne Speicher-Anweisung ist dann kein Fehler und wird als verfügbar angezeigt, auch wenn gerade kein Fahrzeug angesteckt ist; bleibt er aus, gilt wie bisher die begrenzte Wartezeit, bevor eine Störung erscheint. An EOS gehen weder Speichergrenzen noch Speicher-Messwerte, und ein in EOS fehlender Speicher wird in der Bilanz nicht als Störung gemeldet. Siehe `README.md`.
+
+### Breaking Changes
+
+- Keine.
+
+### Security
+
+- Keine.
+
+## 1.1.1 - 2026-12-14
+
+### Features
+
+- Keine.
+
+### Bugfixes
+
 - Modbus-Speicher (u. a. Huawei SUN2000/LUNA2000): Quittierte ein ausgelastetes Gerät einen Speicherbefehl einmal nicht korrekt (`not_acknowledged`) oder meldete es sich mit der Modbus-Ausnahme 5/6 als beschäftigt, schaltete sich die Steuerung sofort und dauerhaft ab, obwohl Modbus gleich danach wieder normal lief (#153). Solche Fehler gelten jetzt wie eine verspätete Rückmeldung als kurz: Der Befehl wird bis zu 30 Sekunden lang erneut gesendet und per Rücklesen bestätigt; erst danach schaltet die Steuerung wie bisher ab. Außerdem nennen Log, Diagnosedaten und Hinweis die Ursache eines fehlgeschlagenen Gerätebefehls (`reason`, `exception_code`; z. B. „Gerät hat Befehle nicht korrekt bestätigt“ oder „Gerät ausgelastet“), und das Huawei-Plugin führt auch fehlgeschlagene Schreibzugriffe in seinen Diagnosedaten. Siehe `docs/LOGGING.md`.
 
 ### Breaking Changes
