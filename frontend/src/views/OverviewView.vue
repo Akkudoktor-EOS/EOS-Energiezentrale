@@ -20,6 +20,9 @@ const { t } = host
 const tiles = createOverviewTiles(host, format, plan)
 // Month and year values are reloaded at most every five minutes; the backend caches its reports.
 const RELOAD_MS = 300_000
+// After a failed request (e.g. while the browser was away and HA had closed its connection), the
+// next snapshot that arrives at least this long after the failure loads the values again.
+const RETRY_MS = 15_000
 
 const saved = computed<readonly OverviewItem[]>(() => snapshot.value.overview?.layout ?? DEFAULT_LAYOUT)
 const consumers = computed(() => snapshot.value.overview?.consumers ?? [{ key: 'total' }, { key: 'house' }])
@@ -31,6 +34,7 @@ const needsRequest = computed(() => saved.value.some(needsReports))
 const fetched = shallowRef<Readonly<Record<string, TileValue>>>({})
 const loading = shallowRef(false)
 let timer: ReturnType<typeof setInterval> | undefined
+let failedAt: number | null = null
 
 async function load() {
   if (!needsRequest.value || loading.value) return
@@ -38,9 +42,11 @@ async function load() {
   try {
     const data = await host.request<OverviewLayoutData>('overview', {})
     fetched.value = data.values ?? {}
+    failedAt = null
   } catch {
     // The tiles show that no values are available; control and the other tiles are unaffected.
     fetched.value = {}
+    failedAt = Date.now()
   } finally {
     loading.value = false
   }
@@ -51,6 +57,11 @@ watch(savedKey, () => {
   timer = needsRequest.value ? setInterval(() => void load(), RELOAD_MS) : undefined
   void load()
 }, { immediate: true })
+// A new snapshot shows that the backend answers again; without it the retry would wait for the
+// five-minute reload. While the connection stays down no snapshot arrives, so nothing is retried.
+watch(snapshot, () => {
+  if (failedAt !== null && Date.now() - failedAt >= RETRY_MS) void load()
+})
 onBeforeUnmount(() => { if (timer) clearInterval(timer) })
 
 /** Today's values come with every snapshot and are fresher than the last request. */

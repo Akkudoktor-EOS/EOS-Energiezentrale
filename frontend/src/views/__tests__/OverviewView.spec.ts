@@ -366,6 +366,36 @@ describe('overview figures and EOS plan', () => {
     ])
   })
 
+  it('loads month values again once the backend answers after a failed request instead of waiting five minutes', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(NOW)
+      const layout = [{ id: 'consumption', period: 'month', consumer: 'total' }]
+      const { values } = tileValues(layout, { month: { total: { total: { kwh: 80, cost_eur: 20, cost_available: true } } } })
+      let fail = true
+      const request = vi.fn(async () => { if (fail) throw new Error('timeout'); return { layout, values } })
+      const page = open(base({ overview: { layout } }), 'de', request as unknown as BackendRequest)
+      await flush()
+      const tile = () => [...root.querySelectorAll('.overview-kpis > div > *')].map(item => item.textContent)
+      expect(tile()).toEqual(['Verbrauch diesen Monat', '—', 'Noch keine Werte'])
+      // Snapshots right after the failure do not repeat the request at once.
+      fail = false
+      vi.setSystemTime(NOW + 5_000)
+      await page.update({ live: { ...base().live, time: at(0.01) } })
+      expect(request).toHaveBeenCalledTimes(1)
+      vi.setSystemTime(NOW + 20_000)
+      await page.update({ live: { ...base().live, time: at(0.02) } })
+      expect(request).toHaveBeenCalledTimes(2)
+      expect(tile()).toEqual(['Verbrauch diesen Monat', '80 kWh', 'Gesamtverbrauch'])
+      // After a successful load, further snapshots leave the five-minute reload in charge.
+      vi.setSystemTime(NOW + 60_000)
+      await page.update({ live: { ...base().live, time: at(0.03) } })
+      expect(request).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it("shows missing month values without guessing and asks nothing for a layout of today's tiles", async () => {
     const failing = vi.fn(async () => { throw new Error('report_unavailable') })
     open(base({ overview: { layout: [{ id: 'consumption', period: 'month', consumer: 'total' }] } }), 'de', failing as unknown as BackendRequest)
