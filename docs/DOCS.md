@@ -79,6 +79,42 @@ dynamische Null-Einspeisung um. Fehlender oder abgelaufener Plan gibt den Speich
 zurück. Fehler bei Gerätebefehlen deaktivieren die Regelung. Eine unbestätigte
 Rückgabe bleibt als Störung sichtbar und kann mit Ausschalten erneut versucht werden.
 
+## Netzbezugsgrenze
+
+`grid_limit_w` begrenzt den gesamten Netzbezug. Fahrzeuge und das Netzladen des Speichers
+teilen sich die Grenze. EOS kennt sie nicht und plant das Netzladen weiter mit voller
+Leistung; die Energiezentrale kürzt den Befehl auf das, was die übrigen Lasten übrig lassen.
+Ohne frischen Netzmesswert wird der Speicher nicht aus dem Netz geladen.
+
+Geräte und Netzzähler melden zu verschiedenen Zeiten. Kurz nach einem Befehl kann das Gerät
+schon die neue Leistung zeigen und der Zähler noch die alte, oder umgekehrt. Damit dieselbe
+Leistung nicht zweimal vergeben wird, gilt (`energy/control/storage_power.py`,
+`GRID_FEEDBACK_S` = 10 s):
+
+| Zeit | Ereignis | Was die Regelung annimmt |
+|---|---|---|
+| 0 s | Befehl „Speicher 3000 W aus dem Netz laden“ | 3000 W gelten sofort als belegt, schon vor der Bestätigung: Auch ein unbeantworteter Befehl kann ausgeführt werden. |
+| 2 s | Speicher meldet 3000 W | Der Zähler kann sie noch nicht enthalten; die 3000 W bleiben reserviert. |
+| 5 s | Netzzähler meldet einen Wert | Zu kurz nach dem Befehl: Er gilt als Wert ohne die neue Leistung, außer er ist seit dem Befehl um die neue Leistung gestiegen (schnelle Zähler). |
+| 12 s | Netzzähler meldet einen Wert | Mindestens 10 s nach dem Befehl: Er enthält die gemessene Leistung. Bis zum Ende der Einschwingzeit (`command_settle_s`, 60 s) bleibt nur reserviert, was der Speicher noch nicht erreicht hat. |
+| 60 s | Befehl „auf 1000 W verringern“ | Die 2000 W werden erst frei, wenn der Speicher eine Leistung von mindestens 10 s nach der Verringerung meldet. Eine ältere Meldung mit 3000 W gibt nichts frei. |
+| 75 s | Befehl „wieder auf 2500 W erhöhen“ | Bis eine Speichermeldung von nach der Verringerung kommt, gilt höchstens die verringerte Leistung (1000 W) als gemessen, auch nach der Erhöhung. |
+
+Ist eine Gerätemeldung neuer als die Netzmessung, zählt nur die Leistung, die das Gerät bis zum
+Zeitpunkt der Netzmessung gemeldet hatte: Ein Fahrzeug kann auch erst 15 s nach der Freigabe
+anlaufen. Eine Freigabe des Speichers gilt wie eine Verringerung auf 0 W.
+
+Für Fahrzeuge gilt dasselbe mit dem freigegebenen Ladestrom; ein Befehl, der wegen eines
+Lesefehlers nicht gesendet wurde (`DeviceReadError`), reserviert nichts; startet ein Plugin ein Fahrzeug
+neu (`WallboxDriver.restarts`, siehe [PLUGINS.md](PLUGINS.md)), zählt das wie eine neue Freigabe.
+
+Nahe der Grenze schwankt die Hauslast von Zyklus zu Zyklus. Jede neue Netzladeleistung ist
+ein Gerätebefehl, Start und Stopp der Zwangsladung sind bei manchen Speichern (z. B. Huawei)
+mehrere Schreibzugriffe. Deshalb gilt eine Hysterese (`GRID_CHARGE_STEP_W` = 500 W):
+Eine Kürzung wirkt sofort und in 100-W-Schritten. Eine Erhöhung, auch der Start, folgt erst,
+wenn sie mindestens 500 W beträgt oder danach noch mindestens 500 W bis zur Grenze frei
+bleiben. Kleine Schwankungen ändern die Ladeleistung also nicht.
+
 ## Speichergrenzen
 
 Mindest- und Maximal-SoC werden unter Panel → Einstellungen → Hausspeicher oder

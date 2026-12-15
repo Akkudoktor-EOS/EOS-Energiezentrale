@@ -7,6 +7,24 @@ die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Rele
 
 ### Features
 
+- Netzbezugsgrenze (`grid_limit_w`) auch für das Netzladen des Speichers (Verhaltensänderung): Bisher begrenzte sie nur das Laden der Fahrzeuge; das von EOS geplante Netzladen des Speichers lief mit voller Leistung. Jetzt teilen sich Speicher und Fahrzeuge die Grenze. EOS kennt sie nicht und plant weiter mit voller Leistung, die Energiezentrale kürzt das Netzladen auf das, was die übrigen Lasten übrig lassen. Gerade befohlene, noch nicht am Netzzähler sichtbare Leistung zählt mit, auch bei wiederholten Speicherbefehlen und wenn eine Wallbox ein Fahrzeug neu startet; nach einer Verringerung wird Leistung erst frei, wenn das Gerät danach neu gemessen hat. Ohne frischen Netzmesswert wird der Speicher nicht aus dem Netz geladen. Eine Kürzung wirkt sofort; eine Erhöhung oder ein Start folgt erst ab 500 W Unterschied oder mit 500 W Abstand zur Grenze, damit schwankende Hauslast keine Befehle in jedem Zyklus auslöst. Für Plugin-Autoren: `WallboxDriver.restarts` zählt Neustarts durch `_hold`. Siehe `docs/DOCS.md` und `docs/PLUGINS.md`.
+
+### Bugfixes
+
+- Keine.
+
+### Breaking Changes
+
+- Keine.
+
+### Security
+
+- Keine.
+
+## 1.1.1 - 2026-12-14
+
+### Features
+
 - Keine.
 
 ### Bugfixes

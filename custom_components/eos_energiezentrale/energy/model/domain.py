@@ -1,5 +1,5 @@
 """Device-independent decisions. Positive grid power means import."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from math import floor
 
@@ -83,6 +83,38 @@ def current_instruction(plan, resource, now):
     if newest is None or due_times.count(newest) != 1:
         return None
     return next((item for item in plan_series(plan, resource) if item.when == newest), None)
+
+
+# Grid charging of the storage changes by at least this much below the import limit. Near the
+# limit the house load varies from cycle to cycle; every new power is a device command, and
+# a stop and restart of grid charging means several of them (e.g. Huawei forced charging).
+GRID_CHARGE_STEP_W = 500
+
+
+def within_import_limit(command, limit, grid, discharge, charge, reserved=0, current=0):
+    """Charge from the grid only with what all other loads leave of the import limit.
+
+    ``reserved`` is load already switched on but not measured yet, ``current`` the grid charging
+    power commanded so far. Without a fresh measurement nothing is charged from the grid.
+
+    EOS does not know the limit and plans with the full power, so the plan is cut here. A cut
+    takes effect at once. A rise, also a start, only follows once it is worth a command: by
+    ``GRID_CHARGE_STEP_W``, or with that much import left above the new power. Small changes
+    of the house load near the limit thus keep the power unchanged.
+    """
+    if command is None or command.mode != "grid_charge":
+        return command
+    if any(value is None for value in (grid, discharge, charge)):
+        return BatteryCommand("limits")
+    free = limit - (grid + discharge - charge) - reserved
+    target = command.charge_w if command.charge_w <= free else max(0, floor(free / 100) * 100)
+    current = min(current or 0, command.charge_w)
+    if target > current and target - current < GRID_CHARGE_STEP_W and free - target < GRID_CHARGE_STEP_W:
+        # Kept: it still fits, as target only exceeds it.
+        target = current
+    if target == command.charge_w:
+        return command
+    return replace(command, charge_w=target) if target > 0 else BatteryCommand("limits")
 
 
 def battery_command(order, soc, settings, pv_car, grid, discharge, charge):
