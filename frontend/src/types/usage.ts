@@ -48,6 +48,7 @@ export interface Fact {
   readonly count?: number
   readonly days?: number
   readonly cost_available?: boolean
+  readonly cost_partial?: boolean
   readonly cost_eur?: Num
   readonly self_percent?: Num
   readonly self_price_ct?: Num

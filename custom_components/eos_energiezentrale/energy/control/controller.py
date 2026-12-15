@@ -90,6 +90,10 @@ READ_HOLD_S = DEVICE_READ_GRACE_S
 WALLBOX_READ_HOLD_S = VEHICLE_POWER_GAP_S
 # Wallbox states of a plugged vehicle; a change between them alone may be held.
 PLUGGED_STATUSES = frozenset({'connected', 'charging'})
+# Daily settings of the site, shared by all vehicles of a fleet and saved together in the panel.
+SHARED_BATTERY_SETTINGS = {'battery_min_soc','battery_max_soc','battery_pv_support',
+                           'battery_pv_start','battery_pv_min_soc','battery_pv_wait_s','battery_pv_surplus_w',
+                           'reserve_w', 'regulation_interval_s', 'holiday_state', 'holiday_locality', 'holiday_catholic'}
 # Errors from EOS requests; short communication failures are held back (status.TransientGrace).
 EOS_ISSUE_AREAS = ('eos', 'eos_price', 'eos_measurements', 'goal', 'battery_limits', 'vehicle_limits')
 
@@ -643,6 +647,17 @@ class Controller:
         if getattr(driver,'requires_dispatch_context',False) is True:
             return driver.site_summary['capacity_wh']
         return None
+
+    def hands_over_battery_limits(self, keys, *, panel):
+        """Whether saving these daily settings hands the storage limits over to EOS.
+
+        Explicit limits always do. Saving the site settings in the panel does as well, also when
+        only other fields were edited: the panel shows the limits with them and sends only the
+        edited fields. A site without storage has no limits to hand over.
+        """
+        if keys & {"battery_min_soc","battery_max_soc"}:
+            return True
+        return panel and bool(keys & SHARED_BATTERY_SETTINGS) and not self.storage_absent()
 
     def battery_sync_managed(self):
         if self.storage_absent():

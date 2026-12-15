@@ -101,7 +101,7 @@ export function createUsageText(host: Host, zone: () => string | undefined, vehi
   const energy = (value: number) => `${decimal(value, 2)} kWh`
   const energyOr = (value: number | null | undefined) => (isNumber(value) ? energy(value) : '—')
   const moneyOr = (value: number | null | undefined, approximate = false) => (isNumber(value) ? (approximate ? '≈ ' : '') + money(value) : '—')
-  const plusMoney = (value: number | null | undefined, approximate = false) => (isNumber(value) ? (approximate ? '≈ +' : '+') + money(value) : '—')
+  const plusMoney = (value: number | null | undefined, approximate = false) => (isNumber(value) ? (approximate ? '≈ ' : '') + (value < 0 ? '' : '+') + money(value) : '—')
   const estimated = (amount: SourceAmount | null | undefined) => amount?.estimated === true
   /** Unknown costs are never shown as free; a partly priced amount says so. */
   const costValue = (amount: SourceAmount | null | undefined) =>
@@ -151,6 +151,7 @@ export function createUsageText(host: Host, zone: () => string | undefined, vehi
   function fact(item: Fact): FactRow {
     const time = item.time ? binLabel(item.time, item.unit) : ''
     const kwh = item.kwh ?? 0
+    const known = (part: Fact) => (part.cost_partial && isNumber(part.eur) ? ` · ${t('billing.known_portion')}` : '')
     switch (item.id) {
       case 'best': return { title: t(`usage.fact_best_${item.unit}`), text: t('usage.fact_best_text', { time, share: percent(item.percent) }), tag: percent(item.percent) }
       case 'max_pv': return { title: t('usage.fact_max_pv'), text: t('usage.fact_max_pv_text', { time, energy: energy(kwh) }), tag: energy(kwh) }
@@ -166,9 +167,9 @@ export function createUsageText(host: Host, zone: () => string | undefined, vehi
         const share = isNumber(item.self_percent) ? `${t('usage.self_share', { share: percent(item.self_percent) })} · ` : ''
         return { title: name(item.key ?? ''), text: `${energy(kwh)} · ${share}${item.cost_available && isNumber(item.cost_eur) ? money(item.cost_eur) : '—'}`, tag: t('usage.open'), href: `#usage/${item.key ?? ''}` }
       }
-      case 'export': return { title: t('usage.feed_in'), text: `${energy(kwh)} · ${isNumber(item.eur) ? `+${money(item.eur)}` : '—'}`, tag: t('usage.open'), href: '#usage/grid' }
-      case 'max_export': return { title: t('usage.fact_max_export'), text: `${time} · ${energy(kwh)}`, tag: isNumber(item.eur) ? `+${money(item.eur)}` : '—' }
-      case 'max_import': return { title: t('usage.fact_max_import'), text: `${time} · ${energy(kwh)}`, tag: moneyOr(item.eur) }
+      case 'export': return { title: t('usage.feed_in'), text: `${energy(kwh)} · ${plusMoney(item.eur)}`, tag: t('usage.open'), href: '#usage/grid' }
+      case 'max_export': return { title: t('usage.fact_max_export'), text: `${time} · ${energy(kwh)}${known(item)}`, tag: plusMoney(item.eur) }
+      case 'max_import': return { title: t('usage.fact_max_import'), text: `${time} · ${energy(kwh)}${known(item)}`, tag: moneyOr(item.eur) }
       case 'grid_per_day': return { title: t('usage.fact_per_day'), text: t('usage.fact_grid_per_day_text', { feed: energy(item.export_kwh ?? 0), import: energy(item.import_kwh ?? 0) }), tag: 'Ø' }
       default: return { title: t(`usage.fact_${item.id}`), text: t(`usage.fact_${item.id}_text`), tag: '—' }
     }
@@ -224,7 +225,8 @@ export function createUsageText(host: Host, zone: () => string | undefined, vehi
     }
     const car = isCarKey(key)
     return {
-      lead: amount && amount.kwh > 0
+      // Without a report nothing is known, also not that nothing was consumed.
+      lead: !report ? '' : amount && amount.kwh > 0
         ? t('usage.lead_consumer', { energy: approx + energy(amount.kwh), share: percent(view?.self_percent), cost: costValue(amount) })
         : t(car ? 'usage.lead_no_charging' : 'usage.lead_none'),
       kpis: [
@@ -286,8 +288,10 @@ export function createUsageText(host: Host, zone: () => string | undefined, vehi
         }), money(segment.cost_eur)))
       : [row(t('usage.base_price', { days: b.base_days }),
         b.base_segments ? '—' : t('usage.per_month', { value: money(b.base_price_eur_month ?? 0) }), money(b.base_eur ?? 0))]
+    // A credit lowers the costs; with a negative tariff the feed-in adds to them.
+    const credit = (eur: number) => (eur < 0 ? money(-eur) : `−${money(eur)}`)
     const feed = (b: Balance) => row(t('usage.feed_in_credit', { energy: energy(b.export_kwh) }), price(b.feed_in_price_ct),
-      isNumber(b.feed_in_price_ct) || b.export_kwh <= 0.0001 ? `−${money(b.export_eur ?? 0)}` : '—')
+      isNumber(b.feed_in_price_ct) || b.export_kwh <= 0.0001 ? credit(b.export_eur ?? 0) : '—')
     if (key === 'pv' && balance) return { heading: null, rows: [feed(balance)], note: null }
     if (key === 'grid' && balance) {
       return {
@@ -400,7 +404,7 @@ export function createUsageText(host: Host, zone: () => string | undefined, vehi
   }
 
   return {
-    format, money, energy, energyOr, moneyOr, costValue, costWithPrice, averageCostLabel, feedInMoney, price, percent,
+    format, money, plusMoney, energy, energyOr, moneyOr, costValue, costWithPrice, averageCostLabel, feedInMoney, price, percent,
     name, navName, sourceBar, binLabel, fact, figures, prices, mix, quality, dayBalance, savings, savingsText,
   }
 }

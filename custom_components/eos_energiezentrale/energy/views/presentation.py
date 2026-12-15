@@ -2,6 +2,7 @@
 from ..sdk.states import reading
 from ..sdk.contracts import WallboxFeatures
 from ..sdk.values import number, instant
+from .charge import pv_surplus_w
 from ..vehicles.limits import VEHICLE_MAX_W
 
 
@@ -199,8 +200,10 @@ BATTERY_IDLE_W = 150
 
 
 def battery_effect(rows, start, stop):
-    """What the battery does according to the forecast between start and stop: charge_pv, charge_grid, discharge or hold."""
-    weights = power = solar = 0.
+    """What the battery does according to the forecast between start and stop: charge_pv, charge_grid, discharge or hold.
+
+    Only PV beyond the house load can charge the battery."""
+    weights = power = surplus = 0.
     for row in rows or []:
         begin, end = instant(row.get('time')), instant(row.get('end'))
         battery = number(row.get('battery'))
@@ -211,12 +214,12 @@ def battery_effect(rows, start, stop):
             continue
         weights += overlap
         power += battery * overlap
-        solar += (number(row.get('solar')) or 0.) * overlap
+        surplus += (pv_surplus_w(row) or 0.) * overlap
     if not weights:
         return None
-    power, solar = power / weights, solar / weights
+    power, surplus = power / weights, surplus / weights
     if power > BATTERY_IDLE_W:
-        return 'charge_pv' if solar >= power * .8 else 'charge_grid'
+        return 'charge_pv' if surplus >= power * .8 else 'charge_grid'
     return 'discharge' if power < -BATTERY_IDLE_W else 'hold'
 
 
