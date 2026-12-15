@@ -7,7 +7,7 @@ import type { PanelHistory } from '@/types/device'
 import type { Host, PanelSnapshot } from '@/types/host'
 import type { Notice } from '@/types/status'
 import { createBridge, RequestError, type BridgeWindow } from '@/utils/bridge'
-import { STARTUP_MESSAGES } from '@/utils/startupMessages'
+import { STARTUP_MESSAGES, type StartupCode } from '@/utils/startupMessages'
 
 export const SNAPSHOT_INTERVAL_MS = 5_000
 export const HISTORY_INTERVAL_MS = 60_000
@@ -70,15 +70,19 @@ export interface AppEnvironment {
   readonly clientId?: string
 }
 
-const startupCode = (href: string, fallback: string): 'de' | 'en' =>
-  (new URL(href).searchParams.get('lang') || fallback || 'en').startsWith('de') ? 'de' : 'en'
+const STARTUP_LOCALES: Readonly<Record<StartupCode, string>> = { de: 'de-DE', en: 'en-GB', es: 'es-ES' }
+
+const startupCode = (href: string, fallback: string): StartupCode => {
+  const code = (new URL(href).searchParams.get('lang') || fallback || 'en').slice(0, 2).toLowerCase()
+  return Object.hasOwn(STARTUP_LOCALES, code) ? code as StartupCode : 'en'
+}
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
 export function createAppStore(environment: AppEnvironment): AppStore {
   const code = startupCode(environment.view.location.href, environment.navigatorLanguage ?? globalThis.navigator?.language ?? 'en')
   const startup = STARTUP_MESSAGES[code]
-  const language = shallowRef<Language>({ locale: code === 'de' ? 'de-DE' : 'en-GB', messages: startup })
+  const language = shallowRef<Language>({ locale: STARTUP_LOCALES[code], messages: startup })
   // Same empty state as before the first answer of the backend: pages render without values.
   const snapshot = shallowRef<AppSnapshot>({ live: {}, settings: {}, errors: {}, plan: {}, forecast: [], zone: 'Europe/Berlin' })
   const history = shallowRef<PanelHistory>({ local: [], influx: [] })

@@ -1,14 +1,16 @@
 """EOS REST API client."""
 from datetime import timedelta
+from time import monotonic
 from urllib.error import HTTPError
 from urllib.parse import quote, urlencode
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import re
 
 from ..eos.battery_profile import (
     accounting_values, confirmed, limits_patch, matches, profiled, updated_collection,
 )
 from ..eos.efficiency_curves import CurveError, battery_curves, inverter_curves
-from ..sdk.failures import BackendError
+from ..sdk.failures import BatteryMissing, BackendError, SolutionStartUnknown
 from ..sdk.http import base_url, configuration_lock, request, set_backend_timeout
 from ..sdk.values import instant, number
 
@@ -31,6 +33,10 @@ def eos_timeout(value):
     return float(value)
 
 
+# The EOS timezone only changes with its configuration; the forecast reuses it this long.
+TIMEZONE_MAX_AGE_S = 3600
+
+
 # EOS profile names as written by the setup wizard (eos_setup.NAME).
 PROFILE_NAME = re.compile(r'[A-Za-z0-9_.-]{1,64}\Z')
 
@@ -41,6 +47,8 @@ class EOS:
         self._configuration_lock = configuration_lock(self.url)
         if timeout is not None:
             set_backend_timeout(self.url, eos_timeout(timeout))
+        # (zone or None, monotonic time read) of general.timezone; see timezone().
+        self._timezone = None
 
     def plan(self):
         return request(self.url + "/v1/energy-management/plan")
@@ -53,8 +61,13 @@ class EOS:
             health = self.health()
             management = health.get("energy-management") if isinstance(health, dict) else None
             start = instant(management.get("start_datetime")) if isinstance(management, dict) else None
-            if start is None or start.hour != solution.get("start_hour"):
-                raise ValueError("EOS solution start is unknown")
+            if start is None:
+                raise SolutionStartUnknown("EOS solution start is unknown")
+            # start_hour is the hour in the timezone configured in EOS; the health start may
+            # arrive in UTC (Z). Without a usable timezone, the start's own offset applies.
+            zone = self.timezone()
+            if (start.astimezone(zone) if zone is not None else start).hour != solution.get("start_hour"):
+                raise SolutionStartUnknown("EOS solution start is unknown")
             solution = {**solution, "start_solution_datetime": start.isoformat()}
         return solution
 
@@ -78,12 +91,36 @@ class EOS:
     def health(self):
         return request(self.url + '/v1/health')
 
-    def electricity_prices(self, now):
-        """Raw prediction slots, with EOS fees applied; independent of optimization readiness."""
+    def timezone(self):
+        """The timezone configured in EOS (general.timezone), or None if missing or unknown.
+
+        It is read again after TIMEZONE_MAX_AGE_S. A failed read is raised, not cached.
+        """
+        cached = self._timezone
+        if cached is not None and monotonic() - cached[1] < TIMEZONE_MAX_AGE_S:
+            return cached[0]
+        configuration = request(self.url + "/v1/config")
+        general = configuration.get("general") if isinstance(configuration, dict) else None
+        name = general.get("timezone") if isinstance(general, dict) else None
+        try:
+            zone = ZoneInfo(name) if isinstance(name, str) and name else None
+        except (ZoneInfoNotFoundError, ValueError):
+            zone = None
+        self._timezone = (zone, monotonic())
+        return zone
+
+    def electricity_prices(self, now, until=None):
+        """Raw prediction slots, with EOS fees applied; independent of optimization readiness.
+
+        ``until`` extends the default three hours, at most to 48 hours.
+        """
         from ..eos.prices import price_intervals
+        end = now + timedelta(hours=3)
+        if until is not None:
+            end = min(max(until, end), now + timedelta(hours=48))
         query = urlencode({'key': 'elecprice_marketprice_wh', 'processing': 'raw', 'dropna': 'false',
                            'start_datetime': (now.replace(minute=0, second=0, microsecond=0) - timedelta(hours=1)).isoformat(),
-                           'end_datetime': (now + timedelta(hours=3)).isoformat()})
+                           'end_datetime': end.isoformat()})
         return price_intervals(request(self.url + '/v1/prediction/series?' + query), now)
 
     def feedin_accounting(self, now):
@@ -103,21 +140,32 @@ class EOS:
             if value is not None and -10 <= value <= 10:
                 return {"constant_ct": value*100}
         # EOS prediction values use currency/Wh; preserve sign and interval bounds.
-        query = urlencode({"key":"feed_in_tariff_wh", "start_datetime":(now-timedelta(hours=1)).isoformat(),
+        # Missing values arrive as null: they end the interval before them.
+        query = urlencode({"key":"feed_in_tariff_wh", "processing":"raw", "dropna":"false", "start_datetime":(now-timedelta(hours=1)).isoformat(),
                            "end_datetime":(now+timedelta(hours=24)).isoformat()})
         response = request(self.url + "/v1/prediction/series?" + query)
         data = response.get("data") if isinstance(response, dict) else None
         if not isinstance(data, dict):
             raise ValueError("Feed-in tariff is not ready")
-        points = sorted((instant(stamp),number(value)) for stamp,value in data.items()
-                        if instant(stamp) is not None and number(value) is not None)
+        # A null is a known gap; an unreadable value is no answer about its interval.
+        points = sorted(((instant(stamp),None if value is None else number(value),value is None)
+                         for stamp,value in data.items() if instant(stamp) is not None), key=lambda point: point[0])
+        # A price holds for one step of the series, at most an hour; it never fills a gap.
+        steps = [following[0]-point[0] for point,following in zip(points,points[1:]) if following[0]>point[0]]
+        cadence = min([timedelta(hours=1),*steps])
         rows = []
-        for index,(stamp,value) in enumerate(points):
-            end = min(stamp+timedelta(hours=1),points[index+1][0]) if index+1<len(points) else stamp+timedelta(minutes=15)
+        gap = False
+        for index,(stamp,value,missing) in enumerate(points):
+            end = (min(stamp+cadence,points[index+1][0]) if index+1<len(points)
+                   else stamp+min(cadence,timedelta(minutes=15)))
+            if value is None:
+                # EOS reports no price now: the series answers, the current price is unknown.
+                gap = gap or (missing and stamp<=now<end)
+                continue
             price = value*100000
             if -1000 <= price <= 1000 and end>stamp:
                 rows.append({"time":stamp.isoformat(),"end":end.isoformat(),"price_ct":price})
-        if not any(instant(row["time"])<=now<instant(row["end"]) for row in rows):
+        if not gap and not any(instant(row["time"])<=now<instant(row["end"]) for row in rows):
             raise ValueError("No current feed-in tariff")
         return {"series":rows}
 
@@ -128,9 +176,9 @@ class EOS:
 
     def battery_accounting(self, resource):
         configuration = request(self.url + "/v1/config")
-        battery = configuration.get("devices", {}).get("batteries", {}).get(resource)
+        battery = (configuration.get("devices", {}).get("batteries") or {}).get(resource)
         if not isinstance(battery, dict):
-            raise ValueError("Stationary battery configuration missing")
+            raise BatteryMissing("Stationary battery configuration missing")
         values = accounting_values(battery)
         values["curves"], values["curves_reason"] = self.efficiency_curves(configuration, resource, battery)
         return values
@@ -148,7 +196,8 @@ class EOS:
         if not profiled(battery) or not isinstance(battery.get("battery_profile"), str):
             return None, "no_battery_profile"
         try:
-            curves = {"battery": battery_curves(self.profile("battery", battery["battery_profile"])), "inverter": None}
+            curves = {"battery": battery_curves(self.profile("battery", battery["battery_profile"]),
+                                                battery.get("profile_adjustment")), "inverter": None}
         except HTTPError as error:
             return None, "profile_api_missing" if error.code == 404 else "battery_profile_unavailable"
         except CurveError:

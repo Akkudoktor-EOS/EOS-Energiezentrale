@@ -52,6 +52,12 @@ def failure_details(error):
         if isinstance(locations, tuple) and locations and all(isinstance(row, str) for row in locations):
             # Schema paths and error types of a rejected EOS write, filtered when raised.
             result['locations'] = list(locations)
+    elif isinstance(getattr(error, 'reason', None), str) and error.reason in TRANSPORT_REASONS:
+        # Modbus transport: the fixed cause and the exception code, never the request or values.
+        result['reason'] = error.reason
+        code = getattr(error, 'exception_code', None)
+        if type(code) is int and 0 < code < 256:
+            result['exception_code'] = code
     if isinstance(error, PluginParameterError) and isinstance(error.parameter, str):
         result['parameter'] = safe_kind(error.parameter)
     if isinstance(getattr(error, 'plugin_identifier', None), str):

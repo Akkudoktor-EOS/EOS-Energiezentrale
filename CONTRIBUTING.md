@@ -171,6 +171,8 @@ Regelanpassungen benötigen einen passenden Regressionstest. In GitHub werden nu
 geschwärzte SARIF-Berichte bewertet; Rohreports bleiben lokal bzw. in `RUNNER_TEMP`.
 
 Übersetzungen: native HA-Texte in `translations`, Panel-Texte in `energy/i18n`.
+Deutsch, Englisch und Spanisch sind Pflicht: Jeder neue oder geänderte Text braucht
+alle drei Sprachen mit denselben Schlüsseln und Platzhaltern; die Tests prüfen das.
 Englisch bleibt der Rückfall. UI und Einstellungen müssen auf kleinen Bildschirmen
 benutzbar bleiben.
 

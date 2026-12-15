@@ -33,7 +33,11 @@ export interface ModeInterval {
   readonly end: number
   readonly mode: string | null
   readonly kind: 'history' | 'plan'
+  /** Planned battery intervals: what the battery does according to the forecast. */
+  readonly effect?: BatteryEffect
 }
+
+export type BatteryEffect = 'charge_pv' | 'charge_grid' | 'discharge' | 'hold'
 
 export interface PvForecastTotal {
   readonly kwh?: number | null

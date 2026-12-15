@@ -34,6 +34,10 @@ FIELDS = frozenset({'target_soc', 'pv_target_soc', 'reserve_w', 'regulation_inte
     'heat_entity', 'room_model', 'heat_standby_w', 'heat_block_s', 'heat_polish_s', 'heat_startup_wh', 'heat_warmup_s'})
 
 
+class BatteryMissing(ValueError):
+    """EOS has no battery under the configured resource."""
+
+
 class BackendError(ValueError):
     def __init__(self, message, *, reason, fields=()):
         super().__init__(message)
@@ -73,12 +77,31 @@ _NETWORK_ERRNOS = frozenset(getattr(errno, name) for name in (
 GATEWAY_UNREACHABLE = frozenset({10, 11})
 
 
+# Modbus exceptions of a busy device: 5 acknowledge (still processing), 6 server device busy.
+DEVICE_BUSY = frozenset({5, 6})
+# Fixed causes of a failed device command shown with their own text; 'device_busy' stands for
+# a refusal with a DEVICE_BUSY code.
+COMMAND_REASONS = frozenset({'rejected', 'device_busy', 'not_acknowledged', 'readback_mismatch', 'invalid_response'})
+
+
 def brief_device_failure(error):
     """A device command that may have reached the device but lacked a timely answer:
-    a lost connection or a setting the device did not report back in time. A failed
-    read before a command (DeviceReadError) is brief as well; nothing was sent."""
-    return (connection_lost(error) or getattr(error, 'reason', None) == 'readback_mismatch'
+    a lost connection, a setting the device did not report back in time, a write the
+    device did not acknowledge correctly or a refusal because it is busy. A command is
+    idempotent and confirmed by reading it back, so it is sent again. A failed read
+    before a command (DeviceReadError) is brief as well; nothing was sent."""
+    reason = getattr(error, 'reason', None)
+    return (connection_lost(error) or reason in ('readback_mismatch', 'not_acknowledged')
+            or reason == 'rejected' and getattr(error, 'exception_code', None) in DEVICE_BUSY
             or isinstance(error, DeviceReadError))
+
+
+def command_failure_reason(details):
+    """The fixed cause of a failed device command from its failure details, or None."""
+    reason = details.get('reason') if isinstance(details, dict) else None
+    if reason == 'rejected' and details.get('exception_code') in DEVICE_BUSY:
+        return 'device_busy'
+    return reason if reason in COMMAND_REASONS else None
 
 
 def connection_lost(error):
@@ -111,3 +134,36 @@ IDLE_REASONS = frozenset({
     'vehicle_complete', 'vehicle_waiting', 'access_control', 'load_management', 'ocpp', 'grid_monitoring',
     'unbalanced_load', 'charger_overtemperature', 'charger_error', 'charger_logic', 'simulating_unplug',
     'phase_switch', 'min_pause', 'reconnect_delay', 'adapter', 'unknown'})
+
+
+class SolutionStartUnknown(ValueError):
+    """The start of an EOS solution could not be matched to its energy management run."""
+
+
+# Why the EOS forecast could not be read; each selects a fixed panel text (notice.forecast_<reason>).
+FORECAST_REASONS = frozenset({'timeout', 'unreachable', 'http_error', 'start_unknown', 'invalid_solution', 'unknown'})
+
+
+def forecast_failure_reason(error):
+    """The fixed cause of a failed forecast read (FORECAST_REASONS); no response content or URL is kept.
+
+    A timeout counts even when it is wrapped (URLError reason, exception chain).
+    """
+    from urllib.error import HTTPError
+    if isinstance(error, SolutionStartUnknown):
+        return 'start_unknown'
+    if isinstance(error, HTTPError):
+        return 'http_error'
+    current = error
+    for _ in range(6):
+        if isinstance(current, TimeoutError):
+            return 'timeout'
+        nested = getattr(current, 'reason', None)
+        current = nested if isinstance(nested, BaseException) else (current.__cause__ or current.__context__)
+        if not isinstance(current, BaseException):
+            break
+    if connection_lost(error) or isinstance(error, OSError):
+        return 'unreachable'
+    if isinstance(error, (ValueError, TypeError, KeyError, ArithmeticError)):
+        return 'invalid_solution'
+    return 'unknown'

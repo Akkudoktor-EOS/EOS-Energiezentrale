@@ -43,7 +43,7 @@ class ControllerRequirements(ControllerCase):
         self.eos.plan.return_value = self.plan(now)
         self.ha.states.return_value = self.states(when=now)
         self.app.tick(now, 134)
-        self.box.charge.assert_called_once_with(7.9, self.box.read.return_value)
+        self.box.charge.assert_called_once_with(8.0, self.box.read.return_value)
         self.assertIsNone(self.app.snapshot(now)["vehicle_planning"])
 
     def test_vehicle_planning_distinguishes_sync_and_plan_wait_without_hiding_failures(self):
@@ -70,7 +70,7 @@ class ControllerRequirements(ControllerCase):
         self.app.set_armed(True)
         # An unchanged power report is still valid, but predates the previous command.
         for elapsed, factor, previous_amps, expected_amps in (
-                (0,.5,6,7.9),(20,.8,7.9,12.7),(40,.6,12.7,9.5)):
+                (0,.5,6,8.0),(20,.8,8.0,12.8),(40,.6,12.8,9.6)):
             now=NOW+timedelta(seconds=elapsed)
             self.eos.plan.return_value=self.plan(now,factor=factor)
             self.ha.states.return_value=self.states(when=now)
@@ -339,6 +339,38 @@ class ControllerRequirements(ControllerCase):
         self.assertNotIn("runtime", self.app.errors)
         self.assertIsNone(self.app.connection_pause)
         self.assertEqual(self.app.command_retry_since, 0)
+
+    def test_an_unacknowledged_storage_command_is_sent_again_in_the_next_cycle(self):
+        # An overloaded SDongle answers one write with a wrong echo (#153); the next
+        # cycle of the control loop sends the command again and it is confirmed.
+        from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_tcp import ModbusError
+        self.app.set_armed(True)
+        unacknowledged = ModbusError("Modbus write was not acknowledged", reason="not_acknowledged")
+        self.battery.apply.side_effect = [unacknowledged, None]
+        self.battery.release.side_effect = [unacknowledged, None]
+        cycles = []
+
+        def next_cycle(_):
+            # Stop after the second cycle; between them nothing else happens.
+            cycles.append(self.app.armed)
+            if len(cycles) == 2:
+                self.app.stop_event.set()
+
+        with (patch("custom_components.eos_energiezentrale.energy.control.controller.datetime") as clock,
+              patch("custom_components.eos_energiezentrale.energy.control.controller.monotonic", return_value=0),
+              patch.object(self.app.stop_event, "wait", side_effect=next_cycle),
+              patch.object(self.app, "remember_control") as remember):
+            clock.now.return_value = NOW
+            self.app.run()
+        sent = self.battery.apply.call_count + self.battery.release.call_count
+        self.assertEqual(sent, 2)
+        # Control stayed on through both cycles and was never switched off or persisted off.
+        self.assertEqual(cycles, [True, True])
+        self.assertTrue(self.app.armed)
+        self.assertNotIn("runtime", self.app.errors)
+        self.assertIsNone(self.app.failed_command)
+        self.assertIsNone(self.app.command_retry_since)
+        remember.assert_not_called()
 
     def test_malformed_forecast_keeps_live_metering_available(self):
         self.eos.solution.return_value = {"start_solution_datetime": NOW.isoformat(),

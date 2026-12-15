@@ -311,6 +311,17 @@ describe('overview figures and EOS plan', () => {
     ])
   })
 
+  it('marks a comparison and a projection that know only a part of the costs', async () => {
+    const layout = [{ id: 'cost_compare', period: 'month' }, { id: 'cost_forecast', period: 'month' }]
+    const month = { date: '2026-11-01', end: '2026-12-01', total: { total: { kwh: 300, cost_eur: 40, cost_partial: true } } }
+    const previous = { month: { total: { total: { kwh: 900, cost_eur: 110, cost_partial: true } } } }
+    open(base({ overview: { layout } }), 'de', vi.fn(async () => tileValues(layout, { month }, { previous })) as unknown as BackendRequest)
+    await flush()
+    const known = languagePack('de').messages['billing.known_portion']
+    const cards = [...root.querySelectorAll('.overview-kpis > div')].map(card => card.children[2]?.textContent?.replace(/[\u00a0\u202f]/g, ' '))
+    expect(cards).toEqual([`Vormonat 110,00 € (${known}) · ${known}`, `Hochrechnung · bisher 40,00 € · ${known}`])
+  })
+
   it('shows the cheapest grid window, PV tomorrow, the battery outlook, the next EOS event and the vehicle', async () => {
     const half = 30 * 60_000
     const forecast = [30, 31, 29, 20, 18, 26].map((price, index) => ({
@@ -415,6 +426,23 @@ describe('overview figures and EOS plan', () => {
     root.querySelectorAll<HTMLButtonElement>('.plan-track .mode-segment')[0]?.click()
     await flush()
     expect(root.querySelector('#plan-panel .mode-detail')?.textContent).toMatch(/Eigenverbrauch$/)
+  })
+
+  it('names a planned interval by what the battery does, not by the EOS mode alone (#146)', async () => {
+    // NON_EXPORT at night only forbids export: the forecast shows no PV and no battery power.
+    open(base({ mode_timeline: { battery: [
+      { start: NOW - 3 * HOUR, end: NOW, mode: 'SELF_CONSUMPTION', kind: 'history' },
+      { start: NOW, end: NOW + 6 * HOUR, mode: 'NON_EXPORT', kind: 'plan', effect: 'hold' },
+      { start: NOW + 6 * HOUR, end: NOW + 8 * HOUR, mode: 'FORCED_CHARGE', kind: 'plan', effect: 'charge_grid' },
+    ] } }))
+    await flush()
+    const labels = [...root.querySelectorAll('.plan-track .mode-segment')].map(item => item.textContent?.trim())
+    expect(labels).toEqual(['Eigenverbrauch', 'Hält Ladestand', 'Netzladen'])
+    // The legend still explains the colours, i.e. the EOS modes.
+    expect([...root.querySelectorAll('#plan-panel .mode-legend span')].map(item => item.textContent)).toEqual(['Eigenverbrauch', 'PV-Laden', 'Netzladen'])
+    root.querySelectorAll<HTMLButtonElement>('.plan-track .mode-segment')[1]?.click()
+    await flush()
+    expect(root.querySelector('#plan-panel .mode-detail')?.textContent).toMatch(/^Plan · .* · Speicher hält seinen Ladestand \(EOS-Modus: PV-Laden\)$/)
   })
 
   it('reads upcoming battery and car changes as everyday sentences with time and price', async () => {

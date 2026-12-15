@@ -108,7 +108,12 @@ protokolliert den Fehler, bis eine neue Anordnung gespeichert ist.
 
 ### Hausspeicher: Verlauf und EOS-Plan
 
-Die farbige Zeitleiste zeigt vergangene und geplante Betriebsmodi. Darunter stehen
+Die farbige Zeitleiste zeigt vergangene und geplante Betriebsmodi; die Farben und die
+Legende stehen für den EOS-Modus. Geplante Abschnitte heißen danach, was der Speicher laut
+Prognose tut (PV-Laden, Netzladen, deckt das Haus, hält Ladestand), stundenweise geteilt,
+wenn sich das ändert; ein angetippter Abschnitt nennt zusätzlich den EOS-Modus. So
+erscheint etwa `NON_EXPORT` (nur „nicht einspeisen“) nachts ohne PV als „Hält Ladestand“
+statt als PV-Laden. Das gilt auch für den Zeitstrahl der Übersicht. Darunter stehen
 Lade-/Entladeleistung, PV-Produktion, Ladezustand und Strompreis. Durchgezogene
 Linien zeigen Messwerte, gestrichelte Linien die Prognose.
 
@@ -304,7 +309,7 @@ Add-on-Build `0.3.0.dev2611122196862169`.
 |---|---|---|
 | EOS-API-Basisadresse / `eos_url` | `http://homeassistant.local:8503` | Erreichbare Adresse des separat laufenden EOS-Servers, einschließlich Port. |
 | Wartezeit auf EOS-Antworten / `eos_timeout_s` | `10` | 3–60 Sekunden ohne Daten von EOS, bevor ein Abruf als Zeitüberschreitung gilt. Während der Optimierung antwortet EOS auf einem ausgelasteten Host verzögert; dann den Wert erhöhen. Eine Messwertübertragung an EOS kann einen Regelzyklus höchstens so lange aufhalten. |
-| Panel-Sprache / `language` | `auto` | Übernimmt die Sprache des HA-Frontends. Alternativen: `de`, `en`; Rückfall ist Englisch. |
+| Panel-Sprache / `language` | `auto` | Übernimmt die Sprache des HA-Frontends. Alternativen: `de`, `en`, `es`; Rückfall ist Englisch. |
 | EOS-Speicherressource / `battery_resource` | `battery1` | Ressourcen-ID des Hausspeichers im EOS-Plan. |
 | EOS-Fahrzeugressource / `vehicle_resource` | `ev1` | Ressourcen-ID des Autos im EOS-Plan. |
 
@@ -651,7 +656,7 @@ Speicher-Untergrenze und die konfigurierte Entladeleistungsgrenze gelten weiterh
 
 Vor der Ladefreigabe wird die Speicherladung gesperrt und Entladung zur
 Eigenverbrauchsdeckung bestätigt. Es wird keine erzwungene Netzentladung
-verwendet. Während dieser lokalen PV-Unterstützung hat die Deckung der
+verwendet; der Speicher entlädt erst, wenn das Fahrzeug tatsächlich Leistung bezieht. Während dieser lokalen PV-Unterstützung hat die Deckung der
 Fahrzeug-Mindestleistung Vorrang vor dem EOS-Speicherauftrag. Bei ausreichend
 PV-Leistung geht die Regelung in normales PV-Laden über; ein späterer Rückgang
 aktiviert die Unterstützung innerhalb derselben Ladung ohne erneute Startwartezeit.
@@ -696,6 +701,7 @@ Die Einstellungen stehen zusätzlich als zwei `number`-Entitäten unter dem Ger�
 EOS Energiezentrale zur Verfügung. Ein zusätzlicher Binärsensor meldet
 **EOS-Speichergrenzen bestätigt**. Die tatsächlichen Entity-IDs im HA-Gerät nachsehen.
 Bei Änderungen einzeln über Entitäten muss nach jedem Schritt Mindest-SoC < Maximal-SoC gelten.
+Enthält die Geräteliste keinen Speicher, werden keine Speichergrenzen an EOS übertragen.
 
 Die Übergabe verwendet die konfigurierte Speicherressource, standardmäßig
 `battery1`. In der EOS-Antwort von `GET /v1/config` sind die Werte hier zu finden
@@ -1303,6 +1309,15 @@ Fahrzeugansicht zeigt „Spät laden ab …“ bzw. „Spät laden · lädt bis 
 Fahrzeug-SoC, ohne bekannte Ladeleistung oder Kapazität und bei Schnellladen wird nichts
 zurückgehalten.
 
+**Ersatzladen ohne EOS-Plan:** Liefert EOS länger als 15 Minuten keinen verwendbaren Plan
+für das Fahrzeug, etwa weil in EOS ein Prognoseanbieter wie der Wetterdienst ausgefallen ist,
+lädt die Energiezentrale ein aktives Ladeziel mit Abfahrt selbst. Sie wählt aus der
+EOS-Preisprognose die günstigsten Zeiten vor der Abfahrt (mit 30 Minuten Puffer), die die
+noch fehlende Ladezeit samt 15 % Reserve abdecken, und lädt dann mit voller Leistung. Fehlen
+Preise oder reichen die bekannten Preiszeiten nicht, lädt sie sofort. Der Hinweis „Ersatzladen“
+nennt den Zustand; mit dem nächsten gültigen EOS-Plan endet das Ersatzladen. Bei
+**Spät laden**, Schnellladen und ohne Fahrzeug-SoC gilt es nicht.
+
 Unter **Einstellungen → Kalender** Bundesland und gegebenenfalls
 Augsburg als örtliche Sonderregelung auswählen. Für betroffene Gemeinden Bayerns,
 Sachsens und Thüringens können örtliche katholische Feiertage aktiviert werden.
@@ -1522,7 +1537,13 @@ Bilanz, das Ergebnis wird stündlich gespeichert:
   einschließlich der Lade- und Entladeverluste bei der jeweiligen Leistung. **Mit der
   Energiezentrale** sind die Kosten genau die der Bilanz in denselben Stunden: Netto ohne
   Grundpreis, mit Speicherstrom zum Speicherpreis, also auch Netzladung zum Netzpreis beim
-  Laden. Die Grundgebühr ist in beiden Häusern gleich und fällt heraus.
+  Laden. Die Grundgebühr ist in beiden Häusern gleich und fällt heraus. Ein rückwirkend
+  eingetragener fester Arbeitspreis gilt für den Netzbezug beider Häuser. Für Stunden, die eine
+  frühere Version gebucht hat, ist der Netzbezug des Vergleichshauses dabei angenähert (**≈**).
+  War ihr Netzbezug ganz ohne Preis gebucht, gilt der feste Arbeitspreis für beide Häuser; war
+  der Preis nur für einen Teil der Stunde bekannt, fehlt sie im Vergleich. Ohne eigenen
+  Netzbezug in der Stunde gilt der Preis, mit dem das Vergleichshaus damals gerechnet hat, wenn
+  es in ihr alles aus dem Netz bezogen hat; sonst fehlt sie im Vergleich.
 - **Auto:** Im Vergleichshaus lädt das Auto ab dem Anstecken mit voller Leistung, bis die
   Energie für das aktuelle Ladeziel geladen ist, mindestens aber so viel wie tatsächlich.
   Maßgeblich sind der SoC beim Anstecken sowie das aktuelle Ladeziel und die Akkugröße; ein
@@ -1714,6 +1735,8 @@ Leistungen verlieren so mehr Energie als mittlere, wie in der EOS-Planung. Die K
 werden wie in EOS ausgewertet: linear oder nächster Stützpunkt, außerhalb des
 Bereichs der Randwert. Fehlt das Profil oder die Profil-API, gelten die bisherigen
 festen EOS-Werte; fehlt nur der zugeordnete Wechselrichter, gilt die Akkukurve allein.
+Ein fester Wirkungsgrad in `profile_adjustment` des Speichers ersetzt wie in EOS die
+Akkukurve seiner Richtung.
 Die Einstellungen zeigen den verwendeten Bereich und gegebenenfalls den Grund. Bereits
 gebuchte Akkuinhalte behalten ihren damaligen Wirkungsgrad; Preis- und
 Bestandsschätzungen ohne Messleistung verwenden die festen EOS-Werte.
@@ -1747,7 +1770,9 @@ wird `GET /v1/prediction/series?key=feed_in_tariff_wh` verwendet; dessen €/Wh 
 Ein fehlender Tarif ist nicht gleich 0: Direkte PV-Nutzung und neue PV-Speicherladungen
 werden bis zum Vorliegen eines Tarifs mit unbekannten Kosten geführt. Während eines
 vorübergehenden Fehlers bleibt ein zuletzt gelesener konstanter Tarif erhalten; zeitabhängige
-Tarife werden nur innerhalb ihrer gültigen Intervalle verwendet. Tarife werden alle fünf
+Tarife werden nur innerhalb ihrer gültigen Intervalle verwendet; eine Lücke in der Preisreihe
+gilt als unbekannter Preis und übernimmt nicht den vorherigen, auch wenn EOS sie für den
+aktuellen Zeitpunkt meldet. Tarife werden alle fünf
 Minuten erneut gelesen, nach Fehlern nach einer Minute.
 
 Die frühere Standardeinstellung 0 wird auf automatische EOS-Übernahme umgestellt;

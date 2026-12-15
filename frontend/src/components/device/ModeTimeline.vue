@@ -11,8 +11,10 @@ const { host, format, states, now } = useDeviceStore()
 const { t } = host
 
 const title = computed(() => (props.device === 'car' ? t('timeline.car_title', { vehicle: props.vehicle || 'E-Auto' }) : t('timeline.battery_title')))
-const segments = computed(() => props.intervals.flatMap(({ start, end, mode, kind }) => {
-  const label = mode ? states.mode(mode) : t('timeline.no_data')
+const segments = computed(() => props.intervals.flatMap(row => {
+  const { start, end, mode, kind } = row
+  // The legend explains the colours, i.e. the EOS modes; the detail names the planned effect.
+  const { mode: label, detail } = states.interval(row)
   const color = mode && MODES[mode] ? MODES[mode][1] : 'edge'
   // Placed by time, so the centre line is "now" however many intervals EOS sends.
   const first = Math.max(start, now.value - DAY)
@@ -23,7 +25,7 @@ const segments = computed(() => props.intervals.flatMap(({ start, end, mode, kin
     label,
     color,
     future: kind === 'plan',
-    info: t('timeline.interval', { kind: t(`timeline.${kind}`), start: format.dateTime(start), end: format.dateTime(end), mode: label }),
+    info: t('timeline.interval', { kind: t(`timeline.${kind}`), start: format.dateTime(start), end: format.dateTime(end), mode: detail }),
     style: { '--start': (first - now.value + DAY) / (2 * DAY), '--duration': (last - first) / (2 * DAY), '--mode': `var(--${color})` },
   }]
 }))

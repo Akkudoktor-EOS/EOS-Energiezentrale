@@ -13,7 +13,7 @@ from ..measurements.consumption import ConsumptionBalance, apply_balance
 from ..sdk.contracts import BatteryCommand
 from ..model.domain import (
     battery_command, current_for_power, current_instruction, estimate_soc, house_only, plan_series,
-    pv_budget,
+    plan_valid, pv_budget,
 )
 from ..sdk.values import instant
 from .charge_plans import next_departure
@@ -28,12 +28,13 @@ from ..heating.sg_ready import Inputs as SgReadyInputs, SgReady, SgRelays, block
 from ..heating.eebus_flex import EebusFlex
 from ..measurements.sources import resolve_sources
 from ..vehicles.limits import (
-    charging_profile, fixed_phases, optional_charger, reported_box, vehicle_box, vehicle_phases,
+    VEHICLE_MAX_W, charging_profile, fixed_phases, optional_charger, reported_box, vehicle_box, vehicle_phases,
 )
 from .late_charging import LateCharging, charge_power, latest_start
+from .plan_fallback import FALLBACK_AFTER_S, PlanFallback, charge_seconds
 from ..eos.measurements import MeasurementSync, device_samples, heat_samples
 from ..eos.thermal import merge, not_planned, plan_rows, strip
-from ..sdk.failures import BackendError, DeviceReadError, brief_device_failure, connection_lost
+from ..sdk.failures import BackendError, DeviceReadError, brief_device_failure, connection_lost, forecast_failure_reason
 from ..sdk.issues import DEVICE_READ_GRACE_S, TransientGrace, failure_details
 from .pv_support import PVSupport
 from ..vehicles.projection import RANGE_MIN_SOC, RangeFactors, car_range_view, projected_vehicle_soc
@@ -93,6 +94,10 @@ READ_HOLD_S = DEVICE_READ_GRACE_S
 WALLBOX_READ_HOLD_S = VEHICLE_POWER_GAP_S
 # Wallbox states of a plugged vehicle; a change between them alone may be held.
 PLUGGED_STATUSES = frozenset({'connected', 'charging'})
+# Daily settings of the site, shared by all vehicles of a fleet and saved together in the panel.
+SHARED_BATTERY_SETTINGS = {'battery_min_soc','battery_max_soc','battery_pv_support',
+                           'battery_pv_start','battery_pv_min_soc','battery_pv_wait_s','battery_pv_surplus_w',
+                           'reserve_w', 'regulation_interval_s', 'holiday_state', 'holiday_locality', 'holiday_catholic'}
 # Errors from EOS requests; short communication failures are held back (status.TransientGrace).
 EOS_ISSUE_AREAS = ('eos', 'eos_price', 'eos_measurements', 'goal', 'battery_limits', 'vehicle_limits', 'thermal')
 
@@ -150,6 +155,8 @@ class Controller:
         self.plan = None
         self.resource_plans = {}
         self.eos_failure_since = {}
+        # Since when no plan arrives while no device needs an instruction, see eos_run_state.
+        self.plan_failure_since = None
         self.eos_run = EOSRunStatus()
         self.forecast = []
         self.forecast_vehicle_resource = None
@@ -212,6 +219,8 @@ class Controller:
         # Charging as late as possible for goals marked "late" (see late_charging).
         self.late_charging = LateCharging()
         self.late_logged = 'off'
+        self.plan_fallback = PlanFallback()
+        self.fallback_logged = 'off'
         # The wallbox reading of this cycle as the plugin reported it (see reported_box).
         self.wallbox_reading = None
         # Last logged cause of a control-initiated wallbox pause (see note_car_pause).
@@ -574,7 +583,11 @@ class Controller:
         self.errors.pop(area, None)
         if read_failed(value):
             held = self.held_read(area, now, value)
-            return value if held is None else held
+            if held is None:
+                return value
+            supply = checked_supply(value.power_supply, now) if isinstance(value, BatteryReading) else None
+            # Only the missing numbers are bridged, never a fresh report of the power supply.
+            return replace(held, power_supply=supply) if supply is not None and supply.mode != 'unknown' else held
         self.valid_reads[area] = (value, now)
         self.read_hold.discard(area)
         self.note_hold_end(area, 'valid_reading')
@@ -650,7 +663,20 @@ class Controller:
             return driver.site_summary['capacity_wh']
         return None
 
+    def hands_over_battery_limits(self, keys, *, panel):
+        """Whether saving these daily settings hands the storage limits over to EOS.
+
+        Explicit limits always do. Saving the site settings in the panel does as well, also when
+        only other fields were edited: the panel shows the limits with them and sends only the
+        edited fields. A site without storage has no limits to hand over.
+        """
+        if keys & {"battery_min_soc","battery_max_soc"}:
+            return True
+        return panel and bool(keys & SHARED_BATTERY_SETTINGS) and not self.storage_absent()
+
     def battery_sync_managed(self):
+        if self.storage_absent():
+            return False
         return bool(getattr(self.config,'battery_limits_managed',False) or self.battery_group_capacity() is not None)
 
     def battery_limits_request(self):
@@ -677,14 +703,21 @@ class Controller:
             self.battery_limits_confirmed_at = now
             self.errors.pop("battery_limits", None)
 
+    def storage_absent(self):
+        """The device list names no storage: its power is then known to be zero."""
+        driver = getattr(self.config.battery, 'driver', self.config.battery)
+        summary = getattr(driver, 'site_summary', None)
+        return isinstance(summary, dict) and summary.get('battery_count') == 0
+
     def eos_resources(self):
         configured=getattr(self,"fleet_resources",None)
+        storage = set() if self.storage_absent() else {self.config.options['battery_resource']}
         if configured is not None:
-            return {self.config.options['battery_resource']} | {
+            return storage | {
                 app.config.options['vehicle_resource'] for _, app, _ in self.controllers
                 if app.vehicle_connected is not False}
         options=self.config.options
-        return {options["battery_resource"]} | ({options["vehicle_resource"]} if options.get("wallbox_type")!="none" and self.vehicle_connected is not False else set())
+        return storage | ({options["vehicle_resource"]} if options.get("wallbox_type")!="none" and self.vehicle_connected is not False else set())
 
     def plan_for(self,resource,now):
         failed=self.eos_failure_since.get(resource)
@@ -780,6 +813,8 @@ class Controller:
 
     def eos_run_state(self, now):
         failures = list(self.eos_failure_since.values())
+        if self.plan_failure_since is not None:
+            failures.append(self.plan_failure_since)
         if self.forecast_failure_since is not None:
             failures.append(self.forecast_failure_since)
         return self.eos_run.snapshot(now, min(failures) if failures else None)
@@ -790,6 +825,9 @@ class Controller:
         if self.vehicle_idle.active() is not None:
             # Display only: an idle vehicle never blocks control.
             errors[VEHICLE_IDLE] = 'VehicleNotCharging'
+        if self.plan_fallback.state != 'off':
+            # Display only: the fallback itself is regular control without an EOS plan.
+            errors['plan_fallback'] = 'PlanFallback'
         present = [area for area in EOS_ISSUE_AREAS if area in errors]
         self.eos_grace.retain(present)
         for area in present:
@@ -821,8 +859,10 @@ class Controller:
             boundary = getattr(self.config, 'eos_configured_at', None)
             if boundary is not None and instant(candidate['generated_at']) < boundary:
                 raise BackendError('Waiting for a plan after EOS configuration', reason='setup_plan_pending')
-            accepted = False
-            incomplete = False
+            # Without storage and with every vehicle unplugged no device needs an instruction.
+            incomplete = not resources and not plan_valid(candidate, now)
+            accepted = not resources and not incomplete and (
+                self.plan is None or instant(candidate["generated_at"]) >= instant(self.plan["generated_at"]))
             for resource in resources:
                 previous = self.resource_plans.get(resource)
                 newer = previous is None or instant(candidate["generated_at"]) >= instant(previous["generated_at"])
@@ -835,14 +875,20 @@ class Controller:
                     incomplete = True
             if accepted:
                 self.plan = candidate
+            self.plan_failure_since = (self.plan_failure_since or now) if incomplete and not resources else None
             if incomplete:
+                # A plan older than an hour means EOS delivers no new plan, e.g. after a failed
+                # prediction provider; otherwise the plan lacks an instruction for a device.
+                age = (now - instant(candidate["generated_at"])).total_seconds()
                 self.errors["eos"] = "PlanIncomplete"
-                self.error_details['eos'] = {'exception': 'PlanIncomplete'}
+                self.error_details['eos'] = {'exception': 'PlanIncomplete',
+                                             'reason': 'plan_stale' if age >= 3600 else 'plan_incomplete'}
             else:
                 self.errors.pop("eos", None)
         except Exception as error:
             for resource in resources:
                 self.eos_failure_since.setdefault(resource,now)
+            self.plan_failure_since = (self.plan_failure_since or now) if not resources else None
             self.record_failure("eos", error)
 
     def heat_planning_configured(self):
@@ -895,7 +941,8 @@ class Controller:
             if self.forecast_failure_since is None or now < self.forecast_failure_since:
                 self.forecast_failure_since = now
             self.forecast_failure = type(error).__name__
-            self.error_details['forecast'] = failure_details(error)
+            # The fixed cause selects the panel text and is logged with the issue.
+            self.error_details['forecast'] = {**failure_details(error), 'reason': forecast_failure_reason(error)}
             self.report_forecast_availability(now)
 
     def report_forecast_availability(self, now):
@@ -1098,19 +1145,55 @@ class Controller:
         """'off', 'hold' or 'charge' for the selected goal, and its latest start."""
         from .charge_plans import selected_late
         options, daily = self.config.options, self.config.daily
-        phases = self.live.get('phases') if isinstance(getattr(self, 'live', None), dict) else None
-        if vehicle_phases(options) == 1:
-            phases = 1
-        elif phases not in (1, 3):
-            phases = vehicle_phases(options)
         power = charge_power(self.vehicle_profile[0] if self.vehicle_profile else None,
-                             options.get('max_current_a'), phases)
+                             options.get('max_current_a'), self.charge_phases())
         target = self.goal_target(now)
         start = latest_start(self.soc, target, options.get('capacity_wh'), options.get('charging_efficiency'),
                              power, departure)
         late = (selected_late(daily, now, self.config.zone) and not daily['fast']
                 and self.vehicle_connected is not False and self.soc_mode != 'none')
         return self.late_charging.decide(late, target, departure, self.soc, start, now), start
+
+    def fallback_decision(self, now, clock, departure, enabled):
+        """'off', 'wait' or 'charge' while EOS delivers no vehicle plan for an active goal."""
+        options = self.config.options
+        since = self.eos_failure_since.get(options.get('vehicle_resource'))
+        active = (enabled and not self.config.daily['fast'] and self.vehicle_connected is not False
+                  and self.soc_mode != 'none' and self.goal_active(now)
+                  and since is not None and (now - since).total_seconds() >= FALLBACK_AFTER_S)
+        target = self.goal_target(now)
+        if active and self.soc is not None and self.soc < target and self.plan_fallback.needs_prices(clock):
+            try:
+                rows = self.config.eos.electricity_prices(now, until=departure)
+                prices = [(instant(row['time']), instant(row['end']), row['price_ct']) for row in rows]
+            except Exception as error:
+                # Without prices the fallback charges right away; the cause stays visible.
+                _LOGGER.warning('Vehicle plan fallback without prices: %s', type(error).__name__)
+                prices = None
+            self.plan_fallback.store_prices(prices, clock)
+        power = charge_power(self.vehicle_profile[0] if self.vehicle_profile else None,
+                             options.get('max_current_a'), self.charge_phases())
+        needed = charge_seconds(self.soc, target, options.get('capacity_wh'),
+                                options.get('charging_efficiency'), power)
+        state = self.plan_fallback.decide(active, self.soc, target, departure, needed, now)
+        if state == 'off':
+            self.error_details.pop('plan_fallback', None)
+        else:
+            self.error_details['plan_fallback'] = {'exception': 'PlanFallback', 'reason': state,
+                                                   'prices': bool(self.plan_fallback.prices)}
+        if state != self.fallback_logged:
+            # Only the decision; SoC, target and prices are not logged.
+            log = _LOGGER.warning if state != 'off' and self.fallback_logged == 'off' else _LOGGER.info
+            log('Vehicle plan fallback: state=%s', state)
+            self.fallback_logged = state
+        return state
+
+    def charge_phases(self):
+        options = self.config.options
+        phases = self.live.get('phases') if isinstance(getattr(self, 'live', None), dict) else None
+        if vehicle_phases(options) == 1:
+            return 1
+        return phases if phases in (1, 3) else vehicle_phases(options)
 
     def goal_active(self, now):
         """Whether an active charge goal with a coming departure applies."""
@@ -1148,7 +1231,7 @@ class Controller:
         """
         opts = self.config.options
         samples = []
-        if getattr(self.config.battery, 'meter_only', False) is not True:
+        if getattr(self.config.battery, 'meter_only', False) is not True and not self.storage_absent():
             samples += device_samples(opts.get('battery_resource'), soc=battery.soc,
                                       charge_w=battery.charge, discharge_w=battery.discharge)
         if opts.get('wallbox_type') != 'none':
@@ -1367,6 +1450,8 @@ class Controller:
         battery = self.read_control_input(self.config.battery, states, now, 'battery_read')
         if not opts.get('backup_mode_entity') and battery.power_supply is not None:
             self.power_supply = self.device_supply(battery.power_supply, now)
+        if self.storage_absent():
+            battery = replace(battery, charge=0, discharge=0)
         # Latch before other reads: a later missing status can never imply grid
         # recovery after backup or an unknown status has been observed.
         if requires_pause(self.power_supply, now, opts, states):
@@ -1490,7 +1575,7 @@ class Controller:
         if car_enabled:
             self.note_vehicle_plan(plan_ready, car_order, now)
         planned = 0
-        maximum_power = min(11000, opts["max_current_a"] * 690)
+        maximum_power = min(VEHICLE_MAX_W, opts["max_current_a"] * 230 * vehicle_phases(opts))
         if optional_charger(self.config.wallbox):
             maximum_power = self.vehicle_profile[0] or 0
         if self.vehicle_connected is False:
@@ -1518,8 +1603,13 @@ class Controller:
         elif late == 'hold' and planned > 0:
             # Before the latest start the grid charge waits; PV surplus may still charge.
             planned, plan_pv, pv = 0, True, True
+        fallback = self.fallback_decision(now, clock, departure, car_enabled and late == 'off')
+        if fallback == 'charge' and planned == 0:
+            planned, plan_pv = maximum_power, False
+        live['plan_fallback'] = fallback
         live['late_charging'] = {'state': late, 'latest_start': late_start.isoformat() if late_start else None}
-        planned, pv = self.hold_plan_decision(car_enabled and (plan_ready or late == 'charge'), planned, bool(plan_pv),
+        planned, pv = self.hold_plan_decision(car_enabled and (plan_ready or late == 'charge' or fallback != 'off'),
+                                              planned, bool(plan_pv),
                                               pv, box, now, clock)
         if not (pv and planned == 0):
             self.pv_session = False
@@ -1684,7 +1774,7 @@ class Controller:
             self.candidate = self.phase_target = None
             return
         grid, discharge = live["grid"], max(0, live["battery_discharge"])
-        limit = (self.vehicle_profile[0] or 0) if optional_charger(driver) else 11000
+        limit = (self.vehicle_profile[0] or 0) if optional_charger(driver) else VEHICLE_MAX_W
         hard = min(limit, max(0, box.watts + opts["grid_limit_w"] - grid - discharge - 100))
         if supported:
             hard = min(limit, max(0, box.watts-grid+live['battery_charge']
@@ -1797,8 +1887,6 @@ class Controller:
         values = [live.get(key) for key in ('grid','battery_discharge','battery_charge')]
         demand = values[0]+values[1]-values[2] if all(value is not None for value in values) else None
         required=self.pv_support.required_w if self.pv_support.active else 0
-        if demand is not None and required:
-            demand=max(demand,required)
         return replace(command, min_soc=self.config.daily['battery_min_soc'] if minimum is None else minimum,
                        max_soc=self.config.daily['battery_max_soc'], net_demand_w=demand,
                        required_discharge_w=required)
@@ -1920,9 +2008,16 @@ class Controller:
             # A pending background retry must not delay the warning threshold.
             self.report_forecast_availability(now)
             opts = self.input_options
-            plan = self.plan_for(opts["battery_resource"],now)
+            absent = self.storage_absent()
+            if absent:
+                # Without storage any valid plan of a vehicle counts, also while none is plugged in.
+                plans = [self.plan_for(resource, now) for resource in self.eos_resources()] or [self.plan]
+                plan = max((item for item in plans if plan_valid(item, now)),
+                           key=lambda item: instant(item["generated_at"]), default=None)
+            else:
+                plan = self.plan_for(opts["battery_resource"],now)
             generated = instant(plan.get("generated_at")) if isinstance(plan, dict) else None
-            current = bool(generated and self.order_for(opts["battery_resource"],now) is not None)
+            current = bool(generated and (absent or self.order_for(opts["battery_resource"],now) is not None))
             vehicle_resource=opts.get('vehicle_resource') if opts.get('wallbox_type')!='none' else None
             forecast=vehicle_forecast(self.forecast,self.forecast_vehicle_resource,vehicle_resource) if current else []
             projection = 'unavailable'

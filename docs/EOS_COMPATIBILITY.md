@@ -94,8 +94,12 @@ der Optimierer OHMRAKEL42; der GENETIC-Endpunkt bleibt als Kompatibilitätsforma
 erhalten, aber mit drei Unterschieden:
 
 - `start_solution_datetime` ist leer. Die Startzeit von Slot 0 kommt dann aus
-  `/v1/health` (`energy-management.start_datetime`); passt ihre Stunde nicht zu
-  `start_hour`, wird die Lösung verworfen und beim nächsten Abruf neu gelesen.
+  `/v1/health` (`energy-management.start_datetime`). `start_hour` ist die Stunde in
+  der in EOS eingestellten Zeitzone (`general.timezone` aus `/v1/config`, höchstens
+  stündlich neu gelesen); `/v1/health` kann die Zeit auch in UTC (`…Z`) liefern.
+  Die Startzeit wird deshalb in diese Zeitzone umgerechnet; ohne gültige Zeitzone
+  gilt ihr eigener Versatz. Passt die Stunde nicht, wird die Lösung verworfen und
+  beim nächsten Abruf neu gelesen.
 - Die Eingangsreihen in `parameters.ems` (PV, Last, Preise) beginnen um lokale
   Mitternacht statt bei Slot 0. Den Versatz bestimmt die Startzeit; an Tagen mit
   Zeitumstellung bestätigen die geplanten Preise der Ergebnisreihe die richtige Stunde.
@@ -104,6 +108,13 @@ erhalten, aber mit drei Unterschieden:
 
 Ältere Versionen ohne `first_slot_fraction` werden unverändert gelesen, ohne
 zusätzlichen Abruf von `/v1/health`.
+
+Anonymisierte echte Antworten von EOS (Health, stündliche GENETIC-Lösung und
+Preisprognose, Zeiten in UTC) liegen in `tests/fixtures/eos/`. Die Tests lesen sie
+in beiden Schreibweisen der Startzeit (`…Z` und lokaler Versatz). Neue Formate einer
+EOS-Version kommen dort als weitere anonymisierte Antwort dazu: Struktur und Zeiten
+bleiben original, Mess- und Verbrauchswerte, Standort und Zugangsdaten werden ersetzt
+bzw. entfernt.
 
 ## English
 
@@ -157,3 +168,9 @@ only `first_slot_fraction` of its interval. The start of slot 0 is then read fro
 `/v1/health` (`energy-management.start_datetime`) and must match `start_hour`; the
 input offset follows from it, confirmed by the planned prices on clock change days.
 Older answers without `first_slot_fraction` are read as before, without a health request.
+
+Anonymized real EOS answers (health, hourly GENETIC solution and price prediction, UTC times)
+are in `tests/fixtures/eos/`; the tests read them with both forms of the start time (`…Z`
+and a local offset). New formats of an EOS version are added there as further anonymized
+answers: structure and times stay original, measured values, location and credentials are
+replaced or removed.

@@ -250,7 +250,9 @@ class EnergyCoordinator(DataUpdateCoordinator):
                                       for vehicle in self.vehicle_controllers()]
                     previous_limits = ((self.app.battery_sync_managed(), self.app.battery_limits_request())
                                        if isinstance(self.app, Controller) else None)
-                    manage_limits = bool(settings and settings.keys() & {"battery_min_soc", "battery_max_soc"})
+                    manage_limits = bool(settings) and (
+                        self.app.hands_over_battery_limits(settings.keys(), panel=source == 'panel')
+                        if isinstance(self.app, Controller) else bool(settings.keys() & {"battery_min_soc", "battery_max_soc"}))
                     if enabled is not None:
                         self.app.set_armed(enabled)
                     if control is not None:

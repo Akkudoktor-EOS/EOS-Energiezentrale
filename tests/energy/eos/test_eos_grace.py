@@ -172,3 +172,42 @@ class EOSRunForecastRequirements(unittest.TestCase):
         self.assertEqual(eos.solution.call_count,0)
         app.update_eos(NOW+timedelta(seconds=900),900)
         self.assertEqual(eos.solution.call_count,1)
+
+
+class ForecastFailureReasons(unittest.TestCase):
+    """The cause of a failed forecast read reaches the notice text (#146)."""
+
+    def controller(self):
+        directory=self.enterContext(temporary_project_directory())
+        config=Configuration(dict(DEFAULTS),Mock(),directory)
+        config.eos=Mock()
+        return Controller(Mock(),config)
+
+    def notice(self,app,when):
+        from custom_components.eos_energiezentrale.energy.views.status import view_state
+        return next(item for item in view_state(app.snapshot(when),when)['notices'] if item['code']=='forecast')
+
+    def test_each_cause_selects_its_own_text_and_a_new_cause_replaces_the_old_one(self):
+        from urllib.error import HTTPError, URLError
+        from custom_components.eos_energiezentrale.energy.sdk.failures import SolutionStartUnknown
+        app=self.controller()
+        later=NOW+timedelta(seconds=300)
+        for error,reason in ((SolutionStartUnknown('EOS solution start is unknown'),'start_unknown'),
+                             (TimeoutError('busy'),'timeout'),
+                             (URLError(TimeoutError('busy')),'timeout'),
+                             (URLError(ConnectionRefusedError()),'unreachable'),
+                             (HTTPError('http://eos/private',500,'Internal',{},None),'http_error'),
+                             (ValueError('broken'),'invalid_solution'),
+                             (RuntimeError('odd'),'unknown')):
+            with self.subTest(reason=reason):
+                app.apply_eos_forecast(None,NOW,error)
+                notice=self.notice(app,later)
+                self.assertEqual(notice['message'],'notice.forecast_'+reason)
+                self.assertEqual(notice['details']['reason'],reason)
+                self.assertNotIn('private',str(notice))
+
+    def test_an_unknown_reason_keeps_the_generic_text(self):
+        from custom_components.eos_energiezentrale.energy.views.status import view_state
+        data={'errors':{'forecast':'ValueError'},'error_details':{'forecast':{'reason':'something_new'}}}
+        notice=next(item for item in view_state(data,NOW)['notices'] if item['code']=='forecast')
+        self.assertEqual(notice['message'],'notice.forecast')

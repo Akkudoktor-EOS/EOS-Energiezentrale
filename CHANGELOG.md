@@ -44,6 +44,94 @@ die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Rele
 
 ### Bugfixes
 
+- Anlagen ohne Speicher: Die Fahrzeugsteuerung wartete ohne Hinweis dauerhaft auf Speicher-Messwerte und auf eine Speicher-Anweisung von EOS. Ein Speicher, den die Geräteliste nicht enthält, gilt jetzt als 0 W; ein gültiger EOS-Plan ohne Speicher-Anweisung ist dann kein Fehler und wird als verfügbar angezeigt, auch wenn gerade kein Fahrzeug angesteckt ist; bleibt er aus, gilt wie bisher die begrenzte Wartezeit, bevor eine Störung erscheint. An EOS gehen weder Speichergrenzen noch Speicher-Messwerte, und ein in EOS fehlender Speicher wird in der Bilanz nicht als Störung gemeldet. Siehe `README.md`.
+- Notstrom: Meldete der Speicher Notstrombetrieb, aber gerade keine Messwerte, galt bis zu 30 Sekunden weiter die alte Meldung „Netzbetrieb“. Die frische Meldung zählt jetzt sofort; überbrückt werden nur die fehlenden Messwerte.
+- Deye und Speichergruppen, PV-Unterstützung: Ein Deye-Speicher entlud bereits ins Netz, bevor das Fahrzeug Leistung bezog. Die benötigte Leistung wird jetzt nur noch geprüft bzw. freigegeben. In einer Speichergruppe erhält jeder entladende Speicher als `net_demand_w` nur noch seinen Anteil am gemeinsamen Entladebedarf statt des ganzen Werts. Siehe `docs/PLUGINS.md`.
+- Einphasige Fahrzeuge erhielten bei anteiliger EOS-Planung bis zum Doppelten des geplanten Stroms. Dreiphasig gilt als volle Leistung einheitlich 16 A × 3 × 230 V = 11.040 W statt 11.000 W, wie der Einrichtungsassistent sie an EOS überträgt. Ein knapp gerundeter EOS-Faktor ergibt keinen Strom unter 6 A und damit keinen Stopp mehr; Geräte- und Netzgrenzen werden dabei nie aufgerundet.
+- Mehrere Fronius-Speicher wechselten beim Netzladen in jedem Zyklus zwischen Laden und Neutralstellung. Die Neutralstellung wird nur noch vor einem Wechsel von Modus oder Richtung bestätigt; bei unveränderter Richtung werden Reduzierungen vor Erhöhungen gesendet. Siehe `docs/PLUGINS.md`.
+- „Spät laden“ begann in der Nacht der Zeitumstellung im Frühjahr bis zu eine Stunde zu spät. Ein Fahrzeug ohne eigene Wallbox und ohne Kapazität an einer fremden Wallbox schaltete die Steuerung ab. Ohne Kapazität gilt jetzt nur ein gemessener SoC; fällt der Sensor aus, ist der SoC unbekannt statt eingefroren.
+- Bilanz: Rückwirkende Festpreise gelten auch für das Vergleichshaus und erzeugen keine scheinbare Ersparnis mehr, auch nicht in älteren Stunden mit Netzbezug ohne Preis; ältere Stunden mit nur teilweise bekanntem Preis fehlen im Vergleich. Lücken in der Einspeisevergütung, auch eine von EOS für jetzt gemeldete, und unbekannte Preise bleiben unbekannt; unvollständige Netzkosten, Vergleiche und Hochrechnungen sind gekennzeichnet oder nicht verfügbar. Feste Wirkungsgrade aus der EOS-Profilanpassung ersetzen die Akkukurve, und der Grund für fehlende Kurven bleibt sichtbar. In der Übersicht sind Kostenvergleich, Kostenprognose und Einspeisevergütung ohne bekannten Preis nicht verfügbar statt 0 €; nur teilweise bekannte Kosten, auch die Netzkosten mit Netzladen des Speichers ohne Preis, sind als bekannter Anteil gekennzeichnet, ebenso Netzbezug und Netzsaldo in der Auswertung. Siehe `README.md`.
+- Einstellungen: Bei Speicher, Regelung und Feiertagen werden nur geänderte Felder gespeichert; zwischenzeitlich in Home Assistant geänderte Akkugrenzen bleiben erhalten. Ob ein Speichern die Akkugrenzen an EOS übergibt, entscheidet jetzt das Backend: Das erste Speichern dieser Einstellungen im Panel übergibt sie weiterhin, auch wenn nur andere Felder geändert wurden; bei Anlagen ohne Speicher und bei Änderungen über Home-Assistant-Entitäten nicht. Ein manueller PV-Preis darf nicht leer sein; ein gespeicherter genauerer Preis blockiert das Speichern anderer Kosten nicht. Ändert sich der Zustand während der Rückfrage zur Steuerung, wird neu gefragt statt umgekehrt geschaltet.
+- Ladeplan: Neue und geänderte Ladeziele gehen beim ersten Aktualisieren nicht mehr verloren. Sofortladen zählt PV nur bis zum Ladeende, ein genau zur Abfahrt erreichtes Ziel gilt als erreicht, und ohne Fahrzeugsteuerung steht „nur Anzeige“.
+- Auswertung und Übersicht: Negative Stromkosten erscheinen im Euro-Diagramm mit genau einem Vorzeichen, Spitzenstunden zeigen ihre gebuchten Kosten (bei nur teilweise bekanntem Preis als bekannter Anteil gekennzeichnet), und im Euro-Diagramm zeigt die Achse das Vorzeichen, die Legende keine feste Richtung mehr. Nach einem Ladefehler stehen keine Werte eines anderen Zeitraums unter der Überschrift, statt „kein Verbrauch“ steht, dass der Bericht nicht geladen werden konnte, und der Fehler einer schon verlassenen Auswahl verwirft den angezeigten Bericht nicht. Akkuladung gilt nur dann als PV-Überschuss, wenn die PV-Leistung nach dem Hausverbrauch ausreicht; bei gemischter Ladung zählt nur der Netzanteil als Netzladung.
+
+### Breaking Changes
+
+- Keine.
+
+### Security
+
+- Keine.
+
+## 1.1.1 - 2026-12-14
+
+### Features
+
+- Keine.
+
+### Bugfixes
+
+- Modbus-Speicher (u. a. Huawei SUN2000/LUNA2000): Quittierte ein ausgelastetes Gerät einen Speicherbefehl einmal nicht korrekt (`not_acknowledged`) oder meldete es sich mit der Modbus-Ausnahme 5/6 als beschäftigt, schaltete sich die Steuerung sofort und dauerhaft ab, obwohl Modbus gleich danach wieder normal lief (#153). Solche Fehler gelten jetzt wie eine verspätete Rückmeldung als kurz: Der Befehl wird bis zu 30 Sekunden lang erneut gesendet und per Rücklesen bestätigt; erst danach schaltet die Steuerung wie bisher ab. Außerdem nennen Log, Diagnosedaten und Hinweis die Ursache eines fehlgeschlagenen Gerätebefehls (`reason`, `exception_code`; z. B. „Gerät hat Befehle nicht korrekt bestätigt“ oder „Gerät ausgelastet“), und das Huawei-Plugin führt auch fehlgeschlagene Schreibzugriffe in seinen Diagnosedaten. Siehe `docs/LOGGING.md`.
+
+### Breaking Changes
+
+- Keine.
+
+### Security
+
+- Keine.
+
+## 1.1.0 - 2026-12-14
+
+### Features
+
+- Spanisch (es-ES) als Sprache: vollständiges Panel-Sprachpaket (Beitrag von @rafasalsa75), spanische Einrichtungs- und Options-Dialoge, Entitätsnamen und Startmeldungen des Panels. `es` ist in der Option „Panel-Sprache“ wählbar; mit `auto` folgt das Panel einer spanischen Home-Assistant-Sprache. Spanisch wird künftig wie Deutsch und Englisch bei jeder Textänderung mitgepflegt. Siehe `README.md`.
+- Laden ohne EOS-Plan: Lieferte EOS keinen neuen Plan, etwa weil sein Wetterdienst stundenlang ausfiel, lud ein Fahrzeug mit Ladeziel gar nicht und verfehlte das Ziel. Fehlt der Plan für das Fahrzeug länger als 15 Minuten, lädt die Energiezentrale ein aktives Ladeziel jetzt ersatzweise selbst in den günstigsten Zeiten der EOS-Preisprognose vor der Abfahrt, ohne Preise sofort („Ersatzladen“, Hinweis und Log `plan_fallback`). Der Hinweis zu einem unbrauchbaren EOS-Plan nennt außerdem die Ursache: kein neuer Plan seit über einer Stunde (`plan_stale`) oder fehlende Anweisung für ein Gerät (`plan_incomplete`). Siehe `README.md` und `docs/LOGGING.md`.
+
+### Bugfixes
+
+- CI, Code scanning: Pull Requests aus Forks ließen sich nicht mergen („Code scanning is waiting for results from CodeQL“), weil das CodeQL-Default-Setup von GitHub keine Fork-PRs analysiert, das Ruleset für `main` aber CodeQL-Ergebnisse verlangt. CodeQL läuft jetzt als eigener Workflow (`.github/workflows/codeql.yml`) für Python, JavaScript/TypeScript und GitHub Actions bei jedem PR nach `main`, auch aus Forks, sowie bei Pushes auf `main` und wöchentlich. Das Default setup muss dafür einmalig deaktiviert werden. Siehe `docs/CI.md`.
+- Zeitleiste des Speichers: Geplante Abschnitte wurden nur nach dem EOS-Modus beschriftet; `NON_EXPORT` erschien deshalb auch nachts ohne PV und ohne Akkuleistung als „Solar charging“/„PV-Laden“. Geplante Abschnitte heißen jetzt danach, was der Speicher laut Prognose tut (PV-Laden, Netzladen, deckt das Haus, hält Ladestand), und werden stundenweise geteilt, wenn sich das ändert; Farbe und Legende zeigen weiter den EOS-Modus, der angetippte Abschnitt nennt beides. Gilt für die Übersicht und die Speicherseite. Siehe `README.md` (#146, gemeldet von @rafasalsa75).
+- Prognose (EOS 0.4.0): Lieferte EOS die Startzeit der Optimierung in UTC (`…Z`), wurde die Prognose außerhalb von UTC nie angezeigt („The EOS forecast could not be read“, `EOS solution start is unknown`). Die Startstunde wird jetzt in der in EOS eingestellten Zeitzone (`general.timezone`) verglichen; die Zeitzone wird höchstens stündlich neu gelesen. Ist sie nicht gesetzt oder unbekannt, gilt wie bisher die Zeitangabe von EOS. Kann EOS die Konfiguration nicht liefern, zeigen Diagnose und Log jetzt die eigentliche Ursache, etwa eine Zeitüberschreitung (Beitrag von @rafasalsa75).
+- NRGkick Gen2 (lokale API): Ladevorgänge brachen beim Start immer wieder ab („Vehicle charging paused by control: reason=wallbox_power_missing“ bzw. `wallbox_phases_missing`). Die NRGkick meldet in den ersten Sekunden eines Ladevorgangs eine leicht negative Leistung (z. B. −21 W) und bei „lädt“ noch offene Relais (`relay_state` 0); beides galt als fehlender Messwert und pausierte die Regelung sofort. Leistungen bis −100 W gelten jetzt als 0 W, und bei offenen Relais gilt die eingestellte Phasenzahl. Siehe `docs/PLUGINS.md`.
+- Prognose: Konnte die EOS-Prognose nicht gelesen werden, zeigte das Panel nur „Die EOS-Prognose konnte nicht gelesen werden“ ohne Ursache (#146). Hinweis und Log nennen jetzt die Ursache: Zeitüberschreitung, EOS nicht erreichbar, HTTP-Fehler von EOS, Start der Lösung passt nicht zum Lauf (Zeitzone oder laufende Berechnung) oder unvollständige Antwort. Die Diagnosedaten enthalten sie unter `details.reason`; ein Ursachenwechsel wird protokolliert. Siehe `docs/LOGGING.md`.
+- Tests, Prognose: Die Formatprüfung der EOS-Prognose stützte sich nur auf künstliche Testdaten mit lokalem Zeitversatz (`+01:00`); dadurch fiel der UTC-Fall (`…Z`) aus #143 in der CI nicht auf (#146). Anonymisierte echte Antworten von EOS 0.4.0-Dev (Health mit `…Z`, stündliche GENETIC-Lösung, Preisprognose; Beitrag von @rafasalsa75) liegen jetzt in `tests/fixtures/eos/` und werden in beiden Schreibweisen der Startzeit geprüft. Keine Änderung an der Integration. Siehe `docs/EOS_COMPATIBILITY.md`.
+- Abhängigkeit `homeassistant` von 2026.12.1 auf 2026.12.2 aktualisiert (`requirements-test.txt`); automatisch erfasst.
+
+### Breaking Changes
+
+- Keine.
+
+### Security
+
+- Keine.
+
+## 1.0.7 - 2026-12-13
+
+### Features
+
+- Keine.
+
+### Bugfixes
+
+- GitHub Action `github/codeql-action/upload-sarif` von Commit `915412ff23e8b7659517e607487dbeae018f2934` auf Commit `819595899d1cfe1cc8699600736abce75d59edb3` aktualisiert (CI); automatisch erfasst.
+
+### Breaking Changes
+
+- Keine.
+
+### Security
+
+- Keine.
+
+## 1.0.6 - 2026-12-11
+
+### Features
+
+- Keine.
+
+### Bugfixes
+
 - CI: Bekannte Advisories aus `pip-audit` oder `npm audit` blockierten jeden Lauf, auch wenn es keine behobene Version gibt (aktuell `orjson` 3.13.0, von Home Assistant exakt gepinnt). Ein vollständiger Audit-Bericht, der nur bekannte Advisories enthält, erzeugt jetzt je Advisory eine Warnung und eine Tabelle in der Zusammenfassung des Laufs; der neue Job „Accept dependency findings“ wartet am geschützten Environment `dependency-findings` auf die Annahme durch einen Freigeber. **Reject** oder keine Freigabe lässt „Required checks“ fehlschlagen. Scannerfehler, unvollständige Berichte und alle übrigen Scanner bleiben harte Fehler; ohne Required reviewer am Environment schlägt der Job fehl. Siehe `docs/CI.md`.
 - CI, Code scanning: `npm audit` erscheint jetzt wie pip-audit unter **Security → Code scanning** (Tool „npm audit“, Fundstelle in `frontend/package.json`). Neue Advisories bereits gepinnter Abhängigkeiten erschienen in der Standardansicht erst nach dem nächsten Push auf `main`; ein täglicher Zeitplan-Lauf scannt `main` jetzt ohne Push. Er führt nur „Source security“ aus und veröffentlicht nichts.
 - NRGkick (lokale API): Ein Phasenwechsel wurde als Wallbox-Fehler gemeldet und pausierte die Regelung, obwohl die Box umgeschaltet hatte, weil sie die neue Phasenzahl erst einige Sekunden nach dem Befehl meldet. Der Befehl wird jetzt gesendet und über die folgenden Messungen bestätigt (pausierte, leistungslose Box mit der angeforderten Phasenzahl, höchstens 45 s); bis dahin bleibt die Box pausiert. Siehe `docs/PLUGINS.md`.

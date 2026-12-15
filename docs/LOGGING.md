@@ -218,13 +218,19 @@ nennt `plugin_measurements_incomplete` die Ursache `not_reported`, `invalid_valu
 `out_of_range` mit Stufe `nrg`, ohne den Wert.
 
 Auch ein Speicherbefehl, der kurz keine Bestätigung erhält, beendet die Steuerung
-nicht sofort. Gemeint sind eine Zeitüberschreitung, eine abgebrochene Verbindung
-oder ein Gerät, das einen geschriebenen Wert nicht rechtzeitig zurückmeldet
-(`readback_mismatch`). Die Steuerung bleibt an, und der nächste Regelzyklus sendet
+nicht sofort. Gemeint sind eine Zeitüberschreitung, eine abgebrochene Verbindung,
+ein Gerät, das einen geschriebenen Wert nicht rechtzeitig zurückmeldet
+(`readback_mismatch`), einen Schreibbefehl nicht korrekt quittiert (`not_acknowledged`)
+oder mit der Modbus-Ausnahme 5 bzw. 6 meldet, dass es ausgelastet ist (z. B. ein
+überlasteter Huawei-SDongle). Die Steuerung bleibt an, und der nächste Regelzyklus sendet
 den Befehl erneut und liest den Wert wieder zurück; ein verspätet übernommener Wert
 gilt dann als bestätigt (das Huawei-Plugin liest ihn sogar vor dem Schreiben und
 schreibt ihn dann nicht erneut). Gelingt das 30 Sekunden lang nicht,
-gilt wie bisher `runtime` bzw. `control_resume`. Ebenso erscheint
+gilt wie bisher `runtime` bzw. `control_resume`. Bei `runtime` nennen die Details eines
+Modbus-Fehlers die feste Ursache (`reason`: `rejected`, `not_acknowledged`,
+`readback_mismatch`, `invalid_response`) und gegebenenfalls `exception_code`, ohne Register-
+oder Messwerte; der Hinweis zeigt dazu einen eigenen Text, bei Code 5 oder 6 „ausgelastet“.
+Ebenso erscheint
 `plugin_operation_failed` für einen solchen Fehler eines Plugin-Befehls, auch eines
 Wallbox-Befehls, erst nach 30 Sekunden; ein abgewiesener Befehl (Modbus-Ausnahme)
 oder eine ungültige Antwort sofort. Als anhaltend zählt ein solcher Lese- oder
@@ -319,6 +325,25 @@ Ursache aus dem Wallbox-Plugin steht unter `details.reason`, etwa `vehicle_compl
 Ein Ursachenwechsel wird als Änderung, Laden oder das Ende der Freigabe als Behebung
 protokolliert. Der Hinweis beeinflusst die Regelung nicht. Ohne Fahrzeug-SoC (Gastfahrzeug
 oder Fahrzeug ohne SoC-Sensor) erscheint er auch, wenn das Fahrzeug voll ist.
+
+Kann die EOS-Prognose nicht gelesen werden, erscheint `forecast` (Kennung
+`system/forecast`) mit der festen Ursache unter `details.reason`: `timeout` (EOS antwortet
+nicht rechtzeitig), `unreachable` (keine Verbindung), `http_error` (EOS meldet einen
+HTTP-Fehler), `start_unknown` (Start der Lösung passt nicht zum Lauf, etwa durch eine
+abweichende Zeitzone oder eine laufende Berechnung), `invalid_solution` (unvollständige
+oder unerwartete Antwort) oder `unknown`. Panel und Log zeigen dieselbe Ursache; Adresse
+und Antworttext werden nicht übernommen. Ein Ursachenwechsel wird als Änderung, ein
+erfolgreicher Abruf als Behebung protokolliert.
+
+Kann ein EOS-Plan nicht verwendet werden, nennt der Hinweis `eos` (`PlanIncomplete`) die
+Ursache unter `details.reason`: `plan_stale`, wenn EOS seit über einer Stunde keinen neuen
+Plan liefert (häufig ein ausgefallener Prognoseanbieter in EOS, siehe EOS-Log), oder
+`plan_incomplete`, wenn dem Plan eine aktuelle Anweisung für ein Gerät fehlt. Lädt die
+Energiezentrale deshalb ein Ladeziel ersatzweise selbst, erscheint `plan_fallback`
+(Kennung `system/plan_fallback` bzw. `vehicle/<n>/plan_fallback`) als Warnung mit
+`details.reason` `charge` oder `wait` und `details.prices`. Das Log enthält nur
+`Vehicle plan fallback: state=…`, ohne Ladestand, Ziel oder Preise; fehlen die Preise, zusätzlich
+den Ausnahmetyp. Mit einem gültigen Plan wird der Hinweis als behoben protokolliert.
 
 Kann die Zuordnung von Fahrzeugen zu Wallboxen nicht in `assignment.json` gespeichert
 werden, erscheint `assignment_save` (Kennung `system/assignment_save`) mit dem
@@ -551,12 +576,17 @@ incomplete once at once, but not a timeout. A slightly negative total power (dow
 `out_of_range` with stage `nrg`, without the value.
 
 A storage command that briefly lacks its confirmation does not end control at once
-either: a timeout, a dropped connection or a device that does not report a written
-value back in time (`readback_mismatch`). Control stays on and the next control
+either: a timeout, a dropped connection, a device that does not report a written
+value back in time (`readback_mismatch`), does not acknowledge a write correctly
+(`not_acknowledged`) or reports being busy with Modbus exception 5 or 6 (e.g. an
+overloaded Huawei SDongle). Control stays on and the next control
 cycle sends the command again and reads the value back; a value the device applied
 late is confirmed then (the Huawei plugin even reads it before writing and then does
 not write it again). If that does not succeed within 30
-seconds, `runtime` or `control_resume` applies as before. Likewise,
+seconds, `runtime` or `control_resume` applies as before. For `runtime`, the details of a
+Modbus failure name the fixed cause (`reason`: `rejected`, `not_acknowledged`,
+`readback_mismatch`, `invalid_response`) and, if any, `exception_code`, without register or
+measured values; the notice shows its own text for it, "busy" for code 5 or 6. Likewise,
 `plugin_operation_failed` for such a failure of a plugin command, including a
 wallbox command, appears only after 30 seconds; a refused command (Modbus
 exception) or an invalid answer appears at once. Such a read or command failure
@@ -595,6 +625,23 @@ fixed cause is in `details.reason`, e.g. `vehicle_complete`, `vehicle_waiting`,
 as a change; charging or the end of the release as resolved. The notice never affects
 control. Without a vehicle SoC (guest vehicle or vehicle without SoC sensor) it also
 appears when the vehicle is full.
+
+If the EOS forecast cannot be read, `forecast` (ID `system/forecast`) appears with the
+fixed cause in `details.reason`: `timeout` (EOS did not answer in time), `unreachable`
+(no connection), `http_error` (EOS returned an HTTP error), `start_unknown` (the
+solution start does not match the run, e.g. a different time zone or a running
+optimization), `invalid_solution` (incomplete or unexpected response) or `unknown`. Panel
+and log show the same cause; address and response text are not included. A changed
+cause is logged as a change, a successful read as resolved.
+
+If an EOS plan cannot be used, the `eos` notice (`PlanIncomplete`) names the cause in
+`details.reason`: `plan_stale` when EOS has not delivered a new plan for over an hour (often a
+failed prediction provider in EOS, see the EOS log), or `plan_incomplete` when the plan lacks a
+current instruction for a device. If the Energiezentrale therefore charges a charge goal on its
+own, `plan_fallback` (ID `system/plan_fallback` or `vehicle/<n>/plan_fallback`) appears as a
+warning with `details.reason` `charge` or `wait` and `details.prices`. The log only contains
+`Vehicle plan fallback: state=…` without SoC, goal or prices; without prices also the exception
+type. A valid plan logs the notice as resolved.
 
 If the assignment of vehicles to wallboxes cannot be saved to `assignment.json`,
 `assignment_save` (ID `system/assignment_save`) appears with the exception type.

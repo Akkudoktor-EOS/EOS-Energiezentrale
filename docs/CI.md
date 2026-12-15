@@ -409,6 +409,31 @@ Die Pipeline überspringt diesen Fehler nicht stillschweigend.
 
 Referenz: https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/integrate-with-existing-tools/upload-sarif-file
 
+### CodeQL
+
+CodeQL läuft als eigener Workflow `.github/workflows/codeql.yml` (Advanced setup),
+nicht als GitHubs Default setup: Das Default setup analysiert keine Pull Requests aus
+Forks. Das Ruleset für `main` verlangt aber CodeQL-Ergebnisse, sodass solche PRs mit
+„Code scanning is waiting for results from CodeQL“ blockiert blieben.
+
+Der Workflow analysiert `actions`, `javascript-typescript` und `python` ohne Build
+(`build-mode: none`), bei jedem Pull Request nach `main` (auch aus Forks), jedem Push
+auf `main`, in der Merge-Queue und wöchentlich montags um 03:41 UTC. Die Kategorien
+(`/language:<Sprache>`) entsprechen denen des Default setup, bestehende Alerts bleiben
+also zugeordnet. Das gebaute Panel (`panel/web/vue`) und `node_modules` sind
+ausgenommen. Nur der Analysejob erhält `security-events: write` und `actions: read`;
+der Checkout speichert keine Zugangsdaten, und es gibt kein `pull_request_target`. Bei
+PRs aus Forks läuft er mit dem schreibgeschützten Token des Forks; Code scanning nimmt
+das Ergebnis trotzdem an. Wie die übrigen Workflows startet er bei Erstbeiträgen erst
+nach **Approve and run**.
+
+Default und Advanced setup schließen sich aus: Solange das Default setup aktiv ist,
+lehnt GitHub die Ergebnisse dieses Workflows ab. Einmalig unter **Settings → Code
+security → CodeQL analysis** das Default setup deaktivieren (**Disable CodeQL**);
+dieser Workflow übernimmt dann. Ein Pull Request, der vor der Einführung des Workflows
+gestartet wurde, erhält CodeQL-Ergebnisse erst mit dem nächsten Push oder nach
+Schließen und erneutem Öffnen.
+
 ### Semgrep-Regeln, Datenschutz und lokale Prüfung
 
 Verwendet wird ausschließlich die native Semgrep-CE-Engine `semgrep-core`, nicht

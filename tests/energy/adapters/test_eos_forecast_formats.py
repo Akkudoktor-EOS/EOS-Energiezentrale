@@ -4,12 +4,14 @@ EOS 0.4.0rc4 answers GENETIC without ``start_solution_datetime``, indexes the fo
 from local midnight and lets the first result slot cover only ``first_slot_fraction`` of it.
 """
 from datetime import datetime, timedelta, timezone
+from time import monotonic
 from unittest.mock import patch
 
 import pytest
 
-from custom_components.eos_energiezentrale.energy.adapters.eos_api import EOS
+from custom_components.eos_energiezentrale.energy.adapters.eos_api import EOS, TIMEZONE_MAX_AGE_S
 from custom_components.eos_energiezentrale.energy.adapters.history import forecast_rows
+from custom_components.eos_energiezentrale.energy.sdk.failures import SolutionStartUnknown
 
 REQUEST = 'custom_components.eos_energiezentrale.energy.adapters.eos_api.request'
 LOCAL = timezone(timedelta(hours=1))
@@ -52,9 +54,12 @@ def health(start=START):
     return {'status': 'alive', 'energy-management': {'start_datetime': start.isoformat()}}
 
 
+MADRID = {'general': {'timezone': 'Europe/Madrid'}}
+
+
 class FakeEOS:
-    def __init__(self, solution, health_answer):
-        self.solution, self.health, self.paths = solution, health_answer, []
+    def __init__(self, solution, health_answer, config=MADRID):
+        self.solution, self.health, self.config, self.paths = solution, health_answer, config, []
 
     def __call__(self, url, **_):
         path = url.split('://', 1)[1].split('/', 1)[1]
@@ -65,11 +70,15 @@ class FakeEOS:
             if isinstance(self.health, Exception):
                 raise self.health
             return self.health
+        if path == 'v1/config':
+            if isinstance(self.config, Exception):
+                raise self.config
+            return self.config
         raise AssertionError(path)
 
 
-def fetch(solution, health_answer=None):
-    eos = FakeEOS(solution, health(START) if health_answer is None else health_answer)
+def fetch(solution, health_answer=None, config=MADRID):
+    eos = FakeEOS(solution, health(START) if health_answer is None else health_answer, config)
     with patch(REQUEST, side_effect=eos):
         return EOS('http://eos:8503').solution(), eos.paths
 
@@ -127,3 +136,46 @@ def test_a_solution_without_a_known_start_is_not_shown(answer):
 def test_an_unreachable_health_endpoint_is_reported_as_a_forecast_failure():
     with pytest.raises(TimeoutError):
         fetch(rc4_solution(), TimeoutError('busy'))
+
+
+def test_the_solution_start_hour_is_compared_in_the_configured_timezone():
+    # Real EOS health timestamps are UTC (Z) while start_hour is the local hour
+    # in the timezone configured in EOS (Europe/Madrid here, UTC+1 in the fixture).
+    start_utc = START.astimezone(timezone.utc)
+    solution, _ = fetch(rc4_solution(), health(start_utc))
+
+    assert solution['start_solution_datetime'] == start_utc.isoformat()
+    rows = forecast_rows(solution, NOW)
+    assert rows[0]['solar'] == FIRST / SLOT_H
+
+
+def test_the_eos_timezone_is_read_once_and_again_only_after_an_hour():
+    eos = FakeEOS(rc4_solution(), health(START.astimezone(timezone.utc)))
+    with patch(REQUEST, side_effect=eos):
+        client = EOS('http://eos:8503')
+        client.solution()
+        client.solution()
+        assert eos.paths.count('v1/config') == 1
+        with patch(f'{EOS.__module__}.monotonic', return_value=monotonic() + TIMEZONE_MAX_AGE_S + 1):
+            client.solution()
+    assert eos.paths.count('v1/config') == 2
+
+
+def test_an_unreadable_eos_configuration_keeps_its_cause_and_is_read_again():
+    eos = FakeEOS(rc4_solution(), health(START), TimeoutError('busy'))
+    with patch(REQUEST, side_effect=eos):
+        client = EOS('http://eos:8503')
+        with pytest.raises(TimeoutError):
+            client.solution()
+        eos.config = MADRID
+        assert client.solution()['start_solution_datetime'] == START.isoformat()
+    assert eos.paths.count('v1/config') == 2
+
+
+@pytest.mark.parametrize('config', [{}, {'general': {}}, {'general': {'timezone': ''}},
+                                    {'general': {'timezone': 'Mars/Base'}}, {'general': {'timezone': '../etc'}}])
+def test_without_a_usable_eos_timezone_the_start_keeps_its_own_offset(config):
+    solution, _ = fetch(rc4_solution(), health(START), config)
+    assert solution['start_solution_datetime'] == START.isoformat()
+    with pytest.raises(SolutionStartUnknown, match='start is unknown'):
+        fetch(rc4_solution(), health(START.astimezone(timezone.utc)), config)
