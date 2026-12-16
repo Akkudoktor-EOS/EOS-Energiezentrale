@@ -1348,7 +1348,8 @@ Die Frist beginnt beim ersten fehlgeschlagenen Abruf und wird durch weitere Fehl
 nicht verlängert. Neue gültige Stoppanweisungen, bekannte geplante Stopps und explizite
 Gültigkeitsenden gelten sofort. Ohne vorherigen gültigen Plan wird keine Ladung erfunden.
 Nach Ablauf wird die EOS-abhängige Ladung pausiert; die Steuerfreigabe bleibt gesetzt,
-damit nach Erholung automatisch fortgesetzt werden kann. Lokale Sicherheitsgrenzen
+damit nach Erholung automatisch fortgesetzt werden kann. Nur wenn EOS zuletzt eine
+laufende Berechnung gemeldet hat, wird darauf bis zu 15 Minuten gewartet. Lokale Sicherheitsgrenzen
 und die Frische der HA-Messwerte werden weiterhin geprüft. Pro Fahrzeug wird ein
 eigener Plan gepuffert. Die Diagnose zeigt den aktiven Puffer und seine Restzeit.
 
