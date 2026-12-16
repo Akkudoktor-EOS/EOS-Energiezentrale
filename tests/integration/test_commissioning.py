@@ -99,8 +99,8 @@ class Commissioning(HomeAssistantCase):
         # Each rate times the planned power is a whole current from 6 A, as control converts it;
         # the highest is the full power control releases.
         power = vehicle['profile_adjustment']['max_charge_power_w']
-        self.assertEqual([round(rate * power / 690, 6) for rate in rates[1:-1]], list(range(6, 16)))
-        self.assertEqual((rates[-1], power), (1, 11000))
+        self.assertEqual([round(rate * power / 690, 6) for rate in rates[1:]], list(range(6, 17)))
+        self.assertEqual((rates[-1], power), (1, 16 * 3 * 230))
 
     async def test_applying_requires_released_control_and_an_explicit_confirmation(self):
         token = (await self.review())['result']['token']

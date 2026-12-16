@@ -99,6 +99,15 @@ def test_every_charging_step_of_the_wizard_becomes_its_current(options):
         assert amps == min(options['max_current_a'], floor(rate * plan_power(options) / phases / 230 + 1e-9))
 
 
+
+@pytest.mark.parametrize('highest', [16, 7])
+def test_a_single_phase_vehicle_gets_each_current_of_the_wizard_up_to_a_full_charge_rate(highest):
+    options = {'max_current_a': highest, 'max_phases': 1}
+    steps = current_steps(options)
+    assert plan_power(options) == highest * 230 and steps[-1] == 1.
+    currents = [current_for_power(rate * plan_power(options), 1, 1, highest) for rate in steps[1:]]
+    assert currents == list(range(6, highest + 1))
+
 def test_a_solution_read_while_eos_calculates_keeps_the_finished_forecast(case):
     app = case.app
     app.forecast = finished = [{'time': NOW.isoformat()}]
