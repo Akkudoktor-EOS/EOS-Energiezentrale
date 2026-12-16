@@ -59,9 +59,13 @@ def reported_box(box, reading, driver, options):
     return box
 
 
+# The control never releases more to a wallbox without its own limits: 16 A on three phases.
+VEHICLE_MAX_W = 16 * 3 * 230
+
+
 def plan_power(options):
     """Power [W] the control releases at an EOS charge rate of 1 to a wallbox without own limits."""
-    return min(11000, options.get('max_current_a', 16) * 690)
+    return min(VEHICLE_MAX_W, options.get('max_current_a', 16) * 230 * vehicle_phases(options))
 
 
 def current_steps(options):

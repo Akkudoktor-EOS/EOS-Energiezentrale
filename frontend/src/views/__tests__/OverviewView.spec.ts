@@ -311,6 +311,17 @@ describe('overview figures and EOS plan', () => {
     ])
   })
 
+  it('marks a comparison and a projection that know only a part of the costs', async () => {
+    const layout = [{ id: 'cost_compare', period: 'month' }, { id: 'cost_forecast', period: 'month' }]
+    const month = { date: '2026-11-01', end: '2026-12-01', total: { total: { kwh: 300, cost_eur: 40, cost_partial: true } } }
+    const previous = { month: { total: { total: { kwh: 900, cost_eur: 110, cost_partial: true } } } }
+    open(base({ overview: { layout } }), 'de', vi.fn(async () => tileValues(layout, { month }, { previous })) as unknown as BackendRequest)
+    await flush()
+    const known = languagePack('de').messages['billing.known_portion']
+    const cards = [...root.querySelectorAll('.overview-kpis > div')].map(card => card.children[2]?.textContent?.replace(/[\u00a0\u202f]/g, ' '))
+    expect(cards).toEqual([`Vormonat 110,00 € (${known}) · ${known}`, `Hochrechnung · bisher 40,00 € · ${known}`])
+  })
+
   it('shows the cheapest grid window, PV tomorrow, the battery outlook, the next EOS event and the vehicle', async () => {
     const half = 30 * 60_000
     const forecast = [30, 31, 29, 20, 18, 26].map((price, index) => ({
@@ -353,6 +364,36 @@ describe('overview figures and EOS plan', () => {
       ['CO₂-Einsparung diesen Monat', '120,4 kg', '330 kWh · gemessen, Ø 365 g/kWh'],
       ['CO₂-Einsparung dieses Jahr', '1,52 t', '4.100 kWh · 42 % gemessen, Rest Faktor'],
     ])
+  })
+
+  it('loads month values again once the backend answers after a failed request instead of waiting five minutes', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(NOW)
+      const layout = [{ id: 'consumption', period: 'month', consumer: 'total' }]
+      const { values } = tileValues(layout, { month: { total: { total: { kwh: 80, cost_eur: 20, cost_available: true } } } })
+      let fail = true
+      const request = vi.fn(async () => { if (fail) throw new Error('timeout'); return { layout, values } })
+      const page = open(base({ overview: { layout } }), 'de', request as unknown as BackendRequest)
+      await flush()
+      const tile = () => [...root.querySelectorAll('.overview-kpis > div > *')].map(item => item.textContent)
+      expect(tile()).toEqual(['Verbrauch diesen Monat', '—', 'Noch keine Werte'])
+      // Snapshots right after the failure do not repeat the request at once.
+      fail = false
+      vi.setSystemTime(NOW + 5_000)
+      await page.update({ live: { ...base().live, time: at(0.01) } })
+      expect(request).toHaveBeenCalledTimes(1)
+      vi.setSystemTime(NOW + 20_000)
+      await page.update({ live: { ...base().live, time: at(0.02) } })
+      expect(request).toHaveBeenCalledTimes(2)
+      expect(tile()).toEqual(['Verbrauch diesen Monat', '80 kWh', 'Gesamtverbrauch'])
+      // After a successful load, further snapshots leave the five-minute reload in charge.
+      vi.setSystemTime(NOW + 60_000)
+      await page.update({ live: { ...base().live, time: at(0.03) } })
+      expect(request).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("shows missing month values without guessing and asks nothing for a layout of today's tiles", async () => {
