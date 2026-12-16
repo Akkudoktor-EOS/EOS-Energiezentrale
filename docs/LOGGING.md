@@ -152,7 +152,9 @@ und Warnung im Log, wenn er 30 Sekunden anhält. Andere Lesefehler, etwa HTTP 40
 oder ungültige Antworten, erscheinen sofort; die Regelung überbrückt sie trotzdem
 höchstens 30 Sekunden (Wallbox: 120 Sekunden). Überschreitet der frische Netzbezug
 während einer überbrückten Wallbox-Ablesung die Netzbezugsgrenze, stoppt die Regelung
-die Wallbox trotzdem (`grid_limit_during_wallbox_hold`).
+die Wallbox trotzdem (`grid_limit_during_wallbox_hold`), ebenso bei erreichtem Ladeziel
+(`no_charge_demand`) und an der Speicher-Untergrenze der PV-Unterstützung
+(`battery_support_floor`). Ein gescheiterter Stopp wird im nächsten Zyklus wiederholt.
 Beginn und Ende einer solchen Überbrückung stehen nur im Debug-Log:
 `Device reading held: area=<wallbox_read|battery_read>` und
 `Device reading hold ended: area=… reason=<valid_reading|not_held>`.
@@ -175,13 +177,19 @@ nennt `plugin_measurements_incomplete` die Ursache `not_reported`, `invalid_valu
 `out_of_range` mit Stufe `nrg`, ohne den Wert.
 
 Auch ein Speicherbefehl, der kurz keine Bestätigung erhält, beendet die Steuerung
-nicht sofort. Gemeint sind eine Zeitüberschreitung, eine abgebrochene Verbindung
-oder ein Gerät, das einen geschriebenen Wert nicht rechtzeitig zurückmeldet
-(`readback_mismatch`). Die Steuerung bleibt an, und der nächste Regelzyklus sendet
+nicht sofort. Gemeint sind eine Zeitüberschreitung, eine abgebrochene Verbindung,
+ein Gerät, das einen geschriebenen Wert nicht rechtzeitig zurückmeldet
+(`readback_mismatch`), einen Schreibbefehl nicht korrekt quittiert (`not_acknowledged`)
+oder mit der Modbus-Ausnahme 5 bzw. 6 meldet, dass es ausgelastet ist (z. B. ein
+überlasteter Huawei-SDongle). Die Steuerung bleibt an, und der nächste Regelzyklus sendet
 den Befehl erneut und liest den Wert wieder zurück; ein verspätet übernommener Wert
 gilt dann als bestätigt (das Huawei-Plugin liest ihn sogar vor dem Schreiben und
 schreibt ihn dann nicht erneut). Gelingt das 30 Sekunden lang nicht,
-gilt wie bisher `runtime` bzw. `control_resume`. Ebenso erscheint
+gilt wie bisher `runtime` bzw. `control_resume`. Bei `runtime` nennen die Details eines
+Modbus-Fehlers die feste Ursache (`reason`: `rejected`, `not_acknowledged`,
+`readback_mismatch`, `invalid_response`) und gegebenenfalls `exception_code`, ohne Register-
+oder Messwerte; der Hinweis zeigt dazu einen eigenen Text, bei Code 5 oder 6 „ausgelastet“.
+Ebenso erscheint
 `plugin_operation_failed` für einen solchen Fehler eines Plugin-Befehls, auch eines
 Wallbox-Befehls, erst nach 30 Sekunden; ein abgewiesener Befehl (Modbus-Ausnahme)
 oder eine ungültige Antwort sofort. Als anhaltend zählt ein solcher Lese- oder
@@ -190,6 +198,17 @@ Abrufs bzw. Befehls mehr als 150 Sekunden (30 Sekunden plus längstes Regelinter
 zurück, beginnt die 30-Sekunden-Frist neu. Ein einzelner Timeout eines Befehls, der
 nach einem früheren Ausfall länger nicht gesendet wurde (z. B. `release` oder `apply`
 nach einem Planwechsel), erscheint so nicht mehr sofort als Fehler.
+
+Verbietet der Zustand eines Speichers einen Befehl, wird nichts geschrieben und nicht
+wiederholt; `runtime` nennt die Ursache unter `details.reason` mit eigenem Hinweistext:
+`storage_mode` (Huawei: nicht „Eigenverbrauch maximieren“), `forcible_foreign` (fremde
+erzwungene Ladung/Entladung), `telemetry_missing` (kein gültiger Akkuzustand),
+`device_identity` (anderes Gerät am Anschluss) oder `power_limits_invalid`. Lehnt der
+Speicher ein von EOS geplantes Netzladen ab, weil „Laden aus dem Netz“ im Wechselrichter
+ausgeschaltet ist (`reason` `grid_charge_disabled`), läuft die Steuerung dagegen weiter:
+Sie hält den Ladestand (Entladesperre, PV-Laden bleibt möglich), und die Warnung
+`battery_grid_charge` (Kennung `system/battery_grid_charge`) bleibt sichtbar, bis Netzladen
+wieder angenommen wird oder nicht mehr geplant ist; Beginn und Ende stehen im Log.
 
 Ist ein Gerät während der Steuerung nicht erreichbar (auch Modbus-Ausnahme 10 oder 11
 eines Gateways wie des Victron GX), erscheint statt `runtime`
@@ -461,7 +480,9 @@ a notice and log warning only once it lasts 30 seconds. Other read failures, suc
 as HTTP 404 or invalid answers, appear at once; control still bridges them for at
 most 30 seconds (a wallbox: 120 seconds). If the fresh grid import exceeds the grid
 limit while a wallbox reading is bridged, control still stops the wallbox
-(`grid_limit_during_wallbox_hold`).
+(`grid_limit_during_wallbox_hold`), as it does when the charge target is reached
+(`no_charge_demand`) and at the lowest storage SoC of PV support (`battery_support_floor`).
+A failed stop is repeated in the next cycle.
 The start and end of such a bridge are only in the debug log:
 `Device reading held: area=<wallbox_read|battery_read>` and
 `Device reading hold ended: area=… reason=<valid_reading|not_held>`.
@@ -501,12 +522,17 @@ incomplete once at once, but not a timeout. A slightly negative total power (dow
 `out_of_range` with stage `nrg`, without the value.
 
 A storage command that briefly lacks its confirmation does not end control at once
-either: a timeout, a dropped connection or a device that does not report a written
-value back in time (`readback_mismatch`). Control stays on and the next control
+either: a timeout, a dropped connection, a device that does not report a written
+value back in time (`readback_mismatch`), does not acknowledge a write correctly
+(`not_acknowledged`) or reports being busy with Modbus exception 5 or 6 (e.g. an
+overloaded Huawei SDongle). Control stays on and the next control
 cycle sends the command again and reads the value back; a value the device applied
 late is confirmed then (the Huawei plugin even reads it before writing and then does
 not write it again). If that does not succeed within 30
-seconds, `runtime` or `control_resume` applies as before. Likewise,
+seconds, `runtime` or `control_resume` applies as before. For `runtime`, the details of a
+Modbus failure name the fixed cause (`reason`: `rejected`, `not_acknowledged`,
+`readback_mismatch`, `invalid_response`) and, if any, `exception_code`, without register or
+measured values; the notice shows its own text for it, "busy" for code 5 or 6. Likewise,
 `plugin_operation_failed` for such a failure of a plugin command, including a
 wallbox command, appears only after 30 seconds; a refused command (Modbus
 exception) or an invalid answer appears at once. Such a read or command failure
@@ -515,6 +541,17 @@ command lies more than 150 seconds (30 seconds plus the longest control interval
 back, the 30-second period starts again. A single timeout of a command not sent for
 a while after an earlier outage (e.g. `release` or `apply` after a plan change) thus
 no longer appears as an error at once.
+
+If the state of a storage forbids a command, nothing is written and nothing is retried;
+`runtime` names the cause under `details.reason` with its own notice text: `storage_mode`
+(Huawei: not "Maximise self-consumption"), `forcible_foreign` (a forced charge/discharge
+from elsewhere), `telemetry_missing` (no valid battery state), `device_identity` (another
+device at the connection) or `power_limits_invalid`. If the storage refuses a grid charge
+planned by EOS because "Charge from grid" is off in the inverter (`reason`
+`grid_charge_disabled`), control keeps running instead: it holds the state of charge (no
+discharge, PV charging stays possible), and the warning `battery_grid_charge` (ID
+`system/battery_grid_charge`) stays visible until a grid charge is accepted again or no
+longer planned; its start and end are logged.
 
 Plugin reads are monitored independently of the selected HA measurement sources.
 Exceptions, suppressed partial failures, incomplete/invalid telemetry and missing

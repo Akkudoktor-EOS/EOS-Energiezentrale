@@ -71,6 +71,37 @@ class Commissioning(HomeAssistantCase):
         self.accept_plan(datetime.now(timezone.utc))
         self.assertTrue(self.app.resource_plans)
 
+    def configure(self, **options):
+        self.coordinator.app = self.app = Controller(
+            Mock(), Configuration({**DEFAULTS, **options}, Mock(), self.directory))
+
+    async def loaded_devices(self):
+        return (await self.client.request('eos_setup', {'operation': 'load'}))['result']['draft']['devices']
+
+    async def test_the_wizard_describes_the_storage_of_the_device_list(self):
+        battery = {'id': 'one', 'name': 'One', 'kind': 'battery', 'plugin': 'fronius',
+                   'parameters': {}, 'capacity_wh': 19000, 'charge_w': 2100, 'discharge_w': 2700}
+        self.configure(devices=json.dumps([battery]), battery_charge_w=1500, battery_discharge_w=0)
+        storage = (await self.loaded_devices())[0]
+        self.assertEqual(storage['capacity_wh'], 19000)
+        self.assertEqual(storage['locked'], ['capacity_wh', 'charge_w', 'discharge_w'])
+        # The power is the common limit: control multiplies the EOS factors with it, and the
+        # running synchronisation sends the same values. No substitute for a switched-off direction.
+        self.assertEqual((storage['charge_w'], storage['discharge_w']), (1500, 0))
+        self.assertEqual(self.app.battery_limits_request()[3:] or (1500, 0), (1500, 0))
+
+    async def test_eos_may_charge_a_new_vehicle_at_a_charger_without_limit_synchronisation(self):
+        token = (await self.review())['result']['token']
+        await self.client.request('eos_setup', {'operation': 'apply', 'token': token, 'confirm': True})
+        rates = self.backend.current['devices']['electric_vehicles']['ev1']['charge_rates']
+        vehicle = self.backend.current['devices']['electric_vehicles']['ev1']
+        self.assertEqual((rates[0], len(rates)), (0, 12))
+        # Each rate times the planned power is a whole current from 6 A, as control converts it;
+        # the highest is the full power control releases.
+        power = vehicle['profile_adjustment']['max_charge_power_w']
+        self.assertEqual([round(rate * power / 690, 6) for rate in rates[1:]], list(range(6, 17)))
+        self.assertEqual((rates[-1], power), (1, 16 * 3 * 230))
+
     async def test_applying_requires_released_control_and_an_explicit_confirmation(self):
         token = (await self.review())['result']['token']
         self.app.armed = True

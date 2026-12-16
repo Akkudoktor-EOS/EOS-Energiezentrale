@@ -5,11 +5,11 @@ import json
 import re
 
 from ..sdk.states import reading
-from .controller import Controller
+from .controller import SHARED_BATTERY_SETTINGS, Controller
 from ..eos.measurements import device_samples
 from ..measurements.consumption import ConsumptionBalance, apply_balance, split_vehicles
 from ..sdk.contracts import BatteryCommand
-from ..model.domain import battery_command, house_only
+from ..model.domain import battery_command, house_only, within_import_limit
 from ..sdk.values import instant
 from .drivers import WALLBOX_DRIVERS
 from .settings import Configuration, changed_settings, daily_settings, save
@@ -20,10 +20,6 @@ from .alignment import ChargeTransitionDisplay, report_times
 from ..vehicles.limits import optional_charger
 from ..sdk.power_supply import configured_supply, requires_pause, supply_view
 from ..vehicles.assignment import DEFAULT_WINDOW_S, Assignments, car_profile, load_assignments
-
-SHARED_BATTERY_SETTINGS = {'battery_min_soc','battery_max_soc','battery_pv_support',
-                           'battery_pv_start','battery_pv_min_soc','battery_pv_wait_s','battery_pv_surplus_w',
-                           'reserve_w', 'regulation_interval_s', 'holiday_state', 'holiday_locality', 'holiday_catholic'}
 
 
 def vehicle_options(options, *, include_vehicles=False):
@@ -103,25 +99,40 @@ class MeteredAdapter:
         self.ha,self.options,self.identity,self.targets=ha,options,identity,targets
         self.rows=None
         self.commanded={}
-        self.ids=WALLBOX_DRIVERS[options["wallbox_type"]](None,json.loads(options["wallbox_parameters"])).ids
+        driver=WALLBOX_DRIVERS[options["wallbox_type"]](None,json.loads(options["wallbox_parameters"]))
+        self.ids=driver.ids
+        # A charger with a fixed current has no entities for current and phases. Only a plugin
+        # that names its current and phases has a known power; others are reserved as before.
+        amps,phases=getattr(driver,"amps",None),getattr(driver,"phase_count",None)
+        self.fixed_w=(amps*phases*230 if getattr(driver.features,"fixed_current",False) is True
+                      and isinstance(amps,(int,float)) and isinstance(phases,(int,float)) else None)
     def states(self):
         return deepcopy(self.rows) if self.rows is not None else self.ha.states()
     def state(self,entity):
         return self.ha.state(entity)
     def set(self,entity,value):
+        if entity not in {self.ids["enable"],self.ids["current"],self.ids["phases"]}:
+            self.ha.set(entity,value)
+            return
+        # An increase is reserved before the command, so nothing is switched on unreserved.
+        commanded={**self.commanded,entity:value}
+        target=self.setpoint(commanded)
+        self.targets[self.identity]=max(target,self.targets.get(self.identity,0))
         self.ha.set(entity,value)
-        if entity in {self.ids["enable"],self.ids["current"],self.ids["phases"]}:
-            self.commanded[entity]=value
-            enabled=self.commanded.get(self.ids["enable"],self.ha.state(self.ids["enable"]).get("state")=="on")
-            if not enabled:
-                self.targets[self.identity]=0
-            else:
-                try:
-                    amps=float(self.commanded.get(self.ids["current"],self.ha.state(self.ids["current"]).get("state")))
-                    phases=float(self.commanded.get(self.ids["phases"],self.ha.state(self.ids["phases"]).get("state")))
-                    self.targets[self.identity]=amps*phases*230
-                except (KeyError,ValueError,TypeError):
-                    raise ValueError("Wallbox setpoint cannot be reserved") from None
+        self.commanded=commanded
+        self.targets[self.identity]=target
+    def setpoint(self,commanded):
+        """Power [W] the commanded wallbox state may draw; reserved for the other vehicles."""
+        if not commanded.get(self.ids["enable"],self.ha.state(self.ids["enable"]).get("state")=="on"):
+            return 0
+        if self.fixed_w is not None:
+            return self.fixed_w
+        try:
+            amps=float(commanded.get(self.ids["current"],self.ha.state(self.ids["current"]).get("state")))
+            phases=float(commanded.get(self.ids["phases"],self.ha.state(self.ids["phases"]).get("state")))
+            return amps*phases*230
+        except (KeyError,ValueError,TypeError):
+            raise ValueError("Wallbox setpoint cannot be reserved") from None
     def publish_soc(self,*args):
         pass
 
@@ -238,6 +249,7 @@ class FleetController(Controller):
         child.plan=self.plan
         child.resource_plans=self.resource_plans
         child.eos_failure_since=self.eos_failure_since
+        child.plan_failure_since=self.plan_failure_since
         child.forecast=[dict(row) for row in self.forecast]
         child.forecast_vehicle_resource=self.forecast_vehicle_resource
         child.forecast_failure_since=self.forecast_failure_since
@@ -266,6 +278,19 @@ class FleetController(Controller):
             self.config.update({**self.config.daily,**{key:shared_checked[key] for key in shared}},manage_battery_limits=bool(shared.keys() & {"battery_min_soc","battery_max_soc"}))
 
     def tick(self,now,clock):
+        """One cycle of every vehicle, then their exchange with EOS that control does not wait for."""
+        for _,app,_ in self.controllers:
+            app.begin_cycle(now)
+        try:
+            self.fleet_tick(now,clock)
+        finally:
+            # The snapshot only holds for this cycle: a release afterwards needs current states.
+            for _,_,proxy in self.controllers:
+                proxy.rows=None
+        for _,app,_ in self.controllers:
+            app.send_measurements()
+
+    def fleet_tick(self,now,clock):
         rows=self.real_ha.states()
         opts=self.config.options
         if any(app.backup_paused for _,app,_ in self.controllers):
@@ -293,10 +318,14 @@ class FleetController(Controller):
         actual={key:box.watts for key,box in boxes.items()}
         self.observe_assignment(boxes,rows,now)
         complete=all(value is not None for value in actual.values())
+        # A wallbox may report a start before the grid meter does.
+        sample=instant(shared_sources['sources'].get('grid',{}).get('sample'))
+        metered={key:app.metered_car(boxes[key],sample) or 0 for key,app,_ in self.controllers}
         snapshots=[]
         for key,app,proxy in self.controllers:
             if app is not self:
                 app.config.daily.update({name:self.config.daily[name] for name in SHARED_BATTERY_SETTINGS})
+                app.storage_power=self.storage_power
             box=app.read_control_input(app.config.wallbox,rows,now,'wallbox_read')
             if not box.plugged and box.watts == 0:
                 self.targets[key]=0
@@ -306,7 +335,7 @@ class FleetController(Controller):
             portable_only = all(actual[identity] is not None or optional_charger(child.config.wallbox)
                                 for identity, child, _ in self.controllers)
             if grid is not None and (complete or portable_only):
-                effective=reserved_grid(grid,{key:value or 0 for key,value in actual.items()},self.targets,key)
+                effective=reserved_grid(grid,metered,self.targets,key)
                 proxy.rows[opts["grid_entity"]]={**rows[opts["grid_entity"]],"state":str(effective),
                     "attributes":{**rows[opts["grid_entity"]].get("attributes",{}),"unit_of_measurement":"W"}}
             elif not complete:
@@ -318,8 +347,8 @@ class FleetController(Controller):
                 if self.restore_pending:
                     app.restore_pending=True
             try:
-                Controller.tick(app,now,clock)
-                if getattr(app.config.wallbox,"device_key",None):
+                app.control_tick(now,clock)
+                if getattr(app.config.wallbox,"device_key",None) or proxy.fixed_w is not None:
                     target=app.commanded_car_w
                     if target is None and box.enabled and box.phases is not None and box.amps is not None:
                         target=box.phases*box.amps*(box.nominal_voltage or 230)
@@ -399,32 +428,44 @@ class FleetController(Controller):
         self.history.write(now,self.live)
         if ('battery' not in self.control_domains() or any(app.backup_paused for _,app,_ in self.controllers)
                 or not any(app.owned for _,app,_ in self.controllers)):
+            self.grid_charge_refused(None)
             return
         self.control_step="battery_control"
         battery=self.read_control_input(self.battery_driver,rows,now,'battery_read')
         if 'battery_read' in self.read_hold:
-            return  # A held storage reading keeps the last confirmed storage command.
+            # A held storage reading keeps the last confirmed storage command, within the import limit.
+            if self.held_charge_unsafe(grid):
+                self.battery_call(self.battery_driver.apply,self.battery_dispatch(BatteryCommand('limits'),self.live),rows,grid=grid)
+            return
         order=self.order_for(opts["battery_resource"],now)
+        pending=sum(app.vehicle_increase(boxes[key],now) for key,app,_ in self.controllers)
         command=battery_command(order,battery.soc,{**opts,"battery_min_soc":self.config.daily["battery_min_soc"],
             "battery_max_soc":self.config.daily["battery_max_soc"]},self.config.daily["battery_pv_support"] and
             any(app.pv_session and app.read_control_input(app.config.wallbox,rows,now,'wallbox_read').charging
                 for _,app,_ in self.controllers),
-            grid,battery.discharge,battery.charge)
+            grid,*self.metered_storage(battery.discharge,battery.charge,grid))
+        if grid is None or not (complete or portable_only):
+            # Without a usable common grid reading nothing is charged from the grid.
+            command=within_import_limit(command,0,None,None,None)
+        else:
+            command=self.limit_import(command,grid,battery.discharge,battery.charge,pending,now)
         if any(app.pv_support.active for _,app,_ in self.controllers):
             command=BatteryCommand('limits',0,opts['battery_discharge_w'])
         if command is None:
-            self.battery_call(self.battery_driver.release,rows)
+            self.battery_call(self.battery_driver.release,rows,grid=grid)
+            self.grid_charge_refused(None)
         else:
             minimum=max((app.config.daily['battery_pv_min_soc'] for _,app,_ in self.controllers
                          if app.pv_support.active),default=self.config.daily['battery_min_soc'])
             command=self.battery_dispatch(command,self.live,max(self.config.daily['battery_min_soc'],minimum))
             required=max((app.pv_support.required_w for _,app,_ in self.controllers if app.pv_support.active),default=0)
             if command.net_demand_w is not None and required:
-                command=replace(command,net_demand_w=max(command.net_demand_w,required),required_discharge_w=required)
-            self.battery_call(self.battery_driver.apply,command,rows)
+                command=replace(command,required_discharge_w=required)
+            self.battery_call(self.apply_battery,self.battery_driver,command,rows,grid=grid)
 
     def release_battery(self,states):
         self.battery_driver.release(states)
+        self.storage_power.confirmed(None,self.release_time())
 
     def pause_vehicles(self,states,now):
         errors=[]
@@ -474,12 +515,15 @@ class FleetController(Controller):
                     app.config.wallbox.pause(app.config.wallbox.read(states,now))
             except Exception as error:
                 errors.append(error)
+            else:
+                # Nothing is commanded any more; a later tick must not reserve it again.
+                app.commanded_car_w=None
             app.pv_session=False
             app.phase_target=app.candidate=None
             self.targets[key]=0
         try:
             if 'battery' in held:
-                self.battery_driver.release(states)
+                self.release_battery(states)
         except Exception as error:
             errors.append(error)
         if errors:
@@ -498,8 +542,9 @@ class FleetController(Controller):
 
         Every vehicle controller, including the first, only reads the battery (MeterOnlyBattery).
         """
-        return device_samples(self.config.options.get('battery_resource'),soc=battery.soc,
-                              charge_w=battery.charge,discharge_w=battery.discharge)+super().eos_measurement_samples(battery,box)
+        storage=[] if self.storage_absent() else device_samples(self.config.options.get('battery_resource'),soc=battery.soc,
+                              charge_w=battery.charge,discharge_w=battery.discharge)
+        return storage+super().eos_measurement_samples(battery,box)
 
     def snapshot(self,now):
         from .charge_plans import plan_view

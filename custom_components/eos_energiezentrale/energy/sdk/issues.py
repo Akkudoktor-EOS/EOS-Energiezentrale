@@ -11,6 +11,7 @@ from urllib.error import HTTPError, URLError
 
 from .failures import (
     BackendError, PluginParameterError, HardwareAPIError, REASONS, FIELDS, TRANSPORT_REASONS, IDLE_REASONS,
+    DEVICE_STATE_REASONS,
 )
 from .measurements import MEASUREMENT_KEYS
 from .values import instant
@@ -48,6 +49,12 @@ def failure_details(error):
         nested = nested.__cause__ or nested.__context__
     if isinstance(error, (BackendError, HardwareAPIError)):
         result.update(reason=error.reason, fields=error.fields)
+    elif isinstance(getattr(error, 'reason', None), str) and error.reason in TRANSPORT_REASONS | DEVICE_STATE_REASONS:
+        # Modbus transport or device state: the fixed cause and the exception code, never the request or values.
+        result['reason'] = error.reason
+        code = getattr(error, 'exception_code', None)
+        if type(code) is int and 0 < code < 256:
+            result['exception_code'] = code
     if isinstance(error, PluginParameterError) and isinstance(error.parameter, str):
         result['parameter'] = safe_kind(error.parameter)
     if isinstance(getattr(error, 'plugin_identifier', None), str):
@@ -144,7 +151,7 @@ class IssueLog:
             if details.get('reason') in REASONS:
                 safe['details']['reason'] = details['reason']
                 safe['details']['fields'] = sorted(key for key in details.get('fields', []) if key in FIELDS)
-            elif details.get('reason') in TRANSPORT_REASONS or details.get('reason') in IDLE_REASONS:
+            elif details.get('reason') in TRANSPORT_REASONS | DEVICE_STATE_REASONS | IDLE_REASONS:
                 safe['details']['reason'] = details['reason']
             if details.get('trace'):
                 safe['details']['trace'] = [{'module':safe_kind(frame.get('module')),

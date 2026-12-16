@@ -43,7 +43,7 @@ class ControllerRequirements(ControllerCase):
         self.eos.plan.return_value = self.plan(now)
         self.ha.states.return_value = self.states(when=now)
         self.app.tick(now, 134)
-        self.box.charge.assert_called_once_with(7.9, self.box.read.return_value)
+        self.box.charge.assert_called_once_with(8.0, self.box.read.return_value)
         self.assertIsNone(self.app.snapshot(now)["vehicle_planning"])
 
     def test_vehicle_planning_distinguishes_sync_and_plan_wait_without_hiding_failures(self):
@@ -70,7 +70,7 @@ class ControllerRequirements(ControllerCase):
         self.app.set_armed(True)
         # An unchanged power report is still valid, but predates the previous command.
         for elapsed, factor, previous_amps, expected_amps in (
-                (0,.5,6,7.9),(20,.8,7.9,12.7),(40,.6,12.7,9.5)):
+                (0,.5,6,8.0),(20,.8,8.0,12.8),(40,.6,12.8,9.6)):
             now=NOW+timedelta(seconds=elapsed)
             self.eos.plan.return_value=self.plan(now,factor=factor)
             self.ha.states.return_value=self.states(when=now)
@@ -339,6 +339,117 @@ class ControllerRequirements(ControllerCase):
         self.assertNotIn("runtime", self.app.errors)
         self.assertIsNone(self.app.connection_pause)
         self.assertEqual(self.app.command_retry_since, 0)
+
+    def test_an_unacknowledged_storage_command_is_sent_again_in_the_next_cycle(self):
+        # An overloaded SDongle answers one write with a wrong echo (#153); the next
+        # cycle of the control loop sends the command again and it is confirmed.
+        from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_tcp import ModbusError
+        self.app.set_armed(True)
+        unacknowledged = ModbusError("Modbus write was not acknowledged", reason="not_acknowledged")
+        self.battery.apply.side_effect = [unacknowledged, None]
+        self.battery.release.side_effect = [unacknowledged, None]
+        cycles = []
+
+        def next_cycle(_):
+            # Stop after the second cycle; between them nothing else happens.
+            cycles.append(self.app.armed)
+            if len(cycles) == 2:
+                self.app.stop_event.set()
+
+        with (patch("custom_components.eos_energiezentrale.energy.control.controller.datetime") as clock,
+              patch("custom_components.eos_energiezentrale.energy.control.controller.monotonic", return_value=0),
+              patch.object(self.app.stop_event, "wait", side_effect=next_cycle),
+              patch.object(self.app, "remember_control") as remember):
+            clock.now.return_value = NOW
+            self.app.run()
+        sent = self.battery.apply.call_count + self.battery.release.call_count
+        self.assertEqual(sent, 2)
+        # Control stayed on through both cycles and was never switched off or persisted off.
+        self.assertEqual(cycles, [True, True])
+        self.assertTrue(self.app.armed)
+        self.assertNotIn("runtime", self.app.errors)
+        self.assertIsNone(self.app.failed_command)
+        self.assertIsNone(self.app.command_retry_since)
+        remember.assert_not_called()
+
+    def test_storage_refusing_grid_charge_holds_its_charge_and_control_stays_on(self):
+        # "Charge from grid" is off in the inverter (#153): EOS plans a grid charge, the
+        # storage refuses it before any write. Control keeps running, holds the charge
+        # (no discharge) and warns; a grid charge accepted later clears the warning.
+        from custom_components.eos_energiezentrale.energy.sdk import GridChargeUnavailable
+        from custom_components.eos_energiezentrale.energy.views.status import view_state
+        self.app.set_armed(True)
+        self.eos.plan.return_value = {"generated_at": NOW.isoformat(),
+            "instructions": [instruction(NOW - timedelta(minutes=5), "FORCED_CHARGE", 1)]}
+        self.battery.apply.side_effect = [GridChargeUnavailable(), None, GridChargeUnavailable(), None, None]
+        cycles = []
+
+        def next_cycle(_):
+            cycles.append(self.app.armed)
+            if len(cycles) == 2:
+                self.app.stop_event.set()
+
+        with (patch("custom_components.eos_energiezentrale.energy.control.controller.datetime") as clock,
+              patch("custom_components.eos_energiezentrale.energy.control.controller.monotonic", return_value=0),
+              patch.object(self.app.stop_event, "wait", side_effect=next_cycle),
+              patch.object(self.app, "remember_control") as remember):
+            clock.now.return_value = NOW
+            self.app.run()
+        modes = [call.args[0].mode for call in self.battery.apply.call_args_list]
+        self.assertEqual(modes, ["grid_charge", "block_discharge"] * 2)
+        held = self.battery.apply.call_args_list[1].args[0]
+        self.assertEqual((held.discharge_w, held.charge_w),
+                         (0, self.battery.apply.call_args_list[0].args[0].charge_w))
+        self.assertEqual(cycles, [True, True])
+        self.assertTrue(self.app.armed)
+        remember.assert_not_called()
+        self.assertNotIn("runtime", self.app.errors)
+        self.assertEqual(self.app.live["battery_control"], "block_discharge")
+        notice, = [row for row in view_state(self.app.snapshot(NOW), NOW)["notices"]
+                   if row["id"] == "system/battery_grid_charge"]
+        self.assertEqual((notice["severity"], notice["message"], notice["details"]["reason"]),
+                         ("warning", "notice.battery_grid_charge", "grid_charge_disabled"))
+        # The inverter accepts grid charging again: the plan is followed and the warning ends.
+        self.ha.states.return_value = self.states()
+        self.app.tick(NOW, 0)
+        self.assertEqual(self.battery.apply.call_args.args[0].mode, "grid_charge")
+        self.assertNotIn("battery_grid_charge", self.app.errors)
+
+    def test_refused_grid_charge_frees_its_reserved_import(self):
+        # The grid limit reserves a grid charge before it is sent (storage_power.sending).
+        # A storage that refuses it holds instead, so the reserved import is free again;
+        # an accepted grid charge keeps it.
+        from custom_components.eos_energiezentrale.energy.sdk import GridChargeUnavailable
+        self.app.set_armed(True)
+        self.eos.plan.return_value = {"generated_at": NOW.isoformat(),
+            "instructions": [instruction(NOW - timedelta(minutes=5), "FORCED_CHARGE", 1)]}
+        self.battery.apply.side_effect = [GridChargeUnavailable(), None]
+        reserved = []
+        sending = self.app.storage_power.sending
+
+        def spy(command, *args, **kwargs):
+            sending(command, *args, **kwargs)
+            reserved.append(self.app.storage_power.charge_w)
+
+        with patch.object(self.app.storage_power, "sending", side_effect=spy):
+            self.app.tick(NOW, 0)
+        self.assertGreater(reserved[0], 0)
+        self.assertEqual(self.app.storage_power.charge_w, 0)
+        self.battery.apply.side_effect = None
+        self.app.tick(NOW, 0)
+        self.assertEqual(self.battery.apply.call_args.args[0].mode, "grid_charge")
+        self.assertGreater(self.app.storage_power.charge_w, 0)
+
+    def test_storage_refusing_another_command_still_switches_control_off(self):
+        # Only a planned grid charge has a safe replacement; any other refused command
+        # keeps the previous behaviour.
+        from custom_components.eos_energiezentrale.energy.sdk import GridChargeUnavailable
+        self.app.set_armed(True)
+        self.battery.apply.side_effect = GridChargeUnavailable()
+        self.eos.plan.return_value = self.plan()
+        with self.assertRaises(GridChargeUnavailable):
+            self.app.tick(NOW, 0)
+        self.assertNotIn("battery_grid_charge", self.app.errors)
 
     def test_malformed_forecast_keeps_live_metering_available(self):
         self.eos.solution.return_value = {"start_solution_datetime": NOW.isoformat(),

@@ -9,9 +9,13 @@ REASONS = frozenset({'unknown_fields', 'invalid_type', 'out_of_range', 'battery_
     'setup_unsupported', 'setup_preview_expired', 'setup_conflict', 'setup_control_active',
     'setup_save_failed', 'setup_plan_pending', 'provider_missing', 'price_unavailable',
     'ocpp_not_connected', 'ocpp_command_rejected', 'ocpp_command_timeout', 'ocpp_start_unconfirmed',
-    'ocpp_unsafe_state', 'ocpp_listener_failed', 'invalid_layout'})
+    'ocpp_unsafe_state', 'ocpp_listener_failed', 'invalid_layout', 'grid_charge_disabled'})
 # Fixed causes of a failed Modbus request (_modbus_tcp.ModbusError.reason).
 TRANSPORT_REASONS = frozenset({'rejected', 'not_acknowledged', 'readback_mismatch', 'invalid_response', 'connection_closed'})
+# Fixed causes of a device state that forbids a command, found before anything is written
+# (ModbusError.reason of a plugin's precondition check). Retrying does not help.
+DEVICE_STATE_REASONS = frozenset({'device_identity', 'telemetry_missing', 'storage_mode', 'forcible_foreign',
+                                  'power_limits_invalid'})
 FIELDS = frozenset({'target_soc', 'pv_target_soc', 'reserve_w', 'regulation_interval_s',
     'battery_min_soc', 'battery_max_soc', 'battery_pv_min_soc', 'battery_pv_wait_s', 'battery_pv_surplus_w',
     'pv', 'fast', 'battery_pv_support', 'battery_pv_start', 'phase_auto', 'fixed_phases', 'schedule', 'departure',
@@ -25,6 +29,10 @@ FIELDS = frozenset({'target_soc', 'pv_target_soc', 'reserve_w', 'regulation_inte
     'price_provider', 'load_provider', 'price_ct', 'price_zones', 'fee_ct', 'vat_percent', 'bidding_zone',
     'feedin_ct', 'annual_kwh', 'inverter_power_w', 'horizon_hours', 'prediction_hours', 'interval_seconds',
     'layout'})
+
+
+class BatteryMissing(ValueError):
+    """EOS has no battery under the configured resource."""
 
 
 class BackendError(ValueError):
@@ -47,6 +55,17 @@ class HardwareAPIError(OSError):
         self.fields = sorted(set(fields) & FIELDS)
 
 
+class GridChargeUnavailable(HardwareAPIError):
+    """The storage refuses charging from the grid by its own setting; nothing was written.
+
+    Raised by a battery plugin for a 'grid_charge' command before any write. Control keeps
+    running: it holds the storage charge instead (no discharge) and shows a warning.
+    """
+
+    def __init__(self, message='Charging from the grid is disabled in the device'):
+        super().__init__(message, reason='grid_charge_disabled')
+
+
 class DeviceReadError(HardwareAPIError):
     """The device state needed for a command could not be read; nothing was sent.
 
@@ -66,12 +85,32 @@ _NETWORK_ERRNOS = frozenset(getattr(errno, name) for name in (
 GATEWAY_UNREACHABLE = frozenset({10, 11})
 
 
+# Modbus exceptions of a busy device: 5 acknowledge (still processing), 6 server device busy.
+DEVICE_BUSY = frozenset({5, 6})
+# Fixed causes of a failed device command shown with their own text; 'device_busy' stands for
+# a refusal with a DEVICE_BUSY code.
+COMMAND_REASONS = frozenset({'rejected', 'device_busy', 'not_acknowledged', 'readback_mismatch',
+                             'invalid_response'}) | DEVICE_STATE_REASONS
+
+
 def brief_device_failure(error):
     """A device command that may have reached the device but lacked a timely answer:
-    a lost connection or a setting the device did not report back in time. A failed
-    read before a command (DeviceReadError) is brief as well; nothing was sent."""
-    return (connection_lost(error) or getattr(error, 'reason', None) == 'readback_mismatch'
+    a lost connection, a setting the device did not report back in time, a write the
+    device did not acknowledge correctly or a refusal because it is busy. A command is
+    idempotent and confirmed by reading it back, so it is sent again. A failed read
+    before a command (DeviceReadError) is brief as well; nothing was sent."""
+    reason = getattr(error, 'reason', None)
+    return (connection_lost(error) or reason in ('readback_mismatch', 'not_acknowledged')
+            or reason == 'rejected' and getattr(error, 'exception_code', None) in DEVICE_BUSY
             or isinstance(error, DeviceReadError))
+
+
+def command_failure_reason(details):
+    """The fixed cause of a failed device command from its failure details, or None."""
+    reason = details.get('reason') if isinstance(details, dict) else None
+    if reason == 'rejected' and details.get('exception_code') in DEVICE_BUSY:
+        return 'device_busy'
+    return reason if reason in COMMAND_REASONS else None
 
 
 def connection_lost(error):

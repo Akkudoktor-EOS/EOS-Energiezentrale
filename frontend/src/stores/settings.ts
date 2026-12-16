@@ -2,7 +2,7 @@
  * Settings: one save bar for the daily settings and the cost settings. The backend validates
  * every value; its allow-listed field names and reasons mark the affected fields.
  */
-import { computed, inject, reactive, ref, shallowRef, type ComputedRef, type InjectionKey, type Ref, type ShallowRef } from 'vue'
+import { computed, inject, reactive, ref, shallowRef, watch, type ComputedRef, type InjectionKey, type Ref, type ShallowRef } from 'vue'
 import type { Host } from '@/types/host'
 import type { ControlKey, StatusSnapshot } from '@/types/status'
 import type { BasePrice, CostSettings } from '@/types/usage'
@@ -165,11 +165,13 @@ export function createSettingsStore(
   }
 
   const number = (value: FieldValue) => Number(value)
-  function dailyValues(): Record<string, unknown> {
+  /** Only the edited fields: an untouched one may have changed in Home Assistant meanwhile.
+   * The backend decides whether a save also hands the storage limits over to EOS. */
+  function dailyValues(edited: readonly string[]): Record<string, unknown> {
     const values: Record<string, unknown> = {}
-    for (const name of NUMBER_FIELDS) values[name] = number(daily[name] ?? '')
-    for (const name of SWITCH_FIELDS) values[name] = daily[name] === true
-    for (const name of TEXT_FIELDS) values[name] = String(daily[name] ?? '')
+    for (const name of NUMBER_FIELDS) if (edited.includes(name)) values[name] = number(daily[name] ?? '')
+    for (const name of SWITCH_FIELDS) if (edited.includes(name)) values[name] = daily[name] === true
+    for (const name of TEXT_FIELDS) if (edited.includes(name)) values[name] = String(daily[name] ?? '')
     return values
   }
   function costValues(): Record<string, unknown> {
@@ -188,6 +190,17 @@ export function createSettingsStore(
   const confirming = ref<ControlKey | null>(null)
   const busy = ref(false)
   const result = ref('')
+  // The action the open question asks for; a state changed meanwhile would turn it into its opposite.
+  let intended = false
+  const takesOver = (key: ControlKey) => {
+    const view = snapshot.value.control?.[key]
+    return !view?.enabled && !view?.release_pending
+  }
+  watch(() => confirming.value !== null && !busy.value && takesOver(confirming.value) !== intended, changed => {
+    if (!changed) return
+    confirming.value = null
+    result.value = t('control.state_changed')
+  }, { flush: 'sync' })
 
   return {
     host,
@@ -228,6 +241,10 @@ export function createSettingsStore(
       if (!changes.length) return
       // Browser input constraints only catch unparsable or empty numbers; the backend validates the values.
       const unreadable = changes.map(item => item.key).filter(field => !readable(field))
+      // A manual price is required, also when only its source was changed. An untouched stored price
+      // is only checked for presence: it may be more precise than the input's step.
+      if (changes.some(item => item.group === 'cost') && cost['pv_price_source'] === 'manual'
+        && String(cost['pv_price_ct'] ?? '') === '' && !unreadable.includes('pv_price_ct')) unreadable.push('pv_price_ct')
       if (unreadable.length) {
         showErrors(unreadable, 'input')
         services.toast(t('settings.fix_fields'))
@@ -236,7 +253,7 @@ export function createSettingsStore(
       saving.value = true
       try {
         if (changes.some(item => item.group === 'daily')) {
-          await host.request('settings', dailyValues())
+          await host.request('settings', dailyValues(changes.filter(item => item.group === 'daily').map(item => item.key)))
           baseline = { ...daily }
           generation.value++
         }
@@ -267,6 +284,7 @@ export function createSettingsStore(
       busy,
       result,
       ask(key) {
+        intended = takesOver(key)
         confirming.value = key
         result.value = ''
       },
@@ -276,8 +294,7 @@ export function createSettingsStore(
       async confirm(key) {
         if (confirming.value !== key || busy.value) return
         // Only this area changes; the backend rejects an area without a matching device.
-        const view = snapshot.value.control?.[key]
-        const enabled = !view?.enabled && !view?.release_pending
+        const enabled = intended
         busy.value = true
         try {
           await host.request('control', { [key]: enabled })
@@ -285,8 +302,8 @@ export function createSettingsStore(
         } catch (error) {
           result.value = error instanceof Error ? error.message : String(error)
         }
-        busy.value = false
         confirming.value = null
+        busy.value = false
         await host.refresh()
       },
     },

@@ -13,7 +13,7 @@ from ..measurements.consumption import ConsumptionBalance, apply_balance
 from ..sdk.contracts import BatteryCommand
 from ..model.domain import (
     battery_command, current_for_power, current_instruction, estimate_soc, house_only, plan_series,
-    pv_budget,
+    plan_valid, pv_budget, within_import_limit,
 )
 from ..sdk.values import instant
 from .charge_plans import next_departure
@@ -25,14 +25,19 @@ from .alignment import ChargeTransitionDisplay, report_times
 from ..sdk.measurements import CAR_SOC_MAX_AGE_S
 from ..measurements.sources import resolve_sources
 from ..vehicles.limits import (
-    charging_profile, fixed_phases, optional_charger, reported_box, vehicle_box, vehicle_phases,
+    VEHICLE_MAX_W, charging_profile, fixed_phases, optional_charger, plan_power, reported_box, vehicle_box,
+    vehicle_phases,
 )
 from .late_charging import LateCharging, charge_power, latest_start
 from .plan_fallback import FALLBACK_AFTER_S, PlanFallback, charge_seconds
 from ..eos.measurements import MeasurementSync, device_samples
-from ..sdk.failures import BackendError, DeviceReadError, brief_device_failure, connection_lost, forecast_failure_reason
+from ..sdk.failures import (
+    BackendError, DeviceReadError, GridChargeUnavailable, brief_device_failure, connection_lost, forecast_failure_reason,
+)
 from ..sdk.issues import DEVICE_READ_GRACE_S, TransientGrace, failure_details
+from .held_wallbox import stop_reason, support_floor_reached
 from .pv_support import PVSupport
+from .storage_power import PowerTrace, StoragePower, metered_power, reflects
 from ..vehicles.projection import RANGE_MIN_SOC, RangeFactors, car_range_view, projected_vehicle_soc
 from ..eos.status import RUN_GRACE_S, EOSRunStatus
 from ..eos.prices import EOSPrices
@@ -90,6 +95,12 @@ READ_HOLD_S = DEVICE_READ_GRACE_S
 WALLBOX_READ_HOLD_S = VEHICLE_POWER_GAP_S
 # Wallbox states of a plugged vehicle; a change between them alone may be held.
 PLUGGED_STATUSES = frozenset({'connected', 'charging'})
+# Warning while the storage refuses a planned grid charge by its own setting; control holds the charge.
+GRID_CHARGE = 'battery_grid_charge'
+# Daily settings of the site, shared by all vehicles of a fleet and saved together in the panel.
+SHARED_BATTERY_SETTINGS = {'battery_min_soc','battery_max_soc','battery_pv_support',
+                           'battery_pv_start','battery_pv_min_soc','battery_pv_wait_s','battery_pv_surplus_w',
+                           'reserve_w', 'regulation_interval_s', 'holiday_state', 'holiday_locality', 'holiday_catholic'}
 # Errors from EOS requests; short communication failures are held back (status.TransientGrace).
 EOS_ISSUE_AREAS = ('eos', 'eos_price', 'eos_measurements', 'goal', 'battery_limits', 'vehicle_limits')
 
@@ -135,6 +146,8 @@ class Controller:
         self.valid_reads = {}
         self.read_hold = set()
         self.logged_holds = set()
+        # Arguments of the EOS measurement exchange of the last cycle, sent after control.
+        self.unsent_measurements = None
         self.battery_control_mode = None
         self.backup_paused = False
         self.backup_pause_applied = False
@@ -147,8 +160,20 @@ class Controller:
         self.plan = None
         self.resource_plans = {}
         self.eos_failure_since = {}
+        # Since when no plan arrives while no device needs an instruction, see eos_run_state.
+        self.plan_failure_since = None
         self.eos_run = EOSRunStatus()
         self.forecast = []
+        # Shared by all vehicles of a fleet, as they share the storage.
+        self.storage_power = StoragePower()
+        # Measured vehicle power before the last wallbox command.
+        self.car_before_w = 0
+        # Time and power of the last reduction of commanded_car_w, see release_car.
+        self.car_reduced_at = self.car_reduced_w = None
+        # Vehicle power the wallbox reported recently, see PowerTrace.
+        self.car_trace = PowerTrace()
+        # Time of the running cycle and the monotonic clock at its start, see command_time.
+        self.cycle_at = self.cycle_started = None
         self.forecast_vehicle_resource = None
         self.forecast_failure_since = None
         self.forecast_failure = None
@@ -215,6 +240,8 @@ class Controller:
         self.setup_assignment()
         self.last_vehicle_sync = -1000
         self.pv_support = PVSupport()
+        # Stop of a held wallbox that is not confirmed yet; repeated until it is, see held_wallbox.
+        self.held_stop = None
         self.stop_unconfirmed = False
 
     @property
@@ -343,7 +370,7 @@ class Controller:
                 except Exception as error:
                     errors.append(error)
                 else:
-                    app.commanded_car_w = 0
+                    app.release_car(0)
                     app.pv_session = False
         for domain in DOMAINS:
             if domain not in domains:
@@ -408,14 +435,21 @@ class Controller:
                 self.pause_vehicles(states, now)
         finally:
             if 'battery' in held:
-                self.config.battery.release(states)
+                self.release_battery(states)
         self.owned = False
+        self.grid_charge_refused(None)
         self.pv_session = False
         self.phase_target = None
         self.candidate = None
 
     def release_battery(self, states):
         self.config.battery.release(states)
+        if getattr(self.config.battery, 'meter_only', False) is not True:
+            self.storage_power.confirmed(None, self.release_time())
+
+    def release_time(self):
+        """Time of a release, also outside a control cycle."""
+        return self.command_time(self.cycle_at) or datetime.now(timezone.utc)
 
     def release_until_ready(self, states, now, *, pause_wallbox=True):
         """Return devices to autonomous operation while restored control waits.
@@ -563,7 +597,11 @@ class Controller:
         self.errors.pop(area, None)
         if read_failed(value):
             held = self.held_read(area, now, value)
-            return value if held is None else held
+            if held is None:
+                return value
+            supply = checked_supply(value.power_supply, now) if isinstance(value, BatteryReading) else None
+            # Only the missing numbers are bridged, never a fresh report of the power supply.
+            return replace(held, power_supply=supply) if supply is not None and supply.mode != 'unknown' else held
         self.valid_reads[area] = (value, now)
         self.read_hold.discard(area)
         self.note_hold_end(area, 'valid_reading')
@@ -638,7 +676,20 @@ class Controller:
             return driver.site_summary['capacity_wh']
         return None
 
+    def hands_over_battery_limits(self, keys, *, panel):
+        """Whether saving these daily settings hands the storage limits over to EOS.
+
+        Explicit limits always do. Saving the site settings in the panel does as well, also when
+        only other fields were edited: the panel shows the limits with them and sends only the
+        edited fields. A site without storage has no limits to hand over.
+        """
+        if keys & {"battery_min_soc","battery_max_soc"}:
+            return True
+        return panel and bool(keys & SHARED_BATTERY_SETTINGS) and not self.storage_absent()
+
     def battery_sync_managed(self):
+        if self.storage_absent():
+            return False
         return bool(getattr(self.config,'battery_limits_managed',False) or self.battery_group_capacity() is not None)
 
     def battery_limits_request(self):
@@ -665,14 +716,84 @@ class Controller:
             self.battery_limits_confirmed_at = now
             self.errors.pop("battery_limits", None)
 
+    # Import limit: commands and the readings that contain them -------------------------------
+    # Devices and grid meter report at different times; docs/DOCS.md shows the time line.
+    def grid_sample(self):
+        """Time of the grid reading of this cycle."""
+        return instant(self.source_configuration['sources'].get('grid', {}).get('sample'))
+
+    def limit_import(self, command, grid, discharge, charge, reserved, now):
+        """Keep grid charging of the storage within the import limit, see within_import_limit."""
+        return within_import_limit(command, self.config.options['grid_limit_w'], grid,
+                                   *self.metered_storage(discharge, charge, grid), reserved,
+                                   current=self.storage_power.charge_w,
+                                   changed_s=self.storage_power.changed_seconds(now))
+
+    def metered_storage(self, discharge, charge, grid):
+        """Discharge and charge of the storage as the current grid reading ``grid`` contains them."""
+        sample = self.grid_sample()
+        return (self.storage_power.metered_discharge(discharge, sample),
+                self.storage_power.metered_charge(charge, sample, grid))
+
+    def held_charge_unsafe(self, grid):
+        """Grid charging goes on during a held storage reading although the grid forbids it."""
+        return self.storage_power.charge_w > 0 and (grid is None or grid > self.config.options['grid_limit_w'])
+
+    def storage_increase(self, charge, now, grid=None):
+        """Grid charging power commanded but not contained in the grid reading yet."""
+        power = self.storage_power
+        return self.unmeasured_increase(power.charge_w, power.metered_charge(charge, self.grid_sample(), grid),
+                                        power.charge_since, now)
+
+    def vehicle_increase(self, box, now):
+        """Charging power released but not contained in the grid reading yet."""
+        return self.unmeasured_increase(self.commanded_car_w or 0, self.metered_car(box, self.grid_sample()), self.last_write, now)
+
+    def metered_car(self, box, sample):
+        """Part of the measured vehicle power that the grid reading contains."""
+        return metered_power(box.watts, box.sample, sample, since=self.last_write, before_w=self.car_before_w,
+                             reduced_at=self.car_reduced_at, target_w=self.car_reduced_w, trace=self.car_trace)
+
+    def note_car_reading(self, box):
+        """The wallbox reading of this cycle."""
+        self.car_trace.observe(box.watts, box.sample)
+
+    def release_car(self, watts, before_w=None, at=None):
+        """Record the charging power released to the wallbox, None while the vehicle is not controlled.
+
+        A reduction starts at ``at`` (default: now in this cycle), and until the wallbox reports
+        from after it, its former power frees no import. With ``before_w`` this is a new command:
+        ``before_w`` is the power measured before it, and the grid reading follows from ``at``.
+        """
+        at = self.command_time(self.cycle_at) if at is None else at
+        if watts is not None and (self.commanded_car_w is None or watts < self.commanded_car_w):
+            self.car_reduced_at, self.car_reduced_w = at, watts
+        self.commanded_car_w = watts
+        if before_w is not None:
+            self.car_before_w, self.last_write = before_w, at
+
+    def unmeasured_increase(self, target, metered, since, now):
+        """Reserved at least until a grid reading from after the command, then while the device settles."""
+        settled = since is None or (now - since).total_seconds() > self.config.options.get('command_settle_s', 60)
+        if settled and reflects(self.grid_sample(), since):
+            return 0
+        return max(0, target - (metered or 0))
+
+    def storage_absent(self):
+        """The device list names no storage: its power is then known to be zero."""
+        driver = getattr(self.config.battery, 'driver', self.config.battery)
+        summary = getattr(driver, 'site_summary', None)
+        return isinstance(summary, dict) and summary.get('battery_count') == 0
+
     def eos_resources(self):
         configured=getattr(self,"fleet_resources",None)
+        storage = set() if self.storage_absent() else {self.config.options['battery_resource']}
         if configured is not None:
-            return {self.config.options['battery_resource']} | {
+            return storage | {
                 app.config.options['vehicle_resource'] for _, app, _ in self.controllers
                 if app.vehicle_connected is not False}
         options=self.config.options
-        return {options["battery_resource"]} | ({options["vehicle_resource"]} if options.get("wallbox_type")!="none" and self.vehicle_connected is not False else set())
+        return storage | ({options["vehicle_resource"]} if options.get("wallbox_type")!="none" and self.vehicle_connected is not False else set())
 
     def plan_for(self,resource,now):
         failed=self.eos_failure_since.get(resource)
@@ -716,14 +837,7 @@ class Controller:
                 self.apply_eos_plan(None, now, error)
             else:
                 self.apply_eos_plan(candidate, now)
-        # While EOS computes, its solution is in flux: keep showing the last finished forecast and
-        # fetch the new one as soon as the run ends. A run stuck beyond EOS_RUN_HOLD_S no longer holds.
-        run = self.eos_run.snapshot(now)
-        calculating = run['state'] == 'calculating' and run['elapsed_s'] < EOS_RUN_HOLD_S
-        if self.eos_was_calculating and not calculating:
-            self.last_forecast_fetch = -1000
-        self.eos_was_calculating = calculating
-        if not calculating and clock - self.last_forecast_fetch >= 60:
+        if self.forecast_due(now, clock - self.last_forecast_fetch >= 60):
             self.last_forecast_fetch = clock
             try:
                 solution = self.config.eos.solution()
@@ -731,6 +845,16 @@ class Controller:
                 self.apply_eos_forecast(None, now, error)
             else:
                 self.apply_eos_forecast(solution, now)
+
+    def forecast_due(self, now, interval_over):
+        """Whether to read the EOS solution now; both ways of polling EOS ask here.
+
+        While EOS computes, its solution is in flux: keep showing the last finished forecast and
+        fetch the new one as soon as the run ends. A run stuck beyond EOS_RUN_HOLD_S no longer holds.
+        Only reads: the background polling asks from the event loop, while the state changes in
+        apply_eos_health and apply_eos_forecast, serialised in the executor.
+        """
+        return not self.eos_run.busy(now, EOS_RUN_HOLD_S) and (interval_over or self.eos_was_calculating)
 
     def needs_eos_prices(self):
         if self.config.options.get('price_entity'):
@@ -756,9 +880,14 @@ class Controller:
     def apply_eos_health(self, health, now):
         with self.lock:
             self.eos_run.update(health, now)
+            if self.eos_run.busy(now, EOS_RUN_HOLD_S):
+                # Read again as soon as the run ends, see forecast_due.
+                self.eos_was_calculating = True
 
     def eos_run_state(self, now):
         failures = list(self.eos_failure_since.values())
+        if self.plan_failure_since is not None:
+            failures.append(self.plan_failure_since)
         if self.forecast_failure_since is not None:
             failures.append(self.forecast_failure_since)
         return self.eos_run.snapshot(now, min(failures) if failures else None)
@@ -803,8 +932,10 @@ class Controller:
             boundary = getattr(self.config, 'eos_configured_at', None)
             if boundary is not None and instant(candidate['generated_at']) < boundary:
                 raise BackendError('Waiting for a plan after EOS configuration', reason='setup_plan_pending')
-            accepted = False
-            incomplete = False
+            # Without storage and with every vehicle unplugged no device needs an instruction.
+            incomplete = not resources and not plan_valid(candidate, now)
+            accepted = not resources and not incomplete and (
+                self.plan is None or instant(candidate["generated_at"]) >= instant(self.plan["generated_at"]))
             for resource in resources:
                 previous = self.resource_plans.get(resource)
                 newer = previous is None or instant(candidate["generated_at"]) >= instant(previous["generated_at"])
@@ -817,6 +948,7 @@ class Controller:
                     incomplete = True
             if accepted:
                 self.plan = candidate
+            self.plan_failure_since = (self.plan_failure_since or now) if incomplete and not resources else None
             if incomplete:
                 # A plan older than an hour means EOS delivers no new plan, e.g. after a failed
                 # prediction provider; otherwise the plan lacks an instruction for a device.
@@ -829,9 +961,17 @@ class Controller:
         except Exception as error:
             for resource in resources:
                 self.eos_failure_since.setdefault(resource,now)
+            self.plan_failure_since = (self.plan_failure_since or now) if not resources else None
             self.record_failure("eos", error)
 
     def apply_eos_forecast(self, solution, now, error=None):
+        # ``now`` may be the time of the request, before the calculation was reported.
+        running = self.eos_run.running_since
+        self.eos_was_calculating = running is not None and self.eos_run.busy(max(now, running), EOS_RUN_HOLD_S)
+        if self.eos_was_calculating and self.forecast:
+            # Asked before or while EOS calculates: its solution is in flux. The finished forecast
+            # stays, and the new one is read as soon as the run ends.
+            return
         try:
             if error is not None:
                 raise error
@@ -1136,7 +1276,7 @@ class Controller:
         """
         opts = self.config.options
         samples = []
-        if getattr(self.config.battery, 'meter_only', False) is not True:
+        if getattr(self.config.battery, 'meter_only', False) is not True and not self.storage_absent():
             samples += device_samples(opts.get('battery_resource'), soc=battery.soc,
                                       charge_w=battery.charge, discharge_w=battery.discharge)
         if opts.get('wallbox_type') != 'none':
@@ -1253,22 +1393,36 @@ class Controller:
             _LOGGER.info('Vehicle charging released by control after pause: reason=%s', self.car_pause_reason)
             self.car_pause_reason = None
 
-    def guard_held_wallbox(self, box, live):
-        """Stop a held, released wallbox once the fresh grid meter exceeds its limit.
+    def guard_held_wallbox(self, box, live, wanted):
+        """Stop a held, released wallbox when fresh values of other devices require it.
 
-        Without a wallbox reading no new current is set, but the grid limit must not
-        wait for the wallbox to answer again. A failed stop stays a visible error.
+        The held reading may be older than the last start, so a commanded power counts as
+        released too. A stop ends any storage support, as in normal control. A failed stop
+        stays a visible error and is repeated until confirmed, whatever caused it.
         """
-        grid = live.get('grid')
-        if not box.enabled or grid is None or grid <= self.config.options['grid_limit_w']:
+        daily = self.config.daily
+        if self.pv_support.active and support_floor_reached(
+                live.get('battery_soc'), max(daily['battery_min_soc'], daily['battery_pv_min_soc'])):
+            self.held_stop = 'battery_support_floor'
+        if not box.enabled and not self.commanded_car_w:
             return
-        self.note_car_pause('grid_limit_during_wallbox_hold', box)
+        reason = stop_reason(grid=live.get('grid'), grid_limit_w=self.config.options['grid_limit_w'],
+                             pending=self.held_stop, vehicle_soc=self.soc, wanted=wanted)
+        if reason is None:
+            return
+        self.held_stop = reason
+        self.pv_support.reset()
+        self.pv_session = False
+        self.note_car_pause(reason, box)
+        # The stop is sent even if the held reading still says "off".
+        box = replace(box, enabled=True)
         try:
             self.config.wallbox.pause(box)
         except (OSError, ValueError):
             self.errors['wallbox_stop'] = 'StopUnconfirmed'
         else:
-            self.commanded_car_w = 0
+            self.release_car(0)
+            self.held_stop = None
             self.errors.pop('wallbox_stop', None)
 
     def stop_idle_wallbox(self, box):
@@ -1287,7 +1441,7 @@ class Controller:
             self.record_failure('wallbox_stop', error)
             self.stop_unconfirmed = True
         else:
-            self.commanded_car_w = 0
+            self.release_car(0)
 
     def control_vehicle(self, box, live, planned, pv, now, clock, states):
         self.stop_unconfirmed = False
@@ -1314,15 +1468,38 @@ class Controller:
             except (OSError, ValueError):
                 self.errors['wallbox_stop'] = 'StopUnconfirmed'
             else:
-                self.commanded_car_w = 0
+                self.release_car(0)
                 self.errors.pop('wallbox_stop', None)
         else:
             self.errors.pop('wallbox', None)
             if not self.stop_unconfirmed:
                 self.errors.pop('wallbox_stop', None)
 
+    def begin_cycle(self, now):
+        if self.cycle_at != now:
+            self.cycle_at, self.cycle_started = now, monotonic()
+
+    def command_time(self, now):
+        """Time of a command in this cycle, at least ``now``: slow devices may have answered before it."""
+        if now is None or self.cycle_at is None:
+            return now
+        return max(now, self.cycle_at + timedelta(seconds=int(monotonic() - self.cycle_started)))
+
     def tick(self, now, clock):
+        """One control cycle, then the exchange with EOS that nothing here waits for."""
+        self.control_tick(now, clock)
+        self.send_measurements()
+
+    def send_measurements(self):
+        """Send the measurements of the last control cycle to EOS."""
+        unsent, self.unsent_measurements = self.unsent_measurements, None
+        if unsent is not None:
+            self.sync_eos_measurements(*unsent)
+
+    def control_tick(self, now, clock):
         self.control_step = "read_inputs"
+        self.begin_cycle(now)
+        self.unsent_measurements = None
         self.read_hold = set()
         self.vehicle_idle.begin()
         self.error_details.pop(VEHICLE_IDLE, None)
@@ -1344,6 +1521,9 @@ class Controller:
         battery = self.read_control_input(self.config.battery, states, now, 'battery_read')
         if not opts.get('backup_mode_entity') and battery.power_supply is not None:
             self.power_supply = self.device_supply(battery.power_supply, now)
+        if self.storage_absent():
+            battery = replace(battery, charge=0, discharge=0)
+        self.storage_power.observe(battery.charge, battery.charge_sample)
         # Latch before other reads: a later missing status can never imply grid
         # recovery after backup or an unknown status has been observed.
         if requires_pause(self.power_supply, now, opts, states):
@@ -1352,7 +1532,11 @@ class Controller:
         self.update_assignment(box, states, now)
         opts = self.config.options
         self.wallbox_reading = box
+        # With a fresh wallbox reading the normal control decides again.
+        if 'wallbox_read' not in self.read_hold:
+            self.held_stop = None
         box = vehicle_box(box, self.config.wallbox, opts)
+        self.note_car_reading(box)
         self.update_vehicle(box, now, clock)
         opts, states, self.source_configuration = resolve_sources(opts, states,
             ((self.config.battery, battery), (self.config.wallbox, box)), now, eos_prices=self.eos_prices)
@@ -1405,7 +1589,8 @@ class Controller:
         departure = next_departure(daily, now, self.config.zone)
         live["departure"] = departure.isoformat() if departure else None
         self.live = live
-        self.sync_eos_measurements(now, clock, battery, box)
+        # Sent after control (tick): a slow EOS must not delay a stop or age the readings.
+        self.unsent_measurements = (now, clock, battery, box)
         minute = int(now.timestamp()) // 60
         if minute != self.last_minute:
             self.history.write(now, live)
@@ -1453,7 +1638,7 @@ class Controller:
         if car_enabled:
             self.note_vehicle_plan(plan_ready, car_order, now)
         planned = 0
-        maximum_power = min(11000, opts["max_current_a"] * 690)
+        maximum_power = plan_power(opts)
         if optional_charger(self.config.wallbox):
             maximum_power = self.vehicle_profile[0] or 0
         if self.vehicle_connected is False:
@@ -1499,41 +1684,97 @@ class Controller:
             self.vehicle_idle.update(box, planned > 0 or pv, clock, self.config.wallbox)
         elif car_enabled:
             self.vehicle_idle.keep()
-            self.guard_held_wallbox(box, live)
+            self.guard_held_wallbox(box, live, planned > 0 or pv)
         if (reason := self.vehicle_idle.active()) is not None:
             self.error_details[VEHICLE_IDLE] = {'reason': reason}
+        increase = self.vehicle_increase(box, now) if car_enabled else 0
         command = battery_command(battery_order, battery.soc,
                                   {**opts, "battery_min_soc": daily["battery_min_soc"],
                                    "battery_max_soc": daily["battery_max_soc"]},
                                   daily["battery_pv_support"] and box.charging and self.pv_session,
-                                  live["grid"], battery.discharge, battery.charge)
+                                  live["grid"], *self.metered_storage(battery.discharge, battery.charge, live["grid"]))
+        command = self.limit_import(command, live["grid"], battery.discharge, battery.charge, increase, now)
         if self.pv_support.active:
             command = BatteryCommand('limits', 0, opts['battery_discharge_w'])
         self.control_step = "battery_control"
         if 'battery' not in domains:
             live["battery_control"] = "auto"
             self.battery_control_mode = None
+            self.grid_charge_refused(None)
             return
         if 'battery_read' in self.read_hold and self.battery_control_mode is not None:
-            # A held storage reading keeps the last confirmed storage command.
-            live["battery_control"] = self.battery_control_mode
-            return
+            # A held storage reading keeps the last confirmed storage command, within the import limit.
+            if not self.held_charge_unsafe(live["grid"]):
+                live["battery_control"] = self.battery_control_mode
+                return
+            command = BatteryCommand('limits')
         if command is None:
             self.battery_call(self.config.battery.release, states)
+            self.grid_charge_refused(None)
         else:
             minimum=max(daily['battery_min_soc'],daily['battery_pv_min_soc']) if self.pv_support.active else None
             command = self.battery_dispatch(command, live, minimum)
-            self.battery_call(self.config.battery.apply, command, states)
+            command = self.battery_call(self.apply_battery, self.config.battery, command, states)
         live["battery_control"] = self.battery_control_mode = command.mode if command else "auto"
 
-    def battery_call(self, action, *args):
-        """Send a storage command; a failure is remembered so that a brief one is retried."""
+    def apply_battery(self, driver, command, states):
+        """Send a storage command and return the one in effect.
+
+        A storage that refuses a grid charge by its own setting (GridChargeUnavailable,
+        nothing written) holds its charge instead: no discharge, PV may still charge.
+        Control keeps running and shows a warning until a grid charge is accepted or
+        no longer planned.
+        """
+        try:
+            driver.apply(command, states)
+        except GridChargeUnavailable as error:
+            if command.mode != 'grid_charge':
+                raise
+            command = replace(command, mode='block_discharge', discharge_w=0)
+            driver.apply(command, states)
+            self.grid_charge_refused(error)
+        else:
+            self.grid_charge_refused(None)
+        return command
+
+    def grid_charge_refused(self, error):
+        """Show or clear the warning that the storage refuses a planned grid charge.
+
+        The notice log records its start and end (coordinator.issue_log).
+        """
+        if error is None:
+            self.errors.pop(GRID_CHARGE, None)
+            self.error_details.pop(GRID_CHARGE, None)
+        else:
+            self.record_failure(GRID_CHARGE, error)
+
+    def battery_call(self, action, *args, grid=None):
+        """Send a storage command; a failure is remembered so that a brief one is retried.
+
+        ``grid`` is the grid reading the command was decided on, by default the live one.
+        """
+        # apply_battery(driver, command, states) passes the driver on; a driver method is the action.
+        owner = args[0] if action == self.apply_battery and args else getattr(action, '__self__', None)
+        if getattr(owner, 'meter_only', False) is True:
+            return action(*args)  # One vehicle of a fleet: the fleet commands the shared storage.
+        command = next((arg for arg in args if isinstance(arg, BatteryCommand)), None)
+        before = self.storage_power.state()
+        sent = (self.command_time(self.cycle_at), self.grid_sample(), self.live.get('battery_charge'),
+                self.live.get('battery_discharge'), self.live.get('grid') if grid is None else grid)
+        self.storage_power.sending(command, *sent)
         self.failed_command = None
         try:
             result = action(*args)
         except Exception as error:
             self.failed_command = error
             raise
+        effective = result if isinstance(result, BatteryCommand) else command
+        if command is not None and effective is not command and effective.mode != command.mode:
+            # apply_battery held instead of a refused grid charge, of which nothing was written:
+            # neither its import nor the hold time of a change counts, the held command does.
+            self.storage_power.withdraw(before)
+            self.storage_power.sending(effective, *sent)
+        self.storage_power.confirmed(effective, self.command_time(self.cycle_at))
         self.command_retry_since = None
         return result
 
@@ -1608,13 +1849,13 @@ class Controller:
                 except Exception:
                     self.errors['wallbox_stop'] = 'StopUnconfirmed'
                 else:
-                    self.commanded_car_w = 0
+                    self.release_car(0)
                 raise
             self.control_step = 'wallbox_control'
         elif floor_stop or (was_supported and (not pv or surplus is None or surplus < support_minimum)):
             self.note_car_pause('battery_support_floor' if floor_stop else 'battery_support_ended', box)
             driver.pause(box)
-            self.commanded_car_w = 0
+            self.release_car(0)
             self.pv_session = False
             self.candidate = self.phase_target = None
             return
@@ -1634,11 +1875,16 @@ class Controller:
             self.candidate = self.phase_target = None
             return
         grid, discharge = live["grid"], max(0, live["battery_discharge"])
-        limit = (self.vehicle_profile[0] or 0) if optional_charger(driver) else 11000
-        hard = min(limit, max(0, box.watts + opts["grid_limit_w"] - grid - discharge - 100))
+        sample = self.grid_sample()
+        limit = (self.vehicle_profile[0] or 0) if optional_charger(driver) else VEHICLE_MAX_W
+        # Only what the grid reading contains is free again; storage charging under way is not.
+        importable = (self.metered_car(box, sample) + opts['grid_limit_w'] - grid - 100
+                      - self.storage_increase(live.get('battery_charge'), now, grid))
+        hard = min(limit, max(0, importable - self.storage_power.metered_discharge(discharge, sample)))
         if supported:
-            hard = min(limit, max(0, box.watts-grid+live['battery_charge']
-                                  +opts['battery_discharge_w']-discharge-daily['reserve_w']))
+            # The storage may go on discharging, but it follows a start only after a while.
+            hard = min(limit, max(0, min(importable, box.watts-grid+live['battery_charge']
+                                         +opts['battery_discharge_w']-discharge-daily['reserve_w'])))
         if self.last_write is not None and grid<=opts["grid_limit_w"]:
             meter=states.get(opts["grid_entity"],{})
             grid_report=instant(meter.get("last_reported") or meter.get("last_updated"))
@@ -1653,7 +1899,7 @@ class Controller:
                 if awaiting_feedback and elapsed>=opts.get("command_settle_s",60):
                     self.note_car_pause('measurement_feedback_timeout', box)
                     driver.pause(box)
-                    self.commanded_car_w = 0
+                    self.release_car(0)
                     self.pv_session=False
                     self.pv_support.reset()
                     live['car_battery_support'] = False
@@ -1715,7 +1961,7 @@ class Controller:
         if amps is None:
             self.note_car_pause('below_minimum_power', box)
             driver.pause(box)
-            self.commanded_car_w = 0
+            self.release_car(0)
             self.pv_session = False
             self.phase_target = None
             return
@@ -1726,13 +1972,31 @@ class Controller:
                 return
             self.phase_target = None
         if not box.enabled or abs(box.amps - amps) >= 0.05:
-            driver.charge(amps, reported_box(box, self.wallbox_reading, driver, self.config.options))
+            released = amps*phase*voltage
+            before = self.metered_car(box, sample)
+            reserved = (self.commanded_car_w, self.car_before_w, self.last_write, self.car_reduced_at, self.car_reduced_w)
+            if released > (self.commanded_car_w or 0):
+                # Reserved before it is sent: without an answer the start may still have arrived.
+                self.release_car(released, before, self.command_time(now))
+            try:
+                driver.charge(amps, reported_box(box, self.wallbox_reading, driver, self.config.options))
+            except DeviceReadError:
+                # Nothing was sent (SDK contract): the previous command stays in force.
+                (self.commanded_car_w, self.car_before_w, self.last_write,
+                 self.car_reduced_at, self.car_reduced_w) = reserved
+                raise
             self.note_car_release()
-            self.commanded_car_w = amps*phase*voltage
-            self.last_write = now
+            self.release_car(released, before, self.command_time(now))
         elif callable(getattr(driver, "hold", None)):
             # The release stays unchanged; a driver may restart a vehicle that stopped by itself.
-            driver.hold(amps, reported_box(box, self.wallbox_reading, driver, self.config.options))
+            restarts = driver.restarts
+            try:
+                driver.hold(amps, reported_box(box, self.wallbox_reading, driver, self.config.options))
+            finally:
+                if driver.restarts != restarts:
+                    # The vehicle may draw its full power again, even if the restart failed:
+                    # reserved like a new release (see WallboxDriver.restarts).
+                    self.release_car(amps*phase*voltage, self.metered_car(box, sample), self.command_time(now))
             self.note_car_release()
         self.pv_session = solar_only
         live["car_control"] = 'pv_battery' if supported else "pv_only" if solar_only else "eos_pv" if pv else "grid_charge"
@@ -1747,8 +2011,6 @@ class Controller:
         values = [live.get(key) for key in ('grid','battery_discharge','battery_charge')]
         demand = values[0]+values[1]-values[2] if all(value is not None for value in values) else None
         required=self.pv_support.required_w if self.pv_support.active else 0
-        if demand is not None and required:
-            demand=max(demand,required)
         return replace(command, min_soc=self.config.daily['battery_min_soc'] if minimum is None else minimum,
                        max_soc=self.config.daily['battery_max_soc'], net_demand_w=demand,
                        required_discharge_w=required)
@@ -1806,7 +2068,12 @@ class Controller:
             self.plan_decision = (planned, plan_pv, clock)
             self.end_plan_hold('plan_ready')
             return planned, pv
-        waiting = (not daily["fast"] and self.vehicle_connected is not False
+        resource = self.config.options.get('vehicle_resource')
+        # EOS has delivered nothing usable beyond the outage allowance: unless it is known to
+        # calculate, that is no replanning.
+        expired = (resource in self.eos_failure_since and self.plan_for(resource, now) is None
+                   and not self.eos_run.busy(now, PLAN_HOLD_S))
+        waiting = (not daily["fast"] and self.vehicle_connected is not False and not expired
                    and self.vehicle_planning_state(now) is not None)
         decision = self.plan_decision
         if not waiting or decision is None or not (decision[0] > 0 or decision[1]) or not box.enabled:
@@ -1870,9 +2137,16 @@ class Controller:
             # A pending background retry must not delay the warning threshold.
             self.report_forecast_availability(now)
             opts = self.input_options
-            plan = self.plan_for(opts["battery_resource"],now)
+            absent = self.storage_absent()
+            if absent:
+                # Without storage any valid plan of a vehicle counts, also while none is plugged in.
+                plans = [self.plan_for(resource, now) for resource in self.eos_resources()] or [self.plan]
+                plan = max((item for item in plans if plan_valid(item, now)),
+                           key=lambda item: instant(item["generated_at"]), default=None)
+            else:
+                plan = self.plan_for(opts["battery_resource"],now)
             generated = instant(plan.get("generated_at")) if isinstance(plan, dict) else None
-            current = bool(generated and self.order_for(opts["battery_resource"],now) is not None)
+            current = bool(generated and (absent or self.order_for(opts["battery_resource"],now) is not None))
             vehicle_resource=opts.get('vehicle_resource') if opts.get('wallbox_type')!='none' else None
             forecast=vehicle_forecast(self.forecast,self.forecast_vehicle_resource,vehicle_resource) if current else []
             projection = 'unavailable'

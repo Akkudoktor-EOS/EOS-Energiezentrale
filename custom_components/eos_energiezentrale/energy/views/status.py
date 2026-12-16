@@ -1,13 +1,13 @@
 """Backend-owned notices and control status, shared by the UI and HA logs."""
 from ..sdk.values import instant, number
 from ..sdk.measurements import MEASUREMENT_KEYS
-from ..sdk.failures import FORECAST_REASONS, IDLE_REASONS
+from ..sdk.failures import FORECAST_REASONS, IDLE_REASONS, command_failure_reason
 from ..sdk.issues import safe_kind
 
 ERROR_MESSAGES = {key: 'notice.' + key for key in (
     'eos', 'eos_price', 'accounting', 'device_pending', 'goal', 'runtime', 'forecast', 'release',
     'battery_limits', 'vehicle_limits', 'eos_measurements', 'wallbox', 'wallbox_stop', 'battery_read', 'wallbox_read', 'control_persistence', 'connection', 'control_resume',
-    'vehicle_idle', 'assignment_save')}
+    'vehicle_idle', 'assignment_save', 'battery_grid_charge')}
 CRITICAL = {'runtime', 'release', 'wallbox_stop', 'control_persistence'}
 CONTROL_STATUSES = ('waiting', 'read_only', 'backup', 'power_supply_waiting', 'cached_eos', 'syncing_vehicle', 'planning_vehicle', 'active')
 BATTERY_LIMIT_STATUSES = ('failed', 'confirmed', 'pending', 'unmanaged')
@@ -45,6 +45,8 @@ def view_state(data, now):
                 # The wallbox's own cause selects a fixed text; unknown causes keep the generic one.
                 reason = details.get('reason')
                 message = 'notice.vehicle_idle_' + (reason if reason in IDLE_REASONS else 'unknown')
+            elif area == 'runtime' and command_failure_reason(details):
+                message = 'notice.runtime_' + command_failure_reason(details)
             elif area == 'forecast' and details.get('reason') in FORECAST_REASONS:
                 message = 'notice.forecast_' + details['reason']
             elif area == 'eos' and code == 'eos' and details.get('reason') in ('plan_stale', 'plan_incomplete'):
@@ -86,7 +88,8 @@ def view_state(data, now):
     eos_run = (data.get('eos_run') or {}).get('state')
     result['eos_status'] = (eos_run if eos_run in ('calculating', 'updating') else
         'fetch_failed' if data.get('errors', {}).get('eos') else
-        'plan_available' if any(data.get('plan', {}).values()) else 'no_plan')
+        # A valid plan may hold no instruction, e.g. without storage and with every vehicle unplugged.
+        'plan_available' if any(data.get('plan', {}).values()) or data.get('plan_end') else 'no_plan')
     limits = data.get('battery_limits') or {}
     result['battery_limits_status'] = ('failed' if 'battery_limits' in data.get('errors', {}) else
         'confirmed' if limits.get('confirmed') else 'pending' if limits.get('managed') else 'unmanaged')

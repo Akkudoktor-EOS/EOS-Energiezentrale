@@ -205,7 +205,8 @@ Es sind bis zu acht Speicher/PV-Geräte möglich. Mehrere Batterien benötigen
 jeweils ihre Kapazität und maximale Lade-/Entladeleistung. Das gemeinsame Budget
 aus **Technische Grenzen** gilt zusätzlich. Meldet ein Speicher-Plugin aktuelle
 Leistungsgrenzen, begrenzen diese die Zuteilung ebenfalls. Bei gemischten Plugins
-werden vor jeder Verteilung zunächst neutrale Grenzen auf allen Speichern bestätigt;
+werden vor jedem Wechsel von Modus oder Richtung zunächst neutrale Grenzen auf allen
+Speichern bestätigt; bei unveränderter Richtung werden Reduzierungen vor Erhöhungen gesendet;
 reine PV-Plugins besitzen keine Schreibmethoden. Bei Fehlern wird die Automatik-Rückgabe
 auf allen Speichern versucht. Die letzte Batterie kann entfernt werden; ohne
 Speicher bleibt die Speichersteuerung unbenutzbar und die Verbindungsansicht zeigt
@@ -589,7 +590,14 @@ Plugin Befehle ab und ändert den Modus nicht.
 - **Netzladung** startet eine erzwungene Ladung (47100 = 1) mit der gewünschten
   Leistung (47247) für 5 Minuten (47083). Jeder Befehl erneuert die Dauer; ohne
   Erneuerung endet die Ladung von selbst. Dafür muss in der App **Laden aus dem
-  Netz** eingeschaltet sein (47087); sonst wird der Befehl abgewiesen.
+  Netz** eingeschaltet sein (47087). Ist es aus, schreibt das Plugin nichts und löst
+  `GridChargeUnavailable` aus; die Steuerung läuft weiter, hält den Ladestand
+  (Entladesperre, PV-Laden bleibt möglich) und zeigt die Warnung
+  `battery_grid_charge`.
+- Verbietet der Zustand des Geräts einen Befehl, schreibt das Plugin nichts und nennt
+  die Ursache als `reason`: `storage_mode` (nicht „Eigenverbrauch maximieren“),
+  `forcible_foreign` (fremde erzwungene Ladung/Entladung), `telemetry_missing`
+  (kein gültiger Akkuzustand), `device_identity` oder `power_limits_invalid`.
 - **Netzeinspeisung** arbeitet genauso als erzwungene Entladung (47100 = 2, 47249)
   und nur mit `grid_discharge_supported`.
 - Die Leistung wird auf die vom Akku gemeldeten Höchstwerte (37046/37048) begrenzt
@@ -1173,11 +1181,27 @@ Optional ist `_hold(self, amps, state)`: Die Regelung ruft es auf, wenn eine bes
 Ladefreigabe mit unverändertem Strom weiterläuft und deshalb kein `_charge` folgt.
 Standardmäßig sendet es nichts; ein Plugin kann damit etwa ein Fahrzeug neu starten,
 das trotz Freigabe von selbst aufgehört hat (siehe go-e `simulate_unplugging`).
+Startet `_hold` ein Fahrzeug neu, erhöht das Plugin vorher das Feld `restarts` um eins und
+setzt es nie zurück. Die Regelung vergleicht `restarts` vor und nach jedem `hold`: Ein neu
+gestartetes Fahrzeug kann wieder seine volle Leistung beziehen, deshalb zählt sie für die
+Netzbezugsgrenze wie eine neue Freigabe, auch wenn der Neustart scheitert.
 Ebenfalls optional ist `idle_reason(self)` ohne Geräteabfrage: Es erklärt, warum ein
 freigegebenes, angeschlossenes Fahrzeug keinen Strom aufnimmt, mit einer festen Ursache
 aus `energy/sdk/failures.py` (`IDLE_REASONS`) oder `None`. Die Energiezentrale nutzt
 sie nur für den Hinweis „Fahrzeug lädt trotz Freigabe nicht“; Fehler darin ändern die
 Regelung nicht.
+Schaltet ein Wallbox-Plugin über einen HA-Schalter frei, beweist dessen „aus“ kurz nach dem
+Start noch keinen Stopp: Home Assistant zeigt den eigenen Start womöglich noch nicht.
+`PendingStart` aus `energy/sdk` merkt sich den eigenen Start (`begin()` vor dem Einschalten,
+`observe(row)` mit dem gelesenen Schalter) und schaltet mit `stop(ha, entity)` aus. Der Stopp
+gilt erst durch ein nach der ersten Stopp-Anfrage gemeldetes „aus“ als bestätigt, auch wenn
+es erst bei einer Wiederholung ankommt; Meldungen mit einem Zeitpunkt in der Zukunft zählen nie.
+Sonst löst `stop()` `DeviceConfirmationError` aus und die Regelung wiederholt ihn. `active()` sagt, ob ein Start
+noch aussteht. Ein nach `START_EXPIRY_S` (60 s) noch unbestätigter Start gilt als verloren: `active()` vergisst
+ihn samt Stopp-Anfrage und liefert `False`, `observe()` und `stop()` prüfen ebenso. Dann bestätigt das gelesene
+„aus“ den Stopp, auch wenn Home Assistant einen unveränderten Zustand nicht neu meldet (etwa ein Zigbee-Schütz).
+`EntityWallbox` und `switched_socket` nutzen es bereits und legen es beim ersten Zugriff an (Property
+`pending_start`); so fehlt es auch Unterklassen mit eigenem `__init__` ohne `super().__init__()` nicht.
 Ein optionales `close(self)` beendet nach bestätigter Geräterückgabe beim Entladen
 der Integration eigene Listener oder Verbindungen (siehe OCPP). Feldtyp `password`
 zeigt ein verdecktes Eingabefeld; der gespeicherte Wert wird nie als Vorgabewert an
@@ -1199,6 +1223,13 @@ es `DeviceReadError` aus (`energy.failures`), ohne etwas zu senden oder die Wall
 selbst zu stoppen; die Regelung behält dann den zuletzt bestätigten Befehl. Ein Plugin braucht
 deshalb keine eigene Wiederholung über mehrere Regelzyklen und darf keine
 veralteten Werte als neue Messung ausgeben.
+
+Lehnt ein Speicher einen `grid_charge`-Befehl wegen einer eigenen Einstellung ab (etwa
+„Laden aus dem Netz“ aus), löst das Plugin vor jedem Schreibzugriff
+`GridChargeUnavailable` aus (`energy.sdk`). Das ist kein Gerätefehler: Die Regelung
+sendet stattdessen `block_discharge` mit derselben Ladegrenze und zeigt die Warnung
+`battery_grid_charge`, statt die Steuerung abzuschalten. Für andere Befehle bleibt die
+Ausnahme ein gewöhnlicher Fehler.
 
 Reine PV-Wechselrichter verwenden `PluginInfo(..., kind="inverter")` und
 implementieren ausschließlich `_read(self, states, now) -> InverterReading`.
@@ -1225,7 +1256,15 @@ HA-Speicher melden ihre Register- beziehungsweise Leistungsentitätsgrenzen.
 Die beiden SoC-Werte sind pro Gerät anzuwendende Entlade-/Ladegrenzen.
 `net_demand_w` beschreibt den gemeinsamen Bedarf vor Speicherunterstützung;
 positiv bedeutet Entladebedarf, negativ Ladeüberschuss. `required_discharge_w`
-verlangt eine vor dem PV-Ladestart verfügbare Gruppenleistung. Einzelgeräte können
+verlangt eine vor dem PV-Ladestart verfügbare Gruppenleistung. Sie ist kein Entladeziel:
+Solange das Fahrzeug noch nichts bezieht, würde eine erzwungene Entladung ins Netz fließen.
+In einer Speichergruppe erhält jeder entladende Speicher nicht den gesamten
+Entladebedarf, sondern den Anteil von `net_demand_w`, der seinem Anteil an der zugeteilten
+Entladeleistung entspricht (`net_demand_w × discharge_w / Summe aller discharge_w`).
+Die Summe der Anteile ergibt wieder den gemeinsamen Bedarf, sodass mehrere Speicher, die
+jeweils auf ihren Wert regeln, den Bedarf nicht mehrfach decken. Speicher ohne Entladeanteil
+sowie ein Ladeüberschuss (`net_demand_w` ≤ 0) erhalten den Wert unverändert.
+Einzelgeräte können
 diese Angaben weiterhin ignorieren. Ein Plugin mit
 `requires_dispatch_context = True` erhält sie vom Controller; fehlender oder
 ungültiger Kontext darf keine ungesicherte Gruppensteuerung auslösen.
