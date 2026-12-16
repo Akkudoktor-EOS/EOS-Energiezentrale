@@ -711,11 +711,12 @@ class Controller:
         """Time of the grid reading of this cycle."""
         return instant(self.source_configuration['sources'].get('grid', {}).get('sample'))
 
-    def limit_import(self, command, grid, discharge, charge, reserved):
+    def limit_import(self, command, grid, discharge, charge, reserved, now):
         """Keep grid charging of the storage within the import limit, see within_import_limit."""
         return within_import_limit(command, self.config.options['grid_limit_w'], grid,
                                    *self.metered_storage(discharge, charge, grid), reserved,
-                                   current=self.storage_power.charge_w)
+                                   current=self.storage_power.charge_w,
+                                   changed_s=self.storage_power.changed_seconds(now))
 
     def metered_storage(self, discharge, charge, grid):
         """Discharge and charge of the storage as the current grid reading ``grid`` contains them."""
@@ -1638,7 +1639,7 @@ class Controller:
                                    "battery_max_soc": daily["battery_max_soc"]},
                                   daily["battery_pv_support"] and box.charging and self.pv_session,
                                   live["grid"], *self.metered_storage(battery.discharge, battery.charge, live["grid"]))
-        command = self.limit_import(command, live["grid"], battery.discharge, battery.charge, increase)
+        command = self.limit_import(command, live["grid"], battery.discharge, battery.charge, increase, now)
         if self.pv_support.active:
             command = BatteryCommand('limits', 0, opts['battery_discharge_w'])
         self.control_step = "battery_control"

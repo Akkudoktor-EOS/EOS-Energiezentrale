@@ -1,5 +1,6 @@
 """The grid import limit holds for storage charging and vehicles together."""
 from datetime import timedelta
+from random import Random
 from unittest.mock import Mock, patch
 
 import pytest
@@ -7,13 +8,17 @@ import pytest
 from custom_components.eos_energiezentrale.energy.control.fleet import MeterOnlyBattery
 from custom_components.eos_energiezentrale.energy.control.settings import daily_settings
 from custom_components.eos_energiezentrale.energy.control.storage_power import StoragePower
-from custom_components.eos_energiezentrale.energy.model.domain import GRID_CHARGE_STEP_W, within_import_limit
+from custom_components.eos_energiezentrale.energy.model.domain import (
+    GRID_CHARGE_HOLD_S, GRID_CHARGE_STEP_W, within_import_limit,
+)
 from custom_components.eos_energiezentrale.energy.sdk import BatteryReading
 from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryCommand, WallboxDriver
 from helpers.common import NOW, instruction
 from helpers.controller import case, reading  # noqa: F401 (fixture)
 
 MONOTONIC = 'custom_components.eos_energiezentrale.energy.control.controller.monotonic'
+# Without the hold time between changes only the meter readings decide on a rise.
+NO_HOLD = patch('custom_components.eos_energiezentrale.energy.model.domain.GRID_CHARGE_HOLD_S', 0)
 
 
 @pytest.mark.parametrize('grid, charge, reserved, expected', [
@@ -70,6 +75,43 @@ def test_grid_charging_rises_only_by_a_step_worth_a_command(free, current, expec
     assert GRID_CHARGE_STEP_W == 500
 
 
+@pytest.mark.parametrize('changed_s, expected', [
+    (0, 2000), (GRID_CHARGE_HOLD_S - 1, 2000), (GRID_CHARGE_HOLD_S, 4760), (None, 4760),
+])
+def test_grid_charging_rises_only_a_hold_time_after_the_last_change(changed_s, expected):
+    command = within_import_limit(BatteryCommand('grid_charge', 4760), 17250, 12000, 0, 2000,
+                                  current=2000, changed_s=changed_s)
+    assert command.charge_w == expected
+    assert GRID_CHARGE_HOLD_S == 300
+
+
+def test_the_hold_time_delays_a_start_but_never_a_cut():
+    plan = BatteryCommand('grid_charge', 4760)
+    assert within_import_limit(plan, 17250, 17300, 0, 2000, current=2000, changed_s=0) == BatteryCommand('grid_charge', 1900)
+    assert within_import_limit(plan, 17250, 12000, 0, 0, current=0, changed_s=60) == BatteryCommand('limits')
+
+
+def simulated_changes_per_hour(seed, amplitude, hours=4, interval_s=20):
+    """Planned 5 kW, 4.8 kW left below the limit, house load varies uniformly by ``amplitude``."""
+    random, plan, limit = Random(seed), BatteryCommand('grid_charge', 5000), 10000
+    current, changed_at, changes = 0, None, 0
+    for cycle in range(hours * 3600 // interval_s):
+        now, house = cycle * interval_s, 5200 + random.uniform(-amplitude, amplitude)
+        command = within_import_limit(plan, limit, house + current, 0, current, current=current,
+                                      changed_s=None if changed_at is None else now - changed_at)
+        power = command.charge_w if command.mode == 'grid_charge' else 0
+        assert house + power <= limit
+        if power != current:
+            current, changed_at, changes = power, now, changes + 1
+    return changes / hours
+
+
+@pytest.mark.parametrize('amplitude', [300, 800])
+def test_fluctuating_house_load_changes_grid_charging_only_a_few_times_per_hour(amplitude):
+    # Without the hold time about 45 (±300 W) and 110 (±800 W) changes per hour.
+    assert max(simulated_changes_per_hour(seed, amplitude) for seed in range(5)) <= 30
+
+
 def test_other_commands_do_not_depend_on_the_import_limit():
     command = BatteryCommand('limits', 4760, 4760)
     assert within_import_limit(command, 17250, 20000, 0, 0) == command
@@ -94,6 +136,7 @@ def test_the_controller_keeps_storage_charging_within_the_import_limit(case):
     assert storage_cycle(case, 20, 18500, charge=1200) == BatteryCommand('limits')
 
 
+@NO_HOLD
 def test_storage_charging_only_rises_after_the_meter_shows_the_last_rise(case):
     case.app.set_armed(True)
     assert storage_cycle(case, 0, 16000).charge_w == 1200
@@ -113,6 +156,23 @@ def test_the_controller_keeps_grid_charging_steady_near_the_limit(case):
         charge = command.charge_w if command.mode == 'grid_charge' else 0
     assert all(command.mode == 'grid_charge' for command in commands)
     assert len({command.charge_w for command in commands}) <= 2
+
+
+def test_after_a_cut_grid_charging_rises_only_after_the_hold_time(case):
+    case.app.set_armed(True)
+    charge, commands = 0, {}
+    for seconds, house in ((0, 15000), (20, 15800), (40, 14000), (60, 16200), (340, 14000), (380, 14000)):
+        command = storage_cycle(case, seconds, house + charge, charge=charge, sample=NOW + timedelta(seconds=seconds))
+        commands[seconds] = command.charge_w
+        charge = command.charge_w
+    assert commands == {
+        0: 2200,
+        20: 1400,  # A load peak cuts at once.
+        40: 1400,  # Lower load: kept during the hold time.
+        60: 1000,  # A further cut acts at once and starts the hold time again.
+        340: 1000,
+        380: 3200,  # Once the hold time has passed it rises.
+    }
 
 
 def test_a_vehicle_leaves_room_for_storage_charging_under_way(case):
@@ -182,6 +242,7 @@ def test_a_storage_reading_from_before_a_reduction_frees_no_import():
 
 
 @pytest.mark.parametrize('sample, expected', [(60, BatteryCommand('grid_charge', 4200)), (20, BatteryCommand('grid_charge', 1200))])
+@NO_HOLD
 def test_storage_power_is_free_again_with_a_new_reading_of_the_storage(case, sample, expected):
     case.app.set_armed(True)
     storage_cycle(case, 0, 16000)

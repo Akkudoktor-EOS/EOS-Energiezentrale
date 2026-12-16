@@ -98,7 +98,7 @@ Leistung nicht zweimal vergeben wird, gilt (`energy/control/storage_power.py`,
 | 5 s | Netzzähler meldet einen Wert | Zu kurz nach dem Befehl: Er gilt als Wert ohne die neue Leistung, außer er ist seit dem Befehl um die neue Leistung gestiegen (schnelle Zähler). |
 | 12 s | Netzzähler meldet einen Wert | Mindestens 10 s nach dem Befehl: Er enthält die gemessene Leistung. Bis zum Ende der Einschwingzeit (`command_settle_s`, 60 s) bleibt nur reserviert, was der Speicher noch nicht erreicht hat. |
 | 60 s | Befehl „auf 1000 W verringern“ | Die 2000 W werden erst frei, wenn der Speicher eine Leistung von mindestens 10 s nach der Verringerung meldet. Eine ältere Meldung mit 3000 W gibt nichts frei. |
-| 75 s | Befehl „wieder auf 2500 W erhöhen“ | Bis eine Speichermeldung von nach der Verringerung kommt, gilt höchstens die verringerte Leistung (1000 W) als gemessen, auch nach der Erhöhung. |
+| 360 s | Befehl „wieder auf 2500 W erhöhen“ (frühestens 300 s nach der letzten Änderung, siehe Hysterese unten) | Bis eine Speichermeldung von nach der Verringerung kommt, gilt höchstens die verringerte Leistung (1000 W) als gemessen, auch nach der Erhöhung. |
 
 Ist eine Gerätemeldung neuer als die Netzmessung, zählt nur die Leistung, die das Gerät bis zum
 Zeitpunkt der Netzmessung gemeldet hatte: Ein Fahrzeug kann auch erst 15 s nach der Freigabe
@@ -110,10 +110,20 @@ neu (`WallboxDriver.restarts`, siehe [PLUGINS.md](PLUGINS.md)), zählt das wie e
 
 Nahe der Grenze schwankt die Hauslast von Zyklus zu Zyklus. Jede neue Netzladeleistung ist
 ein Gerätebefehl, Start und Stopp der Zwangsladung sind bei manchen Speichern (z. B. Huawei)
-mehrere Schreibzugriffe. Deshalb gilt eine Hysterese (`GRID_CHARGE_STEP_W` = 500 W):
-Eine Kürzung wirkt sofort und in 100-W-Schritten. Eine Erhöhung, auch der Start, folgt erst,
-wenn sie mindestens 500 W beträgt oder danach noch mindestens 500 W bis zur Grenze frei
-bleiben. Kleine Schwankungen ändern die Ladeleistung also nicht.
+mehrere Schreibzugriffe. Deshalb gilt eine Hysterese (`energy/model/domain.py`):
+
+- Eine Kürzung wirkt sofort und in 100-W-Schritten, die Grenze hält also immer.
+- Eine Erhöhung, auch der Start, folgt frühestens 300 s nach der letzten Änderung der
+  Netzladeleistung (`GRID_CHARGE_HOLD_S`), auch nach einem Stopp. Eine Kürzung landet knapp
+  unter der Grenze; ohne Haltezeit würde die nächste kleinere Hauslast sofort wieder erhöhen
+  und die nächste Lastspitze erneut kürzen.
+- Außerdem muss die Erhöhung mindestens 500 W betragen, oder danach müssen noch mindestens
+  500 W bis zur Grenze frei bleiben (`GRID_CHARGE_STEP_W`).
+
+Bei 20 s Regelintervall, 5 kW geplantem Netzladen knapp über der freien Leistung und einer
+gleichverteilt um ±300 W (±800 W) schwankenden Hauslast ändert sich die Ladeleistung so etwa
+23-mal (26-mal) pro Stunde statt etwa 45-mal (110-mal) ohne Haltezeit. Dafür bleibt nach
+einer Kürzung bis zu 5 Minuten Ladeleistung ungenutzt.
 
 ## Speichergrenzen
 

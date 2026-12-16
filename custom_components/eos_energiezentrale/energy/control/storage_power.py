@@ -77,6 +77,8 @@ class StoragePower:
         self.allowed_w, self.discharge_since, self.discharge_before_w = None, None, 0
         # A rise or cut that was sent but not confirmed yet; its command may be repeated.
         self.charge_pending = self.discharge_pending = False
+        # Time of the last change of the grid charging power, see changed_seconds.
+        self.charge_changed_at = None
 
     @staticmethod
     def _targets(command):
@@ -96,6 +98,7 @@ class StoragePower:
             self.charge_w, self.charge_since, self.charge_before_w = target, now, before
             self.charge_grid_w = grid
             self.charge_pending = True
+            self.charge_changed_at = now
         elif self.charge_pending:
             # Repeated: the power may have changed since the first attempt.
             self.charge_before_w = min(self.charge_before_w, charge or 0)
@@ -114,14 +117,22 @@ class StoragePower:
         target, allowed = self._targets(command)
         if now is not None:
             self.charge_since = now if self.charge_pending else self.charge_since
+            self.charge_changed_at = now if self.charge_pending else self.charge_changed_at
             self.discharge_since = now if self.discharge_pending else self.discharge_since
         self.charge_pending = self.discharge_pending = False
         if target < self.charge_w:
             self.charge_w, self.reduced_at, self.reduced_w = target, now, target
+            self.charge_changed_at = now
             if not target:
                 self.charge_since, self.charge_before_w, self.charge_grid_w = None, 0, None
         if allowed is None or self.allowed_w is not None and allowed > self.allowed_w:
             self.allowed_w = allowed
+
+    def changed_seconds(self, now):
+        """Seconds since the grid charging power last changed, None if it never did."""
+        if self.charge_changed_at is None or now is None:
+            return None
+        return max(0, (now - self.charge_changed_at).total_seconds())
 
     def metered_charge(self, charge, sample, grid=None):
         """Part of the measured charging power that the grid reading ``grid`` of time ``sample``

@@ -427,7 +427,7 @@ class FleetController(Controller):
             # Without a usable common grid reading nothing is charged from the grid.
             command=within_import_limit(command,0,None,None,None)
         else:
-            command=self.limit_import(command,grid,battery.discharge,battery.charge,pending)
+            command=self.limit_import(command,grid,battery.discharge,battery.charge,pending,now)
         if any(app.pv_support.active for _,app,_ in self.controllers):
             command=BatteryCommand('limits',0,opts['battery_discharge_w'])
         if command is None:

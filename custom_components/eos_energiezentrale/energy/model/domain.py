@@ -96,18 +96,23 @@ def current_instruction(plan, resource, now):
 # limit the house load varies from cycle to cycle; every new power is a device command, and
 # a stop and restart of grid charging means several of them (e.g. Huawei forced charging).
 GRID_CHARGE_STEP_W = 500
+# A cut lands just below the limit; if the next drop of the house load allowed a rise at once,
+# the next load peak would cut again. A rise, also a start, waits this long after the last change.
+GRID_CHARGE_HOLD_S = 300
 
 
-def within_import_limit(command, limit, grid, discharge, charge, reserved=0, current=0):
+def within_import_limit(command, limit, grid, discharge, charge, reserved=0, current=0, changed_s=None):
     """Charge from the grid only with what all other loads leave of the import limit.
 
     ``reserved`` is load already switched on but not measured yet, ``current`` the grid charging
-    power commanded so far. Without a fresh measurement nothing is charged from the grid.
+    power commanded so far, ``changed_s`` the seconds since it last changed (None: no change
+    known). Without a fresh measurement nothing is charged from the grid.
 
     EOS does not know the limit and plans with the full power, so the plan is cut here. A cut
-    takes effect at once. A rise, also a start, only follows once it is worth a command: by
-    ``GRID_CHARGE_STEP_W``, or with that much import left above the new power. Small changes
-    of the house load near the limit thus keep the power unchanged.
+    takes effect at once. A rise, also a start, only follows ``GRID_CHARGE_HOLD_S`` after the
+    last change and once it is worth a command: by ``GRID_CHARGE_STEP_W``, or with that much
+    import left above the new power. Changes of the house load near the limit thus keep the
+    power unchanged.
     """
     if command is None or command.mode != "grid_charge":
         return command
@@ -116,7 +121,8 @@ def within_import_limit(command, limit, grid, discharge, charge, reserved=0, cur
     free = limit - (grid + discharge - charge) - reserved
     target = command.charge_w if command.charge_w <= free else max(0, floor(free / 100) * 100)
     current = min(current or 0, command.charge_w)
-    if target > current and target - current < GRID_CHARGE_STEP_W and free - target < GRID_CHARGE_STEP_W:
+    held = changed_s is not None and changed_s < GRID_CHARGE_HOLD_S
+    if target > current and (held or target - current < GRID_CHARGE_STEP_W and free - target < GRID_CHARGE_STEP_W):
         # Kept: it still fits, as target only exceeds it.
         target = current
     if target == command.charge_w:
