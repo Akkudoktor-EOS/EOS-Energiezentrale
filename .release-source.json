@@ -1,0 +1,10 @@
+{
+  "branch": "bug/huawei-grid-charge-disabled",
+  "bundle_sha256": "b00d4dced6f65089290ddac310457f372079fbd32907cd6295d80440db609969",
+  "channel": "beta",
+  "date": "2026-12-16",
+  "notes_sha256": "7ca3b050bac118e325f92d2ab368d5dbef3fb73c1f669eab88b84aa258b67bcf",
+  "source_changelog_sha256": "62ec52e70ecaedde6b4c201a907e30ebc1453286c4e9bc77d81c7d8d38d1f944",
+  "source_commit": "a0df1f40c80bdb55b94d1c34d91bdba8c65a1c30",
+  "version": "1.1.2b49780296371"
+}
