@@ -63,6 +63,7 @@ def test_brief_device_failures():
         assert brief_device_failure(ModbusError('busy', exception_code=code, reason='rejected'))
     for error in (ModbusError('no', exception_code=3, reason='rejected'),
                   ModbusError('no', reason='rejected'), ModbusError('bad', reason='invalid_response'),
+                  ModbusError('mode', reason='storage_mode'),
                   ValueError('invalid')):
         assert not brief_device_failure(error)
 
@@ -73,6 +74,12 @@ def test_brief_device_failures():
     (ModbusError('no', exception_code=3, reason='rejected'), 'rejected', 'notice.runtime_rejected'),
     (ModbusError('late', reason='readback_mismatch'), 'readback_mismatch', 'notice.runtime_readback_mismatch'),
     (ModbusError('bad', reason='invalid_response'), 'invalid_response', 'notice.runtime_invalid_response'),
+    (ModbusError('mode', reason='storage_mode'), 'storage_mode', 'notice.runtime_storage_mode'),
+    (ModbusError('foreign', reason='forcible_foreign'), 'forcible_foreign', 'notice.runtime_forcible_foreign'),
+    (ModbusError('stale', reason='telemetry_missing'), 'telemetry_missing', 'notice.runtime_telemetry_missing'),
+    (ModbusError('model', reason='device_identity'), 'device_identity', 'notice.runtime_device_identity'),
+    (ModbusError('caps', reason='power_limits_invalid'), 'power_limits_invalid',
+     'notice.runtime_power_limits_invalid'),
     (ValueError('other'), None, 'notice.runtime'),
 ])
 def test_a_failed_command_names_its_cause_in_diagnostics_and_notice(error, reason, message):

@@ -31,8 +31,11 @@ from ..vehicles.limits import (
 from .late_charging import LateCharging, charge_power, latest_start
 from .plan_fallback import FALLBACK_AFTER_S, PlanFallback, charge_seconds
 from ..eos.measurements import MeasurementSync, device_samples
-from ..sdk.failures import BackendError, DeviceReadError, brief_device_failure, connection_lost, forecast_failure_reason
+from ..sdk.failures import (
+    BackendError, DeviceReadError, GridChargeUnavailable, brief_device_failure, connection_lost, forecast_failure_reason,
+)
 from ..sdk.issues import DEVICE_READ_GRACE_S, TransientGrace, failure_details
+from .held_wallbox import stop_reason, support_floor_reached
 from .pv_support import PVSupport
 from ..vehicles.projection import RANGE_MIN_SOC, RangeFactors, car_range_view, projected_vehicle_soc
 from ..eos.status import RUN_GRACE_S, EOSRunStatus
@@ -91,6 +94,8 @@ READ_HOLD_S = DEVICE_READ_GRACE_S
 WALLBOX_READ_HOLD_S = VEHICLE_POWER_GAP_S
 # Wallbox states of a plugged vehicle; a change between them alone may be held.
 PLUGGED_STATUSES = frozenset({'connected', 'charging'})
+# Warning while the storage refuses a planned grid charge by its own setting; control holds the charge.
+GRID_CHARGE = 'battery_grid_charge'
 # Daily settings of the site, shared by all vehicles of a fleet and saved together in the panel.
 SHARED_BATTERY_SETTINGS = {'battery_min_soc','battery_max_soc','battery_pv_support',
                            'battery_pv_start','battery_pv_min_soc','battery_pv_wait_s','battery_pv_surplus_w',
@@ -224,6 +229,8 @@ class Controller:
         self.setup_assignment()
         self.last_vehicle_sync = -1000
         self.pv_support = PVSupport()
+        # Stop of a held wallbox that is not confirmed yet; repeated until it is, see held_wallbox.
+        self.held_stop = None
         self.stop_unconfirmed = False
 
     @property
@@ -419,6 +426,7 @@ class Controller:
             if 'battery' in held:
                 self.config.battery.release(states)
         self.owned = False
+        self.grid_charge_refused(None)
         self.pv_session = False
         self.phase_target = None
         self.candidate = None
@@ -1305,22 +1313,36 @@ class Controller:
             _LOGGER.info('Vehicle charging released by control after pause: reason=%s', self.car_pause_reason)
             self.car_pause_reason = None
 
-    def guard_held_wallbox(self, box, live):
-        """Stop a held, released wallbox once the fresh grid meter exceeds its limit.
+    def guard_held_wallbox(self, box, live, wanted):
+        """Stop a held, released wallbox when fresh values of other devices require it.
 
-        Without a wallbox reading no new current is set, but the grid limit must not
-        wait for the wallbox to answer again. A failed stop stays a visible error.
+        The held reading may be older than the last start, so a commanded power counts as
+        released too. A stop ends any storage support, as in normal control. A failed stop
+        stays a visible error and is repeated until confirmed, whatever caused it.
         """
-        grid = live.get('grid')
-        if not box.enabled or grid is None or grid <= self.config.options['grid_limit_w']:
+        daily = self.config.daily
+        if self.pv_support.active and support_floor_reached(
+                live.get('battery_soc'), max(daily['battery_min_soc'], daily['battery_pv_min_soc'])):
+            self.held_stop = 'battery_support_floor'
+        if not box.enabled and not self.commanded_car_w:
             return
-        self.note_car_pause('grid_limit_during_wallbox_hold', box)
+        reason = stop_reason(grid=live.get('grid'), grid_limit_w=self.config.options['grid_limit_w'],
+                             pending=self.held_stop, vehicle_soc=self.soc, wanted=wanted)
+        if reason is None:
+            return
+        self.held_stop = reason
+        self.pv_support.reset()
+        self.pv_session = False
+        self.note_car_pause(reason, box)
+        # The stop is sent even if the held reading still says "off".
+        box = replace(box, enabled=True)
         try:
             self.config.wallbox.pause(box)
         except (OSError, ValueError):
             self.errors['wallbox_stop'] = 'StopUnconfirmed'
         else:
             self.commanded_car_w = 0
+            self.held_stop = None
             self.errors.pop('wallbox_stop', None)
 
     def stop_idle_wallbox(self, box):
@@ -1418,6 +1440,9 @@ class Controller:
         self.update_assignment(box, states, now)
         opts = self.config.options
         self.wallbox_reading = box
+        # With a fresh wallbox reading the normal control decides again.
+        if 'wallbox_read' not in self.read_hold:
+            self.held_stop = None
         box = vehicle_box(box, self.config.wallbox, opts)
         self.update_vehicle(box, now, clock)
         opts, states, self.source_configuration = resolve_sources(opts, states,
@@ -1566,7 +1591,7 @@ class Controller:
             self.vehicle_idle.update(box, planned > 0 or pv, clock, self.config.wallbox)
         elif car_enabled:
             self.vehicle_idle.keep()
-            self.guard_held_wallbox(box, live)
+            self.guard_held_wallbox(box, live, planned > 0 or pv)
         if (reason := self.vehicle_idle.active()) is not None:
             self.error_details[VEHICLE_IDLE] = {'reason': reason}
         command = battery_command(battery_order, battery.soc,
@@ -1580,6 +1605,7 @@ class Controller:
         if 'battery' not in domains:
             live["battery_control"] = "auto"
             self.battery_control_mode = None
+            self.grid_charge_refused(None)
             return
         if 'battery_read' in self.read_hold and self.battery_control_mode is not None:
             # A held storage reading keeps the last confirmed storage command.
@@ -1587,11 +1613,43 @@ class Controller:
             return
         if command is None:
             self.battery_call(self.config.battery.release, states)
+            self.grid_charge_refused(None)
         else:
             minimum=max(daily['battery_min_soc'],daily['battery_pv_min_soc']) if self.pv_support.active else None
             command = self.battery_dispatch(command, live, minimum)
-            self.battery_call(self.config.battery.apply, command, states)
+            command = self.battery_call(self.apply_battery, self.config.battery, command, states)
         live["battery_control"] = self.battery_control_mode = command.mode if command else "auto"
+
+    def apply_battery(self, driver, command, states):
+        """Send a storage command and return the one in effect.
+
+        A storage that refuses a grid charge by its own setting (GridChargeUnavailable,
+        nothing written) holds its charge instead: no discharge, PV may still charge.
+        Control keeps running and shows a warning until a grid charge is accepted or
+        no longer planned.
+        """
+        try:
+            driver.apply(command, states)
+        except GridChargeUnavailable as error:
+            if command.mode != 'grid_charge':
+                raise
+            command = replace(command, mode='block_discharge', discharge_w=0)
+            driver.apply(command, states)
+            self.grid_charge_refused(error)
+        else:
+            self.grid_charge_refused(None)
+        return command
+
+    def grid_charge_refused(self, error):
+        """Show or clear the warning that the storage refuses a planned grid charge.
+
+        The notice log records its start and end (coordinator.issue_log).
+        """
+        if error is None:
+            self.errors.pop(GRID_CHARGE, None)
+            self.error_details.pop(GRID_CHARGE, None)
+        else:
+            self.record_failure(GRID_CHARGE, error)
 
     def battery_call(self, action, *args):
         """Send a storage command; a failure is remembered so that a brief one is retried."""
