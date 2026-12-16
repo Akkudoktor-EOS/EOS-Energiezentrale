@@ -30,7 +30,9 @@ from ..vehicles.limits import (
 from .late_charging import LateCharging, charge_power, latest_start
 from .plan_fallback import FALLBACK_AFTER_S, PlanFallback, charge_seconds
 from ..eos.measurements import MeasurementSync, device_samples
-from ..sdk.failures import BackendError, DeviceReadError, brief_device_failure, connection_lost, forecast_failure_reason
+from ..sdk.failures import (
+    BackendError, DeviceReadError, GridChargeUnavailable, brief_device_failure, connection_lost, forecast_failure_reason,
+)
 from ..sdk.issues import DEVICE_READ_GRACE_S, TransientGrace, failure_details
 from .pv_support import PVSupport
 from ..vehicles.projection import RANGE_MIN_SOC, RangeFactors, car_range_view, projected_vehicle_soc
@@ -90,6 +92,8 @@ READ_HOLD_S = DEVICE_READ_GRACE_S
 WALLBOX_READ_HOLD_S = VEHICLE_POWER_GAP_S
 # Wallbox states of a plugged vehicle; a change between them alone may be held.
 PLUGGED_STATUSES = frozenset({'connected', 'charging'})
+# Warning while the storage refuses a planned grid charge by its own setting; control holds the charge.
+GRID_CHARGE = 'battery_grid_charge'
 # Daily settings of the site, shared by all vehicles of a fleet and saved together in the panel.
 SHARED_BATTERY_SETTINGS = {'battery_min_soc','battery_max_soc','battery_pv_support',
                            'battery_pv_start','battery_pv_min_soc','battery_pv_wait_s','battery_pv_surplus_w',
@@ -416,6 +420,7 @@ class Controller:
             if 'battery' in held:
                 self.config.battery.release(states)
         self.owned = False
+        self.grid_charge_refused(None)
         self.pv_session = False
         self.phase_target = None
         self.candidate = None
@@ -1551,6 +1556,7 @@ class Controller:
         if 'battery' not in domains:
             live["battery_control"] = "auto"
             self.battery_control_mode = None
+            self.grid_charge_refused(None)
             return
         if 'battery_read' in self.read_hold and self.battery_control_mode is not None:
             # A held storage reading keeps the last confirmed storage command.
@@ -1558,11 +1564,43 @@ class Controller:
             return
         if command is None:
             self.battery_call(self.config.battery.release, states)
+            self.grid_charge_refused(None)
         else:
             minimum=max(daily['battery_min_soc'],daily['battery_pv_min_soc']) if self.pv_support.active else None
             command = self.battery_dispatch(command, live, minimum)
-            self.battery_call(self.config.battery.apply, command, states)
+            command = self.battery_call(self.apply_battery, self.config.battery, command, states)
         live["battery_control"] = self.battery_control_mode = command.mode if command else "auto"
+
+    def apply_battery(self, driver, command, states):
+        """Send a storage command and return the one in effect.
+
+        A storage that refuses a grid charge by its own setting (GridChargeUnavailable,
+        nothing written) holds its charge instead: no discharge, PV may still charge.
+        Control keeps running and shows a warning until a grid charge is accepted or
+        no longer planned.
+        """
+        try:
+            driver.apply(command, states)
+        except GridChargeUnavailable as error:
+            if command.mode != 'grid_charge':
+                raise
+            command = replace(command, mode='block_discharge', discharge_w=0)
+            driver.apply(command, states)
+            self.grid_charge_refused(error)
+        else:
+            self.grid_charge_refused(None)
+        return command
+
+    def grid_charge_refused(self, error):
+        """Show or clear the warning that the storage refuses a planned grid charge.
+
+        The notice log records its start and end (coordinator.issue_log).
+        """
+        if error is None:
+            self.errors.pop(GRID_CHARGE, None)
+            self.error_details.pop(GRID_CHARGE, None)
+        else:
+            self.record_failure(GRID_CHARGE, error)
 
     def battery_call(self, action, *args):
         """Send a storage command; a failure is remembered so that a brief one is retried."""

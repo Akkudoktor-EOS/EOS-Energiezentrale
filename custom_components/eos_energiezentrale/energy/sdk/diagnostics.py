@@ -8,7 +8,7 @@ from .issues import (
 )
 from .states import reading, report_time, measurement_max_age
 from .values import number
-from .failures import brief_device_failure
+from .failures import GridChargeUnavailable, brief_device_failure
 
 
 def entity_reading(plugin, states, now, key, kind, age, measurements, units=None):
@@ -93,6 +93,10 @@ def plugin_operation(operation):
             scope = getattr(plugin, 'diagnostic_scope', 'plugin/' + plugin.info.kind) + '/' + operation
             try:
                 result = method(plugin, *args, **kwargs)
+            except GridChargeUnavailable:
+                # A refused grid charge is no device failure: control holds the charge
+                # instead and shows its own warning (Controller.apply_battery).
+                raise
             except Exception as error:
                 context=getattr(error,'_plugin_failure_context',None)
                 if context is None:
