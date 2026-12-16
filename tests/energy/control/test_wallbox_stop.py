@@ -9,7 +9,7 @@ from custom_components.eos_energiezentrale.energy.control.fleet import create_co
 from custom_components.eos_energiezentrale.energy.control.held_wallbox import stop_reason, support_floor_reached
 from custom_components.eos_energiezentrale.energy.control.settings import daily_settings
 from custom_components.eos_energiezentrale.energy.sdk import BatteryReading, PendingStart
-from custom_components.eos_energiezentrale.energy.sdk.device_io import DeviceConfirmationError
+from custom_components.eos_energiezentrale.energy.sdk.device_io import START_EXPIRY_S, DeviceConfirmationError
 from helpers.common import DEFAULTS, NOW, instruction
 from helpers.controller import LocalHA, case, definitions, reading, tick  # noqa: F401 (fixture)
 
@@ -89,6 +89,28 @@ class TestFleetShutdown:
         clock.later(1)
         app.tick(NOW + timedelta(seconds=5), 5)
         assert not app.owned and 'release' not in app.errors
+
+    @pytest.mark.parametrize('wallbox', ('entity', 'switched_socket'))
+    def test_a_lost_start_expires_and_the_read_off_confirms_the_stop(self, tmp_path, clock, wallbox):
+        rows = definitions()
+        if wallbox == 'switched_socket':
+            rows[0].update(wallbox_type='switched_socket', wallbox_parameters=SOCKET)
+        app, ha = fleet(tmp_path, rows)
+        app.change_vehicle_settings('first', {'fast': True, 'phase_auto': False})
+        app.set_armed(True)
+        app.tick(NOW, 0)
+        # The start command was lost: HA keeps the unchanged "off" and never reports it again.
+        ha.rows['switch.first_enabled']['state'] = 'off'
+        clock.later(START_EXPIRY_S - 1)
+        with patch(CLOCK + '.sleep'), patch(CLOCK + '.monotonic', side_effect=range(0, 100, 3)):
+            with pytest.raises(DeviceConfirmationError):
+                app.set_armed(False)
+        assert app.owned and 'release' in app.errors
+        clock.later(1)
+        with patch(CLOCK + '.sleep') as sleep:
+            app.tick(NOW + timedelta(seconds=START_EXPIRY_S), START_EXPIRY_S)
+        assert not app.owned and 'release' not in app.errors
+        sleep.assert_not_called()
 
     def test_a_switched_socket_is_reserved_with_its_fixed_power(self, tmp_path):
         rows = definitions()
@@ -194,6 +216,39 @@ class TestPendingStart:
         clock.at = START + timedelta(seconds=12)
         self.stop(pending, ha)
         assert not pending.active()
+
+
+    def test_an_unconfirmed_start_still_waits_for_the_stop_before_it_expires(self, clock):
+        pending = self.started()
+        ha = Mock()
+        ha.state.return_value = off(START - timedelta(minutes=5))
+        clock.later(START_EXPIRY_S - 1)
+        with pytest.raises(DeviceConfirmationError):
+            self.stop(pending, ha)
+        assert pending.active()
+
+    def test_a_lost_start_expires_and_the_read_off_confirms_the_stop(self, clock):
+        pending = self.started()
+        ha = Mock()
+        # The integration writes no new state for the unchanged "off".
+        ha.state.return_value = off(START - timedelta(minutes=5))
+        clock.later(START_EXPIRY_S)
+        assert not pending.active() and pending.stop_sent is None
+        self.stop(pending, ha)
+        ha.set.assert_called_with('switch.box', False)
+        assert not pending.active()
+
+    def test_an_expired_stop_request_is_forgotten_too(self, clock):
+        pending = self.started()
+        ha = Mock()
+        ha.state.return_value = off(START - timedelta(minutes=5))
+        clock.later(1)
+        with pytest.raises(DeviceConfirmationError):
+            self.stop(pending, ha)
+        assert pending.stop_sent is not None
+        clock.later(START_EXPIRY_S)
+        pending.observe(ha.state.return_value)
+        assert pending.since is None and pending.stop_sent is None
 
 
 class TestStopReason:

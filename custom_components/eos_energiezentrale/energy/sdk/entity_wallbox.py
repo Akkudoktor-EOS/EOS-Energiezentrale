@@ -10,6 +10,11 @@ class EntityWallbox(WallboxDriver):
 
     @property
     def pending_start(self):
+        """The own start; created on first use.
+
+        Subclasses, including external plugins, define their own ``__init__`` without calling
+        ``super().__init__()``, so an attribute set there would be missing.
+        """
         if self._pending_start is None:
             self._pending_start = PendingStart()
         return self._pending_start

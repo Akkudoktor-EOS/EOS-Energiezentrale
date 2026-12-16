@@ -34,6 +34,14 @@ class SwitchedSocket(WallboxDriver):
         # Without a wallbox SoC a vehicle integration can provide it.
         PluginField("soc", "Vehicle SoC (%) (optional)", required=False, default="", domains=("sensor",)),
     )
+    _pending_start = None
+
+    @property
+    def pending_start(self):
+        """The own start; created on first use, like in ``EntityWallbox``."""
+        if self._pending_start is None:
+            self._pending_start = PendingStart()
+        return self._pending_start
 
     def __init__(self, ha, params):
         values = parameters(self.configuration, params)
@@ -47,7 +55,6 @@ class SwitchedSocket(WallboxDriver):
         self.ids = {"power": values["power"], "status": values["plugged"] or "", "enable": values["switch"],
                     "current": "", "phases": ""}
         self.features = WallboxFeatures(phase_switching=False, optional_connection=False, fixed_current=True)
-        self.pending_start = PendingStart()
         self.soc_entity = values["soc"] or ""
         if self.soc_entity:
             self.measurement_keys = ("car", "car_soc")

@@ -1181,7 +1181,11 @@ Start noch keinen Stopp: Home Assistant zeigt den eigenen Start womöglich noch 
 gilt erst durch ein nach der ersten Stopp-Anfrage gemeldetes „aus“ als bestätigt, auch wenn
 es erst bei einer Wiederholung ankommt; Meldungen mit einem Zeitpunkt in der Zukunft zählen nie.
 Sonst löst `stop()` `DeviceConfirmationError` aus und die Regelung wiederholt ihn. `active()` sagt, ob ein Start
-noch aussteht. `EntityWallbox` und `switched_socket` nutzen es bereits.
+noch aussteht. Ein nach `START_EXPIRY_S` (60 s) noch unbestätigter Start gilt als verloren: `active()` vergisst
+ihn samt Stopp-Anfrage und liefert `False`, `observe()` und `stop()` prüfen ebenso. Dann bestätigt das gelesene
+„aus“ den Stopp, auch wenn Home Assistant einen unveränderten Zustand nicht neu meldet (etwa ein Zigbee-Schütz).
+`EntityWallbox` und `switched_socket` nutzen es bereits und legen es beim ersten Zugriff an (Property
+`pending_start`); so fehlt es auch Unterklassen mit eigenem `__init__` ohne `super().__init__()` nicht.
 Ein optionales `close(self)` beendet nach bestätigter Geräterückgabe beim Entladen
 der Integration eigene Listener oder Verbindungen (siehe OCPP). Feldtyp `password`
 zeigt ein verdecktes Eingabefeld; der gespeicherte Wert wird nie als Vorgabewert an
