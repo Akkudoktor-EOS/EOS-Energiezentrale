@@ -205,7 +205,8 @@ Es sind bis zu acht Speicher/PV-Geräte möglich. Mehrere Batterien benötigen
 jeweils ihre Kapazität und maximale Lade-/Entladeleistung. Das gemeinsame Budget
 aus **Technische Grenzen** gilt zusätzlich. Meldet ein Speicher-Plugin aktuelle
 Leistungsgrenzen, begrenzen diese die Zuteilung ebenfalls. Bei gemischten Plugins
-werden vor jeder Verteilung zunächst neutrale Grenzen auf allen Speichern bestätigt;
+werden vor jedem Wechsel von Modus oder Richtung zunächst neutrale Grenzen auf allen
+Speichern bestätigt; bei unveränderter Richtung werden Reduzierungen vor Erhöhungen gesendet;
 reine PV-Plugins besitzen keine Schreibmethoden. Bei Fehlern wird die Automatik-Rückgabe
 auf allen Speichern versucht. Die letzte Batterie kann entfernt werden; ohne
 Speicher bleibt die Speichersteuerung unbenutzbar und die Verbindungsansicht zeigt
@@ -1233,7 +1234,15 @@ HA-Speicher melden ihre Register- beziehungsweise Leistungsentitätsgrenzen.
 Die beiden SoC-Werte sind pro Gerät anzuwendende Entlade-/Ladegrenzen.
 `net_demand_w` beschreibt den gemeinsamen Bedarf vor Speicherunterstützung;
 positiv bedeutet Entladebedarf, negativ Ladeüberschuss. `required_discharge_w`
-verlangt eine vor dem PV-Ladestart verfügbare Gruppenleistung. Einzelgeräte können
+verlangt eine vor dem PV-Ladestart verfügbare Gruppenleistung. Sie ist kein Entladeziel:
+Solange das Fahrzeug noch nichts bezieht, würde eine erzwungene Entladung ins Netz fließen.
+In einer Speichergruppe erhält jeder entladende Speicher nicht den gesamten
+Entladebedarf, sondern den Anteil von `net_demand_w`, der seinem Anteil an der zugeteilten
+Entladeleistung entspricht (`net_demand_w × discharge_w / Summe aller discharge_w`).
+Die Summe der Anteile ergibt wieder den gemeinsamen Bedarf, sodass mehrere Speicher, die
+jeweils auf ihren Wert regeln, den Bedarf nicht mehrfach decken. Speicher ohne Entladeanteil
+sowie ein Ladeüberschuss (`net_demand_w` ≤ 0) erhalten den Wert unverändert.
+Einzelgeräte können
 diese Angaben weiterhin ignorieren. Ein Plugin mit
 `requires_dispatch_context = True` erhält sie vom Controller; fehlender oder
 ungültiger Kontext darf keine ungesicherte Gruppensteuerung auslösen.
