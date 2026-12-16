@@ -152,7 +152,9 @@ und Warnung im Log, wenn er 30 Sekunden anhält. Andere Lesefehler, etwa HTTP 40
 oder ungültige Antworten, erscheinen sofort; die Regelung überbrückt sie trotzdem
 höchstens 30 Sekunden (Wallbox: 120 Sekunden). Überschreitet der frische Netzbezug
 während einer überbrückten Wallbox-Ablesung die Netzbezugsgrenze, stoppt die Regelung
-die Wallbox trotzdem (`grid_limit_during_wallbox_hold`).
+die Wallbox trotzdem (`grid_limit_during_wallbox_hold`), ebenso bei erreichtem Ladeziel
+(`no_charge_demand`) und an der Speicher-Untergrenze der PV-Unterstützung
+(`battery_support_floor`). Ein gescheiterter Stopp wird im nächsten Zyklus wiederholt.
 Beginn und Ende einer solchen Überbrückung stehen nur im Debug-Log:
 `Device reading held: area=<wallbox_read|battery_read>` und
 `Device reading hold ended: area=… reason=<valid_reading|not_held>`.
@@ -478,7 +480,9 @@ a notice and log warning only once it lasts 30 seconds. Other read failures, suc
 as HTTP 404 or invalid answers, appear at once; control still bridges them for at
 most 30 seconds (a wallbox: 120 seconds). If the fresh grid import exceeds the grid
 limit while a wallbox reading is bridged, control still stops the wallbox
-(`grid_limit_during_wallbox_hold`).
+(`grid_limit_during_wallbox_hold`), as it does when the charge target is reached
+(`no_charge_demand`) and at the lowest storage SoC of PV support (`battery_support_floor`).
+A failed stop is repeated in the next cycle.
 The start and end of such a bridge are only in the debug log:
 `Device reading held: area=<wallbox_read|battery_read>` and
 `Device reading hold ended: area=… reason=<valid_reading|not_held>`.

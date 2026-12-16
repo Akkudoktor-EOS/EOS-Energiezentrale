@@ -34,6 +34,7 @@ from ..sdk.failures import (
     BackendError, DeviceReadError, GridChargeUnavailable, brief_device_failure, connection_lost, forecast_failure_reason,
 )
 from ..sdk.issues import DEVICE_READ_GRACE_S, TransientGrace, failure_details
+from .held_wallbox import stop_reason, support_floor_reached
 from .pv_support import PVSupport
 from ..vehicles.projection import RANGE_MIN_SOC, RangeFactors, car_range_view, projected_vehicle_soc
 from ..eos.status import RUN_GRACE_S, EOSRunStatus
@@ -225,6 +226,8 @@ class Controller:
         self.setup_assignment()
         self.last_vehicle_sync = -1000
         self.pv_support = PVSupport()
+        # Stop of a held wallbox that is not confirmed yet; repeated until it is, see held_wallbox.
+        self.held_stop = None
         self.stop_unconfirmed = False
 
     @property
@@ -1294,22 +1297,36 @@ class Controller:
             _LOGGER.info('Vehicle charging released by control after pause: reason=%s', self.car_pause_reason)
             self.car_pause_reason = None
 
-    def guard_held_wallbox(self, box, live):
-        """Stop a held, released wallbox once the fresh grid meter exceeds its limit.
+    def guard_held_wallbox(self, box, live, wanted):
+        """Stop a held, released wallbox when fresh values of other devices require it.
 
-        Without a wallbox reading no new current is set, but the grid limit must not
-        wait for the wallbox to answer again. A failed stop stays a visible error.
+        The held reading may be older than the last start, so a commanded power counts as
+        released too. A stop ends any storage support, as in normal control. A failed stop
+        stays a visible error and is repeated until confirmed, whatever caused it.
         """
-        grid = live.get('grid')
-        if not box.enabled or grid is None or grid <= self.config.options['grid_limit_w']:
+        daily = self.config.daily
+        if self.pv_support.active and support_floor_reached(
+                live.get('battery_soc'), max(daily['battery_min_soc'], daily['battery_pv_min_soc'])):
+            self.held_stop = 'battery_support_floor'
+        if not box.enabled and not self.commanded_car_w:
             return
-        self.note_car_pause('grid_limit_during_wallbox_hold', box)
+        reason = stop_reason(grid=live.get('grid'), grid_limit_w=self.config.options['grid_limit_w'],
+                             pending=self.held_stop, vehicle_soc=self.soc, wanted=wanted)
+        if reason is None:
+            return
+        self.held_stop = reason
+        self.pv_support.reset()
+        self.pv_session = False
+        self.note_car_pause(reason, box)
+        # The stop is sent even if the held reading still says "off".
+        box = replace(box, enabled=True)
         try:
             self.config.wallbox.pause(box)
         except (OSError, ValueError):
             self.errors['wallbox_stop'] = 'StopUnconfirmed'
         else:
             self.commanded_car_w = 0
+            self.held_stop = None
             self.errors.pop('wallbox_stop', None)
 
     def stop_idle_wallbox(self, box):
@@ -1395,6 +1412,9 @@ class Controller:
         self.update_assignment(box, states, now)
         opts = self.config.options
         self.wallbox_reading = box
+        # With a fresh wallbox reading the normal control decides again.
+        if 'wallbox_read' not in self.read_hold:
+            self.held_stop = None
         box = vehicle_box(box, self.config.wallbox, opts)
         self.update_vehicle(box, now, clock)
         opts, states, self.source_configuration = resolve_sources(opts, states,
@@ -1542,7 +1562,7 @@ class Controller:
             self.vehicle_idle.update(box, planned > 0 or pv, clock, self.config.wallbox)
         elif car_enabled:
             self.vehicle_idle.keep()
-            self.guard_held_wallbox(box, live)
+            self.guard_held_wallbox(box, live, planned > 0 or pv)
         if (reason := self.vehicle_idle.active()) is not None:
             self.error_details[VEHICLE_IDLE] = {'reason': reason}
         command = battery_command(battery_order, battery.soc,

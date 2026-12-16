@@ -7,7 +7,7 @@ die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Rele
 
 ### Features
 
-- Keine.
+- Plugin-SDK: `PendingStart` aus `energy/sdk` hilft Wallbox-Plugins, die über einen HA-Schalter freigeben. Es merkt sich den eigenen Start und bestätigt ein Ausschalten erst durch eine danach gemeldete Rückmeldung, weil ein „aus“ kurz nach dem Start noch den Zustand von vor dem Start zeigen kann. Ein nach 60 s noch unbestätigter Start gilt als verloren; danach bestätigt das gelesene „aus“ den Stopp, auch wenn Home Assistant den unveränderten Zustand nicht neu meldet (z. B. ein Zigbee-Schütz). `EntityWallbox` und `switched_socket` nutzen es. Siehe `docs/PLUGINS.md`.
 
 ### Bugfixes
 
@@ -23,6 +23,8 @@ die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Rele
 - Einstellungen: Bei Speicher, Regelung und Feiertagen werden nur geänderte Felder gespeichert; zwischenzeitlich in Home Assistant geänderte Akkugrenzen bleiben erhalten. Ob ein Speichern die Akkugrenzen an EOS übergibt, entscheidet jetzt das Backend: Das erste Speichern dieser Einstellungen im Panel übergibt sie weiterhin, auch wenn nur andere Felder geändert wurden; bei Anlagen ohne Speicher und bei Änderungen über Home-Assistant-Entitäten nicht. Ein manueller PV-Preis darf nicht leer sein; ein gespeicherter genauerer Preis blockiert das Speichern anderer Kosten nicht. Ändert sich der Zustand während der Rückfrage zur Steuerung, wird neu gefragt statt umgekehrt geschaltet.
 - Ladeplan: Neue und geänderte Ladeziele gehen beim ersten Aktualisieren nicht mehr verloren. Sofortladen zählt PV nur bis zum Ladeende, ein genau zur Abfahrt erreichtes Ziel gilt als erreicht, und ohne Fahrzeugsteuerung steht „nur Anzeige“.
 - Auswertung und Übersicht: Negative Stromkosten erscheinen im Euro-Diagramm mit genau einem Vorzeichen, Spitzenstunden zeigen ihre gebuchten Kosten (bei nur teilweise bekanntem Preis als bekannter Anteil gekennzeichnet), und im Euro-Diagramm zeigt die Achse das Vorzeichen, die Legende keine feste Richtung mehr. Nach einem Ladefehler stehen keine Werte eines anderen Zeitraums unter der Überschrift, statt „kein Verbrauch“ steht, dass der Bericht nicht geladen werden konnte, und der Fehler einer schon verlassenen Auswahl verwirft den angezeigten Bericht nicht. Akkuladung gilt nur dann als PV-Überschuss, wenn die PV-Leistung nach dem Hausverbrauch ausreicht; bei gemischter Ladung zählt nur der Netzanteil als Netzladung.
+- Mehrere Wallboxen, Ausschalten: Wurde die Steuerung kurz nach einem Ladestart ausgeschaltet, blieben die Wallboxen eingeschaltet und die Freigabe galt trotzdem als erledigt, weil der Stopp den Zustand von vor dem Start prüfte. Der Stopp liest jetzt den aktuellen Zustand. Zeigt Home Assistant den eigenen Start noch nicht, wird der Stopp trotzdem gesendet und gilt erst mit einer späteren Rückmeldung als bestätigt; ging der Start verloren, genügt nach 60 s das gelesene „aus“. Eine geschaltete Steckdose in einer Anlage mit mehreren Wallboxen löste außerdem bei jedem Start einen Fehler aus; nach dem Ausschalten bleibt sie nicht mehr reserviert. Siehe `docs/PLUGINS.md`.
+- Wallbox antwortet nicht: Überlast kurz nach dem Start, ein erreichtes Ladeziel und die Speicher-Untergrenze der PV-Unterstützung stoppen die Ladung jetzt auch während einer überbrückten Ablesung. Ein gescheiterter Stopp wird wiederholt, bis er bestätigt ist, auch wenn sein Anlass inzwischen entfallen ist, und eine Speicherunterstützung endet mit dem Stopp. Siehe `docs/LOGGING.md`.
 
 ### Breaking Changes
 
