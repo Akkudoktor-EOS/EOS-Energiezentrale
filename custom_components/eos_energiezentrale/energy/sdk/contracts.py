@@ -230,8 +230,15 @@ class WallboxDriver(ABC):
         if self._charge(amps,state) is not None:
             raise PluginContractError("Wallbox charge must return None")
 
+    #: Vehicle restarts sent by ``_hold`` so far. A plugin that restarts a vehicle raises it
+    #: by one before the restart command and never lowers it. Control compares it before and
+    #: after each ``hold``: a restarted vehicle may draw its full power again, so its power
+    #: counts against the import limit like a new release, also if the restart failed.
+    restarts: int = 0
+
     def hold(self, amps: float, state: WallboxReading) -> None:
-        """An unchanged charging release continues; drivers may recover a stalled vehicle."""
+        """An unchanged charging release continues; drivers may recover a stalled vehicle,
+        counted in ``restarts``."""
         from .sanitiser import charging_current, wallbox_reading
         state = wallbox_reading(state)
         amps = charging_current(amps,state)

@@ -530,7 +530,7 @@ Diese Werte stehen im Bereich **Technische Grenzen** der Integration:
 |---|---|---|
 | `capacity_wh` | `77000` | 1000–300000 Wh; nutzbare Fahrzeug-Batteriekapazität für die SoC-Schätzung. |
 | `charging_efficiency` | `0.9` | 0,1–1; angenommener Fahrzeug-Ladewirkungsgrad. |
-| `grid_limit_w` | `17250` | 1380–100000 W; Begrenzung der gesamten Netzbezugsleistung. |
+| `grid_limit_w` | `17250` | 1380–100000 W; Begrenzung der gesamten Netzbezugsleistung. Sie gilt für das Laden der Fahrzeuge und das Netzladen des Speichers gemeinsam; EOS kennt sie nicht und plant weiter mit voller Leistung. Ohne frischen Netzmesswert wird der Speicher nicht aus dem Netz geladen. Ablauf und Hysterese siehe [docs/DOCS.md](docs/DOCS.md#netzbezugsgrenze). |
 | `battery_charge_w` | `4760` | 0–50000 W; Ladebasis des Speichers. Bei mehreren Speichern gilt stattdessen die Summe der Ladeleistungen der Geräte. |
 | `battery_discharge_w` | `4760` | 0–50000 W; Entladebasis des Speichers. Bei mehreren Speichern gilt stattdessen die Summe der Entladeleistungen der Geräte. |
 | `allow_battery_export` | `false` | Erlaubnis für erzwungene Speicherentladung ins Netz; benötigt eine passende `grid_discharge`-Entität. |

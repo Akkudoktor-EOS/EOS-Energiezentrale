@@ -415,6 +415,31 @@ class ControllerRequirements(ControllerCase):
         self.assertEqual(self.battery.apply.call_args.args[0].mode, "grid_charge")
         self.assertNotIn("battery_grid_charge", self.app.errors)
 
+    def test_refused_grid_charge_frees_its_reserved_import(self):
+        # The grid limit reserves a grid charge before it is sent (storage_power.sending).
+        # A storage that refuses it holds instead, so the reserved import is free again;
+        # an accepted grid charge keeps it.
+        from custom_components.eos_energiezentrale.energy.sdk import GridChargeUnavailable
+        self.app.set_armed(True)
+        self.eos.plan.return_value = {"generated_at": NOW.isoformat(),
+            "instructions": [instruction(NOW - timedelta(minutes=5), "FORCED_CHARGE", 1)]}
+        self.battery.apply.side_effect = [GridChargeUnavailable(), None]
+        reserved = []
+        sending = self.app.storage_power.sending
+
+        def spy(command, *args, **kwargs):
+            sending(command, *args, **kwargs)
+            reserved.append(self.app.storage_power.charge_w)
+
+        with patch.object(self.app.storage_power, "sending", side_effect=spy):
+            self.app.tick(NOW, 0)
+        self.assertGreater(reserved[0], 0)
+        self.assertEqual(self.app.storage_power.charge_w, 0)
+        self.battery.apply.side_effect = None
+        self.app.tick(NOW, 0)
+        self.assertEqual(self.battery.apply.call_args.args[0].mode, "grid_charge")
+        self.assertGreater(self.app.storage_power.charge_w, 0)
+
     def test_storage_refusing_another_command_still_switches_control_off(self):
         # Only a planned grid charge has a safe replacement; any other refused command
         # keeps the previous behaviour.
