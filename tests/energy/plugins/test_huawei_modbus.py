@@ -247,6 +247,49 @@ def test_lost_start_acknowledgement_stops_the_forcible_command():
         assert server.writes[-1]==(47100,[0])
 
 
+def late_start(driver,server):
+    """The SDongle misses the start confirmation and applies the start only afterwards."""
+    write=driver.client.write
+    def unconfirmed(address,values):
+        if address==47100 and values==[1]: raise ModbusError('Start not confirmed')
+        write(address,values)
+    with patch.object(driver.client,'write',side_effect=unconfirmed):
+        with pytest.raises(ModbusError,match='not confirmed'):
+            driver.apply(BatteryCommand('grid_charge',1200),{})
+    assert not driver.owns_forcible
+    server.registers[47100]=1
+
+
+def test_a_late_applied_own_start_is_stopped_instead_of_seen_as_foreign():
+    with huawei() as (driver,server,_):
+        late_start(driver,server)
+        server.writes.clear()
+        driver.apply(BatteryCommand('limits',3000,3000),{})
+        assert server.registers[47100]==0 and (47100,[0]) in server.writes and not driver.owns_forcible
+        late_start(driver,server)
+        driver.apply(BatteryCommand('grid_charge',1500),{})  # Renewed instead of rejected.
+        assert server.registers[47100]==1 and get32(server,47247)==1500 and driver.owns_forcible
+
+
+def test_release_stops_a_late_applied_own_start():
+    with huawei() as (driver,server,_):
+        late_start(driver,server)
+        driver.release({})
+        assert server.registers[47100]==0
+
+
+def test_a_forcible_command_after_the_own_period_is_foreign_again():
+    with huawei() as (driver,server,_):
+        late_start(driver,server)
+        later=huawei_modbus.monotonic()+huawei_modbus.FORCIBLE_OWN_S+1
+        server.writes.clear()
+        with patch.object(huawei_modbus,'monotonic',return_value=later):
+            with pytest.raises(ModbusError,match='outside'):
+                driver.apply(BatteryCommand('limits',1000,1000),{})
+            driver.release({})
+        assert server.registers[47100]==1 and all(address!=47100 for address,_ in server.writes)
+
+
 def test_unconfirmed_writes_are_not_successful():
     with huawei() as (driver,server,_):
         driver.client.confirm_timeout,driver.client.confirm_interval=.3,.05
