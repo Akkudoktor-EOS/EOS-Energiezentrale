@@ -152,7 +152,9 @@ und Warnung im Log, wenn er 30 Sekunden anhält. Andere Lesefehler, etwa HTTP 40
 oder ungültige Antworten, erscheinen sofort; die Regelung überbrückt sie trotzdem
 höchstens 30 Sekunden (Wallbox: 120 Sekunden). Überschreitet der frische Netzbezug
 während einer überbrückten Wallbox-Ablesung die Netzbezugsgrenze, stoppt die Regelung
-die Wallbox trotzdem (`grid_limit_during_wallbox_hold`).
+die Wallbox trotzdem (`grid_limit_during_wallbox_hold`), ebenso bei erreichtem Ladeziel
+(`no_charge_demand`) und an der Speicher-Untergrenze der PV-Unterstützung
+(`battery_support_floor`). Ein gescheiterter Stopp wird im nächsten Zyklus wiederholt.
 Beginn und Ende einer solchen Überbrückung stehen nur im Debug-Log:
 `Device reading held: area=<wallbox_read|battery_read>` und
 `Device reading hold ended: area=… reason=<valid_reading|not_held>`.
@@ -196,6 +198,17 @@ Abrufs bzw. Befehls mehr als 150 Sekunden (30 Sekunden plus längstes Regelinter
 zurück, beginnt die 30-Sekunden-Frist neu. Ein einzelner Timeout eines Befehls, der
 nach einem früheren Ausfall länger nicht gesendet wurde (z. B. `release` oder `apply`
 nach einem Planwechsel), erscheint so nicht mehr sofort als Fehler.
+
+Verbietet der Zustand eines Speichers einen Befehl, wird nichts geschrieben und nicht
+wiederholt; `runtime` nennt die Ursache unter `details.reason` mit eigenem Hinweistext:
+`storage_mode` (Huawei: nicht „Eigenverbrauch maximieren“), `forcible_foreign` (fremde
+erzwungene Ladung/Entladung), `telemetry_missing` (kein gültiger Akkuzustand),
+`device_identity` (anderes Gerät am Anschluss) oder `power_limits_invalid`. Lehnt der
+Speicher ein von EOS geplantes Netzladen ab, weil „Laden aus dem Netz“ im Wechselrichter
+ausgeschaltet ist (`reason` `grid_charge_disabled`), läuft die Steuerung dagegen weiter:
+Sie hält den Ladestand (Entladesperre, PV-Laden bleibt möglich), und die Warnung
+`battery_grid_charge` (Kennung `system/battery_grid_charge`) bleibt sichtbar, bis Netzladen
+wieder angenommen wird oder nicht mehr geplant ist; Beginn und Ende stehen im Log.
 
 Ist ein Gerät während der Steuerung nicht erreichbar (auch Modbus-Ausnahme 10 oder 11
 eines Gateways wie des Victron GX), erscheint statt `runtime`
@@ -467,7 +480,9 @@ a notice and log warning only once it lasts 30 seconds. Other read failures, suc
 as HTTP 404 or invalid answers, appear at once; control still bridges them for at
 most 30 seconds (a wallbox: 120 seconds). If the fresh grid import exceeds the grid
 limit while a wallbox reading is bridged, control still stops the wallbox
-(`grid_limit_during_wallbox_hold`).
+(`grid_limit_during_wallbox_hold`), as it does when the charge target is reached
+(`no_charge_demand`) and at the lowest storage SoC of PV support (`battery_support_floor`).
+A failed stop is repeated in the next cycle.
 The start and end of such a bridge are only in the debug log:
 `Device reading held: area=<wallbox_read|battery_read>` and
 `Device reading hold ended: area=… reason=<valid_reading|not_held>`.
@@ -526,6 +541,17 @@ command lies more than 150 seconds (30 seconds plus the longest control interval
 back, the 30-second period starts again. A single timeout of a command not sent for
 a while after an earlier outage (e.g. `release` or `apply` after a plan change) thus
 no longer appears as an error at once.
+
+If the state of a storage forbids a command, nothing is written and nothing is retried;
+`runtime` names the cause under `details.reason` with its own notice text: `storage_mode`
+(Huawei: not "Maximise self-consumption"), `forcible_foreign` (a forced charge/discharge
+from elsewhere), `telemetry_missing` (no valid battery state), `device_identity` (another
+device at the connection) or `power_limits_invalid`. If the storage refuses a grid charge
+planned by EOS because "Charge from grid" is off in the inverter (`reason`
+`grid_charge_disabled`), control keeps running instead: it holds the state of charge (no
+discharge, PV charging stays possible), and the warning `battery_grid_charge` (ID
+`system/battery_grid_charge`) stays visible until a grid charge is accepted again or no
+longer planned; its start and end are logged.
 
 Plugin reads are monitored independently of the selected HA measurement sources.
 Exceptions, suppressed partial failures, incomplete/invalid telemetry and missing

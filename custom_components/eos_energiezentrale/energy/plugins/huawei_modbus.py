@@ -12,7 +12,7 @@ from time import monotonic
 
 from ._transport.modbus_tcp import ModbusTCP, ModbusError, checked_host
 from ..sdk import (
-    BatteryDriver, BatteryFeatures, BatteryReading, InverterDriver, InverterReading, Measurement,
+    BatteryDriver, BatteryFeatures, BatteryReading, GridChargeUnavailable, InverterDriver, InverterReading, Measurement,
     PluginField, PluginInfo, PluginParameterError, bounded, parameters, partial_read_failure,
     plugin_operation,
 )
@@ -124,9 +124,10 @@ class HuaweiConnection:
         except ValueError: pass
         return f'modbus:{host}:{self.client.port}:{self.client.unit}'
 
-    def fail(self,stage,address,count,message):
-        self.diagnostics['failure']={**self.context(stage,address,count),'type':'ModbusError'}
-        raise ModbusError(message)
+    def fail(self,stage,address,count,message,reason):
+        """A device state that forbids the operation; ``reason`` names it (failures.DEVICE_STATE_REASONS)."""
+        self.diagnostics['failure']={**self.context(stage,address,count),'type':'ModbusError','reason':reason}
+        raise ModbusError(message,reason=reason)
 
     def identity(self,battery):
         """Verify model, rating and string count once per connection; a new one may be another device.
@@ -144,16 +145,16 @@ class HuaweiConnection:
         self.power_limits=None
         name=b''.join(word.to_bytes(2,'big') for word in self.registers(30000,15,'identity'))
         if not name.rstrip(b'\0 ').startswith(b'SUN2000'):
-            self.fail('identity',30000,15,'Expected a Huawei SUN2000 inverter')
+            self.fail('identity',30000,15,'Expected a Huawei SUN2000 inverter','device_identity')
         strings=self.registers(30071,1,'identity')[0]
         rated=u32(self.registers(30073,2,'identity'))
         if not 1<=strings<=24 or not 0<rated<=200000:
             self.fail('identity',30071 if not 1<=strings<=24 else 30073,1 if not 1<=strings<=24 else 2,
-                      'Unexpected SUN2000 rating or string count')
+                      'Unexpected SUN2000 rating or string count','device_identity')
         self.identified_battery=False
         if battery:
             if self.registers(47000,1,'identity')[0]!=LUNA2000:
-                self.fail('identity',47000,1,'No LUNA2000 storage on this inverter')
+                self.fail('identity',47000,1,'No LUNA2000 storage on this inverter','device_identity')
             self.identified_battery=True
         self.rated,self.strings=rated,strings
         self.identified=self.client.opened
@@ -237,7 +238,7 @@ class HuaweiConnection:
         charge,discharge=u32(data[:2]),u32(data[2:])
         if not 0<charge<=100000 or not 0<discharge<=100000:
             self.power_limits=None
-            self.fail('power_limits',37046,4,'Invalid LUNA2000 power limits')
+            self.fail('power_limits',37046,4,'Invalid LUNA2000 power limits','power_limits_invalid')
         self.power_limits=(charge,discharge,monotonic())
         return charge,discharge
 
@@ -287,13 +288,15 @@ class HuaweiModbus(BatteryDriver):
         connection.identity(True)
         soc,power=connection.recent_storage()
         if soc is None or power is None:
-            connection.fail('battery_status',37762,5,'Fresh LUNA2000 telemetry required')
+            connection.fail('battery_status',37762,5,'Fresh LUNA2000 telemetry required','telemetry_missing')
         mode,grid_charging=connection.registers(47086,2,'working_mode')
         if mode!=SELF_CONSUMPTION:
-            connection.fail('working_mode',47086,1,'Storage working mode must be maximise self-consumption')
+            connection.fail('working_mode',47086,1,'Storage working mode must be maximise self-consumption',
+                            'storage_mode')
         forcible=connection.registers(47100,1,'forcible_state')[0]
         if forcible not in (0,1,2) or forcible and not self.owns_forcible:
-            connection.fail('forcible_state',47100,1,'Forcible charge/discharge active outside this plugin')
+            connection.fail('forcible_state',47100,1,'Forcible charge/discharge active outside this plugin',
+                            'forcible_foreign')
         maximum_charge,maximum_discharge=connection.limits(cached=True)
         self._operation_context={'stage':'dispatch'}
         charge=floor(min(maximum_charge,command.charge_w))
@@ -302,7 +305,9 @@ class HuaweiModbus(BatteryDriver):
         if command.mode=='grid_discharge': charge=0
         target=1 if command.mode=='grid_charge' and charge>0 else 2 if command.mode=='grid_discharge' and discharge>0 else 0
         if target==1 and grid_charging!=1:
-            connection.fail('grid_charge_function',47087,1,'Charging from the grid is disabled in the inverter')
+            # "Charge from grid" is off in the inverter (47087); nothing is written and control
+            # holds the charge instead.
+            raise GridChargeUnavailable('Charging from the grid is disabled in the inverter')
         try:
             if forcible and forcible!=target:
                 connection.write(47100,[0],'forcible_stop')

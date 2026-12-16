@@ -12,7 +12,7 @@ the control's idle detection (vehicle full or not connected).
 from dataclasses import replace
 
 from ..sdk import (
-    Measurement, PluginField, PluginInfo, PluginParameterError, WallboxDriver, WallboxFeatures,
+    Measurement, PendingStart, PluginField, PluginInfo, PluginParameterError, WallboxDriver, WallboxFeatures,
     WallboxReading, confirmed_state, entity_reading, instant, number, parameters, plugin_operation,
     reading,
 )
@@ -34,6 +34,14 @@ class SwitchedSocket(WallboxDriver):
         # Without a wallbox SoC a vehicle integration can provide it.
         PluginField("soc", "Vehicle SoC (%) (optional)", required=False, default="", domains=("sensor",)),
     )
+    _pending_start = None
+
+    @property
+    def pending_start(self):
+        """The own start; created on first use, like in ``EntityWallbox``."""
+        if self._pending_start is None:
+            self._pending_start = PendingStart()
+        return self._pending_start
 
     def __init__(self, ha, params):
         values = parameters(self.configuration, params)
@@ -62,6 +70,7 @@ class SwitchedSocket(WallboxDriver):
         watts = reading(states, self.ids["power"], now, "power", 120)
         power = states.get(self.ids["power"], {})
         enabled = switch == "on"
+        self.pending_start.observe(states.get(self.ids["enable"], {}))
         if switch not in {"on", "off"}:
             status = "unknown"
         elif self.ids["status"]:
@@ -87,6 +96,10 @@ class SwitchedSocket(WallboxDriver):
     def _pause(self, state):
         self._operation_context = {'stage': 'stop_request', 'parameter': 'switch'}
         entity = self.ids["enable"]
+        if self.pending_start.active():
+            self._operation_context = {'stage': 'stop_confirmation', 'parameter': 'switch'}
+            self.pending_start.stop(self.ha, entity)
+            return
         if not state.enabled and state.status not in {"unknown", "unavailable", ""}:
             return
         current = self.ha.state(entity).get("state")
@@ -102,6 +115,8 @@ class SwitchedSocket(WallboxDriver):
         if state.enabled:
             return
         self._operation_context = {'stage': 'enable_request', 'parameter': 'switch'}
+        # Set before the command: a timeout does not prove that it was not carried out.
+        self.pending_start.begin()
         self.ha.set(self.ids["enable"], True)
         self._operation_context = {'stage': 'enable_confirmation', 'parameter': 'switch'}
         confirmed_state(self.ha, self.ids["enable"], lambda row: row.get("state") == "on")

@@ -80,6 +80,14 @@ class StoragePower:
         # Time of the last change of the grid charging power, see changed_seconds.
         self.charge_changed_at = None
 
+    def state(self):
+        """The command state without the readings, see ``withdraw``."""
+        return {key: value for key, value in vars(self).items() if key != 'trace'}
+
+    def withdraw(self, state):
+        """Undo ``sending`` of a command the storage refused before writing anything."""
+        vars(self).update(state)
+
     @staticmethod
     def _targets(command):
         charge = command.charge_w if command is not None and command.mode == 'grid_charge' else 0

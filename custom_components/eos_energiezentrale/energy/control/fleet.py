@@ -99,7 +99,13 @@ class MeteredAdapter:
         self.ha,self.options,self.identity,self.targets=ha,options,identity,targets
         self.rows=None
         self.commanded={}
-        self.ids=WALLBOX_DRIVERS[options["wallbox_type"]](None,json.loads(options["wallbox_parameters"])).ids
+        driver=WALLBOX_DRIVERS[options["wallbox_type"]](None,json.loads(options["wallbox_parameters"]))
+        self.ids=driver.ids
+        # A charger with a fixed current has no entities for current and phases. Only a plugin
+        # that names its current and phases has a known power; others are reserved as before.
+        amps,phases=getattr(driver,"amps",None),getattr(driver,"phase_count",None)
+        self.fixed_w=(amps*phases*230 if getattr(driver.features,"fixed_current",False) is True
+                      and isinstance(amps,(int,float)) and isinstance(phases,(int,float)) else None)
     def states(self):
         return deepcopy(self.rows) if self.rows is not None else self.ha.states()
     def state(self,entity):
@@ -116,8 +122,11 @@ class MeteredAdapter:
         self.commanded=commanded
         self.targets[self.identity]=target
     def setpoint(self,commanded):
+        """Power [W] the commanded wallbox state may draw; reserved for the other vehicles."""
         if not commanded.get(self.ids["enable"],self.ha.state(self.ids["enable"]).get("state")=="on"):
             return 0
+        if self.fixed_w is not None:
+            return self.fixed_w
         try:
             amps=float(commanded.get(self.ids["current"],self.ha.state(self.ids["current"]).get("state")))
             phases=float(commanded.get(self.ids["phases"],self.ha.state(self.ids["phases"]).get("state")))
@@ -271,6 +280,14 @@ class FleetController(Controller):
     def tick(self,now,clock):
         for _,app,_ in self.controllers:
             app.begin_cycle(now)
+        try:
+            self.fleet_tick(now,clock)
+        finally:
+            # The snapshot only holds for this cycle: a release afterwards needs current states.
+            for _,_,proxy in self.controllers:
+                proxy.rows=None
+
+    def fleet_tick(self,now,clock):
         rows=self.real_ha.states()
         opts=self.config.options
         if any(app.backup_paused for _,app,_ in self.controllers):
@@ -328,7 +345,7 @@ class FleetController(Controller):
                     app.restore_pending=True
             try:
                 Controller.tick(app,now,clock)
-                if getattr(app.config.wallbox,"device_key",None):
+                if getattr(app.config.wallbox,"device_key",None) or proxy.fixed_w is not None:
                     target=app.commanded_car_w
                     if target is None and box.enabled and box.phases is not None and box.amps is not None:
                         target=box.phases*box.amps*(box.nominal_voltage or 230)
@@ -408,6 +425,7 @@ class FleetController(Controller):
         self.history.write(now,self.live)
         if ('battery' not in self.control_domains() or any(app.backup_paused for _,app,_ in self.controllers)
                 or not any(app.owned for _,app,_ in self.controllers)):
+            self.grid_charge_refused(None)
             return
         self.control_step="battery_control"
         battery=self.read_control_input(self.battery_driver,rows,now,'battery_read')
@@ -432,6 +450,7 @@ class FleetController(Controller):
             command=BatteryCommand('limits',0,opts['battery_discharge_w'])
         if command is None:
             self.battery_call(self.battery_driver.release,rows,grid=grid)
+            self.grid_charge_refused(None)
         else:
             minimum=max((app.config.daily['battery_pv_min_soc'] for _,app,_ in self.controllers
                          if app.pv_support.active),default=self.config.daily['battery_min_soc'])
@@ -439,7 +458,7 @@ class FleetController(Controller):
             required=max((app.pv_support.required_w for _,app,_ in self.controllers if app.pv_support.active),default=0)
             if command.net_demand_w is not None and required:
                 command=replace(command,required_discharge_w=required)
-            self.battery_call(self.battery_driver.apply,command,rows,grid=grid)
+            self.battery_call(self.apply_battery,self.battery_driver,command,rows,grid=grid)
 
     def release_battery(self,states):
         self.battery_driver.release(states)
@@ -493,6 +512,9 @@ class FleetController(Controller):
                     app.config.wallbox.pause(app.config.wallbox.read(states,now))
             except Exception as error:
                 errors.append(error)
+            else:
+                # Nothing is commanded any more; a later tick must not reserve it again.
+                app.commanded_car_w=None
             app.pv_session=False
             app.phase_target=app.candidate=None
             self.targets[key]=0

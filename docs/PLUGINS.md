@@ -590,7 +590,14 @@ Plugin Befehle ab und ändert den Modus nicht.
 - **Netzladung** startet eine erzwungene Ladung (47100 = 1) mit der gewünschten
   Leistung (47247) für 5 Minuten (47083). Jeder Befehl erneuert die Dauer; ohne
   Erneuerung endet die Ladung von selbst. Dafür muss in der App **Laden aus dem
-  Netz** eingeschaltet sein (47087); sonst wird der Befehl abgewiesen.
+  Netz** eingeschaltet sein (47087). Ist es aus, schreibt das Plugin nichts und löst
+  `GridChargeUnavailable` aus; die Steuerung läuft weiter, hält den Ladestand
+  (Entladesperre, PV-Laden bleibt möglich) und zeigt die Warnung
+  `battery_grid_charge`.
+- Verbietet der Zustand des Geräts einen Befehl, schreibt das Plugin nichts und nennt
+  die Ursache als `reason`: `storage_mode` (nicht „Eigenverbrauch maximieren“),
+  `forcible_foreign` (fremde erzwungene Ladung/Entladung), `telemetry_missing`
+  (kein gültiger Akkuzustand), `device_identity` oder `power_limits_invalid`.
 - **Netzeinspeisung** arbeitet genauso als erzwungene Entladung (47100 = 2, 47249)
   und nur mit `grid_discharge_supported`.
 - Die Leistung wird auf die vom Akku gemeldeten Höchstwerte (37046/37048) begrenzt
@@ -1179,6 +1186,18 @@ freigegebenes, angeschlossenes Fahrzeug keinen Strom aufnimmt, mit einer festen 
 aus `energy/sdk/failures.py` (`IDLE_REASONS`) oder `None`. Die Energiezentrale nutzt
 sie nur für den Hinweis „Fahrzeug lädt trotz Freigabe nicht“; Fehler darin ändern die
 Regelung nicht.
+Schaltet ein Wallbox-Plugin über einen HA-Schalter frei, beweist dessen „aus“ kurz nach dem
+Start noch keinen Stopp: Home Assistant zeigt den eigenen Start womöglich noch nicht.
+`PendingStart` aus `energy/sdk` merkt sich den eigenen Start (`begin()` vor dem Einschalten,
+`observe(row)` mit dem gelesenen Schalter) und schaltet mit `stop(ha, entity)` aus. Der Stopp
+gilt erst durch ein nach der ersten Stopp-Anfrage gemeldetes „aus“ als bestätigt, auch wenn
+es erst bei einer Wiederholung ankommt; Meldungen mit einem Zeitpunkt in der Zukunft zählen nie.
+Sonst löst `stop()` `DeviceConfirmationError` aus und die Regelung wiederholt ihn. `active()` sagt, ob ein Start
+noch aussteht. Ein nach `START_EXPIRY_S` (60 s) noch unbestätigter Start gilt als verloren: `active()` vergisst
+ihn samt Stopp-Anfrage und liefert `False`, `observe()` und `stop()` prüfen ebenso. Dann bestätigt das gelesene
+„aus“ den Stopp, auch wenn Home Assistant einen unveränderten Zustand nicht neu meldet (etwa ein Zigbee-Schütz).
+`EntityWallbox` und `switched_socket` nutzen es bereits und legen es beim ersten Zugriff an (Property
+`pending_start`); so fehlt es auch Unterklassen mit eigenem `__init__` ohne `super().__init__()` nicht.
 Ein optionales `close(self)` beendet nach bestätigter Geräterückgabe beim Entladen
 der Integration eigene Listener oder Verbindungen (siehe OCPP). Feldtyp `password`
 zeigt ein verdecktes Eingabefeld; der gespeicherte Wert wird nie als Vorgabewert an
@@ -1200,6 +1219,13 @@ es `DeviceReadError` aus (`energy.failures`), ohne etwas zu senden oder die Wall
 selbst zu stoppen; die Regelung behält dann den zuletzt bestätigten Befehl. Ein Plugin braucht
 deshalb keine eigene Wiederholung über mehrere Regelzyklen und darf keine
 veralteten Werte als neue Messung ausgeben.
+
+Lehnt ein Speicher einen `grid_charge`-Befehl wegen einer eigenen Einstellung ab (etwa
+„Laden aus dem Netz“ aus), löst das Plugin vor jedem Schreibzugriff
+`GridChargeUnavailable` aus (`energy.sdk`). Das ist kein Gerätefehler: Die Regelung
+sendet stattdessen `block_discharge` mit derselben Ladegrenze und zeigt die Warnung
+`battery_grid_charge`, statt die Steuerung abzuschalten. Für andere Befehle bleibt die
+Ausnahme ein gewöhnlicher Fehler.
 
 Reine PV-Wechselrichter verwenden `PluginInfo(..., kind="inverter")` und
 implementieren ausschließlich `_read(self, states, now) -> InverterReading`.
