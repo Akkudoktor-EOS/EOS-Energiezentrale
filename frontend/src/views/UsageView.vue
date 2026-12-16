@@ -17,7 +17,7 @@ import { profileOf, slotsOf, type BinGroup } from '@/utils/usageCharts'
  */
 const props = defineProps<{ reportKey: string; /** Time of the panel snapshot; a newer one may reload the report. */ tick: number }>()
 const store = useUsageStore()
-const { host, text, charts, period, unit, report, loading, error } = store
+const { host, text, charts, period, unit, date, report, loading, error } = store
 const { t } = host
 const viewport = useViewport()
 const open = !narrowScreen()
@@ -33,13 +33,19 @@ const keys = computed(() => store.keys())
 const view = computed(() => report.value?.views?.[key.value])
 const balance = computed(() => report.value?.balance ?? null)
 const amount = computed(() => entryOf(report.value, key.value)?.total)
+// Without a report nothing is known about the period: no zero consumption, no empty intervals.
+const unavailable = computed(() => !report.value && !loading.value && error.value !== null)
 const range = computed(() => {
-  const data = report.value
-  if (!data) return ''
+  const day = report.value?.date ?? date.value
+  if (!day) return ''
   const options: Record<Period, Intl.DateTimeFormatOptions> = { day: { dateStyle: 'long' }, month: { year: 'numeric', month: 'long' }, year: { year: 'numeric' } }
-  return new Intl.DateTimeFormat(host.locale(), { timeZone: 'UTC', ...options[period.value] }).format(new Date(`${data.date}T12:00:00Z`))
+  return new Intl.DateTimeFormat(host.locale(), { timeZone: 'UTC', ...options[period.value] }).format(new Date(`${day}T12:00:00Z`))
 })
-const current = computed(() => !report.value || report.value.end > store.today())
+const current = computed(() => {
+  if (report.value) return report.value.end > store.today()
+  const digits = { day: 10, month: 7, year: 4 }[period.value]
+  return !date.value || date.value.slice(0, digits) >= store.today().slice(0, digits)
+})
 const simulation = computed(() => key.value === 'simulation')
 const device = computed(() => (key.value.startsWith('car/') || ['house', 'heat', 'grid', 'car'].includes(key.value) ? key.value : null))
 const eyebrow = computed(() => {
@@ -85,7 +91,11 @@ const legend = computed<LegendItem[]>(() => {
       { label: t('usage.pv_forecast'), color: null },
     ]
   }
-  if (key.value === 'grid') return [{ label: `↑ ${t('usage.import')}`, color: SOURCE_COLORS.grid }, { label: `↓ ${t('usage.feed_in')}`, color: SOURCE_COLORS.pv }]
+  if (key.value === 'grid') {
+    // Costs and credits change sides with negative prices; only the energy chart has fixed directions.
+    const [up, down] = shownUnit.value === 'eur' ? ['', ''] : ['↑ ', '↓ ']
+    return [{ label: `${up}${t('usage.import')}`, color: SOURCE_COLORS.grid }, { label: `${down}${t('usage.feed_in')}`, color: SOURCE_COLORS.pv }]
+  }
   return SOURCES.filter(source => source !== 'unknown' || (amount.value?.sources.unknown?.kwh ?? 0) > 0.0001).map(source => ({ label: t(`billing.${source}`), color: SOURCE_COLORS[source] }))
 })
 // Older days have no minute values left; their kW view shows hourly energy instead.
@@ -160,7 +170,7 @@ function centerChip() {
         </div>
         <div id="usage-charts">
           <UsageChart v-if="chart" :model="chart" :readout="charts.readout" @bin="choose" />
-          <p v-else class="empty-state">{{ t('billing.no_data') }}</p>
+          <p v-else class="empty-state">{{ t(unavailable ? 'billing.report_unavailable' : 'billing.no_data') }}</p>
         </div>
         <p class="footnote" aria-live="polite">{{ binHint }}</p>
       </section>
@@ -208,7 +218,7 @@ function centerChip() {
             <a v-if="fact.href" class="row rowlink" :href="fact.href"><span><b>{{ fact.title }}</b><br><small>{{ fact.text }}</small></span><span class="tag accent">{{ fact.tag }}</span></a>
             <div v-else class="row"><span><b>{{ fact.title }}</b><br><small>{{ fact.text }}</small></span><span class="tag">{{ fact.tag }}</span></div>
           </template>
-          <p v-if="!facts.length" class="footnote">{{ t(loading ? 'billing.loading' : 'billing.no_data') }}</p>
+          <p v-if="!facts.length" class="footnote">{{ t(loading ? 'billing.loading' : unavailable ? 'billing.report_unavailable' : 'billing.no_data') }}</p>
         </div>
       </details>
       <details class="plan-panel">

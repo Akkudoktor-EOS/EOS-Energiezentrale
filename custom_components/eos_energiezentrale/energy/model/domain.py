@@ -53,17 +53,24 @@ def plan_series(plan, resource):
     return sorted(result, key=lambda item: item.when)
 
 
-def current_instruction(plan, resource, now):
+def plan_valid(plan, now):
+    """Whether a plan was generated within the last hour and covers ``now``."""
     if not isinstance(plan, dict):
-        return None
+        return False
     generated = instant(plan.get("generated_at"))
     if not generated or not timedelta(0) <= now - generated < timedelta(hours=1):
-        return None
+        return False
     for key, is_valid in (("valid_from", lambda t: t <= now), ("valid_until", lambda t: now < t)):
         if plan.get(key) is not None:
             bound = instant(plan[key])
             if bound is None or not is_valid(bound):
-                return None
+                return False
+    return True
+
+
+def current_instruction(plan, resource, now):
+    if not plan_valid(plan, now):
+        return None
     raw = plan.get("instructions")
     if not isinstance(raw, list):
         return None
@@ -152,11 +159,12 @@ def current_for_power(power, phases, step, maximum, nearest=False, hard_limit=No
     if phases not in (1, 3) or not 0 < step <= 1:
         return None
     watts_per_amp = voltage * phases
-    budget = power + (watts_per_amp * step / 2 if nearest else 0)
-    if hard_limit is not None:
-        budget = min(budget, hard_limit)
-    amps = min(maximum, budget / watts_per_amp)
-    result = round(6 + floor((amps - 6) / step + 1e-9) * step, 6)
+    planned = (power + (watts_per_amp * step / 2 if nearest else 0)) / watts_per_amp
+    limit = maximum if hard_limit is None else min(maximum, hard_limit / watts_per_amp)
+    # A factor of EOS may be rounded: 6 A must not become 5.999999 A and stop the charge.
+    # The tolerance is for the plan only; device and grid limits are never rounded up.
+    steps = min(floor((planned - 6) / step + 1e-5), floor((limit - 6) / step + 1e-9))
+    result = round(6 + steps * step, 6)
     return result if result >= 6 else None
 
 
@@ -172,6 +180,9 @@ def estimate_soc(previous, measured, new_report, charging, previous_w, watts, se
         return measured
     if previous is None or not plugged or (measured is None and not charging):
         return None
+    if not capacity_wh or capacity_wh <= 0:
+        # Without a capacity no progress can be estimated: only a reading counts.
+        return measured
     if charging and previous_w > 0 and watts > 0 and 0 < seconds <= 20:
         return min(100, previous + previous_w * seconds * efficiency * 100 / (3600 * capacity_wh))
     return previous
