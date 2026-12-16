@@ -278,6 +278,7 @@ class FleetController(Controller):
             self.config.update({**self.config.daily,**{key:shared_checked[key] for key in shared}},manage_battery_limits=bool(shared.keys() & {"battery_min_soc","battery_max_soc"}))
 
     def tick(self,now,clock):
+        """One cycle of every vehicle, then their exchange with EOS that control does not wait for."""
         for _,app,_ in self.controllers:
             app.begin_cycle(now)
         try:
@@ -286,6 +287,8 @@ class FleetController(Controller):
             # The snapshot only holds for this cycle: a release afterwards needs current states.
             for _,_,proxy in self.controllers:
                 proxy.rows=None
+        for _,app,_ in self.controllers:
+            app.send_measurements()
 
     def fleet_tick(self,now,clock):
         rows=self.real_ha.states()
@@ -344,7 +347,7 @@ class FleetController(Controller):
                 if self.restore_pending:
                     app.restore_pending=True
             try:
-                Controller.tick(app,now,clock)
+                app.control_tick(now,clock)
                 if getattr(app.config.wallbox,"device_key",None) or proxy.fixed_w is not None:
                     target=app.commanded_car_w
                     if target is None and box.enabled and box.phases is not None and box.amps is not None:
