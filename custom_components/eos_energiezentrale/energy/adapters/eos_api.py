@@ -10,7 +10,7 @@ from ..eos.battery_profile import (
     accounting_values, confirmed, limits_patch, matches, profiled, updated_collection,
 )
 from ..eos.efficiency_curves import CurveError, battery_curves, inverter_curves
-from ..sdk.failures import BackendError, SolutionStartUnknown
+from ..sdk.failures import BatteryMissing, BackendError, SolutionStartUnknown
 from ..sdk.http import base_url, configuration_lock, request, set_backend_timeout
 from ..sdk.values import instant, number
 
@@ -123,29 +123,40 @@ class EOS:
             if value is not None and -10 <= value <= 10:
                 return {"constant_ct": value*100}
         # EOS prediction values use currency/Wh; preserve sign and interval bounds.
-        query = urlencode({"key":"feed_in_tariff_wh", "start_datetime":(now-timedelta(hours=1)).isoformat(),
+        # Missing values arrive as null: they end the interval before them.
+        query = urlencode({"key":"feed_in_tariff_wh", "processing":"raw", "dropna":"false", "start_datetime":(now-timedelta(hours=1)).isoformat(),
                            "end_datetime":(now+timedelta(hours=24)).isoformat()})
         response = request(self.url + "/v1/prediction/series?" + query)
         data = response.get("data") if isinstance(response, dict) else None
         if not isinstance(data, dict):
             raise ValueError("Feed-in tariff is not ready")
-        points = sorted((instant(stamp),number(value)) for stamp,value in data.items()
-                        if instant(stamp) is not None and number(value) is not None)
+        # A null is a known gap; an unreadable value is no answer about its interval.
+        points = sorted(((instant(stamp),None if value is None else number(value),value is None)
+                         for stamp,value in data.items() if instant(stamp) is not None), key=lambda point: point[0])
+        # A price holds for one step of the series, at most an hour; it never fills a gap.
+        steps = [following[0]-point[0] for point,following in zip(points,points[1:]) if following[0]>point[0]]
+        cadence = min([timedelta(hours=1),*steps])
         rows = []
-        for index,(stamp,value) in enumerate(points):
-            end = min(stamp+timedelta(hours=1),points[index+1][0]) if index+1<len(points) else stamp+timedelta(minutes=15)
+        gap = False
+        for index,(stamp,value,missing) in enumerate(points):
+            end = (min(stamp+cadence,points[index+1][0]) if index+1<len(points)
+                   else stamp+min(cadence,timedelta(minutes=15)))
+            if value is None:
+                # EOS reports no price now: the series answers, the current price is unknown.
+                gap = gap or (missing and stamp<=now<end)
+                continue
             price = value*100000
             if -1000 <= price <= 1000 and end>stamp:
                 rows.append({"time":stamp.isoformat(),"end":end.isoformat(),"price_ct":price})
-        if not any(instant(row["time"])<=now<instant(row["end"]) for row in rows):
+        if not gap and not any(instant(row["time"])<=now<instant(row["end"]) for row in rows):
             raise ValueError("No current feed-in tariff")
         return {"series":rows}
 
     def battery_accounting(self, resource):
         configuration = request(self.url + "/v1/config")
-        battery = configuration.get("devices", {}).get("batteries", {}).get(resource)
+        battery = (configuration.get("devices", {}).get("batteries") or {}).get(resource)
         if not isinstance(battery, dict):
-            raise ValueError("Stationary battery configuration missing")
+            raise BatteryMissing("Stationary battery configuration missing")
         values = accounting_values(battery)
         values["curves"], values["curves_reason"] = self.efficiency_curves(configuration, resource, battery)
         return values
@@ -163,7 +174,8 @@ class EOS:
         if not profiled(battery) or not isinstance(battery.get("battery_profile"), str):
             return None, "no_battery_profile"
         try:
-            curves = {"battery": battery_curves(self.profile("battery", battery["battery_profile"])), "inverter": None}
+            curves = {"battery": battery_curves(self.profile("battery", battery["battery_profile"]),
+                                                battery.get("profile_adjustment")), "inverter": None}
         except HTTPError as error:
             return None, "profile_api_missing" if error.code == 404 else "battery_profile_unavailable"
         except CurveError:

@@ -273,6 +273,24 @@ class HomeAssistantRequirements(HomeAssistantCase):
         self.assertEqual(coordinator.accounting.current.pv_price(), 8.2)
         self.assertEqual(coordinator.accounting.current.effective()["capacity_wh"], 11000)
 
+    async def test_accounting_refresh_keeps_why_efficiency_curves_are_missing_and_warns_once(self):
+        from zoneinfo import ZoneInfo
+        from custom_components.eos_energiezentrale.energy.accounting.ledger import Accounting
+
+        coordinator, app = self.controller()
+        ledger = coordinator.accounting.current = Accounting(self.directory, ZoneInfo("Europe/Berlin"))
+        app.config.eos.feedin_accounting.return_value = {"constant_ct": 8.2}
+        app.config.eos.battery_accounting.side_effect = lambda _resource: {
+            "capacity_wh": 11000, "charge_efficiency": .95, "discharge_efficiency": .95,
+            "curves": None, "curves_reason": "battery_profile_unavailable"}
+        with self.assertLogs("custom_components.eos_energiezentrale.energy.accounting.ledger", "INFO") as logs:
+            for _ in range(2):
+                ledger.last_eos_attempt = None
+                coordinator.accounting.schedule_refresh()
+                await self.settle()
+        self.assertEqual(ledger.curves_reason_view(), "battery_profile_unavailable")
+        self.assertEqual(sum("battery_profile_unavailable" in line for line in logs.output), 1)
+
     async def test_shutdown_does_not_wait_for_slow_accounting_request(self):
         from threading import Event
         from zoneinfo import ZoneInfo
@@ -1952,6 +1970,40 @@ class HomeAssistantRequirements(HomeAssistantCase):
         await self.settle()
         self.assertTrue(app.battery_sync_managed())
         app.config.eos.set_battery_limits.assert_called_once_with("battery1", *app.battery_limits_request())
+
+    async def test_first_panel_save_of_other_site_settings_hands_the_limits_over(self):
+        app = Controller(Mock(), Configuration(dict(DEFAULTS), Mock(), self.directory))
+        app.config.eos = Mock()
+        coordinator = EnergyCoordinator(self.hass, self.entry, app)
+        # The panel sends only the edited fields; the limits shown with them are confirmed as well.
+        await coordinator.async_change(settings={"regulation_interval_s": 30})
+        await self.settle()
+        self.assertTrue(app.battery_sync_managed())
+        app.config.eos.set_battery_limits.assert_called_once_with("battery1", *app.battery_limits_request())
+
+    async def test_other_settings_from_entities_or_without_storage_keep_the_limits_unmanaged(self):
+        for source, battery_count in (("entity:user", None), ("panel", 0)):
+            with self.subTest(source=source):
+                app = Controller(Mock(), Configuration(dict(DEFAULTS), Mock(), self.directory))
+                app.config.eos = Mock()
+                app.config.battery_limits_managed = False
+                if battery_count is not None:
+                    app.config.battery = Mock(driver=Mock(site_summary={'battery_count': battery_count}))
+                coordinator = EnergyCoordinator(self.hass, self.entry, app)
+                await coordinator.async_change(settings={"reserve_w": 200}, source=source)
+                await self.settle()
+                self.assertFalse(app.battery_sync_managed())
+                app.config.eos.set_battery_limits.assert_not_called()
+
+    async def test_a_site_without_storage_never_sends_battery_limits(self):
+        app = Controller(Mock(), Configuration(dict(DEFAULTS), Mock(), self.directory))
+        app.config.eos = Mock()
+        # Saved by an earlier release; EOS holds no battery for this site.
+        app.config.battery_limits_managed = True
+        app.config.battery = Mock(driver=Mock(site_summary={'battery_count': 0}))
+        coordinator = EnergyCoordinator(self.hass, self.entry, app)
+        coordinator.eos_sync.schedule_battery()
+        self.assertIsNone(coordinator.eos_sync.battery_task)
 
     async def test_eos_sync_failure_log_excludes_exception_details_and_repeated_retries(self):
         app = Controller(Mock(), Configuration(dict(DEFAULTS), Mock(), self.directory))

@@ -88,7 +88,8 @@ def view_state(data, now):
     eos_run = (data.get('eos_run') or {}).get('state')
     result['eos_status'] = (eos_run if eos_run in ('calculating', 'updating') else
         'fetch_failed' if data.get('errors', {}).get('eos') else
-        'plan_available' if any(data.get('plan', {}).values()) else 'no_plan')
+        # A valid plan may hold no instruction, e.g. without storage and with every vehicle unplugged.
+        'plan_available' if any(data.get('plan', {}).values()) or data.get('plan_end') else 'no_plan')
     limits = data.get('battery_limits') or {}
     result['battery_limits_status'] = ('failed' if 'battery_limits' in data.get('errors', {}) else
         'confirmed' if limits.get('confirmed') else 'pending' if limits.get('managed') else 'unmanaged')
