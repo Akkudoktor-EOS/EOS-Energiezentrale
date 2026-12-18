@@ -17,7 +17,10 @@ from zoneinfo import ZoneInfo
 
 SECTIONS = ("Features", "Bugfixes", "Breaking Changes", "Security")
 VERSION = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\Z")
-BUILD_VERSION = re.compile(r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:b[1-9][0-9]*)?\Z')
+# Betas are release candidates numbered per version (``1.2.0rc1``); earlier betas carried the
+# run ID (``1.2.0b123``) and stay valid for existing tags.
+BUILD_VERSION = re.compile(r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:b[1-9][0-9]*|rc[1-9][0-9]*)?\Z')
+PUBLISH_ATTEMPTS = 3
 MANIFEST = 'custom_components/eos_energiezentrale/manifest.json'
 ORIGIN = '.release-source.json'
 # The original repository; its stable releases define which draft bullets are released.
@@ -396,6 +399,24 @@ def clean_branch_changelog(github, source, branch):
     return target
 
 
+class ReservedVersion(ValueError):
+    """Another run published this version for different inputs in the meantime."""
+
+
+def resume_release(github, version, source, channel):
+    """The published plan of ``version`` if it belongs to ``source`` and ``channel``."""
+    target = github.tag_commit('v'+version)
+    if target is None:
+        return None
+    origin = source_origin(github, 'v'+version, target)
+    if origin.get('source_commit') != source or origin.get('channel') != channel:
+        return None
+    notes = notes_for_version(file_at(github, target, 'CHANGELOG.md'), version)
+    if hashlib.sha256(notes.encode()).hexdigest() != origin.get('notes_sha256'):
+        raise ValueError('Release notes do not match their provenance')
+    return {'version':version, 'notes':notes, 'origin':origin, 'target':target}
+
+
 def build_plan(root, github, source, channel, beta_number=None, branch='main', today=None):
     if not re.fullmatch(r'[0-9a-f]{40}', source or '') or channel not in ('stable', 'beta'):
         raise ValueError('Release needs a full source SHA and a stable/beta channel')
@@ -418,23 +439,13 @@ def build_plan(root, github, source, channel, beta_number=None, branch='main', t
     refs = github.request('/git/matching-refs/tags/v') or []
     versions = {item['ref'].removeprefix('refs/tags/v'):item['object']['sha'] for item in refs
                 if item['ref'].startswith('refs/tags/v') and BUILD_VERSION.fullmatch(item['ref'][11:])}
-    # Resume a complete or partially published run, including retries on a later day.
-    for version, target in versions.items():
-        candidate = (channel == 'beta' and version.endswith('b'+str(beta_number)) or
-                     channel == 'stable' and VERSION.fullmatch(version) and
-                     tuple(map(int, version.split('.'))) >= tuple(map(int, base.split('.'))))
-        if not candidate:
-            continue
-        resolved_target = github.tag_commit('v'+version)
-        origin = source_origin(github, 'v'+version, resolved_target)
-        if origin.get('source_commit') == source and origin.get('channel') == channel:
-            release_text = file_at(github, resolved_target, 'CHANGELOG.md')
-            notes = notes_for_version(release_text, version)
-            if hashlib.sha256(notes.encode()).hexdigest() != origin.get('notes_sha256'):
-                raise ValueError('Release notes do not match their provenance')
-            return {'version':version, 'notes':notes, 'origin':origin, 'target':resolved_target}
-        if channel == 'beta':
-            raise ValueError('This beta run number already belongs to a different source')
+    # Resume a complete or partially published stable run, including retries on a later day.
+    if channel == 'stable':
+        for version in versions:
+            if VERSION.fullmatch(version) and tuple(map(int, version.split('.'))) >= tuple(map(int, base.split('.'))):
+                resumed = resume_release(github, version, source, channel)
+                if resumed is not None:
+                    return resumed
     sections = added_notes(current, previous)
     if baseline is not None:
         # Dependency updates since the last stable source, e.g. from Dependabot.
@@ -459,12 +470,22 @@ def build_plan(root, github, source, channel, beta_number=None, branch='main', t
                 [tuple(map(int, value.split('.'))) for value in versions if VERSION.fullmatch(value)])
     version = next_version('.'.join(map(str, floor)), sections)
     if channel == 'beta':
-        version += 'b'+beta_number
+        # Release candidates are numbered per version. A source that already has one,
+        # e.g. a retried run, keeps it; any other source gets the next number.
+        numbers = sorted((int(match[1]) for value in versions
+                          if (match := re.fullmatch(re.escape(version)+r'rc([1-9][0-9]*)', value))), reverse=True)
+        for number in numbers:
+            resumed = resume_release(github, f'{version}rc{number}', source, channel)
+            if resumed is not None:
+                return resumed
+        version += f'rc{(numbers[0] if numbers else 0) + 1}'
     notes = render_notes(sections)
     date = today or datetime.now(ZoneInfo('Europe/Berlin')).date().isoformat()
     origin = {'version':version, 'source_commit':source, 'channel':channel, 'branch':branch,
               'date':date, 'notes_sha256':hashlib.sha256(notes.encode()).hexdigest(),
-              'source_changelog_sha256':hashlib.sha256(text.encode()).hexdigest()}
+              'source_changelog_sha256':hashlib.sha256(text.encode()).hexdigest(),
+              # The publishing run; it also tells concurrent runs of one source apart.
+              **({'build':beta_number} if channel == 'beta' else {})}
     changelog = '# Changelog\n\n## '+version+' - '+date+'\n\n'+notes+'\n'+history+'\n'
     return {'version':version, 'notes':notes, 'origin':origin, 'changelog':changelog, 'target':None}
 
@@ -522,11 +543,24 @@ def publish_build(github, plan, bundle=None):
                 raise
             target = github.tag_commit(tag)
             if target is None or source_origin(github, tag, target) != origin:
-                raise ValueError('Concurrent publication reserved this version') from error
+                raise ReservedVersion('Concurrent publication reserved this version') from error
     beta = origin['channel'] == 'beta'
     body = plan['notes']+'\nSource: `'+origin['source_commit']+'`\n'
     return publish_release(github,version,body,target,prerelease=beta,
                            title=tag+' ('+origin['branch']+')' if beta else tag)
+
+
+def publish_planned(root, github, source, channel, build, branch, bundle):
+    """Plan and publish; a beta whose release candidate a concurrent run took gets the next."""
+    for attempt in range(PUBLISH_ATTEMPTS):
+        plan = build_plan(root, github, source, channel, build, branch)
+        try:
+            publish_build(github, plan, bundle)
+            return plan
+        except ReservedVersion:
+            if channel != 'beta' or attempt == PUBLISH_ATTEMPTS - 1:
+                raise
+    raise AssertionError('unreachable')
 
 
 def release_metadata(root):
@@ -684,10 +718,12 @@ def main():
             print('Branch changelog cleaned and CI dispatched:', target or 'no cleanup needed')
         elif args.command == 'plan' or (args.command == 'publish' and args.channel):
             github = GitHub(args.repository or '', os.environ.get('GH_TOKEN',''), read_only=args.command == 'plan')
-            plan = build_plan(args.root,github,args.commit,args.channel or 'stable',args.beta_number,args.branch)
-            version, notes = plan['version'], plan['notes']
             if args.command == 'publish':
-                publish_build(github,plan,bundle_files(args.root))
+                plan = publish_planned(args.root,github,args.commit,args.channel,args.beta_number,args.branch,
+                                       bundle_files(args.root))
+            else:
+                plan = build_plan(args.root,github,args.commit,args.channel or 'stable',args.beta_number,args.branch)
+            version, notes = plan['version'], plan['notes']
         elif args.command in {"prepare", "publish"}:
             if version is None:
                 raise ValueError('Use --channel for automatic New Version publishing')
