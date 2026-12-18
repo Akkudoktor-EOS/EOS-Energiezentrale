@@ -454,6 +454,12 @@ PyYAML-Pin, schlägt dessen Installation fehl, bis `PyYAML` im selben PR auf die
 HA-Version angehoben ist; die verlangte Version steht in den Paketmetadaten unter
 `https://pypi.org/pypi/homeassistant/<version>/json` (`requires_dist`).
 
+Alle Schritte von `github/codeql-action` (`init` und `analyze` in `codeql.yml`,
+`upload-sarif` in `ci.yml`) müssen dieselbe Version verwenden; sonst bricht CodeQL mit
+„Loaded a configuration file for version …, but running version …“ ab. Die Gruppe
+`codeql-action` in `.github/dependabot.yml` hebt sie deshalb in einem gemeinsamen PR an.
+Ein einzeln angehobener Schritt wird im selben PR mit den übrigen gleichgezogen.
+
 Dependabot und pip-audit erfassen `.semgrep/tool.json` nicht. Ein Semgrep-Update
 erfolgt manuell in einem eigenen PR: Release Notes lesen, `version` sowie `url`,
 `sha256` und `size` beider Wheels aus `https://pypi.org/pypi/semgrep/<version>/json`
