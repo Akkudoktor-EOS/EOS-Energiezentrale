@@ -8,8 +8,9 @@ import json
 import os
 import re
 import subprocess
+import time
 from pathlib import Path
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from zoneinfo import ZoneInfo
@@ -499,11 +500,15 @@ def build_plan(root, github, source, channel, build=None, branch='main', today=N
     return {'version':version, 'notes':notes, 'origin':origin, 'changelog':changelog, 'target':None}
 
 
-def bundle_files(root):
-    """Built frontend files {path: text} for the release commit; publishing needs the build."""
-    folder = root / BUNDLE_DIR
+def bundle_files(root, folder=None):
+    """Built frontend files {path: text} for the release commit; publishing needs the build.
+
+    ``folder`` is the downloaded build of the read-only frontend job; it defaults to the
+    build output in the checkout. Only .js/.css files become part of the release.
+    """
+    folder = Path(folder) if folder is not None else root / BUNDLE_DIR
     files = {f'{BUNDLE_DIR}/{path.relative_to(folder).as_posix()}': path.read_text(encoding='utf-8')
-             for path in sorted(folder.rglob('*')) if path.is_file() and path.suffix in BUNDLE_SUFFIXES} if folder.is_dir() else {}
+             for path in sorted(folder.rglob('*')) if path.is_file() and not path.is_symlink() and path.suffix in BUNDLE_SUFFIXES} if folder.is_dir() else {}
     if BUNDLE_ENTRY not in files:
         raise ValueError('Build the frontend (npm run build in frontend/) before publishing')
     return files
@@ -613,6 +618,25 @@ class GitHub:
         self.token = token
         self.read_only = read_only
         self.opener = build_opener(NoRedirect())
+        self.sleep = time.sleep
+
+    # Reads are repeated after transient server, rate-limit or network errors. Writes are
+    # never repeated here: the publication resumes them safely in a new run instead.
+    READ_ATTEMPTS = 3
+    TRANSIENT = frozenset({429, 500, 502, 503, 504})
+
+    @classmethod
+    def _transient(cls, error):
+        if isinstance(error, HTTPError):
+            headers = error.headers or {}
+            limited = error.code == 403 and (headers.get('Retry-After') or headers.get('X-RateLimit-Remaining') == '0')
+            return error.code in cls.TRANSIENT or bool(limited)
+        return isinstance(error, (URLError, TimeoutError, ConnectionError))
+
+    @staticmethod
+    def _delay(error, attempt):
+        retry_after = (getattr(error, 'headers', None) or {}).get('Retry-After', '')
+        return min(int(retry_after), 60) if str(retry_after).isdigit() else 2 ** attempt
 
     def request(self, path, method="GET", data=None):
         if self.read_only and method != 'GET':
@@ -623,15 +647,23 @@ class GitHub:
                                    "Accept": "application/vnd.github+json",
                                    "X-GitHub-Api-Version": "2022-11-28",
                                    "Content-Type": "application/json"})
-        try:
-            with self.opener.open(request, timeout=15) as response:
-                if response.status == 204:
+        for attempt in range(self.READ_ATTEMPTS):
+            try:
+                with self.opener.open(request, timeout=15) as response:
+                    if response.status == 204:
+                        return None
+                    return json.load(response)
+            except HTTPError as error:
+                if error.code == 404 and method == "GET":
                     return None
-                return json.load(response)
-        except HTTPError as error:
-            if error.code == 404 and method == "GET":
-                return None
-            raise
+                if method != 'GET' or attempt == self.READ_ATTEMPTS - 1 or not self._transient(error):
+                    raise
+                self.sleep(self._delay(error, attempt))
+            except (URLError, TimeoutError, ConnectionError) as error:
+                if method != 'GET' or attempt == self.READ_ATTEMPTS - 1:
+                    raise
+                self.sleep(self._delay(error, attempt))
+        raise AssertionError('unreachable')
 
     def tag_commit(self, tag):
         ref = self.request("/git/ref/tags/" + tag)
@@ -669,11 +701,13 @@ def check_local_tag(root, version, commit):
         raise ValueError("Could not inspect local release tags")
 
 
-def started_choice(github, run_id, own):
+def started_choice(github, run_id, own, *, after_failure=False):
     """Name of another release choice of this run that already started, if any.
 
     Waiting choices have no steps; a rejected choice completes without any. Two choices
     approved at the same time see each other running and both stop without publishing.
+    With ``after_failure`` (no release), a choice that failed does not count: choosing
+    to publish nothing after a failed publication ends the run instead of failing too.
     """
     if not str(run_id or '').isdigit() or not own.startswith(CHOICE_PREFIX):
         raise ValueError('Release choice needs the numeric run ID and its own job name')
@@ -683,9 +717,13 @@ def started_choice(github, run_id, own):
         raise ValueError('The jobs of this run could not be read')
     for job in jobs:
         name = job.get('name') or ''
-        if (name.startswith(CHOICE_PREFIX) and name != own
-                and (job.get('status') == 'in_progress' or job.get('status') == 'completed' and job.get('steps'))):
+        if not name.startswith(CHOICE_PREFIX) or name == own:
+            continue
+        if job.get('status') == 'in_progress':
             return name
+        if job.get('status') == 'completed' and job.get('steps'):
+            if not after_failure or job.get('conclusion') == 'success':
+                return name
     return None
 
 
@@ -721,12 +759,16 @@ def main():
                         help='reuse-checks: name of a job that must have succeeded for the parent; '
                              'claim-choice: the name of the running choice job')
     parser.add_argument('--run', help='claim-choice: ID of the workflow run')
+    parser.add_argument('--after-failure', action='store_true',
+                        help='claim-choice: a failed other choice does not block (no release only)')
+    parser.add_argument('--bundle-dir', type=Path,
+                        help='publish: folder with the built frontend bundle (default: the checkout build)')
     args = parser.parse_args()
     try:
         if args.command == 'claim-choice':
             # Read-only: only one release choice of a run may proceed.
             github = GitHub(args.repository or '', os.environ.get('GH_TOKEN', ''), read_only=True)
-            other = started_choice(github, args.run, (args.job or [''])[-1])
+            other = started_choice(github, args.run, (args.job or [''])[-1], after_failure=args.after_failure)
             if other:
                 raise ValueError(f'"{other}" was already chosen for this run; nothing is done twice')
             print('Release choice claimed:', args.job[-1])
@@ -760,7 +802,7 @@ def main():
             github = GitHub(args.repository or '', os.environ.get('GH_TOKEN',''), read_only=args.command == 'plan')
             if args.command == 'publish':
                 plan = publish_planned(args.root,github,args.commit,args.channel,args.build,args.branch,
-                                       bundle_files(args.root))
+                                       bundle_files(args.root, args.bundle_dir))
             else:
                 plan = build_plan(args.root,github,args.commit,args.channel or 'stable',args.build,args.branch)
             version, notes = plan['version'], plan['notes']

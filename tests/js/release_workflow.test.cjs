@@ -41,7 +41,7 @@ test('every release choice waits at its own environment after required checks',(
  assert.deepEqual(workflow.publish.permissions,{contents:'write',actions:'write'});
  assert.deepEqual(workflow.no_release.permissions,{contents:'read',actions:'write'});
  assert.ok(!workflow.no_release.steps.some(step=>step.run?.includes('tools/release.py publish')));
- assert.ok(workflow.publish.steps.some(step=>step.name==='Build the Vue bundle from the checked source'));
+ assert.ok(workflow.publish.steps.some(step=>step.uses?.startsWith('actions/download-artifact@')));
  assert.ok(workflow.publish.steps.some(step=>step.run?.includes('tools/release.py publish')));
  assert.ok(config.triggers.push);
  assert.ok(config.triggers.pull_request);
