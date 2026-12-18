@@ -472,7 +472,11 @@ class Controller:
             self.errors.pop('release', None)
 
     def retry_release(self, states, now):
-        """Devices still owned while disarmed: an earlier release failed."""
+        """Devices still owned while disarmed: an earlier release failed.
+
+        Once no area waits for its release any more (released elsewhere, or taken back
+        under control after a paused outage), an earlier failure notice is obsolete.
+        """
         if self.armed:
             # A single released area failed to confirm; retry only that area.
             if self.holding - self.control_domains():
@@ -481,8 +485,11 @@ class Controller:
                     self.release_areas(self.holding - self.control_domains())
                 except (OSError, ValueError) as error:
                     self.record_failure('release', error)
+            else:
+                self.errors.pop('release', None)
             return
         if not self.owned:
+            self.errors.pop('release', None)
             return
         self.control_step = 'release_retry'
         try:

@@ -94,3 +94,49 @@ def test_failed_release_after_explicit_off_is_retried_until_confirmed(case):
     assert case.battery.release.call_count == calls  # Nothing owned, nothing repeated.
     case.battery.apply.assert_not_called()
     case.box.charge.assert_not_called()
+
+
+def test_release_notice_ends_when_a_paused_outage_takes_the_battery_back_under_control(case):
+    # Issue #169: a read timeout paused control and the release of the storage timed out as
+    # well. Once control resumed and commanded the battery again, the notice stayed active.
+    from custom_components.eos_energiezentrale.energy.control.controller import CONNECTION_RETRY_S
+    app = case.app
+    app.set_armed(True)
+    poll(case, app, 0)
+    assert app.owned
+    assert app.pause_for_connection(TimeoutError('timed out'), 0)
+    app.armed = False
+    case.battery.release.side_effect = TimeoutError('timed out')
+    with pytest.raises(TimeoutError):
+        app.release(case.ha.states(), NOW)
+    app.errors['release'] = 'Device release unconfirmed'
+    assert app.owned
+    case.battery.release.side_effect = None
+    assert app.resume_after_connection(CONNECTION_RETRY_S)
+    second = CONNECTION_RETRY_S
+    while app.restore_pending and second < CONNECTION_RETRY_S + 60:
+        result = poll(case, app, second)
+        second += 5
+    result = poll(case, app, second)
+    assert app.armed and not app.restore_pending
+    assert 'release' not in result['errors']
+    case.battery.apply.assert_called()
+
+
+def test_release_notice_without_held_devices_is_cleared_while_switched_off(case):
+    app = case.app
+    app.errors['release'] = 'Device release unconfirmed'
+    assert not app.armed and not app.owned
+    assert 'release' not in poll(case, app, 0)['errors']
+    case.battery.release.assert_not_called()
+
+
+def test_release_still_pending_while_switched_off_keeps_its_notice(case):
+    app = case.app
+    app.set_armed(True)
+    poll(case, app, 0)
+    case.battery.release.side_effect = OSError('not ready')
+    with pytest.raises(OSError):
+        app.set_armed(False)
+    for second in (5, 10):
+        assert 'release' in poll(case, app, second)['errors'] and app.owned
