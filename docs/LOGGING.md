@@ -216,7 +216,8 @@ die Warnung `control_resume`: Die Steuerung ist pausiert und wird jede Minute
 wieder aufgenommen. Gelingt ein Regelzyklus, wird `control_resume` als behoben
 protokolliert. Nach 30 Minuten ohne Verbindung wird daraus der Fehler `runtime`,
 und die Steuerung bleibt aus. Eine nicht bestätigte Freigabe während des Ausfalls
-bleibt der Fehler `release`.
+bleibt der Fehler `release` und wird in jedem Zyklus wiederholt. Er endet, sobald eine
+Freigabe bestätigt ist oder die wieder aufgenommene Steuerung das Gerät erneut regelt.
 
 Die Meldungskennung bleibt zwischen Anzeige, Log und Diagnosedaten gleich.
 `sources_unavailable` enthält beispielsweise den Messwerttyp `solar`, die Ursache
@@ -461,6 +462,8 @@ connection, or Modbus gateway exception 10/11) raises the warning `control_resum
 paused, not stored as switched off, and taken back every minute once readings and
 an EOS plan are valid. After 30 minutes it becomes the `runtime` error and control
 stays off. Refusals and wrong confirmations of a device still switch control off.
+An unconfirmed release during the outage remains the `release` error and is retried
+every cycle. It ends once a release is confirmed or resumed control commands the device again.
 
 A single failed read of a storage device that reports the power supply raises
 `backup_power_unknown` only once the last confirmed grid report is older than
