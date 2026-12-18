@@ -8,8 +8,9 @@ import json
 import os
 import re
 import subprocess
+import time
 from pathlib import Path
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from zoneinfo import ZoneInfo
@@ -617,6 +618,25 @@ class GitHub:
         self.token = token
         self.read_only = read_only
         self.opener = build_opener(NoRedirect())
+        self.sleep = time.sleep
+
+    # Reads are repeated after transient server, rate-limit or network errors. Writes are
+    # never repeated here: the publication resumes them safely in a new run instead.
+    READ_ATTEMPTS = 3
+    TRANSIENT = frozenset({429, 500, 502, 503, 504})
+
+    @classmethod
+    def _transient(cls, error):
+        if isinstance(error, HTTPError):
+            headers = error.headers or {}
+            limited = error.code == 403 and (headers.get('Retry-After') or headers.get('X-RateLimit-Remaining') == '0')
+            return error.code in cls.TRANSIENT or bool(limited)
+        return isinstance(error, (URLError, TimeoutError, ConnectionError))
+
+    @staticmethod
+    def _delay(error, attempt):
+        retry_after = (getattr(error, 'headers', None) or {}).get('Retry-After', '')
+        return min(int(retry_after), 60) if str(retry_after).isdigit() else 2 ** attempt
 
     def request(self, path, method="GET", data=None):
         if self.read_only and method != 'GET':
@@ -627,15 +647,23 @@ class GitHub:
                                    "Accept": "application/vnd.github+json",
                                    "X-GitHub-Api-Version": "2022-11-28",
                                    "Content-Type": "application/json"})
-        try:
-            with self.opener.open(request, timeout=15) as response:
-                if response.status == 204:
+        for attempt in range(self.READ_ATTEMPTS):
+            try:
+                with self.opener.open(request, timeout=15) as response:
+                    if response.status == 204:
+                        return None
+                    return json.load(response)
+            except HTTPError as error:
+                if error.code == 404 and method == "GET":
                     return None
-                return json.load(response)
-        except HTTPError as error:
-            if error.code == 404 and method == "GET":
-                return None
-            raise
+                if method != 'GET' or attempt == self.READ_ATTEMPTS - 1 or not self._transient(error):
+                    raise
+                self.sleep(self._delay(error, attempt))
+            except (URLError, TimeoutError, ConnectionError) as error:
+                if method != 'GET' or attempt == self.READ_ATTEMPTS - 1:
+                    raise
+                self.sleep(self._delay(error, attempt))
+        raise AssertionError('unreachable')
 
     def tag_commit(self, tag):
         ref = self.request("/git/ref/tags/" + tag)

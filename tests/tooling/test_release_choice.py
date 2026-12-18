@@ -89,11 +89,16 @@ def test_each_choice_waits_in_its_own_protected_environment_and_ends_the_run():
         guard = next(step for step in choice['steps'] if step.get('name', '').startswith('Require'))
         assert 'require-reviewers' in guard['run'] and 'claim-choice' in guard['run'], key
         assert choice['steps'].index(guard) == 2, key
-        assert choice['steps'][-1]['run'] == 'gh api -X POST "repos/$REPOSITORY/actions/runs/$RUN/cancel"', key
+        last = choice['steps'][-1]['run'].strip().splitlines()
+        assert last[-1] == 'gh api -X POST "repos/$REPOSITORY/actions/runs/$RUN/cancel"', key
+        # The run summary names the result even when the cancellation marks this job.
+        assert last[0].endswith('>> "$GITHUB_STEP_SUMMARY"'), key
     assert publish['steps'][2]['env']['JOB'] == publish['name']
     assert '--after-failure' in skip['steps'][2]['run'] and '--after-failure' not in publish['steps'][2]['run']
     assert '--channel "$CHANNEL" --build "$BUILD"' in publish['steps'][-2]['run']
     assert publish['steps'][-2]['env']['CHANNEL'] == '${{ matrix.channel }}'
+    assert publish['steps'][-2]['id'] == 'publish'
+    assert publish['steps'][-1]['env']['TAG'] == '${{ steps.publish.outputs.tag }}'
     assert not any('publish' in step.get('run', '') for step in skip['steps'])
     assert "'stable' || 'dev'" in jobs['release_metadata']['steps'][-1]['env']['CHANNEL']
 
@@ -125,3 +130,12 @@ def test_waiting_release_choices_on_main_never_hold_back_later_runs():
     assert concurrency['group'] == ("ci-${{ github.workflow }}-${{ github.event_name }}-"
                                     "${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}")
     assert concurrency['cancel-in-progress'] == "${{ github.ref != 'refs/heads/main' }}"
+
+
+@pytest.mark.parametrize('name', ['ci.yml', 'codeql.yml'])
+def test_workflow_scripts_receive_expressions_only_through_the_environment(name):
+    # An expression in run: is pasted into the shell script before it runs (template injection).
+    jobs = yaml.safe_load((ROOT/'.github/workflows'/name).read_text(encoding='utf-8'))['jobs']
+    for key, job in jobs.items():
+        for step in job.get('steps', []):
+            assert '${{' not in step.get('run', ''), (key, step.get('name'))

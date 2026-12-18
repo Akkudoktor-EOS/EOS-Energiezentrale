@@ -191,7 +191,10 @@ beide ohne Veröffentlichung. Als letzten Schritt bricht die gewählte Auswahl d
 Lauf über die GitHub-API ab (`actions: write`), damit die übrigen Auswahl-Jobs nicht
 30 Tage warten. Der Lauf erscheint danach grau als **Cancelled**; auch der gewählte
 Job kann so angezeigt werden, obwohl sein Release vollständig veröffentlicht ist.
-Das Ergebnis steht unter **Releases**. Pflichtprüfungen bleiben davon unberührt grün
+Die Zusammenfassung des Laufs nennt den veröffentlichten Tag bzw. „No release“; das
+Release steht unter **Releases**. Lesende GitHub-API-Aufrufe von `tools/release.py`
+werden nach vorübergehenden Fehlern (5xx, Rate-Limit, Netzwerk) bis zu dreimal
+wiederholt; schreibende nie, ein neuer Versuch setzt stattdessen beim Quellcommit fort. Pflichtprüfungen bleiben davon unberührt grün
 sichtbar.
 
 Schlägt eine Veröffentlichung fehl, gilt sie als getroffene Wahl: Eine andere
@@ -228,7 +231,11 @@ Neuerstellung wieder setzen.
    Verfahren erst einen weiteren Freigeber eintragen und dann diese Option aktivieren.
 3. **Allow administrators to bypass configured protection rules** ausschalten.
    Auch Administratoren sollen regulär über **Approve and deploy** freigeben.
-4. Schutzregeln speichern. Die Workflow-Bedingung begrenzt Veröffentlichungen
+4. Unter **Deployment branches and tags** „Selected branches and tags“ wählen:
+   `release` und `release-candidate` nur `main`; `release-dev` nur `feature/**`,
+   `bug/**` und `bugfix/**`; `no-release` alle vier. Ein Job von einem anderen
+   Branch erhält dann gar keine Freigabeanfrage.
+5. Schutzregeln speichern. Die Workflow-Bedingung begrenzt Veröffentlichungen
    weiterhin auf die erlaubten Push-Branches im Originalrepository; Release
    Candidates und stabile Releases entstehen nur auf `main`, Entwicklungsstände
    nur auf Arbeitsbranches (auch von `tools/release.py` geprüft).
@@ -351,6 +358,20 @@ Weil die Required checks nur über einen Pull Request erfüllt werden, gelten di
 Regeln für alle Collaborators gleichermaßen. Schreibrecht reicht aber weiterhin, um
 auf einem Arbeitsbranch den Workflow zu ändern und neue Tags anzulegen; die
 Environment-Freigaben schützen den Ablauf, nicht gegen Personen mit Schreibrecht.
+
+### Actions-Einstellungen des Repositorys
+
+Unter **Settings → Actions → General** gilt:
+
+- **Allow select actions:** GitHub-eigene Actions (`actions/*`, `github/*`) sowie
+  `aquasecurity/setup-trivy@*`, `home-assistant/actions/hassfest@*` und `hacs/action@*`.
+  Eine neue Fremd-Action muss hier zuerst ergänzt werden, sonst startet der Lauf nicht.
+- **Require actions to be pinned to a full-length commit SHA:** aktiv; ein Tag wie
+  `@v4` wird von GitHub abgelehnt, auch in verschachtelten Actions.
+- **Fork pull request workflows:** Läufe aller externen Beitragenden brauchen eine
+  Freigabe durch einen Maintainer.
+- **Workflow permissions:** Lesen als Standard; Actions dürfen keine Pull Requests
+  freigeben. Schreibrechte vergeben nur einzelne Jobs.
 
 Die eingesetzten Scanner sind frei verfügbar. GitHub-Actions-Kosten richten sich
 nach Repository-Sichtbarkeit, Tarif und genutztem Kontingent. HACS benötigt ein

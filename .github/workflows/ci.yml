@@ -176,12 +176,16 @@ jobs:
         id: semgrep_rules
         if: ${{ !cancelled() && steps.semgrep_tools.outcome == 'success' }}
         continue-on-error: true
-        run: python tools/semgrep_scan.py --executable "${{ steps.semgrep_tools.outputs.executable }}" --test
+        env:
+          SEMGREP: ${{ steps.semgrep_tools.outputs.executable }}
+        run: python tools/semgrep_scan.py --executable "$SEMGREP" --test
       - name: Semgrep Python and JavaScript security analysis
         id: semgrep
         if: ${{ !cancelled() && steps.semgrep_tools.outcome == 'success' && steps.semgrep_rules.outcome == 'success' }}
         continue-on-error: true
-        run: python tools/semgrep_scan.py --executable "${{ steps.semgrep_tools.outputs.executable }}" --output "$RUNNER_TEMP/semgrep.json"
+        env:
+          SEMGREP: ${{ steps.semgrep_tools.outputs.executable }}
+        run: python tools/semgrep_scan.py --executable "$SEMGREP" --output "$RUNNER_TEMP/semgrep.json"
       - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
         with:
           version: v0.76.2
@@ -488,6 +492,7 @@ jobs:
           name: release-bundle
           path: ${{ runner.temp }}/release-bundle
       - name: Publish generated version and immutable release snapshot
+        id: publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPOSITORY: ${{ github.repository }}
@@ -505,7 +510,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           RUN: ${{ github.run_id }}
-        run: gh api -X POST "repos/$REPOSITORY/actions/runs/$RUN/cancel"
+          TAG: ${{ steps.publish.outputs.tag }}
+        # The cancellation may also mark this job as cancelled; the summary names the result.
+        run: |
+          echo "Published $TAG; the other release choices of this run end as cancelled." >> "$GITHUB_STEP_SUMMARY"
+          gh api -X POST "repos/$REPOSITORY/actions/runs/$RUN/cancel"
 
   no_release:
     name: "Release choice: no release"
@@ -546,4 +555,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           RUN: ${{ github.run_id }}
-        run: gh api -X POST "repos/$REPOSITORY/actions/runs/$RUN/cancel"
+        run: |
+          echo "No release for this run; the other release choices end as cancelled." >> "$GITHUB_STEP_SUMMARY"
+          gh api -X POST "repos/$REPOSITORY/actions/runs/$RUN/cancel"
