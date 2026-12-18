@@ -161,7 +161,7 @@ mehr angelegt oder Kommentare abgefragt. Nach der Freigabe gelten folgende Kanä
 
 | Auslöser im Originalrepository | Veröffentlichung |
 | --- | --- |
-| Push auf `feature/**`, `bug/**`, `bugfix/**`, danach Freigabe | `vX.Y.Zb<GitHub-Run-ID>` als GitHub-Prerelease |
+| Push auf `feature/**`, `bug/**`, `bugfix/**`, danach Freigabe | `vX.Y.ZrcN` als GitHub-Prerelease, `N` fortlaufend je Version |
 | Push/Merge nach `main`, danach Freigabe | `vX.Y.Z` als stabiles, neuestes Release |
 | Noch keine Environment-Freigabe | Publish-Job wartet; kein Release-Build, kein Release |
 | **Reject** oder keine Freigabe innerhalb GitHubs Wartefrist von 30 Tagen | Kein Release; Job schlägt fehl |
@@ -225,9 +225,19 @@ Veröffentlichung nicht überspringen. Die
 explizite Statusfunktion hebt nur diese implizite Sperre auf. Fehlgeschlagene,
 übersprungene oder abgebrochene Pflichtprüfungen geben keinen Release frei.
 
-Jeder freigegebene Branchlauf erhält eine eindeutige Beta-Nummer, etwa
-`0.20.0b123456789`. Wiederholungen desselben Laufs verwenden dieselbe Version,
-denselben Tag und dieselben Release Notes; bestehende Tags werden nie verschoben.
+Betas sind Release Candidates mit fortlaufender Nummer je Zielversion: Der erste
+freigegebene Branchlauf für `0.20.0` wird `0.20.0rc1`, der nächste mit einem anderen
+Quellcommit `0.20.0rc2`, auch wenn er von einem anderen Branch kommt. Steigt die
+Zielversion, etwa nach einem stabilen Release oder durch einen neuen Feature-Eintrag,
+beginnt die Zählung wieder bei `rc1`. Ein Quellcommit behält seinen Release Candidate:
+Wiederholungen desselben Laufs und weitere Läufe desselben Commits verwenden dieselbe
+Version, denselben Tag und dieselben Release Notes; bestehende Tags werden nie
+verschoben. `.release-source.json` vermerkt unter `build` die Run-ID des
+veröffentlichenden Laufs. Veröffentlichen zwei Branches gleichzeitig dieselbe Nummer,
+legt GitHub den Tag nur für einen Lauf an; der andere plant neu und veröffentlicht die
+nächste Nummer (höchstens drei Versuche). Frühere Betas im Format `X.Y.Zb<Run-ID>`
+bleiben gültig; HACS und Home Assistant ordnen `rc` nach PEP 440 nach `b` und vor der
+stabilen Version ein.
 Betas verändern nicht das neueste stabile Release. Für Betas in HACS
 **Beta-Versionen anzeigen** aktivieren und die gewünschte Version auswählen;
 der Release-Titel nennt den Quellbranch.
@@ -269,6 +279,10 @@ für einen bereits auf GitHub vorhandenen Quellcommit ist beispielsweise:
 ```sh
 python tools/release.py plan --repository szech77/HA_EOS_Akkodoktor_Energiezentrale --commit <vollständige-SHA> --channel beta --beta-number 123456789 --branch feature/meine-aenderung
 ```
+
+`--beta-number` ist die Run-ID des Laufs; sie bestimmt nicht mehr die Version, sondern
+wird nur als Herkunft gespeichert. Die Vorschau zeigt die nächste freie `rc`-Nummer zum
+Zeitpunkt der Abfrage.
 
 Die Veröffentlichung akzeptiert nur den Changelog des angegebenen Quellcommits.
 Nicht committete Änderungen sind keine gültige Release-Grundlage. Tags/Releases

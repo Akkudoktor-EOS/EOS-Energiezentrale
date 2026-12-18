@@ -1129,7 +1129,8 @@ Actions-Lauf unter **Review deployments** das Environment auswählen und mit
 **Approve and deploy** freigeben. Freigeben können die dort eingetragenen Required
 reviewers; aktuell ist `szech77` eingerichtet. Release-Issues entfallen.
 Ohne Freigabe startet kein Release-Build; **Reject** lässt den Job fehlschlagen.
-Arbeitsbranches liefern nach Freigabe Betas, `main` stabile Releases.
+Arbeitsbranches liefern nach Freigabe Betas als Release Candidates (`vX.Y.ZrcN`,
+fortlaufend je Version), `main` stabile Releases.
 Einrichtung und weitere Freigeber: [CI.md](docs/CI.md).
 Für Betas in HACS
 **Beta-Versionen anzeigen** aktivieren; der Release-Titel nennt den Branch.

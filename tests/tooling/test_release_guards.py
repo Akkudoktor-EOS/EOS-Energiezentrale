@@ -39,22 +39,24 @@ def test_a_changelog_without_draft_cannot_be_released_automatically(project):
         plan(project, Repository())
 
 
-def test_a_beta_run_number_belongs_to_exactly_one_source(project):
+def test_a_release_candidate_belongs_to_exactly_one_source(project):
     github = Repository()
-    release.publish_build(github, plan(project, github, 'beta', '77'))
+    first = release.publish_build(github, plan(project, github, 'beta', '77'))
     other = 'c' * 40
     github.files[other, 'CHANGELOG.md'] = DRAFT
     github.files[other, release.MANIFEST] = github.files[SOURCE, release.MANIFEST]
     github.commits[other] = {'sha': other, 'tree': {'sha': '3' * 40}, 'parents': [{'sha': SOURCE}]}
-    with pytest.raises(ValueError, match='already belongs to a different source'):
-        plan(project, github, 'beta', '77', source=other)
+    # Even the same run number never moves rc1 to another source.
+    following = plan(project, github, 'beta', '77', source=other)
+    assert (first['tag_name'], following['version']) == ('v0.20.0rc1', '0.20.0rc2')
+    assert following['target'] is None
 
 
 def test_tampered_release_notes_are_not_resumed(project):
     github = Repository()
     published = release.publish_build(github, plan(project, github, 'beta', '78'))
     assert published
-    target = github.tags[next(tag for tag in github.tags if tag.endswith('b78'))]
+    target = github.tags['v0.20.0rc1']
     github.files[target, 'CHANGELOG.md'] = github.files[target, 'CHANGELOG.md'].replace('automatic', 'manual')
     with pytest.raises(ValueError, match='do not match their provenance'):
         plan(project, github, 'beta', '78')
@@ -80,6 +82,43 @@ def test_a_concurrent_publication_of_the_same_version_is_detected(project):
     github = Racing()
     with pytest.raises(ValueError):
         release.publish_build(github, plan(project, github, 'beta', '80'))
+    assert not any(path == '/releases' for path, _ in github.writes)
+
+
+def racing(repository_class, reserved):
+    """A repository in which other runs reserve the first ``reserved`` tag requests."""
+    class Racing(repository_class):
+        races = reserved
+
+        def request(self, path, method='GET', data=None):
+            if path == '/git/refs' and method == 'POST' and self.races:
+                self.races -= 1
+                tag = data['ref'].removeprefix('refs/tags/')
+                other = 'f' * 39 + str(self.races)
+                # The other run's release commit for its own source, with its own provenance.
+                self.commits[other] = {'sha': other, 'tree': {'sha': '4' * 40}, 'parents': [{'sha': BASE}]}
+                self.files[other, release.ORIGIN] = json.dumps({'version': tag[1:], 'source_commit': BASE,
+                                                                 'channel': 'beta', 'build': '9'})
+                self.tags[tag] = other
+                raise HTTPError(path, 422, 'Reference already exists', {}, None)
+            return super().request(path, method, data)
+    return Racing()
+
+
+def test_a_beta_taken_by_a_concurrent_run_is_published_as_the_next_release_candidate(project):
+    github = racing(Repository, 1)
+    published = release.publish_planned(project, github, SOURCE, 'beta', '82', 'feature/releases', None)
+    assert published['version'] == '0.20.0rc2'
+    assert github.tags['v0.20.0rc2'] != SOURCE
+    assert [data['tag_name'] for path, data in github.writes if path == '/releases'] == ['v0.20.0rc2']
+
+
+@pytest.mark.parametrize('channel,races', [('beta', release.PUBLISH_ATTEMPTS), ('stable', 1)])
+def test_retries_are_limited_to_betas_and_a_few_attempts(project, channel, races):
+    github = racing(Repository, races)
+    with pytest.raises(release.ReservedVersion):
+        release.publish_planned(project, github, SOURCE, channel, '83' if channel == 'beta' else None,
+                                'feature/releases' if channel == 'beta' else 'main', None)
     assert not any(path == '/releases' for path, _ in github.writes)
 
 

@@ -27,14 +27,30 @@ def test_version_increment_uses_only_new_category_entries(sections, expected):
     assert release.next_version('0.19.0',sections)==expected
 
 
-def test_two_branch_builds_have_distinct_beta_versions_and_do_not_replace_latest_stable(project):
+def other_source(github, sha):
+    github.files[sha, 'CHANGELOG.md'] = github.files[SOURCE, 'CHANGELOG.md']
+    github.files[sha, release.MANIFEST] = github.files[SOURCE, release.MANIFEST]
+    github.commits[sha] = {'sha': sha, 'tree': {'sha': '3' * 40}, 'parents': [{'sha': SOURCE}]}
+    return sha
+
+
+def test_beta_builds_are_numbered_release_candidates_and_do_not_replace_latest_stable(project):
     github=Repository()
-    for build in ('123','124'):
-        build_plan=plan(project,github,build=build)
-        assert build_plan['version']=='0.20.0b'+build
+    # Earlier betas carried the run ID; they neither block nor shift the numbering.
+    github.tags['v0.20.0b49780296371'] = BASE
+    for build,source,expected in (('123',SOURCE,'0.20.0rc1'),('124',other_source(github,'c'*40),'0.20.0rc2'),
+                                  ('125',other_source(github,'e'*40),'0.20.0rc3')):
+        build_plan=plan(project,github,build=build,source=source)
+        assert build_plan['version']==expected
+        assert build_plan['origin']['build']==build
         result=release.publish_build(github,build_plan)
+        assert result['tag_name']=='v'+expected
         assert result['prerelease'] is True
         assert result['make_latest']=='false'
+    # Another run of an already published source keeps its release candidate.
+    resumed=plan(project,github,build='126',source='c'*40)
+    assert resumed['version']=='0.20.0rc2' and resumed['origin']['build']=='124'
+    assert 'build' not in plan(project,github,'stable')['origin']
     assert github.request('/releases/latest')['tag_name']=='v0.19.0'
     assert not any(path.endswith('/heads/main') for path,_ in github.writes)
 
@@ -42,7 +58,7 @@ def test_two_branch_builds_have_distinct_beta_versions_and_do_not_replace_latest
 @pytest.mark.parametrize('channel', ['stable', 'beta'])
 def test_generated_tag_has_matching_manifest_date_history_and_checked_source_parent(project, channel):
     github=Repository();build_plan=plan(project,github,channel)
-    version = '0.20.0' if channel == 'stable' else '0.20.0b123'
+    version = '0.20.0' if channel == 'stable' else '0.20.0rc1'
     result=release.publish_build(github,build_plan)
     target=github.tags['v'+version]
     assert target!=SOURCE
@@ -139,7 +155,7 @@ def test_squash_merged_stable_snapshot_allows_following_branch_release(project):
         {'sha':following, 'commit':{'tree':github.commits[following]['tree']}},
     ]
     build_plan = plan(project, github, source=following)
-    assert build_plan['version'] == '0.20.1b123'
+    assert build_plan['version'] == '0.20.1rc1'
     assert 'automatic releases' not in build_plan['notes']
     assert 'Fix the next problem' in build_plan['notes']
     assert '## New Version' not in build_plan['changelog']
@@ -166,7 +182,7 @@ def test_equivalent_snapshot_is_found_after_first_comparison_page(project):
     github.comparison = 'diverged'
     github.comparison_commits = [{'commit':{'tree':{'sha':'2'*40}}} for _ in range(100)]
     github.comparison_commits.append({'commit':{'tree':github.commits[BASE]['tree']}})
-    assert plan(project, github)['version'] == '0.20.0b123'
+    assert plan(project, github)['version'] == '0.20.0rc1'
     github.comparison_commits.pop()
     with pytest.raises(ValueError, match='latest stable source'):
         plan(project, github)
@@ -185,7 +201,7 @@ def test_partial_publication_resumes_existing_tag_without_creating_another_commi
     second=plan(project,github)
     release.publish_build(github,second)
     assert len(github.commits)==count
-    assert github.releases[-1]['tag_name']=='v0.20.0b123'
+    assert github.releases[-1]['tag_name']=='v0.20.0rc1'
 
 
 def test_published_notes_and_source_parent_cannot_be_replaced(project):
@@ -194,7 +210,7 @@ def test_published_notes_and_source_parent_cannot_be_replaced(project):
     github.releases[-1]['body']='Different published notes'
     with pytest.raises(ValueError,match='not overwritten'):
         release.publish_build(github,plan(project,github))
-    target=github.tags['v0.20.0b123']
+    target=github.tags['v0.20.0rc1']
     github.commits[target]['parents']=[{'sha':BASE}]
     with pytest.raises(ValueError,match='directly follow'):
         plan(project,github)
