@@ -23,7 +23,7 @@ Verpflichtender Sammelstatus: **Required checks**. Er hängt ab von:
 Containerbau, Container-Vulnerability-Scan und GHCR-Publish entfallen, weil kein
 eigenes Laufzeit-Image mehr ausgeliefert wird.
 
-## Automatische Versionierung und Betas
+## Automatische Versionierung, Release Candidates und Entwicklungsstände
 
 Im Quellbranch wird ausschließlich der oberste Changelog-Abschnitt gepflegt:
 
@@ -58,8 +58,8 @@ Quellcommits und der nummerierten stabilen Release-Historie verglichen. Bereits
 veröffentlichte Einträge werden nicht erneut gezählt, auch wenn sie aus späteren
 Quellbranches bereits entfernt wurden. Neue/geänderte Stichpunkte müssen das neue
 Verhalten beschreiben. Ohne neue Einträge schlägt die Versionsplanung fehl.
-Veröffentlichte nummerierte Einträge bleiben erhalten; Betas verbrauchen keine
-Einträge für das nächste stabile Release.
+Veröffentlichte nummerierte Einträge bleiben erhalten; Release Candidates und
+Entwicklungsstände verbrauchen keine Einträge für das nächste stabile Release.
 
 ### Automatische Einträge für Abhängigkeitsupdates
 
@@ -154,36 +154,59 @@ schlägt die Bereinigung sichtbar fehl. `main`, Forks und Pull-Request-Läufe we
 nicht automatisch beschrieben.
 
 Pushes und Merges starten weiterhin alle Pflichtprüfungen. Nach **allen**
-erfolgreichen Pflichtprüfungen wartet der Job **Publish stable or beta HACS release**
-am geschützten GitHub-Environment `release`. Ohne ausdrückliche Freigabe starten
-weder der Release-Build noch die Veröffentlichung. Es werden keine Release-Issues
-mehr angelegt oder Kommentare abgefragt. Nach der Freigabe gelten folgende Kanäle:
+erfolgreichen Pflichtprüfungen warten die Jobs **Release choice: …** jeweils an
+einem eigenen geschützten GitHub-Environment. Jede Auswahl ist ein Environment:
 
-| Auslöser im Originalrepository | Veröffentlichung |
+| Branch des Push im Originalrepository | Environment | Job | Ergebnis nach Freigabe |
+| --- | --- | --- | --- |
+| `main` | `release` | Release choice: stable release vX.Y.Z | `vX.Y.Z` als stabiles, neuestes Release |
+| `main` | `release-candidate` | Release choice: release candidate vX.Y.ZrcN | `vX.Y.ZrcN` als GitHub-Prerelease |
+| `feature/**`, `bug/**`, `bugfix/**` | `release-dev` | Release choice: development build vX.Y.ZdevN | `vX.Y.ZdevN` als GitHub-Prerelease |
+| alle oben genannten | `no-release` | Release choice: no release | Kein Release-Build, kein Release |
+
+Ohne ausdrückliche Freigabe starten weder der Release-Build noch die
+Veröffentlichung. Es werden keine Release-Issues angelegt oder Kommentare abgefragt.
+
+| Situation | Verhalten |
 | --- | --- |
-| Push auf `feature/**`, `bug/**`, `bugfix/**`, danach Freigabe | `vX.Y.ZrcN` als GitHub-Prerelease, `N` fortlaufend je Version |
-| Push/Merge nach `main`, danach Freigabe | `vX.Y.Z` als stabiles, neuestes Release |
-| Noch keine Environment-Freigabe | Publish-Job wartet; kein Release-Build, kein Release |
-| **Reject** oder keine Freigabe innerhalb GitHubs Wartefrist von 30 Tagen | Kein Release; Job schlägt fehl |
+| Noch keine Environment-Freigabe | Alle Auswahl-Jobs warten; kein Release-Build, kein Release |
+| Eine Auswahl freigegeben | Nur dieser Job läuft; danach bricht er den Lauf ab, die übrigen Auswahl-Jobs enden als abgebrochen |
+| **Reject** einer Auswahl | Dieser Job schlägt fehl; die übrigen warten weiter |
+| Keine Freigabe innerhalb GitHubs Wartefrist von 30 Tagen | Kein Release; die wartenden Jobs schlagen fehl |
 | Pull Request, Merge Queue, Fork, manueller Lauf, Bot-Folgeprüfung | Nur Prüfungen, keine Freigabeanfrage und keine Veröffentlichung |
 
-Im betreffenden Lauf unter **Actions → CI → Review deployments** das Environment
-**release** auswählen, Branch und Commit prüfen und **Approve and deploy** drücken.
+Im betreffenden Lauf unter **Actions → CI → Review deployments** **genau ein**
+Environment auswählen (`release`, `release-candidate`, `release-dev` oder
+`no-release`), Branch und Commit prüfen und **Approve and deploy** drücken.
 Eine Freigabe durch einen eingetragenen Required reviewer genügt. Die Freigabe gilt
 für den wartenden Job dieses Laufs und seinen geprüften Quellcommit, nicht für
-zukünftige Pushes. Neue Versuche können erneut auf eine Environment-Freigabe warten.
+zukünftige Pushes.
+
+Die gewählte Auswahl prüft zuerst, dass ihr Environment Required reviewers hat und
+Administratoren die Regeln nicht umgehen dürfen
+(`tools/dependency_audit.py require-reviewers`), und dann mit
+`tools/release.py claim-choice`, dass keine andere Auswahl desselben Laufs bereits
+gestartet ist. Werden versehentlich zwei Environments zugleich freigegeben, stoppen
+beide ohne Veröffentlichung. Als letzten Schritt bricht die gewählte Auswahl den
+Lauf über die GitHub-API ab (`actions: write`), damit die übrigen Auswahl-Jobs nicht
+30 Tage warten. Der Lauf erscheint danach grau als **Cancelled**; auch der gewählte
+Job kann so angezeigt werden, obwohl sein Release vollständig veröffentlicht ist.
+Das Ergebnis steht unter **Releases**. Pflichtprüfungen bleiben davon unberührt grün
+sichtbar.
 Ein neuer Push auf einen Arbeitsbranch kann einen älteren wartenden Lauf nach der
 bestehenden Concurrency-Regel abbrechen. Auf `main` werden Releases nicht durch einen
 neuen Push abgebrochen. Der gewöhnliche Frontend-Build im Testjob bleibt Teil der
 Pflichtprüfungen; der zusätzliche Release-Build beginnt erst nach Freigabe.
 
-### Geschütztes Environment einrichten
+### Geschützte Environments einrichten
 
-Ein Repository-Administrator richtet unter **Settings → Environments → release**
-die folgenden Regeln ein. Das Environment existiert in diesem Repository bereits.
-Die YAML-Zeile `environment: release` allein fordert keine Freigabe an: Wenn die
-Umgebung fehlt, legt GitHub sie ohne Schutzregeln an. Deshalb die Regeln vor dem
-ersten Push des geänderten Workflows prüfen und bei einer Neuerstellung wieder setzen.
+Ein Repository-Administrator richtet unter **Settings → Environments** für
+`release`, `release-candidate`, `release-dev` und `no-release` jeweils die folgenden
+Regeln ein. Die YAML-Zeile `environment: …` allein fordert keine Freigabe an: Wenn
+die Umgebung fehlt, legt GitHub sie ohne Schutzregeln an und startet den Job sofort.
+Die Auswahl-Jobs brechen in diesem Fall vor jeder Veröffentlichung ab. Die Regeln
+trotzdem vor dem ersten Push des geänderten Workflows prüfen und bei einer
+Neuerstellung wieder setzen.
 
 1. **Required reviewers** aktivieren und berechtigte Benutzer oder Teams eintragen;
    aktuell ist `szech77` als Freigeber eingerichtet. GitHub erlaubt höchstens sechs
@@ -196,27 +219,31 @@ ersten Push des geänderten Workflows prüfen und bei einer Neuerstellung wieder
    Verfahren erst einen weiteren Freigeber eintragen und dann diese Option aktivieren.
 3. **Allow administrators to bypass configured protection rules** ausschalten.
    Auch Administratoren sollen regulär über **Approve and deploy** freigeben.
-4. Schutzregeln speichern. Die Regeln gelten für Beta- und stabile Releases;
-   die Workflow-Bedingung begrenzt Veröffentlichungen weiterhin auf die erlaubten
-   Push-Branches im Originalrepository.
+4. Schutzregeln speichern. Die Workflow-Bedingung begrenzt Veröffentlichungen
+   weiterhin auf die erlaubten Push-Branches im Originalrepository; Release
+   Candidates und stabile Releases entstehen nur auf `main`, Entwicklungsstände
+   nur auf Arbeitsbranches (auch von `tools/release.py` geprüft).
 
-Wartende Environment-Jobs belegen noch keinen Runner. Der Publish-Job erhält
-weiterhin ausschließlich `contents: write`; Issue-Schreibrechte entfallen vollständig.
-Die zehn Minuten Job-Laufzeit gelten nach dem Start, nicht als bisherige einstündige
-Entscheidungsfrist. GitHub lässt einen Job ohne Freigabe nach 30 Tagen fehlschlagen.
-**Reject** ist ebenfalls ein fehlgeschlagener Job. Das bisherige erfolgreiche
-„Nein“ oder automatische erfolgreiche Überspringen gibt es bei dieser nativen
-Freigabe nicht. **Cancel workflow** beendet den Lauf als abgebrochen ohne Release.
+Wartende Environment-Jobs belegen noch keinen Runner. Die Veröffentlichungs-Jobs
+erhalten `contents: write` und zum Beenden der übrigen Auswahl `actions: write`;
+**no release** liest den Inhalt nur (`contents: read`, `actions: write`).
+Issue-Schreibrechte entfallen vollständig. Die zehn Minuten Job-Laufzeit gelten
+nach dem Start. GitHub lässt einen Job ohne Freigabe nach 30 Tagen fehlschlagen.
+**Reject** ist ebenfalls ein fehlgeschlagener Job; für ein erfolgreiches „Nein“
+`no-release` freigeben. **Cancel workflow** beendet den Lauf ebenfalls ohne Release.
 Pflichtprüfungen bleiben bei einer Ablehnung weiterhin separat sichtbar.
+Jede Auswahl hat ihre eigene Concurrency-Gruppe je Branch: Ein neuerer wartender
+Lauf ersetzt die gleiche Auswahl eines älteren wartenden Laufs, ohne die übrigen
+Auswahlmöglichkeiten desselben Laufs abzubrechen.
 
 Referenzen: [GitHub: Environments einrichten](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments),
 [GitHub: Review deployments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/review-deployments),
 [GitHub: Warteverhalten](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/control-deployments).
 
-Der Publish-Job prüft ausdrücklich `!cancelled()`, ein erfolgreiches
+Die Auswahl-Jobs prüfen ausdrücklich `!cancelled()`, ein erfolgreiches
 `needs.required.result` sowie Push-Ereignis, Originalrepository und erlaubte
 Quellbranches. Danach setzt GitHub die Environment-Freigabe durch. Vorher wird kein
-Schritt des Publish-Jobs ausgeführt; echte Veröffentlichungsfehler bleiben rot.
+Schritt eines Auswahl-Jobs ausgeführt; echte Veröffentlichungsfehler bleiben rot.
 Das ist auch nach einem grünen Sammelstatus nötig:
 GitHubs implizites `success()` berücksichtigt übersprungene Vorgänger entlang
 der Abhängigkeitskette. Auf `main` ist die Branch-Changelog-Bereinigung absichtlich
@@ -225,20 +252,23 @@ Veröffentlichung nicht überspringen. Die
 explizite Statusfunktion hebt nur diese implizite Sperre auf. Fehlgeschlagene,
 übersprungene oder abgebrochene Pflichtprüfungen geben keinen Release frei.
 
-Betas sind Release Candidates mit fortlaufender Nummer je Zielversion: Der erste
-freigegebene Branchlauf für `0.20.0` wird `0.20.0rc1`, der nächste mit einem anderen
-Quellcommit `0.20.0rc2`, auch wenn er von einem anderen Branch kommt. Steigt die
-Zielversion, etwa nach einem stabilen Release oder durch einen neuen Feature-Eintrag,
-beginnt die Zählung wieder bei `rc1`. Ein Quellcommit behält seinen Release Candidate:
-Wiederholungen desselben Laufs und weitere Läufe desselben Commits verwenden dieselbe
-Version, denselben Tag und dieselben Release Notes; bestehende Tags werden nie
-verschoben. `.release-source.json` vermerkt unter `build` die Run-ID des
-veröffentlichenden Laufs. Veröffentlichen zwei Branches gleichzeitig dieselbe Nummer,
-legt GitHub den Tag nur für einen Lauf an; der andere plant neu und veröffentlicht die
-nächste Nummer (höchstens drei Versuche). Frühere Betas im Format `X.Y.Zb<Run-ID>`
-bleiben gültig; HACS und Home Assistant ordnen `rc` nach PEP 440 nach `b` und vor der
-stabilen Version ein.
-Betas verändern nicht das neueste stabile Release. Für Betas in HACS
+Entwicklungsstände (`devN`, Arbeitsbranches) und Release Candidates (`rcN`, `main`)
+werden je Zielversion und Art fortlaufend nummeriert: Der erste freigegebene
+Branchlauf für `0.20.0` wird `0.20.0dev1`, der nächste mit einem anderen Quellcommit
+`0.20.0dev2`, auch wenn er von einem anderen Branch kommt. Release Candidates zählen
+unabhängig davon ab `0.20.0rc1`. Steigt die Zielversion, etwa nach einem stabilen
+Release oder durch einen neuen Feature-Eintrag, beginnt die Zählung wieder bei 1.
+Ein Quellcommit behält seine Version je Art: Wiederholungen desselben Laufs und
+weitere Läufe desselben Commits verwenden dieselbe Version, denselben Tag und
+dieselben Release Notes; bestehende Tags werden nie verschoben. Ein stabiles
+Release nach Release Candidates erhält die reine Version `0.20.0`.
+`.release-source.json` vermerkt unter `build` die Run-ID des veröffentlichenden
+Laufs. Veröffentlichen zwei Läufe gleichzeitig dieselbe Nummer, legt GitHub den Tag
+nur für einen Lauf an; der andere plant neu und veröffentlicht die nächste Nummer
+(höchstens drei Versuche). Frühere Betas im Format `X.Y.Zb<Run-ID>` bleiben gültig.
+HACS und Home Assistant ordnen nach PEP 440: `0.20.0b…` < `0.20.0dev1` <
+`0.20.0rc1` < `0.20.0`.
+Pre-Releases verändern nicht das neueste stabile Release. Für sie in HACS
 **Beta-Versionen anzeigen** aktivieren und die gewünschte Version auswählen;
 der Release-Titel nennt den Quellbranch.
 
@@ -253,7 +283,7 @@ Tag passende Manifest-Version. Der Default-Branch wird in HACS ausgeblendet.
 Die Pipeline schreibt keine Bot-Commits auf `main` und benötigt keinen
 Branchschutz-Bypass und kein persönliches Token. Der Bereinigungsjob für
 Arbeitsbranches hat `contents: write` und für die Folgeprüfung `actions: write`;
-der Publish-Job hat ausschließlich `contents: write`. Versionsplanung und
+die Veröffentlichungs-Jobs haben `contents: write` und `actions: write`. Versionsplanung und
 PR-Prüfungen bleiben lesend. Die nummerierte Historie wird aus dem letzten stabilen Release übernommen
 und steht vollständig im Changelog der Release-Tags. In den Quellbranch gelangt sie
 über die Bereinigung der Arbeitsbranches: Diese übernimmt die Historie des letzten
@@ -277,12 +307,13 @@ Lokal prüft `python tools/release.py validate` die Eingaben. Eine lesende Vorsc
 für einen bereits auf GitHub vorhandenen Quellcommit ist beispielsweise:
 
 ```sh
-python tools/release.py plan --repository szech77/HA_EOS_Akkodoktor_Energiezentrale --commit <vollständige-SHA> --channel beta --beta-number 123456789 --branch feature/meine-aenderung
+python tools/release.py plan --repository szech77/HA_EOS_Akkodoktor_Energiezentrale --commit <vollständige-SHA> --channel dev --build 123456789 --branch feature/meine-aenderung
 ```
 
-`--beta-number` ist die Run-ID des Laufs; sie bestimmt nicht mehr die Version, sondern
-wird nur als Herkunft gespeichert. Die Vorschau zeigt die nächste freie `rc`-Nummer zum
-Zeitpunkt der Abfrage.
+`--channel` ist `stable` oder `rc` (nur mit `--branch main`) bzw. `dev` (nur für
+Arbeitsbranches). `--build` (früher `--beta-number`) ist die Run-ID des Laufs; sie
+bestimmt nicht die Version, sondern wird nur als Herkunft gespeichert. Die Vorschau
+zeigt die nächste freie `dev`- bzw. `rc`-Nummer zum Zeitpunkt der Abfrage.
 
 Die Veröffentlichung akzeptiert nur den Changelog des angegebenen Quellcommits.
 Nicht committete Änderungen sind keine gültige Release-Grundlage. Tags/Releases

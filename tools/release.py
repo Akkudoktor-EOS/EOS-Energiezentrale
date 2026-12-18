@@ -17,10 +17,16 @@ from zoneinfo import ZoneInfo
 
 SECTIONS = ("Features", "Bugfixes", "Breaking Changes", "Security")
 VERSION = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\Z")
-# Betas are release candidates numbered per version (``1.2.0rc1``); earlier betas carried the
+# Pre-releases are numbered per version: development builds of working branches
+# (``1.2.0dev1``) and release candidates of main (``1.2.0rc1``). Earlier betas carried the
 # run ID (``1.2.0b123``) and stay valid for existing tags.
-BUILD_VERSION = re.compile(r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:b[1-9][0-9]*|rc[1-9][0-9]*)?\Z')
+BUILD_VERSION = re.compile(r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:(?:b|rc|dev)[1-9][0-9]*)?\Z')
+# Channel -> version suffix; only stable and rc are released from main, dev only from branches.
+PRERELEASES = {'rc': 'rc', 'dev': 'dev'}
+CHANNELS = ('stable', *PRERELEASES)
 PUBLISH_ATTEMPTS = 3
+# Every release choice of a push run is a job that waits in its own protected environment.
+CHOICE_PREFIX = 'Release choice: '
 MANIFEST = 'custom_components/eos_energiezentrale/manifest.json'
 ORIGIN = '.release-source.json'
 # The original repository; its stable releases define which draft bullets are released.
@@ -417,15 +423,17 @@ def resume_release(github, version, source, channel):
     return {'version':version, 'notes':notes, 'origin':origin, 'target':target}
 
 
-def build_plan(root, github, source, channel, beta_number=None, branch='main', today=None):
-    if not re.fullmatch(r'[0-9a-f]{40}', source or '') or channel not in ('stable', 'beta'):
-        raise ValueError('Release needs a full source SHA and a stable/beta channel')
+def build_plan(root, github, source, channel, build=None, branch='main', today=None):
+    if not re.fullmatch(r'[0-9a-f]{40}', source or '') or channel not in CHANNELS:
+        raise ValueError('Release needs a full source SHA and a stable, rc or dev channel')
     if not isinstance(branch, str) or not branch or len(branch) > 255 or any(ord(char) < 32 for char in branch):
         raise ValueError('Invalid branch label')
-    if channel == 'stable' and branch != 'main':
-        raise ValueError('Stable releases may only originate from main')
-    if channel == 'beta' and not re.fullmatch(r'[1-9][0-9]{0,24}', beta_number or ''):
-        raise ValueError('Beta builds need the unique numeric GitHub run ID')
+    if channel in ('stable', 'rc') and branch != 'main':
+        raise ValueError('Stable releases and release candidates may only originate from main')
+    if channel == 'dev' and branch == 'main':
+        raise ValueError('Development builds only originate from working branches')
+    if channel in PRERELEASES and not re.fullmatch(r'[1-9][0-9]{0,24}', build or ''):
+        raise ValueError('Pre-releases need the unique numeric GitHub run ID')
     text = (root/'CHANGELOG.md').read_text(encoding='utf-8')
     current = draft_sections(text)
     if current is None:
@@ -469,23 +477,24 @@ def build_plan(root, github, source, channel, beta_number=None, branch='main', t
     floor = max([tuple(map(int, value.split('.'))) for value in [base, *archived]] +
                 [tuple(map(int, value.split('.'))) for value in versions if VERSION.fullmatch(value)])
     version = next_version('.'.join(map(str, floor)), sections)
-    if channel == 'beta':
-        # Release candidates are numbered per version. A source that already has one,
+    if channel in PRERELEASES:
+        # Pre-releases are numbered per version and kind. A source that already has one,
         # e.g. a retried run, keeps it; any other source gets the next number.
+        suffix = PRERELEASES[channel]
         numbers = sorted((int(match[1]) for value in versions
-                          if (match := re.fullmatch(re.escape(version)+r'rc([1-9][0-9]*)', value))), reverse=True)
+                          if (match := re.fullmatch(re.escape(version+suffix)+r'([1-9][0-9]*)', value))), reverse=True)
         for number in numbers:
-            resumed = resume_release(github, f'{version}rc{number}', source, channel)
+            resumed = resume_release(github, f'{version}{suffix}{number}', source, channel)
             if resumed is not None:
                 return resumed
-        version += f'rc{(numbers[0] if numbers else 0) + 1}'
+        version += f'{suffix}{(numbers[0] if numbers else 0) + 1}'
     notes = render_notes(sections)
     date = today or datetime.now(ZoneInfo('Europe/Berlin')).date().isoformat()
     origin = {'version':version, 'source_commit':source, 'channel':channel, 'branch':branch,
               'date':date, 'notes_sha256':hashlib.sha256(notes.encode()).hexdigest(),
               'source_changelog_sha256':hashlib.sha256(text.encode()).hexdigest(),
               # The publishing run; it also tells concurrent runs of one source apart.
-              **({'build':beta_number} if channel == 'beta' else {})}
+              **({'build':build} if channel in PRERELEASES else {})}
     changelog = '# Changelog\n\n## '+version+' - '+date+'\n\n'+notes+'\n'+history+'\n'
     return {'version':version, 'notes':notes, 'origin':origin, 'changelog':changelog, 'target':None}
 
@@ -544,21 +553,21 @@ def publish_build(github, plan, bundle=None):
             target = github.tag_commit(tag)
             if target is None or source_origin(github, tag, target) != origin:
                 raise ReservedVersion('Concurrent publication reserved this version') from error
-    beta = origin['channel'] == 'beta'
+    prerelease = origin['channel'] != 'stable'
     body = plan['notes']+'\nSource: `'+origin['source_commit']+'`\n'
-    return publish_release(github,version,body,target,prerelease=beta,
-                           title=tag+' ('+origin['branch']+')' if beta else tag)
+    return publish_release(github,version,body,target,prerelease=prerelease,
+                           title=tag+' ('+origin['branch']+')' if prerelease else tag)
 
 
 def publish_planned(root, github, source, channel, build, branch, bundle):
-    """Plan and publish; a beta whose release candidate a concurrent run took gets the next."""
+    """Plan and publish; a pre-release whose number a concurrent run took gets the next."""
     for attempt in range(PUBLISH_ATTEMPTS):
         plan = build_plan(root, github, source, channel, build, branch)
         try:
             publish_build(github, plan, bundle)
             return plan
         except ReservedVersion:
-            if channel != 'beta' or attempt == PUBLISH_ATTEMPTS - 1:
+            if channel not in PRERELEASES or attempt == PUBLISH_ATTEMPTS - 1:
                 raise
     raise AssertionError('unreachable')
 
@@ -567,7 +576,7 @@ def release_metadata(root):
     manifest = json.loads((root / "custom_components/eos_energiezentrale/manifest.json").read_text(encoding="utf-8"))
     version = manifest.get("version", "")
     if not isinstance(version, str) or BUILD_VERSION.fullmatch(version) is None:
-        raise ValueError("The integration needs a major.minor.patch or beta version")
+        raise ValueError("The integration needs a major.minor.patch or pre-release version")
     text = (root / "CHANGELOG.md").read_text(encoding="utf-8")
     draft = draft_sections(text)
     if draft is not None:
@@ -660,6 +669,26 @@ def check_local_tag(root, version, commit):
         raise ValueError("Could not inspect local release tags")
 
 
+def started_choice(github, run_id, own):
+    """Name of another release choice of this run that already started, if any.
+
+    Waiting choices have no steps; a rejected choice completes without any. Two choices
+    approved at the same time see each other running and both stop without publishing.
+    """
+    if not str(run_id or '').isdigit() or not own.startswith(CHOICE_PREFIX):
+        raise ValueError('Release choice needs the numeric run ID and its own job name')
+    listed = github.request('/actions/runs/'+str(int(run_id))+'/jobs?per_page=100') or {}
+    jobs = listed.get('jobs')
+    if not isinstance(jobs, list) or own not in [job.get('name') for job in jobs]:
+        raise ValueError('The jobs of this run could not be read')
+    for job in jobs:
+        name = job.get('name') or ''
+        if (name.startswith(CHOICE_PREFIX) and name != own
+                and (job.get('status') == 'in_progress' or job.get('status') == 'completed' and job.get('steps'))):
+            return name
+    return None
+
+
 def publish_release(github, version, notes, commit, *, prerelease=False, title=None):
     check_target(github, version, commit)
     tag = "v" + version
@@ -678,19 +707,30 @@ def publish_release(github, version, notes, commit, *, prerelease=False, title=N
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("validate", "prepare", "publish", "plan", "clean-branch",
-                                            "clean-draft", "reuse-checks"))
+                                            "clean-draft", "reuse-checks", "claim-choice"))
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--notes", type=Path)
     parser.add_argument("--repository")
     parser.add_argument("--commit")
     parser.add_argument("--check-local-tag", action="store_true")
-    parser.add_argument('--channel', choices=('stable','beta'))
-    parser.add_argument('--beta-number')
+    parser.add_argument('--channel', choices=CHANNELS)
+    # Run ID of the publishing run; --beta-number is the earlier name.
+    parser.add_argument('--build', '--beta-number', dest='build')
     parser.add_argument('--branch', default='main')
     parser.add_argument('--job', action='append', default=[],
-                        help='reuse-checks: name of a job that must have succeeded for the parent')
+                        help='reuse-checks: name of a job that must have succeeded for the parent; '
+                             'claim-choice: the name of the running choice job')
+    parser.add_argument('--run', help='claim-choice: ID of the workflow run')
     args = parser.parse_args()
     try:
+        if args.command == 'claim-choice':
+            # Read-only: only one release choice of a run may proceed.
+            github = GitHub(args.repository or '', os.environ.get('GH_TOKEN', ''), read_only=True)
+            other = started_choice(github, args.run, (args.job or [''])[-1])
+            if other:
+                raise ValueError(f'"{other}" was already chosen for this run; nothing is done twice')
+            print('Release choice claimed:', args.job[-1])
+            return
         if args.command == 'reuse-checks':
             # Read-only: decide whether a dispatch run may reuse its parent's results.
             github = GitHub(args.repository or '', os.environ.get('GH_TOKEN', ''), read_only=True)
@@ -719,10 +759,10 @@ def main():
         elif args.command == 'plan' or (args.command == 'publish' and args.channel):
             github = GitHub(args.repository or '', os.environ.get('GH_TOKEN',''), read_only=args.command == 'plan')
             if args.command == 'publish':
-                plan = publish_planned(args.root,github,args.commit,args.channel,args.beta_number,args.branch,
+                plan = publish_planned(args.root,github,args.commit,args.channel,args.build,args.branch,
                                        bundle_files(args.root))
             else:
-                plan = build_plan(args.root,github,args.commit,args.channel or 'stable',args.beta_number,args.branch)
+                plan = build_plan(args.root,github,args.commit,args.channel or 'stable',args.build,args.branch)
             version, notes = plan['version'], plan['notes']
         elif args.command in {"prepare", "publish"}:
             if version is None:

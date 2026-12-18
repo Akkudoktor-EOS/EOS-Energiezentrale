@@ -17,7 +17,7 @@ Ausführlich in `AGENTS.md` und `docs/CI.md`; hier die Kurzfassung für die Umse
 - Arbeitsbranch `feature/`, `bug/` oder `bugfix/` von aktuellem `main`.
 - Vor dem ersten Push: `python tools/release.py clean-draft`.
 - Nach einem Bot-Commit der CI vor weiteren Änderungen `git pull --ff-only`.
-- Commit/Push/PR nur auf Auftrag; Merge, Freigaben im Environment `release`, Tags und Releases
+- Commit/Push/PR nur auf Auftrag; Merge, Freigaben der Release-Environments (`release`, `release-candidate`, `release-dev`, `no-release`), Tags und Releases
   nie eigenmächtig.
 
 ## PR-Beschreibung

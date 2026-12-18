@@ -317,12 +317,12 @@ jobs:
           COMMIT: ${{ github.sha }}
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-          CHANNEL: ${{ github.ref == 'refs/heads/main' && 'stable' || 'beta' }}
+          CHANNEL: ${{ github.ref == 'refs/heads/main' && 'stable' || 'dev' }}
           BUILD: ${{ github.run_id }}
           BRANCH: ${{ github.ref_name }}
         run: >-
           python tools/release.py plan --repository "$REPOSITORY" --commit "$COMMIT"
-          --channel "$CHANNEL" --beta-number "$BUILD" --branch "$BRANCH"
+          --channel "$CHANNEL" --build "$BUILD" --branch "$BRANCH"
 
   clean_changelog:
     name: Remove released entries from branch draft
@@ -415,8 +415,12 @@ jobs:
             test "$CLEANUP" = skipped
           fi
 
+  # Release choices of a push run: each one waits in its own protected environment and a
+  # required reviewer approves exactly one under "Review deployments". main offers a stable
+  # release, a release candidate or no release; working branches a development build or no
+  # release. The approved choice cancels the run afterwards, so the others stop waiting.
   publish:
-    name: Publish stable or beta HACS release
+    name: "Release choice: ${{ matrix.label }}"
     needs: required
     if: >-
       !cancelled() && needs.required.result == 'success' &&
@@ -426,13 +430,23 @@ jobs:
       startsWith(github.ref, 'refs/heads/bug/') || startsWith(github.ref, 'refs/heads/bugfix/'))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    # Required reviewers are configured in Settings > Environments > release.
+    strategy:
+      fail-fast: false
+      matrix:
+        include: >-
+          ${{ fromJSON(github.ref == 'refs/heads/main' &&
+          '[{"channel":"stable","environment":"release","label":"stable release vX.Y.Z"},
+          {"channel":"rc","environment":"release-candidate","label":"release candidate vX.Y.ZrcN"}]' ||
+          '[{"channel":"dev","environment":"release-dev","label":"development build vX.Y.ZdevN"}]') }}
     # GitHub waits before starting this job, including its build and write token.
-    environment: release
+    environment: ${{ matrix.environment }}
     permissions:
       contents: write
+      actions: write
+    # One group per choice: a newer pending run replaces the older one without touching
+    # the sibling choices of the same run.
     concurrency:
-      group: publish-${{ github.ref }}
+      group: publish-${{ github.ref }}-${{ matrix.channel }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -441,6 +455,17 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
+      # GitHub creates a missing environment without rules and starts the job at once.
+      - name: Require a protected environment and a single choice
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          ENVIRONMENT: ${{ matrix.environment }}
+          RUN: ${{ github.run_id }}
+          JOB: "Release choice: ${{ matrix.label }}"
+        run: |
+          python tools/dependency_audit.py require-reviewers --repository "$REPOSITORY" --environment "$ENVIRONMENT"
+          python tools/release.py claim-choice --repository "$REPOSITORY" --run "$RUN" --job "$JOB"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
@@ -455,9 +480,57 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPOSITORY: ${{ github.repository }}
           COMMIT: ${{ github.sha }}
-          CHANNEL: ${{ github.ref == 'refs/heads/main' && 'stable' || 'beta' }}
+          CHANNEL: ${{ matrix.channel }}
           BUILD: ${{ github.run_id }}
           BRANCH: ${{ github.ref_name }}
         run: >-
           python tools/release.py publish --repository "$REPOSITORY" --commit "$COMMIT"
-          --channel "$CHANNEL" --beta-number "$BUILD" --branch "$BRANCH"
+          --channel "$CHANNEL" --build "$BUILD" --branch "$BRANCH"
+      # The release is published; the unchosen choices would otherwise wait for 30 days.
+      - name: End the remaining release choices
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          RUN: ${{ github.run_id }}
+        run: gh api -X POST "repos/$REPOSITORY/actions/runs/$RUN/cancel"
+
+  no_release:
+    name: "Release choice: no release"
+    needs: required
+    if: >-
+      !cancelled() && needs.required.result == 'success' &&
+      github.event_name == 'push' &&
+      github.repository == 'szech77/HA_EOS_Akkodoktor_Energiezentrale' &&
+      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/feature/') ||
+      startsWith(github.ref, 'refs/heads/bug/') || startsWith(github.ref, 'refs/heads/bugfix/'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: no-release
+    permissions:
+      contents: read
+      actions: write
+    concurrency:
+      group: publish-${{ github.ref }}-none
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Require a protected environment and a single choice
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          RUN: ${{ github.run_id }}
+        run: |
+          python tools/dependency_audit.py require-reviewers --repository "$REPOSITORY" --environment no-release
+          python tools/release.py claim-choice --repository "$REPOSITORY" --run "$RUN" --job "Release choice: no release"
+      # Nothing is published; the release choices of this run stop waiting.
+      - name: End the remaining release choices
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          RUN: ${{ github.run_id }}
+        run: gh api -X POST "repos/$REPOSITORY/actions/runs/$RUN/cancel"

@@ -16,19 +16,23 @@ def test_a_category_without_bullets_is_not_a_valid_draft():
         release.draft_sections(DRAFT.replace('### Bugfixes\n\n- Keine.', '### Bugfixes\n\nFixed things.', 1))
 
 
-@pytest.mark.parametrize('source,channel,beta,branch,message', [
+@pytest.mark.parametrize('source,channel,build,branch,message', [
     ('a' * 39, 'stable', None, 'main', 'full source SHA'),
     (SOURCE, 'nightly', None, 'main', 'full source SHA'),
-    (SOURCE, 'beta', None, 'feature/x', 'numeric GitHub run ID'),
-    (SOURCE, 'beta', '0', 'feature/x', 'numeric GitHub run ID'),
+    (SOURCE, 'beta', '1', 'feature/x', 'stable, rc or dev channel'),
+    (SOURCE, 'dev', None, 'feature/x', 'numeric GitHub run ID'),
+    (SOURCE, 'rc', '0', 'main', 'numeric GitHub run ID'),
     (SOURCE, 'stable', None, 'feature/x', 'only originate from main'),
-    (SOURCE, 'beta', '1', '', 'Invalid branch label'),
-    (SOURCE, 'beta', '1', 'feature/\nx', 'Invalid branch label'),
-], ids=['short_sha', 'channel', 'beta_without_run', 'beta_run_zero', 'stable_branch', 'empty_branch', 'control_char'])
-def test_invalid_release_inputs_are_rejected_before_any_request(project, source, channel, beta, branch, message):
+    (SOURCE, 'rc', '1', 'feature/x', 'only originate from main'),
+    (SOURCE, 'dev', '1', 'main', 'only originate from working branches'),
+    (SOURCE, 'dev', '1', '', 'Invalid branch label'),
+    (SOURCE, 'dev', '1', 'feature/\nx', 'Invalid branch label'),
+], ids=['short_sha', 'channel', 'old_beta_channel', 'dev_without_run', 'rc_run_zero', 'stable_branch', 'rc_branch',
+        'dev_main', 'empty_branch', 'control_char'])
+def test_invalid_release_inputs_are_rejected_before_any_request(project, source, channel, build, branch, message):
     github = Repository()
     with pytest.raises(ValueError, match=message):
-        release.build_plan(project, github, source, channel, beta, branch)
+        release.build_plan(project, github, source, channel, build, branch)
     assert not github.writes
 
 
@@ -39,32 +43,32 @@ def test_a_changelog_without_draft_cannot_be_released_automatically(project):
         plan(project, Repository())
 
 
-def test_a_release_candidate_belongs_to_exactly_one_source(project):
+def test_a_pre_release_number_belongs_to_exactly_one_source(project):
     github = Repository()
-    first = release.publish_build(github, plan(project, github, 'beta', '77'))
+    first = release.publish_build(github, plan(project, github, 'dev', '77'))
     other = 'c' * 40
     github.files[other, 'CHANGELOG.md'] = DRAFT
     github.files[other, release.MANIFEST] = github.files[SOURCE, release.MANIFEST]
     github.commits[other] = {'sha': other, 'tree': {'sha': '3' * 40}, 'parents': [{'sha': SOURCE}]}
-    # Even the same run number never moves rc1 to another source.
-    following = plan(project, github, 'beta', '77', source=other)
-    assert (first['tag_name'], following['version']) == ('v0.20.0rc1', '0.20.0rc2')
+    # Even the same run number never moves dev1 to another source.
+    following = plan(project, github, 'dev', '77', source=other)
+    assert (first['tag_name'], following['version']) == ('v0.20.0dev1', '0.20.0dev2')
     assert following['target'] is None
 
 
 def test_tampered_release_notes_are_not_resumed(project):
     github = Repository()
-    published = release.publish_build(github, plan(project, github, 'beta', '78'))
+    published = release.publish_build(github, plan(project, github, 'dev', '78'))
     assert published
-    target = github.tags['v0.20.0rc1']
+    target = github.tags['v0.20.0dev1']
     github.files[target, 'CHANGELOG.md'] = github.files[target, 'CHANGELOG.md'].replace('automatic', 'manual')
     with pytest.raises(ValueError, match='do not match their provenance'):
-        plan(project, github, 'beta', '78')
+        plan(project, github, 'dev', '78')
 
 
 def test_a_published_version_is_never_reused_for_other_inputs(project):
     github = Repository()
-    first = plan(project, github, 'beta', '79')
+    first = plan(project, github, 'dev', '79')
     release.publish_build(github, first)
     changed = {**first, 'origin': {**first['origin'], 'notes_sha256': '0' * 64}}
     with pytest.raises(ValueError, match='different release inputs'):
@@ -81,7 +85,7 @@ def test_a_concurrent_publication_of_the_same_version_is_detected(project):
             return super().request(path, method, data)
     github = Racing()
     with pytest.raises(ValueError):
-        release.publish_build(github, plan(project, github, 'beta', '80'))
+        release.publish_build(github, plan(project, github, 'dev', '80'))
     assert not any(path == '/releases' for path, _ in github.writes)
 
 
@@ -98,27 +102,27 @@ def racing(repository_class, reserved):
                 # The other run's release commit for its own source, with its own provenance.
                 self.commits[other] = {'sha': other, 'tree': {'sha': '4' * 40}, 'parents': [{'sha': BASE}]}
                 self.files[other, release.ORIGIN] = json.dumps({'version': tag[1:], 'source_commit': BASE,
-                                                                 'channel': 'beta', 'build': '9'})
+                                                                 'channel': 'dev', 'build': '9'})
                 self.tags[tag] = other
                 raise HTTPError(path, 422, 'Reference already exists', {}, None)
             return super().request(path, method, data)
     return Racing()
 
 
-def test_a_beta_taken_by_a_concurrent_run_is_published_as_the_next_release_candidate(project):
+def test_a_pre_release_taken_by_a_concurrent_run_is_published_with_the_next_number(project):
     github = racing(Repository, 1)
-    published = release.publish_planned(project, github, SOURCE, 'beta', '82', 'feature/releases', None)
-    assert published['version'] == '0.20.0rc2'
-    assert github.tags['v0.20.0rc2'] != SOURCE
-    assert [data['tag_name'] for path, data in github.writes if path == '/releases'] == ['v0.20.0rc2']
+    published = release.publish_planned(project, github, SOURCE, 'dev', '82', 'feature/releases', None)
+    assert published['version'] == '0.20.0dev2'
+    assert github.tags['v0.20.0dev2'] != SOURCE
+    assert [data['tag_name'] for path, data in github.writes if path == '/releases'] == ['v0.20.0dev2']
 
 
-@pytest.mark.parametrize('channel,races', [('beta', release.PUBLISH_ATTEMPTS), ('stable', 1)])
-def test_retries_are_limited_to_betas_and_a_few_attempts(project, channel, races):
+@pytest.mark.parametrize('channel,races', [('dev', release.PUBLISH_ATTEMPTS), ('stable', 1)])
+def test_retries_are_limited_to_pre_releases_and_a_few_attempts(project, channel, races):
     github = racing(Repository, races)
     with pytest.raises(release.ReservedVersion):
-        release.publish_planned(project, github, SOURCE, channel, '83' if channel == 'beta' else None,
-                                'feature/releases' if channel == 'beta' else 'main', None)
+        release.publish_planned(project, github, SOURCE, channel, '83' if channel == 'dev' else None,
+                                'feature/releases' if channel == 'dev' else 'main', None)
     assert not any(path == '/releases' for path, _ in github.writes)
 
 
@@ -130,7 +134,7 @@ def test_other_tag_write_failures_are_not_hidden(project):
             return super().request(path, method, data)
     github = Failing()
     with pytest.raises(HTTPError):
-        release.publish_build(github, plan(project, github, 'beta', '81'))
+        release.publish_build(github, plan(project, github, 'dev', '81'))
 
 
 @pytest.mark.parametrize('latest', [

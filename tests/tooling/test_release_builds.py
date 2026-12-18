@@ -34,12 +34,12 @@ def other_source(github, sha):
     return sha
 
 
-def test_beta_builds_are_numbered_release_candidates_and_do_not_replace_latest_stable(project):
+def test_branch_builds_are_numbered_development_builds_and_do_not_replace_latest_stable(project):
     github=Repository()
     # Earlier betas carried the run ID; they neither block nor shift the numbering.
     github.tags['v0.20.0b49780296371'] = BASE
-    for build,source,expected in (('123',SOURCE,'0.20.0rc1'),('124',other_source(github,'c'*40),'0.20.0rc2'),
-                                  ('125',other_source(github,'e'*40),'0.20.0rc3')):
+    for build,source,expected in (('123',SOURCE,'0.20.0dev1'),('124',other_source(github,'c'*40),'0.20.0dev2'),
+                                  ('125',other_source(github,'e'*40),'0.20.0dev3')):
         build_plan=plan(project,github,build=build,source=source)
         assert build_plan['version']==expected
         assert build_plan['origin']['build']==build
@@ -47,18 +47,35 @@ def test_beta_builds_are_numbered_release_candidates_and_do_not_replace_latest_s
         assert result['tag_name']=='v'+expected
         assert result['prerelease'] is True
         assert result['make_latest']=='false'
-    # Another run of an already published source keeps its release candidate.
+    # Another run of an already published source keeps its development build.
     resumed=plan(project,github,build='126',source='c'*40)
-    assert resumed['version']=='0.20.0rc2' and resumed['origin']['build']=='124'
+    assert resumed['version']=='0.20.0dev2' and resumed['origin']['build']=='124'
     assert 'build' not in plan(project,github,'stable')['origin']
     assert github.request('/releases/latest')['tag_name']=='v0.19.0'
     assert not any(path.endswith('/heads/main') for path,_ in github.writes)
 
 
-@pytest.mark.parametrize('channel', ['stable', 'beta'])
+def test_release_candidates_of_main_are_numbered_independently_of_development_builds(project):
+    github=Repository()
+    release.publish_build(github,plan(project,github,'dev','10'))
+    first=plan(project,github,'rc','11')
+    assert first['version']=='0.20.0rc1' and first['origin']['branch']=='main'
+    published=release.publish_build(github,first)
+    assert published['prerelease'] is True and published['make_latest']=='false'
+    second=plan(project,github,'rc','12',source=other_source(github,'c'*40))
+    assert second['version']=='0.20.0rc2'
+    # The same source resumes its candidate instead of taking a new number.
+    assert plan(project,github,'rc','13')['version']=='0.20.0rc1'
+    # A stable release after candidates keeps the plain version and becomes latest.
+    stable=plan(project,github,'stable')
+    assert stable['version']=='0.20.0'
+    assert release.publish_build(github,stable)['make_latest']=='true'
+
+
+@pytest.mark.parametrize('channel', ['stable', 'dev'])
 def test_generated_tag_has_matching_manifest_date_history_and_checked_source_parent(project, channel):
     github=Repository();build_plan=plan(project,github,channel)
-    version = '0.20.0' if channel == 'stable' else '0.20.0rc1'
+    version = '0.20.0' if channel == 'stable' else '0.20.0dev1'
     result=release.publish_build(github,build_plan)
     target=github.tags['v'+version]
     assert target!=SOURCE
@@ -68,13 +85,13 @@ def test_generated_tag_has_matching_manifest_date_history_and_checked_source_par
     assert '## '+version+' - 2026-11-17' in github.files[target,'CHANGELOG.md']
     assert '## 0.19.0' in github.files[target,'CHANGELOG.md']
     assert '## New Version' not in github.files[target,'CHANGELOG.md']
-    assert result['prerelease'] is (channel == 'beta')
+    assert result['prerelease'] is (channel == 'dev')
     assert result['make_latest'] == ('true' if channel == 'stable' else 'false')
     assert (project/'CHANGELOG.md').read_text(encoding='utf-8')==DRAFT
     assert json.loads((project/release.MANIFEST).read_text())['version']=='0.0.0'
 
 
-@pytest.mark.parametrize('channel',['stable','beta'])
+@pytest.mark.parametrize('channel',['stable','dev'])
 def test_retry_reuses_version_release_and_metadata_commit_even_on_a_different_day(project,channel):
     github=Repository();first=plan(project,github,channel)
     release.publish_build(github,first)
@@ -155,7 +172,7 @@ def test_squash_merged_stable_snapshot_allows_following_branch_release(project):
         {'sha':following, 'commit':{'tree':github.commits[following]['tree']}},
     ]
     build_plan = plan(project, github, source=following)
-    assert build_plan['version'] == '0.20.1rc1'
+    assert build_plan['version'] == '0.20.1dev1'
     assert 'automatic releases' not in build_plan['notes']
     assert 'Fix the next problem' in build_plan['notes']
     assert '## New Version' not in build_plan['changelog']
@@ -182,7 +199,7 @@ def test_equivalent_snapshot_is_found_after_first_comparison_page(project):
     github.comparison = 'diverged'
     github.comparison_commits = [{'commit':{'tree':{'sha':'2'*40}}} for _ in range(100)]
     github.comparison_commits.append({'commit':{'tree':github.commits[BASE]['tree']}})
-    assert plan(project, github)['version'] == '0.20.0rc1'
+    assert plan(project, github)['version'] == '0.20.0dev1'
     github.comparison_commits.pop()
     with pytest.raises(ValueError, match='latest stable source'):
         plan(project, github)
@@ -201,7 +218,7 @@ def test_partial_publication_resumes_existing_tag_without_creating_another_commi
     second=plan(project,github)
     release.publish_build(github,second)
     assert len(github.commits)==count
-    assert github.releases[-1]['tag_name']=='v0.20.0rc1'
+    assert github.releases[-1]['tag_name']=='v0.20.0dev1'
 
 
 def test_published_notes_and_source_parent_cannot_be_replaced(project):
@@ -210,7 +227,7 @@ def test_published_notes_and_source_parent_cannot_be_replaced(project):
     github.releases[-1]['body']='Different published notes'
     with pytest.raises(ValueError,match='not overwritten'):
         release.publish_build(github,plan(project,github))
-    target=github.tags['v0.20.0rc1']
+    target=github.tags['v0.20.0dev1']
     github.commits[target]['parents']=[{'sha':BASE}]
     with pytest.raises(ValueError,match='directly follow'):
         plan(project,github)

@@ -106,9 +106,9 @@ def project():
         yield root
 
 
-def plan(root, github, channel='beta', build='123', source=SOURCE):
-    return release.build_plan(root,github,source,channel,build,
-                              'main' if channel=='stable' else 'feature/releases',today='2026-11-17')
+def plan(root, github, channel='dev', build='123', source=SOURCE):
+    return release.build_plan(root,github,source,channel,build if channel != 'stable' else None,
+                              'feature/releases' if channel=='dev' else 'main',today='2026-11-17')
 
 
 def branch_after_stable(project, notes=None):
