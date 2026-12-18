@@ -384,6 +384,7 @@ wertet beide Berichte aus:
 | --- | --- |
 | Beide bestanden | Keine Freigabeanfrage |
 | Vollständiger Bericht, Fehlschlag nur durch bekannte Advisories (bei npm ab `moderate`) | Warnung je Advisory und Tabelle in der Zusammenfassung des Laufs; **Accept dependency findings** wartet am Environment `dependency-findings` |
+| Wie zuvor, jedes Advisory hat ein Freigeber in Code scanning geschlossen (siehe unten) | Warnung je Advisory und Tabelle mit Alert, Freigeber und Grund; keine Freigabeanfrage |
 | Kein oder kaputter Bericht, nicht prüfbare Abhängigkeit, Abbruch ohne Advisory, Audit nicht gelaufen | **Source security** schlägt fehl; keine Annahme möglich |
 
 GitHub benachrichtigt die eingetragenen Freigeber über den wartenden Job. Im Lauf
@@ -393,7 +394,39 @@ Advisories gelten für diesen Lauf als angenommen, **Required checks** kann best
 **Reject** oder keine Freigabe lässt **Required checks** fehlschlagen. Die Annahme
 gilt nur für den einen Lauf; jeder neue Lauf, auch der Folgelauf nach einer
 Changelog-Bereinigung, fragt erneut. Die Changelog-Bereinigung startet erst nach der
-Annahme. Bandit, Semgrep, Trivy, SARIF-Erstellung und Upload bleiben ohne Ausnahme
+Annahme.
+
+#### Dauerhafte Annahme durch Schließen des Alerts
+
+Trifft ein Advisory die Integration nicht, etwa weil Home Assistant ab 2026.12.2
+`import orjson` auf den korrigierten Fork `meteorjson` umleitet, kann ein Freigeber den
+Alert unter **Security → Code scanning** schließen, statt jeden Lauf freizugeben:
+**Dismiss alert** mit dem Grund **Mitigated** oder **False positive** und einer
+Begründung. `tools/dependency_audit.py classify` liest vor der Freigabeanfrage mit dem
+Workflow-Token (`security-events` und `actions` nur lesend benötigt) die geschlossenen
+Alerts und die Freigeber des Environments. Die Anfrage entfällt nur, wenn **jedes**
+gemeldete Advisory einen Alert hat, der
+
+- dieselbe Advisory-ID als Regel, dasselbe Werkzeug (`pip-audit` bzw. `npm audit`) und
+  dasselbe Paket nennt,
+- mit **Mitigated** oder **False positive** geschlossen ist (nicht **Won't fix** oder
+  **Used in tests**) und
+- von einem als Benutzer eingetragenen Required reviewer von `dependency-findings`
+  geschlossen wurde; das Environment muss wie oben geschützt sein.
+
+Code-Scanning-Alerts darf jeder mit Schreibrecht schließen; nur die Prüfung auf den
+Freigeber verhindert, dass ein Collaborator so die Annahme umgeht. Teams als Freigeber
+zählen hier nicht, weil das Workflow-Token ihre Mitglieder nicht prüfen kann; für sie
+bleibt die Freigabe pro Lauf. Fehlt eine Bedingung, ist die API nicht erreichbar (etwa
+mit dem eingeschränkten Token eines Fork-PRs) oder liefert sie mehr als 1000 geschlossene
+Alerts eines Werkzeugs, wartet der Lauf wie bisher auf die Freigabe; die Zusammenfassung
+nennt die nicht abgedeckten Advisories. Der Freitext der Begründung gelangt nicht in
+Log oder Zusammenfassung.
+
+Die Schließung hat kein Ablaufdatum. GitHub hält sie am Alert fest, auch wenn derselbe
+Befund später mit einer anderen Version desselben Pakets erneut hochgeladen wird; ein
+neues Advisory erzeugt einen neuen Alert und braucht wieder eine Annahme. Zum Widerrufen
+den Alert wieder öffnen (**Reopen alert**); der nächste Lauf fragt dann erneut. Bandit, Semgrep, Trivy, SARIF-Erstellung und Upload bleiben ohne Ausnahme
 verpflichtend; die Befunde erscheinen weiterhin unter Code scanning.
 
 Der Job prüft vor der Annahme über die GitHub-API, dass `dependency-findings`
