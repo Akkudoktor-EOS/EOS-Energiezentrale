@@ -1121,7 +1121,7 @@ node --test tests/js/*.test.cjs
 cd frontend && npm ci && npm run typecheck && npm test && npm run build
 ```
 
-Details zu Prüfungen, Releases und vorbereitetem Branchschutz: [CI.md](docs/CI.md).
+Details zu Prüfungen, Releases und Branchschutz: [CI.md](docs/CI.md).
 
 Versionen vergibt die CI automatisch. Nach den erfolgreichen Prüfungen warten die
 Release-Auswahlen an je einem geschützten GitHub-Environment. Im betreffenden

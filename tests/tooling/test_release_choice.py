@@ -22,8 +22,8 @@ class Jobs:
         return {'jobs': self.jobs}
 
 
-def job(name, status, steps=()):
-    return {'name': name, 'status': status, 'steps': [{'name': step} for step in steps]}
+def job(name, status, steps=(), conclusion=None):
+    return {'name': name, 'status': status, 'conclusion': conclusion, 'steps': [{'name': step} for step in steps]}
 
 
 def test_waiting_and_rejected_choices_leave_the_approved_one_free():
@@ -38,6 +38,21 @@ def test_waiting_and_rejected_choices_leave_the_approved_one_free():
 def test_a_second_choice_of_the_same_run_stops(other):
     github = Jobs([job(OWN, 'in_progress', ['Set up job']), other])
     assert release.started_choice(github, '42', OWN) == other['name']
+
+
+def test_no_release_ends_a_run_whose_publication_failed():
+    failed = job(OWN, 'completed', ['Set up job', 'Publish'], 'failure')
+    github = Jobs([failed, job(NONE, 'in_progress', ['Set up job']), job(RC, 'waiting')])
+    assert release.started_choice(github, '42', NONE, after_failure=True) is None
+    # Without the option, e.g. for another publication, the failed choice still blocks.
+    assert release.started_choice(github, '42', NONE) == OWN
+
+
+@pytest.mark.parametrize('other', [job(OWN, 'completed', ['Set up job'], 'success'),
+                                   job(OWN, 'in_progress', ['Set up job'])], ids=['published', 'running'])
+def test_no_release_never_follows_a_successful_or_running_choice(other):
+    github = Jobs([other, job(NONE, 'in_progress', ['Set up job'])])
+    assert release.started_choice(github, '42', NONE, after_failure=True) == OWN
 
 
 @pytest.mark.parametrize('run,own,jobs', [
@@ -76,7 +91,37 @@ def test_each_choice_waits_in_its_own_protected_environment_and_ends_the_run():
         assert choice['steps'].index(guard) == 2, key
         assert choice['steps'][-1]['run'] == 'gh api -X POST "repos/$REPOSITORY/actions/runs/$RUN/cancel"', key
     assert publish['steps'][2]['env']['JOB'] == publish['name']
+    assert '--after-failure' in skip['steps'][2]['run'] and '--after-failure' not in publish['steps'][2]['run']
     assert '--channel "$CHANNEL" --build "$BUILD"' in publish['steps'][-2]['run']
     assert publish['steps'][-2]['env']['CHANNEL'] == '${{ matrix.channel }}'
     assert not any('publish' in step.get('run', '') for step in skip['steps'])
     assert "'stable' || 'dev'" in jobs['release_metadata']['steps'][-1]['env']['CHANNEL']
+
+
+def test_the_write_token_job_publishes_the_build_of_the_read_only_frontend_job():
+    workflow = yaml.safe_load((ROOT/'.github/workflows/ci.yml').read_text(encoding='utf-8'))
+    jobs = workflow['jobs']
+    frontend, publish = jobs['frontend'], jobs['publish']
+    assert 'permissions' not in frontend and workflow['permissions'] == {'contents': 'read'}
+    upload = next(step for step in frontend['steps'] if step.get('uses', '').startswith('actions/upload-artifact@'))
+    assert frontend['steps'].index(upload) == len(frontend['steps']) - 1
+    assert upload['if'] == "github.event_name == 'push'"
+    assert upload['with']['name'] == 'release-bundle' and upload['with']['if-no-files-found'] == 'error'
+    assert upload['with']['path'].rstrip('/') == release.BUNDLE_DIR
+    # Approval may take GitHub's full waiting period of 30 days.
+    assert upload['with']['retention-days'] > 30
+    # No package manager or build runs next to the write token.
+    assert not any(word in step.get('run', '') + step.get('uses', '')
+                   for step in publish['steps'] for word in ('npm', 'setup-node', 'vite'))
+    download = next(step for step in publish['steps'] if step.get('uses', '').startswith('actions/download-artifact@'))
+    assert download['with'] == {'name': 'release-bundle', 'path': '${{ runner.temp }}/release-bundle'}
+    steps = publish['steps']
+    assert steps.index(download) == len(steps) - 3
+    assert '--bundle-dir "$RUNNER_TEMP/release-bundle"' in steps[-2]['run']
+
+
+def test_waiting_release_choices_on_main_never_hold_back_later_runs():
+    concurrency = yaml.safe_load((ROOT/'.github/workflows/ci.yml').read_text(encoding='utf-8'))['concurrency']
+    assert concurrency['group'] == ("ci-${{ github.workflow }}-${{ github.event_name }}-"
+                                    "${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}")
+    assert concurrency['cancel-in-progress'] == "${{ github.ref != 'refs/heads/main' }}"

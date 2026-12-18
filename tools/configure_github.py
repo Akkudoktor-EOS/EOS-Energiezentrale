@@ -1,4 +1,4 @@
-"""Configure HACS repository metadata and optionally the main ruleset."""
+"""Configure HACS repository metadata and optionally the main branch and release tag rulesets."""
 import argparse
 import json
 import os
@@ -37,7 +37,6 @@ def configure(repository, token, *, metadata_only=False):
     print("GitHub description and topics checked")
     if metadata_only:
         return
-    rules = json.loads((root / ".github/main-ruleset.json").read_text(encoding="utf-8"))
     repo = api()
     api("/branches/main")
     if repo["default_branch"] != "main":
@@ -50,14 +49,17 @@ def configure(repository, token, *, metadata_only=False):
         if len(batch) < 100:
             break
         page += 1
-    matching = [item for item in existing if item["name"] == rules["name"]]
-    if len(matching) > 1:
-        raise ValueError("Multiple matching rulesets exist; review them in GitHub first")
-    path = "/rulesets/" + str(matching[0]["id"]) if matching else "/rulesets"
-    result = api(path, "PUT" if matching else "POST", rules)
-    if result.get("enforcement") != "active":
-        raise ValueError("GitHub did not activate the ruleset")
-    print("Main ruleset active:", result["name"])
+    # Branch protection of main and immutable release tags (no updates or deletions).
+    for name in ("main-ruleset.json", "tag-ruleset.json"):
+        rules = json.loads((root / ".github" / name).read_text(encoding="utf-8"))
+        matching = [item for item in existing if item["name"] == rules["name"]]
+        if len(matching) > 1:
+            raise ValueError("Multiple matching rulesets exist; review them in GitHub first")
+        path = "/rulesets/" + str(matching[0]["id"]) if matching else "/rulesets"
+        result = api(path, "PUT" if matching else "POST", rules)
+        if result.get("enforcement") != "active":
+            raise ValueError("GitHub did not activate the ruleset")
+        print("Ruleset active:", result["name"])
 
 
 def main():

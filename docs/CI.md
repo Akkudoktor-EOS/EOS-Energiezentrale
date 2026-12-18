@@ -162,16 +162,16 @@ einem eigenen geschützten GitHub-Environment. Jede Auswahl ist ein Environment:
 | `main` | `release` | Release choice: stable release vX.Y.Z | `vX.Y.Z` als stabiles, neuestes Release |
 | `main` | `release-candidate` | Release choice: release candidate vX.Y.ZrcN | `vX.Y.ZrcN` als GitHub-Prerelease |
 | `feature/**`, `bug/**`, `bugfix/**` | `release-dev` | Release choice: development build vX.Y.ZdevN | `vX.Y.ZdevN` als GitHub-Prerelease |
-| alle oben genannten | `no-release` | Release choice: no release | Kein Release-Build, kein Release |
+| alle oben genannten | `no-release` | Release choice: no release | Kein Release |
 
-Ohne ausdrückliche Freigabe starten weder der Release-Build noch die
-Veröffentlichung. Es werden keine Release-Issues angelegt oder Kommentare abgefragt.
+Ohne ausdrückliche Freigabe startet keine Veröffentlichung. Es werden keine Release-Issues angelegt oder Kommentare abgefragt.
 
 | Situation | Verhalten |
 | --- | --- |
-| Noch keine Environment-Freigabe | Alle Auswahl-Jobs warten; kein Release-Build, kein Release |
+| Noch keine Environment-Freigabe | Alle Auswahl-Jobs warten; kein Release |
 | Eine Auswahl freigegeben | Nur dieser Job läuft; danach bricht er den Lauf ab, die übrigen Auswahl-Jobs enden als abgebrochen |
 | **Reject** einer Auswahl | Dieser Job schlägt fehl; die übrigen warten weiter |
+| Veröffentlichung fehlgeschlagen | Die übrigen warten weiter; `no-release` beendet den Lauf, eine andere Veröffentlichung bleibt gesperrt |
 | Keine Freigabe innerhalb GitHubs Wartefrist von 30 Tagen | Kein Release; die wartenden Jobs schlagen fehl |
 | Pull Request, Merge Queue, Fork, manueller Lauf, Bot-Folgeprüfung | Nur Prüfungen, keine Freigabeanfrage und keine Veröffentlichung |
 
@@ -193,10 +193,19 @@ Lauf über die GitHub-API ab (`actions: write`), damit die übrigen Auswahl-Jobs
 Job kann so angezeigt werden, obwohl sein Release vollständig veröffentlicht ist.
 Das Ergebnis steht unter **Releases**. Pflichtprüfungen bleiben davon unberührt grün
 sichtbar.
+
+Schlägt eine Veröffentlichung fehl, gilt sie als getroffene Wahl: Eine andere
+Veröffentlichung desselben Laufs startet nicht mehr, weil die fehlgeschlagene schon
+Teile angelegt haben kann. Nur `no-release` (`claim-choice --after-failure`) darf
+danach noch laufen und beendet die wartenden Auswahl-Jobs. Für einen neuen Versuch
+derselben Auswahl danach **Re-run failed jobs** verwenden; die Veröffentlichung
+setzt beim Quellcommit fort und verschiebt keine Tags.
+
 Ein neuer Push auf einen Arbeitsbranch kann einen älteren wartenden Lauf nach der
-bestehenden Concurrency-Regel abbrechen. Auf `main` werden Releases nicht durch einen
-neuen Push abgebrochen. Der gewöhnliche Frontend-Build im Testjob bleibt Teil der
-Pflichtprüfungen; der zusätzliche Release-Build beginnt erst nach Freigabe.
+bestehenden Concurrency-Regel abbrechen. Auf `main` erhält jeder Lauf eine eigene
+Concurrency-Gruppe: Ein Lauf, dessen Release-Auswahl auf Freigabe wartet, hält die
+Prüfungen späterer Merges nicht auf, und laufende Releases werden durch einen neuen
+Push nicht abgebrochen. Die Veröffentlichungen selbst ordnen die Gruppen je Auswahl.
 
 ### Geschützte Environments einrichten
 
@@ -319,10 +328,29 @@ Die Veröffentlichung akzeptiert nur den Changelog des angegebenen Quellcommits.
 Nicht committete Änderungen sind keine gültige Release-Grundlage. Tags/Releases
 werden ausschließlich durch die Pipeline veröffentlicht.
 
-`main-ruleset.json` und `tools/configure_github.py` bleiben für den Branchschutz
-vorbereitet. Ihre bloße Existenz aktiviert ihn nicht: Ein Repository-Administrator
-muss den Regelsatz über GitHub oder das Skript mit geeignetem Token einrichten.
-Direkte Pushes verbieten und **Required checks** als Pflichtprüfung hinterlegen.
+### Rulesets für `main` und Release-Tags
+
+`.github/main-ruleset.json` („Protect main“) und `.github/tag-ruleset.json`
+(„Protect release tags“) beschreiben den eingerichteten Stand; ihre bloße Existenz
+aktiviert nichts. Ein Repository-Administrator setzt beide über GitHub oder mit
+`GH_TOKEN=… python tools/configure_github.py --repo <owner/name>` (Token mit
+Administrationsrecht). Das Skript aktualisiert vorhandene Rulesets gleichen Namens.
+
+- **Protect main:** keine direkten oder erzwungenen Pushes, kein Löschen; Merge nur
+  per Pull Request mit aufgelösten Review-Threads. Pflichtprüfung ist
+  **Required checks**, und zwar nur von GitHub Actions (`integration_id` 15368): Eine
+  von Hand gesetzte Commit-Status-Meldung gleichen Namens zählt nicht. Der Branch muss
+  vor dem Merge aktuell sein. Dazu kommen die Code-Scanning-, Code-Quality- und
+  Coverage-Regeln.
+- **Protect release tags:** `v*`-Tags dürfen angelegt, aber weder verschoben noch
+  gelöscht werden, auch nicht von Administratoren. Die Pipeline legt Tags nur neu an
+  und setzt bestehende fort. Ein fehlerhaft veröffentlichter Tag bleibt bestehen; die
+  Korrektur ist ein neuer Release.
+
+Weil die Required checks nur über einen Pull Request erfüllt werden, gelten die
+Regeln für alle Collaborators gleichermaßen. Schreibrecht reicht aber weiterhin, um
+auf einem Arbeitsbranch den Workflow zu ändern und neue Tags anzulegen; die
+Environment-Freigaben schützen den Ablauf, nicht gegen Personen mit Schreibrecht.
 
 Die eingesetzten Scanner sind frei verfügbar. GitHub-Actions-Kosten richten sich
 nach Repository-Sichtbarkeit, Tarif und genutztem Kontingent. HACS benötigt ein
@@ -332,9 +360,13 @@ erreichbares öffentliches Repository; das ist vor Veröffentlichung zu prüfen.
 ## Gebautes Frontend im Release
 
 Das Vue-Bundle `custom_components/eos_energiezentrale/panel/web/vue/` ist nicht im
-Quellbaum versioniert. Der Publish-Job baut es aus dem geprüften Quellcommit
-(`npm ci --ignore-scripts`, `npm run build`, ohne npm-Cache im schreibberechtigten Job)
-und `tools/release.py publish` legt die gebauten `.js`/`.css`-Dateien zusammen mit
+Quellbaum versioniert. Der Frontend-Job desselben Push-Laufs baut es aus dem
+geprüften Quellcommit (`npm ci --ignore-scripts` gegen die Integritätswerte der
+Lockdatei, `npm run build`), ohne Schreibrechte, und legt es als Artefakt
+`release-bundle` für 31 Tage ab. Der freigegebene Auswahl-Job lädt nur dieses
+Artefakt in ein temporäres Verzeichnis; npm, Node oder Build-Code laufen dort nicht
+neben dem Schreibtoken. `tools/release.py publish --bundle-dir` übernimmt nur
+reguläre `.js`/`.css`-Dateien (keine Symlinks) unter `panel/web/vue/` und legt sie zusammen mit
 Manifest, Changelog und `.release-source.json` in den Release-Commit. Ohne Bundle
 bricht die Veröffentlichung ab. `.release-source.json` enthält `bundle_sha256` über
 Pfade und Inhalte der ausgelieferten Bundle-Dateien. HACS installiert diesen Tag-Stand.

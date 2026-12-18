@@ -489,6 +489,19 @@ def test_publishing_requires_the_built_frontend_bundle(project):
     assert release.bundle_files(project) == {release.BUNDLE_ENTRY:'globalThis.EosForecast={};'}
 
 
+def test_a_downloaded_bundle_is_released_under_the_frontend_folder(project, tmp_path):
+    downloaded = tmp_path/'release-bundle'
+    (downloaded/'assets').mkdir(parents=True)
+    (downloaded/'eos-vue.js').write_text('globalThis.EosForecast={};', encoding='utf-8')
+    (downloaded/'assets'/'app.css').write_text('a{}', encoding='utf-8')
+    (downloaded/'readme.md').write_text('ignored', encoding='utf-8')
+    assert release.bundle_files(project, downloaded) == {
+        release.BUNDLE_ENTRY:'globalThis.EosForecast={};', release.BUNDLE_DIR+'/assets/app.css':'a{}'}
+    # The checkout build is not used once a download folder is given.
+    with pytest.raises(ValueError, match='npm run build'):
+        release.bundle_files(project, tmp_path/'missing')
+
+
 def test_the_release_commit_ships_the_built_bundle_with_its_provenance(project):
     github = Repository()
     built(project)

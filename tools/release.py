@@ -499,11 +499,15 @@ def build_plan(root, github, source, channel, build=None, branch='main', today=N
     return {'version':version, 'notes':notes, 'origin':origin, 'changelog':changelog, 'target':None}
 
 
-def bundle_files(root):
-    """Built frontend files {path: text} for the release commit; publishing needs the build."""
-    folder = root / BUNDLE_DIR
+def bundle_files(root, folder=None):
+    """Built frontend files {path: text} for the release commit; publishing needs the build.
+
+    ``folder`` is the downloaded build of the read-only frontend job; it defaults to the
+    build output in the checkout. Only .js/.css files become part of the release.
+    """
+    folder = Path(folder) if folder is not None else root / BUNDLE_DIR
     files = {f'{BUNDLE_DIR}/{path.relative_to(folder).as_posix()}': path.read_text(encoding='utf-8')
-             for path in sorted(folder.rglob('*')) if path.is_file() and path.suffix in BUNDLE_SUFFIXES} if folder.is_dir() else {}
+             for path in sorted(folder.rglob('*')) if path.is_file() and not path.is_symlink() and path.suffix in BUNDLE_SUFFIXES} if folder.is_dir() else {}
     if BUNDLE_ENTRY not in files:
         raise ValueError('Build the frontend (npm run build in frontend/) before publishing')
     return files
@@ -669,11 +673,13 @@ def check_local_tag(root, version, commit):
         raise ValueError("Could not inspect local release tags")
 
 
-def started_choice(github, run_id, own):
+def started_choice(github, run_id, own, *, after_failure=False):
     """Name of another release choice of this run that already started, if any.
 
     Waiting choices have no steps; a rejected choice completes without any. Two choices
     approved at the same time see each other running and both stop without publishing.
+    With ``after_failure`` (no release), a choice that failed does not count: choosing
+    to publish nothing after a failed publication ends the run instead of failing too.
     """
     if not str(run_id or '').isdigit() or not own.startswith(CHOICE_PREFIX):
         raise ValueError('Release choice needs the numeric run ID and its own job name')
@@ -683,9 +689,13 @@ def started_choice(github, run_id, own):
         raise ValueError('The jobs of this run could not be read')
     for job in jobs:
         name = job.get('name') or ''
-        if (name.startswith(CHOICE_PREFIX) and name != own
-                and (job.get('status') == 'in_progress' or job.get('status') == 'completed' and job.get('steps'))):
+        if not name.startswith(CHOICE_PREFIX) or name == own:
+            continue
+        if job.get('status') == 'in_progress':
             return name
+        if job.get('status') == 'completed' and job.get('steps'):
+            if not after_failure or job.get('conclusion') == 'success':
+                return name
     return None
 
 
@@ -721,12 +731,16 @@ def main():
                         help='reuse-checks: name of a job that must have succeeded for the parent; '
                              'claim-choice: the name of the running choice job')
     parser.add_argument('--run', help='claim-choice: ID of the workflow run')
+    parser.add_argument('--after-failure', action='store_true',
+                        help='claim-choice: a failed other choice does not block (no release only)')
+    parser.add_argument('--bundle-dir', type=Path,
+                        help='publish: folder with the built frontend bundle (default: the checkout build)')
     args = parser.parse_args()
     try:
         if args.command == 'claim-choice':
             # Read-only: only one release choice of a run may proceed.
             github = GitHub(args.repository or '', os.environ.get('GH_TOKEN', ''), read_only=True)
-            other = started_choice(github, args.run, (args.job or [''])[-1])
+            other = started_choice(github, args.run, (args.job or [''])[-1], after_failure=args.after_failure)
             if other:
                 raise ValueError(f'"{other}" was already chosen for this run; nothing is done twice')
             print('Release choice claimed:', args.job[-1])
@@ -760,7 +774,7 @@ def main():
             github = GitHub(args.repository or '', os.environ.get('GH_TOKEN',''), read_only=args.command == 'plan')
             if args.command == 'publish':
                 plan = publish_planned(args.root,github,args.commit,args.channel,args.build,args.branch,
-                                       bundle_files(args.root))
+                                       bundle_files(args.root, args.bundle_dir))
             else:
                 plan = build_plan(args.root,github,args.commit,args.channel or 'stable',args.build,args.branch)
             version, notes = plan['version'], plan['notes']

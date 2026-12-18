@@ -14,6 +14,8 @@ die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Rele
 
 ### Bugfixes
 
+- CI auf `main`: Wartete die Release-Auswahl eines Laufs auf Freigabe, starteten die Prüfungen späterer Merges nach `main` erst nach der Entscheidung (bis zu 30 Tage); von mehreren wartenden Läufen blieb nur der neueste, die übrigen Merges wurden nie geprüft. Jetzt hat jeder Lauf auf `main` eine eigene Concurrency-Gruppe; die Veröffentlichungen ordnen weiterhin die Gruppen je Auswahl. Siehe `docs/CI.md`.
+- Release-Auswahl: Schlug eine Veröffentlichung fehl, scheiterte danach auch `no-release` und der Lauf blieb rot; die übrigen Auswahl-Jobs warteten weiter. Jetzt beendet `no-release` den Lauf auch nach einer fehlgeschlagenen Veröffentlichung. Eine andere Veröffentlichung desselben Laufs bleibt gesperrt, weil die fehlgeschlagene schon Teile angelegt haben kann; ein neuer Versuch geht über **Re-run failed jobs**. Siehe `docs/CI.md`.
 - Repository: Die Sponsoring-Schaltfläche auf GitHub entfällt (`.github/FUNDING.yml` entfernt). Die Integration selbst ist nicht betroffen.
 - Hinweis „Gerätefreigabe nicht bestätigt“ (`release`): Schlug nach einem Verbindungsabbruch die Rückgabe des Speichers fehl, blieb der Hinweis und damit `controller_problem` aktiv, auch nachdem eine spätere Rückgabe gelang oder die Steuerung den Speicher nach der automatischen Wiederaufnahme wieder regelte. Erst Aus- und Einschalten der Steuerung entfernte ihn. Jetzt verschwindet er, sobald eine Rückgabe bestätigt ist oder kein Bereich mehr auf seine Rückgabe wartet; eine noch offene Rückgabe bleibt sichtbar und wird weiter wiederholt. Hinweis, Log und Diagnosedaten nennen statt `unavailable` die Ursache der gescheiterten Rückgabe, z. B. `TimeoutError` (#169).
 - CI, CodeQL: GitHub Actions `github/codeql-action/init` und `github/codeql-action/analyze` von 4.39.6 (Commit `819595899d1cfe1cc8699600736abce75d59edb3`) auf 4.39.7 (Commit `536ab0cf61cdc964bbc218ac93b5274e7c297b2c`) gemeinsam aktualisiert, passend zu `upload-sarif`. Getrennte Dependabot-PRs (#173, #174) scheiterten, weil alle Schritte dieselbe Version verlangen; Dependabot fasst `github/codeql-action` jetzt in der Gruppe `codeql-action` zusammen. Die in 4.39.7 behobene Lücke GHSA-r4rr-x8p7-qv2x betrifft an `init` übergebene Registry- und Repository-Tokens; dieser Workflow übergibt keine. Siehe `docs/CI.md`.
@@ -43,7 +45,8 @@ die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Rele
 
 ### Security
 
-- Keine.
+- CI, Release-Build: Der freigegebene Release-Job führte `npm ci` und `npm run build` (Code der Frontend-Abhängigkeiten) im selben Job aus, in dem danach `tools/release.py` mit Schreibtoken (`contents: write`, `actions: write`) lief; der Build hätte das Skript auf dem Runner verändern können. Jetzt baut der Frontend-Job ohne Schreibrechte und legt das Bundle als Artefakt ab (`actions/upload-artifact` 7.0.2); der Release-Job lädt nur dieses Artefakt (`actions/download-artifact` 8.0.2) und übernimmt daraus nur reguläre `.js`/`.css`-Dateien. Ein ausgenutzter Fall ist nicht bekannt. Siehe `docs/CI.md`.
+- Repository-Rulesets: „Protect main“ verlangte im eingerichteten Stand keine Pflichtprüfung, ein Merge nach `main` war ohne erfolgreiche CI möglich. Jetzt ist **Required checks** Pflicht, und zwar nur von GitHub Actions (eine von Hand gesetzte Statusmeldung gleichen Namens zählt nicht); Review-Threads müssen aufgelöst sein. Neu verhindert „Protect release tags“, dass `v*`-Tags verschoben oder gelöscht werden, auch durch Administratoren. Beide Rulesets stehen in `.github/` und werden mit `tools/configure_github.py` gesetzt. Siehe `docs/CI.md`.
 
 ## 1.1.1 - 2026-12-14
 
