@@ -162,7 +162,7 @@ def test_cleanup_workflow_checks_new_head_without_approving_a_release():
     enforce = jobs['required']['steps'][0]['run']
     assert 'test "$CLEANUP" = success' in enforce
     assert 'test "$CLEANUP" = skipped' in enforce
-    assert "github.event_name == 'push'" in jobs['publish']['if']
-    assert jobs['publish']['environment'] == 'release'
-    assert jobs['publish']['needs'] == 'required'
+    for key in ('publish', 'no_release'):
+        assert "github.event_name == 'push'" in jobs[key]['if']
+        assert jobs[key]['needs'] == 'required'
     assert 'release_decision' not in jobs

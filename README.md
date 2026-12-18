@@ -1123,16 +1123,17 @@ cd frontend && npm ci && npm run typecheck && npm test && npm run build
 
 Details zu Prüfungen, Releases und vorbereitetem Branchschutz: [CI.md](docs/CI.md).
 
-Versionen vergibt die CI automatisch. Nach den erfolgreichen Prüfungen wartet der
-Veröffentlichungsjob am geschützten GitHub-Environment `release`. Im betreffenden
-Actions-Lauf unter **Review deployments** das Environment auswählen und mit
-**Approve and deploy** freigeben. Freigeben können die dort eingetragenen Required
-reviewers; aktuell ist `szech77` eingerichtet. Release-Issues entfallen.
-Ohne Freigabe startet kein Release-Build; **Reject** lässt den Job fehlschlagen.
-Arbeitsbranches liefern nach Freigabe Betas als Release Candidates (`vX.Y.ZrcN`,
-fortlaufend je Version), `main` stabile Releases.
+Versionen vergibt die CI automatisch. Nach den erfolgreichen Prüfungen warten die
+Release-Auswahlen an je einem geschützten GitHub-Environment. Im betreffenden
+Actions-Lauf unter **Review deployments** genau ein Environment auswählen und mit
+**Approve and deploy** freigeben: auf `main` `release` (stabil, `vX.Y.Z`),
+`release-candidate` (`vX.Y.ZrcN`) oder `no-release`; auf Arbeitsbranches
+`release-dev` (`vX.Y.ZdevN`) oder `no-release`. `N` zählt je Version fortlaufend.
+Die gewählte Auswahl beendet danach den Lauf, die übrigen enden als abgebrochen.
+Freigeben können die dort eingetragenen Required reviewers; aktuell ist `szech77`
+eingerichtet. Ohne Freigabe startet kein Release-Build.
 Einrichtung und weitere Freigeber: [CI.md](docs/CI.md).
-Für Betas in HACS
+Für Release Candidates und Entwicklungsstände in HACS
 **Beta-Versionen anzeigen** aktivieren; der Release-Titel nennt den Branch.
 Für Beiträge genügt der Abschnitt **New Version** im [Changelog](CHANGELOG.md).
 Die vollständige nummerierte Historie steht im Changelog des jeweiligen Release-Tags

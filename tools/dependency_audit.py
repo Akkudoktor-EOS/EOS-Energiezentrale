@@ -285,12 +285,12 @@ def protected(data):
 
 def command_require_reviewers(args):
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", args.repository) or not re.fullmatch(r"[a-z0-9-]+", args.environment):
-        print("::error title=Dependency findings::Invalid repository or environment")
+        print("::error title=Protected environment::Invalid repository or environment")
         return 1
     if not protected(environment(args.repository, args.environment, os.environ.get("GH_TOKEN", ""))):
         # GitHub creates a missing environment without rules and starts the job at once.
-        print(f"::error title=Dependency findings::Environment {args.environment} needs required reviewers "
-              "and no administrator bypass; the advisories were not accepted")
+        print(f"::error title=Protected environment::Environment {args.environment} needs required reviewers "
+              "and no administrator bypass; this approval was not used")
         return 1
     return 0
 

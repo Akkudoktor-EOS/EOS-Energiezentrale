@@ -29,11 +29,18 @@ function releaseEligible({ref='refs/heads/main',event='push',repository='szech77
  return (!explicitStatus&& !success())?false:vm.runInNewContext(expression,context);
 }
 
-test('the entire publish job waits at the release environment after required checks',()=>{
- assert.deepEqual([workflow.publish.needs].flat(),['required']);
- assert.equal(workflow.publish.environment,'release');
- assert.deepEqual(workflow.publish.permissions,{contents:'write'});
- assert.equal(workflow.publish['continue-on-error'],undefined);
+const choices=['publish','no_release'];
+test('every release choice waits at its own environment after required checks',()=>{
+ for(const job of choices){
+  assert.deepEqual([workflow[job].needs].flat(),['required']);
+  assert.equal(workflow[job]['continue-on-error'],undefined);
+  assert.equal(workflow[job].if,workflow.publish.if);
+ }
+ assert.equal(workflow.publish.environment,'${{ matrix.environment }}');
+ assert.equal(workflow.no_release.environment,'no-release');
+ assert.deepEqual(workflow.publish.permissions,{contents:'write',actions:'write'});
+ assert.deepEqual(workflow.no_release.permissions,{contents:'read',actions:'write'});
+ assert.ok(!workflow.no_release.steps.some(step=>step.run?.includes('tools/release.py publish')));
  assert.ok(workflow.publish.steps.some(step=>step.name==='Build the Vue bundle from the checked source'));
  assert.ok(workflow.publish.steps.some(step=>step.run?.includes('tools/release.py publish')));
  assert.ok(config.triggers.push);
@@ -53,7 +60,7 @@ test('release approval uses no issue job, issue writes or comment-polling runner
 test('main pushes reach release approval after successful checks even when cleanup is skipped',()=>{
  assert.equal(releaseEligible(),true);
 });
-test('working-branch pushes reach beta approval after successful cleanup',()=>{
+test('working-branch pushes reach development build approval after successful cleanup',()=>{
  for(const name of ['feature/backup-power','bug/fix','bugfix/main-release-skipped']){
   assert.equal(releaseEligible({ref:'refs/heads/'+name,cleanup:'success'}),true);
  }

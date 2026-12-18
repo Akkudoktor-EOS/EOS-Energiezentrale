@@ -113,7 +113,7 @@ def test_a_daily_scan_of_main_refreshes_code_scanning_without_other_jobs():
     for key in ("tests", "frontend", "integration", "release_metadata", "dependency_findings", "required"):
         assert "github.event_name != 'schedule'" in jobs[key]["if"], key
     # Neither the cleanup nor a release ever starts from the schedule.
-    for key in ("reuse", "clean_changelog", "publish"):
+    for key in ("reuse", "clean_changelog", "publish", "no_release"):
         assert "github.event_name == 'workflow_dispatch'" in jobs[key]["if"] or "github.event_name == 'push'" in jobs[key]["if"], key
 
 
@@ -151,8 +151,8 @@ def test_the_workflow_waits_for_a_reviewer_and_requires_the_decision():
     assert "needs.dependency_findings.result == 'success' || needs.dependency_findings.result == 'skipped'" in cleanup["if"]
     reports = next(step for step in security["steps"] if step.get("id") == "reports")["run"]
     assert '--npm-audit "$RUNNER_TEMP/npm-audit.json"' in reports
-    # Only the release and the advisory acceptance wait for a reviewer.
-    assert {key for key, job in jobs.items() if "environment" in job} == {"publish", "dependency_findings"}
+    # Only the release choices and the advisory acceptance wait for a reviewer.
+    assert {key for key, job in jobs.items() if "environment" in job} == {"publish", "no_release", "dependency_findings"}
 
 
 # Dismissed Code scanning alerts --------------------------------------------------------------

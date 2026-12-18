@@ -19,12 +19,12 @@ einschließlich der Nachbearbeitung von Dependabot-PRs.
 4. Im Changelog nur `## New Version` um Features, Bugfixes, Breaking Changes
    und Security ergänzen. Leere Kategorien mit `- Keine.` kennzeichnen.
    Die Manifest-Version bleibt im Quellbranch `0.0.0`; die CI vergibt Version
-   und Datum. Nach allen Pflichtprüfungen wartet der Publish-Job am geschützten
-   GitHub-Environment `release`. Ein dort eingetragener Required reviewer bestätigt
-   unter **Review deployments → Approve and deploy** die Veröffentlichung.
-   Ohne Freigabe startet der Job nicht; **Reject** lässt ihn fehlschlagen.
-   Release-Issues und Kommentarfreigaben entfallen.
-   Arbeitsbranches erhalten nach Freigabe Betas, `main` stabile Releases. Siehe `docs/CI.md`.
+   und Datum. Nach allen Pflichtprüfungen warten die Release-Auswahlen an je einem
+   geschützten GitHub-Environment. Ein dort eingetragener Required reviewer wählt
+   unter **Review deployments → Approve and deploy** genau eines: auf `main`
+   `release` (stabil), `release-candidate` (`rcN`) oder `no-release`, auf
+   Arbeitsbranches `release-dev` (`devN`) oder `no-release`. Ohne Freigabe startet
+   kein Release; die gewählte Auswahl beendet die übrigen. Siehe `docs/CI.md`.
 5. Pull Request nach `main`; alle Pflichtprüfungen müssen erfolgreich sein.
 
 Die CI erhöht bei neuen Breaking Changes Major, bei Features Minor, sonst Patch.
@@ -40,7 +40,7 @@ Nur neue/geänderte Stichpunkte gehen in den nächsten Release ein; die stabile
 Historie verhindert Wiederholungen auch nach der Bereinigung. Die vollständige
 nummerierte Historie steht im jeweiligen Release-Tag und mit dem nächsten Merge
 auch im Changelog von `main`.
-Veröffentlichung, Beta-Installation und technische Details: [CI.md](docs/CI.md).
+Veröffentlichung, Installation von Pre-Releases und technische Details: [CI.md](docs/CI.md).
 
 ## Lokale Tests
 

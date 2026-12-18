@@ -56,7 +56,8 @@ def plan(files, everything):
     if any_(r'^requirements'):
         checks.append(('pip-audit (network)', [PY, '-m', 'pip_audit', '-r', 'requirements-dev.txt', '-r',
                                                'requirements-test.txt', '--strict'], ROOT))
-    if backend or any_(r'panel/web/.*\.js$|^tests/js/|^tools/.*\.cjs$'):
+    # tests/js/release_workflow.test.cjs also checks the CI workflow.
+    if backend or any_(r'panel/web/.*\.js$|^tests/js/|^tools/.*\.cjs$|^\.github/workflows/'):
         checks += [
             ('node --check', ['node', '--check', f'{INTEGRATION}/panel/web/loader.js'], ROOT),
             ('node --check panel', ['node', '--check', f'{INTEGRATION}/panel/web/panel.js'], ROOT),
