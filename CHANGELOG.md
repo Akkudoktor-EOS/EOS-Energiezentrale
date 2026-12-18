@@ -1,9 +1,6 @@
 # Changelog
 
-Die CI erzeugt Version und Releasedatum. Neue Einträge stehen unter New Version;
-die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Release-Tag.
-
-## New Version
+## 1.2.0 - 2026-12-19
 
 ### Features
 
@@ -39,6 +36,11 @@ die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Rele
 - Langsame EOS-Antworten: Messwerte gehen erst nach der Regelung an EOS und verzögern Stopps und Gerätebefehle eines Zyklus nicht mehr. Während einer Berechnung bleibt die letzte Prognose im Panel erhalten, auch bei einer Abfrage im Hintergrund, die schon vor Beginn der Berechnung lief, und wird nach deren Ende sofort neu gelesen.
 - Einrichtungsassistent: Neue Fahrzeuge an Ladegeräten ohne laufende Grenzwert-Übertragung erhalten Stromstufen ab 6 A statt dauerhaft `charge_rates: [0]`; ein erneuter Durchlauf gibt gesperrte Fahrzeuge frei. Die Speicherkapazität stammt aus der Geräteliste, auch bei einem einzelnen Speicher. Eine geänderte Wechselrichter-ID wird abgelehnt, solange ein anderer Wechselrichter denselben Speicher verwendet. Siehe `docs/EOS_SETUP.md`.
 - EOS: Ein gelöschtes Ladeziel hinterlässt bei Fahrzeugen mit Profil keine leere SoC-Spanne mehr, mit der EOS die Planung ablehnt; wird ein Fahrzeug ohne Ladeziel wieder freigegeben, plant EOS es auch nicht bis 100 %. Prognosewerte werden unabhängig vom Zeitzonen-Offset und an Umstellungstagen dem richtigen Zeitabschnitt zugeordnet. Siehe `docs/EOS_COMPATIBILITY.md`.
+- GitHub Action `github/codeql-action/upload-sarif` von Commit `819595899d1cfe1cc8699600736abce75d59edb3` auf Commit `536ab0cf61cdc964bbc218ac93b5274e7c297b2c` aktualisiert (CI); automatisch erfasst.
+- Abhängigkeit `@vitejs/plugin-vue` von 6.0.11 auf 6.1.1 aktualisiert (`frontend/package.json`); automatisch erfasst.
+- Abhängigkeit `vite` von 8.4.0 auf 8.4.1 aktualisiert (`frontend/package.json`); automatisch erfasst.
+- Abhängigkeit `vue` von 3.5.46 auf 3.5.47 aktualisiert (`frontend/package.json`); automatisch erfasst.
+- Abhängigkeit `pytest-xdist` von 3.8.0 auf 3.9.0 aktualisiert (`requirements-dev.txt`); automatisch erfasst.
 
 ### Breaking Changes
 
