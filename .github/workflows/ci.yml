@@ -196,8 +196,9 @@ jobs:
           sarif_file: .security-results
           category: source-security
           wait-for-processing: true
-      # Known advisories of a complete audit await acceptance in dependency_findings;
-      # a scanner error or an incomplete report fails here.
+      # Known advisories of a complete audit await acceptance in dependency_findings,
+      # unless a required reviewer of that environment dismissed each of them in Code
+      # scanning; a scanner error or an incomplete report fails here.
       - name: Classify dependency audit results
         id: dependency_findings
         if: ${{ !cancelled() }}
@@ -205,10 +206,13 @@ jobs:
         env:
           AUDIT: ${{ steps.audit.outcome }}
           NPM_AUDIT: ${{ steps.npm_audit.outcome }}
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
         run: >-
           python tools/dependency_audit.py classify
           --pip-audit-outcome "$AUDIT" --pip-audit "$RUNNER_TEMP/pip-audit.json"
           --npm-audit-outcome "$NPM_AUDIT" --npm-audit "$RUNNER_TEMP/npm-audit.json"
+          --repository "$REPOSITORY" --environment dependency-findings
           --summary "$GITHUB_STEP_SUMMARY" --github-output "$GITHUB_OUTPUT"
       - name: Enforce scanner and reporting results
         if: ${{ !cancelled() }}
@@ -218,6 +222,7 @@ jobs:
           NPM_AUDIT: ${{ steps.npm_audit.outcome }}
           FINDINGS: ${{ steps.dependency_findings.outcome }}
           ACCEPT: ${{ steps.dependency_findings.outputs.accept }}
+          DISMISSED: ${{ steps.dependency_findings.outputs.dismissed }}
           SEMGREP_TOOLS: ${{ steps.semgrep_tools.outcome }}
           SEMGREP_RULES: ${{ steps.semgrep_rules.outcome }}
           SEMGREP: ${{ steps.semgrep.outcome }}
@@ -227,7 +232,7 @@ jobs:
         run: |
           test "$BANDIT" = success
           test "$FINDINGS" = success
-          if [ "$ACCEPT" != true ]; then
+          if [ "$ACCEPT" != true ] && [ "$DISMISSED" != true ]; then
             test "$AUDIT" = success
             test "$NPM_AUDIT" = success
           fi
