@@ -100,8 +100,15 @@ class EnergyCoordinator(DataUpdateCoordinator):
                     if self.app.owned:
                         try:
                             self.app.release(self.app.ha.states(), datetime.now(timezone.utc))
-                        except Exception:
-                            self.app.errors["release"] = "Device release unconfirmed"
+                        except Exception as release_error:
+                            if controller:
+                                # Keep the cause (e.g. TimeoutError) for notice, log and diagnostics.
+                                self.app.record_failure("release", release_error)
+                            else:
+                                self.app.errors["release"] = "Device release unconfirmed"
+                        else:
+                            # A release confirmed in a later failed cycle ends an earlier notice.
+                            self.app.errors.pop("release", None)
             now = datetime.now(timezone.utc)
             result = self.app.snapshot(now)
             try:

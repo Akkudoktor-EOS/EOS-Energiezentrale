@@ -2298,6 +2298,29 @@ class HomeAssistantRequirements(HomeAssistantCase):
             self.assertIsNone(app.connection_pause)
             self.assertNotIn("control_resume", app.errors)
 
+    async def test_a_release_confirmed_in_a_later_failed_cycle_ends_the_release_notice(self):
+        # Issue #169: the first release after a read timeout failed, the next one succeeded.
+        ha = Mock()
+        app = Controller(ha,Configuration(dict(DEFAULTS),ha,self.directory))
+        app.set_armed(True)
+        app.owned = True
+        app.tick = Mock(side_effect=TimeoutError("timed out"))
+        app.release = Mock(side_effect=TimeoutError("timed out"))
+        coordinator = EnergyCoordinator(self.hass,self.entry,app)
+        clock = Mock(return_value=1000.0)
+        with patch("custom_components.eos_energiezentrale.coordinator.monotonic", clock):
+            result = await self.poll(coordinator)
+            self.assertIn("release", result["errors"])
+            # The notice names the cause instead of "unavailable".
+            notice = next(item for item in result["notices"] if item["code"] == "release")
+            self.assertEqual(notice["details"]["exception"], "TimeoutError")
+            app.release.side_effect = None
+            clock.return_value = 1005.0
+            result = await self.poll(coordinator)
+        self.assertEqual(app.release.call_count, 2)
+        self.assertNotIn("release", result["errors"])
+        self.assertIn("control_resume", result["errors"])
+
     async def test_a_storage_command_briefly_lacking_its_confirmation_keeps_control_on(self):
         from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_tcp import ModbusError
         from custom_components.eos_energiezentrale.energy.control.controller import COMMAND_RETRY_S
