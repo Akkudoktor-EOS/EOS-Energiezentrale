@@ -8,7 +8,7 @@ from time import monotonic
 
 from homeassistant.helpers import entity_registry as er
 
-from ..energy.control.appliances import BUTTONS, SWITCHES, Appliances, domain
+from ..energy.control.appliances import BUTTONS, RELEASES, SELECTS, SWITCHES, Appliances, domain
 from ..energy.control.controller import Controller
 from ..energy.sdk.failures import BackendError
 from ..energy.sdk.power_supply import PowerSupplyReading, configured_supply, requires_pause
@@ -24,6 +24,10 @@ COMMAND_TIMEOUT_S = 15
 # An older grid reading is no basis for an automatic start.
 GRID_MAX_AGE_S = 45
 OPERATIONS = ('save', 'remove', 'schedule', 'cancel', 'start', 'finish')
+# Most options of a selection offered as programs.
+MAX_PROGRAMS = 100
+# The field a start that waits for its device names.
+HOLD_FIELDS = {'program_missing': 'program', 'release_missing': 'release_entity', 'appliance_not_ready': 'state_entity'}
 # Settings the Home Assistant entities of an appliance change.
 ENTITY_FIELDS = frozenset({'auto', 'energy_wh', 'duration_min'})
 
@@ -83,6 +87,11 @@ class ApplianceService:
             self.coordinator.issue_log.update('appliances_command', [
                 {'id': f'appliance/{identity}', 'code': 'appliance_command', 'scope': f'appliance/{identity}',
                  'severity': 'warning', 'details': details} for identity, details in appliances.failures.items()])
+            # A start that waits for the device is no failure: it is reported once and resolved when it goes on.
+            self.coordinator.issue_log.update('appliances_waiting', [
+                {'id': f'appliance/{identity}', 'code': 'appliance_waiting', 'scope': f'appliance/{identity}',
+                 'severity': 'warning' if reason == 'program_missing' else 'info',
+                 'details': {'reason': reason, 'fields': [HOLD_FIELDS[reason]]}} for identity, reason in appliances.held.items()])
             self.coordinator.issue_log.update('appliances_storage', [
                 {'id': 'appliances/storage', 'code': 'appliances_unsaved', 'scope': 'appliances', 'severity': 'warning'}]
                 if appliances.unsaved else [])
@@ -135,17 +144,30 @@ class ApplianceService:
 
     # Panel requests ----------------------------------------------------------------------------
     def choices(self):
-        """Entities that can be assigned; reads HA's state machine in the event loop."""
-        result = {'control': [], 'power': []}
+        """Entities that can be assigned; reads HA's state machine in the event loop.
+
+        ``programs`` lists the options of every selection that may start a program. Release and state
+        entities are only read, so entities controlled elsewhere stay on offer for them.
+        """
+        result = {'control': [], 'power': [], 'release': [], 'state': [], 'programs': {}}
         taken = self.reserved() | self.own_entities()
         for state in self.coordinator.hass.states.async_all():
+            row = {'entity': state.entity_id, 'name': state.name}
+            if state.domain in RELEASES:
+                result['release'].append(row)
+            elif state.domain == 'sensor' and state.attributes.get('device_class') == 'enum':
+                result['state'].append(row)
             if state.entity_id in taken:
                 continue
-            kind = ('control' if state.domain in SWITCHES | BUTTONS else 'power' if state.domain == 'sensor'
+            kind = ('control' if state.domain in SWITCHES | BUTTONS | SELECTS else 'power' if state.domain == 'sensor'
                     and state.attributes.get('unit_of_measurement') in ('W', 'kW') else None)
             if kind:
-                result[kind].append({'entity': state.entity_id, 'name': state.name})
-        return {kind: sorted(rows, key=lambda row: (row['name'].casefold(), row['entity'])) for kind, rows in result.items()}
+                result[kind].append(row)
+            options = state.attributes.get('options') if state.domain in SELECTS else None
+            if isinstance(options, (list, tuple)):
+                result['programs'][state.entity_id] = [item for item in options if isinstance(item, str)][:MAX_PROGRAMS]
+        return {**{kind: sorted(rows, key=lambda row: (row['name'].casefold(), row['entity']))
+                   for kind, rows in result.items() if kind != 'programs'}, 'programs': result['programs']}
 
     def reserved(self):
         """Every entity controlled elsewhere in the integration, e.g. the switch of any wallbox."""
@@ -282,10 +304,11 @@ class ApplianceService:
     async def _command(self, appliances, command):
         coordinator, error = self.coordinator, None
         kind = domain(command.entity)
-        service = 'press' if kind in BUTTONS else 'turn_on' if command.on else 'turn_off'
+        service = 'select_option' if kind in SELECTS else 'press' if kind in BUTTONS else 'turn_on' if command.on else 'turn_off'
+        data = {'entity_id': command.entity, **({'option': command.option} if kind in SELECTS else {})}
         try:
             async with asyncio.timeout(COMMAND_TIMEOUT_S):
-                await coordinator.hass.services.async_call(kind, service, {'entity_id': command.entity}, blocking=True)
+                await coordinator.hass.services.async_call(kind, service, data, blocking=True)
         except Exception as caught:
             error = caught
         async with coordinator.work_lock:

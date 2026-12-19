@@ -810,3 +810,276 @@ class TestImportLimit:
         appliances, identity, home = self.due(directory, 0)
         begin(appliances, identity, home, NOW)
         assert home.commands == [(SWITCH, True)]
+
+
+# Program start through a selection ------------------------------------------------------------
+SELECT, RELEASE, OPERATION = 'select.dishwasher_active_program', 'binary_sensor.dishwasher_remote_start', 'sensor.dishwasher_operation_state'
+PROGRAM, OTHER_PROGRAM = 'dishcare_dishwasher_program_eco_50', 'dishcare_dishwasher_program_auto_1'
+PROGRAM_START = {'entity': SELECT, 'program': PROGRAM, 'release_entity': RELEASE, 'state_entity': OPERATION,
+                 'state_ready': ['ready'], 'state_running': ['run', 'delayedstart']}
+
+
+class Machine(Home):
+    """A dishwasher with a program selection that starts, a remote start release and an operation state."""
+
+    def __init__(self):
+        super().__init__()
+        self.states.update({SELECT: 'unknown', RELEASE: 'on', OPERATION: 'ready'})
+        self.options = [PROGRAM, OTHER_PROGRAM]
+        self.runs = True
+
+    def state(self, entity):
+        if entity == SELECT:
+            return {'state': self.states[SELECT], 'attributes': {'options': self.options}}
+        return super().state(entity)
+
+    def execute(self, appliances):
+        for command in appliances.take_commands():
+            self.commands.append((command.entity, command.option))
+            if self.runs and self.error is None:
+                self.states.update({SELECT: command.option, OPERATION: 'run'})
+            appliances.command_done(command, self.error)
+
+
+def program(directory, *, scheduled=True, **values):
+    return configured(directory, scheduled=scheduled, **{**PROGRAM_START, **values})
+
+
+def due(appliances, at):
+    """The plan EOS delivers at ``at``: the run is due since a moment and plans on for hours."""
+    return plan(run_id(appliances), at - hours(.1), NOW + hours(8), at)
+
+
+@pytest.mark.parametrize('values, reason, field', [
+    ({'program': ''}, 'program_required', 'program'),
+    ({'program': 'x' * 121}, 'program_required', 'program'),
+    ({'program': 3}, 'invalid_appliance', 'program'),
+    ({'entity': SWITCH}, 'invalid_appliance', 'program'),
+    ({'entity': BUTTON, 'program': ''}, 'invalid_entity', 'release_entity'),
+    ({'entity': BUTTON, 'program': '', 'release_entity': ''}, 'invalid_entity', 'state_entity'),
+    ({'release_entity': 'sensor.remote'}, 'invalid_entity', 'release_entity'),
+    ({'release_entity': 'binary_sensor.A b'}, 'invalid_entity', 'release_entity'),
+    ({'state_entity': 'binary_sensor.state'}, 'invalid_entity', 'state_entity'),
+    ({'state_ready': []}, 'invalid_appliance', 'state_ready'),
+    ({'state_running': []}, 'invalid_appliance', 'state_running'),
+    ({'state_running': ['run'] * 9 + ['x']}, 'invalid_appliance', 'state_running'),
+    ({'state_ready': [' ']}, 'invalid_appliance', 'state_ready'),
+    ({'state_ready': 'ready'}, 'invalid_appliance', 'state_ready'),
+    ({'state_entity': '', 'state_ready': [], 'state_running': ['run']}, 'invalid_appliance', 'state_running'),
+])
+def test_an_invalid_program_start_is_refused_with_field_and_reason(directory, values, reason, field):
+    appliances = opened(directory)
+    with pytest.raises(BackendError) as failure:
+        appliances.configure({**DISHWASHER, **PROGRAM_START, **values}, NOW)
+    assert failure.value.reason == reason and field in failure.value.fields
+    assert appliances.view(None, NOW) == [] and not (directory / 'appliances.json').exists()
+
+
+def test_a_program_start_without_release_and_state_is_valid(directory):
+    appliances, identity = program(directory, release_entity='', state_entity='', state_ready=[], state_running=[])
+    config = appliances.row(identity)['config']
+    assert (config['release_entity'], config['state_entity'], config['state_ready']) == ('', '', [])
+
+
+def test_states_are_compared_without_case_and_spaces(directory):
+    appliances, identity = program(directory, state_ready=[' Ready ', 'READY'], state_running=['Run'])
+    config = appliances.row(identity)['config']
+    assert (config['state_ready'], config['state_running']) == (['ready'], ['run'])
+    home = Machine()
+    home.states[OPERATION] = ' READY'
+    cycle(appliances, home, due(appliances, NOW), NOW)
+    assert home.commands == [(SELECT, PROGRAM)]
+
+
+def test_a_program_is_started_through_its_selection_and_confirmed_by_the_operation_state(directory):
+    appliances, _ = program(directory)
+    home, resource = Machine(), run_id(appliances)
+    current = due(appliances, NOW)
+    cycle(appliances, home, current, NOW)
+    row = shown(appliances, NOW, current)
+    assert home.commands == [(SELECT, PROGRAM)]
+    assert (row['state'], row['error'], row['hint']) == ('running', False, None) and appliances.started() == {resource: NOW}
+    assert appliances.failures == {} and appliances.held == {}
+    # Nothing is started a second time while the dishwasher runs.
+    cycle(appliances, home, due(appliances, NOW + timedelta(minutes=10)), NOW + timedelta(minutes=10))
+    assert home.commands == [(SELECT, PROGRAM)]
+
+
+def test_a_delayed_start_of_the_device_counts_as_started(directory):
+    appliances, _ = program(directory)
+    home = Machine()
+    home.states[SELECT] = 'unknown'
+    original = home.execute
+
+    def delayed(item):
+        original(item)
+        home.states[OPERATION] = 'delayedstart'
+    home.execute = delayed
+    cycle(appliances, home, due(appliances, NOW), NOW)
+    assert shown(appliances, NOW)['state'] == 'running'
+
+
+@pytest.mark.parametrize('field, value, reason', [
+    (RELEASE, 'off', 'release_missing'),
+    (OPERATION, 'inactive', 'appliance_not_ready'),
+    (OPERATION, 'run', 'appliance_not_ready'),
+    (OPERATION, 'unknown', 'appliance_not_ready'),
+])
+def test_a_program_waits_for_the_release_and_the_ready_state_without_an_error(directory, field, value, reason):
+    appliances, identity = program(directory)
+    home = Machine()
+    home.states[field] = value
+    for minute in range(4):
+        at = NOW + timedelta(minutes=minute)
+        cycle(appliances, home, due(appliances, at), at)
+    row = shown(appliances, NOW + timedelta(minutes=3), due(appliances, NOW))
+    assert home.commands == [] and appliances.started() == {}
+    # The panel says what is missing; it is no failure, so no warning is raised for it.
+    assert (row['hint'], row['error'], row['state']) == (reason, False, 'due')
+    assert appliances.failures == {} and appliances.held == {identity: reason}
+    home.states[field] = 'on' if field == RELEASE else 'ready'
+    cycle(appliances, home, due(appliances, NOW + timedelta(minutes=4)), NOW + timedelta(minutes=4))
+    assert home.commands == [(SELECT, PROGRAM)] and appliances.held == {}
+    assert shown(appliances, NOW + timedelta(minutes=4))['hint'] is None
+
+
+def test_the_missing_release_is_shown_before_the_planned_start(directory):
+    appliances, _ = program(directory)
+    home = Machine()
+    home.states[RELEASE] = 'off'
+    current = plan(run_id(appliances), NOW + hours(2), NOW + hours(4), NOW)
+    cycle(appliances, home, current, NOW)
+    row = shown(appliances, NOW, current)
+    assert (row['state'], row['hint']) == ('planned', 'release_missing')
+    # Not due yet: nothing is held back, so nothing is reported.
+    assert appliances.held == {}
+
+
+def test_a_start_that_waits_for_the_release_is_missed_with_the_window_and_never_forced(directory):
+    appliances, _ = program(directory)
+    home = Machine()
+    home.states[RELEASE] = 'off'
+    for hour in (0, 2, 5):
+        at = NOW + hours(hour)
+        cycle(appliances, home, due(appliances, at), at)
+    late = NOW + hours(6.2)  # after 15:00 UTC the dishwasher no longer fits into its window
+    cycle(appliances, home, due(appliances, late), late)
+    assert home.commands == [] and shown(appliances, late)['state'] == 'missed' and appliances.held == {}
+
+
+def test_a_released_device_starts_within_the_window_after_waiting(directory):
+    appliances, _ = program(directory)
+    home = Machine()
+    home.states[RELEASE] = 'off'
+    cycle(appliances, home, due(appliances, NOW), NOW)
+    home.states[RELEASE] = 'on'
+    later = NOW + hours(3)
+    cycle(appliances, home, due(appliances, later), later)
+    assert home.commands == [(SELECT, PROGRAM)] and shown(appliances, later)['state'] == 'running'
+
+
+def test_a_program_that_is_no_option_anymore_is_not_started_and_shown(directory):
+    appliances, identity = program(directory)
+    home = Machine()
+    home.options = [OTHER_PROGRAM]
+    cycle(appliances, home, due(appliances, NOW), NOW)
+    assert home.commands == [] and shown(appliances, NOW)['hint'] == 'program_missing'
+    assert appliances.held == {identity: 'program_missing'} and appliances.failures == {}
+    with pytest.raises(BackendError) as failure:
+        appliances.start(identity, home, NOW)
+    assert (failure.value.reason, failure.value.fields) == ('program_missing', ['program'])
+
+
+@pytest.mark.parametrize('field, value, reason', [(RELEASE, 'off', 'release_missing'), (OPERATION, 'inactive', 'appliance_not_ready')])
+def test_a_start_by_hand_says_what_the_device_misses_and_starts_nothing(directory, field, value, reason):
+    appliances, identity = program(directory, scheduled=False)
+    home = Machine()
+    home.states[field] = value
+    with pytest.raises(BackendError) as failure:
+        appliances.start(identity, home, NOW)
+    assert failure.value.reason == reason
+    assert home.commands == [] and shown(appliances, NOW)['state'] == 'off' and appliances.started() == {}
+
+
+@pytest.mark.parametrize('entity', [SELECT, RELEASE, OPERATION])
+def test_nothing_is_started_while_an_entity_of_the_program_start_is_unavailable(directory, entity):
+    appliances, identity = program(directory)
+    home = Machine()
+    home.states[entity] = 'unavailable'
+    current = due(appliances, NOW)
+    cycle(appliances, home, current, NOW)
+    assert home.commands == [] and shown(appliances, NOW, current)['error'] is True and appliances.started() == {}
+    with pytest.raises(BackendError) as failure:
+        appliances.start(identity, home, NOW)
+    assert failure.value.reason == 'entity_unavailable'
+    assert failure.value.fields == [{SELECT: 'entity', RELEASE: 'release_entity', OPERATION: 'state_entity'}[entity]]
+    home.states[entity] = {SELECT: 'unknown', RELEASE: 'on', OPERATION: 'ready'}[entity]
+    cycle(appliances, home, current, NOW + timedelta(minutes=1))
+    assert shown(appliances, NOW, current)['state'] == 'running'
+
+
+def test_a_start_the_device_never_reports_is_not_running_and_not_repeated(directory):
+    appliances, _ = program(directory)
+    home = Machine()
+    home.runs = False
+    for minute in range(4):
+        at = NOW + timedelta(minutes=minute)
+        cycle(appliances, home, due(appliances, at), at)
+    row = shown(appliances, NOW + timedelta(minutes=3))
+    assert (row['state'], row['error']) == ('failed', True)
+    assert home.commands == [(SELECT, PROGRAM)] and appliances.started() == {}
+
+
+def test_a_refused_program_command_fails_the_start_at_once_and_is_not_repeated(directory):
+    appliances, _ = program(directory)
+    home = Machine()
+    home.error = OSError()
+    for second in (0, 40, 80):
+        at = NOW + timedelta(seconds=second)
+        cycle(appliances, home, due(appliances, at), at)
+    row = shown(appliances, NOW)
+    assert (row['state'], row['error']) == ('failed', True)
+    assert home.commands == [(SELECT, PROGRAM)] and appliances.started() == {}
+
+
+@pytest.mark.parametrize('error, state', [(None, 'running'), (OSError(), 'failed')])
+def test_a_program_start_without_state_entity_is_confirmed_by_the_accepted_command(directory, error, state):
+    appliances, _ = program(directory, release_entity='', state_entity='', state_ready=[], state_running=[])
+    home = Machine()
+    home.error = error
+    cycle(appliances, home, due(appliances, NOW), NOW)
+    assert home.commands == [(SELECT, PROGRAM)] and shown(appliances, NOW)['state'] == state
+    assert bool(appliances.started()) == (state == 'running')
+
+
+def test_a_program_start_interrupted_by_a_restart_is_not_repeated(directory):
+    appliances, identity = program(directory)
+    appliances.start(identity, Machine(), NOW)
+    again = opened(directory)
+    home = Machine()
+    cycle(again, home, due(again, NOW), NOW)
+    assert home.commands == [] and shown(again, NOW)['state'] == 'failed'
+
+
+def test_a_running_program_ends_by_its_time_without_any_command(directory):
+    appliances, identity = program(directory)
+    home = Machine()
+    cycle(appliances, home, due(appliances, NOW), NOW)
+    end = NOW + hours(2)
+    cycle(appliances, home, None, end)
+    assert shown(appliances, end)['state'] != 'running' and home.commands == [(SELECT, PROGRAM)]
+
+
+def test_a_stored_appliance_with_a_switch_runs_as_before_and_gets_the_new_fields(directory):
+    appliances, identity = configured(directory)
+    path = directory / 'appliances.json'
+    data = json.loads(path.read_text(encoding='utf-8'))
+    for key in ('program', 'release_entity', 'state_entity', 'state_ready', 'state_running'):
+        data['appliances'][0]['config'].pop(key, None)
+    path.write_text(json.dumps(data), encoding='utf-8')
+    old = opened(directory)
+    home = Home()
+    cycle(old, home, plan(run_id(old), NOW, NOW + hours(2), NOW), NOW)
+    row = shown(old, NOW)
+    assert home.commands == [(SWITCH, True)] and row['state'] == 'running'
+    assert (row['program'], row['release_entity'], row['state_entity'], row['hint']) == ('', '', '', None)

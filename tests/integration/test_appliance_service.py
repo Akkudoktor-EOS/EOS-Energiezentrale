@@ -64,7 +64,8 @@ class ApplianceTests(ApplianceCase):
 
     async def test_the_panel_offers_switches_and_power_sensors_to_assign(self):
         choices = (await self.send())['result']['choices']
-        self.assertEqual(choices, {'control': [{'entity': PLUG, 'name': 'Kitchen plug'}], 'power': [{'entity': 'sensor.plug', 'name': 'plug'}]})
+        self.assertEqual(choices, {'control': [{'entity': PLUG, 'name': 'Kitchen plug'}], 'power': [{'entity': 'sensor.plug', 'name': 'plug'}],
+                                   'release': [{'entity': PLUG, 'name': 'Kitchen plug'}], 'state': [], 'programs': {}})
 
     async def test_a_created_appliance_is_planned_started_and_reported_to_eos(self):
         created = (await self.send(save=DISHWASHER))['result']['appliances'][0]
@@ -229,3 +230,93 @@ class ApplianceTests(ApplianceCase):
         self.assertTrue(any('appliances_unreadable' in line for line in logs.output))
         self.assertEqual((await self.send(save=DISHWASHER))['error']['translation_placeholders']['reason'], 'appliances_unreadable')
         self.assertEqual((self.directory / 'appliances.json').read_text(encoding='utf-8'), '{')
+
+
+SELECT, RELEASE, OPERATION = 'select.dishwasher_active_program', 'binary_sensor.dishwasher_remote_start', 'sensor.dishwasher_operation_state'
+PROGRAM = 'dishcare_dishwasher_program_eco_50'
+OPTIONS = [PROGRAM, 'dishcare_dishwasher_program_auto_1']
+PROGRAM_DISHWASHER = {**DISHWASHER, 'entity': SELECT, 'program': PROGRAM, 'release_entity': RELEASE, 'state_entity': OPERATION,
+                      'state_ready': ['ready'], 'state_running': ['run', 'delayedstart']}
+
+
+class ProgramStartTests(ApplianceCase):
+    """A dishwasher whose program selection starts the program, as Home Connect offers it."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.selected = []
+
+        async def select_option(call):
+            self.selected.append((call.data['entity_id'], call.data['option']))
+            if self.refuse:
+                raise HomeAssistantError('private address 10.0.0.1')
+            self.hass.states.async_set(SELECT, call.data['option'], {'options': OPTIONS})
+            self.hass.states.async_set(OPERATION, 'run', {'device_class': 'enum'})
+        self.hass.services.async_register('select', 'select_option', select_option)
+        self.hass.states.async_set(SELECT, 'unknown', {'options': OPTIONS, 'friendly_name': 'Active program'})
+        self.hass.states.async_set(RELEASE, 'on', {'friendly_name': 'Remote start'})
+        self.hass.states.async_set(OPERATION, 'ready', {'device_class': 'enum', 'friendly_name': 'Operation state'})
+
+    async def due(self):
+        await self.send(save=PROGRAM_DISHWASHER)
+        await self.send(schedule='dishwasher')
+        await self.settle()
+        self.app.plan = self.plan(next(iter(self.written()[1])))
+
+    async def test_the_panel_offers_programs_releases_and_states_to_assign(self):
+        choices = (await self.send())['result']['choices']
+        self.assertEqual(choices['programs'], {SELECT: OPTIONS})
+        self.assertIn({'entity': SELECT, 'name': 'Active program'}, choices['control'])
+        self.assertIn({'entity': RELEASE, 'name': 'Remote start'}, choices['release'])
+        self.assertEqual(choices['state'], [{'entity': OPERATION, 'name': 'Operation state'}])
+
+    async def test_a_program_is_started_through_the_selection_and_confirmed_by_the_operation_state(self):
+        await self.due()
+        row = (await self.poll(self.coordinator))['appliances'][0]
+        self.assertEqual(row['state'], 'starting')
+        await self.settle()
+        self.assertEqual((self.coordinator.data['appliances'][0]['state'], self.selected), ('running', [(SELECT, PROGRAM)]))
+
+    async def test_a_missing_remote_start_release_is_shown_without_a_warning_and_the_start_follows_the_release(self):
+        self.hass.states.async_set(RELEASE, 'off')
+        await self.due()
+        with self.assertNoLogs('custom_components.eos_energiezentrale', 'WARNING'):
+            for _ in range(2):
+                data = await self.poll(self.coordinator)
+                await self.settle()
+        row = data['appliances'][0]
+        self.assertEqual((row['hint'], row['error'], self.selected), ('release_missing', False, []))
+        self.hass.states.async_set(RELEASE, 'on')
+        await self.poll(self.coordinator)
+        await self.settle()
+        self.assertEqual((self.coordinator.data['appliances'][0]['state'], self.coordinator.data['appliances'][0]['hint']),
+                         ('running', None))
+
+    async def test_a_start_that_waits_is_logged_once_and_shown_as_resolved_afterwards(self):
+        self.hass.states.async_set(OPERATION, 'inactive', {'device_class': 'enum'})
+        await self.due()
+        with self.assertLogs('custom_components.eos_energiezentrale', 'INFO') as logs:
+            for _ in range(3):
+                await self.poll(self.coordinator)
+            self.hass.states.async_set(OPERATION, 'ready', {'device_class': 'enum'})
+            await self.poll(self.coordinator)
+            await self.settle()
+        waiting = [line for line in logs.output if 'appliance_waiting' in line]
+        self.assertEqual([('active' in line, 'resolved' in line) for line in waiting], [(True, False), (False, True)])
+        self.assertTrue(all('appliance_not_ready' in line or 'resolved' in line for line in waiting))
+
+    async def test_a_refused_program_start_is_reported_without_the_message_and_not_repeated(self):
+        await self.due()
+        self.refuse = True
+        with self.assertLogs('custom_components.eos_energiezentrale', 'WARNING') as logs:
+            for _ in range(3):
+                await self.poll(self.coordinator)
+                await self.settle()
+        row = self.coordinator.data['appliances'][0]
+        self.assertEqual((row['state'], row['error'], self.selected), ('failed', True, [(SELECT, PROGRAM)]))
+        self.assertTrue(any('appliance_command' in line for line in logs.output))
+        self.assertNotIn('10.0.0.1', str(logs.output))
+
+    async def test_a_program_start_without_program_is_refused_with_field_and_reason(self):
+        answer = await self.send(save={**PROGRAM_DISHWASHER, 'program': ''})
+        self.assertEqual(answer['error']['translation_placeholders'], {'reason': 'program_required', 'fields': 'program'})
