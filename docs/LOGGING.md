@@ -62,7 +62,8 @@ geplante Wärme werden nicht protokolliert. Siehe `docs/EOS_SETUP.md`.
 Der Bereich Wärme (Klimageräte) protokolliert Änderungen, nie Dauerzustände. Jede Änderung
 von Zustand oder Grund eines Geräts steht als INFO im Log: `Climate device decision:
 device=<id> mode=<shadow|on> status=<status> reason=<grund>`, bei `failed`, `unconfirmed`,
-`unsupported` und `unreadable` als WARNING. `<id>` ist der Objektname der `climate`-Entität;
+`unsupported` und `unreadable` als WARNING. Der Grund `comfort_protection` kennzeichnet den
+Komfortschutz (Raum unter dem Planminimum). `<id>` ist der Objektname der `climate`-Entität;
 Temperaturen, Leistungen und Entitätsnamen der Sensoren werden nicht protokolliert. Ein
 Eingriff von Hand erscheint einmal als `Climate device changed by hand
 (climate_manual_change): device=<id>`. Ein Lesefehler von Home Assistant steht einmal je
@@ -75,7 +76,9 @@ Fahrzeug. Kann die Anwesenheit nicht an EOS gesendet werden, weil der Kanal fehl
 Die Betriebsart wird als `Control changed: area=heat mode=<off|shadow|on> source=<quelle>`
 protokolliert. Panel-Fehler der Anfrage `climate` erscheinen als `api/climate` mit
 `invalid_settings` und fester Ursache und Feldnamen (`invalid_mode`, `out_of_range`,
-`duplicate_device`, `too_many_devices`).
+`duplicate_device`, `too_many_devices`). Kann EOS die elektrische Planleistung nicht liefern,
+meldet der Abruf einmal je Ausfall `eos_electric_plan` (WARNING, Ausnahmeart, keine Werte); der
+Wärmeplan bleibt, und die Regeln rechnen mit der geplanten Wärme, was das Panel kennzeichnet.
 
 Änderungen an Einstellungen und Steuerung stehen als INFO mit ihrer Quelle im Log:
 `Charging mode changed: mode=<fast|pv|phase_auto|battery_pv_support|battery_pv_start>
@@ -503,7 +506,8 @@ planned heat are not logged.
 The heat area (climate devices) logs changes, never steady states. Each change of a
 device's state or reason is an INFO line: `Climate device decision: device=<id>
 mode=<shadow|on> status=<status> reason=<reason>`, a WARNING for `failed`, `unconfirmed`,
-`unsupported` and `unreadable`. `<id>` is the object id of the `climate` entity;
+`unsupported` and `unreadable`. The reason `comfort_protection` marks the comfort protection
+(room below the plan minimum). `<id>` is the object id of the `climate` entity;
 temperatures, powers and the names of the sensors are not logged. A change by hand is
 logged once as `Climate device changed by hand (climate_manual_change): device=<id>`. A
 read failure of Home Assistant is logged once per outage as `climate_read_failed`
@@ -515,7 +519,9 @@ no such channel, `climate_presence` reports `climate_presence_channel_missing` (
 at INFO). The mode is logged as `Control changed: area=heat mode=<off|shadow|on>
 source=<source>`. Rejected panel requests of `climate` appear as `api/climate` with
 `invalid_settings`, a fixed reason and field names (`invalid_mode`, `out_of_range`,
-`duplicate_device`, `too_many_devices`).
+`duplicate_device`, `too_many_devices`). When EOS cannot deliver the planned electrical power,
+the fetch reports `eos_electric_plan` once per outage (WARNING, exception type, no values); the
+heat plan stays, and the rules use the planned heat, which the panel marks.
 
 Settings and control changes are logged at INFO with their source:
 `Charging mode changed: mode=<fast|pv|phase_auto|battery_pv_support|battery_pv_start>
