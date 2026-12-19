@@ -137,7 +137,7 @@ def test_working_copy_notes_cannot_be_published_under_an_older_source_sha(projec
 def test_protected_main_and_fork_publication_are_not_bypassed_by_workflow():
     workflow=(ROOT/'.github/workflows/ci.yml').read_text()
     assert "github.event_name == 'push'" in workflow
-    assert "github.repository == 'szech77/HA_EOS_Akkodoktor_Energiezentrale'" in workflow
+    assert "github.repository == 'Akkudoktor-EOS/EOS-Energiezentrale'" in workflow
     assert 'pull_request_target' not in workflow
     assert 'persist-credentials: false' in workflow
     github=release.GitHub('owner/repo','',read_only=True)

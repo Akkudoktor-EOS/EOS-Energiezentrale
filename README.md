@@ -11,7 +11,7 @@ Victron-Anlagen über die offizielle **Victron GX**-Integration oder
 Alternativ [Victron GX direkt über Modbus TCP](docs/VICTRON_MODBUS.md) anbinden,
 ohne zusätzliche Victron-Integration oder HA-Sensoren.
 
-HACS-Custom-Integration für Akkudoktor EOS mit animiertem Stromfluss, Prognosen,
+Home-Assistant-Integration für Akkudoktor EOS mit animiertem Stromfluss, Prognosen,
 Speichersteuerung und PV-Überschussladen. Ab Version **0.2.0** läuft die
 Energiezentrale direkt in Home Assistant. Der EOS-Server bleibt ein separater Dienst.
 
@@ -337,12 +337,12 @@ die bestätigten Änderungen dauerhaft in EOS. Neue Hardware vorher in der
 Home-Assistant-Konfiguration der Integration hinzufügen. [Anleitung und Voraussetzungen](docs/EOS_SETUP.md).
 
 Voraussetzung: Home Assistant **2026.11.0 oder neuer** und ein erreichbarer
-EOS-Server. Für die Installation über den Community Store wird zusätzlich HACS benötigt. Für die Installation über HACS muss das GitHub-Repository öffentlich
-erreichbar sein; die Änderungen müssen zuvor nach GitHub übertragen worden sein.
+EOS-Server. Installiert wird über den Marketplace, der seit Home Assistant 2026.11
+eingebaut ist; HACS ist nicht mehr nötig.
 
-1. HACS → Menü → **Benutzerdefinierte Repositories** öffnen.
-2. `https://github.com/szech77/HA_EOS_Akkodoktor_Energiezentrale` hinzufügen,
-   Kategorie **Integration** wählen und EOS Energiezentrale herunterladen.
+1. **Einstellungen → Marketplace** öffnen und oben rechts **Über Link hinzufügen** wählen.
+2. `https://github.com/Akkudoktor-EOS/EOS-Energiezentrale` eintragen, **Hinzufügen**
+   wählen und EOS Energiezentrale installieren.
 3. Home Assistant neu starten.
 4. Einstellungen → Geräte & Dienste → Integration hinzufügen → **EOS Energiezentrale**.
 5. EOS-Adresse, Quellsensoren, Hardware und technische Grenzen im Assistenten einrichten.
@@ -364,7 +364,7 @@ npm run build
 
 Der Build schreibt das Bundle nach `custom_components/eos_energiezentrale/panel/web/vue/`;
 danach den gesamten Ordner `custom_components/eos_energiezentrale` kopieren.
-Eine Aufnahme in den HACS-Standardkatalog ist dafür nicht erforderlich.
+Eine Aufnahme in den Katalog des Marketplace ist dafür nicht erforderlich.
 
 ## Konfiguration
 
@@ -1625,8 +1625,8 @@ Die gewählte Auswahl beendet danach den Lauf, die übrigen enden als abgebroche
 Freigeben können die dort eingetragenen Required reviewers; aktuell ist `szech77`
 eingerichtet. Ohne Freigabe startet kein Release-Build.
 Einrichtung und weitere Freigeber: [CI.md](docs/CI.md).
-Für Release Candidates und Entwicklungsstände in HACS
-**Beta-Versionen anzeigen** aktivieren; der Release-Titel nennt den Branch.
+Für Release Candidates und Entwicklungsstände im Marketplace auf der Seite der
+Integration im Menü **Vorabversionen einschließen** aktivieren; der Release-Titel nennt den Branch.
 Für Beiträge genügt der Abschnitt **New Version** im [Changelog](CHANGELOG.md).
 Die vollständige nummerierte Historie steht im Changelog des jeweiligen Release-Tags
 und, bis auf einen gerade erst veröffentlichten Release, auch im Changelog von `main`.

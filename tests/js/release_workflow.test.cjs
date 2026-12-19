@@ -10,7 +10,7 @@ const workflow=config.jobs;
 // GitHub applies success() across the ancestor chain unless a status function
 // overrides it: https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#status-check-functions
 // The workflow's boolean/string comparisons use the same semantics in JS.
-function releaseEligible({ref='refs/heads/main',event='push',repository='szech77/HA_EOS_Akkodoktor_Energiezentrale',
+function releaseEligible({ref='refs/heads/main',event='push',repository='Akkudoktor-EOS/EOS-Energiezentrale',
  required='success',cleanup='skipped',cancelled=false,job='publish'}={}){
  const ancestors=new Set();
  function visit(key){

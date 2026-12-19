@@ -352,7 +352,7 @@ jobs:
       (needs.dependency_findings.result == 'success' || needs.dependency_findings.result == 'skipped') &&
       needs.integration.result == 'success' &&
       github.event_name == 'push' &&
-      github.repository == 'szech77/HA_EOS_Akkodoktor_Energiezentrale' &&
+      github.repository == 'Akkudoktor-EOS/EOS-Energiezentrale' &&
       (startsWith(github.ref, 'refs/heads/feature/') ||
       startsWith(github.ref, 'refs/heads/bug/') || startsWith(github.ref, 'refs/heads/bugfix/'))
     runs-on: ubuntu-24.04
@@ -400,7 +400,7 @@ jobs:
           DISPATCH: ${{ github.event_name == 'workflow_dispatch' }}
           CLEANUP_EXPECTED: >-
             ${{ github.event_name == 'push' &&
-            github.repository == 'szech77/HA_EOS_Akkodoktor_Energiezentrale' &&
+            github.repository == 'Akkudoktor-EOS/EOS-Energiezentrale' &&
             (startsWith(github.ref, 'refs/heads/feature/') ||
             startsWith(github.ref, 'refs/heads/bug/') || startsWith(github.ref, 'refs/heads/bugfix/')) }}
         run: |
@@ -442,7 +442,7 @@ jobs:
     if: >-
       !cancelled() && needs.required.result == 'success' &&
       github.event_name == 'push' &&
-      github.repository == 'szech77/HA_EOS_Akkodoktor_Energiezentrale' &&
+      github.repository == 'Akkudoktor-EOS/EOS-Energiezentrale' &&
       (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/feature/') ||
       startsWith(github.ref, 'refs/heads/bug/') || startsWith(github.ref, 'refs/heads/bugfix/'))
     runs-on: ubuntu-24.04
@@ -522,7 +522,7 @@ jobs:
     if: >-
       !cancelled() && needs.required.result == 'success' &&
       github.event_name == 'push' &&
-      github.repository == 'szech77/HA_EOS_Akkodoktor_Energiezentrale' &&
+      github.repository == 'Akkudoktor-EOS/EOS-Energiezentrale' &&
       (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/feature/') ||
       startsWith(github.ref, 'refs/heads/bug/') || startsWith(github.ref, 'refs/heads/bugfix/'))
     runs-on: ubuntu-24.04

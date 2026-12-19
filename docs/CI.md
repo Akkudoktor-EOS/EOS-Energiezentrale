@@ -323,7 +323,7 @@ Lokal prüft `python tools/release.py validate` die Eingaben. Eine lesende Vorsc
 für einen bereits auf GitHub vorhandenen Quellcommit ist beispielsweise:
 
 ```sh
-python tools/release.py plan --repository szech77/HA_EOS_Akkodoktor_Energiezentrale --commit <vollständige-SHA> --channel dev --build 123456789 --branch feature/meine-aenderung
+python tools/release.py plan --repository Akkudoktor-EOS/EOS-Energiezentrale --commit <vollständige-SHA> --channel dev --build 123456789 --branch feature/meine-aenderung
 ```
 
 `--channel` ist `stable` oder `rc` (nur mit `--branch main`) bzw. `dev` (nur für
@@ -414,7 +414,7 @@ Topics: `home-assistant`, `hacs`, `akkudoktor-eos`, `energy-management`,
 Alternativ mit einem vorhandenen `GH_TOKEN` mit Repository-Administrationsrechten:
 
 ```sh
-python tools/configure_github.py --repo szech77/HA_EOS_Akkodoktor_Energiezentrale --metadata-only
+python tools/configure_github.py --repo Akkudoktor-EOS/EOS-Energiezentrale --metadata-only
 ```
 
 Diese Variante ergänzt fehlende Beschreibung und Topics, erhält vorhandene Topics
