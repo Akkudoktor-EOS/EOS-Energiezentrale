@@ -17,6 +17,7 @@ from ..sdk.failures import BatteryMissing, BackendError, SolutionStartUnknown
 from ..sdk.http import base_url, configuration_lock, request, set_backend_timeout
 from ..sdk.values import instant, number
 from .native_forecast import ALGORITHM, FORECAST_HOURS, OUTLOOK, OUTLOOK_HOLD, frame
+from .native_forecast import plan_value as native_plan_value
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -162,6 +163,31 @@ class EOS:
 
     def health(self):
         return request(self.url + '/v1/health')
+
+    def forecast_overview(self, past_days=7, future_days=3):
+        """The forecasts, measurements and plans EOS prepared for the forecast page; None for an EOS without it."""
+        query = urlencode({'past_days': past_days, 'future_days': future_days})
+        try:
+            return request(self.url + '/v1/prediction/overview?' + query)
+        except HTTPError as error:
+            # 404: an EOS that predates the endpoint; asking again would not change that.
+            if error.code in (404, 405):
+                return None
+            raise
+
+    def plan_value(self):
+        """The terminal value and the parts of the objective of the latest OHMRAKEL42 run; None without them.
+
+        An EOS without this optimizer (404, 422) or without a run yet has none, and neither has a plan without
+        a battery as far as the terminal value is concerned. Read errors are raised.
+        """
+        try:
+            native = request(self.url + '/v1/energy-management/optimization/solution/' + ALGORITHM)
+        except HTTPError as error:
+            if error.code in (404, 422):
+                return None
+            raise
+        return native_plan_value(native)
 
     def timezone(self):
         """The timezone configured in EOS (general.timezone), or None if missing or unknown.

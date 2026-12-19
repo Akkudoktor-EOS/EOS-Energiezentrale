@@ -18,6 +18,8 @@ from .bridge.appliance_entries import ApplianceEntries
 from .bridge.appliances import ApplianceService
 from .bridge.commissioning import Commissioning
 from .bridge.eos_sync import EOSSync, desired_goal, sync_failure
+from .bridge.forecast_overview import ForecastOverview
+from .bridge.profiles import ProfileService
 from .bridge.history import HistoryService
 from .bridge.overview import OverviewService
 from .bridge.weather_forecast import WeatherForecast
@@ -52,6 +54,8 @@ class EnergyCoordinator(DataUpdateCoordinator):
         self.control_status = None
         self.eos_run_status = None
         self.weather_forecast = WeatherForecast(hass)
+        self.forecast_overview = ForecastOverview(self)
+        self.profiles = ProfileService(self)
         self.eos_sync = EOSSync(self)
         self.commissioning = Commissioning(self)
         self.accounting = AccountingService(self)
@@ -357,6 +361,12 @@ class EnergyCoordinator(DataUpdateCoordinator):
         self.report_success('api/appliances')
         _LOGGER.info('Appliance settings changed: appliance=%s keys=%s source=%s',
                      identity, ','.join(sorted(values)), source)
+
+    async def async_forecast_overview(self, values):
+        return await self.forecast_overview.async_request(values)
+
+    async def async_profiles(self, values):
+        return await self.profiles.async_request(values)
 
     async def async_history(self):
         return await self.history.async_request()

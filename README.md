@@ -39,7 +39,15 @@ Fahrzeug, jedes [Haushaltsgerät](#haushaltsgeräte-anlegen-und-einplanen)) ein 
 gemeinsamen Zeitachse, von drei Stunden vor bis 24 Stunden nach „Jetzt“; Zeiten ohne
 Messwert oder Plan sind als „Keine Daten“ umrandet. Grau bedeutet Normalbetrieb oder aus, schraffiert hält der Speicher seinen Ladestand,
 farbig sind Laden, Einspeisen und laufende Geräte. Ein Name steht nur dort, wo er ganz
-hineinpasst; ein angetippter Abschnitt nennt Gerät, Zeitraum und EOS-Modus. Es folgt die
+hineinpasst; ein angetippter Abschnitt nennt Gerät, Zeitraum und EOS-Modus. Über den
+Bändern steht ein Band mit dem Netzstrompreis je Stunde (blass günstig, kräftig teuer,
+geschätzte Stunden schraffiert), so ist zu sehen, warum EOS wann lädt. Eine geplante
+Wärmepumpe bekommt ein eigenes Band (geplante Leistung als Blöcke, gemessene Leistung der
+Vergangenheit als schmale Balken). Plant EOS weiter voraus, wählt ein Schalter oben
+rechts 12 Stunden, 24 Stunden oder 3 Tage; was weiter als 24 Stunden voraus liegt, ist
+blasser als grobe Vorschau gezeichnet. Preis- und Wärmepumpenband erscheinen nur, wenn
+EOS dafür Daten hat, und kommen aus derselben EOS-Abfrage wie die Seite **Prognosen**;
+Speicher und Auto stehen sofort da, die übrigen Bänder folgen, sobald EOS antwortet. Es folgt die
 einklappbare Liste **Was als Nächstes passiert** (mit Anzahl der
 Einträge; der Browser merkt sich, ob sie auf- oder zugeklappt ist): geplante Moduswechsel von
 Speicher und Fahrzeugen, der erwartete Zeitpunkt für einen vollen Speicher und
@@ -193,6 +201,70 @@ PV-Ertrag, Tageskarten für drei Tage und die Folgen für Speicher, Einspeisung 
 Auto. Der bisherige Leistungsverlauf ist über **Verlauf & Diagramme** erreichbar.
 
 ![PV & Wetter mit stündlicher Prognose, Tageskarten und „Was EOS daraus macht“](docs/screenshots/pv.jpg)
+
+</details>
+
+<details>
+<summary><strong>Prognosen: Was EOS erwartet und wie gut es stimmte</strong></summary>
+
+Die Seite **Prognosen** (Menüpunkt neben der Übersicht) zeigt Prognose, Messung und Plan nebeneinander:
+PV-Erzeugung mit den gelernten Korrekturen, Verbrauch mit üblicher Schwankung, den Strompreis (als
+Diagramm und als Stundenraster mit der günstigsten Stunde jedes Tages; später als geschätzt
+gekennzeichnete Stunden sind schraffiert), den Akku mit Plan und Netzladefenster, das Wetter und den
+Heizplan. Der Rückblick lässt sich auf einen, drei oder sieben Tage stellen; Tabellen zeigen je
+vergangenem Tag, um wie viel die Prognose danebenlag. Im Reiter Heizung stehen die laufende und die
+nächste in EOS eingetragene Abwesenheit („Abwesend bis Fr. 18:00“) und, falls der letzte Planlauf keine
+Wärme geplant hat, der Grund dafür.
+
+Die Übersicht besteht aus einer Karte je Bereich (Strompreis, PV-Erzeugung, Verbrauch, Akku und Plan, Wetter,
+Heizung), jede mit einem Satz zur wichtigsten Aussage („Am günstigsten Samstag 0–14 Uhr (18–25 ct)“, „Bester
+Tag: Samstag“, wo es etwas zu sagen gibt) und dem Wert von jetzt neben dem Titel. Die Achsen tragen Einheiten (1, 2, 3 kW; 0, 50, 100 %),
+darunter stehen Stundenmarken und die Wochentage; der höchste und der niedrigste Wert stehen mit Uhrzeit direkt
+am Punkt, nie an jedem. Der Strompreis steht als Stundenbalken in drei Stufen: günstig (unteres Drittel der
+gezeigten Stunden), mittel und teuer (oberes Drittel). Die beiden Grenzen sind als gestrichelte Linien mit ihrem
+Wert eingezeichnet; sie gelten für die gezeigten Stunden, auch die vergangenen und geschätzten, und
+verschieben sich deshalb mit dem Rückblick. Ändert sich der Preis nicht, gibt es keine Stufen. Unter jedem
+Tag stehen bei PV und Verbrauch die Tagessumme in kWh (vergangene Tage gemessen, kommende als Prognose; ein
+Tag, den die Prognose nicht ganz abdeckt, hat keine) und beim Wetter die tiefste und die höchste Temperatur.
+Bei vielen Tagen, etwa mit sieben Tagen Rückblick auf dem Handy, steht nur der Wochentag und die Summe ohne
+Einheit; die Einheit nennt dann die Legende. Beim Akku zeigen farbige Abschnitte, wann aus dem Netz und wann
+mit PV geladen wird, und der Satz nennt den nächsten Block, in dem der Plan aus dem Netz lädt. Eine Karte
+erscheint nur, wenn EOS Daten dafür hat; die Diagramme der Reiter bleiben unverändert.
+
+Mit einem Akku in EOS (Optimierer OHMRAKEL42, ab EOS 0.4.1) zeigt die Übersicht und der Reiter Akku außerdem die
+Karte **Restwert der Akkuladung**: Am Planende bleibt Strom im Akku, und der ist nicht wertlos, weil er später den
+Netzbezug ersetzt. Die Karte zeigt, wie viel die Ladung gegenüber einem leeren Akku danach einspart (in Euro),
+aufgetragen über der Ladung in kWh, mit einer Markierung bei der Ladung, die der Plan am Ende übrig lässt, und dem
+Durchschnitt in ct/kWh. Ein Satz nennt, dass jede weitere kWh etwas weniger wert ist, aber nur, wenn die Kurve
+deutlich flacher wird. Die Ersparnis steht als Kennzahl „Wert der Restladung am Planende“ daneben. Die Gutschrift,
+mit der EOS rechnet, ist hier bewusst kein Wert: Sie enthält auch die Stromkosten nach dem Planende und kann negativ
+sein. Ohne Akku oder bei einem EOS ohne diese Angaben gibt es weder Karte noch Kennzahl.
+
+In der Übersicht steht unter „Was passiert wann?“ eine eingeklappte Liste **Wie setzt sich das zusammen?**: Sie
+zeigt, woraus EOS den Wert des Plans rechnet, in einfachen Worten und ohne die Teile, die null sind: Stromkosten
+bis zum Planende, bei einem Akku der Strom im Ausblick nach dem Planende und der Wert der Akkuladung am Ende des
+Ausblicks (mit Minus) sowie Zuschläge (etwa für ein verfehltes Ladeziel des Autos). Mit einem festen Preis für die
+Restladung steht sie als eine Zeile „Wert der Restladung im Akku“. Alles nach dem Planende sowie Gutschriften und
+Zuschläge sind Rechengrößen, die den Plan steuern, kein Geld, das fließt. Teile, die diese Version noch nicht
+benennt, stehen gesammelt als „Weitere Teile“, damit die Zeilen zur Summe passen.
+
+Die Seite zeigt nur, was das eigene EOS liefert, und braucht nichts Besonderes: Eine Anlage mit nur
+einer PV-Prognose sieht die Übersicht und den PV-Reiter. Bereiche, die EOS nicht hat, bleiben als
+ausgegraute Reiter stehen; ein Klick nennt in einer Zeile den Grund, etwa „In EOS ist kein Akku
+eingerichtet“ oder „In EOS sind keine PV-Zähler eingerichtet, darum fehlt der Vergleich mit der
+gemessenen Erzeugung“. Nur der Preisbereich mit Unsicherheitsband, der Heizplan und die gelernten
+PV-Korrekturen setzen bestimmte EOS-Anbieter voraus (siehe `docs/EOS_COMPATIBILITY.md`).
+
+Die Daten liefert der EOS-Endpunkt `GET /v1/prediction/overview`. Die Integration liest sie im Backend
+und hält die Antwort fünf Minuten vor; der Browser spricht nie selbst mit EOS. Ein EOS ohne diesen
+Endpunkt führt zu einem Hinweis auf der Seite, alles andere funktioniert wie bisher. Was die Seite daraus
+aussagt, entscheidet ebenfalls das Backend: die Grenzen der drei Preisstufen und die Stufe jeder Stunde, das
+günstigste Fenster, der Preis nach Tagen und Stunden mit der günstigsten Stunde jedes Tages, die Ersparnis der
+Restladung und die Zeilen der Kostenaufteilung mit ihrer Summe sowie die niedrigste und die höchste Stunde, die noch
+kommt. Die Oberfläche formuliert, formatiert und zeichnet sie nur. Am Tag der Zeitumstellung hat das Stundenraster im
+Herbst für die doppelte Stunde (2 Uhr) eine Zelle mit dem Mittelwert, die im Hinweis darauf verweist; im Frühjahr fehlt
+die Zelle der ausgefallenen Stunde. Kann das Backend die Preisangaben von EOS nicht lesen, fehlen nur die Preisstufen
+und das Raster, die Prognosen bleiben (Kennung `price_facts`, siehe [LOGGING.md](docs/LOGGING.md)).
 
 </details>
 
@@ -351,7 +423,7 @@ Die Einrichtung schreibt den Tarif über den [EOS-Einrichtungsassistenten](docs/
 | Auswahl | Fragt | In EOS |
 |---|---|---|
 | Fester Preis | Preis mit allen Steuern und Abgaben | `elecprice.provider: ElecPriceFixed`, ein Tagesfenster; Gebühren 0 |
-| Dynamischer Preis | Preiszone, Aufschlag (Netzentgelt, Abgaben, Marge), Mehrwertsteuer | `ElecPriceEnergyCharts` mit `energycharts.bidding_zone`; Aufschlag und Mehrwertsteuer in `elecfee.elecfeefixed.consumption_amt_kwh` / `consumption_percent_amt` |
+| Dynamischer Preis | Preiszone, Aufschlag (Netzentgelt, Abgaben, Marge), Mehrwertsteuer | Für DE-LU `ElecPriceResidualLoad` (Preisprognose bis 5 Tage), wenn EOS ihn kennt, sonst `ElecPriceEnergyCharts`, jeweils mit `energycharts.bidding_zone`; ein Börsenpreis-Anbieter, den EOS schon hat, bleibt. Aufschlag und Mehrwertsteuer in `elecfee.elecfeefixed.consumption_amt_kwh` / `consumption_percent_amt` |
 | Tibber | Token (Passwortfeld), Zuhause-ID optional | `ElecPriceTibber` mit `tibber.access_token`; Gebühren 0, weil Tibbers Preis Steuern und Netzentgelt enthält. Der Token geht nur an EOS; Home Assistant speichert ihn nicht, das Protokoll nennt ihn nicht. Hat EOS schon einen, bleibt das Feld leer. |
 | Zeitvariabler Tarif, eigene Zeitfenster | Abschnitte **Normalpreis**, **Günstige Zeiten** und **Teure Zeiten**, je Preis und Zeiten als Text, z. B. `0-6` oder `10:00-14:00, 22-24` (Gedankenstrich geht auch, `24` ist das Tagesende, `22-6` geht über Mitternacht; ohne Überschneidung, höchstens so viele Preiswechsel, wie EOS annimmt). Ein leerer Abschnitt wird nicht genutzt. Früher gespeicherte Fenster erscheinen beim erneuten Öffnen als Text; mehrere günstige Fenster mit verschiedenen Preisen zeigen dabei den Preis des ersten | `ElecPriceFixed` mit Tagesfenstern in `elecpricefixed.elecprice_marketprice_amt_kwh`; Gebühren 0 |
 | Zeitvariabler Tarif, später einrichten | Beispiel und normaler Preis, günstiger/teurer Preis optional | Wie oben mit Beispielwerten: „günstige Nacht (z. B. Go)“ 0–5 Uhr günstig; „Wärmepumpen-Tarif mit Mittags- und Nachtfenster (z. B. Heat)“ 2–6 und 12–16 Uhr günstig, 17–21 Uhr teuer. Ohne eigene Preise: günstig 10 ct/kWh unter, teuer 10 ct/kWh über dem normalen Preis. Die Zusammenfassung nennt sie Beispielwerte; anpassen unter **Optionen → Einrichtung erneut ausführen**. Es sind keine Tarife eines Anbieters. |
@@ -958,6 +1030,100 @@ die Energiezentrale vornehmen. Die gespeicherte Steuerfreigabe wird nach Neustar
 Bestehende Inbetriebnahme-Grenzen aus älteren Integrationsständen werden als
 Startwerte übernommen, wenn noch keine alltäglichen Speichergrenzen gespeichert sind.
 Sie werden jetzt im Panel und über die Zahlenentitäten gepflegt.
+
+### Kennfelder anpassen
+
+Unter **Einstellungen → Kennfelder** stehen die Kennfelder, mit denen EOS die Geräte rechnet, auch ohne eigene Messungen:
+
+- **Speicher** und **Fahrzeug**: Lade- und Entladewirkungsgrad über die Leistung (in W oder kW; als C-Rate nur, wenn die Kapazität
+  unbekannt ist), maximale Lade- und Entladeleistung über Ladestand und Temperatur (Anzeige wahlweise in Watt oder als C-Rate). Ein Fahrzeug nutzt ein Batterieprofil. Neuere EOS-Versionen liefern
+  dafür das Fahrzeug-Standardprofil `generic-ev` (AC-Ladekette einschließlich Bordladegerät, Watt-Werte der Wirkungsgrade
+  bezogen auf eine feste Kapazität von 50 kWh); die Ansicht verwendet es dann als Standard. Ein EOS ohne dieses Profil
+  (0.4.1) wendet das Batterieprofil `generic-lfp` auf Fahrzeuge an; ein Hinweis sagt das und nennt, dass `generic-ev` eine
+  neuere EOS-Version braucht.
+- **Wechselrichter**: Wirkungsgrad DC→AC und AC→DC getrennt über die Leistung (in W oder kW der Nennleistung) und, wenn
+  das Profil sie hat, die Leistungsbegrenzung über die Temperatur (eingeklappt).
+- **Wärmepumpe**: COP über Außen- und Vorlauftemperatur als Heatmap, entweder ein EOS-Preset (nur mit Namen sichtbar) oder
+  ein eigenes Kennfeld.
+  Hat ein eigenes Kennfeld gepaarte Betriebspunkte (Wärmeleistung und Stromaufnahme je Außentemperatur), rechnet EOS mit ihnen
+  und ignoriert die COP-Tabelle. Die Ansicht zeigt dann die Leistungszahl über der Wärmeleistung, eine Linie je Außentemperatur
+  (blau kalt, grau um 0 °C, orange warm), mit den Werten bei Zeigen oder Fokus und allen Punkten in einer Tabelle darunter. Die Punkte lassen sich nur ansehen, nicht ändern.
+
+So wird bearbeitet: Gerät wählen. Zu jeder Richtung (Laden, Entladen, DC→AC, AC→DC) gibt es **ein Bild**: den Wirkungsgrad in Prozent
+über der Leistung des Geräts (in W oder kW), die Linie „Ihr Gerät“ und, nur wenn sie sich unterscheidet, den Standard als
+gestrichelte graue Linie. Die Kurve ist keine Linie durch beliebige Punkte, sondern das Verlustmodell des Geräts:
+Wirkungsgrad = Leistung / (Leistung + Verlust), Verlust = Leerlauf + lastabhängige Verluste × Leistung + Widerstandsverluste × Leistung².
+Alle drei Anteile sind nicht negativ; deshalb bleibt der Wirkungsgrad unter 100 %, hat genau ein Maximum und fällt zu kleinen
+Lasten hin. Fünf Griffe an festen Lasten (Wechselrichter und Lader 5/10/25/50/100 % der Nennleistung, Akku 0,05/0,1/0,25/0,5/1,0
+mal die höchste C-Rate) lassen sich nach oben und unten ziehen (oder mit den Pfeiltasten, Umschalt für große Schritte), höchstens bis 99,9 %;
+beim Ziehen bleibt die senkrechte Skala stehen und passt sich erst beim Loslassen an. Beim Loslassen berechnet die Integration das
+Modell neu und die Griffe rasten auf der Kurve ein. Die Achse eines Akkus endet bei der höheren von zwei Größen: der höchsten C-Rate, die ein Gerät dieser Kurve
+tatsächlich erreicht (größte Lade- bzw. Entladeleistung durch Kapazität), und der letzten gespeicherten C-Rate, solange diese höchstens 3 C
+beträgt; so liegen alle gespeicherten Punkte im Bild. Liegt die letzte Stützstelle darüber (das alte flache Profil endet bei 1000 C),
+zählt nur die echte C-Rate der Geräte, ohne Gerätewerte 3 C. Eine Kurve ohne jeden Verlust (100 % bei jeder Leistung)
+gibt es nicht: Ein selbst eingegebener Wirkungsgrad darf höchstens 99,9 % betragen, eine Anpassung ohne Verluste wird abgelehnt, und die
+Griffe gehen nicht über 99,9 %. Eine Richtung, die so gespeichert ist (EOS 0.4.1 schreibt bei einem übernommenen Wechselrichter 1,0 in
+beide Richtungen), zeigt einen ruhigen Hinweis („EOS rechnet hier mit 100 %. Das ist physikalisch nicht möglich. Kurve anpassen?“)
+mit dem Knopf **Kurve anpassen**, hält aber keine andere Änderung vom Speichern ab. Speichern wartet auf eine Anpassung, die noch unterwegs ist
+(der Knopf zeigt solange „Wird gespeichert …“; nach zehn Sekunden kommt die Meldung, noch einmal zu speichern), und speichert nichts, wenn die Person
+inzwischen das Gerät gewechselt oder die Änderungen verworfen hat. Ein Griff, der den Fokus verliert, schickt seine Bewegung sofort. Kann die Kurve nicht genau durch
+alle Griffe gehen, steht die größte Abweichung in Prozentpunkten darunter. Darunter stehen die drei Werte des Modells
+(**Verlust im Leerlauf** in W, **lastabhängige Verluste** in %, **Widerstandsverluste bei Volllast** in W) zum Eintippen, und
+daraus abgeleitete Angaben: bester Wirkungsgrad und bei welcher Leistung, Wirkungsgrad bei Volllast und bei 5 % Last. Ein
+gespeichertes Kennfeld wird beim Öffnen angepasst: Die gespeicherten Punkte erscheinen als kleine graue Punkte, die größte
+Abweichung steht dabei; geändert wird nichts, bevor Sie speichern. Der Punkt bei der Leistung 0 wird nicht verwendet (dort ist der Wirkungsgrad nicht definiert), und die Ansicht sagt das. Die grauen
+Punkte heißen „Gespeicherte Punkte“ nur, wenn sie wirklich gespeichert sind; mit einem bekannten Wirkungsgrad, der die Kurve skaliert,
+heißen sie „auf Ihren Wert skaliert“, und ersetzt der Wert die Kurve durch eine Konstante, gibt es keine Punkte. Aus weniger als
+drei verschiedenen Leistungen lässt sich nichts anpassen; die Ansicht sagt das und bietet an, die Kurve selbst festzulegen, ausgehend
+vom gespeicherten Wirkungsgrad (konstant, also nur ein lastabhängiger Verlust von 1/η − 1). Gespeichert wird die Kurve als
+Stützwerte mit linearer Interpolation (`interpolation: linear`), also im Format, das EOS schon kennt. Es sind nur so viele Punkte, wie
+die Gerade braucht (bei den Standardkurven 10 bis 47): unten, wo der Wirkungsgrad steil fällt, liegen sie dicht, im flachen Teil
+weit auseinander, und die Gerade trifft das Modell überall auf 0,05 Prozentpunkte. Weniger Punkte halten EOS schnell.
+
+Die Grenzkennfelder (maximale Leistung über Ladestand und Temperatur) und die Wärmepumpen-COP-Heatmap bleiben Tabellen; die
+Integration prüft sie auf physikalische Regeln: Leistung nie negativ, null außerhalb der Abschaltgrenzen, über der Temperatur
+erst steigend, dann fallend, die Ladeleistung bei fast vollem Akku nicht steigend, die Entladeleistung bei fast leerem Akku nicht
+sinkend; der COP über 1 und höchstens beim Carnot-Wert `(T_Vorlauf + 273,15) / (T_Vorlauf − T_außen)`, mit der Außentemperatur
+steigend und mit der Vorlauftemperatur fallend. Bei einer Grenzkarte erscheint ein Hinweis, nichts wird stillschweigend
+geändert; **Stimmig machen** senkt genau die unmöglichen Werte (nie erhöhen). Ein COP über dem Carnot-Wert wird schon beim
+Eintippen auf den Carnot-Wert begrenzt, und die Ansicht sagt es.
+
+Die Kurven, die EOS für ein Profil liefert, gelten **vor der Anpassung an das Gerät**; die Ansicht zeigt dagegen immer, was
+EOS für dieses Gerät verwendet, einschließlich eines bekannten Wirkungsgrads. Die Grundlage des Geräts steht als eine Zeile
+(„Grundlage: …· ändern“); der Wechsel wirkt erst mit **Speichern**. Dateinamen und Werte, die EOS aus Gerät und Profil
+zusammensetzt, stehen unter **Erweitert**.
+
+Einen **bekannten Wirkungsgrad** des Geräts (zum Beispiel 94 % für ein Fahrzeug mit 11 kW) tragen Sie unter der jeweiligen Kurve
+in Prozent ein; EOS speichert ihn als Bruchteil in `profile_adjustment` des Geräts. Hat das Profil das Feld
+`scale_efficiency_curves`, rechnet EOS die Profilkurve so um, dass sie bei der größten Leistung der Richtung (vor
+vorübergehender Drosselung) genau diesen Wert ergibt; die Ansicht zeigt die so umgerechnete Kurve als „Ihr Gerät“. Ohne das Feld
+gilt der Wert als ein Wirkungsgrad für jede Leistung. **Wert entfernen** bringt die Profilkurve zurück. Beim Wechselrichter
+schaltet 0 % beim Wirkungsgrad AC→DC das Laden aus dem Netz ab. Eine **selbst gezeichnete Kurve** gilt beim Speichern genau so, wie
+sie gezeichnet ist: Der bekannte Wirkungsgrad des Geräts für diese Richtung wird entfernt, weil EOS die Messpunkte sonst damit
+skalieren oder durch eine Konstante ersetzen würde; ein Satz in der Speichermeldung sagt das. Das Profil
+(`scale_efficiency_curves` eingeschlossen) und die andere Richtung bleiben unverändert, und eine 0 für das Laden aus dem Netz
+bleibt, weil sie ein Schalter ist. Trägt man später doch einen Wert für eine eigene Kurve ein, warnt die Ansicht, dass er sie
+erneut skaliert. Der **Eigenverbrauch im Leerlauf** des Wechselrichters (`standby_power_w`, 13 W im Standard) ist eine Schätzung
+für den Leerlauf ohne PV; steckt er schon in Ihrer Hauslast, tragen Sie in einer eigenen Anpassung 0 W ein.
+
+Ein anderer **konstanter Wert** am Gerät, der eine Kurve ersetzt (etwa eine Kurve `dc_to_ac_efficiency_curve`), wird angezeigt;
+ändern Sie die Kurve des Wechselrichters, wird er beim Speichern entfernt, sonst nur auf ausdrücklichen Wunsch.
+
+**Speichern** schreibt nie in einen Standard und nie in eine Kurve, die ein anderes Gerät nutzt: Dann entsteht automatisch
+eine eigene Kopie (der Name steht unter **Erweitert**), die nur diesem Gerät zugewiesen wird. Nutzen andere Geräte dieselbe
+Kurve, nennt die Ansicht sie („Diese Kurve nutzt auch: … Für alle ändern?“) und ändert sie für alle nur, wenn Sie den Schalter
+einschalten. Eine eigene Kopie, die nur dieses Gerät nutzt, wird an Ort und Stelle überschrieben. EOS prüft das Dokument; erst nach
+seiner Antwort wird es dem Gerät zugewiesen, und bei einer Ablehnung bleiben Ihre Eingaben stehen und die Meldung von EOS steht
+unter dem Hinweis. Eine eigene Datei, die einen Standard gleichen Namens ersetzt, entfernen Sie unter **Erweitert** mit **Eigene
+Datei entfernen** (`DELETE /v1/profile/…`) nach einer Bestätigung, die alle betroffenen Geräte nennt; danach gilt der Standard wieder.
+**Auf Standard zurücksetzen** weist dem Gerät den Standard wieder zu, ohne eine Kurve zu schreiben. **Verwerfen** nimmt die
+Änderungen zurück. Beim Öffnen und beim Wechsel der Ansicht wird nichts geschrieben; ungespeicherte
+Änderungen bleiben beim Wechsel zwischen Einstellungsbereichen erhalten, ein Gerätewechsel fragt vorher.
+
+Gespeichert wird wie bei den Speichergrenzen oben auch im **Lesemodus**: Es ändert die Konfiguration von EOS, nicht die
+Steuerung der Geräte. Beachten Sie, dass ein Kennfeld die Rechnung von EOS für alle folgenden Läufe ändert. (Eine Konstante
+`WRITE_NEEDS_CONTROL` in `bridge/profiles.py` kann das Speichern an die Freigabe der Steuerung binden; dann lassen sich
+Änderungen im Lesemodus nur ausprobieren.) Fehlt eine Funktion in EOS, steht sie in `docs/EOS_COMPATIBILITY.md`.
 
 ## YAML-Beispiele
 

@@ -517,6 +517,8 @@ class Plan(GuidedSetup):
         self.assertEqual(result['description_placeholders']['devices'].split('\n'), [
             '- Keller: im Plan', '- E-Auto: im Plan',
             '- Spülmaschine: EOS sucht die beste Startzeit, sobald die Energiezentrale läuft'])
+        # No price forecast with a fixed price: nothing to wait for.
+        self.assertEqual(result['description_placeholders']['price_note'], '')
         result = await self.step(result, {})
         self.assertEqual(result['type'], 'create_entry')
         # What EOS got: location, two planes, fixed price, feed-in, consumption, storage and vehicle.
@@ -565,6 +567,20 @@ class Plan(GuidedSetup):
         self.assertEqual(storage.data['parameters']['mode_map'], {mode: mode for mode in MODES if mode != 'grid_discharge'})
         self.assertEqual(storage.data['parameters']['mode'], 'input_select.battery')
 
+    async def test_a_vehicle_is_not_given_a_new_resource_while_eos_does_not_answer(self):
+        """Without the vehicles EOS has, the control page would not know an existing one: it says so and waits."""
+        result = await self.through_pv(await self.until_site())
+        result = await self.step(result, {'devices': ['manual_vehicle']})
+        self.backend.hosts = set()
+        result = await self.step(result, {'name': 'E-Auto', 'capacity_kwh': 60, 'wallbox_type': 'goe_http_v2'})
+        self.assertEqual((result['type'], result['step_id']), ('menu', 'vehicle_control_unreadable'))
+        self.assertEqual(list(result['menu_options']), ['vehicle_control_retry', 'vehicle_control_cancel'])
+        self.backend.hosts = None
+        result = await self.step(result, {'next_step_id': 'vehicle_control_retry'})
+        self.assertEqual(result['step_id'], 'vehicle_control')
+        # EOS has no vehicles yet: the resource is new and not asked for.
+        self.assertNotIn('resource', form_fields(result))
+
     async def test_a_car_without_a_wallbox_is_shown_as_not_planned(self):
         result = await self.through_pv(await self.until_site())
         result = await self.step(result, {'devices': ['manual_vehicle']})
@@ -601,11 +617,17 @@ class Plan(GuidedSetup):
 
     async def test_a_dynamic_tariff_uses_the_exchange_price_with_surcharges(self):
         result = await self.through_tariff(await self.until_site(), 'dynamic')
+        # In DE-LU EOS gets the price forecast of the coming days: said in the summary.
+        self.assertIn('- Strompreis: Börsenpreis DE-LU mit Preisprognose bis 5 Tage, plus 18 ct/kWh und 19 % Mehrwertsteuer',
+                      result['description_placeholders']['summary'].split('\n'))
         result = await self.apply(result)
         self.assertEqual(result['step_id'], 'result')
+        # A fresh EOS learns the forecast first (weather data): the result page says nobody has to do anything.
+        self.assertIn('Zur Preisprognose', result['description_placeholders']['price_note'])
+        self.assertIn('Du musst nichts tun', result['description_placeholders']['price_note'])
         config = self.backend.current
         self.assertEqual((config['elecprice']['provider'], config['elecprice']['energycharts']['bidding_zone']),
-                         ('ElecPriceEnergyCharts', 'DE-LU'))
+                         ('ElecPriceResidualLoad', 'DE-LU'))
         self.assertEqual(config['elecfee']['elecfeefixed']['consumption_amt_kwh']['windows'][0]['value'], 0.18)
         # The integration reads the price from EOS: the setup sets no price sensor.
         result = await self.step(result, {})

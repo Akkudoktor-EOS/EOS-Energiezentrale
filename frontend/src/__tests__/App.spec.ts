@@ -82,6 +82,8 @@ describe('routes', () => {
     expect(resolveRoute('#usage/car/c', context)).toMatchObject({ page: { name: 'usage', report: 'car/c' }, section: 'overview' })
     expect(resolveRoute('#usage/simulation', context)).toMatchObject({ page: { name: 'usage', report: 'simulation' }, section: 'overview' })
     expect(resolveRoute('#settings', context)).toMatchObject({ page: { name: 'settings' }, section: 'settings' })
+    // The forecasts page has its own navigation entry.
+    expect(resolveRoute('#forecasts', context)).toMatchObject({ key: 'forecasts', page: { name: 'forecasts' }, section: 'forecasts' })
     // Arrangement mode of the start page stays in the overview section.
     expect(resolveRoute('#overview/edit', context)).toMatchObject({ key: 'overview/edit', page: { name: 'overview', edit: true }, section: 'overview' })
     for (const hash of ['#heat', '#usage/heat', '#car/unknown', '#car/%E0%A4%A', '#usage/invalid', '#nothing', '']) {
@@ -139,6 +141,11 @@ describe('panel app', () => {
       expect(text('header nav')).toContain(de['nav.overview'])
       expect(target.querySelector('header [data-route="overview"]')?.getAttribute('aria-current')).toBe('page')
       expect(target.querySelector('#overview')).not.toBeNull()
+      // Project links and the credit of the panel sit quietly at the end of the page.
+      expect(target.querySelector('.app-footer a[href="https://eos.akkudoktor.net"]')).not.toBeNull()
+      expect(target.querySelector('.app-footer a[href="https://github.com/Akkudoktor-EOS/EOS"]')).not.toBeNull()
+      expect(text('.app-credit')).toBe(`${de['app.credit']} Stefan (szech77)`)
+      expect(target.querySelector('.app-credit a')?.getAttribute('href')).toBe('https://github.com/szech77')
       // The snapshot follows every five seconds, the history every minute.
       const before = requests.filter(item => item.action === 'snapshot').length
       await vi.advanceTimersByTimeAsync(5_000)

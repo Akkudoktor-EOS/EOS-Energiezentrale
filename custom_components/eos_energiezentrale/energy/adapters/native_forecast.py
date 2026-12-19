@@ -4,6 +4,7 @@ Unlike the GENETIC compatibility format they cover any number of batteries and v
 absolute slot times and describe plans with a partial discharge limit. No network access here.
 """
 from datetime import timedelta
+import re
 
 from ..sdk.values import instant, number
 
@@ -167,3 +168,72 @@ def native_rows(solution, now, battery=None):
             if row['end'] > now:
                 rows.append({**row, 'time': max(now, row['time']).isoformat(), 'end': row['end'].isoformat()})
     return rows
+
+
+# The value curve of EOS has about a hundred points; a longer list is not what EOS sends.
+MAX_CURVE_POINTS = 1000
+MAX_OBJECTIVE_PARTS = 30
+
+
+def _numbers(values):
+    """A list of finite numbers as floats; None when it is no list, is too long or holds anything else."""
+    if not isinstance(values, list) or len(values) > MAX_CURVE_POINTS:
+        return None
+    result = [number(value) for value in values]
+    return None if None in result else result
+
+
+def _terminal_value(report):
+    """The battery charge at the plan end and the value curve that tells what a charge is worth afterwards.
+
+    ``curve.value_euro`` holds the value of the charge at each breakpoint of ``curve.energy_wh``; it
+    includes the cost of the power in the outlook, so only differences between two charges mean
+    something. A report without such a curve is of no use for the diagram and is left out.
+    """
+    curve = report.get('curve') if isinstance(report, dict) else None
+    if not isinstance(curve, dict):
+        return None
+    energy, value = _numbers(curve.get('energy_wh')), _numbers(curve.get('value_euro'))
+    left = number(report.get('battery_energy_wh'))
+    if (energy is None or value is None or len(energy) < 2 or len(value) != len(energy)
+            or energy != sorted(energy) or left is None):
+        return None
+    return {'battery_energy_wh': left, 'curve': {'energy_wh': energy, 'value_euro': value}}
+
+
+def _tail(report):
+    """How the credit for the battery splits into the power of the outlook and the charge at its end.
+
+    ``tail_operating_euro`` is the (negative) cost of the power between the plan end and ``tail_end_hour``
+    and ``continuation_value_euro`` the value of the charge at the end of that outlook; they add up to
+    ``credited_euro`` where the planning looked ahead. Without an outlook (a fixed price) both are 0 and
+    the panel sees from the sum that they do not explain the credit.
+    """
+    if not isinstance(report, dict):
+        return None
+    operating, continuation = number(report.get('tail_operating_euro')), number(report.get('continuation_value_euro'))
+    end = number(report.get('tail_end_hour'))
+    if operating is None or continuation is None or end is None:
+        return None
+    return {'operating_euro': operating, 'continuation_euro': continuation, 'end_hour': end}
+
+
+def plan_value(solution):
+    """The worth of the battery left at the plan end and the parts of the objective of a native OHMRAKEL42 answer.
+
+    Returns None without either. The parts are the keys of ``objective`` that hold a number; the panel names
+    the ones it knows and sums up the rest. The battery path of the tail and the other curves stay behind: the
+    panel does not draw them.
+    """
+    if not is_native(solution):
+        return None
+    report = solution.get('terminal_value')
+    terminal = _terminal_value(report)
+    parts = solution.get('objective')
+    objective = {}
+    for key, value in (parts.items() if isinstance(parts, dict) else ()):
+        if isinstance(key, str) and re.fullmatch(r'[a-z0-9_]{1,60}', key) and number(value) is not None and len(objective) < MAX_OBJECTIVE_PARTS:
+            objective[key] = number(value)
+    if not terminal and not objective:
+        return None
+    return {'terminal': terminal, 'tail': _tail(report), 'objective': objective}

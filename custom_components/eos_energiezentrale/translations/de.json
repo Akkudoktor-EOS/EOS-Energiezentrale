@@ -103,7 +103,7 @@
       },
       "result": {
         "title": "Fertig: EOS hat einen Plan",
-        "description": "EOS hat einen Plan berechnet.\n\n{devices}\n\nKlick auf **OK**, dann legt Home Assistant die Energiezentrale an. Den Plan siehst du danach links in der Seitenleiste unter **EOS Energiezentrale**.\n\nKeine Sorge: Es passiert noch nichts. EOS schaltet erst, wenn du dort die Steuerung für ein Gerät einschaltest."
+        "description": "EOS hat einen Plan berechnet.\n\n{devices}{price_note}\n\nKlick auf **OK**, dann legt Home Assistant die Energiezentrale an. Den Plan siehst du danach links in der Seitenleiste unter **EOS Energiezentrale**.\n\nKeine Sorge: Es passiert noch nichts. EOS schaltet erst, wenn du dort die Steuerung für ein Gerät einschaltest."
       },
       "result_failed": {
         "title": "Das hat noch nicht geklappt",
@@ -2382,6 +2382,14 @@
             }
           }
         }
+      },
+      "vehicle_control_unreadable": {
+        "title": "EOS antwortet nicht",
+        "description": "Für dieses Auto muss Home Assistant wissen, welche Fahrzeuge EOS schon hat. EOS hat nicht rechtzeitig geantwortet. Deshalb wurde nichts gespeichert und in EOS kein neues Fahrzeug angelegt.\n\nIst EOS nur gerade mit dem Planen beschäftigt, hilft ein neuer Versuch. Ein langsames EOS braucht eine längere Wartezeit: Sie lässt sich in den Optionen der EOS Energiezentrale unter **Sprache & Wartezeit (Experte)** erhöhen.",
+        "menu_options": {
+          "vehicle_control_retry": "Noch einmal versuchen",
+          "vehicle_control_cancel": "Abbrechen"
+        }
       }
     },
     "error": {
@@ -2651,7 +2659,7 @@
       },
       "result": {
         "title": "Fertig: EOS hat einen Plan",
-        "description": "EOS hat einen Plan berechnet.\n\n{devices}\n\nMit **OK** werden die Einstellungen gespeichert. Den Plan siehst du in der Seitenleiste unter **EOS Energiezentrale**. An der Steuerung ändert sich nichts."
+        "description": "EOS hat einen Plan berechnet.\n\n{devices}{price_note}\n\nMit **OK** werden die Einstellungen gespeichert. Den Plan siehst du in der Seitenleiste unter **EOS Energiezentrale**. An der Steuerung ändert sich nichts."
       },
       "result_failed": {
         "title": "Das hat noch nicht geklappt",
@@ -3544,7 +3552,8 @@
         "fixed": "Festpreis – immer derselbe Preis",
         "dynamic": "Börsenpreis – ändert sich stündlich (z. B. aWATTar, rabot, Ostrom)",
         "tibber": "Tibber",
-        "timed": "Feste Preise je nach Uhrzeit (z. B. Nachtstrom, Octopus Go)"
+        "timed": "Feste Preise je nach Uhrzeit (z. B. Nachtstrom, Octopus Go)",
+        "current": "So lassen, wie es in EOS eingestellt ist"
       }
     },
     "plugin_choice_battery": {
@@ -3589,7 +3598,8 @@
       "options": {
         "fixed": "Feste Vergütung je kWh (EEG)",
         "market": "Direktvermarktung – Börsenpreis der jeweiligen Stunde",
-        "none": "Keine Vergütung (z. B. Balkonkraftwerk oder Nulleinspeisung)"
+        "none": "Keine Vergütung (z. B. Balkonkraftwerk oder Nulleinspeisung)",
+        "current": "So lassen, wie es in EOS eingestellt ist"
       }
     },
     "feedin_source": {
@@ -3609,8 +3619,11 @@
         "example": "{tariff} (Beispielwerte, bitte später an deinen Vertrag anpassen)",
         "tariff_fixed": "Festpreis, {price} ct/kWh",
         "tariff_dynamic": "Börsenpreis {zone} plus {fee} ct/kWh und {vat} % Mehrwertsteuer",
+        "tariff_dynamic_forecast": "Börsenpreis {zone} mit Preisprognose bis 5 Tage, plus {fee} ct/kWh und {vat} % Mehrwertsteuer",
         "tariff_tibber": "Tibber (Preise mit allen Steuern und Abgaben)",
         "tariff_timed": "Zeitvariabel: {price} ct/kWh, {windows}",
+        "tariff_current": "Wie in EOS eingestellt ({provider}), bleibt unverändert",
+        "feedin_current": "Wie in EOS eingestellt ({provider}), bleibt unverändert",
         "window": "{start}–{end} Uhr {price} ct/kWh",
         "feedin_fixed": "Feste Vergütung, {price} ct/kWh",
         "feedin_none": "Keine Vergütung",
@@ -3700,7 +3713,8 @@
         "unplanned": "{name}: noch nicht im Plan. Stimmen Größe und Leistung?",
         "no_wallbox": "{name}: wird nicht gesteuert, nur angezeigt (keine Wallbox eingetragen)",
         "on_request": "{name}: EOS sucht die beste Startzeit, sobald die Energiezentrale läuft",
-        "no_devices": "Keine Geräte eingerichtet: EOS plant den Strom für dein Haus."
+        "no_devices": "Keine Geräte eingerichtet: EOS plant den Strom für dein Haus.",
+        "price_forecast": "Zur Preisprognose: Auf einem frisch eingerichteten EOS lädt sie zuerst Wetterdaten und lernt. Das kann länger als eine halbe Stunde dauern. Bis dahin rechnet EOS mit der üblichen Hochrechnung der Preise. Du musst nichts tun."
       }
     },
     "storage_maker": {
@@ -5941,6 +5955,14 @@
               }
             }
           }
+        },
+        "control_unreadable": {
+          "title": "EOS antwortet nicht",
+          "description": "Für dieses Auto muss Home Assistant wissen, welche Fahrzeuge EOS schon hat. EOS hat nicht rechtzeitig geantwortet. Deshalb wurde nichts gespeichert und in EOS kein neues Fahrzeug angelegt.\n\nIst EOS nur gerade mit dem Planen beschäftigt, hilft ein neuer Versuch. Ein langsames EOS braucht eine längere Wartezeit: Sie lässt sich in den Optionen der EOS Energiezentrale unter **Sprache & Wartezeit (Experte)** erhöhen.",
+          "menu_options": {
+            "control_retry": "Noch einmal versuchen",
+            "control_cancel": "Abbrechen"
+          }
         }
       },
       "error": {
@@ -5989,7 +6011,8 @@
         "invalid_plugin": "Dieses Plugin gibt es nicht.",
         "reconfigure_successful": "Gespeichert.",
         "no_wallbox": "Dieses Fahrzeug hat keine eigene Wallbox.",
-        "no_control": "Dieses Gerät hat nichts zu steuern."
+        "no_control": "Dieses Gerät hat nichts zu steuern.",
+        "eos_unreadable": "Das Fahrzeug wurde nicht hinzugefügt, weil EOS nicht gelesen werden konnte. In EOS wurde nichts geändert. Bitte erneut versuchen, wenn EOS antwortet."
       }
     },
     "appliance": {

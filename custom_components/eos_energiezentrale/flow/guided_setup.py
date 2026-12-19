@@ -54,7 +54,10 @@ EXAMPLE_KINDS = ('night', 'heat')
 STORED_ANSWERS = ('tariff', 'feedin', 'grid_fee')
 GRID_FEE_MODULES = ('none', 'modul1', 'modul2', 'modul3')
 # EOS price provider of each kind of tariff; stored answers count while EOS still has that provider.
-PROVIDER_KINDS = {'ElecPriceFixed': ('fixed', 'timed'), 'ElecPriceEnergyCharts': ('dynamic',), 'ElecPriceTibber': ('tibber',)}
+PROVIDER_KINDS = {'ElecPriceFixed': ('fixed', 'timed'), 'ElecPriceTibber': ('tibber',),
+                  **{name: ('dynamic',) for name in guided.MARKET_PRICE_PROVIDERS}}
+# EOS feed-in providers of the direct marketing page, and the source each one is shown as.
+FEEDIN_MARKET = {'FeedInTariffEnergyCharts': 'energycharts', 'FeedInTariffSMARD': 'smard'}
 TIBBER_TOKEN = re.compile(r'[A-Za-z0-9_.:+/=-]{8,512}\Z')
 TIBBER_HOME = re.compile(r'[A-Za-z0-9-]{0,64}\Z')
 
@@ -123,23 +126,29 @@ def answers_from(loaded, location, stored=None):
     # (exchange price, 30 ct, 8.2 ct, 5000 kWh): nobody chose that, so it is not shown as an answer.
     price = (draft.get('price_provider') if draft.get('price_provider') != 'keep' else current.get('elecprice')
              ) if current.get('elecprice') else None
-    if price == 'ElecPriceEnergyCharts':
+    if price in guided.MARKET_PRICE_PROVIDERS:
         answers['tariff'] = {'kind': 'dynamic', 'bidding_zone': draft.get('bidding_zone') or 'DE-LU',
                              'fee_ct': draft.get('fee_ct') or 0.0, 'vat_percent': draft.get('vat_percent', 19)}
     elif price == 'ElecPriceTibber':
         answers['tariff'] = {'kind': 'tibber', 'home_id': ''}
+    elif price and price != 'ElecPriceFixed':
+        # An import or a provider this setup does not know: shown as it is, and left alone unless another kind is picked.
+        answers['tariff'] = {'kind': guided.CURRENT, 'provider': price}
     elif price and draft.get('price_zones'):
         zones = draft['price_zones']
         answers['tariff'] = (timed_from_zones(zones) if len(zones) > 1 else None) or {
             'kind': 'fixed', **({'price_ct': zones[0]['price_ct']} if isinstance(zones[0].get('price_ct'), (int, float)) else {})}
     feedin = current.get('feedintariff')
-    if feedin in ('FeedInTariffEnergyCharts', 'FeedInTariffSMARD'):
-        answers['feedin'] = {'kind': 'market', 'source': 'smard' if feedin == 'FeedInTariffSMARD' else 'energycharts',
+    if feedin in FEEDIN_MARKET:
+        answers['feedin'] = {'kind': 'market', 'source': FEEDIN_MARKET[feedin],
                              'bidding_zone': draft.get('feedin_bidding_zone') or 'DE-LU',
                              'fee_ct': round(draft.get('feedin_fee_ct') or 0, 2)}
-    elif feedin and isinstance(draft.get('feedin_ct'), (int, float)):
-        answers['feedin'] = ({'kind': 'none'} if feedin == 'FeedInTariffFixed' and draft['feedin_ct'] == 0
+    elif feedin == 'FeedInTariffFixed' and isinstance(draft.get('feedin_ct'), (int, float)):
+        answers['feedin'] = ({'kind': 'none'} if draft['feedin_ct'] == 0
                              else {'kind': 'fixed', 'price_ct': round(draft['feedin_ct'], 2)})
+    elif feedin:
+        # Direct marketing by another provider, an import: shown as it is and left alone unless another kind is picked.
+        answers['feedin'] = {'kind': guided.CURRENT, 'provider': feedin}
     if current.get('load') and isinstance(draft.get('annual_kwh'), (int, float)) and draft['annual_kwh'] > 0:
         answers['annual_kwh'] = draft['annual_kwh']
     if isinstance(loaded.get('inverter_power_w'), (int, float)) and loaded['inverter_power_w'] > 0:
@@ -156,8 +165,10 @@ def answers_from(loaded, location, stored=None):
     return answers
 
 
-def tariff_text(language, answers):
-    """The tariff of the summary in plain words (file access: executor)."""
+def tariff_text(language, answers, price_provider=None):
+    """The tariff of the summary in plain words (file access: executor).
+
+    ``price_provider`` is the provider EOS gets for an exchange price: the residual-load forecast is said."""
     texts = {**_translations('en')['selector']['summary_text']['options'],
              **_translations(language).get('selector', {}).get('summary_text', {}).get('options', {})}
     tariff, feedin = answers['tariff'], answers['feedin']
@@ -168,15 +179,17 @@ def tariff_text(language, answers):
         if tariff.get('example'):
             price = texts['example'].format(tariff=price)
     else:
-        price = texts['tariff_' + tariff['kind']].format(
+        forecast = tariff['kind'] == 'dynamic' and price_provider == guided.RESIDUAL_LOAD
+        price = texts['tariff_dynamic_forecast' if forecast else 'tariff_' + tariff['kind']].format(
             price=f"{tariff.get('price_ct') or 0:g}", zone=tariff.get('bidding_zone', ''),
-            fee=f"{tariff.get('fee_ct', 0):g}", vat=f"{tariff.get('vat_percent', 0):g}")
+            fee=f"{tariff.get('fee_ct', 0):g}", vat=f"{tariff.get('vat_percent', 0):g}", provider=tariff.get('provider', ''))
     if feedin['kind'] == 'market':
         sold = texts['feedin_market_' + feedin.get('source', 'energycharts')].format(zone=feedin.get('bidding_zone', ''))
         if feedin.get('fee_ct'):
             sold = texts['feedin_marketer_fee'].format(sold=sold, fee=f"{feedin['fee_ct']:g}")
     else:
-        sold = texts['feedin_' + feedin['kind']].format(price=f"{feedin.get('price_ct') or 0:g}")
+        sold = texts['feedin_' + feedin['kind']].format(price=f"{feedin.get('price_ct') or 0:g}",
+                                                        provider=feedin.get('provider', ''))
     grid = answers.get('grid_fee') or {'module': 'none'}
     if grid['module'] == 'modul3' and grid.get('later'):
         fee = texts['grid_fee_later']
@@ -206,7 +219,7 @@ def planes_text(language, planes):
     texts = option_texts(language, 'summary_text')
     directions = option_texts(language, 'direction')
     return decimal(language, ', '.join(texts['plane'].format(
-        kwp=f"{row['peakpower']:g}", direction=directions[direction(row['surface_azimuth'])]) for row in planes))
+        kwp=f"{round(row['peakpower'], 2):g}", direction=directions[direction(row['surface_azimuth'])]) for row in planes))
 
 
 class GuidedSetupMixin:
@@ -293,12 +306,20 @@ class GuidedSetupMixin:
 
     tibber_token = ''
     token_stored = False
+    # The price providers EOS lists and has now: what an exchange price is written with (``guided.market_provider``).
+    price_sources = {}
 
     def start_answers(self, loaded, stored=None):
         """Answers for a new run of the setup; the Tibber token is never kept."""
         self.answers = answers_from(loaded, self.location(), stored)
+        self.price_sources = {key: (loaded or {}).get(key) for key in ('providers', 'current_providers')}
         self.token_stored = bool((loaded or {}).get('tibber_token_stored'))
         self.tibber_token = ''
+
+    def exchange_provider(self):
+        """The price provider an exchange tariff is written with, else None."""
+        tariff = self.answers['tariff']
+        return guided.market_provider(self.price_sources, tariff.get('bidding_zone')) if tariff['kind'] == 'dynamic' else None
 
     def run_answers(self):
         """The answers for EOS, with a newly entered Tibber token."""
@@ -332,14 +353,18 @@ class GuidedSetupMixin:
             elif kind == 'fixed':
                 self.answers['tariff'] = {'kind': 'fixed', 'price_ct': float(price)}
                 return await self.after_price()
+            elif kind == guided.CURRENT and tariff['kind'] == guided.CURRENT:
+                return await self.after_price()
             elif kind in TARIFF_KINDS:
                 return await getattr(self, f'async_step_tariff_{kind}')()
             else:
                 errors['kind'] = 'pick_choice'
         given = user_input or {}
         price = given.get('price_ct', tariff.get('price_ct') if tariff['kind'] == 'fixed' else None)
+        # "As set in EOS" is offered only while EOS has a price the setup cannot ask for.
+        kinds = (*TARIFF_KINDS, guided.CURRENT) if tariff['kind'] == guided.CURRENT else TARIFF_KINDS
         return self.async_show_form(step_id='tariff', last_step=False, errors=errors, data_schema=FoldedSchema({
-            vol.Required('kind', default=given.get('kind') or tariff['kind']): choice(TARIFF_KINDS, 'tariff_kind'),
+            vol.Required('kind', default=given.get('kind') or tariff['kind']): choice(kinds, 'tariff_kind'),
             vol.Optional('price_ct', **suggest(price)): number(0, 200, 0.01, 'ct/kWh')}),
             description_placeholders={'current': await self.current_note('tariff_kind', tariff['kind'])})
 
@@ -466,7 +491,7 @@ class GuidedSetupMixin:
 
     def asks_grid_fee(self):
         """§14a is about a controllable storage, wallbox or heat pump; without one there is nothing to ask."""
-        return True
+        return self.answers['tariff']['kind'] != guided.CURRENT
 
     async def async_step_grid_fee(self, user_input=None):
         """§14a EnWG: a controllable heat pump, wallbox or storage with a reduced grid fee."""
@@ -541,7 +566,9 @@ class GuidedSetupMixin:
     async def async_step_feedin(self, user_input=None):
         """What a kWh fed into the grid earns, on one page; without a solar system nothing is fed in."""
         if not self.has_pv():
-            self.answers['feedin'] = {'kind': 'none'}
+            # Without a solar system nothing is fed in; a feed-in provider the setup cannot ask for stays as it is.
+            if self.answers['feedin']['kind'] != guided.CURRENT:
+                self.answers['feedin'] = {'kind': 'none'}
             return await self.after_tariff()
         feedin = self.answers['feedin']
         country = self.country()
@@ -560,14 +587,17 @@ class GuidedSetupMixin:
                     'fee_ct': float(more.get('fee_ct') or 0)}
             elif kind == 'none':
                 self.answers['feedin'] = {'kind': 'none'}
+            elif kind == guided.CURRENT and feedin['kind'] == guided.CURRENT:
+                pass
             else:
                 errors['kind'] = 'pick_choice'
             if not errors:
                 return await self.after_tariff()
         given = user_input or {}
         price = given.get('price_ct', feedin.get('price_ct') if feedin['kind'] == 'fixed' else None)
+        kinds = (*FEEDIN_KINDS, guided.CURRENT) if feedin['kind'] == guided.CURRENT else FEEDIN_KINDS
         return self.async_show_form(step_id='feedin', last_step=False, errors=errors, data_schema=FoldedSchema({
-            vol.Required('kind', default=given.get('kind') or feedin['kind']): choice(FEEDIN_KINDS, 'feedin_kind'),
+            vol.Required('kind', default=given.get('kind') or feedin['kind']): choice(kinds, 'feedin_kind'),
             vol.Optional('price_ct', **suggest(price)): number(0, 100, 0.01, 'ct/kWh'),
             vol.Optional(MARKET): section(vol.Schema({
                 vol.Required('source', default=feedin.get('source', 'energycharts')): choice(FEEDIN_SOURCES, 'feedin_source'),
@@ -582,7 +612,7 @@ class GuidedSetupMixin:
 
     async def summary_placeholders(self):
         language = flow_language(self)
-        words = await self.hass.async_add_executor_job(tariff_text, language, self.answers)
+        words = await self.hass.async_add_executor_job(tariff_text, language, self.answers, self.exchange_provider())
         texts = await self.hass.async_add_executor_job(option_texts, language, 'summary_text')
         planes = self.answers['planes']
         pv = await self.hass.async_add_executor_job(planes_text, language, planes) if planes else ''
@@ -654,9 +684,11 @@ class GuidedSetupMixin:
             checked, others = self.planned_devices(outcome)
             lines = [texts['planned' if planned else 'unplanned'].format(name=name) for name, planned in checked]
             lines += [texts[reason].format(name=name) for name, reason in others]
+            # The forecast of the residual-load price learns first on a fresh EOS: said, so nobody waits for it.
+            note = '\n\n' + texts['price_forecast'] if self.exchange_provider() == guided.RESIDUAL_LOAD else ''
             return self.async_show_form(step_id='result', last_step=True, data_schema=FoldedSchema({}),
                                         description_placeholders={'devices': '\n'.join('- ' + line for line in lines)
-                                                                  or '- ' + texts['no_devices']})
+                                                                  or '- ' + texts['no_devices'], 'price_note': note})
         names = {name: ', '.join(self.resource_names(resource))
                  for name, resource in zip(outcome.get('missing') or (), outcome.get('missing_resources') or ())}
         text = await self.hass.async_add_executor_job(reason_text, language, outcome, names)
@@ -890,7 +922,7 @@ class FirstSetupDevicesMixin:
         return [subentry for subentry in (self.pending or {}).values() if subentry.subentry_type in kinds]
 
     def asks_grid_fee(self):
-        return bool(self.of_kind(STORAGE, VEHICLE))
+        return self.answers['tariff']['kind'] != guided.CURRENT and bool(self.of_kind(STORAGE, VEHICLE))
 
     async def after_pv(self):
         return await self.async_step_devices()

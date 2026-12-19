@@ -103,7 +103,7 @@
       },
       "result": {
         "title": "Listo: EOS tiene un plan",
-        "description": "EOS ha calculado un plan.\n\n{devices}\n\nPulsa **Enviar** y Home Assistant crea la Energiezentrale. Después ves el plan en la barra lateral izquierda, en **EOS Energiezentrale**.\n\nTranquilo: todavía no pasa nada. EOS solo conmuta cuando allí actives el control de un dispositivo."
+        "description": "EOS ha calculado un plan.\n\n{devices}{price_note}\n\nPulsa **Enviar** y Home Assistant crea la Energiezentrale. Después ves el plan en la barra lateral izquierda, en **EOS Energiezentrale**.\n\nTranquilo: todavía no pasa nada. EOS solo conmuta cuando allí actives el control de un dispositivo."
       },
       "result_failed": {
         "title": "Todavía no ha funcionado",
@@ -2382,6 +2382,14 @@
             }
           }
         }
+      },
+      "vehicle_control_unreadable": {
+        "title": "EOS no responde",
+        "description": "Para añadir este coche, Home Assistant necesita saber qué vehículos tiene ya EOS. EOS no respondió a tiempo, por lo que no se guardó nada y no se creó ningún vehículo nuevo en EOS.\n\nSi EOS solo está ocupado planificando, inténtalo de nuevo. Un EOS lento puede necesitar más tiempo de espera: se puede aumentar en las opciones de EOS Energiezentrale, en **Idioma y espera (experto)**.",
+        "menu_options": {
+          "vehicle_control_retry": "Intentarlo de nuevo",
+          "vehicle_control_cancel": "Cancelar"
+        }
       }
     },
     "error": {
@@ -2651,7 +2659,7 @@
       },
       "result": {
         "title": "Listo: EOS tiene un plan",
-        "description": "EOS ha calculado un plan.\n\n{devices}\n\nCon **Enviar** se guardan los ajustes. Ves el plan en la barra lateral, en **EOS Energiezentrale**. El control no cambia."
+        "description": "EOS ha calculado un plan.\n\n{devices}{price_note}\n\nCon **Enviar** se guardan los ajustes. Ves el plan en la barra lateral, en **EOS Energiezentrale**. El control no cambia."
       },
       "result_failed": {
         "title": "Todavía no ha funcionado",
@@ -3544,7 +3552,8 @@
         "fixed": "Precio fijo – siempre el mismo precio",
         "dynamic": "Precio de mercado – cambia cada hora (p. ej. aWATTar, rabot, Ostrom)",
         "tibber": "Tibber",
-        "timed": "Precios fijos según la hora (p. ej. tarifa nocturna, Octopus Go)"
+        "timed": "Precios fijos según la hora (p. ej. tarifa nocturna, Octopus Go)",
+        "current": "Dejar como está en EOS"
       }
     },
     "plugin_choice_battery": {
@@ -3589,7 +3598,8 @@
       "options": {
         "fixed": "Compensación fija por kWh",
         "market": "Venta directa – precio de mercado de cada hora",
-        "none": "Sin compensación (p. ej. kit solar de balcón o vertido cero)"
+        "none": "Sin compensación (p. ej. kit solar de balcón o vertido cero)",
+        "current": "Dejar como está en EOS"
       }
     },
     "feedin_source": {
@@ -3609,8 +3619,11 @@
         "example": "{tariff} (valores de ejemplo, ajústalos más tarde a tu contrato)",
         "tariff_fixed": "Precio fijo, {price} ct/kWh",
         "tariff_dynamic": "Precio de bolsa {zone} más {fee} ct/kWh y {vat} % de IVA",
+        "tariff_dynamic_forecast": "Precio de bolsa {zone} con previsión de precios de hasta 5 días, más {fee} ct/kWh y {vat} % de IVA",
         "tariff_tibber": "Tibber (precios con todos los impuestos)",
         "tariff_timed": "Por franjas: {price} ct/kWh, {windows}",
+        "tariff_current": "Como está en EOS ({provider}), sin cambios",
+        "feedin_current": "Como está en EOS ({provider}), sin cambios",
         "window": "{start}–{end} h {price} ct/kWh",
         "feedin_fixed": "Tarifa fija, {price} ct/kWh",
         "feedin_none": "Sin compensación",
@@ -3700,7 +3713,8 @@
         "unplanned": "{name}: aún no está en el plan. ¿Son correctos el tamaño y la potencia?",
         "no_wallbox": "{name}: no se controla, solo se muestra (sin cargador introducido)",
         "on_request": "{name}: EOS busca la mejor hora de inicio cuando la Energiezentrale esté en marcha",
-        "no_devices": "Sin dispositivos configurados: EOS planifica la electricidad de tu casa."
+        "no_devices": "Sin dispositivos configurados: EOS planifica la electricidad de tu casa.",
+        "price_forecast": "Sobre la previsión de precios: en un EOS recién configurado primero descarga datos meteorológicos y aprende. Puede tardar más de media hora. Hasta entonces EOS usa la extrapolación habitual de los precios. No tienes que hacer nada."
       }
     },
     "storage_maker": {
@@ -5941,6 +5955,14 @@
               }
             }
           }
+        },
+        "control_unreadable": {
+          "title": "EOS no responde",
+          "description": "Para añadir este coche, Home Assistant necesita saber qué vehículos tiene ya EOS. EOS no respondió a tiempo, por lo que no se guardó nada y no se creó ningún vehículo nuevo en EOS.\n\nSi EOS solo está ocupado planificando, inténtalo de nuevo. Un EOS lento puede necesitar más tiempo de espera: se puede aumentar en las opciones de EOS Energiezentrale, en **Idioma y espera (experto)**.",
+          "menu_options": {
+            "control_retry": "Intentarlo de nuevo",
+            "control_cancel": "Cancelar"
+          }
         }
       },
       "error": {
@@ -5989,7 +6011,8 @@
         "invalid_plugin": "Este plugin no existe.",
         "reconfigure_successful": "Guardado.",
         "no_wallbox": "Este vehículo no tiene wallbox propia.",
-        "no_control": "Este equipo no tiene nada que controlar."
+        "no_control": "Este equipo no tiene nada que controlar.",
+        "eos_unreadable": "El coche no se añadió porque no se pudo leer EOS. No se cambió nada en EOS. Inténtalo de nuevo cuando EOS responda."
       }
     },
     "appliance": {

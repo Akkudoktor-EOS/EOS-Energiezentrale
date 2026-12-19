@@ -267,6 +267,40 @@ Für die Dauer einer Fehlersuche kann statt `info` der Wert `debug` genutzt werd
 Home Assistants eigene Log-Konfiguration entscheidet über Speicherung und Filterung.
 Bei einem auf `error` eingeschränkten Logger werden Warnungen entsprechend gefiltert.
 
+Die Seite **Prognosen** liest die Übersicht über die Panelaktion `forecast_overview`. Schlägt das Lesen aus
+EOS fehl (Netzwerk-, HTTP- oder Formatfehler), erscheint die Kennung `forecast_overview` mit festen
+Fehlerdetails (Ausnahmeklasse, HTTP-Status), und die Seite zeigt „nicht lesbar“; der nächste erfolgreiche
+Abruf behebt die Meldung. Ein EOS ohne den Endpunkt (HTTP 404 oder 405) ist keine Störung: Die Antwort
+trägt den Status `unsupported`, es gibt weder Meldung noch Logeintrag. Prognose-, Mess- und Preiswerte
+werden nicht protokolliert. Der Wert der Restladung und die Kostenaufteilung des Plans stammen aus einer
+zweiten Abfrage; schlägt sie fehl, bleibt die Übersicht vollständig, die Kennung `plan_value` erscheint mit
+festen Fehlerdetails (Ausnahmeklasse, HTTP-Status), und der nächste erfolgreiche Abruf behebt sie. Ein EOS ohne
+diese Werte (HTTP 404 oder 422, noch kein Lauf) ist keine Störung. Die Antwort mit einem Lesefehler wird nicht
+zwischengespeichert, der nächste Abruf liest also gleich wieder. Die Preisstufen, das günstigste Fenster und die
+Preistabelle des Backends werden aus den Preisdaten der Übersicht berechnet; kann es sie nicht lesen (etwa wegen
+eines unmöglichen Zeitstempels), fehlen nur diese Angaben, die Kennung `price_facts` erscheint mit festen
+Fehlerdetails (Ausnahmeklasse), und der nächste Abruf mit lesbaren Daten behebt sie.
+
+Die Kennfeld-Ansicht (Einstellungen → **Kennfelder**) liest und schreibt über die Panelaktion `profiles`. Das Öffnen
+schreibt nichts. Ein Speichern wird mit INFO protokolliert (`EOS map saved: device_type=… device=… profile=… status=…`:
+Gerätetyp, Geräte-ID, Profilname, Ergebnis; keine Kurven- oder Messwerte); das Entfernen einer eigenen Profildatei, die ein
+Standardprofil ersetzt, ebenfalls mit INFO (`EOS profile override removed: device_type=… device=… profile=… status=…`, dieselben
+Felder). Schlägt das Lesen oder Schreiben fehl
+(Netzwerk-, HTTP- oder Formatfehler), erscheint die Kennung `profiles` mit festen Fehlerdetails (Ausnahmeklasse,
+HTTP-Status), und die Ansicht nennt den Grund in einfachen Worten; ein erfolgreicher Folgeabruf behebt die Meldung. Eine
+Ablehnung durch die Integration selbst (geändertes Profil, ungültiger Name oder ungültige Kurve) ist keine
+Störung: Sie steht nur in der Antwort, ohne Meldung und ohne Logeintrag, und eingegebene Werte werden nie zurückgegeben. Lehnt
+EOS eine Änderung mit einer Meldung ab (HTTP 400, 409 oder 422), steht diese Meldung als einfacher Text in der Antwort an die
+Ansicht (höchstens 600 Zeichen, ohne Steuerzeichen); sie kommt weder in den Log noch in die Meldung `profiles`. Ist
+ein Profil in EOS gespeichert, die Konfigurationsdatei aber nicht beschreibbar (HTTP 409), meldet die Ansicht „gespeichert, aber
+nicht dauerhaft“ und der Log enthält eine WARNING `EOS profile change is not saved to the configuration file:
+exception=…`. HTTP-Debugmeldungen der Profil-Endpunkte verwenden `eos_profile`, ohne URL, Rohantwort oder Kennfeldwerte. Die Operationen
+`curve` (Verlustmodell anpassen) und `check` (physikalische Prüfung) protokollieren nichts. `check` rechnet nur mit den Angaben
+der Anfrage, greift nicht auf EOS zu und wartet nicht auf die Arbeitssperre; es läuft im Executor, damit eine große Karte
+die Ereignisschleife nicht blockiert. `curve` liest die Geräte aus EOS (für die Achse des Verlustmodells, die höchste C-Rate der
+Geräte, die die Kurve nutzen), unter der Arbeitssperre wie jede andere EOS-Abfrage und ebenfalls im Executor. Scheitert dieses Lesen,
+erscheint wie oben die Kennung `profiles` mit festen Fehlerdetails; die Kurve selbst ist reine Rechnung und verändert nichts.
+
 ## Plugin- und Konfigurationsfehler
 
 Die gemeinsame Plugin-Leseschnittstelle protokolliert auch Ausfälle, die nicht in
@@ -704,3 +738,34 @@ to the backend after reconnect/restart. Old reports from cached previous panels 
 acknowledged and discarded without logging or persistence. Ordinary panel requests
 during HA startup do not produce integration-not-ready log spam. Other integrations'
 service failures remain HA/the respective integration's responsibility.
+
+The page **Forecasts** reads the overview through the panel action `forecast_overview`. If reading it
+from EOS fails (network, HTTP or format error), the notice `forecast_overview` appears with fixed
+details (exception class, HTTP status) and the page says the data cannot be read; the next successful
+read resolves it. An EOS without the endpoint (HTTP 404 or 405) is no fault: the answer carries the
+status `unsupported`, with neither notice nor log entry. Forecast, measurement and price values are not
+logged. The worth of the battery charge left at the plan end and the cost split of the plan come from a second
+request; if it fails, the overview stays complete, the notice `plan_value` appears with fixed details
+(exception class, HTTP status) and the next successful read resolves it. An EOS without these values (HTTP 404
+or 422, no run yet) is no fault. An answer with a read error is not cached, so the next request reads again.
+The price levels, the cheapest stretch and the price table of the backend are worked out from the price data of the
+overview; if it cannot read them (an impossible time stamp, say), only these facts are missing, the notice
+`price_facts` appears with fixed details (exception class) and the next request with readable data resolves it.
+
+The characteristic-map view (Settings → **Characteristic maps**) reads and writes through the panel action `profiles`.
+Opening it writes nothing. A save is logged at INFO (`EOS map saved: device_type=… device=… profile=… status=…`: device
+type, device id, profile name, result; no curve or measured values); removing an own profile file that replaces a standard
+profile is logged at INFO as well (`EOS profile override removed: device_type=… device=… profile=… status=…`, the same
+fields). If reading or writing fails (network, HTTP or format
+error), the notice `profiles` appears with fixed details (exception class, HTTP status) and the view says the reason in
+plain words; a successful follow-up resolves it. A refusal by the integration itself (changed profile, invalid
+name or curve) is no fault: it appears only in the answer, with neither notice nor log entry, and submitted values are never
+echoed. If EOS refuses a change with a message (HTTP 400, 409 or 422), that message appears as plain text in the answer to the
+view (at most 600 characters, no control characters); it reaches neither the log nor the notice `profiles`. If a profile is stored in EOS but the configuration file cannot be written (HTTP 409), the view reports "saved,
+but not permanent" and the log carries a WARNING `EOS profile change is not saved to the configuration file:
+exception=…`. HTTP debug messages of the profile endpoints use `eos_profile`, without URL, raw response or map values. The operations
+`curve` (fit the loss model) and `check` (physical check) log nothing. `check` computes only from the data of the request,
+does not access EOS and does not wait for the work lock; it runs in the executor so that a large map does not block the event
+loop. `curve` reads the devices from EOS (for the axis of the loss model: the highest C-rate of the devices that use the curve),
+under the work lock like every other EOS request and in the executor as well. If that read fails, the notice `profiles` appears
+with fixed details as above; the curve itself is plain arithmetic and changes nothing.
