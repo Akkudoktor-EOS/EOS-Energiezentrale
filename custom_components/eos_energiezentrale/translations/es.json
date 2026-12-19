@@ -67,7 +67,7 @@
         "description": "Así sabe EOS cuándo es barata la electricidad. Las cifras están en tu factura de la luz. {current}",
         "data": {
           "kind": "Tu tarifa",
-          "price_ct": "Precio (ct/kWh)"
+          "price_ct": "Solo con precio fijo: precio (ct/kWh)"
         },
         "data_description": {
           "kind": "Para las otras tarifas la página siguiente pregunta los detalles.",
@@ -99,7 +99,7 @@
       },
       "summary": {
         "title": "Resumen",
-        "description": "Esto se escribe en EOS:\n\n{summary}\n\n**Enviar** escribe los ajustes en EOS y hace que EOS planifique una vez. Tarda hasta un minuto. No se conmuta nada."
+        "description": "Esto se escribe en EOS:\n\n{summary}\n\n**Enviar** escribe los ajustes en EOS y hace que EOS planifique una vez. Tarda hasta tres minutos. No se conmuta nada."
       },
       "result": {
         "title": "Listo: EOS tiene un plan",
@@ -2436,7 +2436,7 @@
       "reason_setup_control_active": "El control está activado. Desactívalo en el panel e inténtalo de nuevo.",
       "reason_planning_failed": "EOS no pudo planificar.",
       "reason_no_plan": "EOS no creó ningún plan. ¿Está activada la optimización en EOS?",
-      "reason_run_timeout": "EOS no planificó a tiempo. Inténtalo más tarde.",
+      "reason_run_timeout": "EOS sigue calculando. Inténtalo de nuevo en un momento.",
       "reason_devices_without_instructions": "EOS no ha planificado nada para {devices}. ¿Son correctos el tamaño y la potencia?",
       "reason_location": "Falta la ubicación o es incorrecta.",
       "reason_pv": "Falta la instalación solar. Introduce su tamaño en kWp en «Cambiar los datos».",
@@ -2490,7 +2490,7 @@
       "missing_id": "Este EOS no envía su identificación. Actualiza EOS o configúralo a mano."
     },
     "progress": {
-      "apply": "EOS se está configurando y planifica. Tarda hasta un minuto."
+      "apply": "EOS se está configurando y planifica. Tarda hasta tres minutos."
     }
   },
   "options": {
@@ -2623,7 +2623,7 @@
         "description": "Así sabe EOS cuándo es barata la electricidad. Las cifras están en tu factura de la luz. {current}",
         "data": {
           "kind": "Tu tarifa",
-          "price_ct": "Precio (ct/kWh)"
+          "price_ct": "Solo con precio fijo: precio (ct/kWh)"
         },
         "data_description": {
           "kind": "Para las otras tarifas la página siguiente pregunta los detalles.",
@@ -2655,7 +2655,7 @@
       },
       "summary": {
         "title": "Resumen",
-        "description": "Esto se escribe en EOS:\n\n{summary}\n\n**Enviar** escribe los ajustes en EOS y hace que EOS planifique una vez. Tarda hasta un minuto. No se conmuta nada."
+        "description": "Esto se escribe en EOS:\n\n{summary}\n\n**Enviar** escribe los ajustes en EOS y hace que EOS planifique una vez. Tarda hasta tres minutos. No se conmuta nada."
       },
       "result": {
         "title": "Listo: EOS tiene un plan",
@@ -2878,7 +2878,7 @@
       "reason_setup_control_active": "El control está activado. Desactívalo en el panel e inténtalo de nuevo.",
       "reason_planning_failed": "EOS no pudo planificar.",
       "reason_no_plan": "EOS no creó ningún plan. ¿Está activada la optimización en EOS?",
-      "reason_run_timeout": "EOS no planificó a tiempo. Inténtalo más tarde.",
+      "reason_run_timeout": "EOS sigue calculando. Inténtalo de nuevo en un momento.",
       "reason_devices_without_instructions": "EOS no ha planificado nada para {devices}. ¿Son correctos el tamaño y la potencia?",
       "reason_location": "Falta la ubicación o es incorrecta.",
       "reason_pv": "Falta la instalación solar. Introduce su tamaño en kWp en «Cambiar los datos».",
@@ -2912,7 +2912,7 @@
       "control_active": "El control está activado. Desactívalo en el panel."
     },
     "progress": {
-      "apply": "EOS se está configurando y planifica. Tarda hasta un minuto."
+      "apply": "EOS se está configurando y planifica. Tarda hasta tres minutos."
     }
   },
   "entity": {

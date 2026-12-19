@@ -67,7 +67,7 @@
         "description": "This tells EOS when electricity is cheap. The numbers are on your electricity bill. {current}",
         "data": {
           "kind": "Your tariff",
-          "price_ct": "Price (ct/kWh)"
+          "price_ct": "Fixed price only: Price (ct/kWh)"
         },
         "data_description": {
           "kind": "For the other tariffs the next page asks for the details.",
@@ -99,7 +99,7 @@
       },
       "summary": {
         "title": "Summary",
-        "description": "This is written to EOS:\n\n{summary}\n\n**Submit** writes the settings to EOS and lets EOS plan once. This takes up to a minute. Nothing is switched."
+        "description": "This is written to EOS:\n\n{summary}\n\n**Submit** writes the settings to EOS and lets EOS plan once. This takes up to three minutes. Nothing is switched."
       },
       "result": {
         "title": "Done: EOS has a plan",
@@ -2436,7 +2436,7 @@
       "reason_setup_control_active": "Control is on. Please switch it off in the panel and try again.",
       "reason_planning_failed": "EOS could not plan.",
       "reason_no_plan": "EOS created no plan. Is the optimization switched on in EOS?",
-      "reason_run_timeout": "EOS did not plan in time. Please try again later.",
+      "reason_run_timeout": "EOS is still calculating. Please try again shortly.",
       "reason_devices_without_instructions": "EOS planned nothing for {devices}. Are size and power right?",
       "reason_location": "The location is missing or wrong.",
       "reason_pv": "The solar system is missing. Please enter its size in kWp under \"Change the answers\".",
@@ -2490,7 +2490,7 @@
       "missing_id": "This EOS does not send its identification. Please update EOS or set it up by hand."
     },
     "progress": {
-      "apply": "EOS is being set up and plans. This takes up to a minute."
+      "apply": "EOS is being set up and plans. This takes up to three minutes."
     }
   },
   "options": {
@@ -2623,7 +2623,7 @@
         "description": "This tells EOS when electricity is cheap. The numbers are on your electricity bill. {current}",
         "data": {
           "kind": "Your tariff",
-          "price_ct": "Price (ct/kWh)"
+          "price_ct": "Fixed price only: Price (ct/kWh)"
         },
         "data_description": {
           "kind": "For the other tariffs the next page asks for the details.",
@@ -2655,7 +2655,7 @@
       },
       "summary": {
         "title": "Summary",
-        "description": "This is written to EOS:\n\n{summary}\n\n**Submit** writes the settings to EOS and lets EOS plan once. This takes up to a minute. Nothing is switched."
+        "description": "This is written to EOS:\n\n{summary}\n\n**Submit** writes the settings to EOS and lets EOS plan once. This takes up to three minutes. Nothing is switched."
       },
       "result": {
         "title": "Done: EOS has a plan",
@@ -2878,7 +2878,7 @@
       "reason_setup_control_active": "Control is on. Please switch it off in the panel and try again.",
       "reason_planning_failed": "EOS could not plan.",
       "reason_no_plan": "EOS created no plan. Is the optimization switched on in EOS?",
-      "reason_run_timeout": "EOS did not plan in time. Please try again later.",
+      "reason_run_timeout": "EOS is still calculating. Please try again shortly.",
       "reason_devices_without_instructions": "EOS planned nothing for {devices}. Are size and power right?",
       "reason_location": "The location is missing or wrong.",
       "reason_pv": "The solar system is missing. Please enter its size in kWp under \"Change the answers\".",
@@ -2912,7 +2912,7 @@
       "control_active": "Control is on. Please switch it off in the panel."
     },
     "progress": {
-      "apply": "EOS is being set up and plans. This takes up to a minute."
+      "apply": "EOS is being set up and plans. This takes up to three minutes."
     }
   },
   "entity": {

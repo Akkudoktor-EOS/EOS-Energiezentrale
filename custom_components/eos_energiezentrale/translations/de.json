@@ -67,7 +67,7 @@
         "description": "Damit weiß EOS, wann Strom günstig ist. Die Zahlen stehen auf deiner Stromrechnung. {current}",
         "data": {
           "kind": "Dein Tarif",
-          "price_ct": "Preis (ct/kWh)"
+          "price_ct": "Nur bei Festpreis: Preis (ct/kWh)"
         },
         "data_description": {
           "kind": "Bei den anderen Tarifen fragt die nächste Seite nach den Einzelheiten.",
@@ -99,7 +99,7 @@
       },
       "summary": {
         "title": "Zusammenfassung",
-        "description": "Das wird in EOS eingetragen:\n\n{summary}\n\n**OK** schreibt die Einstellungen in EOS und lässt EOS einmal planen. Das dauert bis zu einer Minute. Geschaltet wird dabei nichts."
+        "description": "Das wird in EOS eingetragen:\n\n{summary}\n\n**OK** schreibt die Einstellungen in EOS und lässt EOS einmal planen. Das dauert bis zu drei Minuten. Geschaltet wird dabei nichts."
       },
       "result": {
         "title": "Fertig: EOS hat einen Plan",
@@ -2436,7 +2436,7 @@
       "reason_setup_control_active": "Die Steuerung ist an. Bitte im Panel ausschalten und noch einmal versuchen.",
       "reason_planning_failed": "EOS konnte nicht planen.",
       "reason_no_plan": "EOS hat keinen Plan erstellt. Ist die Optimierung in EOS eingeschaltet?",
-      "reason_run_timeout": "EOS hat nicht rechtzeitig geplant. Bitte später noch einmal versuchen.",
+      "reason_run_timeout": "EOS rechnet noch. Bitte gleich noch einmal versuchen.",
       "reason_devices_without_instructions": "EOS hat für {devices} nichts geplant. Stimmen Größe und Leistung?",
       "reason_location": "Der Standort fehlt oder ist falsch.",
       "reason_pv": "Die Solaranlage fehlt. Bitte unter „Angaben ändern“ ihre Größe in kWp eintragen.",
@@ -2490,7 +2490,7 @@
       "missing_id": "Dieses EOS sendet keine Kennung. Bitte EOS aktualisieren oder von Hand einrichten."
     },
     "progress": {
-      "apply": "EOS wird eingerichtet und plant. Das dauert bis zu einer Minute."
+      "apply": "EOS wird eingerichtet und plant. Das dauert bis zu drei Minuten."
     }
   },
   "options": {
@@ -2623,7 +2623,7 @@
         "description": "Damit weiß EOS, wann Strom günstig ist. Die Zahlen stehen auf deiner Stromrechnung. {current}",
         "data": {
           "kind": "Dein Tarif",
-          "price_ct": "Preis (ct/kWh)"
+          "price_ct": "Nur bei Festpreis: Preis (ct/kWh)"
         },
         "data_description": {
           "kind": "Bei den anderen Tarifen fragt die nächste Seite nach den Einzelheiten.",
@@ -2655,7 +2655,7 @@
       },
       "summary": {
         "title": "Zusammenfassung",
-        "description": "Das wird in EOS eingetragen:\n\n{summary}\n\n**OK** schreibt die Einstellungen in EOS und lässt EOS einmal planen. Das dauert bis zu einer Minute. Geschaltet wird dabei nichts."
+        "description": "Das wird in EOS eingetragen:\n\n{summary}\n\n**OK** schreibt die Einstellungen in EOS und lässt EOS einmal planen. Das dauert bis zu drei Minuten. Geschaltet wird dabei nichts."
       },
       "result": {
         "title": "Fertig: EOS hat einen Plan",
@@ -2878,7 +2878,7 @@
       "reason_setup_control_active": "Die Steuerung ist an. Bitte im Panel ausschalten und noch einmal versuchen.",
       "reason_planning_failed": "EOS konnte nicht planen.",
       "reason_no_plan": "EOS hat keinen Plan erstellt. Ist die Optimierung in EOS eingeschaltet?",
-      "reason_run_timeout": "EOS hat nicht rechtzeitig geplant. Bitte später noch einmal versuchen.",
+      "reason_run_timeout": "EOS rechnet noch. Bitte gleich noch einmal versuchen.",
       "reason_devices_without_instructions": "EOS hat für {devices} nichts geplant. Stimmen Größe und Leistung?",
       "reason_location": "Der Standort fehlt oder ist falsch.",
       "reason_pv": "Die Solaranlage fehlt. Bitte unter „Angaben ändern“ ihre Größe in kWp eintragen.",
@@ -2912,7 +2912,7 @@
       "control_active": "Die Steuerung ist an. Bitte im Panel ausschalten."
     },
     "progress": {
-      "apply": "EOS wird eingerichtet und plant. Das dauert bis zu einer Minute."
+      "apply": "EOS wird eingerichtet und plant. Das dauert bis zu drei Minuten."
     }
   },
   "entity": {

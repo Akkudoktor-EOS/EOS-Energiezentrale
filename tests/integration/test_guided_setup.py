@@ -1048,6 +1048,51 @@ class PlanCheck(GuidedSetup):
             plan = guided.optimize('http://eos:8503', clock=lambda: next(clock), wait=lambda seconds: None)
         self.assertEqual(plan['generated_at'], '2026-12-17T10:00:00+00:00')
 
+    def test_a_run_that_outlasts_the_timeout_waits_for_its_plan_instead_of_reporting_eos_gone(self):
+        from urllib.error import URLError
+        self.assertGreaterEqual(guided.RUN_TIMEOUT_S, 180)
+        for slow in (TimeoutError('timed out'), URLError(TimeoutError('timed out'))):
+            with self.subTest(slow=type(slow).__name__):
+                plans = iter([{'generated_at': '2026-12-17T10:00:00+00:00', 'instructions': []},
+                              {'generated_at': '2026-12-17T10:00:00+00:00', 'instructions': []},
+                              TimeoutError('busy'), {'generated_at': '2026-12-18T10:00:00+00:00', 'instructions': []}])
+                def answer(url, method='GET', payload=None, timeout=None):
+                    if url.endswith('/run'):
+                        raise slow
+                    value = next(plans)
+                    if isinstance(value, Exception):
+                        raise value
+                    return value
+                clock = iter(range(0, 1000, 10))
+                with patch(ROOT + 'energy.eos.guided.request', side_effect=answer):
+                    plan = guided.optimize('http://eos:8503', clock=lambda: next(clock), wait=lambda seconds: None)
+                self.assertEqual(plan['generated_at'], '2026-12-18T10:00:00+00:00')
+
+    def test_a_run_without_any_plan_ends_as_run_timeout_but_a_refused_connection_stays_unreachable(self):
+        def never(url, method='GET', payload=None, timeout=None):
+            if url.endswith('/run'):
+                raise TimeoutError('timed out')
+            return {'generated_at': '2026-12-17T10:00:00+00:00', 'instructions': []}
+        clock = iter(range(0, 100000, 40))
+        with patch(ROOT + 'energy.eos.guided.request', side_effect=never):
+            with self.assertRaises(guided.PlanningFailed) as caught:
+                guided.optimize('http://eos:8503', clock=lambda: next(clock), wait=lambda seconds: None)
+        self.assertEqual(guided.failure(caught.exception)['reasons'], ['run_timeout'])
+        with patch(ROOT + 'energy.eos.guided.request', side_effect=ConnectionRefusedError('refused')):
+            with self.assertRaises(ConnectionRefusedError) as caught:
+                guided.optimize('http://eos:8503', clock=lambda: 0, wait=lambda seconds: None)
+        self.assertEqual(guided.failure(caught.exception)['reasons'], ['eos_unreachable'])
+
+    def test_the_fixed_price_field_says_it_is_for_a_fixed_price_only_and_the_wait_is_three_minutes(self):
+        words = {'de': ('Nur bei Festpreis', 'drei Minuten'), 'en': ('Fixed price only', 'three minutes'),
+                 'es': ('Solo con precio fijo', 'tres minutos')}
+        for language, (label, wait) in words.items():
+            data = json.loads((ROOT_DIR / f'{language}.json').read_text(encoding='utf-8'))
+            for flow in (data['config'], data['options']):
+                self.assertTrue(flow['step']['tariff']['data']['price_ct'].startswith(label), language)
+                self.assertIn(wait, flow['progress']['apply'])
+                self.assertIn(wait, flow['step']['summary']['description'])
+
 
 class Rerun(GuidedSetup):
     async def test_the_options_run_the_setup_again_with_control_off(self):
