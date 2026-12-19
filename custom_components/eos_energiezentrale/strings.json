@@ -6141,7 +6141,7 @@
           "title": "Household appliance: switching",
           "description": "How does EOS start the appliance? Without a switch EOS only shows the best start time.",
           "data": {
-            "entity": "Switch or button (optional)",
+            "entity": "Switch, button or program selection (optional)",
             "auto": "Start by itself"
           },
           "data_description": {
@@ -6164,11 +6164,11 @@
           "data": {
             "kind": "Kind",
             "name": "Name (optional)",
-            "entity": "Switch or button (optional)"
+            "entity": "Switch, button or program selection (optional)"
           },
           "data_description": {
             "name": "Leave empty and it is named like its kind.",
-            "entity": "A switch from Home Assistant, e.g. a switchable socket. Without it EOS only shows the best start time."
+            "entity": "A switch from Home Assistant, e.g. a switchable socket, or the selection that starts a program (Home Connect: \"Active program\"). Without it EOS only shows the best start time."
           },
           "sections": {
             "advanced": {
@@ -6190,6 +6190,23 @@
               }
             }
           }
+        },
+        "program": {
+          "title": "Household appliance: program",
+          "description": "Which program should EOS start? The appliance must allow remote start (Home Connect: press the remote start button on it). EOS only starts when the appliance is released and ready.",
+          "data": {
+            "program": "Program",
+            "release_entity": "Remote start allowed (optional)",
+            "state_entity": "Operating state (optional)",
+            "state_ready": "States that mean ready",
+            "state_running": "States that mean started"
+          },
+          "data_description": {
+            "release_entity": "A sensor or switch that is on while the appliance may be started from afar. Without it EOS starts at the planned time without checking.",
+            "state_entity": "A sensor with the state of the appliance. It shows whether the program really started.",
+            "state_ready": "Separated by commas, e.g. ready.",
+            "state_running": "Separated by commas, e.g. run, delayedstart."
+          }
         }
       },
       "error": {
@@ -6206,7 +6223,9 @@
         "appliance_running": "The appliance is running. Change it afterwards.",
         "appliances_unreadable": "The saved appliances could not be read.",
         "other_page_invalid": "A value on another page (measurements or control) is still missing. Please add it there.",
-        "pick_choice": "Please pick an entry from the list."
+        "pick_choice": "Please pick an entry from the list.",
+        "state_values_needed": "With an operating state both lists of states are needed; without one both stay empty.",
+        "program_required": "Please choose a program."
       },
       "abort": {
         "reconfigure_successful": "Saved.",

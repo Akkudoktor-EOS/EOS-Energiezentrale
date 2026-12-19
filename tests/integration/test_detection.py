@@ -1,4 +1,6 @@
 """Devices Home Assistant already knows, found for the setup: storages, cars, wallboxes, appliances."""
+from dataclasses import replace
+
 from custom_components.eos_energiezentrale.energy.control.devices import REGISTRIES
 from custom_components.eos_energiezentrale.energy.control.drivers import WALLBOX_DRIVERS
 import pytest
@@ -549,3 +551,65 @@ def test_next_to_the_devices_of_this_integration_only_the_real_ones_are_found():
     found = detect([*own_devs, *devices], [*own_entities, *entities], registries=PLUGINS)
     assert [(row.device_id, row.name) for row in found[VEHICLE]] == [('tesla', 'Tesla Model 3 (TeslaMate) (E-Auto)')]
     assert found[STORAGE] == [] and found[WALLBOX] == []
+
+
+# Program start (Home Connect) -----------------------------------------------------------------
+PROGRAMS = ('dishcare_dishwasher_program_eco_50', 'dishcare_dishwasher_program_auto_1')
+
+
+def home_connect(*, chosen='dishcare_dishwasher_program_eco_50', remote_start=True, state=True, program_select=True):
+    """A German Home Connect dishwasher: entity ids and names in German, translation keys as in every language."""
+    devices = [DeviceRecord('dish', 'Geschirrspüler', 'Example', 'DW-100')]
+    entities = [
+        EntityRecord('switch.geschirrspuler_power', 'dish', 'home_connect', None, None, 'Geschirrspüler Netzschalter', 'power'),
+        EntityRecord('sensor.geschirrspuler_programmfortschritt', 'dish', 'home_connect', None, '%', 'Programmfortschritt', 'program_progress'),
+        EntityRecord('select.geschirrspuler_ausgewahltes_programm', 'dish', 'home_connect', None, None,
+                     'Ausgewähltes Programm', 'selected_program', None, False, (*PROGRAMS, 'dishcare_dishwasher_program_pre_rinse'), chosen)]
+    if program_select:
+        entities.append(EntityRecord('select.geschirrspuler_aktives_programm', 'dish', 'home_connect', None, None,
+                                     'Aktives Programm', 'active_program', None, False, PROGRAMS, ''))
+    if remote_start:
+        entities.append(EntityRecord('binary_sensor.geschirrspuler_fernstart', 'dish', 'home_connect', None, None,
+                                     'Fernstart', 'remote_start'))
+    if state:
+        entities.append(EntityRecord('sensor.geschirrspuler_betriebszustand', 'dish', 'home_connect', 'enum', None,
+                                     'Betriebszustand', 'operation_state'))
+    return devices, entities
+
+
+def test_a_home_connect_dishwasher_is_started_by_its_program_not_by_its_power_switch():
+    (dishwasher,) = detect(*home_connect())[APPLIANCE]
+    assert (dishwasher.confidence, dishwasher.values) == (HIGH, {
+        'kind': 'dishwasher', 'entity': 'select.geschirrspuler_aktives_programm',
+        'program': 'dishcare_dishwasher_program_eco_50',
+        'release_entity': 'binary_sensor.geschirrspuler_fernstart',
+        'state_entity': 'sensor.geschirrspuler_betriebszustand',
+        'state_ready': ['ready'], 'state_running': ['run', 'delayedstart']})
+    assert 'switch.geschirrspuler_power' not in str(dishwasher.values)
+
+
+@pytest.mark.parametrize('chosen', ['', 'dishcare_dishwasher_program_pre_rinse'])
+def test_the_program_is_left_empty_when_nothing_startable_is_chosen_on_the_device(chosen):
+    """Choosing it would be a guess; the pre-rinse program can be selected but not started from afar."""
+    (dishwasher,) = detect(*home_connect(chosen=chosen))[APPLIANCE]
+    assert dishwasher.values['program'] == '' and dishwasher.values['entity'].startswith('select.')
+
+
+def test_a_home_connect_dishwasher_without_release_or_state_entity_gets_only_what_it_has():
+    (dishwasher,) = detect(*home_connect(remote_start=False, state=False))[APPLIANCE]
+    assert dishwasher.values == {'kind': 'dishwasher', 'entity': 'select.geschirrspuler_aktives_programm',
+                                 'program': 'dishcare_dishwasher_program_eco_50'}
+
+
+def test_a_home_connect_appliance_without_program_selection_keeps_the_power_switch_as_before():
+    (dishwasher,) = detect(*home_connect(program_select=False))[APPLIANCE]
+    assert dishwasher.values == {'kind': 'dishwasher', 'entity': 'switch.geschirrspuler_power'}
+
+
+def test_entities_are_recognized_by_their_translation_key_whatever_their_names_and_ids_say():
+    devices, entities = home_connect()
+    renamed = [replace(row, entity_id=f'{row.domain}.opaque_{index}', name=f'Entity {index}') for index, row in enumerate(entities)]
+    keys = {row.entity_id: row.key for row in renamed}
+    (dishwasher,) = detect(devices, renamed)[APPLIANCE]
+    found = {keys[dishwasher.values[field]] for field in ('entity', 'release_entity', 'state_entity')}
+    assert found == {'active_program', 'remote_start', 'operation_state'}

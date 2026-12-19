@@ -65,7 +65,7 @@ class ApplianceTests(ApplianceCase):
     async def test_the_panel_offers_switches_and_power_sensors_to_assign(self):
         choices = (await self.send())['result']['choices']
         self.assertEqual(choices, {'control': [{'entity': PLUG, 'name': 'Kitchen plug'}], 'power': [{'entity': 'sensor.plug', 'name': 'plug'}],
-                                   'release': [{'entity': PLUG, 'name': 'Kitchen plug'}], 'state': [], 'programs': {}})
+                                   'release': [{'entity': PLUG, 'name': 'Kitchen plug'}], 'state': [], 'programs': {}, 'chosen': {}})
 
     async def test_a_created_appliance_is_planned_started_and_reported_to_eos(self):
         created = (await self.send(save=DISHWASHER))['result']['appliances'][0]

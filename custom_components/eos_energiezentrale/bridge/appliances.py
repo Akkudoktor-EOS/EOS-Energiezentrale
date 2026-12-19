@@ -149,7 +149,7 @@ class ApplianceService:
         ``programs`` lists the options of every selection that may start a program. Release and state
         entities are only read, so entities controlled elsewhere stay on offer for them.
         """
-        result = {'control': [], 'power': [], 'release': [], 'state': [], 'programs': {}}
+        result = {'control': [], 'power': [], 'release': [], 'state': [], 'programs': {}, 'chosen': {}}
         taken = self.reserved() | self.own_entities()
         for state in self.coordinator.hass.states.async_all():
             row = {'entity': state.entity_id, 'name': state.name}
@@ -166,8 +166,34 @@ class ApplianceService:
             options = state.attributes.get('options') if state.domain in SELECTS else None
             if isinstance(options, (list, tuple)):
                 result['programs'][state.entity_id] = [item for item in options if isinstance(item, str)][:MAX_PROGRAMS]
+                if chosen := self.chosen_program(state.entity_id):
+                    result['chosen'][state.entity_id] = chosen
         return {**{kind: sorted(rows, key=lambda row: (row['name'].casefold(), row['entity']))
-                   for kind, rows in result.items() if kind != 'programs'}, 'programs': result['programs']}
+                   for kind, rows in result.items() if isinstance(rows, list)},
+                'programs': result['programs'], 'chosen': result['chosen']}
+
+    def chosen_program(self, entity_id):
+        """The program an appliance shows as chosen, or ''; read in the event loop.
+
+        That is the state of the selection itself when it is one of its options. A selection that starts
+        programs shows none while idle; then the only other selection of the same device whose state is one of
+        these options holds it (Home Connect: "selected program").
+        """
+        hass = self.coordinator.hass
+        state = hass.states.get(entity_id)
+        options = state.attributes.get('options') if state is not None else None
+        if not isinstance(options, (list, tuple)):
+            return ''
+        if state.state in options:
+            return state.state
+        registry = er.async_get(hass)
+        entry = registry.async_get(entity_id)
+        if entry is None or not entry.device_id:
+            return ''
+        found = {other.state for item in er.async_entries_for_device(registry, entry.device_id)
+                 if item.domain == 'select' and item.entity_id != entity_id
+                 and (other := hass.states.get(item.entity_id)) is not None and other.state in options}
+        return found.pop() if len(found) == 1 else ''
 
     def reserved(self):
         """Every entity controlled elsewhere in the integration, e.g. the switch of any wallbox."""

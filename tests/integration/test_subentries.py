@@ -179,6 +179,79 @@ class ApplianceSubentries(HomeAssistantCase):
         # Without a name the appliance is named after its kind.
         self.assertEqual(flow.config['name'], 'Geschirrspüler')
 
+    SELECT, RELEASE, OPERATION = 'select.dishwasher_active_program', 'binary_sensor.dishwasher_remote_start', 'sensor.dishwasher_operation_state'
+    PROGRAMS = ['dishcare_dishwasher_program_eco_50', 'dishcare_dishwasher_program_auto_1']
+
+    async def program_device(self, *, chosen='dishcare_dishwasher_program_eco_50'):
+        """A dishwasher whose selection of the active program starts a program; its chosen program is a selection of its own."""
+        device = dr.async_get(self.hass).async_get_or_create(config_entry_id=self.entry.entry_id, identifiers={('test', 'dw')})
+        entities = er.async_get(self.hass)
+        entities.async_get_or_create('select', 'test', 'active', device_id=device.id, suggested_object_id='dishwasher_active_program')
+        entities.async_get_or_create('select', 'test', 'chosen', device_id=device.id, suggested_object_id='dishwasher_selected_program')
+        entities.async_get_or_create('select', 'test', 'spin', device_id=device.id, suggested_object_id='dishwasher_spin_speed')
+        self.hass.states.async_set(self.SELECT, 'unknown', {'options': self.PROGRAMS})
+        self.hass.states.async_set('select.dishwasher_selected_program', chosen, {'options': [*self.PROGRAMS, 'dishcare_dishwasher_program_pre_rinse']})
+        self.hass.states.async_set('select.dishwasher_spin_speed', '1200', {'options': ['800', '1200']})
+        self.hass.states.async_set(self.RELEASE, 'on')
+        self.hass.states.async_set(self.OPERATION, 'ready')
+
+    async def to_program_page(self, **values):
+        flow = self.flow()
+        await flow.async_step_user()
+        await flow.async_step_user({'kind': 'dishwasher', 'name': 'Spülmaschine'})
+        await flow.async_step_measurements({'energy_kwh': 1.2, 'duration_min': 120})
+        await flow.async_step_window({'window_start': '00:00:00', 'window_end': '00:00:00', 'repeat': 'request'})
+        return flow, await flow.async_step_control({'entity': self.SELECT, 'auto': True, **values})
+
+    async def test_a_program_selection_asks_for_the_program_and_what_releases_the_start(self):
+        await self.program_device()
+        flow, form = await self.to_program_page()
+        self.assertEqual(form['step_id'], 'program')
+        fields = form_fields(form)
+        # The program chosen on the appliance is offered; the selection of another setting (spin speed) is not taken for it.
+        self.assertEqual(suggested(fields['program'][0]), 'dishcare_dishwasher_program_eco_50')
+        self.assertEqual(self.stored(), [])
+        result = await flow.async_step_program({'program': self.PROGRAMS[1], 'release_entity': self.RELEASE,
+                                                'state_entity': self.OPERATION, 'state_ready': 'ready',
+                                                'state_running': 'run, DelayedStart'})
+        self.assertEqual(result['type'], 'create_entry', result.get('errors'))
+        (row,) = self.stored()
+        self.assertEqual((row['entity'], row['program'], row['release_entity'], row['state_entity'], row['auto']),
+                         (self.SELECT, self.PROGRAMS[1], self.RELEASE, self.OPERATION, True))
+        self.assertEqual((row['state_ready'], row['state_running']), (['ready'], ['run', 'delayedstart']))
+
+    async def test_without_a_chosen_program_the_user_picks_one_and_nothing_is_guessed(self):
+        await self.program_device(chosen='dishcare_dishwasher_program_pre_rinse')
+        flow, form = await self.to_program_page()
+        self.assertIsNone(suggested(form_fields(form)['program'][0]))
+        result = await flow.async_step_program({'program': ''})
+        self.assertEqual((result['type'], result['errors']), ('form', {'base': 'program_required'}))
+        self.assertEqual(self.stored(), [])
+
+    async def test_a_state_entity_needs_both_lists_of_states_and_stores_nothing_otherwise(self):
+        await self.program_device()
+        flow, _ = await self.to_program_page()
+        for values in ({'state_entity': self.OPERATION, 'state_ready': 'ready'},
+                       {'state_ready': 'ready', 'state_running': 'run'}):
+            result = await flow.async_step_program({'program': self.PROGRAMS[0], **values})
+            self.assertEqual((result['type'], result['errors']), ('form', {'base': 'state_values_needed'}))
+        self.assertEqual(self.stored(), [])
+
+    async def test_changing_a_program_appliance_to_a_switch_drops_what_belongs_to_the_program(self):
+        await self.program_device()
+        flow, _ = await self.to_program_page()
+        result = await flow.async_step_program({'program': self.PROGRAMS[0], 'release_entity': self.RELEASE})
+        self.assertEqual(result['type'], 'create_entry')
+        await self.settle()
+        self.entries.sync()
+        subentry = next(iter(self.entry.subentries.values()))
+        flow = self.flow(subentry)
+        await flow.async_step_reconfigure()
+        result = await flow.async_step_control({'entity': 'input_boolean.dishwasher', 'auto': True})
+        self.assertEqual(result['reason'], 'reconfigure_successful', result.get('errors'))
+        (row,) = self.stored()
+        self.assertEqual((row['entity'], row['program'], row['release_entity']), ('input_boolean.dishwasher', '', ''))
+
     async def test_a_power_sensor_another_appliance_uses_is_not_suggested_again(self):
         entities = er.async_get(self.hass)
         power = entities.async_get_or_create('sensor', 'test', 'dw-power', suggested_object_id='geschirrspueler_leistung',

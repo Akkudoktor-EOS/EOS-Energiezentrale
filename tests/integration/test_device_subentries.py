@@ -1162,6 +1162,44 @@ class FoundDevices(SubentryCase):
         self.assertEqual(result['step_id'], 'user')
 
 
+class FoundHomeConnect(SubentryCase):
+    """A Home Connect dishwasher is offered with the selection that starts its program, not with its power switch."""
+
+    async def test_a_found_dishwasher_brings_its_program_release_and_state_and_never_its_power_switch(self):
+        from homeassistant.helpers import device_registry as dr, entity_registry as er
+        from homeassistant.config_entries import ConfigEntry
+        entry = ConfigEntry(domain='home_connect', data={}, options={}, version=1, minor_version=1, source='user',
+                            title='Home Connect', unique_id='hc', discovery_keys=MappingProxyType({}), subentries_data=[])
+        self.hass.config_entries._entries[entry.entry_id] = entry
+        device = dr.async_get(self.hass).async_get_or_create(
+            config_entry_id=entry.entry_id, identifiers={('home_connect', 'dw')}, manufacturer='Example', model='DW-100',
+            name='Geschirrspüler')
+        registry = er.async_get(self.hass)
+        programs = ['dishcare_dishwasher_program_eco_50', 'dishcare_dishwasher_program_auto_1']
+        for domain, key, state, attributes in (
+                ('switch', 'power', 'on', {}),
+                ('select', 'active_program', 'unknown', {'options': programs}),
+                ('select', 'selected_program', programs[1], {'options': [*programs, 'dishcare_dishwasher_program_pre_rinse']}),
+                ('binary_sensor', 'remote_start', 'off', {}),
+                ('sensor', 'operation_state', 'inactive', {'device_class': 'enum'})):
+            entity = registry.async_get_or_create(domain, 'home_connect', f'dw-{key}', device_id=device.id, translation_key=key,
+                                                  suggested_object_id=f'geschirrspuler_{key}')
+            self.hass.states.async_set(entity.entity_id, state, attributes)
+        self.entry.runtime_data = Mock(appliance_entries=Mock(), data={'appliances': []},
+                                       appliances=SimpleNamespace(chosen_program=lambda entity: ''))
+        flow = self.flow('appliance')
+        form = await flow.async_step_user()
+        self.assertEqual(form['step_id'], 'found')
+        await flow.async_step_found({'device': f"appliance:{device.id}"})
+        self.assertEqual({key: flow.config[key] for key in ('kind', 'entity', 'program', 'release_entity', 'state_entity',
+                                                            'state_ready', 'state_running')}, {
+            'kind': 'dishwasher', 'entity': 'select.geschirrspuler_active_program', 'program': programs[1],
+            'release_entity': 'binary_sensor.geschirrspuler_remote_start',
+            'state_entity': 'sensor.geschirrspuler_operation_state', 'state_ready': ['ready'],
+            'state_running': ['run', 'delayedstart']})
+        self.assertNotIn('switch.', str(flow.config))
+
+
 class FoundCharger(SubentryCase):
     """A charger two integrations show, no car integration: read from Home Assistant's own registries."""
 
