@@ -1198,8 +1198,10 @@ class FoundCharger(SubentryCase):
             'enable': None, 'current': None, 'phases': None})
         # The car's state of charge is asked once, with the car, not again with the wallbox.
         self.assertIsNone(shown['soc'])
-        result = await flow.async_step_control({key: shown[key] for key in ('power', 'plugged')}
-                                               | {'max_current_a': 16, 'max_phases': '3'})
+        # Saving asks EOS which vehicles it knows, so that no vehicle is created there blindly.
+        with patch(EOS_CONFIG, return_value=EOS_WITHOUT_VEHICLES):
+            result = await flow.async_step_control({key: shown[key] for key in ('power', 'plugged')}
+                                                   | {'max_current_a': 16, 'max_phases': '3'})
         self.assertEqual(result['type'], 'create_entry', result.get('errors'))
 
     async def test_no_storage_is_offered_for_the_state_of_charge_of_the_car(self):
