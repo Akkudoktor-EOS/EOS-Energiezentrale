@@ -598,3 +598,97 @@ def test_the_rated_power_default_for_new_devices_is_the_eos_heat_source_when_it_
         view = plant.control.load_view(states, {}, unknown)
         assert (view['defaults']['nominal_source'], view['defaults']['device']['nominal_w']) == ('default', 2000.0)
     assert plant.control.load_view(states, {})['defaults']['nominal_source'] == 'default'
+
+
+# Comfort protection --------------------------------------------------------------------------------------
+def cold(plant, minutes, room, *, power=0.0, minimum=20.0, target=21.0):
+    """A cycle with the room at ``room`` and a plan of ``power`` whose room minimum is ``minimum``."""
+    plant.ha.rows[ROOM] = sensor(room, at=NOW + timedelta(minutes=plant.minutes + minutes))
+    return plant.cycle(minutes, thermal=plan(power, target, at=NOW + timedelta(minutes=plant.minutes + minutes), minimum_c=minimum))
+
+
+def test_a_room_below_the_plan_minimum_is_heated_whatever_power_is_planned_and_released_above_it(tmp_path):
+    plant = Plant(tmp_path)
+    plant.ha.rows[LIVING] = climate(temperature=16.0)
+    cold(plant, 0, 20.5)
+    assert plant.services() == [('set_temperature', {'temperature': 16.0})] or plant.services() == []
+    plant.ha.calls.clear()
+    # 19.7 K is below 20.0 - 0.2: heating with the reheat gap although the plan asks for no heat.
+    cold(plant, 3, 19.7)
+    assert plant.services() == [('set_temperature', {'temperature': 22.0})]
+    device = plant.device()
+    assert (device['protecting'], device['wanted']['reason'], device['wanted']['kind']) == (True, 'comfort_protection', 'plan')
+    # Still protected between the limit and the minimum, even at 20.0 ...
+    plant.ha.calls.clear()
+    for room in (19.9, 19.99):
+        cold(plant, 3, room)
+        assert plant.device()['protecting'] is True
+    assert plant.ha.calls == []
+    cold(plant, 3, 20.0)
+    assert plant.device()['protecting'] is True      # the minimum itself is not yet "above" it
+    # ... and released when the room is above the minimum: back to the hold value.
+    plant.ha.calls.clear()
+    cold(plant, 3, 20.1)
+    assert plant.device()['protecting'] is False and plant.device()['wanted']['reason'] == 'no_heat_planned'
+    assert plant.services() == [('set_temperature', {'temperature': 16.0})]
+
+
+def test_comfort_protection_switches_an_idle_unit_on(tmp_path):
+    plant = Plant(tmp_path)
+    plant.ha.rows[LIVING] = climate(state='off', temperature=16.0)
+    cold(plant, 0, 20.5)
+    assert (plant.device()['status'], plant.ha.calls) == ('idle_off', [])           # warm enough: it stays off
+    cold(plant, 3, 19.5)
+    assert plant.services() == [('set_hvac_mode', {'hvac_mode': 'heat'}), ('set_temperature', {'temperature': 22.0})]
+
+
+def test_a_room_hovering_at_the_limit_does_not_toggle_the_set_point(tmp_path):
+    plant = Plant(tmp_path)
+    plant.ha.rows[LIVING] = climate(temperature=16.0)
+    cold(plant, 0, 19.79)
+    wrote = len(plant.ha.calls)
+    for room in (19.81, 19.79, 19.95, 19.85, 19.9, 19.99, 19.82):
+        cold(plant, 3, room)
+        assert plant.device()['protecting'] is True and plant.device()['wanted']['setpoint_c'] == 22.0
+    assert len(plant.ha.calls) == wrote
+
+
+def test_trial_operation_records_the_protection_and_writes_nothing(tmp_path):
+    plant = Plant(tmp_path, mode='shadow')
+    view = cold(plant, 0, 19.5)['devices'][0]
+    assert (view['status'], view['protecting'], view['wanted']['reason'], view['wanted']['setpoint_c']) == (
+        'shadow', True, 'comfort_protection', 22.0)
+    assert plant.ha.calls == []
+
+
+def test_without_a_plan_the_manual_set_point_holds_even_in_a_cold_room(tmp_path):
+    plant = Plant(tmp_path)
+    plant.ha.rows[LIVING] = climate(temperature=16.0)
+    cold(plant, 0, 19.0)
+    plant.ha.calls.clear()
+    plant.cycle(1, thermal=[])
+    view = plant.device()
+    assert (view['protecting'], view['wanted']['reason'], view['wanted']['setpoint_c']) == (False, 'no_plan', 21.0)
+
+
+def test_a_plan_without_a_room_minimum_does_not_protect(tmp_path):
+    plant = Plant(tmp_path, mode='shadow')
+    rows = [{key: value for key, value in row.items() if key != 'room_min'} for row in plan(0.0, at=NOW)]
+    plant.ha.rows[ROOM] = sensor(15.0)
+    plant.cycle(thermal=rows)
+    assert plant.device()['protecting'] is False and plant.device()['wanted']['reason'] == 'no_heat_planned'
+
+
+def test_the_margin_is_a_setting_of_the_device(tmp_path):
+    plant = Plant(tmp_path, mode='shadow', devices=[{**DEVICE, 'comfort_margin_k': 1.0}])
+    assert cold(plant, 0, 19.1)['devices'][0]['protecting'] is False
+    assert cold(plant, 1, 18.9)['devices'][0]['protecting'] is True
+
+
+def test_the_protection_is_logged_with_the_reason_change_only_once(tmp_path, caplog):
+    plant = Plant(tmp_path, mode='shadow')
+    with caplog.at_level(logging.INFO):
+        for room in (20.5, 19.5, 19.6, 19.7, 20.5):
+            cold(plant, 1, room)
+    reasons = [record.args[-1] for record in caplog.records if 'Climate device decision' in record.getMessage()]
+    assert reasons == ['no_heat_planned', 'comfort_protection', 'no_heat_planned']

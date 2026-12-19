@@ -228,7 +228,8 @@ class ClimateControl:
         name = attributes.get('friendly_name') if isinstance(attributes.get('friendly_name'), str) else None
         occupied = self.occupancy(rows, device['occupancy_entity'])
         view = {'id': identity, 'entity': device['entity'], 'name': name, 'status': 'unavailable', 'wanted': None,
-                'applied': None, 'plan_w': None, 'plan_basis': None, 'room_c': None, 'target_c': None, 'occupied': occupied,
+                'applied': None, 'plan_w': None, 'plan_basis': None, 'protecting': False, 'room_c': None, 'target_c': None,
+                'min_c': None, 'occupied': occupied,
                 'paused_until': None, 'warnings': [], 'state': None, 'fan_mode': None, 'setpoint_c': None}
         if not isinstance(state, str) or state in ('unavailable', 'unknown'):
             # A reappearing entity is not a hand change.
@@ -256,8 +257,9 @@ class ClimateControl:
         wanted = {'setpoint_c': decision.setpoint_c, 'fan_mode': fan, 'hvac_mode': hvac, 'kind': decision.kind,
                   'reason': decision.reason}
         view.update(wanted=wanted, plan_w=None if plan is None else round(plan.power_w),
-                    plan_basis=None if plan is None else plan.basis,
-                    room_c=None if room is None else round(room, 2), target_c=None if plan is None else plan.target_c)
+                    plan_basis=None if plan is None else plan.basis, protecting=decision.protect,
+                    room_c=None if room is None else round(room, 2), target_c=None if plan is None else plan.target_c,
+                    min_c=None if plan is None else plan.min_c)
         runtime.previous = self.remember(runtime.previous, decision, now)
         if self.mode == 'shadow':
             view['status'] = 'shadow'
@@ -288,7 +290,7 @@ class ClimateControl:
     def remember(previous, decision, now):
         """The decision as the next cycle's ``previous``; the time counts from the last change of the set point."""
         changed = previous is None or previous.setpoint_c != decision.setpoint_c
-        return Previous(decision.setpoint_c, decision.kind, now if changed else previous.changed_at)
+        return Previous(decision.setpoint_c, decision.kind, now if changed else previous.changed_at, decision.protect)
 
     @staticmethod
     def same(key, value, expected):

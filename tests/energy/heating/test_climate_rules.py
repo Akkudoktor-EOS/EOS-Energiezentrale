@@ -188,10 +188,10 @@ def row(minutes=(-5, 10), **values):
 
 
 def test_the_electrical_plan_power_is_preferred_and_the_heat_only_the_fallback_for_the_interval():
-    both = current_plan([row(heat_planned=2400.0, electric_planned=800.0, room_target=21.0)], NOW, share=0.5)
-    assert (both.power_w, both.basis) == (400.0, 'electric')
+    both = current_plan([row(heat_planned=2400.0, electric_planned=800.0, room_target=21.0, room_min=20.0)], NOW, share=0.5)
+    assert (both.power_w, both.basis, both.min_c) == (400.0, 'electric', 20.0)
     heat_only = current_plan([row(heat_planned=2400.0, room_target=21.0)], NOW)
-    assert (heat_only.power_w, heat_only.basis) == (2400.0, 'heat')
+    assert (heat_only.power_w, heat_only.basis, heat_only.min_c) == (2400.0, 'heat', None)
     # An unusable electrical value does not hide the heat of the same interval.
     for broken in (-1.0, 'lots', None):
         assert current_plan([row(heat_planned=900.0, electric_planned=broken)], NOW).basis == 'heat'
@@ -203,5 +203,96 @@ def test_the_thresholds_are_measured_on_the_electrical_power_of_a_plant_with_200
     # The executor this follows compares the electrical plan power: reheat from 800 W (+3 K), boost from 1400 W (+4 K),
     # and +1 K below; the sensor offset is part of its +3/+4 K, so it stays 0 here.
     for power_w, setpoint in ((799.0, 21.0), (800.0, 23.0), (1399.0, 23.0), (1400.0, 24.0)):
-        electric = Plan(power_w, 21.0, NOW + timedelta(minutes=10), basis='electric')
+        electric = Plan(power_w, 21.0, NOW + timedelta(minutes=10), 20.0, 'electric')
         assert decide(DEVICE, LIMITS, electric, 20.4, None, NOW).setpoint_c == setpoint
+
+
+# Comfort protection --------------------------------------------------------------------------------
+def guarded(power_w, room_c, *, minimum_c=20.0, target_c=21.0, previous=None, device=DEVICE):
+    return decide(device, LIMITS, Plan(power_w, target_c, NOW + timedelta(minutes=10), minimum_c), room_c, previous, NOW)
+
+
+def test_below_the_minimum_less_the_margin_the_unit_heats_with_the_reheat_gap_whatever_the_plan_says():
+    decision = guarded(0.0, 19.7)
+    assert (decision.setpoint_c, decision.reason, decision.kind, decision.heat, decision.protect) == (
+        22.0, 'comfort_protection', PLAN, True, True)   # floor(19.7) + 3 K, switches a unit on
+    low = guarded(300.0, 19.7)
+    assert (low.setpoint_c, low.reason, low.protect) == (22.0, 'comfort_protection', True)
+
+
+@pytest.mark.parametrize('room_c', [19.8, 19.85, 20.0, 20.4, 23.0])
+def test_at_or_above_the_minimum_less_the_margin_there_is_no_protection(room_c):
+    decision = guarded(0.0, room_c)
+    assert (decision.protect, decision.kind, decision.reason) == (False, HOLD, 'no_heat_planned')
+
+
+def test_protection_ends_only_above_the_minimum_and_a_room_hovering_there_does_not_make_it_flutter():
+    # Entering needs minimum - margin (19.8) undershot, leaving needs the minimum (20.0) exceeded.
+    decision, states = None, []
+    for room_c in (19.9, 19.79, 19.81, 19.95, 20.0, 19.99, 20.05, 19.95, 19.85, 19.79, 19.8, 20.01):
+        decision = guarded(0.0, room_c, previous=None if decision is None else Previous(
+            decision.setpoint_c, decision.kind, NOW, decision.protect))
+        states.append(decision.protect)
+    assert states == [False, True, True, True, True, True, False, False, False, True, True, False]
+
+
+def test_a_zero_margin_makes_the_minimum_itself_the_limit():
+    device = validate_device({**DEVICE, 'comfort_margin_k': 0.0})
+    assert guarded(0.0, 19.99, device=device).protect is True
+    assert guarded(0.0, 20.0, device=device).protect is False
+
+
+def test_a_wider_margin_waits_longer_before_protecting():
+    device = validate_device({**DEVICE, 'comfort_margin_k': 1.0})
+    assert guarded(0.0, 19.1, device=device).protect is False
+    assert guarded(0.0, 18.9, device=device).protect is True
+
+
+def test_protection_raises_a_gap_below_the_reheat_gap_but_never_lowers_a_boost():
+    assert guarded(300.0, 19.5).setpoint_c == 22.0                        # plan_hold would be +1 K
+    boost = guarded(1500.0, 19.5)
+    assert (boost.setpoint_c, boost.reason, boost.protect) == (23.0, 'plan_boost', True)   # floor(19.5) + 4 K
+    custom = validate_device({**DEVICE, 'gap_hold_k': 5.0})
+    assert guarded(300.0, 19.5, device=custom).setpoint_c == 24.0
+
+
+def test_without_a_plan_the_manual_set_point_holds_and_protection_is_forgotten():
+    held = Previous(22.0, PLAN, NOW, True)
+    decision = decide(DEVICE, LIMITS, None, 18.0, held, NOW)
+    assert (decision.setpoint_c, decision.kind, decision.protect) == (21.0, MANUAL, False)
+
+
+def test_a_plan_without_a_minimum_has_nothing_to_protect():
+    assert guarded(0.0, 15.0, minimum_c=None).protect is False
+    assert guarded(0.0, 15.0, minimum_c=None, previous=Previous(22.0, PLAN, NOW, True)).protect is False
+
+
+def test_an_unknown_room_value_carries_the_protection_over_and_holds_the_hold_or_manual_set_point():
+    previous_ = Previous(22.0, PLAN, NOW, True)
+    held = guarded(0.0, None, previous=previous_)
+    assert (held.setpoint_c, held.kind, held.protect) == (16.0, HOLD, True)
+    manual = guarded(1500.0, None, previous=previous_)
+    assert (manual.setpoint_c, manual.kind, manual.reason, manual.protect) == (21.0, MANUAL, 'room_unknown', True)
+    assert guarded(0.0, None).protect is False
+    # ... and the room coming back decides again with the carried state.
+    assert guarded(0.0, 19.9, previous=Previous(16.0, HOLD, NOW, True)).protect is True
+    assert guarded(0.0, 20.1, previous=Previous(16.0, HOLD, NOW, True)).protect is False
+
+
+def test_a_protected_set_point_still_falls_by_one_kelvin_per_step_and_stays_above_the_rounded_room_value():
+    # The room fell to 19.2 while the set point was 24: floor(19.2) + 3 = 22 is reached in steps of 1 K.
+    waiting = guarded(0.0, 19.2, previous=Previous(24.0, PLAN, NOW - timedelta(seconds=DOWN_STEP_S - 1), True))
+    assert (waiting.setpoint_c, waiting.reason) == (24.0, 'plan_down_wait')
+    stepping = guarded(0.0, 19.2, previous=Previous(24.0, PLAN, NOW - timedelta(seconds=DOWN_STEP_S), True))
+    assert (stepping.setpoint_c, stepping.reason) == (23.0, 'plan_down_step')
+    flat = validate_device({**DEVICE, 'gap_reheat_k': 0.0})
+    assert guarded(0.0, 19.7, device=flat).setpoint_c == 20.0          # the rounded room value, not floor(room)
+
+
+def test_the_comfort_margin_is_a_setting_with_a_default_and_a_range():
+    assert DEVICE['comfort_margin_k'] == 0.2
+    for bad in (-0.1, 2.5, True, 'x', None):
+        with pytest.raises(Exception):
+            validate_device({**DEVICE, 'comfort_margin_k': bad})
+    # A file written before the setting existed still loads and gets the default.
+    assert validate_device({key: value for key, value in DEVICE.items() if key != 'comfort_margin_k'})['comfort_margin_k'] == 0.2

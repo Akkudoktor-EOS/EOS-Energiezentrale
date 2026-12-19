@@ -12,6 +12,11 @@ planned heat (``heat_planned``) and the plan says so (``Plan.basis``):
 - at least the reheat power while the room is below its target: room plus the reheat gap;
 - at least the boost power while the room is below its target: room plus the boost gap.
 
+Comfort protection: when the room falls below the plan's minimum by more than the margin, the unit
+heats at least with the reheat gap whatever the planned power, until the room is above the minimum
+again. The margin is the hysteresis: protection starts below minimum - margin and ends above the
+minimum, so a room hovering at the limit does not toggle it.
+
 In the heating plan the set point never falls below the rounded room value (plus the offset) and
 by at most one kelvin per step interval; it rises at once. Without a usable plan, or without a
 valid room value for a planned power, the user's manual set point holds. Nothing here talks to a
@@ -36,10 +41,11 @@ ELECTRIC, HEAT = 'electric', 'heat'
 @dataclass(frozen=True)
 class Plan:
     """The current plan interval of one device: power in W (electrical input or, as a fallback, heat), the room
-    target in °C (None if unknown) and the interval end."""
+    target and minimum in °C (None if unknown) and the interval end."""
     power_w: float
     target_c: float | None
     ends: datetime
+    min_c: float | None = None
     basis: str = HEAT
 
 
@@ -57,6 +63,8 @@ class Previous:
     setpoint_c: float
     kind: str
     changed_at: datetime
+    # Comfort protection was active in this decision.
+    protect: bool = False
 
 
 @dataclass(frozen=True)
@@ -66,6 +74,8 @@ class Decision:
     reason: str
     # Heat is planned and wanted: a unit that is off may be switched on.
     heat: bool = False
+    # Comfort protection is active: the room is below the plan's minimum (with hysteresis).
+    protect: bool = False
 
 
 def limits_of(attributes):
@@ -90,7 +100,7 @@ def current_plan(rows, now, share=1.0):
             power, basis = number(row.get('heat_planned')), HEAT
         if power is None or power < 0:
             return None
-        return Plan(power * share, number(row.get('room_target')), end, basis)
+        return Plan(power * share, number(row.get('room_target')), end, number(row.get('room_min')), basis)
     return None
 
 
@@ -104,10 +114,17 @@ def decide(device, limits, plan, room_c, previous, now):
     """The set point of one device now; ``previous`` is the set point chosen before, or None."""
     if plan is None:
         return Decision(snap(device['manual_c'], limits), MANUAL, 'no_plan')
-    if plan.power_w <= NEGLIGIBLE_W:
-        return Decision(snap(device['hold_c'], limits), HOLD, 'no_heat_planned')
+    # Comfort protection with hysteresis; it carries over an unknown room value and ends with the minimum.
+    carried = previous is not None and previous.protect and plan.min_c is not None
+    protect = carried
+    if room_c is not None and plan.min_c is not None:
+        protect = room_c < plan.min_c - device['comfort_margin_k'] or (carried and room_c <= plan.min_c)
     if room_c is None:
-        return Decision(snap(device['manual_c'], limits), MANUAL, 'room_unknown')
+        if plan.power_w <= NEGLIGIBLE_W:
+            return Decision(snap(device['hold_c'], limits), HOLD, 'no_heat_planned', protect=carried)
+        return Decision(snap(device['manual_c'], limits), MANUAL, 'room_unknown', protect=carried)
+    if plan.power_w <= NEGLIGIBLE_W and not protect:
+        return Decision(snap(device['hold_c'], limits), HOLD, 'no_heat_planned')
     reheat, boost = levels(device)
     # An unknown room target does not hold heat back: the plan asks for heat.
     below = plan.target_c is None or room_c < plan.target_c
@@ -117,6 +134,8 @@ def decide(device, limits, plan, room_c, previous, now):
         gap, reason = device['gap_reheat_k'], 'plan_reheat'
     else:
         gap, reason = device['gap_hold_k'], 'plan_hold'
+    if protect and gap < device['gap_reheat_k']:
+        gap, reason = device['gap_reheat_k'], 'comfort_protection'
     offset = device['sensor_offset_k']
     wanted = floor(room_c) + gap + offset
     if previous is not None and previous.kind == PLAN and wanted < previous.setpoint_c:
@@ -127,7 +146,7 @@ def decide(device, limits, plan, room_c, previous, now):
             wanted, reason = lowered, ('plan_down_step' if lowered > wanted else reason)
     # Never below the rounded room value: the unit would stop although heat is planned.
     wanted = max(wanted, floor(room_c + 0.5) + offset)
-    return Decision(snap(wanted, limits), PLAN, reason, heat=True)
+    return Decision(snap(wanted, limits), PLAN, reason, heat=True, protect=protect)
 
 
 def wanted_fan(device, modes, occupied):

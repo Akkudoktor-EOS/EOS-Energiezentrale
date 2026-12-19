@@ -44,6 +44,7 @@ function summary(device: ClimateDeviceSettings) {
   if (typeof row.plan_w === 'number') {
     parts.push(t(row.plan_basis === 'electric' ? 'climate.planned_electric' : 'climate.planned_heat', { value: host.decimal(row.plan_w, 0) }))
   }
+  if (row.protecting && wanted?.reason !== 'comfort_protection') parts.push(t('climate.protecting'))
   if (row.paused_until) parts.push(t('climate.paused_until', { time: format.when(row.paused_until) }))
   for (const warning of row.warnings ?? []) parts.push(t(`climate.warning_${warning}`))
   return parts.join(' · ')
@@ -146,6 +147,7 @@ function addDevice() {
             <label>{{ t('climate.gap_reheat_k') }}<input v-model.number="device.gap_reheat_k" name="gap_reheat_k" type="number" min="0" max="8" step="0.5" required></label>
             <label>{{ t('climate.gap_boost_k') }}<input v-model.number="device.gap_boost_k" name="gap_boost_k" type="number" min="0" max="10" step="0.5" required></label>
             <label>{{ t('climate.sensor_offset_k') }}<input v-model.number="device.sensor_offset_k" name="sensor_offset_k" type="number" min="-5" max="8" step="0.5" required></label>
+            <label>{{ t('climate.comfort_margin_k') }}<input v-model.number="device.comfort_margin_k" name="comfort_margin_k" type="number" min="0" max="2" step="0.1" required></label>
             <label>{{ t('climate.plan_max_age_min') }}<input v-model.number="device.plan_max_age_min" name="plan_max_age_min" type="number" min="5" max="120" step="1" required></label>
             <label>{{ t('climate.manual_pause_min') }}<input v-model.number="device.manual_pause_min" name="manual_pause_min" type="number" min="0" max="720" step="5" required></label>
             <label>{{ t('climate.repeat_min') }}<input v-model.number="device.repeat_min" name="repeat_min" type="number" min="0" max="240" step="5" required></label>

@@ -17,7 +17,7 @@ afterEach(() => root.remove())
 
 const DEFAULT_DEVICE: ClimateDeviceSettings = {
   entity: '', room_entity: '', occupancy_entity: '', nominal_w: 2000, reheat_w: null, boost_w: null, gap_hold_k: 1, gap_reheat_k: 3,
-  gap_boost_k: 4, sensor_offset_k: 0, hold_c: 16, manual_c: 21, hvac_mode: 'heat', fan_high: '', fan_quiet: '', plan_max_age_min: 15,
+  gap_boost_k: 4, sensor_offset_k: 0, comfort_margin_k: 0.2, hold_c: 16, manual_c: 21, hvac_mode: 'heat', fan_high: '', fan_quiet: '', plan_max_age_min: 15,
   manual_pause_min: 60, repeat_min: 0,
 }
 const LIVING: ClimateDeviceSettings = { ...DEFAULT_DEVICE, entity: 'climate.living', room_entity: 'sensor.room', fan_high: 'Max' }
@@ -121,7 +121,7 @@ describe('heat area', () => {
     expect(action).toBe('climate')
     const devices = (values as { devices: ClimateDeviceSettings[] }).devices
     expect(devices.map(device => device.entity)).toEqual(['climate.living', 'climate.bedroom'])
-    expect(devices[1]).toMatchObject({ reheat_w: null, boost_w: null, nominal_w: 2000, manual_c: 21, repeat_min: 0 })
+    expect(devices[1]).toMatchObject({ reheat_w: null, boost_w: null, nominal_w: 2000, comfort_margin_k: 0.2, manual_c: 21, repeat_min: 0 })
   })
 
   it('discards edits and removes a device only in the draft until it is saved', async () => {
@@ -183,6 +183,22 @@ describe('heat area', () => {
     const status = electric.text('[data-climate-status]')
     expect(status).toContain('Plan: 800 W elektrisch')
     expect(status).not.toContain(electric.messages['climate.planned_heat']!.slice(0, 20))
+  })
+
+  it('shows the comfort protection once, as the reason or beside another one, and keeps the margin editable', async () => {
+    const wanted = { setpoint_c: 22, fan_mode: 'Max', hvac_mode: 'heat', kind: 'plan' }
+    const reason = open({ snapshot: { climate: view({ devices: [{ ...view().devices[0]!, protecting: true, wanted: { ...wanted, reason: 'comfort_protection' } }] }) } })
+    await reason.show()
+    const only = reason.text('[data-climate-status]')
+    expect(only).toContain(reason.messages['climate.reason_comfort_protection'])
+    expect(only).not.toContain(reason.messages['climate.protecting'])
+    expect(reason.$<HTMLInputElement>('[name="comfort_margin_k"]')?.value).toBe('0.2')
+    root.replaceChildren()
+    const beside = open({ snapshot: { climate: view({ devices: [{ ...view().devices[0]!, protecting: true, wanted: { ...wanted, reason: 'plan_boost' } }] }) } })
+    await beside.show()
+    const both = beside.text('[data-climate-status]')
+    expect(both).toContain(beside.messages['climate.reason_plan_boost'])
+    expect(both).toContain(beside.messages['climate.protecting'])
   })
 
   it('names the rated power a new device starts from when it comes from the EOS heat source', async () => {

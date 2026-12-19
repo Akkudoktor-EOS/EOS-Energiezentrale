@@ -21,12 +21,12 @@ DEFAULTS = {
     'entity': '', 'room_entity': '', 'occupancy_entity': '',
     'nominal_w': 2000.0, 'reheat_w': None, 'boost_w': None,
     'gap_hold_k': 1.0, 'gap_reheat_k': 3.0, 'gap_boost_k': 4.0, 'sensor_offset_k': 0.0,
-    'hold_c': 16.0, 'manual_c': 21.0, 'hvac_mode': 'heat', 'fan_high': '', 'fan_quiet': '',
+    'comfort_margin_k': 0.2, 'hold_c': 16.0, 'manual_c': 21.0, 'hvac_mode': 'heat', 'fan_high': '', 'fan_quiet': '',
     'plan_max_age_min': 15, 'manual_pause_min': 60, 'repeat_min': 0,
 }
 # Key, lower and upper bound of a numeric setting.
 LIMITS = (('nominal_w', 300.0, 20000.0), ('gap_hold_k', 0.0, 6.0), ('gap_reheat_k', 0.0, 8.0),
-          ('gap_boost_k', 0.0, 10.0), ('sensor_offset_k', -5.0, 8.0), ('hold_c', 5.0, 30.0),
+          ('gap_boost_k', 0.0, 10.0), ('sensor_offset_k', -5.0, 8.0), ('comfort_margin_k', 0.0, 2.0), ('hold_c', 5.0, 30.0),
           ('manual_c', 5.0, 30.0), ('plan_max_age_min', 5, 120), ('manual_pause_min', 0, 720))
 OCCUPANCY_DOMAINS = ('binary_sensor', 'input_boolean')
 MODE_NAME = re.compile(r'[a-z_]{1,20}\Z')

@@ -15,6 +15,7 @@ export interface ClimateDeviceSettings {
   gap_reheat_k: number
   gap_boost_k: number
   sensor_offset_k: number
+  comfort_margin_k: number
   hold_c: number
   manual_c: number
   hvac_mode: string
@@ -58,6 +59,9 @@ export interface ClimateDeviceView {
   /** Planned power of this device in W: the electrical input, or the heat when EOS delivers no electrical series. */
   plan_w?: number | null
   plan_basis?: 'electric' | 'heat' | null
+  /** Comfort protection is active: the room is below the plan's minimum. */
+  protecting?: boolean
+  min_c?: number | null
   room_c?: number | null
   target_c?: number | null
   occupied?: boolean | null

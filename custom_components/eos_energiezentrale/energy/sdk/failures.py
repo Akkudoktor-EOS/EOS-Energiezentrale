@@ -33,7 +33,7 @@ FIELDS = frozenset({'target_soc', 'pv_target_soc', 'reserve_w', 'regulation_inte
     'comfort_min_c', 'comfort_target_c', 'comfort_max_c', 'room_temperature_entity', 'outdoor_temperature_entity', 'heat_thermal_entity',
     'heat_entity', 'room_model', 'heat_standby_w', 'heat_block_s', 'heat_polish_s', 'heat_startup_wh', 'heat_warmup_s',
     'devices', 'entity', 'room_entity', 'occupancy_entity', 'nominal_w', 'reheat_w', 'boost_w', 'gap_hold_k',
-    'gap_reheat_k', 'gap_boost_k', 'sensor_offset_k', 'hold_c', 'manual_c', 'hvac_mode', 'fan_high', 'fan_quiet',
+    'gap_reheat_k', 'gap_boost_k', 'sensor_offset_k', 'comfort_margin_k', 'hold_c', 'manual_c', 'hvac_mode', 'fan_high', 'fan_quiet',
     'plan_max_age_min', 'manual_pause_min', 'repeat_min', 'mode'})
 
 

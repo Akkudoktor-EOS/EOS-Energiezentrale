@@ -309,7 +309,7 @@ class HeatEntities(HeatAreaCase):
         self.assertEqual(sensor.native_value, 23.0)
         self.assertEqual(sensor.extra_state_attributes, {
             'mode': 'shadow', 'status': 'shadow', 'reason': 'plan_boost', 'planned_w': 3000.0, 'plan_basis': 'heat',
-            'room_c': 19.0, 'fan_mode': 'Min', 'hvac_mode': 'heat', 'climate_entity': 'climate.living'})
+            'protecting': True, 'room_c': 19.0, 'fan_mode': 'Min', 'hvac_mode': 'heat', 'climate_entity': 'climate.living'})
         self.assertTrue(sensor.available)
         # A second change of the same device list adds nothing twice.
         self.coordinator.async_update_listeners()
