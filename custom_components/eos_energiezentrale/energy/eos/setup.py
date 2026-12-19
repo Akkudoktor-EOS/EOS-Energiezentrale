@@ -204,6 +204,30 @@ def resolve(schema, api):
     return next((resolve(row, api) for row in schema.get('anyOf', []) if row.get('type') != 'null'), schema)
 
 
+# GeneralSettings.latitude/longitude of EOS when nobody set them (Berlin). Only the fallback of ``factory_location``:
+# the defaults are read from the schema of the running EOS first.
+FACTORY_LOCATION = (52.52, 13.405)
+
+
+def factory_location(general, schema=None, api=None):
+    """Whether ``general`` (the ``general`` section of ``GET /v1/config``) still holds EOS's factory location.
+
+    The configuration API returns effective values, so a fresh EOS reports Berlin although nobody chose it. The
+    default is read from the schema (``general.latitude.default`` of the openapi document); ``FACTORY_LOCATION`` is
+    used only when the schema names none. A user who really lives at the default cannot be told apart, and then
+    the location of Home Assistant is the better start anyway."""
+    properties = {}
+    if schema is not None and api is not None:
+        section = resolve(resolve(schema, api).get('properties', {}).get('general', {}), api)
+        properties = section.get('properties', {})
+    defaults = tuple(properties.get(key, {}).get('default', fallback)
+                     for key, fallback in zip(('latitude', 'longitude'), FACTORY_LOCATION))
+    general = general if isinstance(general, dict) else {}
+    values = (general.get('latitude'), general.get('longitude'))
+    return all(isinstance(value, (int, float)) and not isinstance(value, bool) and abs(value - default) < 1e-9
+               for value, default in zip(values, defaults))
+
+
 def checked_schema(patch, schema, api):
     """Do not send unsupported fields or read-only outputs to another EOS version."""
     schema = resolve(schema, api)
@@ -365,9 +389,11 @@ class EOSSetup:
             fixed_tariff = (tariff.get('provider') == 'ElecPriceFixed' and zones is not None
                             and 'ElecPriceFixed' in options['elecprice']
                             and current.get('elecfee', {}).get('provider') == 'ElecFeeFixed' and fee == 0 and percent == 0)
+            # EOS's factory location (Berlin) is no choice: Home Assistant's home location is the better start.
+            own = {} if factory_location(general, schema, api) else general
             draft = {
-                'latitude': general.get('latitude') if general.get('latitude') is not None else location.get('latitude'),
-                'longitude': general.get('longitude') if general.get('longitude') is not None else location.get('longitude'),
+                'latitude': own.get('latitude') if own.get('latitude') is not None else location.get('latitude'),
+                'longitude': own.get('longitude') if own.get('longitude') is not None else location.get('longitude'),
                 'timezone': location['timezone'],
                 'pv_provider': 'keep',
                 'planes': planes,

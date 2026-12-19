@@ -1093,6 +1093,25 @@ class PlanCheck(GuidedSetup):
                 self.assertIn(wait, flow['progress']['apply'])
                 self.assertIn(wait, flow['step']['summary']['description'])
 
+    def test_the_factory_location_of_eos_does_not_replace_the_home_location_of_home_assistant(self):
+        from custom_components.eos_energiezentrale.energy.adapters.eos_api import EOS
+        from custom_components.eos_energiezentrale.energy.eos.setup import EOSSetup, factory_location
+        from custom_components.eos_energiezentrale.flow.guided_setup import answers_from
+        location = {'latitude': 48.1, 'longitude': 11.6, 'timezone': 'Europe/Berlin'}
+        for general, expected in (({'latitude': 52.52, 'longitude': 13.405}, (48.1, 11.6)),
+                                  ({'latitude': 50.0, 'longitude': 8.0}, (50.0, 8.0)),
+                                  ({'latitude': 52.52, 'longitude': 8.0}, (52.52, 8.0)),
+                                  ({}, (48.1, 11.6))):
+            with self.subTest(general=general):
+                self.backend.current['general'] = dict(general)
+                loaded = EOSSetup(EOS('http://eos:8503')).load([], location)
+                self.assertEqual((loaded['draft']['latitude'], loaded['draft']['longitude']), expected)
+                self.assertEqual((answers_from(loaded, location)['latitude'], answers_from(loaded, location)['longitude']), expected)
+        # The default comes from the schema of the running EOS; the constant is only the fallback.
+        self.assertTrue(factory_location({'latitude': 52.52, 'longitude': 13.405}))
+        self.assertFalse(factory_location({'latitude': 52.52}))
+        self.assertFalse(factory_location(None))
+
 
 class Rerun(GuidedSetup):
     async def test_the_options_run_the_setup_again_with_control_off(self):
