@@ -90,6 +90,9 @@ def resolve_sources(options, states, providers, now, keys=None, eos_prices=None)
         if source and source['type'] == 'eos' and not available:
             if stamp and (now - stamp).total_seconds() >= age:
                 reason = 'stale'
+            elif isinstance(eos_prices, EOSPrices) and eos_prices.pending(now):
+                # The first poll after start comes before the first price fetch: no source problem yet.
+                reason = 'pending'
             rows[entity]['state'] = None  # Live/control/history also reject expired cached prices.
         sources[key] = {"source": source, "available": available, 'reason':reason, 'max_age_s':age,
                         'sample': stamp.isoformat() if source and stamp else None}
@@ -97,7 +100,13 @@ def resolve_sources(options, states, providers, now, keys=None, eos_prices=None)
     if options.get("wallbox_type") != "none": required.add("car_soc")
     if opts.get("heat_entity"): required.add("heat")
     required &= sources.keys()
+    if ('house_total' in required and sources['house_total']['source'] is None
+            and all(sources.get(key, {}).get('source') is not None for key in ('solar', 'grid'))):
+        # Without a sensor of its own the house consumption is the balance of PV, grid and storage
+        # (``consumption.py``); it is missing only when one of those is.
+        required.discard('house_total')
     report = {"sources": sources,
               "missing": sorted(key for key in required if sources[key]["source"] is None),
-              "unavailable": sorted(key for key in required if sources[key]["source"] is not None and not sources[key]["available"])}
+              "unavailable": sorted(key for key in required if sources[key]["source"] is not None and not sources[key]["available"]
+                                    and sources[key]['reason'] != 'pending')}
     return opts, rows, report

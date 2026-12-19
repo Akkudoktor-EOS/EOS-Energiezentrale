@@ -9,7 +9,10 @@ REASONS = frozenset({'unknown_fields', 'invalid_type', 'out_of_range', 'battery_
     'setup_unsupported', 'setup_preview_expired', 'setup_conflict', 'setup_control_active',
     'setup_save_failed', 'setup_plan_pending', 'provider_missing', 'price_unavailable',
     'ocpp_not_connected', 'ocpp_command_rejected', 'ocpp_command_timeout', 'ocpp_start_unconfirmed',
-    'ocpp_unsafe_state', 'ocpp_listener_failed', 'invalid_layout', 'grid_charge_disabled'})
+    'ocpp_unsafe_state', 'ocpp_listener_failed', 'invalid_layout', 'grid_charge_disabled',
+    'invalid_appliance', 'invalid_entity', 'entity_unavailable', 'entity_required', 'entity_in_use', 'window_too_short', 'appliance_running',
+    'appliance_missing', 'too_many_appliances', 'appliances_unsupported', 'appliances_unreadable',
+    'planning_failed', 'no_plan', 'run_timeout'})
 # Fixed causes of a failed Modbus request (_modbus_tcp.ModbusError.reason).
 TRANSPORT_REASONS = frozenset({'rejected', 'not_acknowledged', 'readback_mismatch', 'invalid_response', 'connection_closed'})
 # Fixed causes of a device state that forbids a command, found before anything is written
@@ -27,8 +30,10 @@ FIELDS = frozenset({'target_soc', 'pv_target_soc', 'reserve_w', 'regulation_inte
     'initial_price_ct', 'base_price_eur_month', 'base_price_history', 'co2_factor_g',
     'latitude', 'longitude', 'timezone', 'resource', 'planes', 'pv_provider', 'weather_provider',
     'price_provider', 'load_provider', 'price_ct', 'price_zones', 'fee_ct', 'vat_percent', 'bidding_zone',
-    'feedin_ct', 'annual_kwh', 'inverter_power_w', 'horizon_hours', 'prediction_hours', 'interval_seconds',
-    'layout'})
+    'feedin_ct', 'feedin_provider', 'feedin_bidding_zone', 'feedin_fee_ct', 'direct_marketing', 'tibber_token',
+    'tibber_home_id', 'fee_zones', 'annual_kwh', 'inverter_power_w', 'horizon_hours', 'prediction_hours', 'interval_seconds',
+    'layout', 'name', 'kind', 'repeat', 'auto', 'entity', 'power_entity', 'energy_wh', 'duration_min',
+    'window_start', 'window_end'})
 
 
 class BatteryMissing(ValueError):

@@ -252,6 +252,7 @@ class FleetController(Controller):
         child.plan_failure_since=self.plan_failure_since
         child.forecast=[dict(row) for row in self.forecast]
         child.forecast_vehicle_resource=self.forecast_vehicle_resource
+        child.eos_powers=self.eos_powers
         child.forecast_failure_since=self.forecast_failure_since
         child.forecast_failure=self.forecast_failure
 
@@ -325,6 +326,7 @@ class FleetController(Controller):
         for key,app,proxy in self.controllers:
             if app is not self:
                 app.config.daily.update({name:self.config.daily[name] for name in SHARED_BATTERY_SETTINGS})
+                app.appliance_reserve_w=self.appliance_reserve_w
                 app.storage_power=self.storage_power
             box=app.read_control_input(app.config.wallbox,rows,now,'wallbox_read')
             if not box.plugged and box.watts == 0:
@@ -439,7 +441,7 @@ class FleetController(Controller):
             return
         order=self.order_for(opts["battery_resource"],now)
         pending=sum(app.vehicle_increase(boxes[key],now) for key,app,_ in self.controllers)
-        command=battery_command(order,battery.soc,{**opts,"battery_min_soc":self.config.daily["battery_min_soc"],
+        command=battery_command(order,battery.soc,{**opts,**self.planned_powers(),"import_reserve_w":self.import_reserve(pending),"battery_min_soc":self.config.daily["battery_min_soc"],
             "battery_max_soc":self.config.daily["battery_max_soc"]},self.config.daily["battery_pv_support"] and
             any(app.pv_session and app.read_control_input(app.config.wallbox,rows,now,'wallbox_read').charging
                 for _,app,_ in self.controllers),

@@ -161,12 +161,23 @@ Unter **Einstellungen → Geräte & Dienste → EOS Energiezentrale → Konfigur
 
 1. **Geräte → Gerät hinzufügen:** Speicher/Hybrid-Wechselrichter, reinen
    PV-Wechselrichter oder Wallbox auswählen.
-2. Für genau dieses Gerät ein installiertes Plugin wählen. Anschließend erscheinen
+2. Für genau dieses Gerät ein installiertes Plugin wählen. Die Liste zeigt Hersteller und
+   Anbindung („Huawei SUN2000/LUNA2000 (Modbus)“, „Anderer Speicher über Home Assistant“ …)
+   alphabetisch. Vorgewählt ist beim Speicher das Plugin zur Integration des Akkus im
+   Energie-Dashboard, sonst zu einer vorhandenen Integration (`huawei_solar`, `victron_gx`,
+   `victron_mqtt`, `fronius_modbus`, `fronius`), sonst „Anderer Speicher über Home Assistant“;
+   bei der Wallbox „Keine eigene Wallbox“. Anschließend erscheinen
    dessen eigene Felder, einschließlich Entitätsauswahl, Auswahllisten und Schaltern.
-   Die Plugin-Felder und Auswahltexte folgen der Home-Assistant-Oberflächensprache
-   (Deutsch/Englisch, Englisch als Rückfall), unabhängig von der Panel-Sprache.
-   Die übersetzten Beschriftungen werden auch direkt an den inneren Dialog
-   **Plugin-Einstellungen** übergeben, falls dort die HA-Übersetzungsauflösung fehlt.
+   Jeder Plugin-Parameter ist ein eigenes Feld mit Beschriftung und kurzem Hilfetext:
+   Entitätsauswahl nur mit passenden Domänen (Leistungssensoren nur mit Geräteklasse
+   Leistung), Auswahlliste, Schalter, Zahl oder Text. Optionale Entitäten dürfen leer
+   bleiben. Zuordnungen als JSON (`mode_map`, `status_map`, `additional_inverters`)
+   stehen eingeklappt unter **Erweitert** und sind mit einem gültigen Standard
+   vorbelegt. Ein falscher oder fehlender Wert wird am Feld erklärt, etwa „Bitte einen
+   Sensor oder eine Auswahlliste wählen.“; Fehler unter **Erweitert** erscheinen über
+   dem Formular, weil Home Assistant in eingeklappten Bereichen keine Feldfehler zeigt.
+   Texte folgen der Home-Assistant-Oberflächensprache (Deutsch, Englisch, Spanisch;
+   Englisch als Rückfall), unabhängig von der Panel-Sprache.
 3. Namen und stabile ID vergeben, Plugin konfigurieren und speichern. Die Seite
    **Geräte** zeigt alle bereits eingerichteten Geräte mit ihrem Namen und einem
    Pfeil zum Öffnen; neue Installationen starten mit leerer Liste. Unter der Liste
@@ -1003,12 +1014,17 @@ Das Plugin `generic` bindet native HA-Entitäten oder Helfer an:
 | `power` | `sensor`, tatsächliche Leistung in W oder kW. |
 | `status` | Optionaler `sensor`/`input_select`; `status_map` bildet Gerätestatus auf den Vertrag ab. |
 | `plugged` | Optionaler `binary_sensor`/`input_boolean`; an/aus. Status oder Steckerkennung ist erforderlich. |
-| `enable` | `switch`/`input_boolean`, Ladefreigabe. |
-| `current` | `number`/`input_number`, Sollstrom in A mit `step` und `max`; z. B. 0,1 A. |
-| `phases` | Steuerung über `number`/`input_number`/`select`/`input_select`. Ohne Umschaltung ist auch ein `sensor` möglich. Werte 1 oder 3. |
+| `enable` | Optional. `switch`/`input_boolean`, Ladefreigabe. |
+| `current` | Optional. `number`/`input_number`, Sollstrom in A mit `step` und `max`; z. B. 0,1 A. |
+| `phases` | Optional. Steuerung über `number`/`input_number`/`select`/`input_select`. Ohne Umschaltung ist auch ein `sensor` möglich. Werte 1 oder 3. |
 | `phase_feedback` | Tatsächliche Phasenanzahl aus `sensor`/`number`/`select`. Bei Phasen-Helfern und aktivierter Umschaltung erforderlich. |
 | `phase_switching` | Gibt die tatsächlich vorhandene Fähigkeit an. Bei `false` fordert der Regler keinen Phasenwechsel an. |
 | `status_map` | JSON-Objekt: gemeldeter Status → `connected`, `charging`, `wakeup`, `disconnected`, `unknown`, `unavailable` oder `error`. Groß-/Kleinschreibung der Eingänge wird normalisiert. |
+
+`enable`, `current` und `phases` gehören zusammen: alle drei oder keines. Ohne sie wird
+die Wallbox nur gemessen und angezeigt (`WallboxFeatures.control` ist `False`): EOS plant
+das Fahrzeug, der Steuerungsschalter des Fahrzeugs wird nicht angelegt, und das Plugin
+sendet keine Befehle. `charging` kommt dann allein aus der gemessenen Leistung.
 
 Bei reiner Steckerkennung wird `charging` aus Ladefreigabe und gemessener Leistung
 abgeleitet. Ein Stopp gilt erst als erfolgreich, wenn `enable` den Zustand `off`
@@ -1078,13 +1094,19 @@ Energiezentrale diese Grenzen nicht laufend.
 
 | Feld | Bedeutung |
 | --- | --- |
-| `soc` / `soc_scale` | SoC-Sensor; Prozent 0–100 oder Faktor 0–1. |
-| `charge_power` / `discharge_power` | Separate, nichtnegative Sensorwerte in W/kW. |
-| `mode` | `select`/`input_select` für den normalisierten Betriebsmodus. |
-| `charge_limit` / `discharge_limit` | `number`/`input_number` in W/kW; `min<=0`, `max>0`, `step>0`. |
+| `soc` / `soc_scale` | SoC-Sensor; Prozent 0–100 oder Anteil 0–1. Einziges Pflichtfeld. |
+| `battery_power` / `battery_power_sign` | Optional. Ein Sensor mit Vorzeichen in W/kW für beide Richtungen; `charging_positive` (Vorgabe) oder `discharging_positive`. Die Akkuleistung des Energie-Dashboards ist beim Entladen positiv. |
+| `charge_power` / `discharge_power` | Optional, statt `battery_power`. Separate, nichtnegative Sensorwerte in W/kW; beide oder keiner. |
+| `mode` | Optional. `select`/`input_select` für den normalisierten Betriebsmodus. |
+| `charge_limit` / `discharge_limit` | Optional. `number`/`input_number` in W/kW; `min<=0`, `max>0`, `step>0`. |
 | `grid_charge_supported` | Fähigkeit zum erzwungenen Laden aus dem Netz. |
 | `grid_discharge_supported` | Fähigkeit zum erzwungenen Einspeisen aus dem Akku; standardmäßig aus. Die globale Exportfreigabe bleibt zusätzlich erforderlich. |
-| `mode_map` | Normalisierter Modus → Option der eigenen HA-Entität. |
+| `mode_map` | Normalisierter Modus → Option der eigenen HA-Entität. Ein nicht zugeordneter Modus wird nicht genutzt. |
+
+Ohne `mode`, `charge_limit` und `discharge_limit` wird der Speicher nur gemessen: EOS plant
+mit ihm, der Steuerungsschalter des Speichers wird nicht angelegt, und das Plugin sendet
+keine Befehle. Ohne Leistungssensor bleiben Lade- und Entladeleistung unbekannt; EOS plant
+mit Ladestand und Größe.
 
 Standardmodi sind `auto`, `limits`, `block_discharge`, `grid_charge`, `grid_discharge`.
 Die Limits werden vor dem Modus gesetzt. Bei `block_discharge` und `grid_charge` wird
@@ -1168,7 +1190,16 @@ die Erkennung in `energy/control/plugin_registry.py` definiert. API-Version 2 ve
   im Konstruktor gesetzt werden; es sind echte boolesche Werte erforderlich.
 - `configuration`: ein Tupel aus `PluginField`-Deskriptoren. Jeder beschreibt Schlüssel,
   Label, Typ (`entity`, `boolean`, `number`, `choice`, `json`, `text`), Pflichtfeld,
-  Standardwert und gegebenenfalls Entitätsdomänen/Auswahlwerte.
+  Standardwert und gegebenenfalls Entitätsdomänen/Auswahlwerte. Das Formular zeigt jedes
+  Feld einzeln (`flow/plugin_forms.py`). Beschriftung und Hilfetext stehen je Art einmal in
+  `strings.json` und `translations/*.json` unter `data`/`data_description` des Schritts
+  `config_subentries.storage.step.device` (Speicher), `config_subentries.inverter.step.device`
+  (PV-Wechselrichter) bzw. `config_subentries.vehicle.step.control` (Wallbox), JSON-Felder unter
+  `sections.advanced`; derselbe Schlüssel hat bei allen Plugins einer Art denselben Text.
+  `python tools/plugin_form_texts.py` kopiert sie in die übrigen Schritte; ein Test meldet
+  fehlende oder veraltete Kopien. Auswahlwerte werden unter
+  `selector.plugin_<art>_<id>_<schlüssel>.options` übersetzt, der Name in der Geräteauswahl
+  unter `selector.plugin_choice_<art>.options.<id>` (ohne Übersetzung gilt der Name aus `PluginInfo`).
 - Konstruktor `__init__(self, ha, params)` ohne zusätzliche Argumente.
 - Ein `ids`-Mapping mit den kanonischen Entitätsnamen (siehe vorhandene Implementierungen),
   das nach Konstruktion geprüft und schreibgeschützt wird.

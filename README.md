@@ -34,8 +34,13 @@ Gerät gehört, legt das Backend fest. Ein Klick auf PV öffnet die Auswertung
 die Verbrauchsauswertung, auf das Auto die Fahrzeugseite und auf das EOS-Symbol
 in der Mitte die Gesamtbilanz. Der
 Link **Leistungsverlauf** unter dem Diagramm öffnet alle Leistungskurven.
-Darunter steht in voller Breite der EOS-Plan der nächsten 12 Stunden als bedienbarer
-Zeitstrahl und die einklappbare Liste **Was als Nächstes passiert** (mit Anzahl der
+Darunter steht in voller Breite **Was passiert wann?**: für jedes Gerät (Speicher, jedes
+Fahrzeug, jedes [Haushaltsgerät](#haushaltsgeräte-anlegen-und-einplanen)) ein Band auf einer
+gemeinsamen Zeitachse, von drei Stunden vor bis 24 Stunden nach „Jetzt“; Zeiten ohne
+Messwert oder Plan sind als „Keine Daten“ umrandet. Grau bedeutet Normalbetrieb oder aus, schraffiert hält der Speicher seinen Ladestand,
+farbig sind Laden, Einspeisen und laufende Geräte. Ein Name steht nur dort, wo er ganz
+hineinpasst; ein angetippter Abschnitt nennt Gerät, Zeitraum und EOS-Modus. Es folgt die
+einklappbare Liste **Was als Nächstes passiert** (mit Anzahl der
 Einträge; der Browser merkt sich, ob sie auf- oder zugeklappt ist): geplante Moduswechsel von
 Speicher und Fahrzeugen, der erwartete Zeitpunkt für einen vollen Speicher und
 für das Erreichen des Ladeziels, jeweils mit dem Netzstrompreis zu diesem
@@ -292,9 +297,254 @@ Eine Aufnahme in den HACS-Standardkatalog ist dafür nicht erforderlich.
 ## Konfiguration
 
 Die Energiezentrale wird unter **Einstellungen → Geräte & Dienste → Integration
-hinzufügen → EOS Energiezentrale** eingerichtet. Spätere Änderungen erfolgen über
-**EOS Energiezentrale → Konfigurieren**. Der Dialog ist nach Verbindung, Sensoren,
-Hardware, technischen Grenzen und Verlauf gegliedert.
+hinzufügen → EOS Energiezentrale** eingerichtet. Die geführte Ersteinrichtung endet
+mit einem Plan von EOS; danach gibt es drei Orte für Änderungen:
+
+- **Geräte** (Speicher, PV-Wechselrichter, Fahrzeuge, Haushaltsgeräte) auf der Seite
+  der Integration: **Speicher hinzufügen**, **PV-Wechselrichter hinzufügen**,
+  **Fahrzeug hinzufügen**, **Haushaltsgerät hinzufügen**. Je Gerät öffnet
+  **Neu konfigurieren** ein Menü „Was willst du ändern?“ mit den Seiten des Geräts
+  (siehe [Geräte Seite für Seite](#geräte-seite-für-seite)); **Löschen** entfernt es.
+- **Optionen** (**Konfigurieren**): nur Einstellungen der ganzen Anlage, je Thema ein
+  kurzer Schritt: Verbindung, Messwerte des Hauses, Netz & Grenzen, Regelung (Experte),
+  Verlauf (InfluxDB), Sprache & Wartezeit (Experte) und **Einrichtung erneut ausführen**.
+- Alltägliche Einstellungen im Panel.
+
+### Geführte Ersteinrichtung
+
+Die Einrichtung ist für Menschen ohne Vorwissen gebaut: ein Thema je Seite, ein, zwei Sätze, wozu
+der Wert gebraucht wird und wo er steht (Stromrechnung, Datenblatt, App des Herstellers), und nur
+Fragen, die Home Assistant nicht selbst beantworten kann. Was sich ableiten lässt, wird nicht
+gefragt; selten geänderte Werte stehen eingeklappt unter **Erweitert**. Eine Wohnung ohne
+Solaranlage mit einer Steckdose für die Spülmaschine braucht 8 Seiten, ein Haus mit Solaranlage,
+erkanntem Speicher und Börsenstrompreis 11.
+
+EOS steuert nach der Einrichtung nichts: Jeder Speicher und jede Wallbox wird zuerst **nur
+angezeigt** („EOS plant, steuert aber noch nichts“). Geschaltet wird erst, wenn im Panel die
+Steuerung für ein Gerät eingeschaltet wird.
+
+| Seite | Fragt | Hinweis |
+|---|---|---|
+| Mit EOS verbinden | Adresse von EOS | Die Seite sagt, was EOS ist. Hat Home Assistant EOS schon im Netz gefunden (siehe [EOS automatisch finden](#eos-automatisch-finden)), steht dessen Adresse im Feld. Sonst sucht die Einrichtung EOS unter `http://homeassistant.local:8503`, `http://localhost:8503` und `http://eos:8503` und trägt nur eine Adresse ein, unter der EOS antwortet; findet sie keins, verweist sie auf die Installationsanleitungen von EOS. |
+| Messwerte des Hauses | Solarleistung, Netzleistung, Hausverbrauch | Nur wenn das Energie-Dashboard keine Leistungssensoren nennt und Home Assistant passende Messwerte kennt; sonst entfällt die Seite. Die Werte des Dashboards werden ohne Frage übernommen und in der Zusammenfassung genannt. Ohne Messwerte rechnet EOS mit dem Jahresverbrauch. |
+| Dein Zuhause | Standort, Stromverbrauch im Jahr | Standort aus Home Assistant vorbelegt. |
+| Deine Solaranlage | Größe in kWp, Himmelsrichtung, Dachneigung, „noch eine Dachfläche“ | Keine Solaranlage: Feld leer lassen. Dann gibt es keine PV-Vorhersage und keine Frage nach der Einspeisung. „Ja“ mit 0 kWp gibt es nicht. |
+| Deine Geräte | Eine Liste zum Anhaken | Was Home Assistant schon kennt (siehe [Gefundene Geräte](#gefundene-geräte)), mit dem Namen aus Home Assistant und Hersteller und Modell in Klammern, dazu **Speicher / E-Auto / Haushaltsgerät von Hand eintragen**. Nichts angehakt heißt: keine Geräte. |
+| je angehaktem Gerät eine Seite | nur, was Home Assistant nicht weiß | Speicher: Name, Größe, bei einem Gerät mit eigener Netzwerkadresse diese Adresse, „Darf EOS den Speicher steuern?“ (Vorgabe: nur anzeigen). E-Auto: Name, Akkugröße, Ladestand, Wallbox. Haushaltsgerät: Art, Name, Schalter. Siehe [Geräte Seite für Seite](#geräte-seite-für-seite). |
+| Wie bezahlst du deinen Strom? | Festpreis (mit Preis), Börsenpreis, Tibber oder feste Preise je nach Uhrzeit | Siehe [Strompreis und Einspeisung](#strompreis-und-einspeisung). Preiszone und Mehrwertsteuer kommen aus dem Land von Home Assistant und stehen unter **Erweitert**. Kein Preis ist vorbelegt. |
+| Günstigeres Netzentgelt? | nein / weiß nicht, Modul 1, 2 oder 3 | Nur mit Speicher oder E-Auto (beim erneuten Ausführen auch mit Wärmepumpe). Siehe [§14a EnWG](#14a-enwg). |
+| Einspeisung | feste Vergütung, Direktvermarktung, keine Vergütung | Nur mit Solaranlage. Die feste Vergütung ist aus dem Energie-Dashboard vorbelegt, wenn dort eine steht. |
+| Zusammenfassung | – | Zeigt in ganzen Sätzen, was in EOS eingetragen wird. |
+| Ergebnis | – | Die Einrichtung schreibt die Einstellungen über den [EOS-Einrichtungsassistenten](docs/EOS_SETUP.md) in EOS und lässt EOS einmal planen. Die Seite nennt je Gerät, ob es im Plan ist oder warum nicht (etwa „wird nur angezeigt“ bei einem E-Auto ohne Wallbox), sagt, dass der letzte Knopf den Eintrag anlegt, wo der Plan zu sehen ist (Seitenleiste **EOS Energiezentrale**) und dass noch nichts geschaltet wird. Hat EOS keinen Plan, nennt sie den Grund und bietet **Noch einmal versuchen**, **Angaben ändern** (Zuhause, Solaranlage, Geräte hinzufügen oder entfernen, Strompreis) und **Trotzdem fertigstellen**. |
+
+**Einrichtung erneut ausführen** (Optionen) zeigt dieselben Seiten ohne die Geräte und nennt, was
+zurzeit gilt.
+
+Panelsprache (`auto`: Sprache von Home Assistant) und Wartezeit auf EOS (10 s)
+stehen nur in den Optionen unter **Sprache & Wartezeit (Experte)**.
+
+#### Strompreis und Einspeisung
+
+Die Einrichtung schreibt den Tarif über den [EOS-Einrichtungsassistenten](docs/EOS_SETUP.md) in EOS
+(Schlüssel aus `elecprice`, `elecfee`, `feedintariff` von EOS):
+
+| Auswahl | Fragt | In EOS |
+|---|---|---|
+| Fester Preis | Preis mit allen Steuern und Abgaben | `elecprice.provider: ElecPriceFixed`, ein Tagesfenster; Gebühren 0 |
+| Dynamischer Preis | Preiszone, Aufschlag (Netzentgelt, Abgaben, Marge), Mehrwertsteuer | `ElecPriceEnergyCharts` mit `energycharts.bidding_zone`; Aufschlag und Mehrwertsteuer in `elecfee.elecfeefixed.consumption_amt_kwh` / `consumption_percent_amt` |
+| Tibber | Token (Passwortfeld), Zuhause-ID optional | `ElecPriceTibber` mit `tibber.access_token`; Gebühren 0, weil Tibbers Preis Steuern und Netzentgelt enthält. Der Token geht nur an EOS; Home Assistant speichert ihn nicht, das Protokoll nennt ihn nicht. Hat EOS schon einen, bleibt das Feld leer. |
+| Zeitvariabler Tarif, eigene Zeitfenster | Abschnitte **Normalpreis**, **Günstige Zeiten** und **Teure Zeiten**, je Preis und Zeiten als Text, z. B. `0-6` oder `10:00-14:00, 22-24` (Gedankenstrich geht auch, `24` ist das Tagesende, `22-6` geht über Mitternacht; ohne Überschneidung, höchstens so viele Preiswechsel, wie EOS annimmt). Ein leerer Abschnitt wird nicht genutzt. Früher gespeicherte Fenster erscheinen beim erneuten Öffnen als Text; mehrere günstige Fenster mit verschiedenen Preisen zeigen dabei den Preis des ersten | `ElecPriceFixed` mit Tagesfenstern in `elecpricefixed.elecprice_marketprice_amt_kwh`; Gebühren 0 |
+| Zeitvariabler Tarif, später einrichten | Beispiel und normaler Preis, günstiger/teurer Preis optional | Wie oben mit Beispielwerten: „günstige Nacht (z. B. Go)“ 0–5 Uhr günstig; „Wärmepumpen-Tarif mit Mittags- und Nachtfenster (z. B. Heat)“ 2–6 und 12–16 Uhr günstig, 17–21 Uhr teuer. Ohne eigene Preise: günstig 10 ct/kWh unter, teuer 10 ct/kWh über dem normalen Preis. Die Zusammenfassung nennt sie Beispielwerte; anpassen unter **Optionen → Einrichtung erneut ausführen**. Es sind keine Tarife eines Anbieters. |
+| Feste Einspeisevergütung | Vergütung in ct/kWh | `feedintariff.provider: FeedInTariffFixed`; `direct_marketing_enabled: false` |
+| Direktvermarktung | Börsenpreis von Energy-Charts (mit Preiszone) oder SMARD, Gebühr des Direktvermarkters | `FeedInTariffEnergyCharts` (`energycharts.bidding_zone`) bzw. `FeedInTariffSMARD`, `direct_marketing_enabled: true`; die Gebühr wird über `elecfee.elecfeefixed.feedin_amt_kwh` vom Börsenpreis abgezogen. EOS nimmt keine negativen Werte, ein Bonus lässt sich deshalb nicht eintragen. |
+| Keine Vergütung | – | `FeedInTariffFixed` mit 0 |
+
+Bei fester Vergütung und ohne Vergütung setzt die Einrichtung die Gebühr des Direktvermarkters auf 0
+und schaltet die Direktvermarktung aus, wo EOS den Schalter kennt. Die Antworten zum Tarif (ohne Token)
+merkt sich der Eintrag, damit **Einrichtung erneut ausführen** sie wieder zeigt; die Regelung liest sie
+nicht und wird ihretwegen nicht neu geladen.
+
+#### §14a EnWG
+
+Für eine Wärmepumpe, Wallbox oder einen Speicher, der beim Netzbetreiber als steuerbares Gerät nach
+§14a EnWG angemeldet ist:
+
+| Auswahl | Wirkung in EOS |
+|---|---|
+| Nein / weiß nicht | keine |
+| Modul 1 (pauschale Gutschrift) | keine: der Preis pro kWh bleibt gleich. |
+| Modul 2 (eigener Zähler, reduziertes Netzentgelt) | keine. EOS kennt bisher einen Strompreis für das ganze Haus und rechnet auch für dieses Gerät mit ihm; die Wahl wird gespeichert und die Seite sagt das. |
+| Modul 3 (zeitvariables Netzentgelt) | Standard-, Hoch- und Niedertarif (ST, HT, NT, netto aus dem Preisblatt des Netzbetreibers) in den Abschnitten **Normaltarif (Standardtarif)**, **Niedertarif** und **Hochtarif**, NT und HT je mit Zeiten als Text wie beim zeitvariablen Tarif (z. B. Hochtarif `17-21`, Niedertarif `10-14`, sonst Normaltarif). Ein leerer Abschnitt wird nicht genutzt; ein Fehler (Format, Überschneidung von NT und HT) steht am Abschnitt mit einem Beispiel. Der eingegebene Strompreis enthält schon das ST-Netzentgelt; EOS rechnet nur den Unterschied (HT − ST bzw. NT − ST) dazu. Fester und zeitvariabler Preis: mit 19 % Mehrwertsteuer in die Preisfenster von `elecpricefixed` eingerechnet. Dynamischer Preis: als Zeitfenster in `elecfee.elecfeefixed.consumption_amt_kwh` auf den Aufschlag, EOS rechnet die Mehrwertsteuer dazu. Tibber: Tibbers Preis gilt unverändert, die Seite sagt das. EOS nimmt keine Werte unter 0; fiele ein Preis darunter, nennt die Seite das. **Später einrichten** ändert nichts und erinnert in der Zusammenfassung. |
+
+Der EOS-Einrichtungsassistent nimmt die Zeitfenster der Netzentgelte als optionales Feld `fee_zones`
+(`{start, fee_ct}`); hat EOS solche Fenster, gibt er sie im Entwurf zurück, damit das Panel sie unverändert
+lässt.
+
+#### Gefundene Geräte
+
+Für die Seite **Deine Geräte** sucht die Einrichtung in den Geräte- und Entitätsregistern von
+Home Assistant und im Energie-Dashboard (Akku, einzelne Verbraucher), was es schon gibt
+(`flow/detect.py`, nur lesend, ohne Netzwerk). Gefundenes steht in der Liste zum Anhaken, mit dem
+Namen, den das Gerät in Home Assistant trägt, und Hersteller und Modell in Klammern; vorgewählt
+ist, was sicher erkannt wurde. Für jedes angehakte Gerät folgt eine Seite, schon ausgefüllt:
+Plugin (die Auswahl entfällt), Name, Messwerte, beim E-Auto die Wallbox, an der es gefunden
+wurde, sonst die einzige gefundene. Nichts angehakt heißt: keins. Auf der Integrationsseite
+zeigen **Speicher hinzufügen**, **Fahrzeug hinzufügen** und **Haushaltsgerät hinzufügen** die
+Liste zum Auswählen eines Geräts, mit **Ein anderes von Hand eintragen**. Ein Gerät, dessen
+Entitäten schon ein Gerät dieser Einrichtung nutzt, wird nicht mehr angeboten. Was die Erkennung
+ein Gerät nennt („Speicher über Home Assistant“, „E-Auto an der Wallbox“, „Akkupacks (nur
+Messwerte)“), steht in der Sprache des Nutzers.
+
+Erkannt wird nach Integration (Tabelle `INTEGRATIONS` in `flow/detect.py`), sonst nach Name,
+Modell und Entitäten eines Geräts. Ein Akku im Energie-Dashboard ist dafür nicht nötig; er
+macht einen Speicher über Home Assistant nur sicher.
+
+- **Speicher:** ein Akku-Ladezustand in % mit Leistungssensoren. Zeigt eine
+  Speicher-Integration eine Anlage als mehrere Geräte (Victron: System, Batteriemonitor,
+  Wechselrichter), wird sie einmal angeboten.
+- **Wallbox:** ein Gerät, dessen Name oder Modell Wallbox, EVSE, Ladestation oder Ladepunkt
+  sagt, oder eines mit Stecker-Sensor, Ladeleistung und Ladestrom in A. Sie ist nie ein
+  Speicher, auch wenn sie den Ladezustand des Autos meldet. Zeigen zwei Integrationen dieselbe
+  Wallbox (dieselbe Adresse oder Seriennummer in der Gerätekennung), wird sie einmal angeboten,
+  mit dem Gerät, das mehr Felder füllt.
+- **E-Auto:** ein Ladezustand mit Reichweite oder Stecker-Sensor. Ohne Fahrzeug-Integration
+  wird das Auto angeboten, dessen Ladezustand eine Wallbox meldet („E-Auto an der Wallbox“),
+  zusammen mit dieser Wallbox; nie vorgewählt.
+- **Haushaltsgerät:** eine Steckdose (Shelly, Tasmota, TP-Link, FRITZ!, ZHA; über MQTT, etwa
+  aus Zigbee2MQTT, ein Gerät mit eigenem Schalter), wenn ihr Name die Art nennt (Waschmaschine,
+  Spülmaschine …) oder das Energie-Dashboard sie als Verbraucher führt; eine Steckdose ohne
+  solchen Namen (etwa eine Lampe) wird nicht angeboten. Geschaltet wird der Schalter der
+  Steckdose, keine ihrer Einstellungen (LED, Tastensperre).
+- **Energiemanager** (ein Gerät mit Werten für Akku, Wallbox oder Auto und Heizung zugleich):
+  höchstens als „Speicher über Home Assistant“ mit seinem Ladezustand, nie vorgewählt und ohne
+  Steuerfelder.
+- **Akkupacks** (ein BMS je Pack): neben einem Speicher gar nicht, allein als ein Eintrag
+  „Akkupack (nur Messwerte)“ mit dem Ladezustand des ersten Packs.
+- Entitäten, die eine andere Home-Assistant-Instanz spiegelt (`remote_homeassistant`), werden
+  nicht angeboten; das Gerät selbst wird dort gefunden.
+
+Ein Feld bekommt eine Entität nur, wenn Art, Geräteklasse und Einheit passen (Leistung in
+W oder kW, Ladezustand als Akku in %, Ladestrom in A), ihr Name das Feld nennt und nichts
+anderes (Wallbox, Auto, Heizung, Haushaltsgerät). Eine Grenze, ein Ziel- oder Sollwert ist
+kein Messwert; eine vorzeichenbehaftete Akkuleistung ist weder Lade- noch Entladeleistung des
+Speichers über Home Assistant. Passt keine Entität oder passen zwei gleich gut, bleibt das Feld
+in der Fundliste leer; die Seite des Geräts schlägt dafür nur Entitäten desselben Geräts vor,
+nach denselben strengen Regeln (lieber leer als falsch). So bekommt ein Energiemanager als
+Speicher seinen Ladestand und seine Akkuleistung mit Vorzeichen, nie die Sollleistung des
+Heizstabs oder die Leistung der Wallbox. Ein Energiemanager oder Akkupacks lassen sich als
+Speicher anlegen, der nur gemessen wird: mit einem Leistungssensor mit Vorzeichen oder allein
+mit dem Ladestand. Deaktivierte Entitäten und Diagnosewerte werden nicht verwendet.
+
+Stand der Erkennung je Integration: **HA core** heißt in Home Assistant 2026.12 enthalten und
+mit nachgebauten Registern getestet; **echtes Register** heißt Geräte, Entitäten, Einheiten
+und Kennungen wie im Register einer echten Installation nachgebaut und getestet. Beides ist
+kein Test am Gerät. **nur Name** heißt nach dem Namen der Integration erkannt und ungetestet.
+
+| Art | Integration (Domain) | Plugin | Stand |
+|---|---|---|---|
+| Speicher | `victron_gx`, `fronius`, `solaredge`, `sma`, `solarman`, `growatt_server`, `goodwe` | Victron GX, Fronius Modbus, sonst Speicher über Home Assistant | HA core |
+| Speicher | `victron` (HACS, Victron über Modbus TCP) | Victron GX (Modbus), `victron_modbus`; fragt nur die Adresse des GX. Nie vorgewählt | echtes Register |
+| Speicher | `huawei_solar`, `victron_mqtt`, `fronius_modbus`, `sungrow`, `deye` | Huawei Modbus, Victron über HA, Fronius, sonst Speicher über Home Assistant | nur Name (HACS) |
+| Akkupack | `bms_ble` | – (nur Messwerte) | echtes Register (HACS) |
+| Akkupack | `jk_bms`, `batmon`, `daly_bms` | – (nur Messwerte) | nur Name |
+| E-Auto | `tesla_fleet`, `teslemetry`, `tessie`, `bmw_connected_drive`, `renault`, `nissan_leaf`, `volvo` | – | HA core |
+| E-Auto | übrige Fahrzeug-Integrationen der Vorschlagsliste (z. B. `volkswagen_we_connect_id`, `volkswagencarnet`, `kia_uvo`, `myskoda`, `mbapi2020`, `polestar_api`, `ford`) | – | nur Name |
+| Wallbox | `openevse` | Wallbox über Home Assistant: Ladeleistung, Ladestrom, Stecker; Freigabe und Phasen bleiben leer | HA core und echtes Register |
+| Wallbox | `nrgkick`, `wallbox`, `keba` | NRGkick, sonst Wallbox über Home Assistant | HA core |
+| Wallbox | `goecharger_api2`, `goecharger`, `ocpp`, `easee`, `openwbmqtt` | go-e (HTTP v2), OCPP, sonst Wallbox über Home Assistant | nur Name |
+| Haushaltsgerät | `home_connect`, `miele`, `lg_thinq`, `electrolux` | – | HA core |
+| Haushaltsgerät | `electrolux_status` | – | nur Name |
+
+Die HACS-Integration `victron` liest das GX über Modbus TCP. Ihre Auswahl- und Zahlen-Entitäten
+tragen weder die Optionen noch die Einheiten, die die Plugins für Victron-Entitäten
+(`victron_gx`, `victron_ha`) zum Steuern brauchen. Angeboten wird deshalb das Plugin, das
+dasselbe GX selbst über Modbus TCP liest und steuert; der Dienst ist am GX schon eingeschaltet.
+Siehe [Victron GX direkt über Modbus TCP](docs/VICTRON_MODBUS.md).
+
+#### Geräte Seite für Seite
+
+Ein Gerät wird in kleinen Seiten angelegt, jede mit ein, zwei Sätzen, wozu sie dient.
+Ersteinrichtung und Integrationsseite zeigen dieselben Seiten. Passende Entitäten sind
+vorgeschlagen: aus dem Energie-Dashboard, sonst nach Gerätetyp, Einheit und Namen. Von
+den passenden gewinnt die, die am besten zu den schon gewählten Entitäten dieses Geräts
+passt: dasselbe Gerät in Home Assistant (z. B. der Akku im Dashboard), dann die Integration
+des gewählten Geräts, dann der gemeinsame Anfang der Entity-ID (etwa `ez_akku_` oder
+`ez_wallbox_` neben `ez_auto_`), dann gemeinsame Wörter. Eine Entität, die schon ein
+anderes Gerät nutzt, wird nicht vorgeschlagen, einem Fahrzeug, seiner Wallbox oder einem
+Haushaltsgerät auch keine Entität des Hauses (Messwerte des Hauses, Quellen im
+Energie-Dashboard wie der Hausakku); eine, die näher an einem anderen Gerät liegt, kommt zuletzt.
+Optionale Messwerte bleiben leer, damit nichts doppelt zählt.
+
+Für einen Speicher gilt „lieber leer als falsch“: Ein Messwert wird nur vorgeschlagen, wenn
+Geräteklasse oder Einheit passen und der Name ihn nennt. Der Ladestand muss einen Speicher
+nennen (Akku, Batterie, Speicher, SoC …); der Ladestand eines Autos, eines Telefons oder die
+Batterie eines Funksensors (Diagnosewert) ist keiner. Leistung der Solaranlage, einer Wallbox,
+eines Autos oder einer Heizung wird nie als Leistung des Speichers vorgeschlagen, eine Grenze,
+ein Ziel- oder Sollwert nie als Messwert.
+
+In der Ersteinrichtung steht ein Gerät auf **einer** Seite (siehe
+[Geführte Ersteinrichtung](#geführte-ersteinrichtung)); die Tabelle zeigt die Seiten auf der
+Integrationsseite und unter **Neu konfigurieren**.
+
+| Gerät | Seiten |
+|---|---|
+| Speicher | **Von welchem Hersteller ist dein Speicher?** (Deye, Fronius, Huawei, Victron, **Anderer Hersteller (über Home Assistant)**; vorgewählt nach der Integration des Akkus, den Home Assistant kennt, nicht nach einer PV-Integration) → **Wie ist er angebunden?** nur, wenn mehrere Plugins des Herstellers passen und die installierten Integrationen es nicht entscheiden → **Ein Gerät oder zwei?** (hängt der Speicher am Wechselrichter der Solarmodule; nur wenn das Gerät es nicht selbst beantwortet: Huawei und Deye sind Hybrid, Victron getrennt; gespeichert als `topology`, änderbar unter **Eckdaten**) → **Eckdaten** (Name, Größe, größte Lade-/Entladeleistung) → **Messwerte** (Ladestand; Leistung als ein Sensor mit Vorzeichen oder je ein Sensor für Laden und Entladen; ein Gerät mit eigener Netzwerkadresse fragt diese Adresse und prüft beim Absenden, ob dort etwas antwortet) → **Darf EOS den Speicher steuern?** (**Nur anzeigen** zuerst und ohne weitere Seite, sonst die Steuerarten des Plugins). |
+| PV-Wechselrichter | **Welcher Wechselrichter?** → **Eckdaten** (Name) → **Messwerte**. Er steuert nichts. |
+| Fahrzeug | **Eckdaten** (Name, Akkugröße; keine Größe ist vorbelegt) → **Datenquelle** (Ladestand, Reichweite, eingesteckt; vorgeschlagen aus einer Auto-Integration, nie der Hausakku) → **Wallbox** (vorgewählt aus einer vorhandenen Integration; „Keine eigene Wallbox / später – EOS zeigt das Auto dann nur an“ steht zuletzt) → **Wallbox** (Felder der Wallbox, Ladestrom, Phasen). Die EOS-Ressource vergibt die Einrichtung selbst; sie wird nur gefragt, wenn EOS mehrere Fahrzeuge kennt. Bei einer Wallbox über Home Assistant stehen Freigabe, Ladestrom und Phasen unter **Erweitert** und bleiben leer, bis EOS steuern soll: Ohne sie wird die Wallbox nur gemessen und angezeigt. |
+| Haushaltsgerät | **Gerät** (Art; ohne Namen heißt es wie die Art) → **Verbrauch** (Leistungssensor nach der Art vorgeschlagen, Energie, Dauer) → **Zeitfenster** → **Schalten** (Schalter desselben Geräts wie der Leistungssensor vorgeschlagen, Automatik). |
+
+Steuerarten der Speicher, wie die Plugins sie brauchen:
+
+| Gerät | Steuerarten |
+|---|---|
+| Anderer Speicher über Home Assistant | **Nur anzeigen** (keine Regler nötig) oder **Über Betriebsmodus und Lade-/Entladegrenzen** (Modus-Auswahl und beide Grenzen). Danach **Modi zuordnen**, nichts ist Pflicht („Was du leer lässt, nutzt EOS nicht“), und „ins Netz entladen“ wird nur gefragt, wenn es eingeschaltet ist: welche Option der Auswahl-Entität zu Normalbetrieb, Grenzen von EOS, Entladen sperren, aus dem Netz laden und ins Netz entladen gehört, vorgeschlagen aus den Namen der Optionen (z. B. „Entladesperre“, „Zwangsladen“). |
+| Fronius GEN24 mit BYD (über Home Assistant) | **Über Betriebsmodus und Lade-/Entladegrenzen**. |
+| Victron GX (Integration, Venus MQTT, Modbus) | **Nur anzeigen** oder **Über den Netz-Sollwert (ESS)**; die Werte bei Rückgabe sind mit dem heutigen Wert der Grenze vorbelegt. |
+| Huawei, Deye (Modbus) | **Nur anzeigen** oder **Speicher steuern**. |
+| Fronius GEN24 (Modbus) | **Speicher steuern**. |
+
+Selten geänderte Felder mit gültigem Standard (Port, Modbus-Adresse, Wirkungsgrade,
+Zuordnungen …) stehen eingeklappt unter **Erweitert**. Ein falscher Wert wird am Feld
+erklärt; liegt er unter **Erweitert** oder auf einer anderen Seite, nennt die Meldung
+diesen Ort. **Neu konfigurieren** öffnet die Seiten einzeln: Speicher **Eckdaten /
+Messwerte / Steuerung** (bei einem PV-Wechselrichter ohne Steuerung), Fahrzeug
+**Eckdaten / Datenquelle / Wallbox / Steuerung der Wallbox**, Haushaltsgerät **Gerät /
+Verbrauch / Zeitfenster / Schalten**; jede Seite speichert für sich, ein anderes Gerät
+führt durch seine Messwerte und Steuerung. Gespeicherte Geräte behalten ihr Format,
+ihre IDs und Entitäten.
+
+#### EOS automatisch finden
+
+Ab der EOS-Version mit mDNS-Ankündigung ([Akkudoktor-EOS/EOS#1737](https://github.com/Akkudoktor-EOS/EOS/pull/1737))
+meldet sich EOS im Netz als `_akkudoktor-eos._tcp`. Home Assistant zeigt dann unter
+**Einstellungen → Geräte & Dienste** unter **Gefunden** die Karte **EOS (<Rechnername>)**.
+
+- **Hinzufügen** fragt einmal nach: „Home Assistant hat EOS (keller) (EOS 0.4.0) unter
+  `http://192.0.2.20:8503` gefunden.“ Danach geht die geführte Einrichtung ohne den Schritt
+  **EOS verbinden** weiter, die Adresse ist schon geprüft.
+- Die Adresse ist die IPv4-Adresse, die EOS meldet (sonst die IPv6-Adresse in eckigen
+  Klammern), mit dem Port des EOS-Servers.
+- Antwortet EOS unter der gemeldeten Adresse nicht, sendet es keine Kennung (`id`) oder läuft
+  dort etwas anderes, erscheint keine Karte. Ein mit **Ignorieren** ausgeblendetes EOS bleibt
+  ausgeblendet.
+- Die Integration steuert eine Anlage und erlaubt einen Eintrag: Sobald er besteht, zeigt die
+  Integrationsseite kein **Hub hinzufügen** mehr, und Home Assistant bietet kein weiteres EOS an.
+- Der Eintrag merkt sich die Kennung von EOS. Solange er läuft, achtet die Integration selbst auf
+  die Ankündigung: Bekommt EOS eine neue IP-Adresse, übernimmt der Eintrag sie und lädt neu;
+  antwortet EOS dort nicht, bleibt die alte. Eine Adresse mit Namen (etwa
+  `http://homeassistant.local:8503`) bleibt unverändert, weil sie weiter funktioniert. Dafür muss
+  die Zeroconf-Integration von Home Assistant laufen (Teil der Standardkonfiguration).
+- Ein von Hand eingerichteter Eintrag mit derselben Adresse erhält die Kennung beim ersten
+  Fund; es entsteht kein zweiter Eintrag.
+
+Gefunden wird EOS nur, wenn die mDNS-Pakete Home Assistant erreichen:
+
+- EOS lauscht im Netz (`server.host` `0.0.0.0`), nicht nur auf `localhost`.
+- EOS in Docker braucht das Host-Netzwerk (`network_mode: host`, unter Linux). In einem
+  Docker-Bridge-Netzwerk und mit Docker Desktop unter macOS oder Windows kommt die Ankündigung
+  nicht im Netz an; dann die Adresse wie bisher von Hand eintragen. Dasselbe gilt für Home
+  Assistant selbst in Docker ohne Host-Netzwerk.
+- EOS und Home Assistant liegen im selben Netz; mDNS geht nicht über Router oder VLAN-Grenzen.
 
 Die Integration unterstützt ausschließlich die Einrichtung über die Oberfläche.
 Ein eigener Block `eos_energiezentrale:` in `configuration.yaml` wird nicht
@@ -314,8 +564,11 @@ Add-on-Build `0.3.0.dev2611122196862169`.
 | EOS-API-Basisadresse / `eos_url` | `http://homeassistant.local:8503` | Erreichbare Adresse des separat laufenden EOS-Servers, einschließlich Port. |
 | Wartezeit auf EOS-Antworten / `eos_timeout_s` | `10` | 3–60 Sekunden ohne Daten von EOS, bevor ein Abruf als Zeitüberschreitung gilt. Während der Optimierung antwortet EOS auf einem ausgelasteten Host verzögert; dann den Wert erhöhen. Eine Messwertübertragung an EOS kann einen Regelzyklus höchstens so lange aufhalten. |
 | Panel-Sprache / `language` | `auto` | Übernimmt die Sprache des HA-Frontends. Alternativen: `de`, `en`, `es`; Rückfall ist Englisch. |
-| EOS-Speicherressource / `battery_resource` | `battery1` | Ressourcen-ID des Hausspeichers im EOS-Plan. |
-| EOS-Fahrzeugressource / `vehicle_resource` | `ev1` | Ressourcen-ID des Autos im EOS-Plan. |
+| Speicher in EOS / `battery_resource` | `battery1` | Ressourcen-ID des Hausspeichers im EOS-Plan; in den Optionen aus der Liste der Speicher gewählt, die EOS kennt. |
+
+Die EOS-Ressource eines Fahrzeugs gehört zum Fahrzeug: **Fahrzeug hinzufügen** bzw.
+**Neu konfigurieren → Steuerung der Wallbox** bietet eine neue ID oder ein in EOS vorhandenes
+Fahrzeug zur Auswahl.
 
 Die Adresse enthält nur Schema, Host und gegebenenfalls Port, beispielsweise
 `http://192.168.178.56:8503`. Pfade wie `/v1/config` werden von der Integration
@@ -528,13 +781,15 @@ und als `step` meldet. Gerätebestätigungen werden nach Änderungen geprüft.
 
 ### Technische Grenzen
 
-Diese Werte stehen im Bereich **Technische Grenzen** der Integration:
+Diese Werte stehen in den Optionen unter **Netz & Grenzen** bzw. **Regelung (Experte)**;
+Akkugröße, Ladewirkungsgrad, Ladestrom und Ladephasen eines Fahrzeugs stehen beim Fahrzeug
+(**Neu konfigurieren**):
 
 | Schlüssel | Standard | Bereich / Bedeutung |
 |---|---|---|
 | `capacity_wh` | `77000` | 1000–300000 Wh; nutzbare Fahrzeug-Batteriekapazität für die SoC-Schätzung. |
 | `charging_efficiency` | `0.9` | 0,1–1; angenommener Fahrzeug-Ladewirkungsgrad. |
-| `grid_limit_w` | `17250` | 1380–100000 W; Begrenzung der gesamten Netzbezugsleistung. Sie gilt für das Laden der Fahrzeuge und das Netzladen des Speichers gemeinsam; EOS kennt sie nicht und plant weiter mit voller Leistung. Ohne frischen Netzmesswert wird der Speicher nicht aus dem Netz geladen. Ablauf und Hysterese siehe [docs/DOCS.md](docs/DOCS.md#netzbezugsgrenze). |
+| `grid_limit_w` | `17250` | 1380–100000 W; Begrenzung der gesamten Netzbezugsleistung. Sie gilt für das Laden der Fahrzeuge, das Netzladen des Speichers und den automatischen Start von Haushaltsgeräten gemeinsam; EOS kennt sie nicht und plant weiter mit voller Leistung. Ohne frischen Netzmesswert wird der Speicher nicht aus dem Netz geladen. Ablauf und Hysterese siehe [docs/DOCS.md](docs/DOCS.md#netzbezugsgrenze). |
 | `battery_charge_w` | `4760` | 0–50000 W; Ladebasis des Speichers. Bei mehreren Speichern gilt stattdessen die Summe der Ladeleistungen der Geräte. |
 | `battery_discharge_w` | `4760` | 0–50000 W; Entladebasis des Speichers. Bei mehreren Speichern gilt stattdessen die Summe der Entladeleistungen der Geräte. |
 | `allow_battery_export` | `false` | Erlaubnis für erzwungene Speicherentladung ins Netz; benötigt eine passende `grid_discharge`-Entität. |
@@ -658,8 +913,8 @@ Abfahrtszeitpunkt gesetzt sein. Im Panel werden die Angaben gemeinsam gespeicher
 3. In der Leiste unten **Speichern** drücken. Die Werte gelten auch für die lokale Speicherregelung.
 4. Unter den Feldern die Rückmeldung prüfen: **EOS bestätigt: Speicher 30–90 %.**
 
-Die Einstellungen stehen zusätzlich als zwei `number`-Entitäten unter dem Gerät
-EOS Energiezentrale zur Verfügung. Ein zusätzlicher Binärsensor meldet
+Die Einstellungen stehen zusätzlich als zwei `number`-Entitäten am Gerät des Speichers
+(bei mehreren Speichern an EOS Energiezentrale) zur Verfügung. Ein zusätzlicher Binärsensor meldet
 **EOS-Speichergrenzen bestätigt**. Die tatsächlichen Entity-IDs im HA-Gerät nachsehen.
 Bei Änderungen einzeln über Entitäten muss nach jedem Schritt Mindest-SoC < Maximal-SoC gelten.
 Enthält die Geräteliste keinen Speicher, werden keine Speichergrenzen an EOS übertragen.
@@ -872,6 +1127,10 @@ Der Schalter **Energiesteuerung** schaltet alle steuerbaren Bereiche gemeinsam; 
 Schalter **Speichersteuerung** und **E-Auto-Ladesteuerung** schalten je einen Bereich
 und werden nur bei passendem Gerät angelegt.
 
+Plant EOS ab 0.4.0rc4 (OHMRAKEL42) im Eigenverbrauch nur einen Teil der
+Entladeleistung, entlädt der Speicher höchstens mit diesem Teil. Einzelheiten stehen in
+[`docs/EOS_COMPATIBILITY.md`](docs/EOS_COMPATIBILITY.md).
+
 ## Steuerfreigabe über Neustarts erhalten
 
 Im Panel steht der Steuerzustand auf jeder Seite im Statusband oben, zusammen
@@ -1055,10 +1314,68 @@ in `control.json` gespeichert; fehlt diese Datei bei der erstmaligen Einrichtung
 - Geschätzter Auto-SoC während der Ladung, falls das Fahrzeug keine neuen Werte meldet.
 - Jeder Wert, den eine Kachel der Übersicht anzeigen kann, als nativer Sensor (siehe unten).
 
+### Geräte in Home Assistant
+
+Unter **Einstellungen → Geräte & Dienste → EOS Energiezentrale** erscheinen neben dem Gerät
+**EOS Energiezentrale** jeder Speicher, jedes Fahrzeug und jedes Haushaltsgerät als eigenes Gerät,
+jeweils „verbunden über“ EOS Energiezentrale. Ein Speicher heißt wie in der Geräteliste, ein Fahrzeug wie in
+der Fahrzeugliste; als Modell steht das Plugin des Speichers bzw. der Wallbox des Fahrzeugs. Ein
+Speicher, der vor der Geräteliste eingerichtet wurde, heißt wie sein Plugin. Wechselrichter ohne
+Speicher erhalten kein eigenes Gerät. Ein neues Gerät übernimmt beim Anlegen den Bereich des Geräts
+EOS Energiezentrale. Auf der Seite der Integration steht jedes dieser Geräte in der Karte seines
+Eintrags („Hausakku – Speicher“, „E-Auto – Fahrzeug“, „Geschirrspüler – Haushaltsgerät“); unter
+„Geräte, die nicht zu einem Untereintrag gehören“ bleibt nur EOS Energiezentrale. Wird ein Speicher
+oder Fahrzeug aus der Konfiguration entfernt, verschwindet sein Gerät mit den Entitäten, die an ihm
+hängen (etwa die Sensoren eines Fahrzeugs der Fahrzeugliste). Speicherwerte und Ladeeinstellungen
+wechseln beim Neuladen zum neuen Gerät oder zu EOS Energiezentrale und erhalten dabei ihre bisherige
+Entity-ID zurück, zum Beispiel beim Wechsel von einer Wallbox zur Fahrzeugliste. Haushaltsgeräte erscheinen und
+verschwinden mit ihren Entitäten sofort, wenn sie im Panel angelegt oder entfernt werden; ist die
+gespeicherte Geräteliste unlesbar, bleiben ihre Geräte und Entitäten bestehen. Ein laufendes
+Haushaltsgerät lässt sich nicht löschen: sein Eintrag kommt mit Gerät und Entitäten zurück.
+
+Die Entitäten hängen an dem Gerät, das sie beschreiben. Ihre eindeutige ID und ihre Entity-ID bleiben
+dabei gleich; Verlauf, Statistiken und Automationen bleiben erhalten.
+
+| Entitäten (Schlüssel der eindeutigen ID) | Gerät |
+|---|---|
+| Speicher Laden / Entladen (`battery`), Speicher-Ladeleistung (`battery_charge`), Speicher-Entladeleistung (`battery_discharge`), Speicher-SoC (`battery_soc`), EOS-Speichermodus (`battery_mode`), EOS-Speichergrenzen bestätigt (`battery_limits_confirmed`), Speichersteuerung (`control_battery`), Speicher Mindest-/Maximal-SoC (`battery_min_soc`, `battery_max_soc`), Speicherunterstützung beim PV-Laden (`battery_pv_support`), Speichergestützter PV-Ladestart (`battery_pv_start`), Hausspeicher-Untergrenze, Überschusswartezeit und Schwelle für den PV-Ladestart (`battery_pv_min_soc`, `battery_pv_wait_s`, `battery_pv_surplus_w`) | der Speicher; bei mehreren Speichern EOS Energiezentrale, weil die Werte die ganze Speichergruppe beschreiben |
+| Ladeleistung (`car`), SoC (`car_soc`), SoC-Faktor (`car_soc_factor`), EOS-Modus (`car_mode`), Ladestatus (`car_status`), E-Auto-Ladesteuerung (`control_vehicle`) | das Fahrzeug der einzigen Wallbox; mit Fahrzeugliste EOS Energiezentrale, weil sie dann alle Fahrzeuge zusammenfassen |
+| Standard-/Schnelllade-Ziel-SoC (`target_soc`), PV-Ziel-SoC (`pv_target_soc`), PV-Überschussladen (`pv`), Schnellladen (`fast`), Phasenautomatik (`phase_auto`), Abfahrtsplanung (`schedule`), Einmalige und Wiederkehrende Abfahrt (`departure`, `departure_time`) | das Fahrzeug der einzigen Wallbox; mit Fahrzeugliste das erste Fahrzeug mit Wallbox, dessen Einstellungen sie ändern |
+| Je Fahrzeug der Fahrzeugliste: Ladeleistung, SoC, SoC-Faktor, EOS-Modus, Ladestatus (`vehicle_<id>_<schlüssel>`) | dieses Fahrzeug |
+| Kachelsensoren Reichweite und Ladeziel (`tile_vehicle:…_range_km`, `…_reached_at`) | ihr Fahrzeug; mit mehreren Fahrzeugen ohne eigenes Fahrzeug EOS Energiezentrale |
+| Je Speicher einer Speichergruppe: Ladestand, Ladeleistung, Entladeleistung (`<gerät>_battery_soc`, `…_battery_charge`, `…_battery_discharge`), wie sein Plugin sie liest | dieser Speicher |
+| Kachelsensoren Energie und Kosten aus dem Speicher, „Speicher voll oder leer um“ (`tile_…`) | der Speicher; bei mehreren Speichern EOS Energiezentrale |
+| Kachelsensoren Verbrauch, Kosten und Ersparnis eines Fahrzeugs und die Werte „E-Auto“ (`tile_…`) | dieses Fahrzeug; die „E-Auto“-Werte beim einzigen Fahrzeug, sonst EOS Energiezentrale |
+| Je Haushaltsgerät: Automatik erlauben, Status, Nächster geplanter Start, Verbrauch je Lauf, Laufzeit (`appliance_<id>_<schlüssel>`) | dieses Haushaltsgerät |
+| Solarleistung, Haus ohne Auto und Wärmepumpe, Wärmepumpenleistung, Netzbezug / Einspeisung, Haus gesamt, Bezugspreis, Energiesteuerung (`control`), PV-Einspeisereserve (`reserve_w`), Regelintervall (`regulation_interval_s`), EOS-Plan aktuell, Reglerstörung, Gerätefreigabe ausstehend, Notstrombetrieb, alle übrigen Kachelsensoren | EOS Energiezentrale |
+
+Ohne Wallbox bleiben die Fahrzeugentitäten an EOS Energiezentrale, ohne Speicher in der Geräteliste
+die Speicherentitäten. Ein Fahrzeug ohne eigene Wallbox bekommt kein eigenes Gerät.
+
+Entitäten am Gerät eines Speichers oder Fahrzeugs wiederholen dessen Art nicht: die Geräteseite zeigt
+„Ladestand“, „Laden / Entladen“, „Steuerung“, „Mindest-Ladestand“, „Maximaler Ladestand“,
+„Untergrenze für PV-Ladestart“ oder „Voll oder leer um“ am Gerät „Hausakku“ und „Ladeleistung“,
+„SoC“, „Ladesteuerung“ oder „Kosten heute“ am Gerät „E-Auto“. Home Assistant setzt Geräte- und
+Entitätsnamen zum Anzeigenamen „Hausakku Ladestand“ zusammen. An EOS Energiezentrale (Speichergruppe,
+Summen der Fahrzeugliste) behalten die Namen Speicher bzw. Fahrzeug, etwa „Speicher-SoC“. Bestehende
+Entity-IDs ändern sich dadurch nicht; nur neu angelegte Entitäten erhalten die kürzere ID.
+
+Auf der Geräteseite stehen selten geänderte Einstellungen unter **Konfiguration**: Speicher Mindest-
+und Maximal-SoC, Speicherunterstützung beim PV-Laden, Speichergestützter PV-Ladestart mit
+Untergrenze, Wartezeit und Schwelle, PV-Einspeisereserve, Regelintervall und Phasenautomatik,
+bei Haushaltsgeräten Verbrauch je Lauf und Laufzeit.
+Technische Zustände stehen unter **Diagnose**: EOS-Speichergrenzen bestätigt, Gerätefreigabe
+ausstehend, EOS-Plan aktuell und der SoC-Faktor für einen EOS-Eingang. Energiesteuerung, Speicher-
+und E-Auto-Ladesteuerung, Ziel-SoC, PV-Ziel-SoC, PV-Überschussladen, Schnellladen und die Abfahrt
+bleiben Steuerelemente, ebenso **Automatik erlauben** eines Haushaltsgeräts, das beim Ausschalten
+der Energiesteuerung zurückgesetzt wird; Reglerstörung bleibt ein Sensor. Home Assistant zeigt Entitäten unter
+Konfiguration und Diagnose nicht im automatisch erstellten Dashboard; in eigenen Dashboards und
+Automationen bleiben sie nutzbar.
+
 ### Kachelwerte als Sensoren
 
 Alle Werte der Übersichtskacheln stehen unabhängig von der gewählten Anordnung auch als
-Sensoren am Gerät **EOS Energiezentrale** bereit, je Zeitraum (heute, dieser Monat,
+Sensoren am Gerät **EOS Energiezentrale** bereit (Reichweite und Ladeziel am Gerät des Fahrzeugs), je Zeitraum (heute, dieser Monat,
 dieses Jahr) und je Verbraucher bzw. Fahrzeug, z. B. *Kosten diesen Monat Wärmepumpe*,
 *Autarkie dieses Jahr*, *Günstigstes Netzfenster* oder *Leapmotor Reichweite*. Dazu kommt
 *Haus gesamt* als aktuelle Leistung inklusive Auto und Wärmepumpe.
@@ -1076,13 +1393,17 @@ dieses Jahr) und je Verbraucher bzw. Fahrzeug, z. B. *Kosten diesen Monat Wärme
   beim Netzfenster, die Ersparnis des Autos bei *Ersparnis ohne Auto*.
 - *Kosten gestern/Vormonat/Vorjahr* zeigen den ganzen Vorzeitraum, *Kostenprognose* eine
   Hochrechnung (frühestens nach etwa einem Tag bzw. zwölf Tagen).
+- *Voll oder leer um* am Speicher zeigt die Minute und ändert sich erst, wenn sich die Prognose
+  um mindestens 5 Minuten verschiebt oder zwischen voll, leer und gleichbleibend wechselt; ist der
+  Zeitpunkt schon erreicht, bleibt er stehen, statt der Uhr zu folgen. So entsteht im Logbuch des
+  Speichers nicht bei jeder Aktualisierung ein Eintrag.
 - Heutige und aktuelle Werte folgen jeder Aktualisierung. Monats-, Jahres- und
   Vergleichswerte berechnet das Backend nur für aktivierte Sensoren, im Hintergrund
   alle 15 Minuten und außerhalb der Gerätesteuerung; ein neu aktivierter Sensor erhält
   seinen Wert bei der nächsten Aktualisierung.
 
 Die Entitäten werden über ihre eindeutige ID registriert. Die tatsächlich vergebenen
-Entity-IDs findest du unter dem Gerät **EOS Energiezentrale**. Bereits bestehende
+Entity-IDs findest du unter dem jeweiligen Gerät (siehe [Geräte in Home Assistant](#geräte-in-home-assistant)). Bereits bestehende
 Helper werden nicht überschrieben. Einen bisherigen EOS-SoC-Eingang bei Bedarf
 auf den neuen nativen Auto-SoC-Faktor umstellen.
 
@@ -1090,8 +1411,9 @@ Allgemeine Einstellungen für Kosten/Bilanzierung, Hausspeicher, PV-Ladestart un
 Regelintervall stehen im Panel unter **Einstellungen**. Fahrzeugbezogene
 Ladeoptionen und Ladeziele stehen in der Detailansicht **Auto**.
 Native Entitäten ergänzen die Bedienung einzelner Parameter.
-Inbetriebnahme-Einstellungen findest du unter Geräte & Dienste → EOS Energiezentrale
-→ **Konfigurieren**. Nach deren Änderung wird die Integration neu geladen. Die
+Inbetriebnahme-Einstellungen findest du unter Geräte & Dienste → EOS Energiezentrale:
+Geräte auf der Seite der Integration, alles Übrige unter **Konfigurieren**. Nach einer
+Änderung wird die Integration neu geladen; Haushaltsgeräte ändern sich ohne Neuladen. Die
 gespeicherte Steuerfreigabe bleibt erhalten und wird nach Prüfung der Eingangsdaten wieder aktiv.
 
 Das eigene Panel ist Administratoren vorbehalten und verwendet die bestehende
@@ -1103,7 +1425,7 @@ Die Sprache folgt standardmäßig Home Assistant; Englisch ist der Rückfall.
 
 Mitgelieferte Treiber: **Fronius GEN24 / BYD über callifo/fronius_modbus** und
 **NRGkick**. Generische Treiberverträge und Registries ermöglichen weitere Geräte.
-Entitätszuordnungen lassen sich als JSON in den Hardware-Optionen überschreiben.
+Entitätszuordnungen lassen sich je Gerät unter **Neu konfigurieren → Messwerte** überschreiben.
 Siehe [Einrichtung und Betrieb](docs/DOCS.md) und [Contributing](CONTRIBUTING.md).
 
 InfluxDB 1.x ist optional und wird lesend angesprochen. Home Assistant installiert
@@ -1162,6 +1484,72 @@ PV, Hausverbrauch, Speicher und eine konfigurierte Wärmepumpe arbeiten unabhän
 weiter. Sobald ein Fahrzeug konfiguriert wird, benötigt es eine gültige, eigene
 EOS-Ressource; Fahrzeug- und Speicherressource müssen unterschiedlich sein.
 
+### Haushaltsgeräte anlegen und einplanen
+
+Unter **Geräte** im Panel werden Geschirrspüler, Waschmaschine, Trockner, Warmwasser, Pumpen und
+andere Geräte mit festem Programm angelegt. EOS sucht für jeden Lauf den günstigsten Zeitpunkt im
+erlaubten Zeitfenster und berücksichtigt ihn bei Speicher und Fahrzeugen. Nötig ist EOS 0.4.0 oder
+neuer; in EOS selbst ist nichts einzurichten.
+
+| Angabe | Bedeutung |
+|---|---|
+| Verbrauch je Lauf, Laufzeit | Energie eines Programms und seine Dauer in Schritten von 15 Minuten, höchstens 23 Stunden |
+| Darf laufen ab / Fertig bis | Erlaubtes Zeitfenster, auch über Mitternacht; gleiche Zeiten bedeuten ganztägig |
+| Wann einplanen? | **nur auf Wunsch**: ein Lauf je Klick auf **Einplanen**; **jeden Tag**: ein Lauf je Zeitfenster |
+| Schalter oder Start-Taste | Zugeordnete Entität: `switch`/`input_boolean` (z. B. Steckdose) oder `button`/`input_button`. Leer: EOS plant nur, gestartet wird von Hand |
+| Leistungssensor | Optional: Eine Steckdose wird nach Ablauf der Laufzeit erst abgeschaltet, wenn das Gerät fünf Minuten lang unter 5 W braucht |
+| Zur geplanten Zeit automatisch starten | Ausdrückliche Freigabe je Gerät, anfangs aus |
+
+Möglich sind acht Geräte. Nach einer Änderung erscheint der Termin mit dem nächsten EOS-Lauf.
+
+Jedes Haushaltsgerät ist auch ein Gerät in Home Assistant (siehe
+[Geräte in Home Assistant](#geräte-in-home-assistant)) mit diesen Entitäten; sie zeigen und ändern
+dieselben gespeicherten Angaben wie das Panel:
+
+| Entität | Bedeutung |
+|---|---|
+| Automatik erlauben (Schalter) | Die Freigabe **Zur geplanten Zeit automatisch starten**. Ändert nur die Freigabe; ein eingeplanter Lauf und sein EOS-Termin bleiben. Ohne zugeordneten Schalter oder Taste wird das Einschalten abgelehnt. Ausgeschaltet nimmt sie einen automatischen Einschaltbefehl zurück, den der Schalter noch nicht bestätigt hat; ein von Hand gestarteter oder laufender Lauf geht weiter. |
+| Status (Sensor) | `off` nicht eingeplant, `waiting` wartet auf den EOS-Plan, `planned` geplant, `due` geplante Zeit erreicht, `starting`, `running`, `stopping`, `failed` Start nicht bestätigt, `missed` Zeitfenster verpasst |
+| Nächster geplanter Start (Zeitstempel) | Beginn des Laufs, den EOS plant; das geplante Ende steht im Attribut `end`. Unbekannt ohne geplanten Lauf und sobald er gestartet ist. |
+| Verbrauch je Lauf (kWh), Laufzeit (min) | Wie im Panel; die Laufzeit in Schritten von 15 Minuten. Eine Änderung plant den Lauf neu wie eine Bearbeitung im Panel und wird abgelehnt, solange das Gerät läuft. |
+
+- **Freigabe:** Der automatische Start gilt je Gerät und unabhängig davon, ob Speicher und Wallbox
+  gesteuert werden. Wird die Steuerung insgesamt ausgeschaltet, endet auch der automatische Start
+  aller Geräte; er ist danach je Gerät neu einzuschalten. Ein laufendes Gerät wird nicht unterbrochen,
+  ein noch nicht bestätigter Start dagegen zurückgenommen. Im Notstrombetrieb startet kein Gerät von
+  selbst.
+- **Start:** Geschaltet wird nur nach einem höchstens eine Stunde alten EOS-Plan für genau diesen
+  Lauf und nur, wenn die zugeordnete Entität verfügbar ist. Als laufend gilt ein Gerät erst, wenn sein
+  Schalter „ein“ meldet; bis dahin wird der Befehl fünf Minuten lang wiederholt. Eine Taste gilt als
+  gedrückt, wenn Home Assistant innerhalb einer Minute ihren neuen Druckzeitpunkt zeigt (`unknown`
+  zählt nicht). Sie wird nie von selbst ein zweites Mal gedrückt; das Panel bittet stattdessen um
+  Prüfung am Gerät.
+- **Netzbezugsgrenze:** Ein automatischer Start wartet, bis die mittlere Leistung des Geräts (Energie
+  geteilt durch Laufzeit) noch unter `grid_limit_w` passt; Speicher und Fahrzeuge machen dafür Platz.
+  Braucht das Gerät mehr als die ganze Grenze, startet es nur mit PV-Überschuss und hält bis dahin
+  niemanden zurück.
+  Fehlt ein frischer Netzmesswert, wartet er ebenfalls. Ist gar kein Netzzähler eingerichtet, wird
+  nicht geprüft. Ein Start von Hand bleibt immer möglich.
+- **Ende:** Nach der Laufzeit wird der Schalter ausgeschaltet, bis er „aus“ meldet. Mit Leistungssensor
+  darf der Lauf bis zur doppelten Laufzeit dauern, auch wenn der Sensor ausfällt oder länger als zehn
+  Minuten nichts meldet. Ein Sensor, der nur Änderungen meldet, verlängert die Schaltzeit dadurch
+  eventuell; das Gerät selbst ist dann längst fertig. Wer das Gerät von Hand ausschaltet, beendet den Lauf.
+- **Von Hand:** **Jetzt starten** innerhalb des Zeitfensters zählt als der geplante Lauf, außerhalb als
+  zusätzlicher; der nächste tägliche Lauf bleibt dann bestehen.
+- **Verpasst:** Ist der letzte passende Startzeitpunkt mehr als fünf Minuten vorbei, startet nichts mehr.
+  Ein in dieser Zeit begonnener Lauf endet entsprechend später als „Fertig bis“.
+- **Neustart:** Läuft Home Assistant nicht, schaltet niemand aus. Nach dem Start wird ein laufendes Gerät
+  weiter überwacht. Vor dem Deaktivieren oder Entfernen der Integration laufende Geräte beenden.
+- **Nicht wählbar** sind Schalter der Energiezentrale selbst und Schalter einer eingerichteten Wallbox.
+- **Steckdose:** Das Gerät muss nach dem Einschalten des Stroms von selbst weiterlaufen. Am besten das
+  Programm starten und die Steckdose danach ausschalten.
+
+Die Integration legt in EOS je Lauf ein eigenes Gerät an (`<gerät>_<zeitstempel>`) und entfernt es
+danach wieder. In EOS von Hand angelegte Haushaltsgeräte bleiben unverändert. Reicht
+`devices/max_home_appliances` in EOS nicht aus, wird der Wert angehoben, weil EOS sonst den gesamten
+Plan ablehnt. Wärmepumpen mit Heizkurve kann EOS ebenfalls planen; die Energiezentrale legt sie noch
+nicht an.
+
 ### Mehrere Fahrzeuge und Wallboxen
 
 Unter **Integration → Konfigurieren → Fahrzeuge und Wallboxen** können Ladepunkte
@@ -1178,8 +1566,9 @@ Die Konfiguration erstellt oder überschreibt keine EOS-Gerätedefinitionen.
 SoC- und Ladeleistungsprognosen werden im Backend anhand der `device_id` in den
 EOS-Optimierungsparametern (`parameters.ev`) beziehungsweise im Ergebnis
 (`ev_obj`) der passenden EOS-`resource` zugeordnet. Das gilt auch für eine Liste
-mit nur einem Fahrzeug. Die GENETIC-Lösung liefert eine EV-Kurve pro Lauf;
-sie erscheint nur bei ihrem Fahrzeug. Fehlende, widersprüchliche oder fremde
+mit nur einem Fahrzeug. Ab EOS 0.4.0rc4 (OHMRAKEL42) liefert EOS für jedes geplante
+Fahrzeug eine eigene Kurve. Die GENETIC-Lösung älterer Versionen enthält nur eine
+EV-Kurve pro Lauf; sie erscheint nur bei ihrem Fahrzeug. Fehlende, widersprüchliche oder fremde
 IDs werden nicht durch die Listenposition oder das erste Auto ersetzt. Für
 andere Fahrzeuge bleiben fehlende Prognosen leer. Ungültige SoC-Werte bleiben
 Lücken; die Ladeleistung benötigt zusätzlich gültige Kapazität und Ladeeffizienz.

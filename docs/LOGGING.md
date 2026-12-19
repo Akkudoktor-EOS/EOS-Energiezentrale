@@ -21,6 +21,10 @@ HTTP-Debugmeldungen verwenden `eos_prediction_series`, ohne URL, Rohantwort oder
 Preiswerte zu protokollieren. Erfolgreiche Folgeabrufe beheben die Meldung.
 Nicht mehr aktuelle Preisintervalle und mindestens zwei Minuten alte Abrufe
 werden für Livewerte, Steuerung und neue Bilanzbuchungen verworfen.
+Bis der erste Preisabruf nach dem Start oder nach einer neuen EOS-Einrichtung
+beantwortet ist, höchstens zwei Minuten lang, ist der Preis noch unbekannt
+(Ursache `pending`) und erzeugt keine Warnung `sources_unavailable`; ein
+fehlgeschlagener Abruf beendet diese Wartezeit sofort.
 
 Der EOS-Einrichtungsassistent verwendet die Kennung `api/eos_setup` für Anzeige,
 Backend-Log und Diagnose. Ungültige Eingaben, abgelaufene Vorschauen,
@@ -69,6 +73,22 @@ Die Anordnung der Übersicht verwendet die Kennung `api/overview` für Anfragen,
 (`overview_layout_invalid`; die Standardanordnung wird angezeigt, bis eine neue
 gespeichert ist) und `overview` für nicht verfügbare Monats- oder Jahresauswertungen
 (`report_unavailable`). Inhalte der Anordnung und Messwerte werden nicht protokolliert.
+
+Haushaltsgeräte verwenden `api/appliances` für Anfragen des Panels, `appliances` für unlesbare
+gespeicherte Geräte (`appliances_unreadable`; die Datei `appliances.json` bleibt unverändert, die übrige
+Regelung läuft weiter) und `appliances_eos`, wenn EOS die Läufe nicht übernimmt
+(`appliances_unconfirmed`; Grund `appliances_unsupported` bei einem EOS ohne Haushaltsgeräte). Starts,
+Enden und verpasste Zeitfenster erscheinen als `Appliance run started/finished/missed its window:
+appliance=<kennung>`. Ein fehlgeschlagener oder unbestätigter Schaltbefehl erscheint als `appliance_command`
+mit der Kennung `appliance/<kennung>` und dem Grund (`entity_unavailable`, `settings_unconfirmed`,
+`entity_in_use`), solange er besteht, und danach als behoben. `appliances_unsaved` steht an,
+solange eine bereits geltende Entscheidung (Ausschalten, Entzug des automatischen Starts) nicht gespeichert
+werden konnte. Befehle an Geräte laufen außerhalb des
+Regeltakts; ein hängendes Gerät verzögert Speicher und Wallbox nicht.
+Die Kennung entsteht aus dem Gerätenamen; Entitäten und Messwerte werden nicht protokolliert.
+Änderungen über die Entitäten eines Haushaltsgeräts erscheinen als `Appliance settings changed:
+appliance=<kennung> keys=<namen> source=<quelle>` ohne Werte; eine abgelehnte Änderung als Hinweis
+`invalid_settings` bzw. `change_unconfirmed` unter `api/appliances`.
 
 Bestätigter Notstrombetrieb erscheint als normale Information (`INFO`)
 `backup_power_active`, ein nicht
