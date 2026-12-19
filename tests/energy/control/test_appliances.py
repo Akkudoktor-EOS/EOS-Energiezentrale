@@ -1085,7 +1085,7 @@ def test_a_stored_appliance_with_a_switch_runs_as_before_and_gets_the_new_fields
     appliances, identity = configured(directory)
     path = directory / 'appliances.json'
     data = json.loads(path.read_text(encoding='utf-8'))
-    for key in ('program', 'release_entity', 'state_entity', 'state_ready', 'state_running'):
+    for key in ('program', 'release_entity', 'state_entity', 'state_ready', 'state_running', 'power_switch'):
         data['appliances'][0]['config'].pop(key, None)
     path.write_text(json.dumps(data), encoding='utf-8')
     old = opened(directory)
@@ -1093,7 +1093,7 @@ def test_a_stored_appliance_with_a_switch_runs_as_before_and_gets_the_new_fields
     cycle(old, home, plan(run_id(old), NOW, NOW + hours(2), NOW), NOW)
     row = shown(old, NOW)
     assert home.commands == [(SWITCH, True)] and row['state'] == 'running'
-    assert (row['program'], row['release_entity'], row['state_entity'], row['hint']) == ('', '', '', None)
+    assert (row['program'], row['release_entity'], row['state_entity'], row['power_switch'], row['hint']) == ('', '', '', '', None)
 
 
 # Switching the device on before the program starts -------------------------------------------
