@@ -527,6 +527,7 @@ kein Test am Gerät. **nur Name** heißt nach dem Namen der Integration erkannt 
 | Art | Integration (Domain) | Plugin | Stand |
 |---|---|---|---|
 | Speicher | `victron_gx`, `fronius`, `solaredge`, `sma`, `solarman`, `growatt_server`, `goodwe` | Victron GX, Fronius Modbus, sonst Speicher über Home Assistant | HA core |
+| Speicher | beliebige Integration (meist `mqtt`) mit Entitäten, deren `unique_id` auf `_inverter_<Nummer>_<Einstellung>` endet (SolarAssistant: Deye, Sunsynk, Sol-Ark) | SolarAssistant über Home Assistant, `solarassistant`; nennt fehlende oder ausgeschaltete Steuer-Entitäten. Erkannt an der Kennung, nicht am Namen | Kennung aus einer Deye-Anlage, nicht öffentlich belegt |
 | Speicher | `victron` (HACS, Victron über Modbus TCP) | Victron GX (Modbus), `victron_modbus`; fragt nur die Adresse des GX. Nie vorgewählt | echtes Register |
 | Speicher | `huawei_solar`, `victron_mqtt`, `fronius_modbus`, `sungrow`, `deye` | Huawei Modbus, Victron über HA, Fronius, sonst Speicher über Home Assistant | nur Name (HACS) |
 | Akkupack | `bms_ble` | – (nur Messwerte) | echtes Register (HACS) |
@@ -585,6 +586,7 @@ Steuerarten der Speicher, wie die Plugins sie brauchen:
 | Fronius GEN24 mit BYD (über Home Assistant) | **Über Betriebsmodus und Lade-/Entladegrenzen**. |
 | Victron GX (Integration, Venus MQTT, Modbus) | **Nur anzeigen** oder **Über den Netz-Sollwert (ESS)**; die Werte bei Rückgabe sind mit dem heutigen Wert der Grenze vorbelegt. |
 | Huawei, Deye (Modbus) | **Nur anzeigen** oder **Speicher steuern**. |
+| Deye, Sunsynk, Sol-Ark über SolarAssistant | **Nur anzeigen** oder **Speicher steuern** (Art des Ziels der Zeitfenster, Ladeziel, Ruhewert, Beginn der sechs Zeitfenster; alles Weitere eingeklappt unter **Erweitert**). |
 | Fronius GEN24 (Modbus) | **Speicher steuern**. |
 
 Selten geänderte Felder mit gültigem Standard (Port, Modbus-Adresse, Wirkungsgrade,
@@ -1413,7 +1415,7 @@ begrenzt die Steuerung eines anderen, gesteuerten Bereichs nicht.
   liefert die Panel-Aktion `shadow`; die Diagnose enthält sie ohne Entitätsnamen.
 
 **Wo er nicht angeboten wird:** Plugins mit eigener Verbindung (Modbus, HTTP, OCPP:
-Fronius direkt, Deye, Huawei, go-e, NRGkick lokal, OCPP, Victron Modbus) schreiben nicht
+Fronius direkt, Deye über Modbus, Huawei, go-e, NRGkick lokal, OCPP, Victron Modbus) schreiben nicht
 über Home Assistant; ihre Befehle ließen sich nicht zurückhalten. Für sie ist der
 Probebetrieb gesperrt, das Panel nennt den Grund, und die API lehnt die Anforderung
 ab. Bei einer Speichergruppe gilt er nur, wenn alle Speicher über Home Assistant
@@ -2428,6 +2430,13 @@ mit Watchdog gesteuert werden. Der Monitoring-Anschluss muss zur Hardwareversion
 passen. [Anschluss, Einrichtung und Grenzen](docs/PLUGINS.md#deye-sun-12k-sg04lp3-eu-direkt-über-modbus).
 Für ein Gateway auf Basis von ESPHome gibt es eine
 [Anleitung mit Beispielkonfiguration](docs/deye-esphome-gateway.md).
+
+Für **Deye, Sunsynk und Sol-Ark mit SolarAssistant** steuert die Energiezentrale den Speicher
+über die Entitäten, die SolarAssistant in Home Assistant anlegt (Lade-, Entlade- und
+Netzladestrom, Ziel der sechs Zeitfenster): ohne eigene Verbindung zum Wechselrichter und mit
+[Probebetrieb](#probebetrieb-mitrechnen-ohne-zu-schreiben). Die Erkennung nennt, welche nötige
+Entität fehlt oder in Home Assistant ausgeschaltet ist.
+[Verbindung, Einstellungen und Grenzen](docs/PLUGINS.md#solarassistant-deye-sunsynk-sol-ark-über-home-assistant).
 
 Für **Huawei SUN2000 mit LUNA2000** gibt es eine lokale Anbindung über den SDongle
 per Modbus TCP. Messwerte von Wechselrichter, Akku und Huawei-Netzzähler brauchen

@@ -38,6 +38,33 @@ Neue Treiber implementieren `BatteryDriver` oder `WallboxDriver` in
 `custom_components/eos_energiezentrale/energy/control/drivers.py` und werden in der
 entsprechenden Registry sowie der Typauswahl registriert. Fachliche Tests ergänzen.
 
+## Speicher über SolarAssistant
+
+Das Plugin `solarassistant` (Deye, Sunsynk, Sol-Ark) setzt die Einstellungen, die SolarAssistant
+in Home Assistant anlegt: Lade-, Entlade- und Netzladestrom, das Ziel der sechs Zeitfenster
+(Spannung oder Ladestand) und optional Arbeitsmodus und PV-Einspeisung. Die Einrichtung steht in
+[PLUGINS.md](PLUGINS.md#solarassistant-deye-sunsynk-sol-ark-über-home-assistant); die Erkennung
+füllt alle Entitäten vor und nennt fehlende oder in Home Assistant ausgeschaltete.
+
+Wie die Regelung mit dem Plugin arbeitet:
+
+- SolarAssistant schreibt nacheinander (etwa 5 s je Wert) und meldet einen Wert erst nach 3 bis
+  55 s zurück. Das Plugin wartet nie: Es vergleicht in jedem Zyklus Wunsch und Zustand und
+  schreibt nur Abweichendes. Ein noch unterwegs befindlicher anderer Wert wird überschrieben.
+- Ohne Rückmeldung wird nach `readback_timeout_s` (Vorgabe 120 s) erneut geschrieben, höchstens
+  dreimal, danach alle zehn Minuten; dann zeigt die Diagnose „Einstellung nicht bestätigt“ ohne
+  Entität und Wert.
+- Ist eine nötige Entität nicht verfügbar, wird nichts geschrieben; der Zyklus wiederholt sich.
+- Die Rückgabe (Automatik: kein Netzladen, Ziele auf den Ruhewert, Ströme auf das Maximum,
+  Arbeitsmodus normal) wird aus dem Lesezyklus zurückgelesen und bei Bedarf wiederholt, weil die
+  Regelung das Plugin nach der Rückgabe nicht mehr aufruft.
+- Im Probebetrieb (`writes_via_home_assistant`) wird nichts geschrieben und nicht gewartet.
+
+Nicht abgedeckt: ein Preis- oder Einspeisemodell (nur die eingestellten Arbeitsmodi), eine Regel
+„nur mit frischem Ladestand über dem Minimum entladen“ (ohne Plan oder bei veraltetem Ladestand
+gibt der Kern den Speicher an die Automatik zurück) und eine Korrektur der Uhr des Wechselrichters
+(nur der Abstand `window_margin_min` an der Fenstergrenze).
+
 ## Regelung
 
 Die Integration prüft alle fünf Sekunden, einschließlich jeder vollen Minute.

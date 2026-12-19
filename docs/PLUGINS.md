@@ -15,6 +15,7 @@ wird die Tabelle angepasst.
 | Huawei SUN2000 with LUNA2000 / Modbus TCP | `huawei_modbus` | 🧪 Im Praxistest | SUN2000 mit LUNA2000 über SDongle; Steuerung stabil, vereinzelte Timeouts des SDongle ([#98](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/98)). Zweite Anlage im Aufbau: SUN2000 10 kWp mit 10-kWh-Akku |
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | 🧪 Im Praxistest | Lesefehler und Ladeabbrüche aus dem Praxistest in v0.36.0 behoben, Bestätigung ausstehend ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
+| SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | Simulierte Entitäten | Hardwaretest steht aus; Entitätsnamen und Optionstexte stammen aus einer Deye-Anlage und sind öffentlich nicht belegt |
 | OCPP 1.6J – direct connection | `ocpp` | Emulator | Kein Hardwaretest dokumentiert |
 | Victron GX (Home Assistant official) | `victron_gx` | Simulierte Entitäten | Hardwaretest steht aus |
 | Victron Venus MQTT / HACS | `victron_ha` | Simulierte Entitäten | Hardwaretest steht aus |
@@ -640,6 +641,121 @@ Steuerung sind Vorzeichen, erzwungene Ladung und deren Dauer sowie die Rückgabe
 am Gerät zu bestätigen.
 
 Quelle: Huawei, „Solar Inverter Modbus Interface Definitions“ (SUN2000).
+
+## SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant
+
+Dieses Plugin steuert einen Speicher über die Entitäten, die **SolarAssistant** per MQTT in
+Home Assistant anlegt. Es braucht keine eigene Verbindung zum Wechselrichter: Alles, was die
+Energiezentrale liest und setzt, sind Home-Assistant-Entitäten. Deshalb funktioniert hier auch der
+[Probebetrieb](../README.md#probebetrieb-mitrechnen-ohne-zu-schreiben).
+
+### Wie die Verbindung gedacht ist
+
+1. SolarAssistant liest den Wechselrichter und legt dessen Messwerte und Einstellungen in Home
+   Assistant an. Wie man das in SolarAssistant einschaltet (Home-Assistant-Anbindung, Änderungen
+   an Einstellungen erlauben), steht in der Dokumentation von SolarAssistant.
+2. Die Energiezentrale erkennt das Gerät an der Kennung seiner Entitäten (`unique_id` endet auf
+   `_inverter_<Nummer>_<Einstellung>`), nicht am Namen des Geräts. Beim Hinzufügen eines Speichers
+   steht es in der Liste der gefundenen Geräte, alle Entitäten sind vorbelegt.
+3. Fehlt für die Steuerung eine nötige Einstellung oder ist ihre Entität in Home Assistant
+   ausgeschaltet, steht das hinter dem Gerät in der Liste („Steuerung unvollständig: nicht
+   gefunden: … / in Home Assistant ausgeschaltet: …“). Die Steuerung bleibt dann aus, und EOS
+   liest nur. Entität in Home Assistant einschalten (Einstellungen → Geräte & Dienste → Entitäten)
+   und das Gerät erneut hinzufügen.
+4. Erst **Nur anzeigen**, dann im **Probebetrieb** mitrechnen lassen und die Befehle mit dem
+   vergleichen, was die bisherige Steuerung tut. Erst dann auf **Ein** stellen.
+
+Voraussetzung im Wechselrichter: Die Zeitsteuerung (Time of Use) mit den sechs Zeitfenstern muss
+eingeschaltet sein (in der Entwicklungsanlage ist es der Schalter `use_timer`; das Plugin
+schaltet ihn nicht), sonst wirken die Ziele der Zeitfenster nach den Erfahrungen der
+Entwicklungsanlage nicht. Das Plugin schreibt nur die Werte der Einstellungen; ob der
+Wechselrichter sie ausführt, entscheidet seine Firmware. Gibt es mehrere Wechselrichter in einem
+Gerät (`_inverter_1_`, `_inverter_2_` …), nimmt die Erkennung den mit der kleinsten Nummer.
+
+### Welche Entitäten gebraucht werden
+
+| Einstellung (Ende der `unique_id`) | Pflicht | Wofür |
+| --- | --- | --- |
+| `max_charge_current`, `max_discharge_current`, `max_grid_charge_current` | ja | Lade-, Entlade- und Netzladestrom in A |
+| `voltage_point_1` … `voltage_point_6` **oder** `capacity_point_1` … `capacity_point_6` | ja, je nach Akkuart | Ladeziel der sechs Zeitfenster in V (Bleiakku, AGM, viele 48-V-Akkus) oder in % (Lithium mit BMS) |
+| `grid_charge_point_1` … `grid_charge_point_6` | optional, aber alle sechs oder keiner | Netzladen je Zeitfenster ein/aus |
+| `grid_charge` | optional | Netzladen insgesamt (Auswahl Enabled/Disabled) |
+| `work_mode` | optional | Arbeitsmodus, nur für das Entladen ins Netz und die Rückgabe |
+| `solar_export_when_battery_full` | optional | Einspeisung von PV-Überschuss bei vollem Akku |
+
+Ohne die sechs Schalter und ohne `grid_charge` kann das Plugin laden und entladen begrenzen, aber
+nicht aus dem Netz laden. Die Optionstexte von `work_mode`, `grid_charge` und
+`solar_export_when_battery_full` (zum Beispiel `Zero export to CT`, `Selling first`, `Enabled`)
+sind in der öffentlichen Dokumentation von SolarAssistant nicht beschrieben; sie stammen aus der
+Entwicklungsanlage. Das Plugin gleicht sie zur Laufzeit mit den Optionen der Entität ab und setzt
+nichts, was die Entität nicht anbietet.
+
+### Einstellungen des Plugins
+
+| Feld | Bedeutung | Beispiel |
+| --- | --- | --- |
+| `soc` | Ladestand in %. Vorgabe: der Sensor der SolarAssistant-Entitäten; ein eigener Zähler lässt sich einsetzen. | – |
+| `battery_power` / `battery_power_sign` | Optional: Akkuleistung mit Vorzeichen. SolarAssistant meldet Laden positiv (`charging_positive`). | – |
+| `battery_voltage` | Optional: gemessene Akkuspannung für die Umrechnung von Watt in Ampere. Fehlt sie oder ist sie älter als zwei Minuten, gilt die Nennspannung. | – |
+| `target_control` | Ziel der Zeitfenster: `voltage` oder `capacity`. | `voltage` |
+| `charge_target` / `idle_target` | Ladeziel im aktiven Zeitfenster und Ruhewert der anderen. Leer: 55,2 V / 48,0 V bzw. 100 % / 10 %. Der Ruhewert muss kleiner als das Ladeziel sein. | 55,2 / 48,0 (AGM) |
+| `window_times` | Beginn der sechs Zeitfenster (hh:mm, Komma getrennt). SolarAssistant bietet dafür keine Entität an. | `01:00,05:00,09:00,13:00,17:00,21:00` |
+| `window_margin_min` | Nähe zur Fenstergrenze in Minuten, in der auch das Nachbarfenster geschaltet wird (Uhr des Wechselrichters kann abweichen). | 5 |
+| `battery_nominal_voltage` | Nennspannung für die Umrechnung ohne frische Messung. | 48 |
+| `grid_to_battery_efficiency` | Anteil der Netzenergie, der im Akku ankommt. Netzladestrom = Akkustrom ÷ Wirkungsgrad. | 0,93 |
+| `max_current_a` | Optional: Obergrenze für alle Ströme, wenn sie unter der Grenze des Wechselrichters liegen soll. Sonst gilt das Maximum der Entität. | 150 |
+| `normal_work_mode` / `export_work_mode` | Arbeitsmodus im Normalbetrieb und beim gewollten Entladen ins Netz. | `Zero export to CT` / `Selling first` |
+| `solar_export_when_full` | `unchanged` (Vorgabe), `enabled` oder `disabled`: wird mit jedem Befehl und bei der Rückgabe gesetzt. | `unchanged` |
+| `grid_discharge_supported` | Entladen ins Netz erlauben (nur mit `work_mode`). Die globale Exportfreigabe bleibt zusätzlich nötig. | aus |
+| `readback_timeout_s` | Sekunden, bis ein nicht gemeldeter Wert erneut geschrieben wird. | 120 |
+
+### Was ein Befehl setzt
+
+| Befehl von EOS | Einstellungen im Wechselrichter |
+| --- | --- |
+| Automatik (Eigenverbrauch, auch die Rückgabe) | Netzladen in allen Zeitfenstern aus, Ziele auf den Ruhewert, Netzladestrom 0, Lade- und Entladestrom auf das Maximum, Arbeitsmodus normal, PV-Einspeisung wie eingestellt |
+| Grenzen (`limits`) | Lade- und Entladestrom = Leistung ÷ Spannung, ganze Ampere (abgerundet), zwischen 0 und dem Maximum; Netzladen aus |
+| Entladen sperren (`block_discharge`) | Entladestrom 0 |
+| Netzladen (`grid_charge`) | Netzladen nur im gerade gültigen Zeitfenster (Schalter und Ladeziel im selben Fenster); Netzladestrom = Ladeleistung ÷ Wirkungsgrad ÷ Spannung; Entladestrom 0. Nahe einer Fenstergrenze wird auch das Nachbarfenster geschaltet |
+| Entladen ins Netz (`grid_discharge`) | nur wenn erlaubt: Arbeitsmodus `export_work_mode` und Entladestrom nach der Leistung, Ladestrom 0; sonst nicht unterstützt |
+
+`max_grid_charge_current` begrenzt im Zeitfenster mit Netzladen den **gesamten** Ladestrom, nicht
+nur den Anteil aus dem Netz. Der PV-Anteil am Laden ist dann nicht mehr frei. Außerhalb des
+Netzladens steht er auf 0, wie es die bisherige Node-RED-Regel in der Entwicklungsanlage tut; das
+überschreibt einen eigenen Zeitplan des Wechselrichters für das Netzladen.
+
+### Schreiben und Rückmeldung
+
+SolarAssistant arbeitet Schreibaufträge nacheinander ab; ein geänderter Wert erscheint erst nach
+einigen Sekunden bis zu knapp einer Minute als Zustand in Home Assistant. Die Regelung wartet
+deshalb nie auf eine Antwort:
+
+- In jedem Zyklus vergleicht das Plugin den gewünschten mit dem gemeldeten Wert und schreibt nur,
+  was abweicht, in sinnvoller Reihenfolge (beim Netzladen zuerst Ziel und Strom, dann der Schalter;
+  beim Zurücknehmen zuerst sperren, dann lockern). Ein noch unterwegs befindlicher, anderer Wert
+  wird überschrieben, auch wenn der gemeldete Zustand zufällig dem neuen Ziel entspricht.
+- Meldet der Wechselrichter einen Wert nicht innerhalb von `readback_timeout_s`, wird er erneut
+  geschrieben, höchstens dreimal. Danach alle zehn Minuten, mit einer Meldung in der Diagnose
+  („Einstellung nicht bestätigt“, ohne Entität und Wert); das Log läuft nicht voll.
+- Ist eine nötige Entität `unavailable` oder `unknown`, wird nichts geschrieben. Die Regelung
+  versucht es im nächsten Zyklus erneut; hält es an, erscheint eine Meldung.
+- Die Rückgabe wird ebenso zurückgelesen: Erst wenn alle Einstellungen den Ausgangszustand zeigen,
+  gilt sie als erledigt; fehlende Werte werden erneut geschrieben.
+- Im Probebetrieb wird nichts geschrieben und nicht gewartet; die Befehle erscheinen in der
+  Befehlsliste.
+
+### Grenzen
+
+- Ein Preis- oder Einspeisemodell hat das Plugin nicht: Es setzt nur die eingestellten
+  Arbeitsmodi und die Einstellung für die PV-Einspeisung. Ein Abregeln bei negativen Preisen
+  ist damit nicht abgedeckt.
+- Die Uhr des Wechselrichters kann abweichen. Das Plugin gleicht das nur durch den Abstand
+  `window_margin_min` an der Fenstergrenze aus.
+- Die offizielle SolarAssistant-Integration (mit anderer Kennung der Entitäten) wird nicht
+  erkannt; Entitäten lassen sich von Hand im Feld „Einstellungen aus SolarAssistant“ zuordnen.
+- Ohne Plan oder bei veraltetem Ladestand gibt der Kern den Speicher zurück (Automatik). Eine
+  Regel „nur mit frischem Ladestand über dem Minimum entladen“ gibt es im Kern nicht; mit
+  Automatik entlädt der Wechselrichter bis zu seiner eigenen Grenze.
 
 ## go-e Charger direkt über die lokale HTTP-API v2
 
