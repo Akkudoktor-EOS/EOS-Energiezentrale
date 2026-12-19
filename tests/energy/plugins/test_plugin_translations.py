@@ -160,18 +160,21 @@ def test_a_wrong_entity_is_named_on_its_field_in_plain_words(kind, plugin, facto
         assert plugin_field_errors(factory, {field.key: wrong}, PluginParameterError('x', field.key)) == expected
 
 
-def test_the_wallbox_status_asks_for_a_sensor_or_a_select_entity():
+def test_the_wallbox_status_asks_for_a_sensor_or_a_select_entity_or_else_the_plug():
     factory = WALLBOX_DRIVERS['generic']
     field = next(field for field in factory.configuration if field.key == 'status')
     assert entity_error(field) == 'pick_select_sensor'
-    # Status and plug both left empty: the plugin needs one of them.
+    assert plugin_field_errors(factory, {'status': 'switch.ev'}, PluginParameterError('x', 'status')) == \
+        {'status': 'pick_select_sensor'}
+    # Status and plug both left empty: the plugin needs one of them, and the error says so.
     values = plugin_input(factory, {'power': 'sensor.ev_w', 'enable': 'switch.ev', 'current': 'number.ev_a',
                                     'phases': 'sensor.ev_phases', 'phase_switching': False})
     with pytest.raises(PluginParameterError) as error:
         configured(factory, values)
-    assert plugin_field_errors(factory, values, error.value) == {'status': 'pick_select_sensor'}
-    assert texts('de')['config_subentries']['vehicle']['error']['pick_select_sensor'] == \
-        'Bitte einen Sensor oder eine Auswahlliste wählen.'
+    assert plugin_field_errors(factory, values, error.value) == {'status': 'status_or_plug'}
+    errors = texts('de')['config_subentries']['vehicle']['error']
+    assert errors['pick_select_sensor'] == 'Bitte einen Sensor oder eine Auswahlliste wählen.'
+    assert 'Stecker verbunden' in errors['status_or_plug']
 
 
 def test_other_wrong_values_name_their_field_and_mappings_point_to_the_advanced_section():
