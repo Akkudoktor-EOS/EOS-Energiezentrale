@@ -4,9 +4,11 @@ from collections.abc import Mapping
 from datetime import datetime, timezone
 import json
 import logging
+import re
 from time import monotonic
 
-from homeassistant.helpers import entity_registry as er
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er, translation
 
 from ..energy.control.appliances import BUTTONS, RELEASES, SELECTS, SWITCHES, Appliances, domain
 from ..energy.control.controller import Controller
@@ -32,6 +34,9 @@ HOLD_FIELDS = {'program_missing': 'program', 'release_missing': 'release_entity'
                'power_on_unanswered': 'power_switch'}
 # Waits that call for a look at the device; the others are only information.
 HOLD_WARNINGS = frozenset({'program_missing', 'power_on_unanswered'})
+# The language the panel got from Home Assistant; it names a translation file, so nothing else is passed on.
+LANGUAGE = re.compile(r'[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})?')
+MAX_LABEL = 120
 # Settings the Home Assistant entities of an appliance change.
 ENTITY_FIELDS = frozenset({'auto', 'energy_wh', 'duration_min'})
 
@@ -179,6 +184,37 @@ class ApplianceService:
                    for kind, rows in result.items() if isinstance(rows, list)},
                 'programs': result['programs'], 'chosen': result['chosen']}
 
+    async def program_labels(self, programs, language):
+        """The names Home Assistant shows for the options of selections, as {entity: {option: text}} (event loop).
+
+        These are Home Assistant's own translations of the states of a selection
+        (``component.<platform>.entity.select.<translation key>.state.<option>``), in the language of the
+        panel's user. The option itself stays what is stored and sent; an option without a translation, a
+        selection without a translation key or a translation that cannot be loaded simply has no name.
+        """
+        hass = self.coordinator.hass
+        registry = er.async_get(hass)
+        prefixes, platforms = {}, set()
+        for entity_id in programs:
+            entry = registry.async_get(entity_id)
+            if entry is not None and entry.translation_key and entry.platform:
+                prefixes[entity_id] = f'component.{entry.platform}.entity.select.{entry.translation_key}.state.'
+                platforms.add(entry.platform)
+        if not prefixes:
+            return {}
+        language = language if isinstance(language, str) and LANGUAGE.fullmatch(language) else hass.config.language
+        try:
+            texts = await translation.async_get_translations(hass, language, 'entity', platforms)
+        except (HomeAssistantError, OSError, ValueError):
+            return {}
+        labels = {}
+        for entity_id, prefix in prefixes.items():
+            found = {option: text[:MAX_LABEL] for option in programs[entity_id]
+                     if isinstance(text := texts.get(prefix + option), str) and text.strip()}
+            if found:
+                labels[entity_id] = found
+        return labels
+
     def chosen_program(self, entity_id):
         """The program an appliance shows as chosen, or ''; read in the event loop.
 
@@ -257,14 +293,18 @@ class ApplianceService:
                 found[row['config']['id']] = 'program_start'
         return found
 
-    async def async_request(self, values):
-        """List the appliances, or apply exactly one operation first."""
+    async def async_request(self, values, language=None):
+        """List the appliances, or apply exactly one operation first.
+
+        ``language`` is the one of the panel's user; it only decides the names shown for programs.
+        """
         coordinator = self.coordinator
         if coordinator.closing:
             raise ValueError('Integration is stopping')
         if len(values) > 1 or values.keys() - set(OPERATIONS):
             raise BackendError('Unknown appliance request', reason='unknown_fields')
         choices = self.choices()
+        choices['labels'] = await self.program_labels(choices['programs'], language)
         async with coordinator.work_lock:
             def run():
                 with self.app.lock:

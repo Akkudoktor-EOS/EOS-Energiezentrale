@@ -1903,6 +1903,7 @@
     "profiles.assign_plain": "Gespeichert wird keine Kopie: Das Gerät verwendet danach wieder die Grundlage „{name}“.",
     "appliances.program": "Programm",
     "appliances.program_info": "Das Programm, das EOS auswählt und startet. Vorgabe ist das am Gerät gewählte Programm.",
+    "appliances.program_shown": "Programm: {program}",
     "appliances.release_entity": "Fernstart erlaubt (optional)",
     "appliances.release_info": "Sensor oder Schalter, der an ist, solange das Gerät aus der Ferne gestartet werden darf (Home Connect: „Fernstart“). Leer: EOS startet ohne diese Prüfung.",
     "appliances.program_state_entity": "Betriebszustand (optional)",

@@ -156,6 +156,43 @@ describe('household appliances', () => {
       power_switch: MACHINE.power_switch } }])
   })
 
+  it('shows the programs as Home Assistant names them while storing and sending the option itself', async () => {
+    const choices = { control: [{ entity: PROGRAM, name: 'Geschirrspüler Aktives Programm' }], power: [],
+      programs: { [PROGRAM]: ['eco_50', 'auto_2', 'unnamed_3'] }, chosen: { [PROGRAM]: 'eco_50' },
+      labels: { [PROGRAM]: { eco_50: 'Eco 50 °C', auto_2: 'Auto 2' } } }
+    const { sent, click, fill, submit, text } = open([{ config: MACHINE }], { choices })
+    // The card names the program; the form offers the names beside the options and names the one entered.
+    await flush()
+    expect(text('.appliance-card [data-program]')).toBe('Programm: Eco 50 °C')
+    await click('edit')
+    expect([...root.querySelectorAll('#appliance-programs option')].map(item => [item.getAttribute('value'), item.textContent])).toEqual(
+      [['eco_50', 'Eco 50 °C'], ['auto_2', 'Auto 2'], ['unnamed_3', '']])
+    const program = root.querySelector<HTMLInputElement>('[name="program"]')!
+    expect(program.value).toBe('eco_50')
+    expect(program.parentElement!.querySelector('small')!.textContent).toBe('Eco 50 °C')
+    await fill('program', 'auto_2')
+    expect(program.parentElement!.querySelector('small')!.textContent).toBe('Auto 2')
+    await fill('program', 'unnamed_3')
+    expect(program.parentElement!.querySelector('small')!.textContent).toContain('EOS auswählt')
+    await fill('program', 'auto_2')
+    await submit()
+    expect((sent[0]!['save'] as Record<string, unknown>)['program']).toBe('auto_2')
+  })
+
+  it('shows a program without a name as it is', async () => {
+    const choices = { control: [], power: [], programs: { [PROGRAM]: ['eco_50'] }, labels: { 'select.other': { eco_50: 'Fremd' } } }
+    const { text } = open([{ config: MACHINE }], { choices })
+    await flush()
+    expect(text('.appliance-card [data-program]')).toBe('Programm: eco_50')
+  })
+
+  it('names no program for an appliance that a switch starts', async () => {
+    const { text } = open([{ config: DISHWASHER }])
+    await flush()
+    expect(root.querySelector('.appliance-card')).not.toBeNull()
+    expect(text('.appliance-card [data-program]')).toBe('')
+  })
+
   it('says that a device switched on does not get ready, without an error', async () => {
     const { text } = open([{ config: MACHINE }], { patch: { hint: 'power_on_unanswered' } })
     expect(text('.appliance-card [data-hint]')).toContain('eingeschaltet')

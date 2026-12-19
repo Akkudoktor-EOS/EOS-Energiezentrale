@@ -1803,6 +1803,13 @@ Verhalten:
   Zyklus erneut und startet, sobald das Gerät bereit ist. Das ist kein Fehler und erscheint nur einmal je
   Änderung im Protokoll (Hinweis `appliance_waiting`, siehe [LOGGING.md](docs/LOGGING.md)). Ist das
   Zeitfenster vorbei, bevor das Gerät bereit war, gilt der Lauf als verpasst.
+- **Programmnamen:** Das Panel zeigt Programme so, wie Home Assistant die Optionen der Auswahl benennt
+  (bei Home Connect z. B. „Eco 50 °C“ statt `dishcare_dishwasher_program_eco_50`), in der Sprache des
+  Panels: auf der Gerätekarte, in der Vorschlagsliste und unter dem Feld **Programm**. Gespeichert und an
+  Home Assistant gesendet wird immer die Option selbst; hat eine Option keinen Namen, zeigt das Panel sie
+  unverändert. Die Namen stammen aus den Übersetzungen der Integration des Geräts in Home Assistant
+  (`component.<integration>.entity.select.<Schlüssel>.state.<Option>`); eine Auswahl ohne Übersetzungsschlüssel
+  hat keine Namen.
 - **Einschalten vor dem Start (optional):** Ist ein Schalter für „Gerät einschalten“ eingetragen, schaltet EOS
   ein ausgeschaltetes Gerät ein, bevor es das Programm startet. Das geschieht nur, wenn der Fernstart
   freigegeben ist (ohne Freigabe schaltet EOS nie ein), der Schalter „aus“ meldet und das Gerät nicht bereit

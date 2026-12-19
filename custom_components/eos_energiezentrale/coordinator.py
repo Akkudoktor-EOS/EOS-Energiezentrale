@@ -356,8 +356,8 @@ class EnergyCoordinator(DataUpdateCoordinator):
     async def async_overview(self, values):
         return await self.overview.async_request(values)
 
-    async def async_appliances(self, values):
-        return await self.appliances.async_request(values)
+    async def async_appliances(self, values, language=None):
+        return await self.appliances.async_request(values, language)
 
     async def async_appliance_change(self, identity, values, source):
         """A setting of one appliance changed through its entity; logged by name, never by value."""

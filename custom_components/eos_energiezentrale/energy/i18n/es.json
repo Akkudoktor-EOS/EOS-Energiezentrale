@@ -1903,6 +1903,7 @@
     "profiles.assign_plain": "No se guarda ninguna copia: después el dispositivo usa la base «{name}».",
     "appliances.program": "Programa",
     "appliances.program_info": "El programa que EOS elige e inicia. Por defecto: el programa elegido en el aparato.",
+    "appliances.program_shown": "Programa: {program}",
     "appliances.release_entity": "Inicio remoto permitido (opcional)",
     "appliances.release_info": "Sensor o interruptor que está activado mientras el aparato puede iniciarse a distancia (Home Connect: «Inicio remoto»). Vacío: EOS arranca sin esta comprobación.",
     "appliances.program_state_entity": "Estado de funcionamiento (opcional)",

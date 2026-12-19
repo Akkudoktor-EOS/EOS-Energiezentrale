@@ -4,7 +4,9 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from homeassistant import loader
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 
 from custom_components.eos_energiezentrale.bridge.adapter import HomeAssistantAdapter
 from custom_components.eos_energiezentrale.const import DEFAULTS
@@ -66,7 +68,7 @@ class ApplianceTests(ApplianceCase):
         choices = (await self.send())['result']['choices']
         self.assertEqual(choices, {'control': [{'entity': PLUG, 'name': 'Kitchen plug'}], 'power': [{'entity': 'sensor.plug', 'name': 'plug'}],
                                    'release': [{'entity': PLUG, 'name': 'Kitchen plug'}], 'state': [],
-                                   'switch': [{'entity': PLUG, 'name': 'Kitchen plug'}], 'programs': {}, 'chosen': {}})
+                                   'switch': [{'entity': PLUG, 'name': 'Kitchen plug'}], 'programs': {}, 'chosen': {}, 'labels': {}})
 
     async def test_a_created_appliance_is_planned_started_and_reported_to_eos(self):
         created = (await self.send(save=DISHWASHER))['result']['appliances'][0]
@@ -303,6 +305,54 @@ class ProgramStartTests(ApplianceCase):
             data = await self.poll(self.coordinator)
             await self.settle()
         self.assertEqual((self.calls, self.selected, data['appliances'][0]['hint']), ([], [], 'release_missing'))
+
+    def register(self, key='active_program', platform='home_connect'):
+        """The selection as the integration of the device registers it, with the translation key of its states."""
+        loader.async_setup(self.hass)  # Home Assistant finds the integrations and their translations
+        # The registry avoids an id the state machine already uses.
+        self.hass.states.async_remove(SELECT)
+        entry = er.async_get(self.hass).async_get_or_create('select', platform, 'dw-active',
+                                                            suggested_object_id='dishwasher_active_program', translation_key=key)
+        self.assertEqual(entry.entity_id, SELECT)
+        self.hass.states.async_set(SELECT, 'unknown', {'options': OPTIONS, 'friendly_name': 'Active program'})
+
+    async def names(self, **message):
+        answer = await self.client.request('appliances', {}, **message)
+        self.assertIn('result', answer, answer)
+        return answer['result']['choices']['labels']
+
+    async def test_the_programs_are_named_as_home_assistant_names_the_options_of_the_selection(self):
+        self.register()
+        german, english = await self.names(language='de'), await self.names(language='en')
+        # Home Assistant's own texts, one per language; the option itself is what is stored and sent.
+        for labels in (german, english):
+            self.assertEqual(set(labels), {SELECT}, labels)
+            self.assertTrue(all(text and text != option for option, text in labels[SELECT].items()), labels)
+        self.assertNotEqual(german[SELECT][PROGRAM], english[SELECT][PROGRAM])
+        choices = (await self.send())['result']['choices']
+        self.assertEqual(choices['programs'], {SELECT: OPTIONS})
+
+    async def test_a_selection_without_translation_key_or_option_text_has_no_names(self):
+        self.assertEqual(await self.names(language='de'), {})
+        self.register(key='no_such_program_selection')
+        self.assertEqual(await self.names(language='de'), {})
+
+    async def test_only_a_plain_language_code_is_used_and_a_failing_translation_gives_no_names(self):
+        self.register()
+        asked = []
+
+        async def translations(hass, language, category, integrations):
+            asked.append((language, category, set(integrations)))
+            return {f'component.home_connect.entity.select.active_program.state.{PROGRAM}': 'Eco 50 °C'}
+        with patch('custom_components.eos_energiezentrale.bridge.appliances.translation.async_get_translations', translations):
+            labels = await self.names(language='../../secrets')
+            self.assertEqual((labels, asked), ({SELECT: {PROGRAM: 'Eco 50 °C'}}, [(self.hass.config.language, 'entity', {'home_connect'})]))
+            await self.names(language='es-419')
+            self.assertEqual(asked[-1][0], 'es-419')
+        with patch('custom_components.eos_energiezentrale.bridge.appliances.translation.async_get_translations',
+                   side_effect=HomeAssistantError('broken')):
+            self.assertEqual(await self.names(language='de'), {})
+            self.assertEqual((await self.send())['result']['choices']['programs'], {SELECT: OPTIONS})
 
     async def test_a_program_is_started_through_the_selection_and_confirmed_by_the_operation_state(self):
         await self.due()

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import DeviceIcon from '@/components/overview/DeviceIcon.vue'
 import { useHost } from '@/composables/useHost'
 import type { Appliance, DeviceSnapshot } from '@/types/device'
@@ -26,6 +26,8 @@ interface Choices {
   /** The options of every selection that may start a program, and the program each appliance shows as chosen. */
   readonly programs?: Readonly<Record<string, readonly string[]>>
   readonly chosen?: Readonly<Record<string, string>>
+  /** The names Home Assistant shows for the options of a selection; options without a name are not listed. */
+  readonly labels?: Readonly<Record<string, Readonly<Record<string, string>>>>
 }
 interface Answer { readonly appliances: readonly Appliance[]; readonly choices: Choices }
 type Operation = 'save' | 'remove' | 'schedule' | 'cancel' | 'start' | 'finish'
@@ -88,9 +90,20 @@ async function edit(item?: Appliance) {
   }
 }
 const entityName = (entity: string, kind: 'control' | 'power' | 'release' | 'state' | 'switch') => choices.value?.[kind]?.find(item => item.entity === entity)?.name ?? ''
+// The cards name the programs as Home Assistant does; the names come with the choices, which are read once for them.
+watch(() => appliances.value.some(item => item.program), async wanted => {
+  if (!wanted || choices.value) return
+  try {
+    choices.value = (await host.request<Answer>('appliances', {})).choices
+  } catch {
+    // Only the names are missing: the card shows the option as it is.
+  }
+}, { immediate: true })
 // A selection starts a program: which one, what releases the start and what the state of the device says.
 const isProgram = computed(() => draft.value?.entity.trim().startsWith('select.') ?? false)
 const programs = computed(() => choices.value?.programs?.[draft.value?.entity.trim() ?? ''] ?? [])
+// Only the display is translated: what is stored and sent stays the option itself, and one without a name is shown as it is.
+const programName = (entity: string, option: string) => choices.value?.labels?.[entity.trim()]?.[option.trim()] ?? ''
 // The program chosen on the appliance is the preset as long as none is entered.
 function presetProgram() {
   const value = draft.value
@@ -173,7 +186,7 @@ const open = (item: Appliance) => item.state !== 'off' && item.state !== 'missed
       <template v-if="isProgram">
         <label>{{ t('appliances.program') }}
           <input v-model="draft.program" name="program" type="text" list="appliance-programs" autocomplete="off" autocapitalize="none" spellcheck="false" :aria-invalid="Boolean(errors.program)" @focus="presetProgram">
-          <small v-if="errors.program" class="field-error">{{ errors.program }}</small><small v-else>{{ t('appliances.program_info') }}</small>
+          <small v-if="errors.program" class="field-error">{{ errors.program }}</small><small v-else>{{ programName(draft.entity, draft.program) || t('appliances.program_info') }}</small>
         </label>
         <label>{{ t('appliances.release_entity') }}
           <input v-model="draft.release_entity" name="release_entity" type="text" list="appliance-release" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="binary_sensor.…" :aria-invalid="Boolean(errors.release_entity)">
@@ -202,7 +215,7 @@ const open = (item: Appliance) => item.state !== 'off' && item.state !== 'missed
       </label>
     </div>
     <datalist id="appliance-control"><option v-for="item in choices?.control" :key="item.entity" :value="item.entity">{{ item.name }}</option></datalist>
-    <datalist id="appliance-programs"><option v-for="item in programs" :key="item" :value="item" /></datalist>
+    <datalist id="appliance-programs"><option v-for="item in programs" :key="item" :value="item">{{ programName(draft.entity, item) }}</option></datalist>
     <datalist id="appliance-release"><option v-for="item in choices?.release" :key="item.entity" :value="item.entity">{{ item.name }}</option></datalist>
     <datalist id="appliance-switch"><option v-for="item in choices?.switch" :key="item.entity" :value="item.entity">{{ item.name }}</option></datalist>
     <datalist id="appliance-state"><option v-for="item in choices?.state" :key="item.entity" :value="item.entity">{{ item.name }}</option></datalist>
@@ -227,6 +240,7 @@ const open = (item: Appliance) => item.state !== 'off' && item.state !== 'missed
         <p v-if="item.hint" class="appliance-alert" role="status" :data-hint="item.hint">{{ t(`appliances.hint_${item.hint}`) }}</p>
         <p v-if="item.advice" class="footnote" :data-advice="item.advice">{{ t(`appliances.advice_${item.advice}`) }}</p>
         <small>{{ summary(item) }}</small>
+        <small v-if="item.program" data-program>{{ t('appliances.program_shown', { program: programName(item.entity, item.program) || item.program }) }}</small>
         <small>{{ controlText(item) }}</small>
       </div>
       <div class="appliance-actions">
