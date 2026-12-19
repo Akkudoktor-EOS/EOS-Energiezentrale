@@ -7,6 +7,25 @@ die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Rele
 
 ### Features
 
+- Logo: Die Energiezentrale trägt jetzt das offizielle Akkudoktor-Symbol (mit Zustimmung von Andreas Schmitz, siehe `docs/BRANDING.md`) im Panelkopf, im Energiefluss, als Favicon, als Seitenleisten-Symbol in Home Assistant und als Integrations-Icon (`brand/icon.png`, `icon@2x.png`). Das Icon ist für helle und dunkle Oberflächen gleich; `dark_icon.png` entfällt. Die README zeigt die Akkudoktor-Wortmarke, im dunklen Farbschema in der hellen Variante.
+- Dokumentation: Alle Screenshots sind neu, im dunklen Farbschema und mit synthetischen, aber realistischen Daten eines Modellhaushalts statt Daten einer echten Anlage. Das echte Backend der Integration berechnet sie: Home Assistant mit Koordinator und Regelung, ein lokaler EOS-Ersatz und 24 Stunden echter Regelbetrieb (`tools/screenshots/`, Ablauf in `docs/screenshots/README.md`). `tests/tooling/test_screenshot_model.py` prüft Energiebilanz, SoC-Grenzen und das EOS-Antwortformat. Das bisherige Beispieldatenmodell `tools/demo-data.cjs` und sein Test entfallen. Der Link auf den mobilen Assistenten-Screenshot in `docs/EOS_SETUP.md` funktioniert wieder.
+
+### Bugfixes
+
+- Keine.
+
+### Breaking Changes
+
+- Keine.
+
+### Security
+
+- Keine.
+
+## 1.2.0 - 2026-12-19
+
+### Features
+
 - Releases: Bei der Freigabe wird jetzt die Art des Releases gewählt, jede Auswahl ist ein eigenes geschütztes Environment. Auf `main`: stabiles Release `vX.Y.Z` (`release`), Release Candidate `vX.Y.ZrcN` (`release-candidate`) oder kein Release (`no-release`). Auf `feature/`, `bug/` und `bugfix/`: Entwicklungsstand `vX.Y.ZdevN` (`release-dev`) statt der bisherigen Beta `vX.Y.Zb<GitHub-Run-ID>`, oder kein Release (`no-release`). `N` zählt je Version und Art fortlaufend; ein Quellcommit behält seine Nummer, gleichzeitige Läufe erhalten automatisch die nächste. Die gewählte Auswahl beendet den Lauf, damit die übrigen nicht 30 Tage warten; der Lauf erscheint danach als abgebrochen. Jede Auswahl prüft vorher den Schutz ihres Environments und dass keine zweite Auswahl desselben Laufs gestartet ist. Bestehende Betas bleiben gültig; HACS ordnet `b` < `dev` < `rc` < stabil. Siehe `docs/CI.md`.
 - CI, Abhängigkeitsprüfung: Bekannte Advisories von `pip-audit`/`npm audit` lassen sich jetzt auch dauerhaft annehmen. Hat ein Freigeber des Environments `dependency-findings` den Code-Scanning-Alert jedes gemeldeten Advisories als „Mitigated“ oder „False positive“ geschlossen, wartet der Lauf nicht mehr auf **Approve and deploy**; die Zusammenfassung nennt Alert, Freigeber und Grund. Schließungen durch andere Collaborators, andere Gründe, ein wieder geöffneter Alert oder eine nicht erreichbare API führen wie bisher zur Freigabe pro Lauf. Siehe `docs/CI.md`.
 - Plugin-SDK: `PendingStart` aus `energy/sdk` hilft Wallbox-Plugins, die über einen HA-Schalter freigeben. Es merkt sich den eigenen Start und bestätigt ein Ausschalten erst durch eine danach gemeldete Rückmeldung, weil ein „aus“ kurz nach dem Start noch den Zustand von vor dem Start zeigen kann. Ein nach 60 s noch unbestätigter Start gilt als verloren; danach bestätigt das gelesene „aus“ den Stopp, auch wenn Home Assistant den unveränderten Zustand nicht neu meldet (z. B. ein Zigbee-Schütz). `EntityWallbox` und `switched_socket` nutzen es. Siehe `docs/PLUGINS.md`.
@@ -39,6 +58,11 @@ die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Rele
 - Langsame EOS-Antworten: Messwerte gehen erst nach der Regelung an EOS und verzögern Stopps und Gerätebefehle eines Zyklus nicht mehr. Während einer Berechnung bleibt die letzte Prognose im Panel erhalten, auch bei einer Abfrage im Hintergrund, die schon vor Beginn der Berechnung lief, und wird nach deren Ende sofort neu gelesen.
 - Einrichtungsassistent: Neue Fahrzeuge an Ladegeräten ohne laufende Grenzwert-Übertragung erhalten Stromstufen ab 6 A statt dauerhaft `charge_rates: [0]`; ein erneuter Durchlauf gibt gesperrte Fahrzeuge frei. Die Speicherkapazität stammt aus der Geräteliste, auch bei einem einzelnen Speicher. Eine geänderte Wechselrichter-ID wird abgelehnt, solange ein anderer Wechselrichter denselben Speicher verwendet. Siehe `docs/EOS_SETUP.md`.
 - EOS: Ein gelöschtes Ladeziel hinterlässt bei Fahrzeugen mit Profil keine leere SoC-Spanne mehr, mit der EOS die Planung ablehnt; wird ein Fahrzeug ohne Ladeziel wieder freigegeben, plant EOS es auch nicht bis 100 %. Prognosewerte werden unabhängig vom Zeitzonen-Offset und an Umstellungstagen dem richtigen Zeitabschnitt zugeordnet. Siehe `docs/EOS_COMPATIBILITY.md`.
+- GitHub Action `github/codeql-action/upload-sarif` von Commit `819595899d1cfe1cc8699600736abce75d59edb3` auf Commit `536ab0cf61cdc964bbc218ac93b5274e7c297b2c` aktualisiert (CI); automatisch erfasst.
+- Abhängigkeit `@vitejs/plugin-vue` von 6.0.11 auf 6.1.1 aktualisiert (`frontend/package.json`); automatisch erfasst.
+- Abhängigkeit `vite` von 8.4.0 auf 8.4.1 aktualisiert (`frontend/package.json`); automatisch erfasst.
+- Abhängigkeit `vue` von 3.5.46 auf 3.5.47 aktualisiert (`frontend/package.json`); automatisch erfasst.
+- Abhängigkeit `pytest-xdist` von 3.8.0 auf 3.9.0 aktualisiert (`requirements-dev.txt`); automatisch erfasst.
 
 ### Breaking Changes
 
