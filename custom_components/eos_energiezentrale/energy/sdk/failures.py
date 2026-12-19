@@ -12,7 +12,7 @@ REASONS = frozenset({'unknown_fields', 'invalid_type', 'out_of_range', 'battery_
     'ocpp_unsafe_state', 'ocpp_listener_failed', 'invalid_layout', 'heat_sensors_missing', 'setup_rejected',
     'heat_history_missing', 'heat_model_insufficient', 'heat_model_inaccurate', 'heat_model_profile', 'heat_keys_missing',
     'thermal_model', 'thermal_heat_inference', 'thermal_room_history', 'thermal_forecast', 'thermal_measurement',
-    'thermal_other'})
+    'thermal_other', 'duplicate_device', 'too_many_devices', 'invalid_mode'})
 # Fixed causes of a failed Modbus request (_modbus_tcp.ModbusError.reason).
 TRANSPORT_REASONS = frozenset({'rejected', 'not_acknowledged', 'readback_mismatch', 'invalid_response', 'connection_closed'})
 FIELDS = frozenset({'target_soc', 'pv_target_soc', 'reserve_w', 'regulation_interval_s',
@@ -31,7 +31,10 @@ FIELDS = frozenset({'target_soc', 'pv_target_soc', 'reserve_w', 'regulation_inte
     'heat_flow_min_c', 'heat_flow_max_c', 'heat_base_flow_c', 'heat_start_c', 'heat_flow_at_norm_c',
     'heat_adjustment', 'heat_gain', 'heat', 'heat_model', 'heat_max_electric_w', 'heat_min_electric_w',
     'comfort_min_c', 'comfort_target_c', 'comfort_max_c', 'room_temperature_entity', 'outdoor_temperature_entity', 'heat_thermal_entity',
-    'heat_entity', 'room_model', 'heat_standby_w', 'heat_block_s', 'heat_polish_s', 'heat_startup_wh', 'heat_warmup_s'})
+    'heat_entity', 'room_model', 'heat_standby_w', 'heat_block_s', 'heat_polish_s', 'heat_startup_wh', 'heat_warmup_s',
+    'devices', 'entity', 'room_entity', 'occupancy_entity', 'nominal_w', 'reheat_w', 'boost_w', 'gap_hold_k',
+    'gap_reheat_k', 'gap_boost_k', 'sensor_offset_k', 'hold_c', 'manual_c', 'hvac_mode', 'fan_high', 'fan_quiet',
+    'plan_max_age_min', 'manual_pause_min', 'repeat_min', 'mode'})
 
 
 class BackendError(ValueError):
