@@ -21,7 +21,7 @@ Report vulnerabilities privately using:
 
 Alternatively, create a private GitHub Security Advisory:
 
-https://github.com/szech77/HA_EOS_Akkodoktor_Energiezentrale/security/advisories/new
+https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/security/advisories/new
 
 Please include, when available:
 

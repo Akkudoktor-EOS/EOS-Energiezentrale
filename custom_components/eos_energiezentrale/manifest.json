@@ -17,10 +17,10 @@
     "panel_custom",
     "websocket_api"
   ],
-  "documentation": "https://github.com/szech77/HA_EOS_Akkodoktor_Energiezentrale",
+  "documentation": "https://github.com/Akkudoktor-EOS/EOS-Energiezentrale",
   "integration_type": "hub",
   "iot_class": "local_polling",
-  "issue_tracker": "https://github.com/szech77/HA_EOS_Akkodoktor_Energiezentrale/issues",
+  "issue_tracker": "https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues",
   "requirements": [
     "holidays>=0.108",
     "ocpp>=2.1.0,<3"

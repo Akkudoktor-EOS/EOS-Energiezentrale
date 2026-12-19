@@ -178,7 +178,7 @@ garantieren keine tatsächlich erreichte Lade-/Entladeleistung.
 
 Verhalten, Fehler und Rückgaben sind gegen einen lokalen Modbus-TCP-Testserver
 getestet. Ein Praxistest an einem Victron-GX-System mit ESS-Steuerung läuft stabil
-([#33](https://github.com/szech77/HA_EOS_Akkodoktor_Energiezentrale/issues/33)); andere
+([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)); andere
 GX-Geräte, Firmwarestände und Anlagen können abweichen.
 
 Quellen: [GX Modbus-Handbuch](https://www.victronenergy.com/live/ccgx:modbustcp_faq),
@@ -319,7 +319,7 @@ DVCC also limits solar charging; BMS and hardware can constrain achieved power.
 Communication loss does not guarantee automatic expiry of the settings. Retain
 device-side protections and a suitable local failure strategy. Tests use a local
 protocol emulator; a field test on a Victron GX system with ESS control runs stably
-([#33](https://github.com/szech77/HA_EOS_Akkodoktor_Energiezentrale/issues/33)); other
+([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)); other
 GX devices, firmware versions and installations may differ.
 
 ### Troubleshooting incomplete measurements

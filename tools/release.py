@@ -31,7 +31,7 @@ CHOICE_PREFIX = 'Release choice: '
 MANIFEST = 'custom_components/eos_energiezentrale/manifest.json'
 ORIGIN = '.release-source.json'
 # The original repository; its stable releases define which draft bullets are released.
-DEFAULT_REPOSITORY = 'szech77/HA_EOS_Akkodoktor_Energiezentrale'
+DEFAULT_REPOSITORY = 'Akkudoktor-EOS/EOS-Energiezentrale'
 # Pinned dependencies whose patch/minor or unversioned commit updates get release notes.
 REQUIREMENTS = ('requirements-dev.txt', 'requirements-test.txt')
 FRONTEND_PACKAGE = 'frontend/package.json'

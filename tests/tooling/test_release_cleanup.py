@@ -156,7 +156,7 @@ def test_cleanup_workflow_checks_new_head_without_approving_a_release():
     assert all(f"needs.{key}.result == 'success'" in cleanup['if'] for key in cleanup['needs'])
     assert cleanup['permissions'] == {'contents':'write', 'actions':'write'}
     assert "github.event_name == 'push'" in cleanup['if']
-    assert "github.repository == 'szech77/HA_EOS_Akkodoktor_Energiezentrale'" in cleanup['if']
+    assert "github.repository == 'Akkudoktor-EOS/EOS-Energiezentrale'" in cleanup['if']
     assert "refs/heads/main" not in cleanup['if']
     assert 'clean_changelog' in jobs['required']['needs']
     enforce = jobs['required']['steps'][0]['run']
