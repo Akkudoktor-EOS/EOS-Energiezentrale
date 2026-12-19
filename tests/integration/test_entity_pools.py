@@ -51,3 +51,25 @@ def test_an_own_sensor_is_never_the_best_entity_even_when_it_is_the_only_one_tha
     with registry:
         assert best_entity(hass, HINTS['soc'], ('sensor',), pool) == 'sensor.tesla_ladestand'
         assert best_entity(hass, HINTS['soc'], ('sensor',), pool[:1]) is None
+
+
+def test_a_wallbox_status_is_never_the_state_of_something_else():
+    backup = entry('sensor.backup_backup_manager_state', 'backup', 'enum', None, 'Backup-Manager-Zustand')
+    sun = entry('sensor.sun_state', 'sun', 'enum', None, 'Sonnenstand')
+    named = entry('sensor.ladestation_garage_zustand', 'template', None, None, 'Ladestation Zustand')
+    on_device = SimpleNamespace(**{**vars(entry('sensor.box_state', 'mqtt', 'enum', None, 'Box State')), 'device_id': 'box'})
+    pool = ['sensor.backup_backup_manager_state', 'sensor.sun_state']
+
+    def status(hass, pool, own=device_pages.Affinity()):
+        return best_entity(hass, HINTS['status'], ('sensor', 'input_select'), pool, own=own, key='status', kind='wallbox')
+
+    hass, registry = home(backup, sun, named, on_device)
+    with registry:
+        # A fresh Home Assistant has states of its own: no wallbox status among them, so nothing is suggested.
+        assert status(hass, pool) is None
+        # A state named after a charging point, or on the device of the wallbox's other entities, is one.
+        assert status(hass, [*pool, 'sensor.ladestation_garage_zustand']) == 'sensor.ladestation_garage_zustand'
+        assert status(hass, [*pool, 'sensor.box_state'], device_pages.Affinity(devices=frozenset({'box'}))) == 'sensor.box_state'
+        assert status(hass, [*pool, 'sensor.box_state']) is None
+        # Without a kind the hint alone decides, as for any other field.
+        assert best_entity(hass, HINTS['status'], ('sensor',), pool[:1]) == 'sensor.backup_backup_manager_state'

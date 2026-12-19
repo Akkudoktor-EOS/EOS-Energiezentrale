@@ -451,7 +451,8 @@ def best_entity(hass, hint, domains, pool, taken=(), own=Affinity(), foreign=Aff
     ``taken`` is never suggested. Of the entities that fit domain, device class and unit, the one closest to
     ``own`` wins (``closeness``), then the one matching more words; an entity closer to ``foreign`` (what other
     devices use) than to ``own`` comes last. With the field ``key`` and the ``kind`` of the device a doubtful
-    entity is not suggested at all (``fits``); a storage never gets an entity of a car or a wallbox.
+    entity is not suggested at all (``fits``); a storage never gets an entity of a car or a wallbox, a wallbox no
+    status of something else.
     """
     if hint is None:
         return None
@@ -477,6 +478,10 @@ def best_entity(hass, hint, domains, pool, taken=(), own=Affinity(), foreign=Aff
         if score <= 0:
             continue
         mine = closeness(entity_id, entry, own)
+        if kind == 'wallbox' and key == 'status' and not (mine[0] or mine[1] or _named(_parts(text), KIND_WORDS['vehicle'])):
+            # Many things report a state (backups, updates, the sun): a wallbox status is on the wallbox's device,
+            # of its integration or named after a wallbox or a car.
+            continue
         rank = (mine >= closeness(entity_id, entry, foreign), *mine, score)
         if best_rank is None or rank > best_rank:
             best, best_rank = entity_id, rank

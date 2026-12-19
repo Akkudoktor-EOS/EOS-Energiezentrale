@@ -62,9 +62,12 @@ ENTITY_ERRORS = frozenset({'pick_sensor', 'pick_select', 'pick_number', 'pick_sw
                            'pick_select_sensor', 'pick_number_select_sensor'})
 KIND_ERRORS = {'number': 'enter_number', 'boolean': 'pick_on_off', 'choice': 'pick_choice', 'text': 'enter_text',
                'password': 'enter_text'}
+# Optional fields of which a plugin needs one or the other (kind, plugin, field the plugin names): left empty, the
+# error says so instead of asking for this one field.
+EITHER_ERRORS = {('wallbox', 'generic', 'status'): 'status_or_plug'}
 # Errors the plugin fields can show; every flow that shows plugin fields translates them.
-FIELD_ERRORS = ENTITY_ERRORS | set(KIND_ERRORS.values()) | {'pick_entity', 'value_rejected', 'advanced_invalid',
-                                                            'other_page_invalid'}
+FIELD_ERRORS = ENTITY_ERRORS | set(KIND_ERRORS.values()) | set(EITHER_ERRORS.values()) | {
+    'pick_entity', 'value_rejected', 'advanced_invalid', 'other_page_invalid'}
 
 
 class OptionalEntitySelector(selector.EntitySelector):
@@ -197,6 +200,9 @@ def plugin_field_errors(factory, values, error, shown=None, hidden=()):
         # Victron has its own messages with the allowed values of each field.
         return {field.key: 'victron_' + field.key}
     value = values.get(field.key, field.default)
+    either = EITHER_ERRORS.get((factory.info.kind, factory.info.identifier, field.key))
+    if either and value in (None, ''):
+        return {field.key: either}
     # Empty, e.g. an optional field the plugin still needs in this combination, or of the wrong kind.
     if value in (None, '') or not _passes_type_check(field, value):
         return {field.key: entity_error(field) if field.kind == 'entity' else KIND_ERRORS.get(field.kind, 'enter_text')}
