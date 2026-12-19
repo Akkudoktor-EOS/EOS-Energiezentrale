@@ -417,6 +417,7 @@ Steuerung für ein Gerät eingeschaltet wird.
 | Wie bezahlst du deinen Strom? | Festpreis (mit Preis), Börsenpreis, Tibber oder feste Preise je nach Uhrzeit | Siehe [Strompreis und Einspeisung](#strompreis-und-einspeisung). Preiszone und Mehrwertsteuer kommen aus dem Land von Home Assistant und stehen unter **Erweitert**. Kein Preis ist vorbelegt. |
 | Günstigeres Netzentgelt? | nein / weiß nicht, Modul 1, 2 oder 3 | Nur mit Speicher oder E-Auto (beim erneuten Ausführen auch mit Wärmepumpe). Siehe [§14a EnWG](#14a-enwg). |
 | Einspeisung | feste Vergütung, Direktvermarktung, keine Vergütung | Nur mit Solaranlage. Die feste Vergütung ist aus dem Energie-Dashboard vorbelegt, wenn dort eine steht. |
+| Messwerte geprüft | – | Nur wenn Sensoren für PV, Netz oder Hausverbrauch gesetzt sind. Die Seite steht zuletzt, weil erst dann die Größe der Anlage und der Jahresverbrauch bekannt sind, und sagt in ein bis drei Sätzen, was die Prüfung der letzten Tage fand oder dass sie nach 24 Stunden folgt. Sie ändert nichts und hält die Einrichtung nie auf. Siehe [Prüfung der Messwerte](#prüfung-der-messwerte). |
 | Zusammenfassung | – | Zeigt in ganzen Sätzen, was in EOS eingetragen wird. |
 | Ergebnis | – | Die Einrichtung schreibt die Einstellungen über den [EOS-Einrichtungsassistenten](docs/EOS_SETUP.md) in EOS und lässt EOS einmal planen. Die Seite nennt je Gerät, ob es im Plan ist oder warum nicht (etwa „wird nur angezeigt“ bei einem E-Auto ohne Wallbox), sagt, dass der letzte Knopf den Eintrag anlegt, wo der Plan zu sehen ist (Seitenleiste **EOS Energiezentrale**) und dass noch nichts geschaltet wird. Hat EOS keinen Plan, nennt sie den Grund und bietet **Noch einmal versuchen**, **Angaben ändern** (Zuhause, Solaranlage, Geräte hinzufügen oder entfernen, Strompreis) und **Trotzdem fertigstellen**. |
 
@@ -596,6 +597,54 @@ Verbrauch / Zeitfenster / Schalten**; jede Seite speichert für sich, ein andere
 führt durch seine Messwerte und Steuerung. Gespeicherte Geräte behalten ihr Format,
 ihre IDs und Entitäten.
 
+#### Prüfung der Messwerte
+
+Falsch zugeordnete Sensoren sind der häufigste Grund, warum EOS still falsch rechnet.
+Die Prüfung liest Stundenmittel der letzten sieben Tage aus der Statistik von Home
+Assistant (der Recorder ist optional; fehlt er, dient der lokale Verlauf) und sucht:
+
+| Befund | Woran er erkannt wird |
+|---|---|
+| Vorzeichen der Netzleistung oder des Speichers umgekehrt | Mit viel PV steigt der Bezug, statt zu sinken; die Bilanz geht nur mit umgekehrtem Vorzeichen auf. |
+| Einheit um den Faktor 1000 daneben | Der Sensor liegt um den Faktor 1000 neben der Größe der Anlage oder der Anschlussgrenze, die Bilanz geht mit dem Faktor auf. |
+| PV-Leistung nachts nicht null | Mittelwert in den Nachtstunden über 20 W: vermutlich ein Verbrauchs- oder Tageszähler. |
+| Netz und Hausverbrauch vertauscht | Die Bilanz geht nur mit getauschten Sensoren auf. |
+| Hausverbrauch oft negativ, Netz über der Anschlussgrenze | Ein Vorzeichen oder die Einheit stimmt nicht. |
+| Bilanz geht nicht auf, PV über oder weit unter der Anlagengröße, Hausverbrauch passt nicht zum Jahresverbrauch | Ruhige Hinweise ohne feste Ursache. Eine PV-Leistung weit unter der Anlagengröße ist im Winter normal. |
+
+Eine Ursache nennt die Prüfung nur, wenn genau eine Erklärung die Bilanz zum Passen
+bringt; sonst nennt sie den Befund ohne Vorschlag. Mit zu wenig Verlauf (weniger als 24
+Stunden) sagt sie nur, dass sie später prüft, und verwendet bei fehlendem Hausverbrauch
+den aus PV, Netz und Speicher errechneten Wert.
+
+- **Einrichtung:** Die Seite **Messwerte geprüft** steht zuletzt vor der Zusammenfassung.
+  Sie nennt das Ergebnis in ein bis drei Sätzen und ändert nichts.
+- **Konfigurieren → Messwerte des Hauses:** Wer einen der Sensoren PV, Netz oder
+  Hausverbrauch ändert, sieht die Seite vor dem Speichern; das Speichern bleibt immer möglich.
+- **Danach** prüft die Integration zwei Minuten nach dem Start und dann täglich im
+  Hintergrund (stündlich, solange noch kein Verlauf da ist). Ein Befund erscheint im Panel als
+  ruhiger Hinweis; Einzelheiten stehen in den Einstellungen unter **Diagnose · Messquellen**.
+- **Steuerung einschalten:** Bei einem klaren Befund (alle Zeilen der
+  Tabelle außer der letzten) nennt das Panel ihn deutlich und verlangt einmal eine Bestätigung. Die Steuerung
+  wird nie gesperrt, dieselben Befunde werden nicht noch einmal gefragt, ein anderer Befund
+  schon. Der Schalter in Home Assistant kann nicht fragen: Er meldet, dass die Bestätigung
+  im Panel erfolgt.
+
+Gespeichert wird nur, welche Befunde bestätigt wurden (`measurement_check.json` im
+Konfigurationsordner der Integration), keine Messwerte.
+
+**Vorzeichen der Netzleistung.** Die Energiezentrale rechnet mit Bezug positiv und
+Einspeisung negativ. Zählt der Zähler andersherum, wird das nicht im Sensor geändert:
+Unter **Konfigurieren → Messwerte des Hauses** steht die Option **Vorzeichen der
+Netzleistung** (Vorgabe: Bezug positiv; bestehende Einrichtungen ändern sich nicht). Mit
+„Einspeisung positiv“ dreht die Energiezentrale den Wert dort um, wo sie den Sensor liest
+(Regelung, Importgrenze, PV-Unterstützung, Anzeige, Abrechnung und der Verlauf aus InfluxDB
+sehen danach dasselbe wie bei einem Zähler mit Bezug positiv). Findet die Prüfung genau ein
+umgekehrtes Vorzeichen, bietet die Seite **Messwerte geprüft** den Haken **Vorschlag
+übernehmen** an; die Option wird nur gesetzt, wenn er angehakt und abgesendet wird. Der
+Haken ist immer aus. Ein bereits gespeicherter lokaler Verlauf behält das Vorzeichen, mit dem
+er aufgezeichnet wurde.
+
 #### EOS automatisch finden
 
 Ab der EOS-Version mit mDNS-Ankündigung ([Akkudoktor-EOS/EOS#1737](https://github.com/Akkudoktor-EOS/EOS/pull/1737))
@@ -682,7 +731,7 @@ Lücken, fehlende Preise und abgelaufene Intervalle bleiben unbewertet:
 |---|---|---|
 | PV-Leistung / `pv_entity` | `sensor.pv_power` | Positive Leistung in W oder kW. |
 | Gesamter Hausverbrauch / `house_entity` | `sensor.house_power` | Positive Leistung in W oder kW, einschließlich Auto und Wärmepumpe. |
-| Netzleistung / `grid_entity` | `sensor.grid_power` | W oder kW; positiv = Bezug, negativ = Einspeisung. |
+| Netzleistung / `grid_entity` | `sensor.grid_power` | W oder kW; positiv = Bezug, negativ = Einspeisung. Zählt der Zähler andersherum, stellt **Vorzeichen der Netzleistung** (`grid_power_sign`, siehe [Prüfung der Messwerte](#prüfung-der-messwerte)) auf „Einspeisung positiv“ um. |
 | Wärmepumpenleistung / `heat_entity` | `sensor.heat_pump_power` | Positive Leistung in W oder kW, einschließlich Standby-Verbrauch. |
 | Bezugspreis / `price_entity` | `sensor.electricity_price` | Optional. `EUR/kWh`, `€/kWh`, `ct/kWh` oder `c/kWh`. Ohne Sensor oder Plugin-Preis automatisch aus EOS. |
 | CO₂-Intensität Netzstrom / `co2_entity` | `sensor.electricity_maps_co2_intensity` | Optional, nur für die CO₂-Einsparung, z. B. aus der HA-Integration Electricity Maps. `gCO2eq/kWh`, `g/kWh` oder `kg/kWh`; Werte älter als zwei Stunden gelten als fehlend. Ohne Sensor oder Messwert gilt der feste CO₂-Faktor aus den Kosteneinstellungen. |

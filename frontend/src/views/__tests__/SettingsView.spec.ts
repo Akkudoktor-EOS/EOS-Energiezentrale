@@ -357,6 +357,18 @@ describe('control areas', () => {
     expect(refresh).toHaveBeenCalled()
   })
 
+  it('name a clear finding of the check when an area is taken over and confirm it with the take-over', async () => {
+    const control = { battery: { available: true, enabled: false, release_pending: false }, vehicle: { available: false, enabled: false, release_pending: false } }
+    const check = { status: 'finding', clear: true, confirmed: false, findings: [{ code: 'grid_sign', severity: 'warning', fields: ['grid'], numbers: {} }] }
+    const { text, click, calls, messages } = open({ control, measurement_check: check })
+    await flush()
+    await click('[data-section="system"]')
+    await click('[data-control-area="battery"] [data-area-action="toggle"]')
+    expect(text('[data-control-area="battery"] [data-check-confirm]')).toContain(messages['check.finding.grid_sign'])
+    await click('[data-control-area="battery"] [data-area-action="confirm"]')
+    expect(calls).toContainEqual(['control', { battery: true, confirm_measurement_check: true }])
+  })
+
   it('ask again instead of reversing an action whose state changed meanwhile', async () => {
     const control = (enabled: boolean) => ({ vehicle: { available: true, enabled, release_pending: false } })
     const { $, text, click, calls, page, context, messages } = open({ control: control(true) })
@@ -495,6 +507,29 @@ describe('source diagnostics', () => {
     await flush()
     expect(rows()).toContainEqual(['PV-Leistung', 'aus gemessenem Hausverbrauch und den übrigen Quellen berechnet'])
     expect(rows()).toContainEqual(['Wärmepumpenleistung', 'Messwert kurz nicht verfügbar, letzter Wert gehalten'])
+  })
+
+  it('show the last check of the measurements with its findings, notes and confirmation', async () => {
+    const check = { status: 'finding', clear: true, confirmed: false, hours: 168, source: 'recorder', time: iso, checks: ['balance'], house: 'measured',
+      findings: [{ code: 'grid_sign', severity: 'warning', fields: ['grid'], numbers: {} }, { code: 'pv_peak_low', severity: 'info', fields: ['solar'], numbers: {} }] }
+    open({ source_diagnostics: backend('sourceDiagnostics', { ...data, measurement_check: check }, { now }) })
+    await flush()
+    const section = root.querySelector('#measurement-check')?.textContent ?? ''
+    expect(section).toContain(languagePack('de').messages['check.finding.grid_sign'])
+    expect(section).toContain(languagePack('de').messages['check.finding.pv_peak_low'])
+    expect(section).toContain('168 Stunden Verlauf aus der Statistik von Home Assistant')
+    expect(section).toContain(languagePack('de').messages['diagnostics.check_unconfirmed'])
+    expect(root.querySelector('#measurement-check li.warn')?.textContent).toContain(languagePack('de').messages['check.finding.grid_sign'])
+  })
+
+  it('say why a check of the measurements has not run yet and leave the section out before the first one', async () => {
+    open({ source_diagnostics: backend('sourceDiagnostics', { ...data, measurement_check: { status: 'no_data', reason: 'no_statistics', findings: [], checks: [], hours: 0 } }, { now }) })
+    await flush()
+    expect(root.querySelector('#measurement-check')?.textContent).toContain(languagePack('de').messages['diagnostics.check_none.no_statistics'])
+    reset()
+    open({ source_diagnostics: backend('sourceDiagnostics', data, { now }) })
+    await flush()
+    expect(root.querySelector('#measurement-check')).toBeNull()
   })
 
   it('say when there are no diagnostics yet', async () => {

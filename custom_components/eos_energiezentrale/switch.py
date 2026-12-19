@@ -2,6 +2,8 @@
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.exceptions import HomeAssistantError
 
+from .const import DOMAIN
+from .energy.sdk.failures import BackendError
 from .entity import ApplianceEntity, EnergyEntity, add_entities, track_appliances
 
 
@@ -34,6 +36,11 @@ class EnergySwitch(EnergyEntity, SwitchEntity):
                 await self.coordinator.async_change(control={AREAS[self.key]: enabled}, source=self.change_source())
             else:
                 await self.coordinator.async_change(settings={self.key: enabled}, source=self.change_source())
+        except BackendError as error:
+            if error.reason == 'measurement_check_unconfirmed':
+                # A switch cannot ask: the panel names the finding and takes the one confirmation.
+                raise HomeAssistantError(translation_domain=DOMAIN, translation_key='measurement_check_unconfirmed') from error
+            raise HomeAssistantError("Control change was not confirmed") from error
         except (ValueError, OSError, TimeoutError) as error:
             raise HomeAssistantError("Control change was not confirmed") from error
 

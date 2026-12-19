@@ -34,6 +34,29 @@ export interface ControlArea {
 
 export type ControlKey = 'vehicle' | 'battery'
 
+/** One finding of the check of the house measurements (plausibility.py); the numbers stay in the backend text keys. */
+export interface CheckFinding {
+  readonly code: string
+  /** "warning" is a clear finding that is named when the control starts, "info" a calm note. */
+  readonly severity?: string
+  readonly fields?: readonly string[]
+  readonly numbers?: Readonly<Record<string, number>>
+}
+
+export interface MeasurementCheck {
+  readonly status: 'ok' | 'finding' | 'note' | 'no_data'
+  readonly findings?: readonly CheckFinding[]
+  readonly checks?: readonly string[]
+  readonly hours?: number
+  readonly house?: string
+  readonly source?: string | null
+  readonly reason?: string | null
+  readonly time?: string | null
+  /** A clear finding exists, and whether the person confirmed exactly these findings when the control started. */
+  readonly clear?: boolean
+  readonly confirmed?: boolean
+}
+
 export interface StatusSnapshot {
   readonly control_status?: string
   readonly armed?: boolean
@@ -47,4 +70,5 @@ export interface StatusSnapshot {
   readonly features?: Readonly<Record<string, boolean>>
   readonly zone?: string
   readonly appliances?: readonly { readonly auto: boolean }[]
+  readonly measurement_check?: MeasurementCheck | null
 }

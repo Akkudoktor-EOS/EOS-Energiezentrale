@@ -15,6 +15,7 @@ DEFAULTS = {'display_transition_s': 30, 'sensor_alignment_s': 10, 'command_settl
  'pv_entity': '',
  'house_entity': '',
  'grid_entity': '',
+ 'grid_power_sign': 'import_positive',
  'weather_entity': '',
  'backup_mode_entity': '',
  'backup_active_state': 'on',
@@ -52,7 +53,7 @@ LANGUAGES = ('auto', 'en', 'de', 'es')
 # Global settings, one short step per topic in the options. Devices are subentries
 # (``bridge/configuration.py``): their plugins, entities and EOS resources are not here.
 GROUPS = {'connection': ['eos_url', 'battery_resource'],
- 'house_sensors': ['pv_entity', 'house_entity', 'grid_entity', 'price_entity', 'weather_entity',
+ 'house_sensors': ['pv_entity', 'house_entity', 'grid_entity', 'grid_power_sign', 'price_entity', 'weather_entity',
                    'heat_entity', 'heat_load_entity', 'heat_load_scale', 'co2_entity',
                    'backup_mode_entity', 'backup_active_state', 'backup_inactive_state'],
  'grid_limits': ['grid_limit_w', 'pv_peak_w', 'battery_charge_w', 'battery_discharge_w',

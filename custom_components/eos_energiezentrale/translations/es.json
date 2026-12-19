@@ -97,6 +97,16 @@
           }
         }
       },
+      "house_check": {
+        "title": "Mediciones comprobadas",
+        "description": "{result}\n\nLa comprobación no cambia nada por sí sola. **Enviar** continúa.",
+        "data": {
+          "apply_suggestion": "Aplicar la propuesta: invertir el signo de la potencia de red"
+        },
+        "data_description": {
+          "apply_suggestion": "Solo se cambia algo si marcas esta casilla. El ajuste sigue en Configurar → Mediciones de la casa."
+        }
+      },
       "summary": {
         "title": "Resumen",
         "description": "Esto se escribe en EOS:\n\n{summary}\n\n**Enviar** escribe los ajustes en EOS y hace que EOS planifique una vez. Tarda hasta tres minutos. No se conmuta nada."
@@ -2513,7 +2523,8 @@
         "data": {
           "pv_entity": "Potencia PV",
           "house_entity": "Potencia total de la casa, incluidos coche y bomba de calor",
-          "grid_entity": "Potencia de red (positiva = consumo de red)",
+          "grid_entity": "Potencia de red",
+          "grid_power_sign": "Signo de la potencia de red",
           "price_entity": "Precio de compra (opcional; vacío = plugin o EOS)",
           "weather_entity": "Tiempo meteorológico (opcional; vacío = selección automática)",
           "heat_entity": "Bomba de calor (opcional; vacío = no instalada)",
@@ -2523,6 +2534,9 @@
           "backup_mode_entity": "Estado del modo de respaldo (opcional; vacío = automático)",
           "backup_active_state": "Estado para alimentación de respaldo",
           "backup_inactive_state": "Estado para funcionamiento en red"
+        },
+        "data_description": {
+          "grid_power_sign": "Por defecto: consumo de red positivo, inyección negativa. Si tu contador cuenta al revés, elige «Inyección positiva»: la Energiezentrale invierte entonces el valor por sí misma, y la visualización, el control y la contabilidad siguen igual."
         }
       },
       "grid_limits": {
@@ -2652,6 +2666,16 @@
               "bidding_zone": "Alemania y Luxemburgo: DE-LU."
             }
           }
+        }
+      },
+      "house_check": {
+        "title": "Mediciones comprobadas",
+        "description": "{result}\n\n**Enviar** guarda las mediciones como las introdujiste.",
+        "data": {
+          "apply_suggestion": "Aplicar la propuesta: invertir el signo de la potencia de red"
+        },
+        "data_description": {
+          "apply_suggestion": "Solo se cambia algo si marcas esta casilla. El ajuste sigue en Configurar → Mediciones de la casa."
         }
       },
       "summary": {
@@ -3666,9 +3690,34 @@
         "house_house_entity": "consumo de la casa «{name}»",
         "line_house": "Mediciones de la casa: {values}",
         "line_house_dashboard": "Mediciones de la casa del panel de energía: {values}",
+        "line_grid_sign": "Sensor de red: cuenta la inyección como positiva; la Energiezentrale invierte el signo.",
         "line_house_none": "Mediciones de la casa: ninguna; EOS calcula con el consumo anual. Puedes introducirlas después en «Configurar».",
         "pv_inverter": "{pv}, inversor {kw} kW",
         "location_ha": "como en Home Assistant"
+      }
+    },
+    "measurement_check": {
+      "options": {
+        "ok": "Las mediciones encajan: FV, red y consumo de la casa dan un balance coherente en los últimos días.",
+        "ok_partial": "Hasta ahora no se ve nada raro. El balance completo se comprueba en cuanto haya suficiente historial.",
+        "house_computed": "Sin un sensor del consumo de la casa, este se calcula a partir de FV, red y almacenamiento.",
+        "no_data": "Todavía no hay historial, comprobaremos de nuevo dentro de 24 horas. Si entonces la comprobación encuentra algo, la Energiezentrale te avisa en el panel.",
+        "sign_offer": "Para invertirlo, marca «Aplicar la propuesta» y envía. Sin la marca no cambia nada.",
+        "name_solar": "Potencia FV",
+        "name_grid": "Potencia de red",
+        "name_house": "Consumo de la casa",
+        "name_battery": "Potencia del almacenamiento",
+        "finding_grid_sign": "El signo de la potencia de red probablemente está invertido: con mucha FV la importación sube en lugar de bajar. La Energiezentrale espera más = importación, menos = exportación.",
+        "finding_battery_sign": "El signo de la potencia del almacenamiento probablemente está invertido. En el almacenamiento, en Avanzado, se puede cambiar «Signo de la potencia».",
+        "finding_unit_scale": "{name} probablemente está desviada por un factor de 1000 (kW en lugar de W o al revés). Comprueba la unidad del sensor en Home Assistant o crea un sensor de plantilla en vatios.",
+        "finding_swapped": "La potencia de red y el consumo de la casa probablemente están intercambiados.",
+        "finding_pv_at_night": "La potencia FV no es cero por la noche (de media {watts} W). Probablemente se eligió un contador de consumo o diario en lugar de la potencia de la instalación.",
+        "finding_house_negative": "El consumo de la casa calculado se vuelve negativo con frecuencia. Probablemente un signo es incorrecto o falta una fuente.",
+        "finding_grid_over_limit": "La potencia de red supera el límite de conexión. Probablemente la unidad es incorrecta (kW en lugar de W).",
+        "finding_balance_mismatch": "Las mediciones no encajan, probablemente falta una fuente (por ejemplo una instalación de balcón o un segundo inversor).",
+        "finding_pv_peak_high": "La potencia FV supera el tamaño de la instalación. Probablemente el tamaño está indicado demasiado pequeño o el sensor cuenta más que la instalación.",
+        "finding_pv_peak_low": "La potencia FV de los últimos días queda muy por debajo del tamaño de la instalación. En invierno es normal; si no, quizá falte una parte de la instalación.",
+        "finding_house_annual": "El consumo de la casa no encaja con el consumo anual indicado. Comprueba ambos."
       }
     },
     "grid_fee_module": {
@@ -3734,6 +3783,12 @@
         "observe": "Solo mostrar (recomendado para empezar) – EOS planifica, pero todavía no controla nada",
         "control": "EOS puede controlar – después asignas los reguladores"
       }
+    },
+    "grid_power_sign": {
+      "options": {
+        "import_positive": "Consumo positivo, inyección negativa (por defecto)",
+        "export_positive": "Inyección positiva, consumo negativo"
+      }
     }
   },
   "exceptions": {
@@ -3742,6 +3797,9 @@
     },
     "invalid_report": {
       "message": "Solicitud de informe rechazada ({reason}): {fields}"
+    },
+    "measurement_check_unconfirmed": {
+      "message": "La comprobación de las mediciones ha encontrado algo. Léelo en el panel de EOS Energiezentrale y confírmalo una vez al activar el control."
     }
   },
   "config_subentries": {

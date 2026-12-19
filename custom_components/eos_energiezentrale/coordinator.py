@@ -21,6 +21,7 @@ from .bridge.eos_sync import EOSSync, desired_goal, sync_failure
 from .bridge.forecast_overview import ForecastOverview
 from .bridge.profiles import ProfileService
 from .bridge.history import HistoryService
+from .bridge.measurement_check import MeasurementCheck
 from .bridge.overview import OverviewService
 from .bridge.weather_forecast import WeatherForecast
 from .energy.accounting.report_values import current_day_values
@@ -61,6 +62,7 @@ class EnergyCoordinator(DataUpdateCoordinator):
         self.accounting = AccountingService(self)
         self.overview = OverviewService(self)
         self.history = HistoryService(self)
+        self.measurement_check = MeasurementCheck(self)
         self.appliances = ApplianceService(self)
         self.appliance_entries = ApplianceEntries(self)
         self.eos_sync.take_over()
@@ -149,7 +151,7 @@ class EnergyCoordinator(DataUpdateCoordinator):
     def _present(self, data):
         now = datetime.now(timezone.utc)
         retained = {key:self.data[key] for key in ('accounting', 'pv_today_kwh', 'pv_price_ct') if self.data and key in self.data}
-        result = view_state({**retained, **data}, now)
+        result = view_state({**retained, **data, 'measurement_check': self.measurement_check.view()}, now)
         measured = result.get('pv_today_kwh')
         result['pv_forecast_totals'] = [{**row, 'total_kwh':row['kwh'] + measured if index == 0
             and row.get('kwh') is not None and measured is not None else row.get('kwh'),
@@ -221,6 +223,7 @@ class EnergyCoordinator(DataUpdateCoordinator):
             self.overview.schedule_tile_refresh()
             self.eos_sync.schedule()
             self.appliances.schedule()
+            self.measurement_check.schedule()
             return result
 
     def vehicle_controllers(self):
@@ -247,9 +250,17 @@ class EnergyCoordinator(DataUpdateCoordinator):
             if others:
                 _LOGGER.info('Charging settings changed: keys=%s scope=%s source=%s', ','.join(others), scope, source)
 
-    async def async_change(self, *, enabled=None, settings=None, control=None, source='panel'):
+    async def async_change(self, *, enabled=None, settings=None, control=None, source='panel', confirm_measurement_check=False):
         if source not in CHANGE_SOURCES:
             raise ValueError('Unknown change source')
+        if enabled is True or (control and any(control.values())):
+            # A clear finding of the measurement check is named when the control starts and confirmed once;
+            # it never locks the control: with the confirmation (or without a finding) it starts as before.
+            if self.measurement_check.unconfirmed():
+                if not confirm_measurement_check:
+                    raise BackendError('The measurement check found something; confirm it first',
+                                       reason='measurement_check_unconfirmed')
+                await self.measurement_check.async_confirm()
         area = 'api/control' if enabled is not None or control is not None else 'api/settings'
         async with self.work_lock:
             if self.closing:

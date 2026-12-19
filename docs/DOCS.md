@@ -16,7 +16,7 @@ sind keine Sensoren vorbelegt; die Entitäten unten sind Beispiele:
 | Größe | Entität | Erwartung |
 |---|---|---|
 | PV | `sensor.pv_power` | W oder kW, positiv |
-| Netz | `sensor.grid_power` | W oder kW, Bezug positiv, Einspeisung negativ |
+| Netz | `sensor.grid_power` | W oder kW, Bezug positiv, Einspeisung negativ; ein Zähler mit umgekehrtem Vorzeichen wird mit der Option „Vorzeichen der Netzleistung“ umgedreht |
 | Haus gesamt | `sensor.house_power` | einschließlich Auto und Wärmepumpe |
 | Wärmepumpe | `sensor.heat_pump_power` | W oder kW |
 | Auto-SoC | `sensor.ev_soc` | Faktor 0–1; alternativ Prozent im Dialog wählen |

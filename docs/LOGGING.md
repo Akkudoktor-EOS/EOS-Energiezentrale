@@ -351,6 +351,19 @@ Ein Ursachenwechsel wird als Änderung, Laden oder das Ende der Freigabe als Beh
 protokolliert. Der Hinweis beeinflusst die Regelung nicht. Ohne Fahrzeug-SoC (Gastfahrzeug
 oder Fahrzeug ohne SoC-Sensor) erscheint er auch, wenn das Fahrzeug voll ist.
 
+Die Prüfung der Messwerte des Hauses (PV, Netz, Hausverbrauch) liest Stundenmittel von sieben
+Tagen aus der Statistik von Home Assistant und dem lokalen Verlauf, zwei Minuten nach dem
+Start und danach täglich (stündlich, solange der Verlauf fehlt). Findet sie etwas, erscheint
+der Hinweis `measurement_check` (Kennung `system/measurement_check`, Stufe Info) mit den
+betroffenen Messgrößen; die Einzelheiten stehen in der Diagnose der Messquellen. Ein
+Prüffehler erscheint nur als WARNING `Measurement check failed (<Ausnahmetyp>)` (in der
+Einrichtung: `Measurement check could not run (<Ausnahmetyp>)`) und beeinflusst die Regelung
+nie. Beim Einschalten der Steuerung muss ein klarer Befund einmal bestätigt werden
+(INFO `Measurement check: findings confirmed when the control was switched on: <Befundcodes>`);
+die Steuerung wird nie gesperrt. Gespeichert wird nur, welche Befunde bestätigt wurden
+(`measurement_check.json`). Zahlen der Prüfung, Sensornamen und Messwerte stehen weder im
+Log noch im Hinweis.
+
 Kann die EOS-Prognose nicht gelesen werden, erscheint `forecast` (Kennung
 `system/forecast`) mit der festen Ursache unter `details.reason`: `timeout` (EOS antwortet
 nicht rechtzeitig), `unreachable` (keine Verbindung), `http_error` (EOS meldet einen
@@ -639,6 +652,19 @@ fixed cause is in `details.reason`, e.g. `vehicle_complete`, `vehicle_waiting`,
 as a change; charging or the end of the release as resolved. The notice never affects
 control. Without a vehicle SoC (guest vehicle or vehicle without SoC sensor) it also
 appears when the vehicle is full.
+
+The check of the house measurements (PV, grid, house consumption) reads hourly means of
+seven days from the Home Assistant statistics and the local history, two minutes after
+the start and then daily (hourly while there is no history). If it finds something, the
+notice `measurement_check` (ID `system/measurement_check`, level info) appears with the
+measurements concerned; the details are in the diagnostics of the measurement sources. A
+failing check only appears as the WARNING `Measurement check failed (<exception type>)` (in
+the setup: `Measurement check could not run (<exception type>)`) and never affects control.
+A clear finding must be confirmed once when the control is switched on (INFO
+`Measurement check: findings confirmed when the control was switched on: <finding codes>`);
+the control is never locked. Only which findings were confirmed is stored
+(`measurement_check.json`). Numbers of the check, sensor names and measured values appear
+neither in the log nor in the notice.
 
 If the EOS forecast cannot be read, `forecast` (ID `system/forecast`) appears with the
 fixed cause in `details.reason`: `timeout` (EOS did not answer in time), `unreachable`
