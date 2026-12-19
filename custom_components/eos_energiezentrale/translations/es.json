@@ -399,7 +399,19 @@
           "max_discharge_power": "Potencia máxima del inversor (W)",
           "release_charge_current": "Corriente de carga al liberar (A CC)",
           "release_discharge_power": "Potencia del inversor al liberar (W)",
-          "battery_power_sign": "Signo de la potencia"
+          "battery_power_sign": "Signo de la potencia",
+          "target_control": "Las franjas horarias trabajan con",
+          "charge_target": "Objetivo de carga en la franja",
+          "idle_target": "Valor de reposo de las demás franjas",
+          "window_times": "Inicio de las seis franjas horarias",
+          "window_margin_min": "Minutos alrededor del límite de una franja",
+          "battery_nominal_voltage": "Tensión nominal de la batería (V)",
+          "grid_to_battery_efficiency": "Rendimiento red a batería",
+          "max_current_a": "Corriente máxima (A, opcional)",
+          "normal_work_mode": "Modo de trabajo en funcionamiento normal",
+          "export_work_mode": "Modo de trabajo para descargar a la red",
+          "solar_export_when_full": "Inyección FV con la batería llena",
+          "readback_timeout_s": "Segundos hasta volver a escribir un ajuste"
         },
         "data_description": {
           "grid_source": "Actívalo solo si este equipo lee el contador de la acometida.",
@@ -455,7 +467,19 @@
           "max_discharge_power": "En pasos de 10 W.",
           "release_charge_current": "Necesaria con control; -1 = sin límite.",
           "release_discharge_power": "Necesaria con control; en pasos de 10 W.",
-          "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga»."
+          "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
+          "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
+          "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
+          "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
+          "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
+          "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
+          "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
+          "grid_to_battery_efficiency": "Parte de la energía de la red que llega a la batería. Determina la corriente de carga desde la red: corriente de la batería dividida por este valor. Por defecto 0,93.",
+          "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
+          "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
+          "export_work_mode": "Opción que se fija cuando EOS descarga a la red a propósito (por ejemplo Selling first). Solo actúa si se permite descargar a la red.",
+          "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
+          "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos."
         },
         "sections": {
           "advanced": {
@@ -518,7 +542,20 @@
               "unit_id": "Dirección Modbus",
               "battery_power_sign": "Signo de la potencia",
               "charge_kw": "Potencia máxima de carga (kW, opcional)",
-              "discharge_kw": "Potencia máxima de descarga (kW, opcional)"
+              "discharge_kw": "Potencia máxima de descarga (kW, opcional)",
+              "setting_entities": "Ajustes de SolarAssistant",
+              "battery_nominal_voltage": "Tensión nominal de la batería (V)",
+              "charge_target": "Objetivo de carga en la franja",
+              "export_work_mode": "Modo de trabajo para descargar a la red",
+              "grid_to_battery_efficiency": "Rendimiento red a batería",
+              "idle_target": "Valor de reposo de las demás franjas",
+              "max_current_a": "Corriente máxima (A, opcional)",
+              "normal_work_mode": "Modo de trabajo en funcionamiento normal",
+              "readback_timeout_s": "Segundos hasta volver a escribir un ajuste",
+              "solar_export_when_full": "Inyección FV con la batería llena",
+              "target_control": "Las franjas horarias trabajan con",
+              "window_margin_min": "Minutos alrededor del límite de una franja",
+              "window_times": "Inicio de las seis franjas horarias"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -577,7 +614,20 @@
               "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
               "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
               "charge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora (10 kWh → 5 kW).",
-              "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora."
+              "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora.",
+              "setting_entities": "Qué entidad de Home Assistant corresponde a cada ajuste del inversor (JSON: nombre del ajuste y entidad). La detección lo rellena; cámbialo solo si falta una entidad.",
+              "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
+              "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
+              "export_work_mode": "Opción que se fija cuando EOS descarga a la red a propósito (por ejemplo Selling first). Solo actúa si se permite descargar a la red.",
+              "grid_to_battery_efficiency": "Parte de la energía de la red que llega a la batería. Determina la corriente de carga desde la red: corriente de la batería dividida por este valor. Por defecto 0,93.",
+              "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
+              "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
+              "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
+              "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+              "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
+              "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
+              "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
+              "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
             }
           },
           "inverter_values": {
@@ -671,7 +721,19 @@
           "soc_scale": "Unidad del estado de carga",
           "solar": "Potencia FV",
           "unit_id": "Dirección Modbus",
-          "battery_power_sign": "Signo de la potencia"
+          "battery_power_sign": "Signo de la potencia",
+          "battery_nominal_voltage": "Tensión nominal de la batería (V)",
+          "charge_target": "Objetivo de carga en la franja",
+          "export_work_mode": "Modo de trabajo para descargar a la red",
+          "grid_to_battery_efficiency": "Rendimiento red a batería",
+          "idle_target": "Valor de reposo de las demás franjas",
+          "max_current_a": "Corriente máxima (A, opcional)",
+          "normal_work_mode": "Modo de trabajo en funcionamiento normal",
+          "readback_timeout_s": "Segundos hasta volver a escribir un ajuste",
+          "solar_export_when_full": "Inyección FV con la batería llena",
+          "target_control": "Las franjas horarias trabajan con",
+          "window_margin_min": "Minutos alrededor del límite de una franja",
+          "window_times": "Inicio de las seis franjas horarias"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -726,7 +788,19 @@
           "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
           "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
           "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
-          "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga»."
+          "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
+          "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
+          "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
+          "export_work_mode": "Opción que se fija cuando EOS descarga a la red a propósito (por ejemplo Selling first). Solo actúa si se permite descargar a la red.",
+          "grid_to_battery_efficiency": "Parte de la energía de la red que llega a la batería. Determina la corriente de carga desde la red: corriente de la batería dividida por este valor. Por defecto 0,93.",
+          "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
+          "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
+          "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
+          "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+          "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
+          "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
+          "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
+          "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
         },
         "sections": {
           "advanced": {
@@ -789,7 +863,20 @@
               "unit_id": "Dirección Modbus",
               "battery_power_sign": "Signo de la potencia",
               "charge_kw": "Potencia máxima de carga (kW, opcional)",
-              "discharge_kw": "Potencia máxima de descarga (kW, opcional)"
+              "discharge_kw": "Potencia máxima de descarga (kW, opcional)",
+              "setting_entities": "Ajustes de SolarAssistant",
+              "battery_nominal_voltage": "Tensión nominal de la batería (V)",
+              "charge_target": "Objetivo de carga en la franja",
+              "export_work_mode": "Modo de trabajo para descargar a la red",
+              "grid_to_battery_efficiency": "Rendimiento red a batería",
+              "idle_target": "Valor de reposo de las demás franjas",
+              "max_current_a": "Corriente máxima (A, opcional)",
+              "normal_work_mode": "Modo de trabajo en funcionamiento normal",
+              "readback_timeout_s": "Segundos hasta volver a escribir un ajuste",
+              "solar_export_when_full": "Inyección FV con la batería llena",
+              "target_control": "Las franjas horarias trabajan con",
+              "window_margin_min": "Minutos alrededor del límite de una franja",
+              "window_times": "Inicio de las seis franjas horarias"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -848,7 +935,20 @@
               "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
               "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
               "charge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora (10 kWh → 5 kW).",
-              "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora."
+              "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora.",
+              "setting_entities": "Qué entidad de Home Assistant corresponde a cada ajuste del inversor (JSON: nombre del ajuste y entidad). La detección lo rellena; cámbialo solo si falta una entidad.",
+              "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
+              "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
+              "export_work_mode": "Opción que se fija cuando EOS descarga a la red a propósito (por ejemplo Selling first). Solo actúa si se permite descargar a la red.",
+              "grid_to_battery_efficiency": "Parte de la energía de la red que llega a la batería. Determina la corriente de carga desde la red: corriente de la batería dividida por este valor. Por defecto 0,93.",
+              "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
+              "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
+              "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
+              "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+              "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
+              "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
+              "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
+              "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
             }
           }
         }
@@ -909,7 +1009,19 @@
           "soc_scale": "Unidad del estado de carga",
           "solar": "Potencia FV",
           "unit_id": "Dirección Modbus",
-          "battery_power_sign": "Signo de la potencia"
+          "battery_power_sign": "Signo de la potencia",
+          "battery_nominal_voltage": "Tensión nominal de la batería (V)",
+          "charge_target": "Objetivo de carga en la franja",
+          "export_work_mode": "Modo de trabajo para descargar a la red",
+          "grid_to_battery_efficiency": "Rendimiento red a batería",
+          "idle_target": "Valor de reposo de las demás franjas",
+          "max_current_a": "Corriente máxima (A, opcional)",
+          "normal_work_mode": "Modo de trabajo en funcionamiento normal",
+          "readback_timeout_s": "Segundos hasta volver a escribir un ajuste",
+          "solar_export_when_full": "Inyección FV con la batería llena",
+          "target_control": "Las franjas horarias trabajan con",
+          "window_margin_min": "Minutos alrededor del límite de una franja",
+          "window_times": "Inicio de las seis franjas horarias"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -964,7 +1076,19 @@
           "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
           "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
           "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
-          "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga»."
+          "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
+          "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
+          "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
+          "export_work_mode": "Opción que se fija cuando EOS descarga a la red a propósito (por ejemplo Selling first). Solo actúa si se permite descargar a la red.",
+          "grid_to_battery_efficiency": "Parte de la energía de la red que llega a la batería. Determina la corriente de carga desde la red: corriente de la batería dividida por este valor. Por defecto 0,93.",
+          "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
+          "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
+          "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
+          "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+          "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
+          "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
+          "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
+          "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
         },
         "sections": {
           "advanced": {
@@ -1027,7 +1151,20 @@
               "unit_id": "Dirección Modbus",
               "battery_power_sign": "Signo de la potencia",
               "charge_kw": "Potencia máxima de carga (kW, opcional)",
-              "discharge_kw": "Potencia máxima de descarga (kW, opcional)"
+              "discharge_kw": "Potencia máxima de descarga (kW, opcional)",
+              "setting_entities": "Ajustes de SolarAssistant",
+              "battery_nominal_voltage": "Tensión nominal de la batería (V)",
+              "charge_target": "Objetivo de carga en la franja",
+              "export_work_mode": "Modo de trabajo para descargar a la red",
+              "grid_to_battery_efficiency": "Rendimiento red a batería",
+              "idle_target": "Valor de reposo de las demás franjas",
+              "max_current_a": "Corriente máxima (A, opcional)",
+              "normal_work_mode": "Modo de trabajo en funcionamiento normal",
+              "readback_timeout_s": "Segundos hasta volver a escribir un ajuste",
+              "solar_export_when_full": "Inyección FV con la batería llena",
+              "target_control": "Las franjas horarias trabajan con",
+              "window_margin_min": "Minutos alrededor del límite de una franja",
+              "window_times": "Inicio de las seis franjas horarias"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -1086,7 +1223,20 @@
               "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
               "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
               "charge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora (10 kWh → 5 kW).",
-              "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora."
+              "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora.",
+              "setting_entities": "Qué entidad de Home Assistant corresponde a cada ajuste del inversor (JSON: nombre del ajuste y entidad). La detección lo rellena; cámbialo solo si falta una entidad.",
+              "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
+              "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
+              "export_work_mode": "Opción que se fija cuando EOS descarga a la red a propósito (por ejemplo Selling first). Solo actúa si se permite descargar a la red.",
+              "grid_to_battery_efficiency": "Parte de la energía de la red que llega a la batería. Determina la corriente de carga desde la red: corriente de la batería dividida por este valor. Por defecto 0,93.",
+              "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
+              "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
+              "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
+              "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+              "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
+              "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
+              "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
+              "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
             }
           }
         }
@@ -1147,7 +1297,19 @@
           "soc_scale": "Unidad del estado de carga",
           "solar": "Potencia FV",
           "unit_id": "Dirección Modbus",
-          "battery_power_sign": "Signo de la potencia"
+          "battery_power_sign": "Signo de la potencia",
+          "battery_nominal_voltage": "Tensión nominal de la batería (V)",
+          "charge_target": "Objetivo de carga en la franja",
+          "export_work_mode": "Modo de trabajo para descargar a la red",
+          "grid_to_battery_efficiency": "Rendimiento red a batería",
+          "idle_target": "Valor de reposo de las demás franjas",
+          "max_current_a": "Corriente máxima (A, opcional)",
+          "normal_work_mode": "Modo de trabajo en funcionamiento normal",
+          "readback_timeout_s": "Segundos hasta volver a escribir un ajuste",
+          "solar_export_when_full": "Inyección FV con la batería llena",
+          "target_control": "Las franjas horarias trabajan con",
+          "window_margin_min": "Minutos alrededor del límite de una franja",
+          "window_times": "Inicio de las seis franjas horarias"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -1202,7 +1364,19 @@
           "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
           "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
           "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
-          "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga»."
+          "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
+          "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
+          "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
+          "export_work_mode": "Opción que se fija cuando EOS descarga a la red a propósito (por ejemplo Selling first). Solo actúa si se permite descargar a la red.",
+          "grid_to_battery_efficiency": "Parte de la energía de la red que llega a la batería. Determina la corriente de carga desde la red: corriente de la batería dividida por este valor. Por defecto 0,93.",
+          "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
+          "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
+          "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
+          "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+          "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
+          "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
+          "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
+          "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
         },
         "sections": {
           "advanced": {
@@ -1265,7 +1439,20 @@
               "unit_id": "Dirección Modbus",
               "battery_power_sign": "Signo de la potencia",
               "charge_kw": "Potencia máxima de carga (kW, opcional)",
-              "discharge_kw": "Potencia máxima de descarga (kW, opcional)"
+              "discharge_kw": "Potencia máxima de descarga (kW, opcional)",
+              "setting_entities": "Ajustes de SolarAssistant",
+              "battery_nominal_voltage": "Tensión nominal de la batería (V)",
+              "charge_target": "Objetivo de carga en la franja",
+              "export_work_mode": "Modo de trabajo para descargar a la red",
+              "grid_to_battery_efficiency": "Rendimiento red a batería",
+              "idle_target": "Valor de reposo de las demás franjas",
+              "max_current_a": "Corriente máxima (A, opcional)",
+              "normal_work_mode": "Modo de trabajo en funcionamiento normal",
+              "readback_timeout_s": "Segundos hasta volver a escribir un ajuste",
+              "solar_export_when_full": "Inyección FV con la batería llena",
+              "target_control": "Las franjas horarias trabajan con",
+              "window_margin_min": "Minutos alrededor del límite de una franja",
+              "window_times": "Inicio de las seis franjas horarias"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -1324,7 +1511,20 @@
               "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
               "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
               "charge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora (10 kWh → 5 kW).",
-              "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora."
+              "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora.",
+              "setting_entities": "Qué entidad de Home Assistant corresponde a cada ajuste del inversor (JSON: nombre del ajuste y entidad). La detección lo rellena; cámbialo solo si falta una entidad.",
+              "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
+              "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
+              "export_work_mode": "Opción que se fija cuando EOS descarga a la red a propósito (por ejemplo Selling first). Solo actúa si se permite descargar a la red.",
+              "grid_to_battery_efficiency": "Parte de la energía de la red que llega a la batería. Determina la corriente de carga desde la red: corriente de la batería dividida por este valor. Por defecto 0,93.",
+              "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
+              "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
+              "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
+              "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+              "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
+              "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
+              "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
+              "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
             }
           }
         }
@@ -1385,7 +1585,19 @@
           "soc_scale": "Unidad del estado de carga",
           "solar": "Potencia FV",
           "unit_id": "Dirección Modbus",
-          "battery_power_sign": "Signo de la potencia"
+          "battery_power_sign": "Signo de la potencia",
+          "battery_nominal_voltage": "Tensión nominal de la batería (V)",
+          "charge_target": "Objetivo de carga en la franja",
+          "export_work_mode": "Modo de trabajo para descargar a la red",
+          "grid_to_battery_efficiency": "Rendimiento red a batería",
+          "idle_target": "Valor de reposo de las demás franjas",
+          "max_current_a": "Corriente máxima (A, opcional)",
+          "normal_work_mode": "Modo de trabajo en funcionamiento normal",
+          "readback_timeout_s": "Segundos hasta volver a escribir un ajuste",
+          "solar_export_when_full": "Inyección FV con la batería llena",
+          "target_control": "Las franjas horarias trabajan con",
+          "window_margin_min": "Minutos alrededor del límite de una franja",
+          "window_times": "Inicio de las seis franjas horarias"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -1440,7 +1652,19 @@
           "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
           "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
           "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
-          "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga»."
+          "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
+          "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
+          "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
+          "export_work_mode": "Opción que se fija cuando EOS descarga a la red a propósito (por ejemplo Selling first). Solo actúa si se permite descargar a la red.",
+          "grid_to_battery_efficiency": "Parte de la energía de la red que llega a la batería. Determina la corriente de carga desde la red: corriente de la batería dividida por este valor. Por defecto 0,93.",
+          "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
+          "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
+          "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
+          "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+          "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
+          "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
+          "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
+          "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
         },
         "sections": {
           "advanced": {
@@ -1503,7 +1727,20 @@
               "unit_id": "Dirección Modbus",
               "battery_power_sign": "Signo de la potencia",
               "charge_kw": "Potencia máxima de carga (kW, opcional)",
-              "discharge_kw": "Potencia máxima de descarga (kW, opcional)"
+              "discharge_kw": "Potencia máxima de descarga (kW, opcional)",
+              "setting_entities": "Ajustes de SolarAssistant",
+              "battery_nominal_voltage": "Tensión nominal de la batería (V)",
+              "charge_target": "Objetivo de carga en la franja",
+              "export_work_mode": "Modo de trabajo para descargar a la red",
+              "grid_to_battery_efficiency": "Rendimiento red a batería",
+              "idle_target": "Valor de reposo de las demás franjas",
+              "max_current_a": "Corriente máxima (A, opcional)",
+              "normal_work_mode": "Modo de trabajo en funcionamiento normal",
+              "readback_timeout_s": "Segundos hasta volver a escribir un ajuste",
+              "solar_export_when_full": "Inyección FV con la batería llena",
+              "target_control": "Las franjas horarias trabajan con",
+              "window_margin_min": "Minutos alrededor del límite de una franja",
+              "window_times": "Inicio de las seis franjas horarias"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -1562,7 +1799,20 @@
               "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
               "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
               "charge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora (10 kWh → 5 kW).",
-              "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora."
+              "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora.",
+              "setting_entities": "Qué entidad de Home Assistant corresponde a cada ajuste del inversor (JSON: nombre del ajuste y entidad). La detección lo rellena; cámbialo solo si falta una entidad.",
+              "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
+              "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
+              "export_work_mode": "Opción que se fija cuando EOS descarga a la red a propósito (por ejemplo Selling first). Solo actúa si se permite descargar a la red.",
+              "grid_to_battery_efficiency": "Parte de la energía de la red que llega a la batería. Determina la corriente de carga desde la red: corriente de la batería dividida por este valor. Por defecto 0,93.",
+              "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
+              "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
+              "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
+              "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+              "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
+              "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
+              "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
+              "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
             }
           }
         }
@@ -1623,7 +1873,19 @@
           "soc_scale": "Unidad del estado de carga",
           "solar": "Potencia FV",
           "unit_id": "Dirección Modbus",
-          "battery_power_sign": "Signo de la potencia"
+          "battery_power_sign": "Signo de la potencia",
+          "battery_nominal_voltage": "Tensión nominal de la batería (V)",
+          "charge_target": "Objetivo de carga en la franja",
+          "export_work_mode": "Modo de trabajo para descargar a la red",
+          "grid_to_battery_efficiency": "Rendimiento red a batería",
+          "idle_target": "Valor de reposo de las demás franjas",
+          "max_current_a": "Corriente máxima (A, opcional)",
+          "normal_work_mode": "Modo de trabajo en funcionamiento normal",
+          "readback_timeout_s": "Segundos hasta volver a escribir un ajuste",
+          "solar_export_when_full": "Inyección FV con la batería llena",
+          "target_control": "Las franjas horarias trabajan con",
+          "window_margin_min": "Minutos alrededor del límite de una franja",
+          "window_times": "Inicio de las seis franjas horarias"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -1678,7 +1940,19 @@
           "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
           "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
           "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
-          "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga»."
+          "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
+          "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
+          "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
+          "export_work_mode": "Opción que se fija cuando EOS descarga a la red a propósito (por ejemplo Selling first). Solo actúa si se permite descargar a la red.",
+          "grid_to_battery_efficiency": "Parte de la energía de la red que llega a la batería. Determina la corriente de carga desde la red: corriente de la batería dividida por este valor. Por defecto 0,93.",
+          "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
+          "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
+          "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
+          "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+          "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
+          "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
+          "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
+          "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
         },
         "sections": {
           "advanced": {
@@ -1741,7 +2015,20 @@
               "unit_id": "Dirección Modbus",
               "battery_power_sign": "Signo de la potencia",
               "charge_kw": "Potencia máxima de carga (kW, opcional)",
-              "discharge_kw": "Potencia máxima de descarga (kW, opcional)"
+              "discharge_kw": "Potencia máxima de descarga (kW, opcional)",
+              "setting_entities": "Ajustes de SolarAssistant",
+              "battery_nominal_voltage": "Tensión nominal de la batería (V)",
+              "charge_target": "Objetivo de carga en la franja",
+              "export_work_mode": "Modo de trabajo para descargar a la red",
+              "grid_to_battery_efficiency": "Rendimiento red a batería",
+              "idle_target": "Valor de reposo de las demás franjas",
+              "max_current_a": "Corriente máxima (A, opcional)",
+              "normal_work_mode": "Modo de trabajo en funcionamiento normal",
+              "readback_timeout_s": "Segundos hasta volver a escribir un ajuste",
+              "solar_export_when_full": "Inyección FV con la batería llena",
+              "target_control": "Las franjas horarias trabajan con",
+              "window_margin_min": "Minutos alrededor del límite de una franja",
+              "window_times": "Inicio de las seis franjas horarias"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -1800,7 +2087,20 @@
               "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
               "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
               "charge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora (10 kWh → 5 kW).",
-              "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora."
+              "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora.",
+              "setting_entities": "Qué entidad de Home Assistant corresponde a cada ajuste del inversor (JSON: nombre del ajuste y entidad). La detección lo rellena; cámbialo solo si falta una entidad.",
+              "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
+              "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
+              "export_work_mode": "Opción que se fija cuando EOS descarga a la red a propósito (por ejemplo Selling first). Solo actúa si se permite descargar a la red.",
+              "grid_to_battery_efficiency": "Parte de la energía de la red que llega a la batería. Determina la corriente de carga desde la red: corriente de la batería dividida por este valor. Por defecto 0,93.",
+              "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
+              "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
+              "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
+              "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+              "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
+              "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
+              "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
+              "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
             }
           }
         }
@@ -1907,7 +2207,19 @@
           "soc": "Nivel de carga (%)",
           "soc_scale": "Unidad del estado de carga",
           "solar": "Potencia FV",
-          "unit_id": "Dirección Modbus"
+          "unit_id": "Dirección Modbus",
+          "battery_nominal_voltage": "Tensión nominal de la batería (V)",
+          "charge_target": "Objetivo de carga en la franja",
+          "export_work_mode": "Modo de trabajo para descargar a la red",
+          "grid_to_battery_efficiency": "Rendimiento red a batería",
+          "idle_target": "Valor de reposo de las demás franjas",
+          "max_current_a": "Corriente máxima (A, opcional)",
+          "normal_work_mode": "Modo de trabajo en funcionamiento normal",
+          "readback_timeout_s": "Segundos hasta volver a escribir un ajuste",
+          "solar_export_when_full": "Inyección FV con la batería llena",
+          "target_control": "Las franjas horarias trabajan con",
+          "window_margin_min": "Minutos alrededor del límite de una franja",
+          "window_times": "Inicio de las seis franjas horarias"
         },
         "data_description": {
           "capacity_kwh": "P. ej. 10. Toma el tamaño útil si se indican ambos.",
@@ -1964,7 +2276,19 @@
           "soc": "Medición de Home Assistant que indica lo llena que está la batería.",
           "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
           "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
-          "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor."
+          "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
+          "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
+          "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
+          "export_work_mode": "Opción que se fija cuando EOS descarga a la red a propósito (por ejemplo Selling first). Solo actúa si se permite descargar a la red.",
+          "grid_to_battery_efficiency": "Parte de la energía de la red que llega a la batería. Determina la corriente de carga desde la red: corriente de la batería dividida por este valor. Por defecto 0,93.",
+          "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
+          "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
+          "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
+          "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+          "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
+          "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
+          "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
+          "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
         },
         "sections": {
           "advanced": {
@@ -2027,7 +2351,20 @@
               "unit_id": "Dirección Modbus",
               "battery_power_sign": "Signo de la potencia",
               "charge_kw": "Potencia máxima de carga (kW, opcional)",
-              "discharge_kw": "Potencia máxima de descarga (kW, opcional)"
+              "discharge_kw": "Potencia máxima de descarga (kW, opcional)",
+              "setting_entities": "Ajustes de SolarAssistant",
+              "battery_nominal_voltage": "Tensión nominal de la batería (V)",
+              "charge_target": "Objetivo de carga en la franja",
+              "export_work_mode": "Modo de trabajo para descargar a la red",
+              "grid_to_battery_efficiency": "Rendimiento red a batería",
+              "idle_target": "Valor de reposo de las demás franjas",
+              "max_current_a": "Corriente máxima (A, opcional)",
+              "normal_work_mode": "Modo de trabajo en funcionamiento normal",
+              "readback_timeout_s": "Segundos hasta volver a escribir un ajuste",
+              "solar_export_when_full": "Inyección FV con la batería llena",
+              "target_control": "Las franjas horarias trabajan con",
+              "window_margin_min": "Minutos alrededor del límite de una franja",
+              "window_times": "Inicio de las seis franjas horarias"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -2086,7 +2423,20 @@
               "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
               "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
               "charge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora (10 kWh → 5 kW).",
-              "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora."
+              "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora.",
+              "setting_entities": "Qué entidad de Home Assistant corresponde a cada ajuste del inversor (JSON: nombre del ajuste y entidad). La detección lo rellena; cámbialo solo si falta una entidad.",
+              "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
+              "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
+              "export_work_mode": "Opción que se fija cuando EOS descarga a la red a propósito (por ejemplo Selling first). Solo actúa si se permite descargar a la red.",
+              "grid_to_battery_efficiency": "Parte de la energía de la red que llega a la batería. Determina la corriente de carga desde la red: corriente de la batería dividida por este valor. Por defecto 0,93.",
+              "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
+              "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
+              "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
+              "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+              "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
+              "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
+              "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
+              "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
             }
           }
         }
@@ -2298,6 +2648,14 @@
           }
         }
       },
+      "vehicle_control_unreadable": {
+        "title": "EOS no responde",
+        "description": "Para añadir este coche, Home Assistant necesita saber qué vehículos tiene ya EOS. EOS no respondió a tiempo, por lo que no se guardó nada y no se creó ningún vehículo nuevo en EOS.\n\nSi EOS solo está ocupado planificando, inténtalo de nuevo. Un EOS lento puede necesitar más tiempo de espera: se puede aumentar en las opciones de EOS Energiezentrale, en **Idioma y espera (experto)**.",
+        "menu_options": {
+          "vehicle_control_retry": "Intentarlo de nuevo",
+          "vehicle_control_cancel": "Cancelar"
+        }
+      },
       "appliance_user": {
         "title": "Electrodoméstico",
         "description": "¿Qué tipo de aparato es? EOS busca la hora más barata para un ciclo.",
@@ -2391,14 +2749,6 @@
               "window_end": "La misma hora dos veces significa: las 24 horas."
             }
           }
-        }
-      },
-      "vehicle_control_unreadable": {
-        "title": "EOS no responde",
-        "description": "Para añadir este coche, Home Assistant necesita saber qué vehículos tiene ya EOS. EOS no respondió a tiempo, por lo que no se guardó nada y no se creó ningún vehículo nuevo en EOS.\n\nSi EOS solo está ocupado planificando, inténtalo de nuevo. Un EOS lento puede necesitar más tiempo de espera: se puede aumentar en las opciones de EOS Energiezentrale, en **Idioma y espera (experto)**.",
-        "menu_options": {
-          "vehicle_control_retry": "Intentarlo de nuevo",
-          "vehicle_control_cancel": "Cancelar"
         }
       }
     },
@@ -3600,6 +3950,7 @@
         "fronius_modbus": "Fronius GEN24 – directamente en el equipo (Modbus)",
         "generic": "Otra batería a través de Home Assistant",
         "huawei_modbus": "Huawei SUN2000/LUNA2000 (Modbus)",
+        "solarassistant": "Deye, Sunsynk, Sol-Ark – mediante SolarAssistant en Home Assistant",
         "victron_gx": "Victron – mediante la integración «Victron GX»",
         "victron_ha": "Victron – mediante la integración «Victron MQTT» (HACS)",
         "victron_modbus": "Victron – directamente en el equipo GX (Modbus)"
@@ -3762,7 +4113,10 @@
         "pack": "solo se mide",
         "wallbox_car": "coche eléctrico en el cargador",
         "pack_title": "Paquete de baterías",
-        "packs": "{count} paquetes de baterías"
+        "packs": "{count} paquetes de baterías",
+        "controls_incomplete": "control incompleto: {parts}",
+        "controls_missing": "no encontrado: {settings}",
+        "controls_disabled": "desactivado en Home Assistant: {settings}"
       }
     },
     "plugin_battery_generic_battery_power_sign": {
@@ -3800,6 +4154,25 @@
       "options": {
         "import_positive": "Consumo positivo, inyección negativa (por defecto)",
         "export_positive": "Inyección positiva, consumo negativo"
+      }
+    },
+    "plugin_battery_solarassistant_battery_power_sign": {
+      "options": {
+        "charging_positive": "Positivo = la batería se carga",
+        "discharging_positive": "Positivo = la batería se descarga"
+      }
+    },
+    "plugin_battery_solarassistant_target_control": {
+      "options": {
+        "voltage": "Tensión de la batería (V)",
+        "capacity": "Nivel de carga (%)"
+      }
+    },
+    "plugin_battery_solarassistant_solar_export_when_full": {
+      "options": {
+        "unchanged": "Dejar como está",
+        "enabled": "Permitir",
+        "disabled": "No permitir"
       }
     }
   },
@@ -3917,7 +4290,19 @@
             "max_discharge_power": "Potencia máxima del inversor (W)",
             "release_charge_current": "Corriente de carga al liberar (A CC)",
             "release_discharge_power": "Potencia del inversor al liberar (W)",
-            "battery_power_sign": "Signo de la potencia"
+            "battery_power_sign": "Signo de la potencia",
+            "target_control": "Las franjas horarias trabajan con",
+            "charge_target": "Objetivo de carga en la franja",
+            "idle_target": "Valor de reposo de las demás franjas",
+            "window_times": "Inicio de las seis franjas horarias",
+            "window_margin_min": "Minutos alrededor del límite de una franja",
+            "battery_nominal_voltage": "Tensión nominal de la batería (V)",
+            "grid_to_battery_efficiency": "Rendimiento red a batería",
+            "max_current_a": "Corriente máxima (A, opcional)",
+            "normal_work_mode": "Modo de trabajo en funcionamiento normal",
+            "export_work_mode": "Modo de trabajo para descargar a la red",
+            "solar_export_when_full": "Inyección FV con la batería llena",
+            "readback_timeout_s": "Segundos hasta volver a escribir un ajuste"
           },
           "data_description": {
             "grid_source": "Actívalo solo si este equipo lee el contador de la acometida.",
@@ -3973,7 +4358,19 @@
             "max_discharge_power": "En pasos de 10 W.",
             "release_charge_current": "Necesaria con control; -1 = sin límite.",
             "release_discharge_power": "Necesaria con control; en pasos de 10 W.",
-            "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga»."
+            "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
+            "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
+            "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
+            "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
+            "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
+            "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
+            "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
+            "grid_to_battery_efficiency": "Parte de la energía de la red que llega a la batería. Determina la corriente de carga desde la red: corriente de la batería dividida por este valor. Por defecto 0,93.",
+            "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
+            "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
+            "export_work_mode": "Opción que se fija cuando EOS descarga a la red a propósito (por ejemplo Selling first). Solo actúa si se permite descargar a la red.",
+            "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
+            "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos."
           },
           "sections": {
             "advanced": {
@@ -4036,7 +4433,20 @@
                 "unit_id": "Dirección Modbus",
                 "battery_power_sign": "Signo de la potencia",
                 "charge_kw": "Potencia máxima de carga (kW, opcional)",
-                "discharge_kw": "Potencia máxima de descarga (kW, opcional)"
+                "discharge_kw": "Potencia máxima de descarga (kW, opcional)",
+                "setting_entities": "Ajustes de SolarAssistant",
+                "battery_nominal_voltage": "Tensión nominal de la batería (V)",
+                "charge_target": "Objetivo de carga en la franja",
+                "export_work_mode": "Modo de trabajo para descargar a la red",
+                "grid_to_battery_efficiency": "Rendimiento red a batería",
+                "idle_target": "Valor de reposo de las demás franjas",
+                "max_current_a": "Corriente máxima (A, opcional)",
+                "normal_work_mode": "Modo de trabajo en funcionamiento normal",
+                "readback_timeout_s": "Segundos hasta volver a escribir un ajuste",
+                "solar_export_when_full": "Inyección FV con la batería llena",
+                "target_control": "Las franjas horarias trabajan con",
+                "window_margin_min": "Minutos alrededor del límite de una franja",
+                "window_times": "Inicio de las seis franjas horarias"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -4095,7 +4505,20 @@
                 "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
                 "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
                 "charge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora (10 kWh → 5 kW).",
-                "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora."
+                "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora.",
+                "setting_entities": "Qué entidad de Home Assistant corresponde a cada ajuste del inversor (JSON: nombre del ajuste y entidad). La detección lo rellena; cámbialo solo si falta una entidad.",
+                "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
+                "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
+                "export_work_mode": "Opción que se fija cuando EOS descarga a la red a propósito (por ejemplo Selling first). Solo actúa si se permite descargar a la red.",
+                "grid_to_battery_efficiency": "Parte de la energía de la red que llega a la batería. Determina la corriente de carga desde la red: corriente de la batería dividida por este valor. Por defecto 0,93.",
+                "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
+                "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
+                "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
+                "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+                "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
+                "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
+                "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
+                "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
               }
             },
             "inverter_values": {
@@ -4189,7 +4612,19 @@
             "soc_scale": "Unidad del estado de carga",
             "solar": "Potencia FV",
             "unit_id": "Dirección Modbus",
-            "battery_power_sign": "Signo de la potencia"
+            "battery_power_sign": "Signo de la potencia",
+            "battery_nominal_voltage": "Tensión nominal de la batería (V)",
+            "charge_target": "Objetivo de carga en la franja",
+            "export_work_mode": "Modo de trabajo para descargar a la red",
+            "grid_to_battery_efficiency": "Rendimiento red a batería",
+            "idle_target": "Valor de reposo de las demás franjas",
+            "max_current_a": "Corriente máxima (A, opcional)",
+            "normal_work_mode": "Modo de trabajo en funcionamiento normal",
+            "readback_timeout_s": "Segundos hasta volver a escribir un ajuste",
+            "solar_export_when_full": "Inyección FV con la batería llena",
+            "target_control": "Las franjas horarias trabajan con",
+            "window_margin_min": "Minutos alrededor del límite de una franja",
+            "window_times": "Inicio de las seis franjas horarias"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -4244,7 +4679,19 @@
             "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
             "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
             "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
-            "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga»."
+            "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
+            "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
+            "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
+            "export_work_mode": "Opción que se fija cuando EOS descarga a la red a propósito (por ejemplo Selling first). Solo actúa si se permite descargar a la red.",
+            "grid_to_battery_efficiency": "Parte de la energía de la red que llega a la batería. Determina la corriente de carga desde la red: corriente de la batería dividida por este valor. Por defecto 0,93.",
+            "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
+            "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
+            "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
+            "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+            "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
+            "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
+            "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
+            "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
           },
           "sections": {
             "advanced": {
@@ -4307,7 +4754,20 @@
                 "unit_id": "Dirección Modbus",
                 "battery_power_sign": "Signo de la potencia",
                 "charge_kw": "Potencia máxima de carga (kW, opcional)",
-                "discharge_kw": "Potencia máxima de descarga (kW, opcional)"
+                "discharge_kw": "Potencia máxima de descarga (kW, opcional)",
+                "setting_entities": "Ajustes de SolarAssistant",
+                "battery_nominal_voltage": "Tensión nominal de la batería (V)",
+                "charge_target": "Objetivo de carga en la franja",
+                "export_work_mode": "Modo de trabajo para descargar a la red",
+                "grid_to_battery_efficiency": "Rendimiento red a batería",
+                "idle_target": "Valor de reposo de las demás franjas",
+                "max_current_a": "Corriente máxima (A, opcional)",
+                "normal_work_mode": "Modo de trabajo en funcionamiento normal",
+                "readback_timeout_s": "Segundos hasta volver a escribir un ajuste",
+                "solar_export_when_full": "Inyección FV con la batería llena",
+                "target_control": "Las franjas horarias trabajan con",
+                "window_margin_min": "Minutos alrededor del límite de una franja",
+                "window_times": "Inicio de las seis franjas horarias"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -4366,7 +4826,20 @@
                 "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
                 "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
                 "charge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora (10 kWh → 5 kW).",
-                "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora."
+                "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora.",
+                "setting_entities": "Qué entidad de Home Assistant corresponde a cada ajuste del inversor (JSON: nombre del ajuste y entidad). La detección lo rellena; cámbialo solo si falta una entidad.",
+                "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
+                "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
+                "export_work_mode": "Opción que se fija cuando EOS descarga a la red a propósito (por ejemplo Selling first). Solo actúa si se permite descargar a la red.",
+                "grid_to_battery_efficiency": "Parte de la energía de la red que llega a la batería. Determina la corriente de carga desde la red: corriente de la batería dividida por este valor. Por defecto 0,93.",
+                "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
+                "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
+                "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
+                "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+                "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
+                "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
+                "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
+                "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
               }
             }
           }
@@ -4427,7 +4900,19 @@
             "soc_scale": "Unidad del estado de carga",
             "solar": "Potencia FV",
             "unit_id": "Dirección Modbus",
-            "battery_power_sign": "Signo de la potencia"
+            "battery_power_sign": "Signo de la potencia",
+            "battery_nominal_voltage": "Tensión nominal de la batería (V)",
+            "charge_target": "Objetivo de carga en la franja",
+            "export_work_mode": "Modo de trabajo para descargar a la red",
+            "grid_to_battery_efficiency": "Rendimiento red a batería",
+            "idle_target": "Valor de reposo de las demás franjas",
+            "max_current_a": "Corriente máxima (A, opcional)",
+            "normal_work_mode": "Modo de trabajo en funcionamiento normal",
+            "readback_timeout_s": "Segundos hasta volver a escribir un ajuste",
+            "solar_export_when_full": "Inyección FV con la batería llena",
+            "target_control": "Las franjas horarias trabajan con",
+            "window_margin_min": "Minutos alrededor del límite de una franja",
+            "window_times": "Inicio de las seis franjas horarias"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -4482,7 +4967,19 @@
             "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
             "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
             "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
-            "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga»."
+            "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
+            "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
+            "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
+            "export_work_mode": "Opción que se fija cuando EOS descarga a la red a propósito (por ejemplo Selling first). Solo actúa si se permite descargar a la red.",
+            "grid_to_battery_efficiency": "Parte de la energía de la red que llega a la batería. Determina la corriente de carga desde la red: corriente de la batería dividida por este valor. Por defecto 0,93.",
+            "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
+            "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
+            "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
+            "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+            "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
+            "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
+            "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
+            "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
           },
           "sections": {
             "advanced": {
@@ -4545,7 +5042,20 @@
                 "unit_id": "Dirección Modbus",
                 "battery_power_sign": "Signo de la potencia",
                 "charge_kw": "Potencia máxima de carga (kW, opcional)",
-                "discharge_kw": "Potencia máxima de descarga (kW, opcional)"
+                "discharge_kw": "Potencia máxima de descarga (kW, opcional)",
+                "setting_entities": "Ajustes de SolarAssistant",
+                "battery_nominal_voltage": "Tensión nominal de la batería (V)",
+                "charge_target": "Objetivo de carga en la franja",
+                "export_work_mode": "Modo de trabajo para descargar a la red",
+                "grid_to_battery_efficiency": "Rendimiento red a batería",
+                "idle_target": "Valor de reposo de las demás franjas",
+                "max_current_a": "Corriente máxima (A, opcional)",
+                "normal_work_mode": "Modo de trabajo en funcionamiento normal",
+                "readback_timeout_s": "Segundos hasta volver a escribir un ajuste",
+                "solar_export_when_full": "Inyección FV con la batería llena",
+                "target_control": "Las franjas horarias trabajan con",
+                "window_margin_min": "Minutos alrededor del límite de una franja",
+                "window_times": "Inicio de las seis franjas horarias"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -4604,7 +5114,20 @@
                 "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
                 "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
                 "charge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora (10 kWh → 5 kW).",
-                "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora."
+                "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora.",
+                "setting_entities": "Qué entidad de Home Assistant corresponde a cada ajuste del inversor (JSON: nombre del ajuste y entidad). La detección lo rellena; cámbialo solo si falta una entidad.",
+                "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
+                "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
+                "export_work_mode": "Opción que se fija cuando EOS descarga a la red a propósito (por ejemplo Selling first). Solo actúa si se permite descargar a la red.",
+                "grid_to_battery_efficiency": "Parte de la energía de la red que llega a la batería. Determina la corriente de carga desde la red: corriente de la batería dividida por este valor. Por defecto 0,93.",
+                "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
+                "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
+                "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
+                "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+                "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
+                "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
+                "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
+                "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
               }
             }
           }
@@ -4665,7 +5188,19 @@
             "soc_scale": "Unidad del estado de carga",
             "solar": "Potencia FV",
             "unit_id": "Dirección Modbus",
-            "battery_power_sign": "Signo de la potencia"
+            "battery_power_sign": "Signo de la potencia",
+            "battery_nominal_voltage": "Tensión nominal de la batería (V)",
+            "charge_target": "Objetivo de carga en la franja",
+            "export_work_mode": "Modo de trabajo para descargar a la red",
+            "grid_to_battery_efficiency": "Rendimiento red a batería",
+            "idle_target": "Valor de reposo de las demás franjas",
+            "max_current_a": "Corriente máxima (A, opcional)",
+            "normal_work_mode": "Modo de trabajo en funcionamiento normal",
+            "readback_timeout_s": "Segundos hasta volver a escribir un ajuste",
+            "solar_export_when_full": "Inyección FV con la batería llena",
+            "target_control": "Las franjas horarias trabajan con",
+            "window_margin_min": "Minutos alrededor del límite de una franja",
+            "window_times": "Inicio de las seis franjas horarias"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -4720,7 +5255,19 @@
             "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
             "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
             "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
-            "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga»."
+            "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
+            "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
+            "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
+            "export_work_mode": "Opción que se fija cuando EOS descarga a la red a propósito (por ejemplo Selling first). Solo actúa si se permite descargar a la red.",
+            "grid_to_battery_efficiency": "Parte de la energía de la red que llega a la batería. Determina la corriente de carga desde la red: corriente de la batería dividida por este valor. Por defecto 0,93.",
+            "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
+            "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
+            "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
+            "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+            "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
+            "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
+            "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
+            "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
           },
           "sections": {
             "advanced": {
@@ -4783,7 +5330,20 @@
                 "unit_id": "Dirección Modbus",
                 "battery_power_sign": "Signo de la potencia",
                 "charge_kw": "Potencia máxima de carga (kW, opcional)",
-                "discharge_kw": "Potencia máxima de descarga (kW, opcional)"
+                "discharge_kw": "Potencia máxima de descarga (kW, opcional)",
+                "setting_entities": "Ajustes de SolarAssistant",
+                "battery_nominal_voltage": "Tensión nominal de la batería (V)",
+                "charge_target": "Objetivo de carga en la franja",
+                "export_work_mode": "Modo de trabajo para descargar a la red",
+                "grid_to_battery_efficiency": "Rendimiento red a batería",
+                "idle_target": "Valor de reposo de las demás franjas",
+                "max_current_a": "Corriente máxima (A, opcional)",
+                "normal_work_mode": "Modo de trabajo en funcionamiento normal",
+                "readback_timeout_s": "Segundos hasta volver a escribir un ajuste",
+                "solar_export_when_full": "Inyección FV con la batería llena",
+                "target_control": "Las franjas horarias trabajan con",
+                "window_margin_min": "Minutos alrededor del límite de una franja",
+                "window_times": "Inicio de las seis franjas horarias"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -4842,7 +5402,20 @@
                 "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
                 "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
                 "charge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora (10 kWh → 5 kW).",
-                "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora."
+                "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora.",
+                "setting_entities": "Qué entidad de Home Assistant corresponde a cada ajuste del inversor (JSON: nombre del ajuste y entidad). La detección lo rellena; cámbialo solo si falta una entidad.",
+                "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
+                "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
+                "export_work_mode": "Opción que se fija cuando EOS descarga a la red a propósito (por ejemplo Selling first). Solo actúa si se permite descargar a la red.",
+                "grid_to_battery_efficiency": "Parte de la energía de la red que llega a la batería. Determina la corriente de carga desde la red: corriente de la batería dividida por este valor. Por defecto 0,93.",
+                "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
+                "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
+                "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
+                "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+                "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
+                "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
+                "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
+                "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
               }
             }
           }
@@ -4903,7 +5476,19 @@
             "soc_scale": "Unidad del estado de carga",
             "solar": "Potencia FV",
             "unit_id": "Dirección Modbus",
-            "battery_power_sign": "Signo de la potencia"
+            "battery_power_sign": "Signo de la potencia",
+            "battery_nominal_voltage": "Tensión nominal de la batería (V)",
+            "charge_target": "Objetivo de carga en la franja",
+            "export_work_mode": "Modo de trabajo para descargar a la red",
+            "grid_to_battery_efficiency": "Rendimiento red a batería",
+            "idle_target": "Valor de reposo de las demás franjas",
+            "max_current_a": "Corriente máxima (A, opcional)",
+            "normal_work_mode": "Modo de trabajo en funcionamiento normal",
+            "readback_timeout_s": "Segundos hasta volver a escribir un ajuste",
+            "solar_export_when_full": "Inyección FV con la batería llena",
+            "target_control": "Las franjas horarias trabajan con",
+            "window_margin_min": "Minutos alrededor del límite de una franja",
+            "window_times": "Inicio de las seis franjas horarias"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -4958,7 +5543,19 @@
             "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
             "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
             "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
-            "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga»."
+            "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
+            "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
+            "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
+            "export_work_mode": "Opción que se fija cuando EOS descarga a la red a propósito (por ejemplo Selling first). Solo actúa si se permite descargar a la red.",
+            "grid_to_battery_efficiency": "Parte de la energía de la red que llega a la batería. Determina la corriente de carga desde la red: corriente de la batería dividida por este valor. Por defecto 0,93.",
+            "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
+            "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
+            "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
+            "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+            "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
+            "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
+            "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
+            "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
           },
           "sections": {
             "advanced": {
@@ -5021,7 +5618,20 @@
                 "unit_id": "Dirección Modbus",
                 "battery_power_sign": "Signo de la potencia",
                 "charge_kw": "Potencia máxima de carga (kW, opcional)",
-                "discharge_kw": "Potencia máxima de descarga (kW, opcional)"
+                "discharge_kw": "Potencia máxima de descarga (kW, opcional)",
+                "setting_entities": "Ajustes de SolarAssistant",
+                "battery_nominal_voltage": "Tensión nominal de la batería (V)",
+                "charge_target": "Objetivo de carga en la franja",
+                "export_work_mode": "Modo de trabajo para descargar a la red",
+                "grid_to_battery_efficiency": "Rendimiento red a batería",
+                "idle_target": "Valor de reposo de las demás franjas",
+                "max_current_a": "Corriente máxima (A, opcional)",
+                "normal_work_mode": "Modo de trabajo en funcionamiento normal",
+                "readback_timeout_s": "Segundos hasta volver a escribir un ajuste",
+                "solar_export_when_full": "Inyección FV con la batería llena",
+                "target_control": "Las franjas horarias trabajan con",
+                "window_margin_min": "Minutos alrededor del límite de una franja",
+                "window_times": "Inicio de las seis franjas horarias"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -5080,7 +5690,20 @@
                 "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
                 "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
                 "charge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora (10 kWh → 5 kW).",
-                "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora."
+                "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora.",
+                "setting_entities": "Qué entidad de Home Assistant corresponde a cada ajuste del inversor (JSON: nombre del ajuste y entidad). La detección lo rellena; cámbialo solo si falta una entidad.",
+                "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
+                "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
+                "export_work_mode": "Opción que se fija cuando EOS descarga a la red a propósito (por ejemplo Selling first). Solo actúa si se permite descargar a la red.",
+                "grid_to_battery_efficiency": "Parte de la energía de la red que llega a la batería. Determina la corriente de carga desde la red: corriente de la batería dividida por este valor. Por defecto 0,93.",
+                "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
+                "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
+                "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
+                "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+                "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
+                "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
+                "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
+                "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
               }
             }
           }
@@ -5141,7 +5764,19 @@
             "soc_scale": "Unidad del estado de carga",
             "solar": "Potencia FV",
             "unit_id": "Dirección Modbus",
-            "battery_power_sign": "Signo de la potencia"
+            "battery_power_sign": "Signo de la potencia",
+            "battery_nominal_voltage": "Tensión nominal de la batería (V)",
+            "charge_target": "Objetivo de carga en la franja",
+            "export_work_mode": "Modo de trabajo para descargar a la red",
+            "grid_to_battery_efficiency": "Rendimiento red a batería",
+            "idle_target": "Valor de reposo de las demás franjas",
+            "max_current_a": "Corriente máxima (A, opcional)",
+            "normal_work_mode": "Modo de trabajo en funcionamiento normal",
+            "readback_timeout_s": "Segundos hasta volver a escribir un ajuste",
+            "solar_export_when_full": "Inyección FV con la batería llena",
+            "target_control": "Las franjas horarias trabajan con",
+            "window_margin_min": "Minutos alrededor del límite de una franja",
+            "window_times": "Inicio de las seis franjas horarias"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -5196,7 +5831,19 @@
             "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
             "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
             "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
-            "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga»."
+            "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
+            "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
+            "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
+            "export_work_mode": "Opción que se fija cuando EOS descarga a la red a propósito (por ejemplo Selling first). Solo actúa si se permite descargar a la red.",
+            "grid_to_battery_efficiency": "Parte de la energía de la red que llega a la batería. Determina la corriente de carga desde la red: corriente de la batería dividida por este valor. Por defecto 0,93.",
+            "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
+            "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
+            "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
+            "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+            "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
+            "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
+            "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
+            "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
           },
           "sections": {
             "advanced": {
@@ -5259,7 +5906,20 @@
                 "unit_id": "Dirección Modbus",
                 "battery_power_sign": "Signo de la potencia",
                 "charge_kw": "Potencia máxima de carga (kW, opcional)",
-                "discharge_kw": "Potencia máxima de descarga (kW, opcional)"
+                "discharge_kw": "Potencia máxima de descarga (kW, opcional)",
+                "setting_entities": "Ajustes de SolarAssistant",
+                "battery_nominal_voltage": "Tensión nominal de la batería (V)",
+                "charge_target": "Objetivo de carga en la franja",
+                "export_work_mode": "Modo de trabajo para descargar a la red",
+                "grid_to_battery_efficiency": "Rendimiento red a batería",
+                "idle_target": "Valor de reposo de las demás franjas",
+                "max_current_a": "Corriente máxima (A, opcional)",
+                "normal_work_mode": "Modo de trabajo en funcionamiento normal",
+                "readback_timeout_s": "Segundos hasta volver a escribir un ajuste",
+                "solar_export_when_full": "Inyección FV con la batería llena",
+                "target_control": "Las franjas horarias trabajan con",
+                "window_margin_min": "Minutos alrededor del límite de una franja",
+                "window_times": "Inicio de las seis franjas horarias"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -5318,7 +5978,20 @@
                 "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
                 "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
                 "charge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora (10 kWh → 5 kW).",
-                "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora."
+                "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora.",
+                "setting_entities": "Qué entidad de Home Assistant corresponde a cada ajuste del inversor (JSON: nombre del ajuste y entidad). La detección lo rellena; cámbialo solo si falta una entidad.",
+                "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
+                "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
+                "export_work_mode": "Opción que se fija cuando EOS descarga a la red a propósito (por ejemplo Selling first). Solo actúa si se permite descargar a la red.",
+                "grid_to_battery_efficiency": "Parte de la energía de la red que llega a la batería. Determina la corriente de carga desde la red: corriente de la batería dividida por este valor. Por defecto 0,93.",
+                "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
+                "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
+                "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
+                "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+                "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
+                "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
+                "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
+                "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
               }
             }
           }
@@ -5425,7 +6098,19 @@
             "soc": "Nivel de carga (%)",
             "soc_scale": "Unidad del estado de carga",
             "solar": "Potencia FV",
-            "unit_id": "Dirección Modbus"
+            "unit_id": "Dirección Modbus",
+            "battery_nominal_voltage": "Tensión nominal de la batería (V)",
+            "charge_target": "Objetivo de carga en la franja",
+            "export_work_mode": "Modo de trabajo para descargar a la red",
+            "grid_to_battery_efficiency": "Rendimiento red a batería",
+            "idle_target": "Valor de reposo de las demás franjas",
+            "max_current_a": "Corriente máxima (A, opcional)",
+            "normal_work_mode": "Modo de trabajo en funcionamiento normal",
+            "readback_timeout_s": "Segundos hasta volver a escribir un ajuste",
+            "solar_export_when_full": "Inyección FV con la batería llena",
+            "target_control": "Las franjas horarias trabajan con",
+            "window_margin_min": "Minutos alrededor del límite de una franja",
+            "window_times": "Inicio de las seis franjas horarias"
           },
           "data_description": {
             "capacity_kwh": "P. ej. 10. Toma el tamaño útil si se indican ambos.",
@@ -5482,7 +6167,19 @@
             "soc": "Medición de Home Assistant que indica lo llena que está la batería.",
             "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
             "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
-            "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor."
+            "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
+            "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
+            "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
+            "export_work_mode": "Opción que se fija cuando EOS descarga a la red a propósito (por ejemplo Selling first). Solo actúa si se permite descargar a la red.",
+            "grid_to_battery_efficiency": "Parte de la energía de la red que llega a la batería. Determina la corriente de carga desde la red: corriente de la batería dividida por este valor. Por defecto 0,93.",
+            "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
+            "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
+            "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
+            "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+            "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
+            "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
+            "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
+            "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
           },
           "sections": {
             "advanced": {
@@ -5545,7 +6242,20 @@
                 "unit_id": "Dirección Modbus",
                 "battery_power_sign": "Signo de la potencia",
                 "charge_kw": "Potencia máxima de carga (kW, opcional)",
-                "discharge_kw": "Potencia máxima de descarga (kW, opcional)"
+                "discharge_kw": "Potencia máxima de descarga (kW, opcional)",
+                "setting_entities": "Ajustes de SolarAssistant",
+                "battery_nominal_voltage": "Tensión nominal de la batería (V)",
+                "charge_target": "Objetivo de carga en la franja",
+                "export_work_mode": "Modo de trabajo para descargar a la red",
+                "grid_to_battery_efficiency": "Rendimiento red a batería",
+                "idle_target": "Valor de reposo de las demás franjas",
+                "max_current_a": "Corriente máxima (A, opcional)",
+                "normal_work_mode": "Modo de trabajo en funcionamiento normal",
+                "readback_timeout_s": "Segundos hasta volver a escribir un ajuste",
+                "solar_export_when_full": "Inyección FV con la batería llena",
+                "target_control": "Las franjas horarias trabajan con",
+                "window_margin_min": "Minutos alrededor del límite de una franja",
+                "window_times": "Inicio de las seis franjas horarias"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -5604,7 +6314,20 @@
                 "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
                 "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
                 "charge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora (10 kWh → 5 kW).",
-                "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora."
+                "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora.",
+                "setting_entities": "Qué entidad de Home Assistant corresponde a cada ajuste del inversor (JSON: nombre del ajuste y entidad). La detección lo rellena; cámbialo solo si falta una entidad.",
+                "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
+                "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
+                "export_work_mode": "Opción que se fija cuando EOS descarga a la red a propósito (por ejemplo Selling first). Solo actúa si se permite descargar a la red.",
+                "grid_to_battery_efficiency": "Parte de la energía de la red que llega a la batería. Determina la corriente de carga desde la red: corriente de la batería dividida por este valor. Por defecto 0,93.",
+                "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
+                "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
+                "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
+                "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+                "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
+                "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
+                "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
+                "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
               }
             }
           }
