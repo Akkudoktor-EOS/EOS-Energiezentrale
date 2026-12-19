@@ -1,4 +1,7 @@
-<p><img src="custom_components/eos_energiezentrale/panel/web/logo.svg" width="96" alt="EOS Energiezentrale Logo"></p>
+<p><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/akkudoktor-logo-dark.png">
+  <img src="docs/images/akkudoktor-logo.png" width="320" alt="Der Akku Doktor – DIY Akkus &amp; PV &amp; EV">
+</picture></p>
 
 # EOS Energiezentrale
 
@@ -14,10 +17,11 @@ Energiezentrale direkt in Home Assistant. Der EOS-Server bleibt ein separater Di
 
 ## Einblick in die Oberfläche
 
-Die Screenshots von Übersicht, Diagrammen und Auswertungen sind Aufnahmen einer
-**echten Anlage** (Stand 24. November 2026). Einstellungen und EOS-Assistent zeigen
-weiterhin **synthetische Beispieldaten**. Sichtbare Geräte und Prognosen hängen von
-der eigenen Konfiguration und den verfügbaren Daten ab.
+Die Screenshots zeigen das Panel im dunklen Farbschema mit **synthetischen, aber
+realistischen Daten** eines Modellhaushalts (Frühjahr, 9,9 kWp PV, Hausspeicher,
+Wärmepumpe, E-Auto, dynamischer Tarif). Berechnet und dargestellt werden sie vom
+echten Backend der Integration; es sind keine echten Anlagendaten. Sichtbare Geräte
+und Prognosen hängen von der eigenen Konfiguration und den verfügbaren Daten ab.
 [Details zu den Aufnahmen](docs/screenshots/README.md).
 
 ### Übersicht: Energiefluss, Wetter und Tagesbilanz
@@ -210,7 +214,7 @@ sie sind nicht im Durchschnittspreis der verbrauchten Energie enthalten.
 Eine tägliche Grundgebühr erscheint mit bis zu sechs Nachkommastellen. Die
 Berechnung verwendet den eingegebenen Betrag ohne diese Anzeigerundung.
 
-![Gesamtbilanz mit mittlerem Energiepreis, täglicher Grundgebühr und Kosten nach Herkunft](docs/screenshots/costs.jpg)
+![Gesamtbilanz mit Kosten, täglicher Grundgebühr, Kosten nach Herkunft und Ersparnis](docs/screenshots/costs.jpg)
 
 </details>
 

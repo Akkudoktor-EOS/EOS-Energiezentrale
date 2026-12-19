@@ -1,103 +1,96 @@
 # UI-Screenshots
 
-Echte Browseraufnahmen des integrierten Panels mit deutschem Sprachpaket; keine
-Entwurfsgrafiken. Die Desktop-Ansichten sind 1210 Pixel breit. Die JPEGs sind
-direkte Browseraufnahmen ohne Browser- oder Home-Assistant-Seitenleiste. Es werden
-keine Serveradressen, Standortkoordinaten oder Zugangsdaten gezeigt.
+Browseraufnahmen des integrierten Panels im dunklen Farbschema mit deutschem
+Sprachpaket, ohne Browser- oder Home-Assistant-Seitenleiste. Die Desktop-Ansichten
+sind 1210 Pixel breit, `mobile.jpg` 390 × 844 und `wizard-mobile.jpg` 375 Pixel breit.
+Es werden keine echten Messwerte, Serveradressen, Standortkoordinaten oder
+Zugangsdaten gezeigt.
 
-**Echte Anlage** (Stand 24. November 2026, Microsoft Edge): `overview.jpg`,
-`mobile.jpg`, `battery.jpg`, `vehicle.jpg`, `pv.jpg`, `usage.jpg` und `costs.jpg`
-zeigen die Messwerte, Prognosen, Pläne und Kosten einer laufenden Installation des
-Projektautors. Die Werte sind nicht nachbearbeitet.
+Alle Aufnahmen zeigen **synthetische, aber realistische Daten** eines Modellhaushalts.
+Berechnet, bewertet und dargestellt werden sie vom echten Backend der Integration:
+Die Werte sind nicht nachbearbeitet.
 
-**Beispieldaten** (Stand 22. November 2026, Chrome): `settings.jpg`, `wizard.jpg`
-und `wizard-mobile.jpg` verwenden synthetische Daten aus `tools/demo-data.cjs`.
-
-- `overview.jpg`: Desktop-Übersicht mit Statusband, Energiefluss, EOS-Plan, nächsten
-  Ereignissen und Heute-Kacheln.
-- `battery.jpg`: Speicherverlauf, EOS-Modi und Prognosen.
-- `vehicle.jpg`: Auto-Ansicht mit Ladezustand, Ladeschaltern, Ladeplan, Ladezielen
+- `overview.jpg`: Desktop-Übersicht mit Statusband, Kennzahlen, Energiefluss, EOS-Plan,
+  nächsten Ereignissen und Heute-Kacheln.
+- `mobile.jpg`: oberer Bereich der Übersicht einschließlich der unteren Navigationsleiste.
+- `battery.jpg`: Hausspeicher mit EOS-Modi, Lade-/Entladeleistung, SoC und Strompreis.
+- `vehicle.jpg`: Auto-Ansicht mit Ladezustand, Ladeschaltern, EOS-Ladeplan, Ladeziel
   sowie Lademodi, Wallbox-Leistung, SoC und Strompreis.
 - `pv.jpg`: PV & Wetter mit stündlicher Prognose, Tageskarten und Planfolgen.
-- `usage.jpg`: Monatsauswertung Hausverbrauch mit Durchschnittspreis aller Quellen
-  und Speicherherkunft.
-- `costs.jpg`: monatliche Gesamtbilanz mit täglicher Grundgebühr und Kostenanteilen.
-- `settings.jpg`: Tarifliste mit Monats- und Tagesgebühr sowie festem kWh-Preis.
-- `wizard.jpg`: neuer EOS-Einrichtungsassistent, Standortschritt mit manueller
-  Eingabe sowie optionaler Browserortung und Übernahme aus Home Assistant.
-- `wizard-mobile.jpg`: mobiler Ausschnitt des Standortschritts; der vollständige
-  Formularbereich ist sichtbar. Die GPS-Abfrage wurde für die Aufnahmen nicht
-  verwendet; Koordinaten und EOS-Konfiguration sind synthetische Testdaten.
-- `mobile.jpg`: oberer Bereich der Übersicht mit 390 × 844 Pixeln einschließlich
-  der unteren Navigationsleiste.
+- `usage.jpg`: Monatsauswertung Hausverbrauch mit Durchschnittspreis und Speicherherkunft.
+- `costs.jpg`: Gesamtbilanz des Monats mit Grundgebühr, Kosten nach Herkunft und Ersparnis.
+- `settings.jpg`: Tarifliste mit Monats- und Tagesgebühr sowie festem Arbeitspreis.
+- `wizard.jpg`, `wizard-mobile.jpg`: EOS-Einrichtungsassistent, Standortschritt.
+
+## Entstehung
+
+`tools/screenshots/` erzeugt alle Aufnahmen reproduzierbar:
+
+- `model.py`: deterministischer Modellhaushalt (siehe unten).
+- `fake_eos.py`: lokaler Ersatz der EOS-REST-API auf `127.0.0.1`. Er liefert Plan,
+  Optimierungsergebnis (Format von EOS 0.4), Preis- und Einspeisereihen aus dem Modell
+  und übernimmt Konfigurationsänderungen wie Ladeziele im Speicher.
+- `harness.py`: startet einen Home-Assistant-Kern mit dem echten Koordinator und
+  Controller der Integration. Speicher- und Wallbox-Entitäten folgen den Befehlen des
+  Controllers; ein Wetter-Entity liefert die stündliche Prognose. Die Uhr steht auf dem
+  Aufnahmezeitpunkt (freezegun). Die Buchhaltung ab 1. März wird aus dem Modell gebucht,
+  die letzten 24 Stunden laufen in Zweiminutenzyklen durch die echte Regelung.
+  Danach stellt ein lokaler Webserver das Panel mit seiner `panel.js`-Brücke bereit;
+  Anfragen laufen durch den echten Websocket-Handler mit Administratorprüfung.
+- `capture.mjs`: nimmt die Ansichten mit Headless-Chrome über das DevTools-Protokoll
+  auf; Browseruhr, Zeitzone Europe/Berlin und Sprache de-DE folgen dem Harness.
+
+```sh
+python -m pip install freezegun==1.5.5   # nur für die Aufnahmen, nicht in den Requirements
+cd frontend && npm ci && npm run build && cd ..
+python tools/screenshots/harness.py --port 8765   # bis "READY" (einige Minuten)
+node tools/screenshots/capture.mjs --chrome "<Pfad zu chrome>"
+```
+
+Der Assistent gibt für seine Aufnahmen die Steuerung zurück; `wizard` und
+`wizard-mobile` daher zuletzt aufnehmen. Einzelne Ansichten mit `--only name,…`.
 
 Bei Änderungen am Layout oder an sichtbaren Funktionen die betroffenen Aufnahmen
-aktualisieren. Einstellungen und Assistent weiterhin nur mit Beispieldaten aufnehmen,
-damit keine Konfiguration, Standortdaten oder Zugangsdaten sichtbar werden. Die
-deutsche Sprache sowie die Aufnahme ohne Browser- oder Home-Assistant-Seitenleiste
-beibehalten.
+neu erzeugen. Dunkles Farbschema, deutsche Sprache und die Aufnahme ohne Browser-
+oder Home-Assistant-Seitenleiste beibehalten. Keine echten Anlagendaten verwenden.
 
+## Modellhaushalt und Plausibilität
 
-## Plausibilität der Beispieldaten
+Einfamilienhaus in Mitteldeutschland im Frühjahr, Aufnahmezeitpunkt Donnerstag,
+23. April 2026, 12:40 Uhr Europe/Berlin (Homeoffice-Tag, sonnig):
 
-Dieser Abschnitt gilt für die Aufnahmen mit Beispieldaten und das Modell, mit dem
-sie erzeugt werden.
+- PV 9,9 kWp, Wechselrichter 10 kW; Erzeugung aus Sonnenstand, Bewölkung des Tages
+  und durchziehenden Wolken. Die Prognose enthält keine Wolkenschwankung.
+- Hausspeicher 10,24 kWh, 5 kW, 95 % Lade- und Entladewirkungsgrad, 10–100 % SoC.
+- Luft-Wasser-Wärmepumpe: modulierende Heizung abhängig von der Außentemperatur mit
+  Nachtabsenkung und Takten bei Teillast, Warmwasser um 13 Uhr.
+- Haushalt mit Grundlast, Kühlschrank, Kochen, Abendlicht sowie Wasch- und
+  Spülmaschine an zufälligen, aber festen Tagen.
+- E-Auto 64 kWh, 90 % Ladewirkungsgrad, 11-kW-Wallbox mit Phasenumschaltung; an
+  Arbeitstagen tagsüber unterwegs, Fahrverbrauch 7–15 kWh pro Tag. Ladeziel Mo–Fr
+  07:15 Uhr auf 50 % (Netzladen nachts bei Bedarf), PV-Überschussladen bis 80 %.
+- Dynamischer Tarif: stündlicher Börsenpreis mit Morgen- und Abendspitze und
+  Mittagssenke, brutto mit Umlagen, Netzentgelten und 19 % MwSt. (etwa 19–44 ct/kWh);
+  Einspeisevergütung 7,94 ct/kWh. Grundgebühr 13,90 € pro Monat, ab April 0,49 € pro
+  Tag; der Festpreistarif ab Juni liegt nach dem Aufnahmezeitpunkt.
 
-Die Daten stammen aus `tools/demo-data.cjs`, einem deterministischen, vereinfachten
-AC-Bus-Modell ausschließlich für die Dokumentation. Es ist keine EOS-Optimierung
-und kein Bestandteil der Gerätesteuerung.
-
-Für jedes Zweiminutenintervall gilt:
+Wetter, Tagesabläufe und Fahrten entstehen je Kalendertag aus einem festen Startwert;
+jeder Lauf erzeugt dieselben Werte. In jedem Zweiminutenschritt gilt die AC-Bilanz
 
 ```text
 PV + Netzbezug + Akkuentladung
-  = Haus ohne Auto/WP + Wärmepumpe + Auto + Akkuladung + Einspeisung
+  = Haus + Wärmepumpe + Auto + Akkuladung + Einspeisung
 ```
 
-Aktueller Zeitpunkt: 09.11.2026, 12:00 Uhr Europe/Berlin.
-6,20 kW PV decken 0,85 kW Haus, 0,50 kW Wärmepumpe, 3,45 kW Auto und
-1,40 kW Speicherladung; der Netto-Netzfluss beträgt 0 kW.
-Das Auto lädt dabei einphasig mit 15 A bei angenommenen 230 V.
+Der SoC folgt der gespeicherten Energie einschließlich Lade- und Entladeverlusten.
+In den letzten 24 Stunden entscheidet die echte Regelung über Speichermodus,
+Ladestrom und Phasen; das Modell setzt diese Befehle physikalisch um. Kosten,
+Ersparnis, Herkunft des Speicherstroms und Prognosen berechnet das Backend.
 
-Die SoC-Verläufe entstehen durch Integration der Lade-/Entladeleistung bei
-11,059 kWh Speicherkapazität und 77 kWh Fahrzeugkapazität. Berücksichtigt werden
-95 % Lade- und Entladewirkungsgrad des Speichers sowie 90 % Ladewirkungsgrad des
-Autos. Verluste werden bei der gespeicherten Energie berücksichtigt, nicht als
-zusätzliche Verbraucher im AC-Bus doppelt gezählt. Das geparkte Fahrzeug hat in
-diesem Beispiel keinen Fahrverbrauch und erreicht sein 70-%-Ziel vor der Abfahrt.
-
-Die Tagesbilanzen werden ab lokaler Mitternacht bis zum Aufnahmezeitpunkt aus
-denselben Leistungen integriert. Für die Monats- und Jahresbilanz sind Daten vom
-8. November, 12:00 Uhr, bis 9. November, 12:00 Uhr vorhanden; die übrigen Tage sind
-keine als null angenommenen Messwerte. Kosten nutzen den zeitabhängigen Netzpreis,
-0,082 €/kWh PV-Opportunitätskosten und einen gewichteten Kostenbestand des Speichers
-einschließlich Umwandlungsverlusten. Gleichzeitige Quellen werden proportional
-auf Verbraucher verteilt; dies ist eine Modellannahme, keine gemessene Zuordnung.
-
-Die Tests in `tests/demo_data.test.cjs` prüfen Leistungsbilanz, SoC-Änderungen,
-Kapazitäts-/Leistungsgrenzen, Tagesintegrale, Kosten-/Quellensummen sowie das
-Ladeziel und die Übereinstimmung der Modi mit dem Ladeverlauf:
+`tests/tooling/test_screenshot_model.py` prüft Leistungsbilanz, SoC-Grenzen und
+-Verlauf, Gerätegrenzen, Reproduzierbarkeit, das Antwortformat des EOS-Ersatzes und
+das Erreichen des Ladeziels vor der Abfahrt:
 
 ```sh
-node --test tests/demo_data.test.cjs
+python -m pytest -q --no-cov tests/tooling/test_screenshot_model.py
 ```
-
-
-Der vor dem gezeigten Verlauf vorhandene Akkuinhalt wird als Netzladung zu
-24 ct/kWh AC-Eingangspreis angesetzt. Seine gespeicherte Energie enthält bereits
-die Ladekosten einschließlich 95 % Ladewirkungsgrad; bei Abgabe kommen die
-Entladeverluste hinzu. Ein willkürlicher Startpreis von 14 ct/kWh wird nicht verwendet.
-
-## Tarifbeispiele
-
-Die Einstellungen zeigen drei aufeinanderfolgende Einträge, jeweils brutto:
-
-- Ab 1. Oktober: 17,57 € pro Monat und dynamischer Netzpreis.
-- Ab 1. November: 0,585616438356 € pro Tag und dynamischer Netzpreis.
-- Ab 1. Dezember: 0,6001234567 € pro Tag und fester Netzpreis von 29,99 ct/kWh.
-
-Der Dezembertarif liegt nach dem simulierten Aufnahmezeitpunkt und beeinflusst
-die Novemberbilanz nicht. Dort werden zwei erfasste Kalendertage mit der
-Novembergebühr berechnet; die Tarifanzeige rundet auf 0,585616 €/Tag. Im Eingabefeld
-bleiben die zusätzlichen Nachkommastellen sichtbar. Die Beispiele sind keine
-Preisangaben eines Anbieters.

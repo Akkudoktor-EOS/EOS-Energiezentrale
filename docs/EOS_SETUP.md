@@ -115,7 +115,7 @@ verfügbarer Ortung.
 <details>
 <summary>Smartphone-Ansicht mit synthetischen Beispieldaten</summary>
 
-<img src="docs/screenshots/wizard-mobile.jpg" width="375" alt="EOS-Assistent auf einem schmalen Bildschirm mit optionaler Ortung und manuellen Standortfeldern">
+<img src="screenshots/wizard-mobile.jpg" width="375" alt="EOS-Assistent auf einem schmalen Bildschirm mit optionaler Ortung und manuellen Standortfeldern">
 
 </details>
 
