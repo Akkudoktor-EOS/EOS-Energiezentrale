@@ -97,6 +97,10 @@
           }
         }
       },
+      "house_check": {
+        "title": "Measurements checked",
+        "description": "{result}\n\nThe check changes nothing. **Submit** goes on."
+      },
       "summary": {
         "title": "Summary",
         "description": "This is written to EOS:\n\n{summary}\n\n**Submit** writes the settings to EOS and lets EOS plan once. This takes up to three minutes. Nothing is switched."
@@ -2653,6 +2657,10 @@
           }
         }
       },
+      "house_check": {
+        "title": "Measurements checked",
+        "description": "{result}\n\n**Submit** saves the measurements as you entered them."
+      },
       "summary": {
         "title": "Summary",
         "description": "This is written to EOS:\n\n{summary}\n\n**Submit** writes the settings to EOS and lets EOS plan once. This takes up to three minutes. Nothing is switched."
@@ -3670,6 +3678,29 @@
         "location_ha": "as set in Home Assistant"
       }
     },
+    "measurement_check": {
+      "options": {
+        "ok": "The measurements fit together: PV, grid and house consumption give a consistent balance over the last days.",
+        "ok_partial": "Nothing unusual so far. The full balance is checked as soon as there is enough history.",
+        "house_computed": "Without a sensor for the house consumption it is calculated from PV, grid and storage.",
+        "no_data": "No history yet, we check again after 24 hours. If the check finds something then, the Energiezentrale tells you in the panel.",
+        "name_solar": "PV power",
+        "name_grid": "Grid power",
+        "name_house": "House consumption",
+        "name_battery": "Storage power",
+        "finding_grid_sign": "The sign of the grid power is probably reversed: with a lot of PV the import rises instead of falling. The Energiezentrale expects plus = import, minus = export.",
+        "finding_battery_sign": "The sign of the storage power is probably reversed. In the storage under Advanced, \"Sign of the power\" can be switched.",
+        "finding_unit_scale": "{name} is probably off by a factor of 1000 (kW instead of W or the other way round). Please check the unit of the sensor in Home Assistant or create a template sensor in watts.",
+        "finding_swapped": "Grid power and house consumption are probably swapped.",
+        "finding_pv_at_night": "The PV power is not zero at night (on average {watts} W). Probably a consumption or daily counter was chosen instead of the power of the plant.",
+        "finding_house_negative": "The calculated house consumption often becomes negative. Probably a sign is wrong or a source is missing.",
+        "finding_grid_over_limit": "The grid power is above the connection limit. Probably the unit is wrong (kW instead of W).",
+        "finding_balance_mismatch": "The measurements do not fit together, probably a source is missing (for example a balcony system or a second inverter).",
+        "finding_pv_peak_high": "The PV power is above the size of the plant. Probably the size is entered too small or the sensor counts more than the plant.",
+        "finding_pv_peak_low": "The PV power of the last days stays far below the size of the plant. This is normal in winter; otherwise part of the plant may be missing.",
+        "finding_house_annual": "The house consumption does not fit the yearly consumption entered. Please check both."
+      }
+    },
     "grid_fee_module": {
       "options": {
         "none": "No",
@@ -3741,6 +3772,9 @@
     },
     "invalid_report": {
       "message": "Report request rejected ({reason}): {fields}"
+    },
+    "measurement_check_unconfirmed": {
+      "message": "The check of the measurements found something. Open the panel of the EOS Energiezentrale, read it and confirm it once when you switch on the control."
     }
   },
   "config_subentries": {

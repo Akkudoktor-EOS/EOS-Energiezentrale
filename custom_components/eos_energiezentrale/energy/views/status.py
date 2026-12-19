@@ -11,6 +11,8 @@ ERROR_MESSAGES = {key: 'notice.' + key for key in (
 # The measurements of the house EOS can plan without (it then uses the yearly consumption). While the control is
 # off, a missing one is a calm hint, not a warning; with the control on, the control relies on them.
 HOUSE_MEASUREMENTS = frozenset(('grid', 'house_total', 'solar'))
+# The measurement keys of the panel texts for the readings the check names.
+CHECK_MEASUREMENTS = {'solar': 'solar', 'grid': 'grid', 'house': 'house_total', 'battery': 'battery_charge'}
 CRITICAL = {'runtime', 'release', 'wallbox_stop', 'control_persistence'}
 CONTROL_STATUSES = ('waiting', 'read_only', 'backup', 'power_supply_waiting', 'cached_eos', 'syncing_vehicle', 'planning_vehicle', 'active')
 BATTERY_LIMIT_STATUSES = ('failed', 'confirmed', 'pending', 'unmanaged')
@@ -33,6 +35,14 @@ def view_state(data, now):
         message = 'backup_power_paused' if backup and data.get('armed') and data.get('control_paused') else code
         notices.append({'id':'system/power_supply', 'code':code, 'message':'notice.'+message,
                         'severity':'info' if backup else 'warning', 'scope':'system', 'details':{}})
+    check = data.get('measurement_check')
+    if isinstance(check, dict) and check.get('status') in ('finding', 'note'):
+        # A calm hint: the details are in the diagnostics of the settings, the change under Configure.
+        named = sorted({CHECK_MEASUREMENTS[field] for item in check.get('findings') or () for field in item.get('fields') or ()
+                        if field in CHECK_MEASUREMENTS})
+        notices.append({'id': 'system/measurement_check', 'code': 'measurement_check',
+                        'message': 'notice.measurement_check' if named else 'notice.measurement_check_general',
+                        'severity': 'info', 'scope': 'system', 'measurements': named, 'details': {}})
     vehicles = data.get('vehicles') or [data]
     scopes = [(data, 'system', None)] + [(vehicle, f'vehicle/{index}', vehicle.get('name'))
         for index, vehicle in enumerate(vehicles[1:], 2)]

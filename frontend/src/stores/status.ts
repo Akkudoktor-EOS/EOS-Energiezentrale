@@ -2,6 +2,7 @@ import { computed, inject, ref, type ComputedRef, type InjectionKey, type Ref, t
 import type { Host } from '@/types/host'
 import type { Notice, StatusSnapshot } from '@/types/status'
 import { createFormat } from '@/utils/format'
+import { createMeasurementCheck } from '@/utils/measurementCheck'
 import { createStateLabels } from '@/utils/modes'
 import { createStatusTexts, sortNotices, type ControlAction, type StatusTexts } from '@/utils/status'
 
@@ -42,6 +43,7 @@ export function createStatusStore(
   const busy = ref(false)
   const result = ref('')
   const format = createFormat(host, () => snapshot.value.zone)
+  const check = createMeasurementCheck(host)
   return {
     host,
     snapshot,
@@ -65,11 +67,12 @@ export function createStatusStore(
     async confirm() {
       const action = confirming.value
       if (!action || busy.value) return
-      // The confirmation sends an explicit boolean.
+      // The confirmation sends an explicit boolean; a clear finding of the check is confirmed with it.
       const enabled = action === 'take'
+      const found = enabled && check.needsConfirmation(snapshot.value.measurement_check)
       busy.value = true
       try {
-        await host.request('control', { enabled })
+        await host.request('control', found ? { enabled, confirm_measurement_check: true } : { enabled })
         result.value = host.t(enabled ? 'control.taken' : 'control.released')
       } catch (error) {
         result.value = error instanceof Error ? error.message : String(error)

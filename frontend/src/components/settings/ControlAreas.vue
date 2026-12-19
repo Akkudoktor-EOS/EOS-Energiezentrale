@@ -1,17 +1,20 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
 import { useSettingsStore } from '@/stores/settings'
-import type { ControlArea, ControlKey } from '@/types/status'
+import type { ControlArea, ControlKey, MeasurementCheck } from '@/types/status'
+import { createMeasurementCheck } from '@/utils/measurementCheck'
 
 /**
  * Storage and vehicle charging control are enabled separately; the backend reports which areas
  * have a matching device. Each change needs a confirmation.
  */
-const props = defineProps<{ control: Readonly<Partial<Record<ControlKey, ControlArea>>> | undefined }>()
+const props = defineProps<{ control: Readonly<Partial<Record<ControlKey, ControlArea>>> | undefined; check: MeasurementCheck | null | undefined }>()
 const { host, ready, control } = useSettingsStore()
 const { t } = host
 const { confirming, busy, result } = control
 const root = ref<HTMLElement | null>(null)
+// A clear finding of the check of the measurements, named once when an area is taken over.
+const found = computed(() => createMeasurementCheck(host).unconfirmed(props.check))
 
 const areas = computed(() => (['battery', 'vehicle'] as const).map(key => {
   const view = props.control?.[key]
@@ -47,6 +50,11 @@ async function ask(key: ControlKey) {
       >{{ t(area.held ? 'control.release' : 'control.take') }}</button>
       <div v-if="area.confirming" class="control-area-confirm">
         <p>{{ t(area.held ? `control.area_release_confirm.${area.key}` : `control.area_confirm.${area.key}`) }}</p>
+        <div v-if="!area.held && found.length" class="check-confirm" data-check-confirm>
+          <b>{{ t('control.take_check') }}</b>
+          <ul><li v-for="item in found" :key="item">{{ item }}</li></ul>
+          <p class="footnote">{{ t('control.take_check_hint') }}</p>
+        </div>
         <div class="status-actions">
           <button type="button" :class="area.held ? 'btn danger' : 'btn primary'" data-area-action="confirm" :disabled="busy" @click="control.confirm(area.key)">
             {{ t(area.held ? 'control.release_confirm' : 'control.take_confirm') }}

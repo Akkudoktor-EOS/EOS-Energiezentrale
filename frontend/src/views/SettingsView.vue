@@ -205,7 +205,7 @@ const STATES = [['BW', 'Baden-Württemberg'], ['BY', 'Bayern'], ['BE', 'Berlin']
         <section v-show="section === 'system'" data-settings-section="system">
           <h2>{{ t('control.title') }}</h2>
           <p class="footnote">{{ t('control.restart_info') }}</p>
-          <ControlAreas :control="snapshot.control" />
+          <ControlAreas :control="snapshot.control" :check="snapshot.measurement_check" />
           <h2>{{ t('settings.setup') }}</h2>
           <p class="footnote">{{ t('settings.setup_info') }}</p>
           <Connections :eos-status="snapshot.eos_status" :history-status="historyStatus" :plugins="snapshot.plugins" :group="snapshot.battery_group" :zone="snapshot.zone" />

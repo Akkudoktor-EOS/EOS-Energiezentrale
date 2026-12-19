@@ -97,6 +97,10 @@
           }
         }
       },
+      "house_check": {
+        "title": "Messwerte geprüft",
+        "description": "{result}\n\nDie Prüfung ändert nichts. Mit **Absenden** geht es weiter."
+      },
       "summary": {
         "title": "Zusammenfassung",
         "description": "Das wird in EOS eingetragen:\n\n{summary}\n\n**OK** schreibt die Einstellungen in EOS und lässt EOS einmal planen. Das dauert bis zu drei Minuten. Geschaltet wird dabei nichts."
@@ -2653,6 +2657,10 @@
           }
         }
       },
+      "house_check": {
+        "title": "Messwerte geprüft",
+        "description": "{result}\n\n**Absenden** speichert die Messwerte, wie du sie eingegeben hast."
+      },
       "summary": {
         "title": "Zusammenfassung",
         "description": "Das wird in EOS eingetragen:\n\n{summary}\n\n**OK** schreibt die Einstellungen in EOS und lässt EOS einmal planen. Das dauert bis zu drei Minuten. Geschaltet wird dabei nichts."
@@ -3670,6 +3678,29 @@
         "location_ha": "wie in Home Assistant eingestellt"
       }
     },
+    "measurement_check": {
+      "options": {
+        "ok": "Die Messwerte passen zusammen: PV, Netz und Hausverbrauch ergeben in den letzten Tagen eine stimmige Bilanz.",
+        "ok_partial": "Bisher ist nichts Auffälliges zu sehen. Die volle Bilanz prüft die Energiezentrale, sobald genug Verlauf da ist.",
+        "house_computed": "Ohne Sensor für den Hausverbrauch wird er aus PV, Netz und Speicher errechnet.",
+        "no_data": "Noch keine Verlaufsdaten, wir prüfen nach 24 Stunden. Zeigt die Prüfung dann etwas, meldet sich die Energiezentrale im Panel.",
+        "name_solar": "PV-Leistung",
+        "name_grid": "Netzleistung",
+        "name_house": "Hausverbrauch",
+        "name_battery": "Speicherleistung",
+        "finding_grid_sign": "Das Vorzeichen der Netzleistung ist vermutlich umgekehrt: Bei viel PV steigt der Bezug, statt zu sinken. Die Energiezentrale erwartet plus = Bezug, minus = Einspeisung.",
+        "finding_battery_sign": "Das Vorzeichen der Speicherleistung ist vermutlich umgekehrt. Beim Speicher lässt sich unter Erweitert „Vorzeichen der Leistung“ umstellen.",
+        "finding_unit_scale": "{name} liegt vermutlich um den Faktor 1000 daneben (kW statt W oder umgekehrt). Bitte die Einheit des Sensors in Home Assistant prüfen oder einen Template-Sensor in Watt anlegen.",
+        "finding_swapped": "Netzleistung und Hausverbrauch sind vermutlich vertauscht.",
+        "finding_pv_at_night": "Die PV-Leistung ist nachts nicht null (im Mittel {watts} W). Vermutlich ist ein Verbrauchs- oder Tageszähler gewählt statt der Leistung der Anlage.",
+        "finding_house_negative": "Der errechnete Hausverbrauch wird oft negativ. Vermutlich stimmt ein Vorzeichen nicht oder eine Quelle fehlt.",
+        "finding_grid_over_limit": "Die Netzleistung liegt über der Anschlussgrenze. Vermutlich stimmt die Einheit nicht (kW statt W).",
+        "finding_balance_mismatch": "Die Messwerte passen nicht zusammen, vermutlich fehlt eine Quelle (zum Beispiel ein Balkonkraftwerk oder ein zweiter Wechselrichter).",
+        "finding_pv_peak_high": "Die PV-Leistung liegt über der Anlagengröße. Vermutlich ist die Größe zu klein angegeben oder der Sensor zählt mehr als die Anlage.",
+        "finding_pv_peak_low": "Die PV-Leistung der letzten Tage bleibt weit unter der Anlagengröße. Im Winter ist das normal, sonst fehlt vielleicht ein Teil der Anlage.",
+        "finding_house_annual": "Der Hausverbrauch passt nicht zum angegebenen Jahresverbrauch. Bitte beide prüfen."
+      }
+    },
     "grid_fee_module": {
       "options": {
         "none": "Nein",
@@ -3741,6 +3772,9 @@
     },
     "invalid_report": {
       "message": "Bilanzanfrage abgelehnt ({reason}): {fields}"
+    },
+    "measurement_check_unconfirmed": {
+      "message": "Die Prüfung der Messwerte hat etwas gefunden. Im Panel der EOS Energiezentrale lesen und beim Einschalten der Steuerung einmal bestätigen."
     }
   },
   "config_subentries": {

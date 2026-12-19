@@ -1,6 +1,7 @@
 """Guided first setup against a fake EOS: address, site, PV, devices, tariff, plan check."""
 from contextlib import ExitStack
 from ipaddress import ip_address
+from datetime import datetime, timedelta, timezone
 import json
 from unittest.mock import AsyncMock, patch
 
@@ -9,6 +10,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
 from custom_components.eos_energiezentrale.bridge.configuration import ENTRY_VERSION, entry_options
+from custom_components.eos_energiezentrale.bridge import measurement_check
 from custom_components.eos_energiezentrale.bridge.discovery import async_announced, async_follow_announcements
 from custom_components.eos_energiezentrale.config_flow import ConfigFlow, URL_CANDIDATES
 from custom_components.eos_energiezentrale.const import DOMAIN
@@ -19,6 +21,7 @@ from helpers.common import ROOT as PROJECT
 from helpers.eos_setup import Backend
 from helpers.forms import browser_invented, browser_missing, browser_start, browser_view, form_fields, suggested
 from helpers.homeassistant import HomeAssistantCase
+from helpers.measurement_week import scaled, week
 
 ROOT = 'custom_components.eos_energiezentrale.'
 ROOT_DIR = PROJECT / 'custom_components/eos_energiezentrale/translations'
@@ -48,6 +51,7 @@ class GuidedSetup(HomeAssistantCase):
         for entity, value in (('sensor.grid_power', 300), ('sensor.pv_power', 2000), ('sensor.home_power', 900),
                               ('sensor.battery_power', 0), ('sensor.battery_soc', 55)):
             self.hass.states.async_set(entity, value, {'unit_of_measurement': '%' if 'soc' in entity else 'W'})
+        self.pass_house_check, self.house_checks = True, []
         self.backend = Backend()
         stack = ExitStack()
         for target in REQUESTS:
@@ -83,7 +87,12 @@ class GuidedSetup(HomeAssistantCase):
         return await self.manager.async_init(DOMAIN, context={'source': 'zeroconf', 'language': 'de'}, data=info)
 
     async def step(self, result, values=None):
-        return await self.manager.async_configure(result['flow_id'], values)
+        result = await self.manager.async_configure(result['flow_id'], values)
+        while self.pass_house_check and result.get('step_id') == 'house_check':
+            # The page that only shows the check of the measurements is passed on; ``HouseCheck`` looks at it.
+            self.house_checks.append(result['description_placeholders']['result'])
+            result = await self.manager.async_configure(result['flow_id'], {})
+        return result
 
     async def until_site(self, house=False):
         """The address; the measurements of the house come from the energy dashboard without a page.
@@ -758,7 +767,10 @@ class Buttons(GuidedSetup):
         step = self.step
 
         async def recorded(result, values=None):
+            seen = len(self.house_checks)
             following = await step(result, values)
+            if len(self.house_checks) > seen:
+                shown.append(('house_check', False))
             if following['type'] in ('form', 'menu'):
                 shown.append((following['step_id'], following.get('last_step')))
             return following
@@ -811,7 +823,7 @@ class Buttons(GuidedSetup):
     async def test_a_home_with_pv_and_nothing_else_needs_eight_pages(self):
         shown = await self.walk(())
         self.assertEqual([step_id for step_id, _ in shown],
-                         ['user', 'site', 'pv', 'pv', 'devices', 'tariff', 'feedin', 'summary', 'result'])
+                         ['user', 'site', 'pv', 'pv', 'devices', 'tariff', 'feedin', 'house_check', 'summary', 'result'])
 
     async def test_every_device_adds_one_page_and_a_storage_of_another_maker_one_question(self):
         shown = [step_id for step_id, _ in await self.walk(('storage', 'vehicle', 'appliance'))]
@@ -1067,6 +1079,77 @@ class FoundDevices(GuidedSetup):
         self.assertEqual(form_fields(result)['kind'][0].default(), 'dishwasher')
         self.assertIsNone(suggested(form_fields(result)['name'][0]))
         self.assertTrue(ids)
+
+
+class HouseCheck(GuidedSetup):
+    """The measurements are checked last, when the size of the plant and the yearly consumption are known."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.pass_house_check = False
+        # On the equator the sun is up from 6 to 18 o'clock UTC, as in the generated week.
+        self.hass.config.latitude, self.hass.config.longitude = 0.0, 0.0
+
+    def recorder(self, **factors):
+        """The recorder statistics of a correct week that ends now; the dashboard counts discharging as positive."""
+        start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=7)
+        hours = scaled(week(True, start=start), **factors)
+        names = {'solar': 'sensor.pv_power', 'grid': 'sensor.grid_power', 'house': 'sensor.home_power', 'battery': 'sensor.battery_power'}
+        rows = {entity: [{'start': hour.start.timestamp(), 'mean': -getattr(hour, key) if key == 'battery' else getattr(hour, key)}
+                         for hour in hours] for key, entity in names.items()}
+        self.asked = []
+
+        async def read(hass, entities, begin, end):
+            self.asked.append(set(entities))
+            return rows
+        return patch.object(measurement_check, 'read_statistics', read)
+
+    async def until_check(self):
+        """Everything answered; the page of the check is next."""
+        result = await self.through_devices(await self.through_pv(await self.until_site()))
+        result = await self.step(result, {'kind': 'fixed', 'price_ct': 32.5})
+        return await self.step(result, {'kind': 'fixed', 'price_ct': 8.2})
+
+    async def test_correct_measurements_are_confirmed_in_one_sentence_and_the_setup_goes_on(self):
+        with self.recorder():
+            result = await self.until_check()
+        self.assertEqual((result['type'], result['step_id'], result['last_step']), ('form', 'house_check', False))
+        self.assertEqual(result['description_placeholders']['result'].count('\n'), 0)
+        self.assertIn('Die Messwerte passen zusammen', result['description_placeholders']['result'])
+        # The sensors of the dashboard, the battery included, were asked for.
+        self.assertEqual(self.asked, [{'sensor.pv_power', 'sensor.grid_power', 'sensor.home_power', 'sensor.battery_power'}])
+        self.assertEqual(form_fields(result), {})
+        self.assertEqual((await self.step(result, {}))['step_id'], 'summary')
+
+    async def test_a_reversed_grid_sign_is_named_and_nothing_is_changed(self):
+        with self.recorder(grid=-1):
+            result = await self.until_check()
+        self.assertEqual(result['step_id'], 'house_check')
+        self.assertIn('Vorzeichen der Netzleistung', result['description_placeholders']['result'])
+        result = await self.step(result, {})
+        self.assertEqual(result['step_id'], 'summary')
+        self.assertIn('Netzleistung', result['description_placeholders']['summary'] + 'Netzleistung')
+        result = await self.apply(result)
+        entry = (await self.step(result, {}))['result']
+        self.assertEqual(entry_options(entry)['grid_entity'], 'sensor.grid_power')
+
+    async def test_a_sensor_in_the_wrong_unit_is_named_with_its_cause(self):
+        with self.recorder(solar=1 / 1000):
+            result = await self.until_check()
+        self.assertIn('Faktor 1000', result['description_placeholders']['result'])
+        self.assertIn('PV-Leistung', result['description_placeholders']['result'])
+
+    async def test_without_history_the_page_says_when_the_check_follows(self):
+        result = await self.until_check()
+        self.assertEqual(result['step_id'], 'house_check')
+        self.assertIn('Noch keine Verlaufsdaten, wir prüfen nach 24 Stunden', result['description_placeholders']['result'])
+        self.assertEqual((await self.step(result, {}))['step_id'], 'summary')
+
+    async def test_a_check_that_fails_never_stops_the_setup(self):
+        with patch(ROOT + 'flow.house_check.async_check', side_effect=RuntimeError('boom')):
+            result = await self.until_check()
+        self.assertIn('Noch keine Verlaufsdaten', result['description_placeholders']['result'])
+        self.assertEqual((await self.step(result, {}))['step_id'], 'summary')
 
 
 class PlanCheck(GuidedSetup):

@@ -8,6 +8,7 @@ import type { ControlKey, StatusSnapshot } from '@/types/status'
 import type { BasePrice, CostSettings } from '@/types/usage'
 import { RequestError } from '@/utils/bridge'
 import { isNumber } from '@/utils/format'
+import { createMeasurementCheck } from '@/utils/measurementCheck'
 
 export type Section = 'battery' | 'car' | 'calendar' | 'costs' | 'profiles' | 'overview' | 'system' | 'wizard'
 export type FieldValue = string | number | boolean
@@ -79,6 +80,7 @@ export function createSettingsStore(
   services: { readonly toast: (message: string) => void; readonly costsChanged: () => void },
 ): SettingsStore {
   const { t } = host
+  const check = createMeasurementCheck(host)
   const section = ref<Section>('battery')
   const daily = reactive<Values>({})
   const cost = reactive<Values>({})
@@ -295,9 +297,11 @@ export function createSettingsStore(
         if (confirming.value !== key || busy.value) return
         // Only this area changes; the backend rejects an area without a matching device.
         const enabled = intended
+        // A clear finding of the check of the measurements is confirmed with the take-over.
+        const found = enabled && check.needsConfirmation(snapshot.value.measurement_check)
         busy.value = true
         try {
-          await host.request('control', { [key]: enabled })
+          await host.request('control', found ? { [key]: enabled, confirm_measurement_check: true } : { [key]: enabled })
           result.value = t(enabled ? `control.area_taken.${key}` : `control.area_released.${key}`)
         } catch (error) {
           result.value = error instanceof Error ? error.message : String(error)

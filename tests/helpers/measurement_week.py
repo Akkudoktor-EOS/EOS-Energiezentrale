@@ -10,10 +10,10 @@ CLOUDS = (1., .4, .8, .2, 1., .6, .9)
 FRAME = Frame(pv_peak_w=8000, annual_kwh=4500, grid_limit_w=17250, battery=False)
 
 
-def week(battery=False, extra_pv=0., pv_offset=0.):
+def week(battery=False, extra_pv=0., pv_offset=0., start=START):
     """A week of hourly means of a house that is measured correctly: 8 kWp, base load of 400 W,
     grid = house + battery charge - PV. ``extra_pv`` is a second unmeasured plant, ``pv_offset`` a PV sensor
-    that never reads zero."""
+    that never reads zero; ``start`` is midnight UTC of the first day."""
     hours = []
     for day, cloud in enumerate(CLOUDS):
         for hour in range(24):
@@ -21,7 +21,7 @@ def week(battery=False, extra_pv=0., pv_offset=0.):
             pv = 8000 * .85 * bell * cloud
             house = 400 + 250 * (7 <= hour < 9) + 500 * (18 <= hour < 22) + 60 * sin(hour * (day + 1))
             stored = max(-2500., min(3000., pv - house)) if battery else 0.
-            hours.append(Hour(START + timedelta(days=day, hours=hour), solar=pv + pv_offset,
+            hours.append(Hour(start + timedelta(days=day, hours=hour), solar=pv + pv_offset,
                               grid=house + stored - pv - extra_pv * bell, house=house,
                               battery=stored if battery else None, night=hour < 6 or hour >= 19))
     return hours

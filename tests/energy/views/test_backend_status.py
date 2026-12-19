@@ -57,6 +57,27 @@ def test_visible_source_notices_have_matching_safe_transition_logs(caplog):
     assert 'stale' in caplog.text and 'unit_invalid' in caplog.text
 
 
+def check_notices(check):
+    return [notice for notice in view_state({'measurement_check': check}, NOW)['notices'] if notice['code'] == 'measurement_check']
+
+
+def test_a_finding_of_the_measurement_check_is_a_calm_hint_that_names_the_readings():
+    check = {'status': 'finding', 'clear': True, 'confirmed': False, 'findings': [
+        {'code': 'grid_sign', 'fields': ['grid', 'house']}, {'code': 'pv_at_night', 'fields': ['solar']}]}
+    [notice] = check_notices(check)
+    assert (notice['message'], notice['severity'], notice['scope']) == ('notice.measurement_check', 'info', 'system')
+    assert notice['measurements'] == ['grid', 'house_total', 'solar']
+    # A note without a named reading uses the general text; the notice never contains the findings' numbers.
+    [notice] = check_notices({'status': 'note', 'findings': [{'code': 'balance_mismatch', 'fields': [], 'numbers': {'share': .4}}]})
+    assert (notice['message'], notice['measurements']) == ('notice.measurement_check_general', [])
+    assert 'share' not in json.dumps(notice)
+
+
+def test_without_a_finding_or_before_the_first_check_there_is_no_hint():
+    for check in (None, {}, {'status': 'ok', 'findings': []}, {'status': 'no_data', 'findings': [], 'reason': 'no_statistics'}):
+        assert check_notices(check) == []
+
+
 def test_safe_failure_details_distinguish_http_status_connection_and_readback():
     error = HTTPError('http://private-host',503,'private-response',{},None)
     assert failure_details(error) == {'exception':'HTTPError', 'http_status':503}

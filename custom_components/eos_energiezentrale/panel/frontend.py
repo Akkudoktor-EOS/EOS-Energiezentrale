@@ -123,11 +123,15 @@ async def websocket_request(hass, connection, msg):
                 ha_language=msg.get("language") or hass.config.language))
         else:
             if action == "control":
+                confirmed = values.get("confirm_measurement_check", False)
+                values = {key: value for key, value in values.items() if key != "confirm_measurement_check"}
+                if type(confirmed) is not bool:
+                    raise ValueError("Explicit boolean required")
                 if values.keys() == {"enabled"} and type(values["enabled"]) is bool:
-                    await coordinator.async_change(enabled=values["enabled"])
+                    await coordinator.async_change(enabled=values["enabled"], confirm_measurement_check=confirmed)
                 elif (values and values.keys() <= {"battery", "vehicle"}
                         and all(type(value) is bool for value in values.values())):
-                    await coordinator.async_change(control=dict(values))
+                    await coordinator.async_change(control=dict(values), confirm_measurement_check=confirmed)
                 else:
                     raise ValueError("Explicit boolean required")
             else:
