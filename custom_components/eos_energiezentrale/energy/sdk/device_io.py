@@ -38,6 +38,13 @@ class ScopedHardwareAdapter:
         """Whether writes are only recorded (shadow mode), so no confirmation can arrive."""
         return getattr(self._adapter, 'shadow', False) is True
 
+    @property
+    def time_zone(self):
+        """The local time zone of Home Assistant (a ``tzinfo``), or None if the adapter does not know it.
+
+        For devices with a clock of their own that works with local times (time windows)."""
+        return getattr(self._adapter, 'time_zone', None)
+
 
 def entities(defaults, supplied):
     if not isinstance(supplied, dict) or supplied.keys() - defaults.keys():

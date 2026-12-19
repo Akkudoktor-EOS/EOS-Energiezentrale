@@ -26,6 +26,12 @@ class Adapter(HomeAssistantCase):
     async def send(self, entity, value):
         return await self.hass.async_add_executor_job(self.adapter.set, entity, value)
 
+    async def test_drivers_get_the_time_zone_of_home_assistant(self):
+        from homeassistant.util import dt as dt_util
+        await self.hass.config.async_set_time_zone('Pacific/Auckland')
+        self.assertEqual(str(self.adapter.time_zone), 'Pacific/Auckland')
+        self.assertIs(self.adapter.time_zone, dt_util.get_default_time_zone())
+
     async def test_commands_become_the_matching_service_call(self):
         for domain, service in (('switch', 'turn_on'), ('switch', 'turn_off'), ('number', 'set_value'),
                                 ('select', 'select_option')):
