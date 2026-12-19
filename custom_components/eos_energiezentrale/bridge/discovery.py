@@ -28,13 +28,21 @@ RESOLVE_TIMEOUT_MS = 3000
 INSTANCE_ID = re.compile(r'[A-Za-z0-9-]{1,64}')
 
 
-def eos_health(url, timeout=PROBE_TIMEOUT_S):
-    """'ok' for an EOS at ``url``, 'not_eos' for another server, None when nothing answers (executor)."""
+def eos_probe(url, timeout=PROBE_TIMEOUT_S):
+    """``(state, answer)`` of ``GET /v1/health``: state 'ok' for an EOS, 'not_eos' for another server, None when
+    nothing answers; ``answer`` is the health document of an EOS (executor)."""
     try:
         answer = request(url.rstrip('/') + '/v1/health', timeout=timeout)
     except (OSError, ValueError, TypeError):
-        return None
-    return 'ok' if isinstance(answer, dict) and answer.get('status') == 'alive' else 'not_eos'
+        return None, None
+    if isinstance(answer, dict) and answer.get('status') == 'alive':
+        return 'ok', answer
+    return 'not_eos', None
+
+
+def eos_health(url, timeout=PROBE_TIMEOUT_S):
+    """'ok' for an EOS at ``url``, 'not_eos' for another server, None when nothing answers (executor)."""
+    return eos_probe(url, timeout)[0]
 
 
 def instance_id(discovery_info):

@@ -229,8 +229,54 @@ class Address(GuidedSetup):
         self.assertEqual(set(fields), {'eos_url'})
         self.assertEqual(fields['eos_url'].description, {'suggested_value': 'http://localhost:8503'})
         probed = {path for method, path, _ in self.backend.calls}
-        self.assertEqual(probed, {'/v1/health'})
-        self.assertEqual(len(self.backend.calls), len(URL_CANDIDATES))
+        # The search asks every address once; the EOS found is read once more for what it already has.
+        self.assertEqual(probed, {'/v1/health', '/v1/config'})
+        self.assertEqual(len(self.backend.calls), len(URL_CANDIDATES) + 1)
+        self.assertEqual([path for _, path, _ in self.backend.calls].count('/v1/config'), 1)
+
+    async def test_the_address_page_says_which_eos_it_found_and_whether_it_is_already_set_up(self):
+        self.backend.hosts = {'homeassistant.local'}
+        self.backend.started_at = '2026-12-18T06:03:00+00:00'
+        from homeassistant.util import dt as dt_util
+        self.addCleanup(dt_util.set_default_time_zone, dt_util.DEFAULT_TIME_ZONE)
+        await self.hass.config.async_set_time_zone('Europe/Berlin')
+        result = await self.start()
+        found = result['description_placeholders']['found']
+        # Winter time in Berlin: 06:03 UTC is 07:03.
+        self.assertIn('EOS 0.4.0, läuft seit 18.12. 07:03', found)
+        self.assertNotIn('schon eingerichtet', found)
+        self.hass.config_entries.flow.async_abort(result['flow_id'])
+        for prepare in (lambda: self.backend.current['pvforecast'].update(planes=[{'peakpower': 5}]),
+                        lambda: self.backend.current['devices'].update(batteries={'battery1': {}}),
+                        lambda: self.backend.current['general'].update(latitude=48.1, longitude=11.6)):
+            with self.subTest(prepare=prepare):
+                self.backend.current['pvforecast'], self.backend.current['general'] = {}, {}
+                self.backend.current['devices'] = {'batteries': None, 'electric_vehicles': None, 'inverters': None}
+                prepare()
+                result = await self.start()
+                self.assertIn('Diese EOS ist schon eingerichtet. Die Einrichtung zeigt vor dem Speichern, was sie ändert.',
+                              result['description_placeholders']['found'])
+                self.hass.config_entries.flow.async_abort(result['flow_id'])
+        # A fresh EOS reports its factory location and nothing else.
+        self.backend.current['general'] = {'latitude': 52.52, 'longitude': 13.405}
+        self.backend.current['pvforecast'] = {}
+        self.backend.current['devices'] = {'batteries': None, 'electric_vehicles': None, 'inverters': None}
+        result = await self.start()
+        self.assertNotIn('schon eingerichtet', result['description_placeholders']['found'])
+        self.hass.config_entries.flow.async_abort(result['flow_id'])
+
+    async def test_an_eos_without_version_or_start_time_and_an_unreadable_configuration_still_get_a_page(self):
+        self.backend.hosts = {'localhost'}
+        real = self.backend.request
+        def unreadable(url, *args, **kwargs):
+            if url.endswith('/v1/config'):
+                raise TimeoutError('slow')
+            return real(url, *args, **kwargs)
+        with patch(ROOT + 'config_flow.request', side_effect=unreadable):
+            result = await self.start()
+        self.assertEqual(result['step_id'], 'user')
+        self.assertIn('gefunden: EOS', result['description_placeholders']['found'])
+        self.assertNotIn('schon eingerichtet', result['description_placeholders']['found'])
 
     async def test_without_an_answering_eos_the_address_stays_empty_and_errors_are_plain(self):
         self.backend.hosts = set()
@@ -384,8 +430,8 @@ class Discovery(GuidedSetup):
         result = await self.start()
         fields = {str(key): key for key in result['data_schema'].schema}
         self.assertEqual(fields['eos_url'].description, {'suggested_value': 'http://192.0.2.20:8503'})
-        # Known from the discovery: no search of the usual addresses.
-        self.assertEqual(len(self.backend.calls), calls)
+        # Known from the discovery: no search of the usual addresses, only this EOS is asked (health and config).
+        self.assertEqual([path for _, path, _ in self.backend.calls[calls:]], ['/v1/health', '/v1/config'])
         result = await self.step(result, {'eos_url': 'http://192.0.2.20:8503'})
         self.assertEqual(result['step_id'], 'site')
         result = await self.through_tariff(result)
