@@ -213,7 +213,7 @@ class HeatArea(HeatAreaCase):
                  ({'devices': [{**DEVICE, 'nominal_w': -5}]}, 'out_of_range', 'nominal_w'),
                  ({'devices': [{**DEVICE, 'secret': 1}]}, 'unknown_fields', 'devices'),
                  ({'devices': [DEVICE, DEVICE]}, 'duplicate_device', 'entity'),
-                 ({'load': True, 'mode': 'on'}, 'unknown_fields', ''), ({'other': 1}, 'unknown_fields', ''), ({}, 'unknown_fields', ''))
+                 ({'load': False}, 'invalid_type', ''), ({'load': True, 'mode': 'on'}, 'unknown_fields', ''), ({'other': 1}, 'unknown_fields', ''), ({}, 'unknown_fields', ''))
         for values, reason, fields in cases:
             with self.subTest(values=values):
                 answer = await self.client.request('climate', values)

@@ -115,7 +115,7 @@ class ClimateService:
             raise BackendError('Heat control is not available', reason='invalid_type')
         operation = next(iter(values))
         if operation == 'load' and values['load'] is not True:
-            raise BackendError('Unknown heat area request', reason='invalid_type', fields=('mode',))
+            raise BackendError('Unknown heat area request', reason='invalid_type')
         if operation == 'mode' and values['mode'] not in MODES:
             raise BackendError('Invalid heat control mode', reason='invalid_mode', fields=('mode',))
         if operation == 'devices' and not isinstance(values['devices'], list):
