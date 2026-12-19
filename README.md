@@ -340,12 +340,23 @@ Voraussetzung: Home Assistant **2026.11.0 oder neuer** und ein erreichbarer
 EOS-Server. Installiert wird über den Marketplace, der seit Home Assistant 2026.11
 eingebaut ist; HACS ist nicht mehr nötig.
 
-1. **Einstellungen → Marketplace** öffnen und oben rechts **Über Link hinzufügen** wählen.
+1. **Einstellungen → Marketplace** öffnen. Beim ersten Besuch zeigt Home Assistant einen
+   Risikohinweis: **Ich bin mir der Risiken bewusst und stimme zu** anhaken, dann
+   **Fortfahren**. Oben rechts **Über Link hinzufügen** wählen.
 2. `https://github.com/Akkudoktor-EOS/EOS-Energiezentrale` eintragen, **Hinzufügen**
-   wählen und EOS Energiezentrale installieren.
+   wählen und EOS Energiezentrale installieren. Ein Repository über einen Link
+   hinzuzufügen braucht eine GitHub-Verbindung: Home Assistant zeigt einen Code, den du
+   auf GitHub eingibst; dafür ist ein GitHub-Konto nötig. Die Installation aus dem
+   Katalog des Marketplace kommt ohne GitHub aus.
 3. Home Assistant neu starten.
 4. Einstellungen → Geräte & Dienste → Integration hinzufügen → **EOS Energiezentrale**.
-5. EOS-Adresse, Quellsensoren, Hardware und technische Grenzen im Assistenten einrichten.
+5. Im Assistenten nacheinander angeben: EOS-Adresse, Zuhause und Jahresverbrauch,
+   Solaranlage, Geräte (Speicher, Wechselrichter, Fahrzeuge), Strompreis und Einspeisevergütung.
+   Eine Zusammenfassung zeigt vor dem Schreiben, was in EOS geändert wird. Danach lässt
+   EOS einmal planen; der erste Plan einer frisch installierten EOS dauert bis zu drei
+   Minuten, weil sie zuerst Preis- und Wetterdaten lädt. Die Messwerte des Hauses
+   (Netzanschlussleistung, Hausverbrauch, PV-Leistung) kommen später unter
+   **Konfigurieren → Messwerte des Hauses**; ohne sie rechnet EOS mit dem Jahresverbrauch.
 6. Das Panel **EOS Energiezentrale** in der Seitenleiste öffnen. Messwerte zunächst
    im Lesemodus prüfen. Erst danach über **Steuerung übernehmen** im Statusband alle
    steuerbaren Bereiche oder unter **Einstellungen → System → Gerätesteuerung** nur die

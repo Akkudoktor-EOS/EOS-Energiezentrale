@@ -12,7 +12,9 @@ den Optionen nutzen denselben Assistenten: Sie füllen Standort, Jahresverbrauch
 PV-Flächen und Strompreis aus ihren eigenen Fragen, schreiben mit Vorschau und
 Übernahme und lassen EOS danach einmal planen (`POST /v1/energy-management/run`;
 ältere EOS-Versionen ohne diesen Aufruf: Warten auf den nächsten automatischen Plan,
-höchstens 3 Minuten). Ein Plan gilt als gültig, wenn EOS ohne Fehler plant und jeder
+höchstens 3 Minuten). Der erste Plan einer frisch installierten EOS dauert bis zu drei
+Minuten, weil sie zuerst Preis- und Wetterdaten lädt; die Einrichtung wartet so lange und
+meldet erst danach, dass EOS noch rechnet. Ein Plan gilt als gültig, wenn EOS ohne Fehler plant und jeder
 Speicher und jedes Fahrzeug Anweisungen hat. Haushaltsgeräte prüft die Ersteinrichtung
 nicht: sie gelangen erst mit der laufenden Integration zu EOS.
 

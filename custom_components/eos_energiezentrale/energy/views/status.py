@@ -8,6 +8,9 @@ ERROR_MESSAGES = {key: 'notice.' + key for key in (
     'eos', 'eos_price', 'accounting', 'device_pending', 'goal', 'runtime', 'forecast', 'release',
     'battery_limits', 'vehicle_limits', 'eos_measurements', 'wallbox', 'wallbox_stop', 'battery_read', 'wallbox_read', 'control_persistence', 'connection', 'control_resume',
     'vehicle_idle', 'assignment_save', 'battery_grid_charge')}
+# The measurements of the house EOS can plan without (it then uses the yearly consumption). While the control is
+# off, a missing one is a calm hint, not a warning; with the control on, the control relies on them.
+HOUSE_MEASUREMENTS = frozenset(('grid', 'house_total', 'solar'))
 CRITICAL = {'runtime', 'release', 'wallbox_stop', 'control_persistence'}
 CONTROL_STATUSES = ('waiting', 'read_only', 'backup', 'power_supply_waiting', 'cached_eos', 'syncing_vehicle', 'planning_vehicle', 'active')
 BATTERY_LIMIT_STATUSES = ('failed', 'confirmed', 'pending', 'unmanaged')
@@ -69,6 +72,13 @@ def view_state(data, now):
                                          not in ('unit_invalid', 'future_sample'))
                             and not (kind == 'unavailable' and key == 'solar'
                                 and (instant(report.get('sources', {}).get(key, {}).get('warning_after')) or now) > now)]
+            if kind == 'missing' and scope == 'system' and not data.get('armed'):
+                optional = [key for key in measurements if key in HOUSE_MEASUREMENTS]
+                measurements = [key for key in measurements if key not in HOUSE_MEASUREMENTS]
+                if optional:
+                    notices.append({'id': f'{scope}/sources_optional', 'code': 'sources_optional',
+                        'message': 'notice.sources_optional', 'severity': 'info', 'scope': scope,
+                        'vehicle_name': name, 'measurements': sorted(optional), 'details': {}})
             if measurements:
                 notices.append({'id': f'{scope}/sources_{kind}', 'code': f'sources_{kind}',
                     'message': f'notice.sources_{kind}', 'severity': 'warning', 'scope': scope,

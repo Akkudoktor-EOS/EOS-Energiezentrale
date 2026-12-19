@@ -1,5 +1,6 @@
 """Guided setup and separate commissioning options; devices are subentries (``flow/subentry_flows.py``)."""
 import asyncio
+from datetime import datetime
 from functools import partial
 import logging
 import re
@@ -11,9 +12,10 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
+from homeassistant.util import dt as dt_util
 
 from .bridge.configuration import DEVICE_OPTIONS, ENTRY_VERSION, GUIDED_TARIFF, global_options, options_from
-from .bridge.discovery import discovered_url, eos_health, instance_id, same_url
+from .bridge.discovery import PROBE_TIMEOUT_S, discovered_url, eos_health, eos_probe, instance_id, same_url
 from .const import DEFAULTS, DOMAIN, GROUPS, LANGUAGES
 from .energy.adapters.eos_api import EOS_TIMEOUT_S, eos_timeout
 from .energy.sdk.http import request
@@ -25,6 +27,7 @@ from .flow.menus import show_menu
 from .flow.subentry_flows import SUBENTRY_FLOWS
 from .bridge.first_setup import eos_setup, setup_hardware
 from .energy.eos import guided
+from .energy.eos.setup import factory_location
 from .energy.sdk.failures import BackendError
 from .flow.energy_prefs import async_suggestions
 from .flow.device_pages import HINTS, best_entity, candidates
@@ -133,9 +136,52 @@ EOS_GUIDES = 'https://eos.akkudoktor.net/anleitungen.html'
 
 
 async def probe(hass, candidates=URL_CANDIDATES):
-    """The first candidate address where EOS answers, or None."""
-    found = await asyncio.gather(*(hass.async_add_executor_job(eos_health, url) for url in candidates))
-    return next((url for url, state in zip(candidates, found) if state == 'ok'), None)
+    """``(address, health)`` of the first candidate where EOS answers, or ``(None, None)``."""
+    found = await asyncio.gather(*(hass.async_add_executor_job(eos_probe, url) for url in candidates))
+    return next(((url, answer) for url, (state, answer) in zip(candidates, found) if state == 'ok'), (None, None))
+
+
+def already_set_up(configuration):
+    """Whether an EOS configuration holds a setup somebody made: PV planes, a battery, inverter or vehicle, or a
+    location that is not EOS's factory location. A fresh EOS has none of these."""
+    configuration = configuration if isinstance(configuration, dict) else {}
+    def section(name):
+        value = configuration.get(name)
+        return value if isinstance(value, dict) else {}
+    planes = section('pvforecast').get('planes')
+    devices = section('devices')
+    general = section('general')
+    located = (isinstance(general.get('latitude'), (int, float)) and isinstance(general.get('longitude'), (int, float))
+               and not factory_location(general))
+    return bool(planes) or any(devices.get(kind) for kind in ('batteries', 'electric_vehicles', 'inverters')) or located
+
+
+def identity(url, health):
+    """What the address page shows about the EOS found at ``url``: its version, since when it runs
+    (``health['started_at']``) and whether it already has a configuration (executor, one read of ``/v1/config``)."""
+    health = health if isinstance(health, dict) else {}
+    version = str(health.get('version') or '')
+    started = None
+    try:
+        started = datetime.fromisoformat(str(health.get('started_at')).replace('Z', '+00:00'))
+    except ValueError:
+        pass
+    try:
+        configured = already_set_up(request(url.rstrip('/') + '/v1/config', timeout=PROBE_TIMEOUT_S))
+    except (OSError, ValueError, TypeError):
+        configured = False
+    return {'version': version if VERSION_TEXT.fullmatch(version) else '', 'started': started, 'configured': configured}
+
+
+MONTHS_EN = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
+
+
+def since_text(started, language):
+    """'18.12. 07:03' ('18 Dec 07:03' in English) in the time zone of Home Assistant."""
+    started = dt_util.as_local(started)
+    if language == 'en':
+        return f'{started.day} {MONTHS_EN[started.month - 1]} {started:%H:%M}'
+    return f'{started:%d.%m. %H:%M}'
 
 
 # What any host on the network announces is shown in the frontend, which renders Markdown.
@@ -196,6 +242,7 @@ class ConfigFlow(FirstSetupDevicesMixin, GuidedSetupMixin, config_entries.Config
             return self.async_abort(reason='already_configured')
         errors = {}
         discovered = self.discovered_flows()
+        health = None
         if user_input is not None:
             url = str(user_input.get('eos_url', '')).strip().rstrip('/')
             errors = await self.connect(url)
@@ -211,19 +258,39 @@ class ConfigFlow(FirstSetupDevicesMixin, GuidedSetupMixin, config_entries.Config
             shown = discovered[0]['context']['configuration_url']
         else:
             # Only an address where EOS answers is filled in; otherwise the help text says what to enter.
-            shown = await probe(self.hass)
-        return await self.address_form(shown, errors)
+            shown, health = await probe(self.hass)
+        return await self.address_form(shown, errors, health)
 
-    async def address_form(self, shown, errors):
-        """The address of EOS; the text says whether it was found, and where to get EOS when it was not."""
+    async def address_form(self, shown, errors, health=None):
+        """The address of EOS; the text says which EOS was found (version, running since when, already set up),
+        and where to get EOS when none was."""
         from .flow.guided_setup import selector_label
-        note = await self.hass.async_add_executor_job(
-            selector_label, flow_language(self), 'summary_text', 'eos_found' if shown else 'eos_missing')
+        language = flow_language(self)
+        label = partial(selector_label, language, 'summary_text')
+        note = await self.hass.async_add_executor_job(label, 'eos_found' if shown else 'eos_missing')
+        which = configured = ''
+        if shown and not errors:
+            which, configured = await self.found_text(shown, health, language, label)
         return self.async_show_form(step_id='user', errors=errors, last_step=False,
-                                    description_placeholders={'found': note.format(guides=EOS_GUIDES, eos_addon_url=URL_CANDIDATES[0])},
+                                    description_placeholders={'found': note.format(
+                                        guides=EOS_GUIDES, eos_addon_url=URL_CANDIDATES[0], which=which, configured=configured)},
                                     data_schema=vol.Schema({
             vol.Required('eos_url', description={'suggested_value': shown} if shown else {}): selector.TextSelector(
                 selector.TextSelectorConfig(type=selector.TextSelectorType.URL))}))
+
+    async def found_text(self, url, health, language, label):
+        """``(which, configured)`` texts of the EOS found at ``url``; the health answer of the search is reused,
+        a discovered EOS is asked once. Never fails: what cannot be read is left out."""
+        if health is None:
+            health = (await self.hass.async_add_executor_job(eos_probe, url))[1]
+        who = await self.hass.async_add_executor_job(identity, url, health)
+        which = f"EOS {who['version']}".strip()
+        if who['started'] is not None:
+            which += (await self.hass.async_add_executor_job(label, 'eos_since')).format(since=since_text(who['started'], language))
+        configured = ''
+        if who['configured']:
+            configured = ' ' + await self.hass.async_add_executor_job(label, 'eos_configured')
+        return which, configured
 
     def discovered_flows(self):
         """Discoveries of EOS waiting for a confirmation, each with its checked address."""

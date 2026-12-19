@@ -11,15 +11,16 @@ import json
 import logging
 import re
 from time import monotonic, sleep
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 
 from ..sdk.failures import BackendError
 from ..sdk.http import request
 from .setup import BIDDING_ZONES, MAX_PRICE_ZONES
 
 _LOGGER = logging.getLogger(__name__)
-# Planning with OHMRAKEL42 takes seconds to a minute on small computers.
-RUN_TIMEOUT_S = 60
+# Planning with OHMRAKEL42 takes seconds to a minute on small computers; the first run of a fresh EOS also loads
+# the price and weather data first and needed about 70 s in the first-install test.
+RUN_TIMEOUT_S = 180
 # Without the run endpoint (older EOS) the plan of the next automatic run is awaited.
 POLL_TIMEOUT_S = 180
 POLL_INTERVAL_S = 10
@@ -328,12 +329,29 @@ def optimize(url, clock=monotonic, wait=sleep):
             raise PlanningFailed('EOS produced no plan', reason='no_plan') from error
         if error.code not in (404, 405):
             raise
-    # Older EOS: wait for the plan of the next automatic run after the new configuration.
+    except OSError as error:
+        # EOS is up but still calculating (a refused connection is not a timeout and stays an error).
+        if not timed_out(error):
+            raise
+    # Older EOS, or a run that outlasted the timeout: wait for the plan of the run or of the next automatic one.
+    return wait_for_plan(url, clock, wait)
+
+
+def timed_out(error):
+    """Whether an exchange failed because EOS did not answer in time (not because nothing listens)."""
+    return isinstance(error, TimeoutError) or isinstance(error, URLError) and isinstance(error.reason, TimeoutError)
+
+
+def wait_for_plan(url, clock, wait):
+    """The next plan EOS produces; ``PlanningFailed('run_timeout')`` when none comes in ``POLL_TIMEOUT_S``."""
     before = None
     try:
         before = generated(request(url + '/v1/energy-management/plan'))
     except HTTPError as error:
         if error.code != 404:
+            raise
+    except OSError as error:
+        if not timed_out(error):
             raise
     started = clock()
     while clock() - started < POLL_TIMEOUT_S:
@@ -343,6 +361,10 @@ def optimize(url, clock=monotonic, wait=sleep):
         except HTTPError as error:
             if error.code == 404:
                 continue
+            raise
+        except OSError as error:
+            if timed_out(error):
+                continue  # EOS may be too busy planning to answer for a moment.
             raise
         stamp = generated(plan)
         if stamp is not None and (before is None or stamp > before):

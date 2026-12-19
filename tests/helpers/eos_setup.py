@@ -50,6 +50,7 @@ class Backend:
         self.run_detail = None
         self.plan = None
         self.hosts = None  # Hosts where EOS answers; None: every host.
+        self.started_at = None  # ``started_at`` of the health answer, when set.
 
     def problem(self, url, status, detail):
         return HTTPError(url, status, 'EOS problem', {}, BytesIO(json.dumps({'detail': detail}).encode()))
@@ -73,7 +74,7 @@ class Backend:
         if self.hosts is not None and parts.hostname not in self.hosts:
             raise OSError('connection refused')
         if path == '/v1/health':
-            return {'status': 'alive', 'version': '0.4.0'}
+            return {'status': 'alive', 'version': '0.4.0', **({'started_at': self.started_at} if self.started_at else {})}
         if path == '/v1/energy-management/run' and method == 'POST':
             if isinstance(self.run_failure, int):
                 raise self.problem(url, self.run_failure, self.run_detail or 'Planning failed')

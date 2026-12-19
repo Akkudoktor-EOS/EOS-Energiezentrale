@@ -224,3 +224,24 @@ def test_planned_battery_intervals_split_where_the_effect_changes_and_keep_the_m
     # Vehicles keep their mode intervals unchanged.
     data['plan']['car'] = [{'time': at(0), 'mode': 'FORCED_CHARGE'}]
     assert all('effect' not in row for row in mode_timeline(data, [], start)['car'])
+
+
+def test_missing_house_measurements_are_a_calm_hint_while_the_control_is_off_and_a_warning_when_it_is_on():
+    report = {'missing': ['grid', 'house_total', 'solar'], 'unavailable': []}
+    notices = view_state({'armed': False, 'source_configuration': report}, NOW)['notices']
+    assert [row['code'] for row in notices] == ['sources_optional']
+    assert notices[0]['severity'] == 'info'
+    assert notices[0]['message'] == 'notice.sources_optional'
+    assert notices[0]['measurements'] == ['grid', 'house_total', 'solar']
+    # The control relies on them: unchanged warning.
+    armed = view_state({'armed': True, 'source_configuration': report}, NOW)['notices']
+    assert [(row['code'], row['severity']) for row in armed] == [('sources_missing', 'warning')]
+
+
+def test_other_missing_configuration_stays_a_warning_next_to_the_house_hint():
+    report = {'missing': ['solar', 'car_soc'], 'unavailable': ['grid']}
+    notices = {row['code']: row for row in view_state({'armed': False, 'source_configuration': report}, NOW)['notices']}
+    assert (notices['sources_optional']['severity'], notices['sources_optional']['measurements']) == ('info', ['solar'])
+    assert (notices['sources_missing']['severity'], notices['sources_missing']['measurements']) == ('warning', ['car_soc'])
+    # A measurement that exists but gives no valid value is a real problem, not a missing option.
+    assert notices['sources_unavailable']['severity'] == 'warning'
