@@ -16,6 +16,9 @@ RING_SIZE = 100
 # Entities of one recorded command, and the length of what is kept of a value or an entity ID.
 MAX_WRITES = 12
 MAX_TEXT = 64
+# Longest state of a sensor and the part of an entity ID or mode shown in it.
+MAX_STATE = 255
+MAX_NAME = 28
 
 
 def writes_through_home_assistant(driver):
@@ -33,6 +36,17 @@ def _text(value):
     if isinstance(value, float) and isfinite(value) and value == int(value):
         value = int(value)
     return str(value)[:MAX_TEXT]
+
+
+def short_text(command):
+    """A recorded command in one line of at most 255 characters (the limit of a state in Home Assistant).
+
+    ``<mode> · <entity without domain>=<value>, ...``; the entities are in full in ``writes``."""
+    parts = [f"{entity.split('.', 1)[-1][-MAX_NAME:]}={value}" for entity, value in command['writes'].items()]
+    text = ', '.join(parts)
+    if command.get('mode'):
+        text = f"{str(command['mode'])[:MAX_NAME]} · {text}"
+    return text if len(text) <= MAX_STATE else text[:MAX_STATE - 1] + '…'
 
 
 class ShadowState:
@@ -73,7 +87,7 @@ class ShadowState:
             writes = self._pending.pop(area, {})
             self._cycle[area] = (now, len(writes))
             if writes:
-                self._append(area, {'mode': mode, 'writes': writes}, now)
+                self._append(area, {'mode': None if mode is None else str(mode)[:MAX_TEXT], 'writes': writes}, now)
 
     def _append(self, area, entry, now):
         ring = self._ring.setdefault(area, deque(maxlen=RING_SIZE))
@@ -85,19 +99,27 @@ class ShadowState:
             ring.append({**entry, 'at': now.isoformat(), 'last': now.isoformat(), 'count': 1})
         self._version[area] = self._version.get(area, 0) + 1
 
+    def _last(self, area):
+        return next((item for item in reversed(self._ring.get(area, ())) if item['writes']), None)
+
     def last(self, area):
         """The latest command with writes, or None."""
         with self._lock:
-            return next((dict(item, writes=dict(item['writes'])) for item in reversed(self._ring.get(area, ()))
-                         if item['writes']), None)
+            item = self._last(area)
+            return dict(item, writes=dict(item['writes'])) if item else None
 
     def view(self, area, *, commands=True):
         with self._lock:
             ring = self._ring.get(area, ())
             cycle = self._cycle.get(area)
+            last = self._last(area)
             result = {'version': self._version.get(area, 0),
                       'cycle_at': cycle[0].isoformat() if cycle else None,
-                      'cycle_writes': cycle[1] if cycle else None}
+                      'cycle_writes': cycle[1] if cycle else None,
+                      # Changes only with the wanted command, not with every cycle: this is what the sensor
+                      # of the area publishes, and the recorder stores every change of it.
+                      'last': {'text': short_text(last), 'mode': last.get('mode'), 'at': last['at'],
+                               'writes': dict(last['writes'])} if last else None}
             if commands:
                 result['commands'] = [dict(item, writes=dict(item['writes'])) for item in reversed(ring)]
             return result

@@ -448,3 +448,33 @@ def test_the_snapshot_shows_shadow_mode_but_not_control(directory):
     shadow = snapshot['shadow']['vehicle']
     assert shadow['active'] is True and shadow['available'] is True and shadow['cycle_writes'] > 0
     assert 'commands' not in shadow and snapshot['shadow']['battery']['active'] is False
+
+
+def test_the_last_command_is_a_short_line_that_changes_only_with_the_command(directory):
+    site = ShadowSite(directory)
+    site.settings(fast=True)
+    site.app.set_control(vehicle='shadow')
+    site.tick(0)
+    first = site.app.snapshot(NOW)['shadow']['vehicle']['last']
+    assert first['writes'] == site.wanted('vehicle') and first['mode'] == site.app.live.get('car_control')
+    # The state is at most the 255 characters of a state in Home Assistant, without the domain of the entities.
+    assert 0 < len(first['text']) <= 255 and all('.' not in part.split('=')[0] for part in first['text'].split(', '))
+    # Cycles with the same wish repeat it: nothing of what the sensor shows changes.
+    for offset in (60, 120, 180):
+        site.tick(offset)
+    again = site.app.snapshot(NOW)['shadow']['vehicle']
+    assert again['last'] == first and again['cycle_at'] != site.app.snapshot(NOW)['shadow']['battery']['cycle_at']
+    # Nothing recorded, nothing to show.
+    assert site.app.snapshot(NOW)['shadow']['battery']['last'] is None
+
+
+def test_a_command_with_many_or_long_writes_stays_within_the_limits_of_a_state():
+    state = ShadowState({'battery'})
+    for index in range(40):
+        state.record('battery', f"number.{index}_{'device_' * 20}", 'x' * 500)
+    state.close('battery', NOW, 'mode' * 40)
+    last = state.view('battery', commands=False)['last']
+    assert len(last['text']) == 255 and last['text'].endswith('…')
+    assert len(last['writes']) == shadow_module.MAX_WRITES
+    assert all(len(value) <= shadow_module.MAX_TEXT for value in last['writes'].values())
+    assert last['mode'] == ('mode' * 40)[:shadow_module.MAX_TEXT]

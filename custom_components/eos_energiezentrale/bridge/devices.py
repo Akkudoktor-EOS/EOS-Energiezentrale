@@ -30,12 +30,13 @@ HUB_MODEL = 'Energiemanager für Akkudoktor-EOS'
 STORAGE_KEYS = frozenset({
     'battery', 'battery_charge', 'battery_discharge', 'battery_soc', 'battery_mode', 'battery_limits_confirmed',
     'control_battery', 'battery_pv_support', 'battery_pv_start', 'battery_min_soc', 'battery_max_soc',
-    'battery_pv_min_soc', 'battery_pv_wait_s', 'battery_pv_surplus_w'})
+    'battery_pv_min_soc', 'battery_pv_wait_s', 'battery_pv_surplus_w', 'shadow_battery'})
 # Daily settings without a vehicle id change the first vehicle, also in a fleet.
 VEHICLE_KEYS = frozenset({'target_soc', 'pv_target_soc', 'pv', 'fast', 'phase_auto', 'schedule', 'departure',
                           'departure_time'})
 # Values and control of the whole vehicle area; in a fleet they add up all vehicles and stay on the hub.
-VEHICLE_AREA_KEYS = frozenset({'car', 'car_soc', 'car_soc_factor', 'car_mode', 'car_status', 'control_vehicle'})
+VEHICLE_AREA_KEYS = frozenset({'car', 'car_soc', 'car_soc_factor', 'car_mode', 'car_status', 'control_vehicle',
+                               'shadow_vehicle'})
 
 
 @dataclass(frozen=True)

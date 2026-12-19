@@ -110,6 +110,12 @@
   #eos-energy-design .control-area-confirm p { margin:0; }
   #eos-energy-design .control-area-confirm .check-confirm ul { margin:0; padding-left:18px; }
   #eos-energy-design .control-area-confirm .status-actions { display:flex; gap:8px; flex-wrap:wrap; }
+  #eos-energy-design .control-area > .segctl { display:inline-grid; grid-auto-flow:column; gap:2px; }
+  #eos-energy-design .control-area > .control-area-note { flex-basis:100%; color:var(--dim); }
+  #eos-energy-design .control-area > .control-area-commands { flex-basis:100%; gap:6px; border-top:1px solid var(--edge); padding-top:10px; }
+  #eos-energy-design .control-area-commands ol { display:grid; gap:6px; margin:0; padding:0; list-style:none; max-height:20em; overflow:auto; }
+  #eos-energy-design .control-area-commands li { display:grid; gap:1px; }
+  #eos-energy-design .control-area-commands small { color:var(--dim); overflow-wrap:anywhere; }
   #eos-energy-design .save { background:var(--accent); color:var(--bg); border:0; border-radius:7px; padding:8px 12px; min-height:44px; font-weight:650; }
   #eos-energy-design output { color:var(--dim); }
   @media(max-width:450px) {

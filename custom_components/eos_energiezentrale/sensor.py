@@ -29,6 +29,9 @@ async def async_setup_entry(hass, entry, async_add_entities):
         fields = ("range_km", "reached_at") if item["id"] == "vehicle" else (None,)
         kind = BatteryOutlookSensor if item["id"] == "battery_outlook" else TileSensor
         entities.extend(kind(coordinator, item, field) for field in fields)
+    # One sensor per area that can run in shadow mode; it is unavailable while the area is not in it.
+    entities.extend(ShadowSensor(coordinator, area) for area, view in (data.get("shadow") or {}).items()
+                    if isinstance(view, dict) and view.get("available") is True)
     devices = site_devices(coordinator)
     if len(devices.storages) > 1:
         # The group values stay on the hub; each storage shows its own reading on its device.
@@ -257,6 +260,43 @@ class VehicleSensor(EnergySensor):
     @property
     def extra_state_attributes(self):
         return {"vehicle_id":self.identity,"source":self.vehicle_live.get("soc_source")}
+
+
+class ShadowSensor(EnergyEntity, SensorEntity):
+    """What a control area in shadow mode (Probebetrieb) would send next, for comparing with another control.
+
+    State and attributes change only when the wanted command changes (not with every cycle), so that the
+    recorder keeps a small history over days. Cycle and repeat counts are only in the panel's command list.
+    """
+
+    def __init__(self, coordinator, area):
+        super().__init__(coordinator, f"shadow_{area}")
+        self.area = area
+
+    @property
+    def view(self):
+        return ((self.coordinator.data or {}).get("shadow") or {}).get(self.area) or {}
+
+    @property
+    def last(self):
+        last = self.view.get("last")
+        return last if isinstance(last, dict) else None
+
+    @property
+    def available(self):
+        return super().available and self.view.get("active") is True
+
+    @property
+    def native_value(self):
+        last = self.last
+        return last["text"] if last else None
+
+    @property
+    def extra_state_attributes(self):
+        last = self.last
+        if last is None:
+            return None
+        return {"mode": last.get("mode"), "since": last.get("at"), "writes": last.get("writes")}
 
 
 # Own reading of one storage of a group: key of the device row in ``battery_group`` and unit.
