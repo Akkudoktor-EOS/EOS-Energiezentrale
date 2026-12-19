@@ -21,13 +21,21 @@ def sensor(value, at=NOW, unit='°C', state=None):
             'last_reported': stamp, 'last_updated': stamp}
 
 
-def plan(power_w, target_c=21.0, at=NOW, minutes=15):
-    """A heat plan like ``thermal.plan_rows``: the current block, then an hour of the same heat."""
+def plan(power_w, target_c=21.0, at=NOW, minutes=15, electric_w=None, minimum_c=None):
+    """A heat plan like ``thermal.plan_rows``: the current block, then an hour of the same power.
+
+    ``power_w`` is the planned heat; ``electric_w`` adds the planned electrical input the climate
+    rules prefer. The room minimum is one kelvin below the target unless ``minimum_c`` says otherwise.
+    """
     rows = []
     for index in range(4):
         begin = at - timedelta(minutes=5) + timedelta(minutes=minutes * index)
-        rows.append({'time': begin.isoformat(), 'end': (begin + timedelta(minutes=minutes)).isoformat(),
-                     'heat_planned': power_w, 'room_target': target_c, 'room_min': target_c - 1, 'room_max': target_c + 2})
+        row = {'time': begin.isoformat(), 'end': (begin + timedelta(minutes=minutes)).isoformat(),
+               'heat_planned': power_w, 'room_target': target_c,
+               'room_min': target_c - 1 if minimum_c is None else minimum_c, 'room_max': target_c + 2}
+        if electric_w is not None:
+            row['electric_planned'] = electric_w
+        rows.append(row)
     return rows
 
 

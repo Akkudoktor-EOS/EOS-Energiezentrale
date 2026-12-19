@@ -41,7 +41,9 @@ function summary(device: ClimateDeviceSettings) {
     parts.push(t(`climate.reason_${wanted.reason}`))
   }
   if (row.room_c !== null && row.room_c !== undefined) parts.push(`${t('climate.room')}: ${temperature(row.room_c)}`)
-  if (typeof row.plan_w === 'number') parts.push(`${t('climate.planned')}: ${host.decimal(row.plan_w, 0)} W`)
+  if (typeof row.plan_w === 'number') {
+    parts.push(t(row.plan_basis === 'electric' ? 'climate.planned_electric' : 'climate.planned_heat', { value: host.decimal(row.plan_w, 0) }))
+  }
   if (row.paused_until) parts.push(t('climate.paused_until', { time: format.when(row.paused_until) }))
   for (const warning of row.warnings ?? []) parts.push(t(`climate.warning_${warning}`))
   return parts.join(' · ')
@@ -152,6 +154,7 @@ function addDevice() {
       </details>
     </div>
 
+    <p v-if="loaded?.defaults.nominal_source === 'eos'" class="footnote" data-climate-note="nominal">{{ t('climate.nominal_from_eos', { power: host.decimal(loaded.defaults.device.nominal_w, 0) }) }}</p>
     <div v-if="loaded" class="fields">
       <label>{{ t('climate.add') }}
         <select v-model="adding" name="climate_candidate" :disabled="busy || !free.length">

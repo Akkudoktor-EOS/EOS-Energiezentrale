@@ -55,7 +55,9 @@ export interface ClimateDeviceView {
   status: string
   wanted?: DeviceWanted | null
   applied?: boolean | null
+  /** Planned power of this device in W: the electrical input, or the heat when EOS delivers no electrical series. */
   plan_w?: number | null
+  plan_basis?: 'electric' | 'heat' | null
   room_c?: number | null
   target_c?: number | null
   occupied?: boolean | null
@@ -81,7 +83,7 @@ export interface ClimateLoad {
   mode: ClimateMode
   devices: ClimateDeviceSettings[]
   candidates: { climate: ClimateCandidate[]; temperature: SensorCandidate[]; occupancy: SensorCandidate[] }
-  defaults: { room_entity: string; device: ClimateDeviceSettings }
+  defaults: { room_entity: string; device: ClimateDeviceSettings; nominal_source?: 'eos' | 'default' }
   storage_error: boolean
   status: ClimateView | null
 }

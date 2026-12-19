@@ -23,7 +23,7 @@ import logging
 from pathlib import Path
 
 from ..adapters.storage import save_json
-from ..heating.climate_devices import DEFAULTS, candidates, device_id, validate_devices
+from ..heating.climate_devices import DEFAULTS, LIMITS, candidates, device_id, validate_devices
 from ..heating.climate_rules import (
     DOWN_STEP_S, Previous, current_plan, decide, limits_of, wanted_fan,
 )
@@ -35,6 +35,7 @@ from ..sdk.values import number
 _LOGGER = logging.getLogger(__name__)
 
 MODES = ('off', 'shadow', 'on')
+LIMIT_NOMINAL = next(row[1:] for row in LIMITS if row[0] == 'nominal_w')
 FILE = 'climate.json'
 VERSION = 1
 # After a start the device set points wait for the first EOS plan this long; then the manual set point holds.
@@ -134,11 +135,19 @@ class ClimateControl:
         return sorted({entity for device in self.devices for entity in
                        (device['entity'], device['room_entity'], device['occupancy_entity']) if entity})
 
-    def load_view(self, states, options):
-        """Settings, choices and defaults for the panel; read-only."""
+    def load_view(self, states, options, nominal_w=None):
+        """Settings, choices and defaults for the panel; read-only.
+
+        ``nominal_w`` is the maximum electrical input of the EOS heat source, when it can be read: the
+        rated power a new device starts from. Without it the built-in default stands.
+        """
         found = candidates(states, [device['entity'] for device in self.devices])
+        nominal = number(nominal_w)
+        known = nominal is not None and LIMIT_NOMINAL[0] <= nominal <= LIMIT_NOMINAL[1]
         return {'mode': self.mode, 'devices': [dict(device) for device in self.devices], 'candidates': found,
-                'defaults': {'room_entity': options.get('room_temperature_entity') or '', 'device': dict(DEFAULTS)},
+                'defaults': {'room_entity': options.get('room_temperature_entity') or '',
+                             'device': {**DEFAULTS, 'nominal_w': float(nominal) if known else DEFAULTS['nominal_w']},
+                             'nominal_source': 'eos' if known else 'default'},
                 'storage_error': self.storage_error is not None}
 
     # Cycle ---------------------------------------------------------------------------------------
@@ -219,7 +228,7 @@ class ClimateControl:
         name = attributes.get('friendly_name') if isinstance(attributes.get('friendly_name'), str) else None
         occupied = self.occupancy(rows, device['occupancy_entity'])
         view = {'id': identity, 'entity': device['entity'], 'name': name, 'status': 'unavailable', 'wanted': None,
-                'applied': None, 'plan_w': None, 'room_c': None, 'target_c': None, 'occupied': occupied,
+                'applied': None, 'plan_w': None, 'plan_basis': None, 'room_c': None, 'target_c': None, 'occupied': occupied,
                 'paused_until': None, 'warnings': [], 'state': None, 'fan_mode': None, 'setpoint_c': None}
         if not isinstance(state, str) or state in ('unavailable', 'unknown'):
             # A reappearing entity is not a hand change.
@@ -247,6 +256,7 @@ class ClimateControl:
         wanted = {'setpoint_c': decision.setpoint_c, 'fan_mode': fan, 'hvac_mode': hvac, 'kind': decision.kind,
                   'reason': decision.reason}
         view.update(wanted=wanted, plan_w=None if plan is None else round(plan.power_w),
+                    plan_basis=None if plan is None else plan.basis,
                     room_c=None if room is None else round(room, 2), target_c=None if plan is None else plan.target_c)
         runtime.previous = self.remember(runtime.previous, decision, now)
         if self.mode == 'shadow':

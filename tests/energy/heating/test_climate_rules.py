@@ -179,3 +179,29 @@ FANS = ['Auto', 'Min', 'Medium', 'Max']
 def test_the_fan_is_high_and_quiet_only_while_the_room_is_occupied(high, quiet, occupied, modes, expected):
     device = validate_device({**DEVICE, 'fan_high': high, 'fan_quiet': quiet})
     assert wanted_fan(device, modes, occupied) == expected
+
+
+# The electrical plan power ------------------------------------------------------------------------
+def row(minutes=(-5, 10), **values):
+    return {'time': (NOW + timedelta(minutes=minutes[0])).isoformat(), 'end': (NOW + timedelta(minutes=minutes[1])).isoformat(),
+            **values}
+
+
+def test_the_electrical_plan_power_is_preferred_and_the_heat_only_the_fallback_for_the_interval():
+    both = current_plan([row(heat_planned=2400.0, electric_planned=800.0, room_target=21.0)], NOW, share=0.5)
+    assert (both.power_w, both.basis) == (400.0, 'electric')
+    heat_only = current_plan([row(heat_planned=2400.0, room_target=21.0)], NOW)
+    assert (heat_only.power_w, heat_only.basis) == (2400.0, 'heat')
+    # An unusable electrical value does not hide the heat of the same interval.
+    for broken in (-1.0, 'lots', None):
+        assert current_plan([row(heat_planned=900.0, electric_planned=broken)], NOW).basis == 'heat'
+    assert current_plan([row(electric_planned=-1.0, heat_planned=-1.0)], NOW) is None
+    assert current_plan([row(electric_planned=700.0)], NOW).power_w == 700.0
+
+
+def test_the_thresholds_are_measured_on_the_electrical_power_of_a_plant_with_2000_w():
+    # The executor this follows compares the electrical plan power: reheat from 800 W (+3 K), boost from 1400 W (+4 K),
+    # and +1 K below; the sensor offset is part of its +3/+4 K, so it stays 0 here.
+    for power_w, setpoint in ((799.0, 21.0), (800.0, 23.0), (1399.0, 23.0), (1400.0, 24.0)):
+        electric = Plan(power_w, 21.0, NOW + timedelta(minutes=10), basis='electric')
+        assert decide(DEVICE, LIMITS, electric, 20.4, None, NOW).setpoint_c == setpoint

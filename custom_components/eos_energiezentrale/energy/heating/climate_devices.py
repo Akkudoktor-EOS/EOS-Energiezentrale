@@ -3,7 +3,9 @@
 A device is one Home Assistant ``climate`` entity with a room temperature sensor and optional
 occupancy sensor. Its settings are validated here; the stored form keeps every key, so a newer or
 older version never guesses a missing value. Defaults follow the rated heating power of the unit:
-the plan lifts the set point from 40 % of it (reheating) and further from 70 % (boost).
+the plan lifts the set point from 40 % of it (reheating) and further from 70 % (boost). The rated
+power is the electrical input at full load, like the planned electrical power of EOS it is measured
+against; the heat plan is the fallback when EOS does not deliver that series.
 """
 import re
 

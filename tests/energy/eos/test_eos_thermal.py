@@ -3,7 +3,9 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from custom_components.eos_energiezentrale.energy.eos.thermal import cause, merge, not_planned, plan_rows, strip
+from custom_components.eos_energiezentrale.energy.eos.thermal import (
+    Thermal, cause, electric_series, merge, not_planned, plan_rows, strip,
+)
 
 NOW = datetime(2026, 12, 9, 17, 40, tzinfo=timezone.utc)
 START = datetime(2026, 12, 9, 17, 30, tzinfo=timezone.utc)
@@ -91,3 +93,76 @@ def test_thermal_values_join_the_forecast_row_of_their_interval_and_are_replaced
     assert [row.get('price') for row in merged] == [30.0, 31.0, None, None]
     assert merged[1]['heat_planned'] == 7067.1 and merged[3]['room_target'] == 21.3
     assert strip(merged) == forecast
+
+
+# The electrical plan of the same run ------------------------------------------------------------------
+RUN = 'optimization-ohmrakel42@2026-12-09T17:30:00+00:00'
+
+
+def general(values=(0.0, 812.5, 1450.0, 0.0), identity=RUN, column='heatpump1_planned_electric_w', frame=None):
+    """The answer of ``/v1/energy-management/optimization/solution``: a datetime data frame per slot."""
+    data = {iso(START + timedelta(minutes=15 * k)): {'date_time': iso(START + timedelta(minutes=15 * k)), column: value,
+                                                        'weather_air_temp_celcius': 3.0}
+            for k, value in enumerate(values)}
+    return {'id': identity, 'prediction': frame if frame is not None else {'data': data, 'dtypes': {}, 'tz': 'UTC'}}
+
+
+def with_run(**values):
+    return {**solution(), 'optimization_solution_id': RUN, **values}
+
+
+def test_the_electrical_series_is_taken_per_slot_start_from_the_solution_of_the_same_run():
+    series = electric_series(with_run(), general())
+    assert series == {START + timedelta(minutes=15 * k): value for k, value in enumerate((0.0, 812.5, 1450.0, 0.0))}
+
+
+@pytest.mark.parametrize(('answer', 'frame'), [
+    (with_run(), general(identity='optimization-ohmrakel42@another-run')),   # EOS planned in between: never mixed
+    (with_run(), general(identity=None)),
+    (with_run(optimization_solution_id=None), general()),
+    (with_run(optimization_solution_id=7), general()),
+    (solution(), general()),                                                # an EOS that names no general solution
+    (None, general()),
+    (with_run(), None), (with_run(), 'x'), (with_run(), {'id': RUN}),
+    (with_run(), general(frame={'data': 'x'})), (with_run(), general(frame={'data': {}})),
+    (with_run(), general(column='heatpump2_planned_electric_w')),           # no column for this heat pump
+    (with_run(), general(values=(None, -5.0, 'lots', float('nan')))),       # nothing plausible
+    (with_run(), general(frame={'data': {'yesterday': {'heatpump1_planned_electric_w': 5.0}, 'x': 'row'}})),
+])
+def test_without_the_electrical_column_of_the_same_run_there_is_no_series(answer, frame):
+    assert electric_series(answer, frame) is None
+
+
+def test_implausible_electrical_values_are_left_out_of_the_series():
+    series = electric_series(with_run(), general(values=(None, -5.0, 900.0, True)))
+    assert series == {START + timedelta(minutes=30): 900.0}
+
+
+def test_rows_carry_the_electrical_power_of_their_slot_next_to_the_planned_heat():
+    series = electric_series(with_run(), general())
+    rows = plan_rows(plan(), solution(), NOW, series)
+    assert [row.get('electric_planned') for row in rows] == [0.0, 812.5, 1450.0, 0.0]
+    assert [row['heat_planned'] for row in rows] == [0.0, 7067.1, 7060.0, 0.0]
+    # Without the series the rows are as before: heat only, nothing invented from it.
+    assert all('electric_planned' not in row for row in plan_rows(plan(), solution(), NOW))
+    assert all('electric_planned' not in row for row in plan_rows(plan(), solution(), NOW, {}))
+    # A slot the series lacks has no electrical value.
+    partial = plan_rows(plan(), solution(), NOW, {START + timedelta(minutes=30): 900.0})
+    assert [row.get('electric_planned') for row in partial] == [None, None, 900.0, None]
+
+
+def test_the_electrical_power_is_only_shown_with_a_current_solution_and_is_stripped_with_the_thermal_values():
+    old = solution(start=NOW - timedelta(hours=1, seconds=1))
+    assert plan_rows([], old, NOW, {NOW: 500.0}) == []
+    rows = plan_rows(plan(), solution(), NOW, electric_series(with_run(), general()))
+    forecast = [{'time': NOW.isoformat(), 'end': (START + timedelta(minutes=15)).isoformat(), 'price': 30.0}]
+    merged = merge(forecast, rows)
+    assert merged[0]['electric_planned'] == 0.0 and strip(merged) == forecast
+
+
+def test_the_poll_result_is_still_a_pair_and_carries_the_electrical_series_beside_it():
+    result = Thermal([], None)
+    assert result == ([], None) and result.electric is None
+    plan_, solution_ = Thermal(['plan'], {'a': 1}, {NOW: 5.0})
+    assert (plan_, solution_) == (['plan'], {'a': 1})
+    assert Thermal([], None, {NOW: 5.0}).electric == {NOW: 5.0}

@@ -215,7 +215,8 @@ class HeatDeviceSensor(EnergyEntity, SensorEntity):
             return {"mode": view.get("mode")}
         wanted = row.get("wanted") or {}
         values = {"mode": view.get("mode"), "status": row.get("status"), "reason": wanted.get("reason"),
-                  "applied": row.get("applied"), "planned_w": row.get("plan_w"), "room_c": row.get("room_c"),
+                  "applied": row.get("applied"), "planned_w": row.get("plan_w"), "plan_basis": row.get("plan_basis"),
+                  "room_c": row.get("room_c"),
                   "fan_mode": wanted.get("fan_mode"), "hvac_mode": wanted.get("hvac_mode"),
                   "paused_until": row.get("paused_until"), "climate_entity": row.get("entity")}
         return {key: value for key, value in values.items() if value is not None}

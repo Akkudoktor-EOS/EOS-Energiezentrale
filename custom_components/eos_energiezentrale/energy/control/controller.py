@@ -864,7 +864,7 @@ class Controller:
                 self.error_details.pop('thermal', None)
             else:
                 plan, solution = result
-                self.thermal = plan_rows(plan, solution, now)
+                self.thermal = plan_rows(plan, solution, now, getattr(result, 'electric', None))
                 self.thermal_at = now
                 failure = not_planned(solution)
                 if failure is not None:

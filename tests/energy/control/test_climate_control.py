@@ -555,3 +555,46 @@ def test_the_choices_for_the_panel_list_the_heating_capable_units_and_the_sensor
     assert [row['configured'] for row in view['candidates']['climate']] == [False, True]
     assert (view['defaults']['room_entity'], view['mode']) == ('sensor.room', 'on')
     assert FAN_MODES[-1] in view['candidates']['climate'][1]['fan_modes']
+
+
+# The electrical plan power ------------------------------------------------------------------------------
+def test_the_thresholds_are_measured_on_the_planned_electrical_power_not_on_the_heat(tmp_path):
+    # EOS plans 3000 W of heat for 500 W of electrical input: the heat alone would be a boost.
+    plant = Plant(tmp_path)
+    plant.ha.rows[LIVING] = climate(temperature=19.5)
+    plant.cycle(thermal=plan(3000.0, electric_w=500.0, at=NOW))
+    assert plant.services() == [('set_temperature', {'temperature': 21.0})]           # plan_hold: floor(20.4) + 1 K
+    assert (plant.device()['plan_w'], plant.device()['plan_basis']) == (500, 'electric')
+    plant.cycle(COMMAND_GAP_S // 60 + 1, thermal=plan(3000.0, electric_w=1500.0, at=NOW + timedelta(minutes=3)))
+    assert plant.services()[-1] == ('set_temperature', {'temperature': 24.0})         # plan_boost: floor(20.4) + 4 K
+    assert plant.device()['wanted']['reason'] == 'plan_boost'
+
+
+def test_without_the_electrical_series_the_heat_plan_decides_and_the_panel_says_so(tmp_path):
+    plant = Plant(tmp_path, mode='shadow')
+    plant.cycle(thermal=plan(1500.0, at=NOW))
+    device = plant.device()
+    assert (device['plan_w'], device['plan_basis'], device['wanted']['reason']) == (1500, 'heat', 'plan_boost')
+    later = DOWN_STEP_S // 60 + 1                       # the set point falls only after the step interval
+    plant.cycle(later, thermal=plan(1500.0, electric_w=100.0, at=NOW + timedelta(minutes=later)))
+    assert (plant.device()['plan_basis'], plant.device()['wanted']['reason']) == ('electric', 'plan_down_step')
+    plant.cycle(1, thermal=[])
+    assert plant.device()['plan_basis'] is None
+
+
+def test_the_electrical_plan_power_is_shared_between_the_devices_by_rated_power(tmp_path):
+    plant = two_devices(tmp_path)
+    plant.cycle(thermal=plan(9000.0, electric_w=3000.0, at=NOW))
+    assert [(device['plan_w'], device['plan_basis']) for device in plant.control.view['devices']] == [(1500, 'electric')] * 2
+
+
+def test_the_rated_power_default_for_new_devices_is_the_eos_heat_source_when_it_is_known(tmp_path):
+    plant = Plant(tmp_path)
+    states = dict(plant.ha.rows)
+    for known in (1500, 1499.6, '2500'):
+        view = plant.control.load_view(states, {}, known)
+        assert view['defaults']['nominal_source'] == 'eos' and view['defaults']['device']['nominal_w'] == float(known)
+    for unknown in (None, 0, -300, 299, 20001, 1e9, True, 'x', float('nan'), []):
+        view = plant.control.load_view(states, {}, unknown)
+        assert (view['defaults']['nominal_source'], view['defaults']['device']['nominal_w']) == ('default', 2000.0)
+    assert plant.control.load_view(states, {})['defaults']['nominal_source'] == 'default'

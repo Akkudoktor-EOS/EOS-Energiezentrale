@@ -1,10 +1,12 @@
 """Set point of a climate device from the planned heat, the room temperature and the device's habits.
 
 The device's own sensor often reads several kelvin warmer than the room, so its set point is a
-manipulated variable with an offset, not the room temperature. From the EOS plan only the heat of
-the current interval and the room target count:
+manipulated variable with an offset, not the room temperature. From the EOS plan only the power of
+the current interval and the room band count. The power is the electrical input EOS plans
+(``electric_planned``), which is what the user knows of the unit; without that series it is the
+planned heat (``heat_planned``) and the plan says so (``Plan.basis``):
 
-- no heat planned: a low hold set point, the unit stays in heating mode instead of switching off
+- no power planned: a low hold set point, the unit stays in heating mode instead of switching off
   and on;
 - some heat, or the room already at its target: the rounded-down room value plus a small gap;
 - at least the reheat power while the room is below its target: room plus the reheat gap;
@@ -12,7 +14,7 @@ the current interval and the room target count:
 
 In the heating plan the set point never falls below the rounded room value (plus the offset) and
 by at most one kelvin per step interval; it rises at once. Without a usable plan, or without a
-valid room value for a planned heat, the user's manual set point holds. Nothing here talks to a
+valid room value for a planned power, the user's manual set point holds. Nothing here talks to a
 device; ``climate_devices`` validates the settings.
 """
 from dataclasses import dataclass
@@ -22,20 +24,23 @@ from math import floor
 from ..sdk.values import instant, number
 from .climate_devices import levels
 
-# Planned heat up to this is no heat demand (compressor standby).
+# Planned power up to this is no heat demand (compressor standby).
 NEGLIGIBLE_W = 50.0
 # A planned set point falls by at most MAX_DROP_K per DOWN_STEP_S; it rises at once.
 DOWN_STEP_S = 900
 MAX_DROP_K = 1.0
 HOLD, PLAN, MANUAL = 'hold', 'plan', 'manual'
+ELECTRIC, HEAT = 'electric', 'heat'
 
 
 @dataclass(frozen=True)
 class Plan:
-    """The current plan interval of one device: heat in W, room target in °C (None if unknown), interval end."""
+    """The current plan interval of one device: power in W (electrical input or, as a fallback, heat), the room
+    target in °C (None if unknown) and the interval end."""
     power_w: float
     target_c: float | None
     ends: datetime
+    basis: str = HEAT
 
 
 @dataclass(frozen=True)
@@ -72,15 +77,20 @@ def limits_of(attributes):
 
 
 def current_plan(rows, now, share=1.0):
-    """The plan interval containing ``now`` with the heat of this device's share, or None."""
+    """The plan interval containing ``now`` with this device's share of the power, or None.
+
+    The electrical input is preferred; the heat is the fallback for an interval without it.
+    """
     for row in rows if isinstance(rows, (list, tuple)) else ():
         start, end = instant(row.get('time')), instant(row.get('end'))
         if start is None or end is None or not start <= now < end:
             continue
-        power = number(row.get('heat_planned'))
+        power, basis = number(row.get('electric_planned')), ELECTRIC
+        if power is None or power < 0:
+            power, basis = number(row.get('heat_planned')), HEAT
         if power is None or power < 0:
             return None
-        return Plan(power * share, number(row.get('room_target')), end)
+        return Plan(power * share, number(row.get('room_target')), end, basis)
     return None
 
 

@@ -173,6 +173,29 @@ describe('heat area', () => {
     expect(text('[data-climate-device] strong')).toBe('Living room unit')
   })
 
+  it('says which power the plan value is: the electrical input, or the heat when EOS delivers no electrical series', async () => {
+    const heat = open()
+    await heat.show()
+    expect(heat.text('[data-climate-status]')).toContain(heat.messages['climate.planned_heat']!.replace('{value}', '3.000'))
+    root.replaceChildren()
+    const electric = open({ snapshot: { climate: view({ devices: [{ ...view().devices[0]!, plan_w: 800, plan_basis: 'electric' }] }) } })
+    await electric.show()
+    const status = electric.text('[data-climate-status]')
+    expect(status).toContain('Plan: 800 W elektrisch')
+    expect(status).not.toContain(electric.messages['climate.planned_heat']!.slice(0, 20))
+  })
+
+  it('names the rated power a new device starts from when it comes from the EOS heat source', async () => {
+    const { text, $, show, messages } = open({ request: () => ({ ...load(), defaults: { room_entity: 'sensor.room', device: { ...DEFAULT_DEVICE, nominal_w: 1500 }, nominal_source: 'eos' } }) })
+    await show()
+    expect(text('[data-climate-note="nominal"]')).toBe(messages['climate.nominal_from_eos']!.replace('{power}', '1.500'))
+    root.replaceChildren()
+    const plain = open()
+    await plain.show()
+    expect(plain.$('[data-climate-note="nominal"]')).toBeNull()
+    expect($).toBeDefined()
+  })
+
   it('offers no further device when every candidate is set up', async () => {
     const { $, show, messages, text } = open({ request: () => load([LIVING, { ...LIVING, entity: 'climate.bedroom' }]) })
     await show()

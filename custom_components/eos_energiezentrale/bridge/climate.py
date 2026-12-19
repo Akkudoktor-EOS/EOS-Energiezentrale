@@ -33,6 +33,8 @@ class ClimateService:
         # The last heat plan that was fetched, kept while EOS briefly fails to answer.
         self.rows, self.fetched = [], None
         self.view = None
+        # The rated power EOS knows of the heat source, read when the panel loads (never in a control cycle).
+        self.rated = None
 
     @property
     def app(self):
@@ -101,6 +103,17 @@ class ClimateService:
             self.coordinator.report_success('climate_presence')
         return {'state': state, 'key': PRESENCE_KEY}
 
+    def rated_power(self):
+        """Maximum electrical input of the EOS heat source in W, or None (executor only: it asks EOS)."""
+        if not self.app.heat_planning_configured():
+            return None
+        try:
+            return self.app.config.eos.heat_source_power()
+        except Exception as error:
+            # An optional default: the panel starts from the built-in rated power instead.
+            _LOGGER.debug('EOS heat source power not readable: exception=%s', type(error).__name__)
+            return None
+
     # Panel ---------------------------------------------------------------------------------------
     async def async_request(self, values, source='panel'):
         """``{'load': True}``, ``{'mode': 'off|shadow|on'}`` or ``{'devices': [...]}``; the settings and choices as answer."""
@@ -120,6 +133,9 @@ class ClimateService:
             raise BackendError('Invalid heat control mode', reason='invalid_mode', fields=('mode',))
         if operation == 'devices' and not isinstance(values['devices'], list):
             raise BackendError('Devices must be a list', reason='invalid_type', fields=('devices',))
+        if operation == 'load':
+            # Outside the locks: a slow EOS must not hold up the control cycle or other requests.
+            self.rated = await coordinator.hass.async_add_executor_job(self.rated_power)
         async with coordinator.work_lock:
             if coordinator.closing:
                 raise ValueError('Integration is stopping')
@@ -137,7 +153,7 @@ class ClimateService:
                         # The answer and the next snapshot show the new settings at once, before the next cycle.
                         self.step(datetime.now(timezone.utc), monotonic())
                     states = HomeAssistantAdapter(coordinator.hass).states()
-                    return control.load_view(states, self.app.config.options)
+                    return control.load_view(states, self.app.config.options, self.rated)
             view = await coordinator.hass.async_add_executor_job(run)
         if operation != 'load' and coordinator.data:
             coordinator.async_set_updated_data({**coordinator.data, 'climate': self.view})

@@ -31,6 +31,8 @@ class HeatAreaCase(HomeAssistantCase):
         self.client = WebSocketClient(self.hass)
         self.app = Controller(Mock(), Configuration({**DEFAULTS, **HEAT}, Mock(), self.directory))
         self.app.tick = Mock()
+        # The rated power EOS knows of the heat source; tests never reach a real EOS.
+        self.app.config.eos = Mock(heat_source_power=Mock(return_value=None))
         self.coordinator = EnergyCoordinator(self.hass, self.entry, self.app)
         self.entry.runtime_data = self.coordinator
         self.calls = []
@@ -195,6 +197,33 @@ class HeatArea(HeatAreaCase):
         self.assertEqual((result['mode'], [row['entity'] for row in result['devices']]), ('shadow', ['climate.living']))
         self.assertEqual(self.coordinator.data['climate']['mode'], 'shadow')
 
+    async def test_a_new_device_starts_from_the_rated_power_of_the_eos_heat_source_when_it_is_known(self):
+        eos = self.app.config.eos
+        answer = await self.client.request('climate', {'load': True})
+        defaults = answer['result']['defaults']
+        self.assertEqual((defaults['nominal_source'], defaults['device']['nominal_w']), ('default', 2000.0))
+        eos.heat_source_power.return_value = 1500.0
+        defaults = (await self.client.request('climate', {'load': True}))['result']['defaults']
+        self.assertEqual((defaults['nominal_source'], defaults['device']['nominal_w']), ('eos', 1500.0))
+        # Saving settings answers with the value read at the last load: EOS is not asked for it.
+        eos.heat_source_power.reset_mock()
+        defaults = (await self.client.request('climate', {'devices': [DEVICE]}))['result']['defaults']
+        self.assertEqual(defaults['device']['nominal_w'], 1500.0)
+        eos.heat_source_power.assert_not_called()
+
+    async def test_an_eos_that_cannot_tell_the_rated_power_leaves_the_built_in_default_and_the_panel_working(self):
+        self.app.config.eos.heat_source_power.side_effect = OSError('EOS down /private')
+        answer = await self.client.request('climate', {'load': True})
+        self.assertTrue(answer['success'], answer)
+        self.assertEqual(answer['result']['defaults']['nominal_source'], 'default')
+        self.assertNotIn('private', json.dumps(answer))
+
+    async def test_without_the_heat_pump_sensors_eos_is_not_asked_at_all(self):
+        self.app.config.options = {**self.app.config.options, 'room_temperature_entity': '', 'outdoor_temperature_entity': ''}
+        answer = await self.client.request('climate', {'load': True})
+        self.assertTrue(answer['success'], answer)
+        self.app.config.eos.heat_source_power.assert_not_called()
+
     async def test_settings_survive_a_restart_and_a_damaged_file_leaves_the_area_off(self):
         await self.configure('shadow')
         again = Controller(Mock(), Configuration({**DEFAULTS, **HEAT}, Mock(), self.directory))
@@ -279,8 +308,8 @@ class HeatEntities(HeatAreaCase):
                          (f'{self.entry.entry_id}_heat_device_living', 'heat_device', {'device': 'Living'}))
         self.assertEqual(sensor.native_value, 23.0)
         self.assertEqual(sensor.extra_state_attributes, {
-            'mode': 'shadow', 'status': 'shadow', 'reason': 'plan_boost', 'planned_w': 3000.0, 'room_c': 19.0,
-            'fan_mode': 'Min', 'hvac_mode': 'heat', 'climate_entity': 'climate.living'})
+            'mode': 'shadow', 'status': 'shadow', 'reason': 'plan_boost', 'planned_w': 3000.0, 'plan_basis': 'heat',
+            'room_c': 19.0, 'fan_mode': 'Min', 'hvac_mode': 'heat', 'climate_entity': 'climate.living'})
         self.assertTrue(sensor.available)
         # A second change of the same device list adds nothing twice.
         self.coordinator.async_update_listeners()
