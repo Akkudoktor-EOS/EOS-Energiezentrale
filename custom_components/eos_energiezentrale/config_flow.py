@@ -235,6 +235,13 @@ class ConfigFlow(FirstSetupDevicesMixin, GuidedSetupMixin, config_entries.Config
         return values
 
     async def async_step_user(self, user_input=None):
+        if user_input is None:
+            # A setup by hand left open (page reloaded or closed, e.g. while EOS plans) stays in Home Assistant
+            # until a restart and would turn every new start away as "already in progress": the new start replaces it.
+            # Discoveries stay; the address step offers them.
+            for flow in self._async_in_progress(include_uninitialized=True,
+                                                match_context={'source': config_entries.SOURCE_USER}):
+                self.hass.config_entries.flow.async_abort(flow['flow_id'])
         await self.async_set_unique_id(DOMAIN)
         self._abort_if_unique_id_configured()
         # One entry only; an entry set up from a discovery has the id of its EOS instead.

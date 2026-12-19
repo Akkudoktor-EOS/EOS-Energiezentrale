@@ -234,6 +234,20 @@ class Address(GuidedSetup):
         self.assertEqual(len(self.backend.calls), len(URL_CANDIDATES) + 1)
         self.assertEqual([path for _, path, _ in self.backend.calls].count('/v1/config'), 1)
 
+    async def test_a_setup_left_open_does_not_turn_a_new_start_away(self):
+        # A reloaded or closed page leaves the setup open in Home Assistant until a restart; the next start
+        # replaces it instead of ending with "already in progress". A discovery waiting for confirmation stays.
+        await self.without_entry()
+        discovered = await self.discover()
+        left_open = await self.until_site()
+        result = await self.start()
+        self.assertEqual((result['type'], result['step_id']), ('form', 'user'))
+        self.assertEqual({flow['flow_id'] for flow in self.manager.async_progress_by_handler(DOMAIN)},
+                         {result['flow_id'], discovered['flow_id']})
+        self.assertNotEqual(left_open['flow_id'], result['flow_id'])
+        result = await self.step(result, {'eos_url': 'http://eos:8503'})
+        self.assertEqual(result['step_id'], 'site')
+
     async def test_the_address_page_says_which_eos_it_found_and_whether_it_is_already_set_up(self):
         self.backend.hosts = {'homeassistant.local'}
         self.backend.started_at = '2026-12-18T06:03:00+00:00'
