@@ -10,6 +10,10 @@ reports. A device with entities of several kinds (an energy manager: battery, wa
 offered as a storage through Home Assistant with its state of charge only. Battery packs (a BMS per
 pack) are left out next to a storage; alone they are one candidate for the measurements.
 
+A SolarAssistant inverter (Deye, Sunsynk, Sol-Ark) is recognized by the ``unique_id`` of its entities, not by
+the name of its device: the discovery ends every id with ``_inverter_<n>_<setting>``. Its settings are taken as the
+plugin's entities, and what the control still lacks or what is turned off in Home Assistant is said.
+
 A field takes an entity only when domain, device class and unit fit, its name says the field and
 says nothing of another field or kind (``Role``); a limit or target is no measurement. A field with
 no or two equally good entities stays empty: empty is asked, wrong is not noticed.
@@ -186,6 +190,20 @@ NETWORK = W('mqtt', 'ethernet', 'wifi', 'wlan', 'cloud', 'network', 'netzwerk', 
 WATTS = ('W', 'kW')
 
 
+# The settings of a SolarAssistant inverter that the storage plugin ``solarassistant`` uses, with the domain of their
+# entity; the ids of the discovery end in ``_inverter_<n>_<setting>``. The plugin has the same table (a test compares).
+ASSISTANT_WINDOWS = range(1, 7)
+ASSISTANT_CURRENTS = ('max_charge_current', 'max_discharge_current', 'max_grid_charge_current')
+ASSISTANT_SETTINGS = {
+    **dict.fromkeys(ASSISTANT_CURRENTS, 'number'),
+    **dict.fromkeys(('grid_charge', 'work_mode', 'solar_export_when_battery_full'), 'select'),
+    **{f'{key}_{number}': domain for number in ASSISTANT_WINDOWS
+       for key, domain in (('voltage_point', 'number'), ('capacity_point', 'number'), ('grid_charge_point', 'switch'))},
+}
+ASSISTANT_ID = re.compile(r'(?:^|_)inverter_(\d+)_([a-z0-9_]+)$')
+ASSISTANT_TARGETS = {'voltage': 'voltage_point', 'capacity': 'capacity_point'}
+
+
 @dataclass(frozen=True)
 class Role:
     """What the entity of a field must be.
@@ -276,6 +294,7 @@ class EntityRecord:
     key: str = ''
     category: str | None = None
     disabled: bool = False
+    unique_id: str = ''
 
     @property
     def domain(self):
@@ -307,6 +326,9 @@ class Candidate:
     values: dict = field(default_factory=dict)
     device_id: str | None = None
     wallbox: str | None = None
+    # Settings the control of the storage still needs: not there, or turned off in Home Assistant.
+    missing: tuple = ()
+    disabled: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -318,6 +340,7 @@ class _Device:
     text: str
     platform: str | None
     known: Integration | None
+    assistant: dict | None = None
 
 
 def own_text(row, device):
@@ -481,6 +504,8 @@ def _bridged_plug(device):
 
 def _kind(device, battery_soc, consumption):
     """What a device is: its integration says it, else its name, model and entities."""
+    if device.assistant is not None:
+        return STORAGE
     kind = device.known.kind if device.known else None
     if kind in (None, STORAGE, PACK) and _wallbox_device(device):
         return WALLBOX  # Whatever state of charge it reports is the car's.
@@ -536,7 +561,7 @@ def detect(devices, entities, dashboard=None, taken=(), registries=None):
         platform = _platform(rows)
         device = _Device(record, rows, {row.entity_id: own_text(row, record) for row in rows},
                          norm(' '.join((record.name, record.manufacturer, record.model))), platform,
-                         INTEGRATIONS.get(platform))
+                         INTEGRATIONS.get(platform), _assistant_settings(every))
         kinds.setdefault(_kind(device, battery_soc, consumption), []).append(device)
 
     storages = [row for row in (_storage(device, registries, battery_soc) for device in _systems(kinds.get(STORAGE, ())))
@@ -569,7 +594,7 @@ def _systems(devices):
     of charge; the plugin reads the system once."""
     systems, single = {}, []
     for device in devices:
-        if not _state_of_charge(device):
+        if device.assistant is None and not _state_of_charge(device):
             continue  # The inverter or meter of a storage integration, not its battery.
         if device.known is None or device.record.entry is None:
             single.append(device)
@@ -580,7 +605,48 @@ def _systems(devices):
     return sorted((*single, *chosen), key=lambda device: _order(device.record))
 
 
+def _assistant_settings(rows):
+    """The settings of a SolarAssistant inverter of a device's entities, or None: ``{'enabled': {setting: entity id},
+    'disabled': {setting, ...}}`` of the inverter with the lowest number that has any (the discovery counts from 1)."""
+    inverters = {}
+    for row in rows:
+        found = ASSISTANT_ID.search(row.unique_id or '')
+        if found and ASSISTANT_SETTINGS.get(found[2]) == row.domain:
+            inverters.setdefault(int(found[1]), []).append((found[2], row))
+    if not inverters:
+        return None
+    rows = inverters[min(inverters)]
+    return {'enabled': {setting: row.entity_id for setting, row in rows if not row.disabled},
+            'disabled': {setting for setting, row in rows if row.disabled}}
+
+
+def _assistant_storage(device):
+    """A SolarAssistant inverter as a storage: its settings are the plugin's entities, and the control is switched on
+    only when everything it needs is there and turned on; else the candidate says what is missing."""
+    settings, off = device.assistant['enabled'], device.assistant['disabled']
+    values, _ = fill(device, STORAGE_ROLES, ('soc', 'battery_power', 'battery_voltage'))
+    count = {kind: sum(f'{prefix}_{number}' in settings for number in ASSISTANT_WINDOWS)
+             for kind, prefix in ASSISTANT_TARGETS.items()}
+    kind = 'capacity' if count['capacity'] > count['voltage'] else 'voltage'
+    switches = tuple(f'grid_charge_point_{number}' for number in ASSISTANT_WINDOWS)
+    # The switches of the windows come all six or not at all.
+    needed = (*ASSISTANT_CURRENTS, *(f'{ASSISTANT_TARGETS[kind]}_{number}' for number in ASSISTANT_WINDOWS),
+              *(switches if any(setting in settings or setting in off for setting in switches) else ()))
+    missing = tuple(setting for setting in needed if setting not in settings and setting not in off)
+    disabled = tuple(setting for setting in needed if setting not in settings and setting in off)
+    entities = {setting: entity for setting, entity in settings.items()
+                if setting not in switches or all(other in settings for other in switches)}
+    ready = not missing and not disabled
+    values.update(setting_entities=entities, target_control=kind, control_enabled=ready)
+    name = plain_name(device.record, STORAGE)
+    return Candidate(f'{STORAGE}:{device.record.id}', STORAGE, name,
+                     HIGH if ready and 'soc' in values and 'battery_power' in values else LOW,
+                     name.rsplit(' (', 1)[0], 'solarassistant', values, device.record.id, None, missing, disabled)
+
+
 def _storage(device, registries, battery_soc):
+    if device.assistant is not None and 'solarassistant' in registries.get('battery', {}):
+        return _assistant_storage(device)
     known = device.known
     plugin = known.plugin if known and known.plugin else 'generic'
     factory = registries.get('battery', {}).get(plugin)
@@ -769,5 +835,5 @@ def records(hass):
             attributes.get('unit_of_measurement') or row.unit_of_measurement,
             str(attributes.get('friendly_name') or row.name or row.original_name or ''),
             row.translation_key or '', getattr(row.entity_category, 'value', row.entity_category),
-            row.disabled_by is not None))
+            row.disabled_by is not None, row.unique_id or ''))
     return devices, entities

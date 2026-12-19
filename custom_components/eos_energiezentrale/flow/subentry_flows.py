@@ -189,7 +189,18 @@ def found_label(hass, row, texts, kinds=False):
     if special:
         said = texts.get(special) or note
         label = f'{label[:-1]}, {said})' if label.endswith(')') else f'{label} ({said})'
+    gaps = '; '.join(texts[key].format(settings=setting_names(names)) for key, names in (
+        ('controls_missing', row.missing), ('controls_disabled', row.disabled)) if names and texts.get(key))
+    if gaps and texts.get('controls_incomplete'):
+        said = texts['controls_incomplete'].format(parts=gaps)
+        label = f'{label[:-1]}, {said})' if label.endswith(')') else f'{label} ({said})'
     return f"{texts.get(row.kind) or note}: {label}" if kinds and not special else label
+
+
+def setting_names(names, shown=4):
+    """The first settings of a list by name, then how many more there are."""
+    rest = len(names) - shown
+    return ', '.join(names[:shown]) + (f' (+{rest})' if rest > 0 else '')
 
 
 def size_in_name(*names):
