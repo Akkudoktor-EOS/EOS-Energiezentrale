@@ -225,11 +225,20 @@ describe('notices', () => {
 
   it('name the missing measurement and the vehicle of a vehicle notice', async () => {
     const vehicles = [{ name: 'First', source_configuration: { unavailable: ['car_soc'] } }, { name: 'Second', source_configuration: { unavailable: ['car_soc', 'grid'] } }]
-    const { text } = open({ ...view({ vehicles, source_configuration: { missing: ['grid'], unavailable: [] } }) }, { route: 'notices', code: 'en' })
+    const { text } = open({ ...view({ armed: true, vehicles, source_configuration: { missing: ['grid'], unavailable: [] } }) }, { route: 'notices', code: 'en' })
     await flush()
     const all = text('#notices-view .notices')
     expect(all).toMatch(/Missing configuration.*Grid connection power/)
     expect(all).toMatch(/Second:.*Vehicle SoC/)
+  })
+
+  it('show missing house measurements as a calm hint while the control is off', async () => {
+    const { text, messages } = open({ ...view({ armed: false, source_configuration: { missing: ['grid', 'house_total', 'solar'], unavailable: [] } }) }, { route: 'notices', code: 'en' })
+    await flush()
+    const all = text('#notices-view .notices')
+    expect(all).toMatch(/Measurements not connected yet.*Grid connection power.*House consumption.*PV power/)
+    expect(all).not.toMatch(/Missing configuration/)
+    expect(all).toContain(messages['notice_card.info'])
   })
 
 })
