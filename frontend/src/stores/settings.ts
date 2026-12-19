@@ -3,13 +3,14 @@
  * every value; its allow-listed field names and reasons mark the affected fields.
  */
 import { computed, inject, reactive, ref, shallowRef, type ComputedRef, type InjectionKey, type Ref, type ShallowRef } from 'vue'
+import type { ClimateView } from '@/types/climate'
 import type { Host } from '@/types/host'
 import type { ControlKey, StatusSnapshot } from '@/types/status'
 import type { BasePrice, CostSettings } from '@/types/usage'
 import { RequestError } from '@/utils/bridge'
 import { isNumber } from '@/utils/format'
 
-export type Section = 'battery' | 'car' | 'calendar' | 'costs' | 'overview' | 'system' | 'wizard'
+export type Section = 'battery' | 'car' | 'calendar' | 'costs' | 'heat' | 'overview' | 'system' | 'wizard'
 export type FieldValue = string | number | boolean
 export type Values = Record<string, FieldValue>
 
@@ -32,6 +33,7 @@ export const localityAllowed = (state: unknown) => state === 'BY'
 export const catholicAllowed = (state: unknown) => ['BY', 'SN', 'TH'].includes(String(state))
 
 export interface SettingsSnapshot extends StatusSnapshot {
+  readonly climate?: ClimateView
   readonly battery_limits_status?: string
   readonly battery_group?: { readonly battery_count?: number; readonly capacity_wh?: number | null } | null
 }

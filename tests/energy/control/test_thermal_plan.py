@@ -46,6 +46,17 @@ class ThermalPlan(unittest.TestCase):
         self.assertTrue(all(row['room_target'] == 21.5 and row['heat_planned'] == 3000.0 for row in app.forecast))
         self.assertNotIn('thermal', app.errors)
 
+    def test_the_time_of_the_last_good_plan_is_kept_for_the_heat_area_and_cleared_without_a_plan(self):
+        app, _ = self.controller()
+        self.assertIsNone(app.thermal_at)
+        app.apply_eos_thermal(thermal(), NOW)
+        self.assertEqual(app.thermal_at, NOW)
+        app.apply_eos_thermal(None, NOW + timedelta(minutes=1), HTTPError('http://eos', 500, 'error', {}, None))
+        self.assertIsNone(app.thermal_at)
+        app.apply_eos_thermal(thermal(), NOW + timedelta(minutes=2))
+        app.apply_eos_thermal(None, NOW + timedelta(minutes=3))
+        self.assertIsNone(app.thermal_at)
+
     def test_without_heat_sensors_nothing_is_fetched(self):
         app, eos = self.controller(options={})
         app.update_eos(NOW, 1000)

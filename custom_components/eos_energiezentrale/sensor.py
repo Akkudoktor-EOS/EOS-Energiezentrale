@@ -2,6 +2,8 @@
 from datetime import datetime
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
+from homeassistant.const import UnitOfTemperature
+from homeassistant.helpers import entity_registry as er
 
 from .energy.sdk.values import instant
 from .energy.views.overview_layout import DEFAULT_ENTITIES, entity_items, tile_key
@@ -28,6 +30,30 @@ async def async_setup_entry(hass, entry, async_add_entities):
         fields = ("range_km", "reached_at") if item["id"] == "vehicle" else (None,)
         entities.extend(TileSensor(coordinator, item, field) for field in fields)
     async_add_entities(entities)
+    heat_device_sensors(hass, entry, coordinator, async_add_entities)
+
+
+def heat_device_sensors(hass, entry, coordinator, async_add_entities):
+    """One set point sensor per climate device of the heat area; devices are added and removed in the panel."""
+    known = {}
+
+    def sync():
+        configured = ((coordinator.data or {}).get("climate") or {}).get("configured")
+        if not isinstance(configured, list):
+            return
+        added = [HeatDeviceSensor(coordinator, ident) for ident in configured if ident not in known]
+        for sensor in added:
+            known[sensor.device] = sensor
+        if added:
+            async_add_entities(added)
+        registry = er.async_get(hass)
+        for ident in [ident for ident in known if ident not in configured]:
+            sensor = known.pop(ident)
+            if sensor.entity_id and registry.async_get(sensor.entity_id):
+                registry.async_remove(sensor.entity_id)
+
+    entry.async_on_unload(coordinator.async_add_listener(sync))
+    sync()
 
 
 # Main value, unit, device class and state class of each tile kind; other fields become attributes.
@@ -152,6 +178,47 @@ class EnergySensor(EnergyEntity, SensorEntity):
         if self.key in {"car_soc", "car_soc_factor"}:
             return {"source": (self.coordinator.data or {}).get("live", {}).get("soc_source")}
         return None
+
+
+class HeatDeviceSensor(EnergyEntity, SensorEntity):
+    """The set point the heat area wants for one climate device; in trial operation it is only shown."""
+    _attr_device_class = SensorDeviceClass.TEMPERATURE
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    _attr_suggested_display_precision = 0
+
+    def __init__(self, coordinator, device):
+        super().__init__(coordinator, f"heat_device_{device}")
+        self.device = device
+        self._attr_translation_key = "heat_device"
+        self._attr_translation_placeholders = {"device": device.replace("_", " ").title()}
+
+    @property
+    def row(self):
+        view = (self.coordinator.data or {}).get("climate") or {}
+        return next((item for item in view.get("devices") or [] if item.get("id") == self.device), None)
+
+    @property
+    def available(self):
+        view = (self.coordinator.data or {}).get("climate") or {}
+        return super().available and self.device in (view.get("configured") or [])
+
+    @property
+    def native_value(self):
+        wanted = (self.row or {}).get("wanted") or {}
+        return wanted.get("setpoint_c")
+
+    @property
+    def extra_state_attributes(self):
+        view = (self.coordinator.data or {}).get("climate") or {}
+        row = self.row
+        if row is None:
+            return {"mode": view.get("mode")}
+        wanted = row.get("wanted") or {}
+        values = {"mode": view.get("mode"), "status": row.get("status"), "reason": wanted.get("reason"),
+                  "applied": row.get("applied"), "planned_w": row.get("plan_w"), "room_c": row.get("room_c"),
+                  "fan_mode": wanted.get("fan_mode"), "hvac_mode": wanted.get("hvac_mode"),
+                  "paused_until": row.get("paused_until"), "climate_entity": row.get("entity")}
+        return {key: value for key, value in values.items() if value is not None}
 
 
 class VehicleSensor(EnergySensor):

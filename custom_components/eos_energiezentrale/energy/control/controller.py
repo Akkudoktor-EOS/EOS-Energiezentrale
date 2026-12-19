@@ -30,7 +30,7 @@ from ..vehicles.limits import (
     charging_profile, fixed_phases, optional_charger, reported_box, vehicle_box, vehicle_phases,
 )
 from .late_charging import LateCharging, charge_power, latest_start
-from ..eos.measurements import MeasurementSync, device_samples, heat_samples
+from ..eos.measurements import MeasurementSync, device_samples, heat_samples, presence_samples
 from ..eos.thermal import merge, not_planned, plan_rows, strip
 from ..sdk.failures import BackendError, DeviceReadError, brief_device_failure, connection_lost
 from ..sdk.issues import DEVICE_READ_GRACE_S, TransientGrace, failure_details
@@ -153,6 +153,9 @@ class Controller:
         self.forecast = []
         self.forecast_vehicle_resource = None
         self.thermal = []
+        # When the heat plan was last fetched successfully, and the presence the heat area reports to EOS.
+        self.thermal_at = None
+        self.climate_occupied = None
         # Shadow recommendation only: no SG-Ready contact is switched.
         self.sg_ready = SgReady()
         self.sg_view = None
@@ -856,11 +859,13 @@ class Controller:
             if result is None:
                 # No heat pump in use or an EOS without thermal planning: nothing to show or report.
                 self.thermal = []
+                self.thermal_at = None
                 self.errors.pop('thermal', None)
                 self.error_details.pop('thermal', None)
             else:
                 plan, solution = result
                 self.thermal = plan_rows(plan, solution, now)
+                self.thermal_at = now
                 failure = not_planned(solution)
                 if failure is not None:
                     self.record_failure('thermal', failure)
@@ -869,6 +874,7 @@ class Controller:
                     self.error_details.pop('thermal', None)
         except Exception as failure:
             self.thermal = []
+            self.thermal_at = None
             self.record_failure('thermal', failure)
         self.forecast = merge(forecast, self.thermal)
 
@@ -1157,6 +1163,8 @@ class Controller:
                 thermal = 0.0 if opts.get('heat_thermal_entity') else None
             samples += heat_samples(room_c=live.get('room_temperature'), outdoor_c=live.get('outdoor_temperature'),
                                     electric_w=electric, thermal_w=thermal)
+        # Presence of the heat area (climate devices with an occupancy sensor); only the primary controller has it.
+        samples += presence_samples(self.climate_occupied)
         return samples
 
     def sync_eos_measurements(self, now, clock, battery, box):

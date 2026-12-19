@@ -534,6 +534,9 @@
       "car": {
         "name": "{vehicle} charging power"
       },
+      "heat_device": {
+        "name": "Heat set point {device}"
+      },
       "battery": {
         "name": "Battery charge / discharge"
       },
@@ -909,6 +912,14 @@
           "off": "Off",
           "once": "Once",
           "weekly": "Weekly"
+        }
+      },
+      "heat_control": {
+        "name": "Heat control",
+        "state": {
+          "off": "Off",
+          "shadow": "Trial operation",
+          "on": "On"
         }
       }
     },

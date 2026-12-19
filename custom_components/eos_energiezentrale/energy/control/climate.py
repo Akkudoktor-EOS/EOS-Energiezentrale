@@ -23,7 +23,7 @@ import logging
 from pathlib import Path
 
 from ..adapters.storage import save_json
-from ..heating.climate_devices import candidates, device_id, validate_devices
+from ..heating.climate_devices import DEFAULTS, candidates, device_id, validate_devices
 from ..heating.climate_rules import (
     DOWN_STEP_S, Previous, current_plan, decide, limits_of, wanted_fan,
 )
@@ -137,7 +137,7 @@ class ClimateControl:
         """Settings, choices and defaults for the panel; read-only."""
         found = candidates(states, [device['entity'] for device in self.devices])
         return {'mode': self.mode, 'devices': [dict(device) for device in self.devices], 'candidates': found,
-                'defaults': {'room_entity': options.get('room_temperature_entity') or ''},
+                'defaults': {'room_entity': options.get('room_temperature_entity') or '', 'device': dict(DEFAULTS)},
                 'storage_error': self.storage_error is not None}
 
     # Cycle ---------------------------------------------------------------------------------------

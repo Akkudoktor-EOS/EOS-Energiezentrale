@@ -14,6 +14,7 @@ from time import monotonic
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .bridge.accounting import AccountingService
+from .bridge.climate import ClimateService
 from .bridge.commissioning import Commissioning
 from .bridge.eos_sync import EOSSync, desired_goal, sync_failure
 from .bridge.history import HistoryService
@@ -55,6 +56,7 @@ class EnergyCoordinator(DataUpdateCoordinator):
         self.accounting = AccountingService(self)
         self.overview = OverviewService(self)
         self.history = HistoryService(self)
+        self.climate = ClimateService(self)
         self.eos_sync.take_over()
 
     def _tick(self):
@@ -103,7 +105,11 @@ class EnergyCoordinator(DataUpdateCoordinator):
                         except Exception:
                             self.app.errors["release"] = "Device release unconfirmed"
             now = datetime.now(timezone.utc)
+            # The heat area runs apart from the master switch and never stops battery or vehicle control.
+            climate = self.climate.step(now, clock)
             result = self.app.snapshot(now)
+            if climate is not None:
+                result["climate"] = climate
             try:
                 ledger = self.accounting.open()
                 ledger.observe(result["live"], result.get("vehicles", []), self.accounting.savings_context(result))
@@ -307,6 +313,9 @@ class EnergyCoordinator(DataUpdateCoordinator):
     # Entry points of the panel and the entities ------------------------------------------
     async def async_eos_setup(self, values):
         return await self.commissioning.async_run(values)
+
+    async def async_climate(self, values, source='panel'):
+        return await self.climate.async_request(values, source)
 
     async def async_accounting(self, values):
         return await self.accounting.async_request(values)
