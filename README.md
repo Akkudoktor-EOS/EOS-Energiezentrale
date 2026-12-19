@@ -633,6 +633,18 @@ den aus PV, Netz und Speicher errechneten Wert.
 Gespeichert wird nur, welche Befunde bestätigt wurden (`measurement_check.json` im
 Konfigurationsordner der Integration), keine Messwerte.
 
+**Vorzeichen der Netzleistung.** Die Energiezentrale rechnet mit Bezug positiv und
+Einspeisung negativ. Zählt der Zähler andersherum, wird das nicht im Sensor geändert:
+Unter **Konfigurieren → Messwerte des Hauses** steht die Option **Vorzeichen der
+Netzleistung** (Vorgabe: Bezug positiv; bestehende Einrichtungen ändern sich nicht). Mit
+„Einspeisung positiv“ dreht die Energiezentrale den Wert dort um, wo sie den Sensor liest
+(Regelung, Importgrenze, PV-Unterstützung, Anzeige, Abrechnung und der Verlauf aus InfluxDB
+sehen danach dasselbe wie bei einem Zähler mit Bezug positiv). Findet die Prüfung genau ein
+umgekehrtes Vorzeichen, bietet die Seite **Messwerte geprüft** den Haken **Vorschlag
+übernehmen** an; die Option wird nur gesetzt, wenn er angehakt und abgesendet wird. Der
+Haken ist immer aus. Ein bereits gespeicherter lokaler Verlauf behält das Vorzeichen, mit dem
+er aufgezeichnet wurde.
+
 #### EOS automatisch finden
 
 Ab der EOS-Version mit mDNS-Ankündigung ([Akkudoktor-EOS/EOS#1737](https://github.com/Akkudoktor-EOS/EOS/pull/1737))
@@ -719,7 +731,7 @@ Lücken, fehlende Preise und abgelaufene Intervalle bleiben unbewertet:
 |---|---|---|
 | PV-Leistung / `pv_entity` | `sensor.pv_power` | Positive Leistung in W oder kW. |
 | Gesamter Hausverbrauch / `house_entity` | `sensor.house_power` | Positive Leistung in W oder kW, einschließlich Auto und Wärmepumpe. |
-| Netzleistung / `grid_entity` | `sensor.grid_power` | W oder kW; positiv = Bezug, negativ = Einspeisung. |
+| Netzleistung / `grid_entity` | `sensor.grid_power` | W oder kW; positiv = Bezug, negativ = Einspeisung. Zählt der Zähler andersherum, stellt **Vorzeichen der Netzleistung** (`grid_power_sign`, siehe [Prüfung der Messwerte](#prüfung-der-messwerte)) auf „Einspeisung positiv“ um. |
 | Wärmepumpenleistung / `heat_entity` | `sensor.heat_pump_power` | Positive Leistung in W oder kW, einschließlich Standby-Verbrauch. |
 | Bezugspreis / `price_entity` | `sensor.electricity_price` | Optional. `EUR/kWh`, `€/kWh`, `ct/kWh` oder `c/kWh`. Ohne Sensor oder Plugin-Preis automatisch aus EOS. |
 | CO₂-Intensität Netzstrom / `co2_entity` | `sensor.electricity_maps_co2_intensity` | Optional, nur für die CO₂-Einsparung, z. B. aus der HA-Integration Electricity Maps. `gCO2eq/kWh`, `g/kWh` oder `kg/kWh`; Werte älter als zwei Stunden gelten als fehlend. Ohne Sensor oder Messwert gilt der feste CO₂-Faktor aus den Kosteneinstellungen. |

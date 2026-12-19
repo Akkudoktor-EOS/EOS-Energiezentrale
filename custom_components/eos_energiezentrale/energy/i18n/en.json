@@ -1323,7 +1323,7 @@
     "diagnostics.check_none.recorder_failed": "The statistics of Home Assistant could not be read; the check is repeated later.",
     "diagnostics.check_none.no_statistics": "No history yet; the check repeats every hour and then daily.",
     "diagnostics.check_none.pending": "The first check runs two minutes after the start.",
-    "check.finding.grid_sign": "The sign of the grid power is probably reversed: with a lot of PV the import rises instead of falling. The Energiezentrale expects plus = import, minus = export.",
+    "check.finding.grid_sign": "The sign of the grid power is probably reversed: with a lot of PV the import rises instead of falling. The Energiezentrale expects plus = import, minus = export. It can be turned under Configure → House measurements (Sign of the grid power).",
     "check.finding.battery_sign": "The sign of the storage power is probably reversed. In the storage under Advanced, \"Sign of the power\" can be switched.",
     "check.finding.unit_scale": "{name} is probably off by a factor of 1000 (kW instead of W or the other way round). Please check the unit of the sensor in Home Assistant or create a template sensor in watts.",
     "check.finding.swapped": "Grid power and house consumption are probably swapped.",

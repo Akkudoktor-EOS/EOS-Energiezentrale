@@ -103,6 +103,26 @@ class FleetRequirements(FleetCase):
         self.assertEqual(len(app.snapshot(NOW)["vehicles"]),2)
         app.battery_driver.apply.assert_called()
 
+    def test_a_meter_that_counts_export_as_positive_changes_nothing_for_the_fleet(self):
+        """The fleet hands the rows it has read to its vehicles, which read them again: the sign is turned once."""
+        runs={}
+        for sign in ('import_positive','export_positive'):
+            with self.subTest(sign=sign):
+                app,ha,_,_=self.setup_fleet(grid_power_sign=sign)
+                self.assertEqual(float(ha.rows[DEFAULTS['grid_entity']]['state']),-6000 if sign=='import_positive' else 6000)
+                for key,_,_ in app.controllers:
+                    app.change_vehicle_settings(key,{"pv":True,"phase_auto":False})
+                app.set_armed(True)
+                seen=[]
+                for clock in (0,20,25):
+                    app.tick(NOW+timedelta(seconds=clock),clock)
+                    seen.append((dict(app.targets),app.live['grid'],[row['live']['grid'] for row in app.vehicle_snapshots]))
+                runs[sign]=(seen,list(ha.writes))
+                self.assertGreater(app.targets['first'],0)
+                self.assertLessEqual(sum(app.targets.values()),6000)
+                self.assertEqual(app.live['grid'],-6000)
+        self.assertEqual(runs['export_positive'],runs['import_positive'])
+
     def test_plugin_grid_meter_keeps_shared_reservations_without_a_grid_sensor(self):
         app,ha,_,_=self.setup_fleet()
         for key,child,_ in app.controllers:

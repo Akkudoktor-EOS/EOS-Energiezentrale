@@ -1121,23 +1121,49 @@ class HouseCheck(GuidedSetup):
         self.assertEqual(form_fields(result), {})
         self.assertEqual((await self.step(result, {}))['step_id'], 'summary')
 
-    async def test_a_reversed_grid_sign_is_named_and_nothing_is_changed(self):
+    async def test_a_reversed_grid_sign_is_named_and_changed_only_with_the_ticked_box(self):
         with self.recorder(grid=-1):
             result = await self.until_check()
         self.assertEqual(result['step_id'], 'house_check')
-        self.assertIn('Vorzeichen der Netzleistung', result['description_placeholders']['result'])
-        result = await self.step(result, {})
-        self.assertEqual(result['step_id'], 'summary')
-        self.assertIn('Netzleistung', result['description_placeholders']['summary'] + 'Netzleistung')
-        result = await self.apply(result)
+        text = result['description_placeholders']['result']
+        self.assertIn('Vorzeichen der Netzleistung', text)
+        self.assertIn('Vorschlag übernehmen', text)
+        marker, _ = form_fields(result)['apply_suggestion']
+        self.assertIs(marker.default(), False)
+        # Submitted as it is, nothing changes: the sign stays at its default.
+        summary = await self.step(result, {})
+        self.assertEqual(summary['step_id'], 'summary')
+        self.assertNotIn('dreht das Vorzeichen um', summary['description_placeholders']['summary'])
+        result = await self.apply(summary)
         entry = (await self.step(result, {}))['result']
         self.assertEqual(entry_options(entry)['grid_entity'], 'sensor.grid_power')
+        self.assertEqual(entry_options(entry)['grid_power_sign'], 'import_positive')
+
+    async def test_the_ticked_box_turns_the_sign_of_the_grid_sensor_and_the_summary_says_so(self):
+        with self.recorder(grid=-1):
+            result = await self.until_check()
+        summary = await self.step(result, {'apply_suggestion': True})
+        self.assertEqual(summary['step_id'], 'summary')
+        self.assertIn('Netzsensor: zählt die Einspeisung positiv, die Energiezentrale dreht das Vorzeichen um.',
+                      summary['description_placeholders']['summary'])
+        result = await self.apply(summary)
+        entry = (await self.step(result, {}))['result']
+        self.assertEqual(entry_options(entry)['grid_power_sign'], 'export_positive')
+        self.assertEqual(entry_options(entry)['grid_entity'], 'sensor.grid_power')
+
+    async def test_a_correct_week_offers_no_box(self):
+        with self.recorder():
+            result = await self.until_check()
+        self.assertNotIn('apply_suggestion', form_fields(result))
+        self.assertNotIn('Vorschlag übernehmen', result['description_placeholders']['result'])
 
     async def test_a_sensor_in_the_wrong_unit_is_named_with_its_cause(self):
         with self.recorder(solar=1 / 1000):
             result = await self.until_check()
         self.assertIn('Faktor 1000', result['description_placeholders']['result'])
         self.assertIn('PV-Leistung', result['description_placeholders']['result'])
+        # A unit is not turned around by a box: the person changes the sensor.
+        self.assertNotIn('apply_suggestion', form_fields(result))
 
     async def test_without_history_the_page_says_when_the_check_follows(self):
         result = await self.until_check()

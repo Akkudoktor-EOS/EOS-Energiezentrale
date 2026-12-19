@@ -9,6 +9,7 @@ from datetime import datetime, time, timedelta, timezone
 
 from .ledger import Accounting, add, empty
 from ..model.domain import house_only
+from ..sdk.measurements import grid_factor
 from ..sdk.values import instant, number
 from .estimates import MAX_GAP_SECONDS, interpolate, repair
 from .base_prices import dynamic_price_required
@@ -51,10 +52,12 @@ def reconstruct(config, report, now, vehicle_configs=()):
     rows = {}
     with ThreadPoolExecutor(max_workers=4,thread_name_prefix="eos-report") as pool:
         for key,series in pool.map(read,sources.items()):
+            # The history of the sensor is read as the live value is: with import positive.
+            factor = grid_factor(options) if key == "grid" else 1
             for stamp,value in series:
                 stamp = instant(stamp)
                 if stamp is not None and number(value) is not None:
-                    rows.setdefault(stamp,{})[key]=value
+                    rows.setdefault(stamp,{})[key]=value if factor > 0 else 0 - number(value)
     model = object.__new__(Accounting)
     model.zone = config.zone
     prices=sorted((stamp,row['price']) for stamp,row in rows.items() if number(row.get('price')) is not None)

@@ -99,7 +99,13 @@
       },
       "house_check": {
         "title": "Measurements checked",
-        "description": "{result}\n\nThe check changes nothing. **Submit** goes on."
+        "description": "{result}\n\nThe check changes nothing by itself. **Submit** goes on.",
+        "data": {
+          "apply_suggestion": "Apply the proposal: turn the sign of the grid power"
+        },
+        "data_description": {
+          "apply_suggestion": "Nothing is changed unless you tick this box. The setting stays under Configure → House measurements."
+        }
       },
       "summary": {
         "title": "Summary",
@@ -2516,7 +2522,8 @@
         "data": {
           "pv_entity": "PV power",
           "house_entity": "Total house power including car and heat pump",
-          "grid_entity": "Grid power (positive = import)",
+          "grid_entity": "Grid power",
+          "grid_power_sign": "Sign of the grid power",
           "price_entity": "Import price (optional; empty = plugin or EOS)",
           "weather_entity": "Weather (optional; empty = automatic selection)",
           "heat_entity": "Heat pump (optional; empty = not installed)",
@@ -2526,6 +2533,9 @@
           "backup_mode_entity": "Backup-mode status (optional; empty = automatic)",
           "backup_active_state": "State for backup power",
           "backup_inactive_state": "State for grid operation"
+        },
+        "data_description": {
+          "grid_power_sign": "Default: import is positive, export negative. If your meter counts the other way round, choose \"Export positive\": the Energiezentrale then turns the value itself, and display, control and accounting stay as they are."
         }
       },
       "grid_limits": {
@@ -2659,7 +2669,13 @@
       },
       "house_check": {
         "title": "Measurements checked",
-        "description": "{result}\n\n**Submit** saves the measurements as you entered them."
+        "description": "{result}\n\n**Submit** saves the measurements as you entered them.",
+        "data": {
+          "apply_suggestion": "Apply the proposal: turn the sign of the grid power"
+        },
+        "data_description": {
+          "apply_suggestion": "Nothing is changed unless you tick this box. The setting stays under Configure → House measurements."
+        }
       },
       "summary": {
         "title": "Summary",
@@ -3673,6 +3689,7 @@
         "house_house_entity": "home consumption \"{name}\"",
         "line_house": "Measurements of the home: {values}",
         "line_house_dashboard": "Measurements of the home from the energy dashboard: {values}",
+        "line_grid_sign": "Grid sensor: it counts export as positive; the Energiezentrale turns the sign.",
         "line_house_none": "Measurements of the home: none; EOS works with the yearly consumption. You can enter them later under \"Configure\".",
         "pv_inverter": "{pv}, inverter {kw} kW",
         "location_ha": "as set in Home Assistant"
@@ -3684,6 +3701,7 @@
         "ok_partial": "Nothing unusual so far. The full balance is checked as soon as there is enough history.",
         "house_computed": "Without a sensor for the house consumption it is calculated from PV, grid and storage.",
         "no_data": "No history yet, we check again after 24 hours. If the check finds something then, the Energiezentrale tells you in the panel.",
+        "sign_offer": "To turn it around, tick \"Apply the proposal\" and submit. Without the tick nothing changes.",
         "name_solar": "PV power",
         "name_grid": "Grid power",
         "name_house": "House consumption",
@@ -3763,6 +3781,12 @@
       "options": {
         "observe": "Show only (recommended to begin with) – EOS plans but controls nothing yet",
         "control": "EOS may control – you then assign the controls"
+      }
+    },
+    "grid_power_sign": {
+      "options": {
+        "import_positive": "Import positive, export negative (default)",
+        "export_positive": "Export positive, import negative"
       }
     }
   },

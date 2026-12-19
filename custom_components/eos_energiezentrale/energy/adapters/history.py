@@ -6,6 +6,7 @@ from datetime import timedelta
 from zoneinfo import ZoneInfo
 
 from ..model.domain import house_only
+from ..sdk.measurements import grid_factor
 from ..sdk.values import instant, number
 from .native_forecast import is_native, native_rows
 
@@ -186,8 +187,10 @@ def influx_series(config):
     for key, (entity, measurements) in sources.items():
         if not entity:
             continue
+        # The history of the sensor is read as the live value is: with import positive.
+        factor = grid_factor(options) if key == "grid" else 1
         for stamp, value in config.influx.history(entity, measurements):
-            rows.setdefault(stamp, {"time": stamp})[key] = value
+            rows.setdefault(stamp, {"time": stamp})[key] = 0 - number(value) if factor < 0 and number(value) is not None else value
     for row in rows.values():
         row["solar"] = row.get("pv")
         row["house_total"] = row.get("house")

@@ -9,6 +9,7 @@ from custom_components.eos_energiezentrale.config_flow import OptionsFlow
 from custom_components.eos_energiezentrale.energy.sdk.failures import BackendError
 from custom_components.eos_energiezentrale.switch import EnergySwitch
 
+from helpers.forms import form_fields
 from helpers.homeassistant import HomeAssistantCase, WebSocketClient
 from helpers.measurement_week import scaled, week
 from unittest.mock import patch
@@ -51,6 +52,14 @@ class Confirmation(HomeAssistantCase):
         self.assertEqual((view['status'], view['clear'], view['confirmed']), ('finding', True, False))
         self.assertEqual([item['code'] for item in view['findings']], ['grid_sign'])
         self.assertEqual(self.coordinator.data['measurement_check']['findings'][0]['code'], 'grid_sign')
+
+    async def test_a_meter_that_counts_export_as_positive_is_checked_with_the_sign_turned(self):
+        self.app.config.options['grid_power_sign'] = 'export_positive'
+        view = await self.checked(grid=-1)
+        self.assertEqual((view['status'], view['clear'], view['findings']), ('ok', False, []))
+        # Without the option the same sensor is a clear finding.
+        self.app.config.options['grid_power_sign'] = 'import_positive'
+        self.assertEqual((await self.checked(grid=-1))['findings'][0]['code'], 'grid_sign')
 
     async def test_without_a_finding_the_control_starts_as_before(self):
         view = await self.checked()
@@ -160,15 +169,16 @@ class ChangedSensors(HomeAssistantCase):
         return flow
 
     def submitted(self, **changes):
-        values = {key: self.entry.data[key] for key in ('pv_entity', 'grid_entity', 'house_entity', 'price_entity')}
+        values = {key: self.entry.data[key] for key in ('pv_entity', 'grid_entity', 'house_entity', 'price_entity', 'grid_power_sign')}
         return {**values, **changes}
 
-    def recorder(self, **factors):
+    def recorder(self, pv_entity='sensor.new_pv', **factors):
+        """The recorder of the sensors the person submits (``pv_entity`` is the one that is new)."""
         sensors = {'pv_entity': 'solar', 'grid_entity': 'grid', 'house_entity': 'house'}
         start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=7)
         hours = scaled(week(False, start=start), **factors)
-        rows = {self.submitted(**{'pv_entity': 'sensor.new_pv'})[key]: [{'start': hour.start.timestamp(), 'mean': getattr(hour, field)}
-                                                                          for hour in hours] for key, field in sensors.items()}
+        rows = {self.submitted(pv_entity=pv_entity)[key]: [{'start': hour.start.timestamp(), 'mean': getattr(hour, field)}
+                                                            for hour in hours] for key, field in sensors.items()}
 
         async def read(hass, entities, begin, end):
             self.asked = set(entities)
@@ -199,3 +209,36 @@ class ChangedSensors(HomeAssistantCase):
         self.assertEqual(result['step_id'], 'house_check')
         self.assertIn('Noch keine Verlaufsdaten', result['description_placeholders']['result'])
         self.assertEqual((await flow.async_step_house_check({}))['data']['pv_entity'], 'sensor.new_pv')
+
+    async def test_a_reversed_grid_sensor_can_be_turned_with_the_ticked_box_and_only_with_it(self):
+        with self.recorder(grid=-1):
+            result = await self.flow().async_step_house_sensors(self.submitted(pv_entity='sensor.new_pv'))
+        self.assertIn('Vorschlag übernehmen', result['description_placeholders']['result'])
+        self.assertIn('apply_suggestion', form_fields(result))
+        for ticked, expected in ((False, 'import_positive'), (True, 'export_positive')):
+            flow = self.flow()
+            with self.recorder(grid=-1):
+                await flow.async_step_house_sensors(self.submitted(pv_entity='sensor.new_pv'))
+            saved = await flow.async_step_house_check({'apply_suggestion': ticked})
+            self.assertEqual((saved['type'], saved['data']['grid_power_sign'], saved['data']['pv_entity']),
+                             ('create_entry', expected, 'sensor.new_pv'))
+
+    async def test_choosing_the_other_sign_is_checked_with_it(self):
+        flow = self.flow()
+        # The meter counts export as positive: with the sign turned the week is correct.
+        with self.recorder(pv_entity=self.entry.data['pv_entity'], grid=-1):
+            result = await flow.async_step_house_sensors(self.submitted(grid_power_sign='export_positive'))
+        self.assertEqual(result['step_id'], 'house_check')
+        self.assertNotIn('Vorzeichen der Netzleistung', result['description_placeholders']['result'])
+        self.assertNotIn('apply_suggestion', form_fields(result))
+        self.assertEqual((await flow.async_step_house_check({}))['data']['grid_power_sign'], 'export_positive')
+
+    async def test_the_sign_is_a_choice_of_the_house_measurements_and_the_default_changes_nothing(self):
+        from custom_components.eos_energiezentrale.config_flow import schema_for
+        fields = form_fields({'data_schema': schema_for('house_sensors', {**self.entry.data})})
+        marker, control = fields['grid_power_sign']
+        self.assertEqual(marker.default(), 'import_positive')
+        self.assertEqual(control.config['options'], ['import_positive', 'export_positive'])
+        self.assertEqual(control.config['translation_key'], 'grid_power_sign')
+        result = await self.flow().async_step_house_sensors(self.submitted(price_entity='sensor.other_price'))
+        self.assertEqual(result['data']['grid_power_sign'], 'import_positive')

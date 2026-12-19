@@ -1323,7 +1323,7 @@
     "diagnostics.check_none.recorder_failed": "Die Statistik von Home Assistant konnte nicht gelesen werden; die Prüfung wird später wiederholt.",
     "diagnostics.check_none.no_statistics": "Noch keine Verlaufsdaten; die Prüfung wiederholt sich stündlich und läuft danach täglich.",
     "diagnostics.check_none.pending": "Die erste Prüfung läuft zwei Minuten nach dem Start.",
-    "check.finding.grid_sign": "Das Vorzeichen der Netzleistung ist vermutlich umgekehrt: Bei viel PV steigt der Bezug, statt zu sinken. Die Energiezentrale erwartet plus = Bezug, minus = Einspeisung.",
+    "check.finding.grid_sign": "Das Vorzeichen der Netzleistung ist vermutlich umgekehrt: Bei viel PV steigt der Bezug, statt zu sinken. Die Energiezentrale erwartet plus = Bezug, minus = Einspeisung. Umdrehen lässt es sich unter Konfigurieren → Messwerte des Hauses (Vorzeichen der Netzleistung).",
     "check.finding.battery_sign": "Das Vorzeichen der Speicherleistung ist vermutlich umgekehrt. Beim Speicher lässt sich unter Erweitert „Vorzeichen der Leistung“ umstellen.",
     "check.finding.unit_scale": "{name} liegt vermutlich um den Faktor 1000 daneben (kW statt W oder umgekehrt). Bitte die Einheit des Sensors in Home Assistant prüfen oder einen Template-Sensor in Watt anlegen.",
     "check.finding.swapped": "Netzleistung und Hausverbrauch sind vermutlich vertauscht.",

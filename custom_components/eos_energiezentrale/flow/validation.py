@@ -9,7 +9,7 @@ from ..energy.adapters.eos_api import EOS, EOS_TIMEOUT_S, eos_timeout
 from ..energy.adapters.influx import Influx
 from ..energy.sdk.values import number
 from ..energy.control.drivers import BATTERY_DRIVERS, WALLBOX_DRIVERS
-from ..energy.sdk.measurements import SENSOR_OPTIONS
+from ..energy.sdk.measurements import GRID_SIGN_OPTION, GRID_SIGNS, SENSOR_OPTIONS
 from ..energy.control.resources import validate_resources
 
 
@@ -41,6 +41,8 @@ def validate_options(options):
         raise ValueError("Invalid language or SoC unit")
     if options.get("heat_load_scale","percent") not in {"percent","factor"}:
         raise ValueError("Invalid heat pump load scale")
+    if options.get(GRID_SIGN_OPTION, GRID_SIGNS[0]) not in GRID_SIGNS:
+        raise ValueError("Invalid grid power sign")
     peak = number(options.get("pv_peak_w",10000))
     if peak is None or not 1<=peak<=1000000:
         raise ValueError("Invalid PV reference power")

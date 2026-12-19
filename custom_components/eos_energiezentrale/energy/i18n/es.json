@@ -1323,7 +1323,7 @@
     "diagnostics.check_none.recorder_failed": "No se pudieron leer las estadísticas de Home Assistant; la comprobación se repite más tarde.",
     "diagnostics.check_none.no_statistics": "Todavía no hay historial; la comprobación se repite cada hora y después a diario.",
     "diagnostics.check_none.pending": "La primera comprobación se ejecuta dos minutos después del inicio.",
-    "check.finding.grid_sign": "El signo de la potencia de red probablemente está invertido: con mucha FV la importación sube en lugar de bajar. La Energiezentrale espera más = importación, menos = exportación.",
+    "check.finding.grid_sign": "El signo de la potencia de red probablemente está invertido: con mucha FV la importación sube en lugar de bajar. La Energiezentrale espera más = importación, menos = exportación. Se puede invertir en Configurar → Mediciones de la casa (Signo de la potencia de red).",
     "check.finding.battery_sign": "El signo de la potencia del almacenamiento probablemente está invertido. En el almacenamiento, en Avanzado, se puede cambiar «Signo de la potencia».",
     "check.finding.unit_scale": "{name} probablemente está desviada por un factor de 1000 (kW en lugar de W o al revés). Comprueba la unidad del sensor en Home Assistant o crea un sensor de plantilla en vatios.",
     "check.finding.swapped": "La potencia de red y el consumo de la casa probablemente están intercambiados.",

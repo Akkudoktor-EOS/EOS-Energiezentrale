@@ -18,6 +18,7 @@ from homeassistant.util import dt as dt_util
 from ..const import DEFAULTS
 from ..energy.adapters.storage import save_json
 from ..energy.measurements.plausibility import Frame, Hour, check
+from ..energy.sdk.measurements import grid_factor
 from ..energy.sdk.values import instant, number
 
 _LOGGER = logging.getLogger(__name__)
@@ -185,7 +186,7 @@ class MeasurementCheck:
     def sensors(self):
         options = self.coordinator.app.config.options
         return Sensors(solar=options.get('pv_entity', ''), grid=options.get('grid_entity', ''),
-                       house=options.get('house_entity', ''))
+                       house=options.get('house_entity', ''), grid_factor=grid_factor(options))
 
     def frame(self):
         return options_frame(self.coordinator.app.config.options)

@@ -642,6 +642,22 @@ class DataAndConfigurationRequirements(unittest.TestCase):
         self.assertIsNone(second["house"])
         self.assertIsNone(second.get("battery"))
 
+    def test_influx_history_of_a_meter_that_counts_export_as_positive_has_import_positive(self):
+        """The same situation, 1.2 kW export and then 300 W import, as either meter recorded it."""
+        stamps = [NOW.isoformat(), (NOW + timedelta(minutes=5)).isoformat()]
+        for sign, recorded in (('import_positive', [-1200, 300]), ('export_positive', [1200, -300])):
+            with self.subTest(sign=sign), temporary_project_directory() as directory:
+                config = Configuration({**OPTIONS, "influx_url": "http://influx:8086", "grid_power_sign": sign}, Mock(), directory)
+
+                def respond(url, **kwargs):
+                    query = parse_qs(urlsplit(url).query)["q"][0]
+                    entity = query.split('"entity_id"=\'')[1].split("'")[0]
+                    return {"results": [{"series": [{"values": list(zip(stamps, recorded))}]}]} if entity == "grid" else {"results": [{}]}
+
+                with patch("custom_components.eos_energiezentrale.energy.adapters.influx.request", side_effect=respond):
+                    rows = influx_series(config)
+                self.assertEqual([row["grid"] for row in rows], [-1200, 300])
+
     def test_pv_forecast_retains_available_energy_beyond_the_chart_day(self):
         solution = {"start_solution_datetime": NOW.isoformat(), "interval_seconds": 3600,
                     "parameters": {"ems": {"pv_forecast_wh": [1000] * 60}}, "result": {}}

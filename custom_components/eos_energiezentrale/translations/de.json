@@ -99,7 +99,13 @@
       },
       "house_check": {
         "title": "Messwerte geprüft",
-        "description": "{result}\n\nDie Prüfung ändert nichts. Mit **Absenden** geht es weiter."
+        "description": "{result}\n\nDie Prüfung ändert nichts von selbst. Mit **Absenden** geht es weiter.",
+        "data": {
+          "apply_suggestion": "Vorschlag übernehmen: Vorzeichen der Netzleistung umdrehen"
+        },
+        "data_description": {
+          "apply_suggestion": "Nur wenn du den Haken setzt, wird etwas geändert. Die Einstellung bleibt unter Konfigurieren → Messwerte des Hauses erreichbar."
+        }
       },
       "summary": {
         "title": "Zusammenfassung",
@@ -2516,7 +2522,8 @@
         "data": {
           "pv_entity": "PV-Leistung",
           "house_entity": "Gesamter Hausverbrauch einschließlich Auto und Wärmepumpe",
-          "grid_entity": "Netzleistung (positiv = Bezug)",
+          "grid_entity": "Netzleistung",
+          "grid_power_sign": "Vorzeichen der Netzleistung",
           "price_entity": "Bezugspreis (optional; leer = Plugin oder EOS)",
           "weather_entity": "Wetter (optional; leer = automatische Auswahl)",
           "heat_entity": "Wärmepumpe (optional; leer = nicht vorhanden)",
@@ -2526,6 +2533,9 @@
           "backup_mode_entity": "Notstromstatus (optional; leer = automatisch)",
           "backup_active_state": "Zustand für Notstrombetrieb",
           "backup_inactive_state": "Zustand für Netzbetrieb"
+        },
+        "data_description": {
+          "grid_power_sign": "Vorgabe: Bezug positiv, Einspeisung negativ. Zählt dein Zähler andersherum, wähle „Einspeisung positiv“: Die Energiezentrale dreht den Wert dann selbst um, Anzeige, Regelung und Abrechnung bleiben gleich."
         }
       },
       "grid_limits": {
@@ -2659,7 +2669,13 @@
       },
       "house_check": {
         "title": "Messwerte geprüft",
-        "description": "{result}\n\n**Absenden** speichert die Messwerte, wie du sie eingegeben hast."
+        "description": "{result}\n\n**Absenden** speichert die Messwerte, wie du sie eingegeben hast.",
+        "data": {
+          "apply_suggestion": "Vorschlag übernehmen: Vorzeichen der Netzleistung umdrehen"
+        },
+        "data_description": {
+          "apply_suggestion": "Nur wenn du den Haken setzt, wird etwas geändert. Die Einstellung bleibt unter Konfigurieren → Messwerte des Hauses erreichbar."
+        }
       },
       "summary": {
         "title": "Zusammenfassung",
@@ -3673,6 +3689,7 @@
         "house_house_entity": "Hausverbrauch „{name}“",
         "line_house": "Messwerte des Hauses: {values}",
         "line_house_dashboard": "Messwerte des Hauses aus dem Energie-Dashboard: {values}",
+        "line_grid_sign": "Netzsensor: zählt die Einspeisung positiv, die Energiezentrale dreht das Vorzeichen um.",
         "line_house_none": "Messwerte des Hauses: keine; EOS rechnet mit dem Jahresverbrauch. Du kannst sie später unter „Konfigurieren“ eintragen.",
         "pv_inverter": "{pv}, Wechselrichter {kw} kW",
         "location_ha": "wie in Home Assistant eingestellt"
@@ -3684,6 +3701,7 @@
         "ok_partial": "Bisher ist nichts Auffälliges zu sehen. Die volle Bilanz prüft die Energiezentrale, sobald genug Verlauf da ist.",
         "house_computed": "Ohne Sensor für den Hausverbrauch wird er aus PV, Netz und Speicher errechnet.",
         "no_data": "Noch keine Verlaufsdaten, wir prüfen nach 24 Stunden. Zeigt die Prüfung dann etwas, meldet sich die Energiezentrale im Panel.",
+        "sign_offer": "Zum Umdrehen den Haken bei „Vorschlag übernehmen“ setzen und absenden. Ohne Haken bleibt alles, wie es ist.",
         "name_solar": "PV-Leistung",
         "name_grid": "Netzleistung",
         "name_house": "Hausverbrauch",
@@ -3763,6 +3781,12 @@
       "options": {
         "observe": "Nur anzeigen (empfohlen für den Anfang) – EOS plant, steuert aber noch nichts",
         "control": "EOS darf steuern – du ordnest danach die Regler zu"
+      }
+    },
+    "grid_power_sign": {
+      "options": {
+        "import_positive": "Bezug positiv, Einspeisung negativ (Vorgabe)",
+        "export_positive": "Einspeisung positiv, Bezug negativ"
       }
     }
   },
