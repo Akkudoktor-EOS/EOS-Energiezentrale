@@ -5,6 +5,7 @@ that obeys every write at once. The same cycle is run with the area on, to show 
 have written, and in shadow mode, to show that nothing is sent.
 """
 from dataclasses import replace
+from datetime import timedelta
 import time
 from unittest.mock import Mock
 
@@ -478,3 +479,53 @@ def test_a_command_with_many_or_long_writes_stays_within_the_limits_of_a_state()
     assert len(last['writes']) == shadow_module.MAX_WRITES
     assert all(len(value) <= shadow_module.MAX_TEXT for value in last['writes'].values())
     assert last['mode'] == ('mode' * 40)[:shadow_module.MAX_TEXT]
+
+
+def fleet_run(path, mode):
+    """A fleet of two vehicles and a shared storage: the same cycles with both areas on or in shadow mode."""
+    import json
+    from custom_components.eos_energiezentrale.energy.control.fleet import create_controller
+    from helpers.common import DEFAULTS, instruction
+    from helpers.controller import definitions
+    from helpers.shadow import FakeHA
+    path.mkdir(parents=True, exist_ok=True)
+    options = {**DEFAULTS, 'vehicles': json.dumps(definitions()), 'heat_entity': '', 'phase_wait_s': 10}
+    ha = FakeHA(options)
+    for row in definitions():
+        ids = row['wallbox_parameters']
+        ha.put(ids['power'], 0, 'W')
+        ha.put(ids['status'], 'connected')
+        ha.put(ids['enable'], 'off')
+        ha.put(ids['current'], 6, 'A', min=6, max=16, step=.1)
+        ha.put(ids['phases'], 1)
+        ha.put(row['soc_entity'], .4)
+    app = create_controller(ha, options, path)
+    app.config.eos = Mock()
+    app.config.eos.solution.return_value = {}
+    app.config.eos.plan.return_value = {'generated_at': NOW.isoformat(), 'instructions': [instruction(NOW, 'NON_EXPORT')] + [
+        {**instruction(NOW, 'NON_EXPORT'), 'resource_id': row['resource']} for row in definitions()]}
+    app.set_control(battery=True if mode == 'on' else 'shadow', vehicle=True if mode == 'on' else 'shadow')
+    for offset in (0, 30, 60):
+        app.tick(NOW + timedelta(seconds=offset), offset)
+    return app, ha
+
+
+def test_a_fleet_in_shadow_mode_writes_nothing_also_for_the_fallback_to_limits(directory):
+    from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryCommand
+    def fallback(app, ha):
+        """The fallback of the shared storage to its limits (a held reading, a charger supported by the storage)."""
+        app.battery_call(app.battery_driver.apply, app.battery_dispatch(BatteryCommand('limits'), app.live), ha.states(), grid=0)
+
+    reference, on = fleet_run(directory / 'on', 'on')
+    assert {entity for entity, _ in on.writes} & BATTERY, 'the fleet would have written'
+    before = len(on.writes)
+    fallback(reference, on)
+    assert len(on.writes) > before, 'the fallback to the limits would have written'
+    app, ha = fleet_run(directory, 'shadow')
+    assert ha.writes == []
+    assert app.shadow.areas == {'battery', 'vehicle'} and app.control_domains() == {'battery', 'vehicle'}
+    assert any(app.shadow.last(area) for area in ('battery', 'vehicle'))
+    fallback(app, ha)
+    assert ha.writes == []
+    app.close_shadow_cycle(NOW + timedelta(seconds=90))
+    assert Fronius.defaults['mode'] in app.shadow.last('battery')['writes']
