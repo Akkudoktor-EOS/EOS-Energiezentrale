@@ -542,6 +542,7 @@
     "billing.known_portion": "parte conocida",
     "billing.known_costs": "Costes conocidos",
     "notice.sources_missing": "Falta configuración: {values}. Selecciona un sensor en Configurar ? Sensores de origen o configura un plugin que proporcione esta medición.",
+    "notice.sources_optional": "Mediciones aún sin conectar ({values}): EOS calcula con el consumo anual. Puedes conectarlas en Configurar → Mediciones de la casa.",
     "notice.sources_unavailable": "Sin mediciones válidas para: {values}. Comprueba las fuentes configuradas.",
     "measurement.solar": "Potencia PV",
     "measurement.grid": "Potencia de conexión a la red",

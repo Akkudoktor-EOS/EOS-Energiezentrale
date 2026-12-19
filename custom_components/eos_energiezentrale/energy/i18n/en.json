@@ -542,6 +542,7 @@
     "billing.known_portion": "known portion",
     "billing.known_costs": "Known costs",
     "notice.sources_missing": "Missing configuration: {values}. Choose a sensor under Configure ? Source sensors or configure a plugin providing this measurement.",
+    "notice.sources_optional": "Measurements not connected yet ({values}): EOS plans with the yearly consumption. You can connect them under Configure → House measurements.",
     "notice.sources_unavailable": "No valid measurements for: {values}. Check the configured sources.",
     "measurement.solar": "PV power",
     "measurement.grid": "Grid connection power",

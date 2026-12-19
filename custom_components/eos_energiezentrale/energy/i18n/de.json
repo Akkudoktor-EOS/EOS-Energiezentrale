@@ -542,6 +542,7 @@
     "billing.known_portion": "bekannter Anteil",
     "billing.known_costs": "Bekannte Kosten",
     "notice.sources_missing": "Konfiguration fehlt: {values}. Unter Konfigurieren → Quellsensoren einen Sensor wählen oder ein Plugin mit diesem Messwert einrichten.",
+    "notice.sources_optional": "Messwerte noch nicht verbunden ({values}): EOS rechnet mit dem Jahresverbrauch. Unter Konfigurieren → Messwerte des Hauses kannst du sie verbinden.",
     "notice.sources_unavailable": "Keine gültigen Messwerte für: {values}. Die konfigurierten Quellen prüfen.",
     "measurement.solar": "PV-Leistung",
     "measurement.grid": "Netzanschlussleistung",
