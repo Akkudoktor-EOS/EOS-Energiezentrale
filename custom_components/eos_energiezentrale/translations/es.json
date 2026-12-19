@@ -2161,7 +2161,7 @@
           "phase_feedback": "Indica cuántas fases se usan ahora. Necesario con ayudantes de fases.",
           "phase_switching": "Activado si la wallbox puede cambiar entre una y tres fases.",
           "soc": "Sensor de la wallbox con el estado de carga en %.",
-          "url": "Como la abres en el navegador, p. ej. http://go-echarger.local o http://192.0.2.20.",
+          "url": "Como la abres en el navegador, p. ej. {goe_host_url} o {goe_ip_url}.",
           "nominal_voltage": "Tensión por fase, normalmente 230 V.",
           "simulate_unplugging": "Ayuda a coches que no reanudan la carga tras una pausa.",
           "username": "Solo si la wallbox pide inicio de sesión.",
@@ -2236,7 +2236,7 @@
               "switch": "Interruptor que enciende y apaga el enchufe.",
               "tls_cert": "Ruta del archivo de certificado para una conexión cifrada.",
               "tls_key": "Ruta del archivo con la clave privada.",
-              "url": "Como la abres en el navegador, p. ej. http://go-echarger.local o http://192.0.2.20.",
+              "url": "Como la abres en el navegador, p. ej. {goe_host_url} o {goe_ip_url}.",
               "username": "Solo si la wallbox pide inicio de sesión."
             }
           }
@@ -3629,7 +3629,7 @@
         "topology_hybrid": "un equipo (híbrido)",
         "topology_separate": "separados",
         "eos_found": "Ya lo hemos buscado y hemos encontrado EOS. Si la dirección de abajo es correcta, pulsa **Siguiente**.",
-        "eos_missing": "Ya lo hemos buscado, pero no hemos encontrado EOS. Si EOS funciona como complemento, la dirección es `http://homeassistant.local:8503`; si funciona en otro equipo, pon su dirección en lugar de `homeassistant.local`. ¿Aún no tienes EOS? [Cómo instalar EOS]({guides}) (en alemán).",
+        "eos_missing": "Ya lo hemos buscado, pero no hemos encontrado EOS. Si EOS funciona como complemento, la dirección es `{eos_addon_url}`; si funciona en otro equipo, pon su dirección en lugar de `homeassistant.local`. ¿Aún no tienes EOS? [Cómo instalar EOS]({guides}) (en alemán).",
         "current": "Actualmente: {current}.",
         "plane": "{kwp} kWp hacia {direction}",
         "planes_so_far": "Ya introducido: {planes}.",
@@ -5815,7 +5815,7 @@
             "phase_feedback": "Indica cuántas fases se usan ahora. Necesario con ayudantes de fases.",
             "phase_switching": "Activado si la wallbox puede cambiar entre una y tres fases.",
             "soc": "Sensor de la wallbox con el estado de carga en %.",
-            "url": "Como la abres en el navegador, p. ej. http://go-echarger.local o http://192.0.2.20.",
+            "url": "Como la abres en el navegador, p. ej. {goe_host_url} o {goe_ip_url}.",
             "nominal_voltage": "Tensión por fase, normalmente 230 V.",
             "simulate_unplugging": "Ayuda a coches que no reanudan la carga tras una pausa.",
             "username": "Solo si la wallbox pide inicio de sesión.",
@@ -5890,7 +5890,7 @@
                 "switch": "Interruptor que enciende y apaga el enchufe.",
                 "tls_cert": "Ruta del archivo de certificado para una conexión cifrada.",
                 "tls_key": "Ruta del archivo con la clave privada.",
-                "url": "Como la abres en el navegador, p. ej. http://go-echarger.local o http://192.0.2.20.",
+                "url": "Como la abres en el navegador, p. ej. {goe_host_url} o {goe_ip_url}.",
                 "username": "Solo si la wallbox pide inicio de sesión."
               }
             }

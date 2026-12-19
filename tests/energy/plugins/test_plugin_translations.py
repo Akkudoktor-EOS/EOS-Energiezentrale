@@ -1,6 +1,7 @@
 """Every bundled plugin's form: one field per parameter, translated labels, help texts and errors."""
 import importlib.util
 import json
+import re
 
 import probatio as vol
 import pytest
@@ -225,3 +226,22 @@ def test_every_bundled_plugin_has_a_plain_name_in_every_language(language):
         names = resource[f'plugin_choice_{kind}']['options']
         assert set(names) == set(registry), kind
         assert all(name.strip() and '_' not in name for name in names.values())
+
+
+# A web address with a dotted host, as hassfest refuses it in translations ("use description placeholders instead").
+WEB_ADDRESS = re.compile(r'https?://[^\s`,)]+\.[^\s`,)]+')
+
+
+@pytest.mark.parametrize('language', ['strings', 'de', 'en', 'es'])
+def test_texts_name_no_web_address_and_take_examples_from_placeholders(language):
+    found = []
+
+    def walk(node, path):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                walk(value, (*path, key))
+        elif isinstance(node, str) and WEB_ADDRESS.search(node):
+            found.append('.'.join(path))
+
+    walk(texts(language), ())
+    assert found == []

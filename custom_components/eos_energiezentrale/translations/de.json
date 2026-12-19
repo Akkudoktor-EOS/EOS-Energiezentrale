@@ -2161,7 +2161,7 @@
           "phase_feedback": "Meldet, mit wie vielen Phasen gerade geladen wird. Nötig bei Phasen-Helfern.",
           "phase_switching": "An, wenn die Wallbox zwischen einer und drei Phasen umschalten kann.",
           "soc": "Sensor der Wallbox mit dem Ladestand in %.",
-          "url": "Wie du sie im Browser öffnest, z. B. http://go-echarger.local oder http://192.0.2.20.",
+          "url": "Wie du sie im Browser öffnest, z. B. {goe_host_url} oder {goe_ip_url}.",
           "nominal_voltage": "Spannung je Phase, meist 230 V.",
           "simulate_unplugging": "Hilft Autos, die nach einer Pause nicht weiterladen.",
           "username": "Nur, wenn die Wallbox eine Anmeldung verlangt.",
@@ -2236,7 +2236,7 @@
               "switch": "Schalter, der die Steckdose an- und ausschaltet.",
               "tls_cert": "Pfad zur Zertifikatsdatei für eine verschlüsselte Verbindung.",
               "tls_key": "Pfad zur Datei mit dem privaten Schlüssel.",
-              "url": "Wie du sie im Browser öffnest, z. B. http://go-echarger.local oder http://192.0.2.20.",
+              "url": "Wie du sie im Browser öffnest, z. B. {goe_host_url} oder {goe_ip_url}.",
               "username": "Nur, wenn die Wallbox eine Anmeldung verlangt."
             }
           }
@@ -3629,7 +3629,7 @@
         "topology_hybrid": "ein Gerät (Hybrid)",
         "topology_separate": "getrennt",
         "eos_found": "Wir haben schon danach gesucht und EOS gefunden. Stimmt die Adresse unten, geh einfach **Weiter**.",
-        "eos_missing": "Wir haben schon danach gesucht, aber kein EOS gefunden. Läuft EOS als Add-on, heißt die Adresse `http://homeassistant.local:8503`; läuft es auf einem anderen Rechner, steht statt `homeassistant.local` dessen Adresse. Hast du EOS noch nicht? [So installierst du EOS]({guides}).",
+        "eos_missing": "Wir haben schon danach gesucht, aber kein EOS gefunden. Läuft EOS als Add-on, heißt die Adresse `{eos_addon_url}`; läuft es auf einem anderen Rechner, steht statt `homeassistant.local` dessen Adresse. Hast du EOS noch nicht? [So installierst du EOS]({guides}).",
         "current": "Zurzeit: {current}.",
         "plane": "{kwp} kWp nach {direction}",
         "planes_so_far": "Schon eingetragen: {planes}.",
@@ -5815,7 +5815,7 @@
             "phase_feedback": "Meldet, mit wie vielen Phasen gerade geladen wird. Nötig bei Phasen-Helfern.",
             "phase_switching": "An, wenn die Wallbox zwischen einer und drei Phasen umschalten kann.",
             "soc": "Sensor der Wallbox mit dem Ladestand in %.",
-            "url": "Wie du sie im Browser öffnest, z. B. http://go-echarger.local oder http://192.0.2.20.",
+            "url": "Wie du sie im Browser öffnest, z. B. {goe_host_url} oder {goe_ip_url}.",
             "nominal_voltage": "Spannung je Phase, meist 230 V.",
             "simulate_unplugging": "Hilft Autos, die nach einer Pause nicht weiterladen.",
             "username": "Nur, wenn die Wallbox eine Anmeldung verlangt.",
@@ -5890,7 +5890,7 @@
                 "switch": "Schalter, der die Steckdose an- und ausschaltet.",
                 "tls_cert": "Pfad zur Zertifikatsdatei für eine verschlüsselte Verbindung.",
                 "tls_key": "Pfad zur Datei mit dem privaten Schlüssel.",
-                "url": "Wie du sie im Browser öffnest, z. B. http://go-echarger.local oder http://192.0.2.20.",
+                "url": "Wie du sie im Browser öffnest, z. B. {goe_host_url} oder {goe_ip_url}.",
                 "username": "Nur, wenn die Wallbox eine Anmeldung verlangt."
               }
             }

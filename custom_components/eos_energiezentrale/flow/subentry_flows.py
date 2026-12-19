@@ -56,6 +56,8 @@ from .validation import validate_options
 
 _LOGGER = logging.getLogger(__name__)
 DEVICE_ID = re.compile(r'[A-Za-z0-9_-]{1,32}\Z')
+# Example addresses of a wallbox in a help text: Home Assistant allows no web addresses in translations.
+GOE_EXAMPLES = {'goe_host_url': 'http://go-echarger.local', 'goe_ip_url': 'http://192.0.2.20'}
 # Reasons of the appliance store shown as form errors; others become "invalid_config".
 APPLIANCE_ERRORS = frozenset({'invalid_appliance', 'invalid_entity', 'entity_required', 'out_of_range',
                               'window_too_short', 'entity_in_use', 'too_many_appliances', 'appliance_running',
@@ -1187,7 +1189,7 @@ class VehicleFlow(DeviceFlow):
             fields[vol.Required('resource', default=self.data.get('resource', resources[0]))] = choice(resources)
         fields.update(collapsed)
         return self.async_show_form(step_id='control', data_schema=FoldedSchema(fields), errors=errors, last_step=True,
-                                    description_placeholders={'new': resources[0]})
+                                    description_placeholders={'new': resources[0], **GOE_EXAMPLES})
 
     def exists(self, entity_id):
         return self.hass.states.get(entity_id) is not None

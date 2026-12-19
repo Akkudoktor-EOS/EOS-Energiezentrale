@@ -2161,7 +2161,7 @@
           "phase_feedback": "Reports how many phases are in use. Needed with phase helpers.",
           "phase_switching": "On if the wallbox can switch between one and three phases.",
           "soc": "Wallbox sensor with the state of charge in %.",
-          "url": "As you open it in the browser, e.g. http://go-echarger.local or http://192.0.2.20.",
+          "url": "As you open it in the browser, e.g. {goe_host_url} or {goe_ip_url}.",
           "nominal_voltage": "Voltage per phase, usually 230 V.",
           "simulate_unplugging": "Helps cars that do not resume charging after a pause.",
           "username": "Only if the wallbox asks for a login.",
@@ -2236,7 +2236,7 @@
               "switch": "Switch that turns the socket on and off.",
               "tls_cert": "Path to the certificate file for an encrypted connection.",
               "tls_key": "Path to the file with the private key.",
-              "url": "As you open it in the browser, e.g. http://go-echarger.local or http://192.0.2.20.",
+              "url": "As you open it in the browser, e.g. {goe_host_url} or {goe_ip_url}.",
               "username": "Only if the wallbox asks for a login."
             }
           }
@@ -3629,7 +3629,7 @@
         "topology_hybrid": "one device (hybrid)",
         "topology_separate": "separate",
         "eos_found": "We already looked for it and found EOS. If the address below is right, just go **Next**.",
-        "eos_missing": "We already looked for it but found no EOS. If EOS runs as an add-on, the address is `http://homeassistant.local:8503`; if it runs on another computer, that computer's address replaces `homeassistant.local`. No EOS yet? [How to install EOS]({guides}) (German).",
+        "eos_missing": "We already looked for it but found no EOS. If EOS runs as an add-on, the address is `{eos_addon_url}`; if it runs on another computer, that computer's address replaces `homeassistant.local`. No EOS yet? [How to install EOS]({guides}) (German).",
         "current": "Currently: {current}.",
         "plane": "{kwp} kWp facing {direction}",
         "planes_so_far": "Already entered: {planes}.",
@@ -5815,7 +5815,7 @@
             "phase_feedback": "Reports how many phases are in use. Needed with phase helpers.",
             "phase_switching": "On if the wallbox can switch between one and three phases.",
             "soc": "Wallbox sensor with the state of charge in %.",
-            "url": "As you open it in the browser, e.g. http://go-echarger.local or http://192.0.2.20.",
+            "url": "As you open it in the browser, e.g. {goe_host_url} or {goe_ip_url}.",
             "nominal_voltage": "Voltage per phase, usually 230 V.",
             "simulate_unplugging": "Helps cars that do not resume charging after a pause.",
             "username": "Only if the wallbox asks for a login.",
@@ -5890,7 +5890,7 @@
                 "switch": "Switch that turns the socket on and off.",
                 "tls_cert": "Path to the certificate file for an encrypted connection.",
                 "tls_key": "Path to the file with the private key.",
-                "url": "As you open it in the browser, e.g. http://go-echarger.local or http://192.0.2.20.",
+                "url": "As you open it in the browser, e.g. {goe_host_url} or {goe_ip_url}.",
                 "username": "Only if the wallbox asks for a login."
               }
             }

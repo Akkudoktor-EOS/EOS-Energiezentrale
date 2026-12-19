@@ -213,7 +213,7 @@ class ConfigFlow(FirstSetupDevicesMixin, GuidedSetupMixin, config_entries.Config
         note = await self.hass.async_add_executor_job(
             selector_label, flow_language(self), 'summary_text', 'eos_found' if shown else 'eos_missing')
         return self.async_show_form(step_id='user', errors=errors, last_step=False,
-                                    description_placeholders={'found': note.format(guides=EOS_GUIDES)},
+                                    description_placeholders={'found': note.format(guides=EOS_GUIDES, eos_addon_url=URL_CANDIDATES[0])},
                                     data_schema=vol.Schema({
             vol.Required('eos_url', description={'suggested_value': shown} if shown else {}): selector.TextSelector(
                 selector.TextSelectorConfig(type=selector.TextSelectorType.URL))}))
