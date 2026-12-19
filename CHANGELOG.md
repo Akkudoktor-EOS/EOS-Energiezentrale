@@ -7,6 +7,24 @@ die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Rele
 
 ### Features
 
+- Keine.
+
+### Bugfixes
+
+- Einrichtung: Wurde die Seite während der Einrichtung neu geladen oder geschlossen, zum Beispiel während EOS den ersten Plan rechnet, blieb die angefangene Einrichtung bis zum Neustart von Home Assistant offen, und jeder neue Versuch endete mit „Die Konfiguration läuft bereits“. Ein neuer Start ersetzt jetzt die liegengebliebene Einrichtung; ein gefundenes EOS, das auf Bestätigung wartet, bleibt angeboten.
+
+### Breaking Changes
+
+- Keine.
+
+### Security
+
+- Keine.
+
+## 1.3.0 - 2026-12-19
+
+### Features
+
 - Logo: Die Energiezentrale trägt jetzt das offizielle Akkudoktor-Symbol (mit Zustimmung von Andreas Schmitz, siehe `docs/BRANDING.md`) im Panelkopf, im Energiefluss, als Favicon, als Seitenleisten-Symbol in Home Assistant und als Integrations-Icon (`brand/icon.png`, `icon@2x.png`). Das Icon ist für helle und dunkle Oberflächen gleich; `dark_icon.png` entfällt. Die README zeigt die Akkudoktor-Wortmarke, im dunklen Farbschema in der hellen Variante.
 - Dokumentation: Alle Screenshots sind neu, im dunklen Farbschema und mit synthetischen, aber realistischen Daten eines Modellhaushalts statt Daten einer echten Anlage. Das echte Backend der Integration berechnet sie: Home Assistant mit Koordinator und Regelung, ein lokaler EOS-Ersatz und 24 Stunden echter Regelbetrieb (`tools/screenshots/`, Ablauf in `docs/screenshots/README.md`). `tests/tooling/test_screenshot_model.py` prüft Energiebilanz, SoC-Grenzen und das EOS-Antwortformat. Das bisherige Beispieldatenmodell `tools/demo-data.cjs` und sein Test entfallen. Der Link auf den mobilen Assistenten-Screenshot in `docs/EOS_SETUP.md` funktioniert wieder.
 - Haushaltsgeräte und Netzbezugsgrenze (`grid_limit_w`): Ein automatischer Start wartet, bis die mittlere Leistung des Geräts (Energie geteilt durch Laufzeit) noch in die Grenze passt; ohne frischen Netzmesswert wartet er ebenfalls, ohne Netzzähler wird nicht geprüft. Speicher und Fahrzeuge lassen die Leistung eines wartenden oder gerade gestarteten, am Zähler noch nicht sichtbaren Geräts frei. Ein Start von Hand bleibt immer möglich. Ließ sich der bestätigte Start nicht speichern, lief das Gerät ohne Ende weiter; die Laufzeit wird jetzt unabhängig vom Speichern überwacht. Ein Start im Notstrombetrieb zwischen zwei Regelzyklen ist ausgeschlossen, und eine Taste gilt erst mit einem neuen Druckzeitpunkt aus der Zeit dieses Starts als gedrückt (`unknown` zählt nicht). Siehe `README.md` und `docs/DOCS.md`.
