@@ -1790,6 +1790,7 @@ ist die erste Vorgabe der Erkennung.
    | Programm | Eine Option der Programmauswahl, z. B. `dishcare_dishwasher_program_eco_50`. Vorgeschlagen wird das am Gerät gewählte Programm; ist keines gewählt, bleibt das Feld leer und ist Pflicht |
    | Fernstart erlaubt (optional) | Binärsensor, Schalter oder `input_boolean`, der „an“ ist, solange der Fernstart erlaubt ist (Home Connect: Fernstart). Leer: EOS startet ohne diese Prüfung |
    | Betriebszustand (optional) | Sensor mit dem Zustand des Geräts (Home Connect: Betriebszustand) |
+   | Gerät einschalten (optional) | Schalter, mit dem EOS das Gerät vor dem Start einschaltet (Home Connect: Einschalter, `switch`, Schlüssel `power`). Die Erkennung schlägt ihn vor. Leer: EOS schaltet nichts ein |
    | Zustände für „bereit“ / „gestartet“ | Mit Komma getrennt, wie der Sensor sie meldet, bei Home Connect `ready` bzw. `run, delayedstart`. Nur mit Betriebszustand |
 
 3. **Automatik erlauben** wie bei jedem Haushaltsgerät; ohne diese Freigabe startet EOS nichts.
@@ -1802,6 +1803,17 @@ Verhalten:
   Zyklus erneut und startet, sobald das Gerät bereit ist. Das ist kein Fehler und erscheint nur einmal je
   Änderung im Protokoll (Hinweis `appliance_waiting`, siehe [LOGGING.md](docs/LOGGING.md)). Ist das
   Zeitfenster vorbei, bevor das Gerät bereit war, gilt der Lauf als verpasst.
+- **Einschalten vor dem Start (optional):** Ist ein Schalter für „Gerät einschalten“ eingetragen, schaltet EOS
+  ein ausgeschaltetes Gerät ein, bevor es das Programm startet. Das geschieht nur, wenn der Fernstart
+  freigegeben ist (ohne Freigabe schaltet EOS nie ein), der Schalter „aus“ meldet und das Gerät nicht bereit
+  ist, und höchstens **einmal je Start**. Danach wartet EOS im offenen Zeitfenster bei jedem Zyklus, ohne
+  zu blockieren, bis der Betriebszustand „bereit“ zeigt (ohne Betriebszustand: bis der Schalter „an“
+  meldet), und startet dann das Programm. Bleibt „bereit“ aus oder lehnt Home Assistant das Einschalten ab,
+  wiederholt EOS den Befehl nicht; das Panel sagt „Das Gerät wurde eingeschaltet, meldet sich aber nicht
+  bereit“ und das Protokoll warnt einmal (`appliances_waiting`, Grund `power_on_unanswered`). Ein Fehler ist
+  das nicht, und EOS startet weiterhin, sobald das Gerät bereit wird. Vor der geplanten Startzeit schaltet
+  EOS nichts ein. Ohne den Schalter bleibt alles wie oben beschrieben. Der Schalter darf nicht zugleich der
+  Start oder der Schalter eines anderen Haushaltsgeräts sein.
 - **Programm weg:** Bietet die Auswahl das Programm nicht mehr an (andere Optionen, Gerät ohne Verbindung),
   startet EOS nicht; das Panel nennt den Grund, das Protokoll warnt einmal (`program_missing`). Eine
   nicht verfügbare Auswahl, ein nicht verfügbarer Sensor oder ein nicht verfügbarer Schalter (bei Home
@@ -1820,8 +1832,11 @@ Verhalten:
   sein Programm selbst starten kann; wer umstellen will, wählt unter **Bearbeiten** die Programmauswahl.
 - **Nicht geprüft:** Wie die Home-Connect-Cloud antwortet, wenn der Fernstart nicht erlaubt oder das Gerät
   ausgeschaltet ist, steht nicht im Quelltext von Home Assistant und wurde an keinem Gerät getestet. EOS
-  schaltet ein ausgeschaltetes Gerät deshalb nicht ein, sondern wartet auf „bereit“ (Betriebszustand);
-  ohne Betriebszustand und Fernstart-Sensor fehlt diese Prüfung.
+  schaltet ein ausgeschaltetes Gerät deshalb nur mit eingetragenem Einschalter ein und nur bei erlaubtem
+  Fernstart, sonst wartet es auf „bereit“ (Betriebszustand); ohne Betriebszustand und Fernstart-Sensor fehlt
+  diese Prüfung. Ebenfalls nicht geprüft: ob der Fernstart-Sensor bei einem ausgeschalteten Gerät „an“ ist.
+  Meldet er dann „aus“, wartet EOS auf die Freigabe und schaltet nicht ein; das Gerät muss dann einmal
+  von Hand eingeschaltet oder die Freigabe auf andere Weise angezeigt werden.
 
 Die Integration legt in EOS je Lauf ein eigenes Gerät an (`<gerät>_<zeitstempel>`) und entfernt es
 danach wieder. In EOS von Hand angelegte Haushaltsgeräte bleiben unverändert. Reicht

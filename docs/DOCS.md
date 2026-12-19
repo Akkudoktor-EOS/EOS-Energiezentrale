@@ -109,7 +109,8 @@ Lesefehlers nicht gesendet wurde (`DeviceReadError`), reserviert nichts; startet
 neu (`WallboxDriver.restarts`, siehe [PLUGINS.md](PLUGINS.md)), zählt das wie eine neue Freigabe.
 
 Haushaltsgeräte mit automatischem Start (siehe [README.md](../README.md), auch mit Programmauswahl wie bei
-Home Connect, die zusätzlich auf Fernstart und Bereitschaft des Geräts wartet) starten nur, wenn ihre
+Home Connect, die zusätzlich auf Fernstart und Bereitschaft des Geräts wartet und es auf Wunsch einmal je Start
+einschaltet) starten nur, wenn ihre
 mittlere Leistung noch in die Grenze passt. Wartet ein Start oder ist ein gestartetes Gerät noch
 nicht am Zähler sichtbar (bis 60 s), lassen Speicher und Fahrzeuge dessen Leistung frei
 (`bridge/appliances.py`, `Controller.appliance_reserve_w`). Ein Gerät über der ganzen Grenze wartet

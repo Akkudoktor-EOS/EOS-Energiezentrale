@@ -58,6 +58,8 @@ export interface ApplianceConfig {
   readonly state_entity: string
   readonly state_ready: readonly string[]
   readonly state_running: readonly string[]
+  /** Switches the device on before its program starts, when it is off and released. */
+  readonly power_switch: string
 }
 
 export interface Appliance extends ApplianceConfig {
@@ -69,7 +71,7 @@ export interface Appliance extends ApplianceConfig {
   /** The last command to the assigned entity failed. */
   readonly error?: boolean
   /** Why a program start waits for the device (no error): the panel says what to do. */
-  readonly hint?: 'program_missing' | 'release_missing' | 'appliance_not_ready' | null
+  readonly hint?: 'program_missing' | 'release_missing' | 'appliance_not_ready' | 'power_on_unanswered' | null
   /** A switch starts this appliance although its device can start a program. */
   readonly advice?: 'program_start' | null
   readonly mode_timeline?: readonly ModeInterval[]

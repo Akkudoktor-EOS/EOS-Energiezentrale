@@ -2408,12 +2408,14 @@
           "program": "Program",
           "release_entity": "Remote start allowed (optional)",
           "state_entity": "Operating state (optional)",
+          "power_switch": "Switch the appliance on (optional)",
           "state_ready": "States that mean ready",
           "state_running": "States that mean started"
         },
         "data_description": {
           "release_entity": "A sensor or switch that is on while the appliance may be started from afar. Without it EOS starts at the planned time without checking.",
           "state_entity": "A sensor with the state of the appliance. It shows whether the program really started.",
+          "power_switch": "A switch EOS uses to turn the appliance on before the start when it is off (Home Connect: \"Power\"). This only happens with remote start allowed, and once per start. Empty: EOS switches nothing on.",
           "state_ready": "Separated by commas, e.g. ready.",
           "state_running": "Separated by commas, e.g. run, delayedstart."
         }
@@ -6217,12 +6219,14 @@
             "program": "Program",
             "release_entity": "Remote start allowed (optional)",
             "state_entity": "Operating state (optional)",
+            "power_switch": "Switch the appliance on (optional)",
             "state_ready": "States that mean ready",
             "state_running": "States that mean started"
           },
           "data_description": {
             "release_entity": "A sensor or switch that is on while the appliance may be started from afar. Without it EOS starts at the planned time without checking.",
             "state_entity": "A sensor with the state of the appliance. It shows whether the program really started.",
+            "power_switch": "A switch EOS uses to turn the appliance on before the start when it is off (Home Connect: \"Power\"). This only happens with remote start allowed, and once per start. Empty: EOS switches nothing on.",
             "state_ready": "Separated by commas, e.g. ready.",
             "state_running": "Separated by commas, e.g. run, delayedstart."
           }

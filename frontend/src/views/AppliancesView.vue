@@ -22,6 +22,7 @@ interface Choices {
   readonly power: readonly Choice[]
   readonly release?: readonly Choice[]
   readonly state?: readonly Choice[]
+  readonly switch?: readonly Choice[]
   /** The options of every selection that may start a program, and the program each appliance shows as chosen. */
   readonly programs?: Readonly<Record<string, readonly string[]>>
   readonly chosen?: Readonly<Record<string, string>>
@@ -64,7 +65,7 @@ async function remove(item: Appliance) {
 }
 
 // Form ----------------------------------------------------------------------------------------
-interface Draft { id: string | null; name: string; kind: string; entity: string; power_entity: string; kwh: number | ''; hours: number | ''; window_start: string; window_end: string; repeat: string; auto: boolean; program: string; release_entity: string; state_entity: string; state_ready: string; state_running: string }
+interface Draft { id: string | null; name: string; kind: string; entity: string; power_entity: string; kwh: number | ''; hours: number | ''; window_start: string; window_end: string; repeat: string; auto: boolean; program: string; release_entity: string; state_entity: string; state_ready: string; state_running: string; power_switch: string }
 const draft = ref<Draft | null>(null)
 const form = ref<HTMLElement | null>(null)
 
@@ -73,9 +74,9 @@ async function edit(item?: Appliance) {
   message.value = ''
   draft.value = item
     ? { id: item.id, name: item.name, kind: item.kind, entity: item.entity, power_entity: item.power_entity, kwh: item.energy_wh / 1000, hours: item.duration_min / 60, window_start: item.window_start, window_end: item.window_end, repeat: item.repeat, auto: item.auto,
-        program: item.program, release_entity: item.release_entity, state_entity: item.state_entity, state_ready: item.state_ready.join(', '), state_running: item.state_running.join(', ') }
+        program: item.program, release_entity: item.release_entity, state_entity: item.state_entity, state_ready: item.state_ready.join(', '), state_running: item.state_running.join(', '), power_switch: item.power_switch }
     : { id: null, name: '', kind: 'dishwasher', entity: '', power_entity: '', kwh: 1, hours: 3, window_start: '00:00', window_end: '00:00', repeat: 'request', auto: false,
-        program: '', release_entity: '', state_entity: '', state_ready: '', state_running: '' }
+        program: '', release_entity: '', state_entity: '', state_ready: '', state_running: '', power_switch: '' }
   await nextTick()
   form.value?.scrollIntoView?.({ block: 'nearest' })
   form.value?.querySelector<HTMLInputElement>('[name="name"]')?.focus()
@@ -86,7 +87,7 @@ async function edit(item?: Appliance) {
     message.value = explain(error)
   }
 }
-const entityName = (entity: string, kind: 'control' | 'power' | 'release' | 'state') => choices.value?.[kind]?.find(item => item.entity === entity)?.name ?? ''
+const entityName = (entity: string, kind: 'control' | 'power' | 'release' | 'state' | 'switch') => choices.value?.[kind]?.find(item => item.entity === entity)?.name ?? ''
 // A selection starts a program: which one, what releases the start and what the state of the device says.
 const isProgram = computed(() => draft.value?.entity.trim().startsWith('select.') ?? false)
 const programs = computed(() => choices.value?.programs?.[draft.value?.entity.trim() ?? ''] ?? [])
@@ -111,7 +112,7 @@ async function save() {
     auto: value.auto && value.entity.trim() !== '',
     // Only a selection has these; for a switch or a button they are not sent at all.
     ...(isProgram.value ? { program: value.program.trim(), release_entity: value.release_entity.trim(), state_entity: value.state_entity.trim(),
-      state_ready: states(value.state_ready), state_running: states(value.state_running) } : {}),
+      state_ready: states(value.state_ready), state_running: states(value.state_running), power_switch: value.power_switch.trim() } : {}),
   })
   if (saved) {
     draft.value = null
@@ -182,6 +183,10 @@ const open = (item: Appliance) => item.state !== 'off' && item.state !== 'missed
           <input v-model="draft.state_entity" name="state_entity" type="text" list="appliance-state" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="sensor.…" :aria-invalid="Boolean(errors.state_entity)">
           <small v-if="errors.state_entity" class="field-error">{{ errors.state_entity }}</small><small v-else>{{ entityName(draft.state_entity, 'state') || t('appliances.program_state_info') }}</small>
         </label>
+        <label>{{ t('appliances.power_switch') }}
+          <input v-model="draft.power_switch" name="power_switch" type="text" list="appliance-switch" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="switch.…" :aria-invalid="Boolean(errors.power_switch)">
+          <small v-if="errors.power_switch" class="field-error">{{ errors.power_switch }}</small><small v-else>{{ entityName(draft.power_switch, 'switch') || t('appliances.power_switch_info') }}</small>
+        </label>
         <label>{{ t('appliances.program_states_ready') }}
           <input v-model="draft.state_ready" name="state_ready" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="ready" :aria-invalid="Boolean(errors.state_ready)">
           <small v-if="errors.state_ready" class="field-error">{{ errors.state_ready }}</small><small v-else>{{ t('appliances.states_info') }}</small>
@@ -199,6 +204,7 @@ const open = (item: Appliance) => item.state !== 'off' && item.state !== 'missed
     <datalist id="appliance-control"><option v-for="item in choices?.control" :key="item.entity" :value="item.entity">{{ item.name }}</option></datalist>
     <datalist id="appliance-programs"><option v-for="item in programs" :key="item" :value="item" /></datalist>
     <datalist id="appliance-release"><option v-for="item in choices?.release" :key="item.entity" :value="item.entity">{{ item.name }}</option></datalist>
+    <datalist id="appliance-switch"><option v-for="item in choices?.switch" :key="item.entity" :value="item.entity">{{ item.name }}</option></datalist>
     <datalist id="appliance-state"><option v-for="item in choices?.state" :key="item.entity" :value="item.entity">{{ item.name }}</option></datalist>
     <datalist id="appliance-power"><option v-for="item in choices?.power" :key="item.entity" :value="item.entity">{{ item.name }}</option></datalist>
     <label class="check"><input v-model="draft.auto" name="auto" type="checkbox" :disabled="!draft.entity.trim()">{{ t('appliances.auto') }}</label>

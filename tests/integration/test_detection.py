@@ -577,15 +577,16 @@ def home_connect(*, chosen='dishcare_dishwasher_program_eco_50', remote_start=Tr
     return devices, entities
 
 
-def test_a_home_connect_dishwasher_is_started_by_its_program_not_by_its_power_switch():
+def test_a_home_connect_dishwasher_is_started_by_its_program_and_its_power_switch_only_switches_it_on():
     (dishwasher,) = detect(*home_connect())[APPLIANCE]
     assert (dishwasher.confidence, dishwasher.values) == (HIGH, {
         'kind': 'dishwasher', 'entity': 'select.geschirrspuler_aktives_programm',
         'program': 'dishcare_dishwasher_program_eco_50',
         'release_entity': 'binary_sensor.geschirrspuler_fernstart',
         'state_entity': 'sensor.geschirrspuler_betriebszustand',
-        'state_ready': ['ready'], 'state_running': ['run', 'delayedstart']})
-    assert 'switch.geschirrspuler_power' not in str(dishwasher.values)
+        'state_ready': ['ready'], 'state_running': ['run', 'delayedstart'],
+        'power_switch': 'switch.geschirrspuler_power'})
+    assert dishwasher.values['entity'] != dishwasher.values['power_switch']
 
 
 @pytest.mark.parametrize('chosen', ['', 'dishcare_dishwasher_program_pre_rinse'])
@@ -598,7 +599,8 @@ def test_the_program_is_left_empty_when_nothing_startable_is_chosen_on_the_devic
 def test_a_home_connect_dishwasher_without_release_or_state_entity_gets_only_what_it_has():
     (dishwasher,) = detect(*home_connect(remote_start=False, state=False))[APPLIANCE]
     assert dishwasher.values == {'kind': 'dishwasher', 'entity': 'select.geschirrspuler_aktives_programm',
-                                 'program': 'dishcare_dishwasher_program_eco_50'}
+                                 'program': 'dishcare_dishwasher_program_eco_50',
+                                 'power_switch': 'switch.geschirrspuler_power'}
 
 
 def test_a_home_connect_appliance_without_program_selection_keeps_the_power_switch_as_before():
@@ -611,5 +613,5 @@ def test_entities_are_recognized_by_their_translation_key_whatever_their_names_a
     renamed = [replace(row, entity_id=f'{row.domain}.opaque_{index}', name=f'Entity {index}') for index, row in enumerate(entities)]
     keys = {row.entity_id: row.key for row in renamed}
     (dishwasher,) = detect(devices, renamed)[APPLIANCE]
-    found = {keys[dishwasher.values[field]] for field in ('entity', 'release_entity', 'state_entity')}
-    assert found == {'active_program', 'remote_start', 'operation_state'}
+    found = {keys[dishwasher.values[field]] for field in ('entity', 'release_entity', 'state_entity', 'power_switch')}
+    assert found == {'active_program', 'remote_start', 'operation_state', 'power'}

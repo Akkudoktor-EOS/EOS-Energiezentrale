@@ -814,6 +814,7 @@ class TestImportLimit:
 
 # Program start through a selection ------------------------------------------------------------
 SELECT, RELEASE, OPERATION = 'select.dishwasher_active_program', 'binary_sensor.dishwasher_remote_start', 'sensor.dishwasher_operation_state'
+MAIN = 'switch.dishwasher_power'
 PROGRAM, OTHER_PROGRAM = 'dishcare_dishwasher_program_eco_50', 'dishcare_dishwasher_program_auto_1'
 PROGRAM_START = {'entity': SELECT, 'program': PROGRAM, 'release_entity': RELEASE, 'state_entity': OPERATION,
                  'state_ready': ['ready'], 'state_running': ['run', 'delayedstart']}
@@ -824,9 +825,11 @@ class Machine(Home):
 
     def __init__(self):
         super().__init__()
-        self.states.update({SELECT: 'unknown', RELEASE: 'on', OPERATION: 'ready'})
+        self.states.update({SELECT: 'unknown', RELEASE: 'on', OPERATION: 'ready', MAIN: 'on'})
         self.options = [PROGRAM, OTHER_PROGRAM]
         self.runs = True
+        # Switched on by a command, the device reports ready (with ``wakes``) and its power switch "on".
+        self.wakes = True
 
     def state(self, entity):
         if entity == SELECT:
@@ -835,6 +838,14 @@ class Machine(Home):
 
     def execute(self, appliances):
         for command in appliances.take_commands():
+            if command.entity == MAIN:
+                self.commands.append((command.entity, command.on))
+                if self.error is None:
+                    self.states[MAIN] = 'on' if command.on else 'off'
+                    if command.on and self.wakes:
+                        self.states[OPERATION] = 'ready'
+                appliances.command_done(command, self.error)
+                continue
             self.commands.append((command.entity, command.option))
             if self.runs and self.error is None:
                 self.states.update({SELECT: command.option, OPERATION: 'run'})
@@ -1083,3 +1094,181 @@ def test_a_stored_appliance_with_a_switch_runs_as_before_and_gets_the_new_fields
     row = shown(old, NOW)
     assert home.commands == [(SWITCH, True)] and row['state'] == 'running'
     assert (row['program'], row['release_entity'], row['state_entity'], row['hint']) == ('', '', '', None)
+
+
+# Switching the device on before the program starts -------------------------------------------
+def off(home):
+    """The device as Home Connect shows it switched off: its power switch "off", its operation state "inactive"."""
+    home.states.update({MAIN: 'off', OPERATION: 'inactive'})
+    return home
+
+
+def minutes(value):
+    return timedelta(minutes=value)
+
+
+def test_a_device_that_is_off_is_switched_on_once_released_and_started_when_it_is_ready(directory):
+    appliances, identity = program(directory, power_switch=MAIN)
+    home = off(Machine())
+    home.wakes = False
+    cycle(appliances, home, due(appliances, NOW), NOW)
+    # Released and switched off: it is switched on, the program waits for the ready state without an error.
+    assert home.commands == [(MAIN, True)] and appliances.started() == {}
+    row = shown(appliances, NOW, due(appliances, NOW))
+    # The panel says that the device is not ready yet; no error, nothing sent again.
+    assert (row['state'], row['hint'], row['error']) == ('due', 'appliance_not_ready', False) and appliances.failures == {}
+    cycle(appliances, home, due(appliances, NOW + minutes(.5)), NOW + minutes(.5))
+    assert home.commands == [(MAIN, True)]
+    # The device reports ready now: the program starts, the switch is not touched again.
+    home.states[OPERATION] = 'ready'
+    cycle(appliances, home, due(appliances, NOW + minutes(1)), NOW + minutes(1))
+    home.execute(appliances)
+    assert home.commands == [(MAIN, True), (SELECT, PROGRAM)]
+    appliances.tick(home, due(appliances, NOW + minutes(1)), NOW + minutes(1))
+    assert shown(appliances, NOW + minutes(1))['state'] == 'running' and appliances.held == {} and appliances.failures == {}
+
+
+def test_a_device_that_is_ready_right_after_switching_on_starts_in_the_same_cycle(directory):
+    appliances, _ = program(directory, power_switch=MAIN)
+    home = off(Machine())
+    cycle(appliances, home, due(appliances, NOW), NOW)
+    home.execute(appliances)
+    assert home.commands == [(MAIN, True), (SELECT, PROGRAM)]
+
+
+def test_a_device_without_a_release_is_never_switched_on(directory):
+    appliances, identity = program(directory, power_switch=MAIN)
+    home = off(Machine())
+    home.states[RELEASE] = 'off'
+    for step in range(6):
+        at = NOW + minutes(step)
+        cycle(appliances, home, due(appliances, at), at)
+    assert home.commands == [] and appliances.held == {identity: 'release_missing'}
+    assert shown(appliances, NOW + minutes(5), due(appliances, NOW))['hint'] == 'release_missing'
+    # The release comes: only now it is switched on.
+    home.states[RELEASE] = 'on'
+    cycle(appliances, home, due(appliances, NOW + minutes(6)), NOW + minutes(6))
+    assert home.commands[:1] == [(MAIN, True)]
+
+
+def test_a_device_is_not_switched_on_before_its_start_is_due_and_nothing_is_said_about_it(directory):
+    appliances, _ = program(directory, power_switch=MAIN)
+    home = off(Machine())
+    current = plan(run_id(appliances), NOW + hours(2), NOW + hours(4), NOW)
+    cycle(appliances, home, current, NOW)
+    assert home.commands == [] and shown(appliances, NOW, current)['hint'] is None and appliances.held == {}
+
+
+def test_a_device_that_never_gets_ready_is_switched_on_only_once_and_reported_without_an_error(directory):
+    appliances, identity = program(directory, power_switch=MAIN)
+    home = off(Machine())
+    home.wakes = False
+    for step in range(0, 400, 10):
+        at = NOW + timedelta(seconds=step)
+        cycle(appliances, home, due(appliances, at), at)
+        if step < 120:
+            assert shown(appliances, at)['hint'] in (None, 'appliance_not_ready'), step
+    assert home.commands == [(MAIN, True)]
+    row = shown(appliances, NOW + timedelta(seconds=390), due(appliances, NOW))
+    assert (row['hint'], row['error'], row['state']) == ('power_on_unanswered', False, 'due')
+    assert appliances.failures == {} and appliances.held == {identity: 'power_on_unanswered'}
+    # It still starts when the device gets ready within the window, and the switch stays as it is.
+    home.states[OPERATION] = 'ready'
+    cycle(appliances, home, due(appliances, NOW + minutes(8)), NOW + minutes(8))
+    assert home.commands == [(MAIN, True), (SELECT, PROGRAM)] and appliances.held == {}
+
+
+def test_a_refused_switch_on_command_is_not_repeated_and_no_failure_is_raised(directory):
+    appliances, identity = program(directory, power_switch=MAIN)
+    home = off(Machine())
+    home.error = RuntimeError('refused')
+    for step in range(4):
+        at = NOW + minutes(step)
+        cycle(appliances, home, due(appliances, at), at)
+    assert home.commands == [(MAIN, True)] and appliances.started() == {}
+    assert appliances.failures == {} and appliances.held == {identity: 'power_on_unanswered'}
+    assert shown(appliances, NOW + minutes(3), due(appliances, NOW))['hint'] == 'power_on_unanswered'
+
+
+def test_a_device_that_is_on_but_not_ready_is_not_switched_on_again(directory):
+    appliances, identity = program(directory, power_switch=MAIN)
+    home = Machine()
+    home.states[OPERATION] = 'inactive'
+    for step in range(3):
+        at = NOW + minutes(step)
+        cycle(appliances, home, due(appliances, at), at)
+    assert home.commands == [] and appliances.held == {identity: 'appliance_not_ready'}
+
+
+def test_a_new_run_is_switched_on_again_but_the_same_run_only_once(directory):
+    appliances, identity = program(directory, power_switch=MAIN)
+    home = off(Machine())
+    home.wakes = False
+    for step in range(3):
+        at = NOW + minutes(step)
+        cycle(appliances, home, due(appliances, at), at)
+    assert home.commands == [(MAIN, True)]
+    appliances.cancel(identity, NOW + minutes(3))
+    appliances.schedule(identity, NOW + minutes(3))
+    home.states[MAIN] = 'off'
+    cycle(appliances, home, due(appliances, NOW + minutes(4)), NOW + minutes(4))
+    assert home.commands == [(MAIN, True), (MAIN, True)]
+
+
+def test_without_a_state_entity_the_power_switch_tells_that_the_device_is_ready(directory):
+    appliances, identity = program(directory, power_switch=MAIN, state_entity='', state_ready=[], state_running=[])
+    home = Machine()
+    home.states[MAIN] = 'off'
+    cycle(appliances, home, due(appliances, NOW), NOW)
+    # Switched on; its switch says on, so the program starts, and the accepted command confirms it.
+    assert home.commands == [(MAIN, True)]
+    home.execute(appliances)
+    appliances.tick(home, due(appliances, NOW), NOW)
+    assert home.commands == [(MAIN, True), (SELECT, PROGRAM)] and shown(appliances, NOW)['state'] == 'running'
+
+
+def test_without_a_power_switch_a_device_that_is_off_is_only_waited_for(directory):
+    appliances, identity = program(directory)
+    home = off(Machine())
+    cycle(appliances, home, due(appliances, NOW), NOW)
+    assert home.commands == [] and appliances.held == {identity: 'appliance_not_ready'}
+    assert shown(appliances, NOW, due(appliances, NOW))['hint'] == 'appliance_not_ready'
+
+
+@pytest.mark.parametrize('values, reason, field', [
+    ({'power_switch': 'sensor.power'}, 'invalid_entity', 'power_switch'),
+    ({'power_switch': 'button.power'}, 'invalid_entity', 'power_switch'),
+    ({'power_switch': 'switch.A b'}, 'invalid_entity', 'power_switch'),
+    ({'power_switch': 3}, 'invalid_entity', 'power_switch'),
+    ({'entity': BUTTON, 'program': '', 'release_entity': '', 'state_entity': '', 'state_ready': [], 'state_running': [],
+      'power_switch': MAIN}, 'invalid_entity', 'power_switch'),
+])
+def test_an_invalid_power_switch_is_refused(directory, values, reason, field):
+    appliances = opened(directory)
+    with pytest.raises(BackendError) as failure:
+        appliances.configure({**DISHWASHER, **PROGRAM_START, **values}, NOW)
+    assert failure.value.reason == reason and field in failure.value.fields
+
+
+def test_a_power_switch_of_another_appliance_or_of_the_integration_is_refused(directory):
+    appliances, _ = program(directory, power_switch=MAIN)
+    with pytest.raises(BackendError) as failure:
+        appliances.configure({**DISHWASHER, 'name': 'Zweite', 'entity': MAIN}, NOW)
+    assert (failure.value.reason, failure.value.fields) == ('entity_in_use', ['entity'])
+    other = {**DISHWASHER, **PROGRAM_START, 'name': 'Dritte', 'entity': 'select.other_program', 'power_switch': MAIN}
+    with pytest.raises(BackendError) as failure:
+        appliances.configure(other, NOW)
+    assert (failure.value.reason, failure.value.fields) == ('entity_in_use', ['power_switch'])
+    appliances.reserved = frozenset({'switch.wallbox'})
+    with pytest.raises(BackendError) as failure:
+        appliances.configure({**other, 'power_switch': 'switch.wallbox'}, NOW)
+    assert (failure.value.reason, failure.value.fields) == ('entity_in_use', ['power_switch'])
+
+
+def test_an_unavailable_power_switch_is_a_failure_and_nothing_is_sent(directory):
+    appliances, identity = program(directory, power_switch=MAIN)
+    home = off(Machine())
+    home.states[MAIN] = 'unavailable'
+    cycle(appliances, home, due(appliances, NOW), NOW)
+    assert home.commands == [] and appliances.failures[identity]['reason'] == 'entity_unavailable'
+    assert 'power_switch' in appliances.failures[identity]['fields']

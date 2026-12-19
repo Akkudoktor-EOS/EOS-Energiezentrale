@@ -84,7 +84,9 @@ mit der Kennung `appliance/<kennung>` und dem Grund (`entity_unavailable`, `sett
 `entity_in_use`), solange er besteht, und danach als behoben. Ein Start über eine Programmauswahl, der auf das
 Gerät wartet, erscheint nicht als Fehler, sondern einmal je Änderung als Hinweis `appliances_waiting` (Kennung
 `appliance_waiting`, Grund `release_missing` Fernstart nicht freigegeben, `appliance_not_ready` Gerät nicht
-bereit oder `program_missing` Programm nicht mehr angeboten; nur Letzteres als Warnung) und danach als behoben.
+bereit, `program_missing` Programm nicht mehr angeboten oder `power_on_unanswered` Gerät eingeschaltet, aber nicht
+bereit; die beiden Letzten als Warnung) und danach als behoben. Das Einschalten selbst steht einmal je Start als
+`Appliance switched on for its start: appliance=<kennung>` im Protokoll.
 `appliances_unsaved` steht an,
 solange eine bereits geltende Entscheidung (Ausschalten, Entzug des automatischen Starts) nicht gespeichert
 werden konnte. Befehle an Geräte laufen außerhalb des

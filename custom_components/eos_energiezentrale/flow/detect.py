@@ -100,13 +100,15 @@ class ProgramStart:
     starts the chosen program, the entity that says whether it may be started from afar, the state of the
     device, and the selection that holds the program chosen on the device (the program to start unless asked
     otherwise). ``ready`` and ``running`` are the states that mean the device can be started and that its
-    program runs, as the state entity spells them."""
+    program runs, as the state entity spells them. ``power`` is the switch that turns the device on, which
+    EOS does before the start when the device is released and switched off."""
     select: str
     release: str
     state: str
     chosen: str
     ready: tuple
     running: tuple
+    power: str = ''
 
 
 # Home Connect (HA core ``home_connect``, 2026.12): choosing an option of the "active program" selection starts
@@ -114,7 +116,7 @@ class ProgramStart:
 # allowed", ``operation_state`` the sensor whose states are ``ready``, ``delayedstart`` and ``run`` among others.
 PROGRAM_STARTS = {
     'home_connect': ProgramStart('active_program', 'remote_start', 'operation_state', 'selected_program',
-                                 ('ready',), ('run', 'delayedstart')),
+                                 ('ready',), ('run', 'delayedstart'), 'power'),
 }
 # Smart plugs and switches: an appliance when the names say which one. MQTT carries anything (Zigbee2MQTT,
 # Tasmota, but also storages and chargers): there a device is a plug with a switch of its own, when it is nothing else.
@@ -759,11 +761,13 @@ def _program_start(device, spec):
     if select is None:
         return None
     release, state, chosen = row(spec.release, 'binary_sensor'), row(spec.state, 'sensor'), row(spec.chosen, 'select')
+    power = row(spec.power, 'switch') if spec.power else None
     chosen_program = chosen.current if chosen is not None and chosen.current in select.options else ''
     return {'entity': select.entity_id, 'program': chosen_program,
             **({'release_entity': release.entity_id} if release is not None else {}),
             **({'state_entity': state.entity_id, 'state_ready': list(spec.ready), 'state_running': list(spec.running)}
-               if state is not None else {})}
+               if state is not None else {}),
+            **({'power_switch': power.entity_id} if power is not None else {})}
 
 
 def _appliance(device, consumption):

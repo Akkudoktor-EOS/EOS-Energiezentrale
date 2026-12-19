@@ -28,7 +28,10 @@ OPERATIONS = ('save', 'remove', 'schedule', 'cancel', 'start', 'finish')
 # Most options of a selection offered as programs.
 MAX_PROGRAMS = 100
 # The field a start that waits for its device names.
-HOLD_FIELDS = {'program_missing': 'program', 'release_missing': 'release_entity', 'appliance_not_ready': 'state_entity'}
+HOLD_FIELDS = {'program_missing': 'program', 'release_missing': 'release_entity', 'appliance_not_ready': 'state_entity',
+               'power_on_unanswered': 'power_switch'}
+# Waits that call for a look at the device; the others are only information.
+HOLD_WARNINGS = frozenset({'program_missing', 'power_on_unanswered'})
 # Settings the Home Assistant entities of an appliance change.
 ENTITY_FIELDS = frozenset({'auto', 'energy_wh', 'duration_min'})
 
@@ -91,7 +94,7 @@ class ApplianceService:
             # A start that waits for the device is no failure: it is reported once and resolved when it goes on.
             self.coordinator.issue_log.update('appliances_waiting', [
                 {'id': f'appliance/{identity}', 'code': 'appliance_waiting', 'scope': f'appliance/{identity}',
-                 'severity': 'warning' if reason == 'program_missing' else 'info',
+                 'severity': 'warning' if reason in HOLD_WARNINGS else 'info',
                  'details': {'reason': reason, 'fields': [HOLD_FIELDS[reason]]}} for identity, reason in appliances.held.items()])
             self.coordinator.issue_log.update('appliances_storage', [
                 {'id': 'appliances/storage', 'code': 'appliances_unsaved', 'scope': 'appliances', 'severity': 'warning'}]
@@ -150,7 +153,7 @@ class ApplianceService:
         ``programs`` lists the options of every selection that may start a program. Release and state
         entities are only read, so entities controlled elsewhere stay on offer for them.
         """
-        result = {'control': [], 'power': [], 'release': [], 'state': [], 'programs': {}, 'chosen': {}}
+        result = {'control': [], 'power': [], 'release': [], 'state': [], 'switch': [], 'programs': {}, 'chosen': {}}
         taken = self.reserved() | self.own_entities()
         for state in self.coordinator.hass.states.async_all():
             row = {'entity': state.entity_id, 'name': state.name}
@@ -164,6 +167,9 @@ class ApplianceService:
                     and state.attributes.get('unit_of_measurement') in ('W', 'kW') else None)
             if kind:
                 result[kind].append(row)
+            if state.domain in SWITCHES:
+                # Switches that switch the device on before its program starts; never one controlled elsewhere.
+                result['switch'].append(row)
             options = state.attributes.get('options') if state.domain in SELECTS else None
             if isinstance(options, (list, tuple)):
                 result['programs'][state.entity_id] = [item for item in options if isinstance(item, str)][:MAX_PROGRAMS]

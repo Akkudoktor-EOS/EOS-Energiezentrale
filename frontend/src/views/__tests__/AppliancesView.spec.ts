@@ -9,7 +9,8 @@ const NOW = Date.parse('2026-11-11T12:00:00Z')
 const PLUG = 'switch.dishwasher'
 const PROGRAM = 'select.dishwasher_active_program'
 const MACHINE = { name: 'Geschirrspüler', kind: 'dishwasher', energy_wh: 1200, duration_min: 180, entity: PROGRAM, program: 'eco_50',
-  release_entity: 'binary_sensor.dishwasher_remote_start', state_entity: 'sensor.dishwasher_operation_state', state_ready: ['ready'], state_running: ['run', 'delayedstart'] }
+  release_entity: 'binary_sensor.dishwasher_remote_start', state_entity: 'sensor.dishwasher_operation_state', state_ready: ['ready'], state_running: ['run', 'delayedstart'],
+  power_switch: 'switch.dishwasher_power' }
 const DISHWASHER = { name: 'Geschirrspüler', kind: 'dishwasher', energy_wh: 1200, duration_min: 180 }
 let root: HTMLElement
 
@@ -115,6 +116,7 @@ describe('household appliances', () => {
   it('asks for the program of a selection, presets the chosen one and sends what releases and confirms the start', async () => {
     const choices = { control: [{ entity: PROGRAM, name: 'Geschirrspüler Aktives Programm' }], power: [],
       release: [{ entity: MACHINE.release_entity, name: 'Geschirrspüler Fernstart' }], state: [{ entity: MACHINE.state_entity, name: 'Geschirrspüler Betriebszustand' }],
+      switch: [{ entity: MACHINE.power_switch, name: 'Geschirrspüler Einschalter' }],
       programs: { [PROGRAM]: ['eco_50', 'auto_2'] }, chosen: { [PROGRAM]: 'eco_50' } }
     const { sent, click, fill, submit } = open([], { choices })
     await click('add')
@@ -131,12 +133,14 @@ describe('household appliances', () => {
     expect([...root.querySelectorAll('#appliance-programs option')].map(item => item.getAttribute('value'))).toEqual(['eco_50', 'auto_2'])
     await fill('release_entity', MACHINE.release_entity)
     await fill('state_entity', MACHINE.state_entity)
+    await fill('power_switch', MACHINE.power_switch)
+    expect(root.querySelector('form')?.textContent).toContain('Geschirrspüler Einschalter')
     await fill('state_ready', 'ready')
     await fill('state_running', 'run, delayedstart,')
     await submit()
     expect(sent).toEqual([{ save: { name: 'Geschirrspüler', kind: 'dishwasher', entity: PROGRAM, power_entity: '', energy_wh: 1200, duration_min: 180,
       window_start: '00:00', window_end: '00:00', repeat: 'request', auto: false, program: 'eco_50', release_entity: MACHINE.release_entity,
-      state_entity: MACHINE.state_entity, state_ready: ['ready'], state_running: ['run', 'delayedstart'] } }])
+      state_entity: MACHINE.state_entity, state_ready: ['ready'], state_running: ['run', 'delayedstart'], power_switch: MACHINE.power_switch } }])
   })
 
   it('edits a stored selection with all its program values and shows why its start waits', async () => {
@@ -145,9 +149,17 @@ describe('household appliances', () => {
     expect(root.querySelector('.appliance-card [data-advice]')).toBeNull()
     await click('edit')
     expect(root.querySelector<HTMLInputElement>('[name="state_running"]')!.value).toBe('run, delayedstart')
+    expect(root.querySelector<HTMLInputElement>('[name="power_switch"]')!.value).toBe(MACHINE.power_switch)
     await submit()
     expect(sent).toEqual([{ save: { ...DISHWASHER, id: 'geschirrspuler', entity: PROGRAM, power_entity: '', window_start: '00:00', window_end: '00:00', repeat: 'request', auto: false,
-      program: 'eco_50', release_entity: MACHINE.release_entity, state_entity: MACHINE.state_entity, state_ready: ['ready'], state_running: ['run', 'delayedstart'] } }])
+      program: 'eco_50', release_entity: MACHINE.release_entity, state_entity: MACHINE.state_entity, state_ready: ['ready'], state_running: ['run', 'delayedstart'],
+      power_switch: MACHINE.power_switch } }])
+  })
+
+  it('says that a device switched on does not get ready, without an error', async () => {
+    const { text } = open([{ config: MACHINE }], { patch: { hint: 'power_on_unanswered' } })
+    expect(text('.appliance-card [data-hint]')).toContain('eingeschaltet')
+    expect(root.querySelector('.appliance-card .field-error')).toBeNull()
   })
 
   it('points a power switch of a device that starts programs to the program selection without touching it', async () => {

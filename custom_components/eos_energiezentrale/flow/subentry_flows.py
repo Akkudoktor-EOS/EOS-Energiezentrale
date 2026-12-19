@@ -134,7 +134,7 @@ def entities_of(rows):
             found |= set(entity_values(values))
         appliance = row.get('pending') if isinstance(row.get('pending'), dict) else row
         found |= {source[key] for source, keys in ((row, ('soc_entity', 'range_entity', 'connected_entity')),
-                                                   (appliance, ('entity', 'power_entity')))
+                                                   (appliance, ('entity', 'power_entity', 'power_switch')))
                   for key in keys if isinstance(source.get(key), str) and '.' in source[key]}
     return found
 
@@ -1307,7 +1307,8 @@ class ApplianceFlow(Detected, ConfigSubentryFlow):
     def defaults():
         return {'name': '', 'kind': 'dishwasher', 'entity': '', 'power_entity': '', 'energy_wh': 1000,
                 'duration_min': 120, 'window_start': '00:00', 'window_end': '00:00', 'repeat': 'request', 'auto': False,
-                'program': '', 'release_entity': '', 'state_entity': '', 'state_ready': [], 'state_running': []}
+                'program': '', 'release_entity': '', 'state_entity': '', 'state_ready': [], 'state_running': [],
+                'power_switch': ''}
 
     async def async_step_user(self, user_input=None):
         if not self.available():
@@ -1413,7 +1414,8 @@ class ApplianceFlow(Detected, ConfigSubentryFlow):
         else:
             entity = user_input.get('entity') or ''
             # What belongs to a program start is asked again for another selection and dropped without one.
-            reset = {'program': '', 'release_entity': '', 'state_entity': '', 'state_ready': [], 'state_running': []}
+            reset = {'program': '', 'release_entity': '', 'state_entity': '', 'state_ready': [], 'state_running': [],
+                     'power_switch': ''}
             config.update(entity=entity, auto=user_input.get('auto') is True,
                           **({} if entity == config.get('entity') and entity.startswith('select.') else reset))
         return config
@@ -1487,7 +1489,8 @@ class ApplianceFlow(Detected, ConfigSubentryFlow):
             ready, running = (split_states(user_input.get(key)) for key in ('state_ready', 'state_running'))
             config = {**self.config, 'program': user_input.get('program') or '',
                       'release_entity': user_input.get('release_entity') or '',
-                      'state_entity': user_input.get('state_entity') or '', 'state_ready': ready, 'state_running': running}
+                      'state_entity': user_input.get('state_entity') or '', 'state_ready': ready, 'state_running': running,
+                      'power_switch': user_input.get('power_switch') or ''}
             if bool(config['state_entity']) != bool(ready) or bool(config['state_entity']) != bool(running):
                 errors['base'] = 'state_values_needed'
             else:
@@ -1502,6 +1505,7 @@ class ApplianceFlow(Detected, ConfigSubentryFlow):
                 selector.SelectSelectorConfig(options=options, custom_value=not options, mode=selector.SelectSelectorMode.DROPDOWN)),
             optional('release_entity', c.get('release_entity')): entity(('binary_sensor', 'switch', 'input_boolean')),
             optional('state_entity', c.get('state_entity')): entity(('sensor',)),
+            optional('power_switch', c.get('power_switch')): entity(('switch', 'input_boolean')),
             vol.Optional('state_ready', default=', '.join(c.get('state_ready') or ())): text(),
             vol.Optional('state_running', default=', '.join(c.get('state_running') or ())): text()}
         return self.async_show_form(step_id='program', data_schema=FoldedSchema(fields), errors=errors, last_step=True)

@@ -211,13 +211,15 @@ class ApplianceSubentries(HomeAssistantCase):
         # The program chosen on the appliance is offered; the selection of another setting (spin speed) is not taken for it.
         self.assertEqual(suggested(fields['program'][0]), 'dishcare_dishwasher_program_eco_50')
         self.assertEqual(self.stored(), [])
+        self.assertIn('power_switch', fields)
         result = await flow.async_step_program({'program': self.PROGRAMS[1], 'release_entity': self.RELEASE,
                                                 'state_entity': self.OPERATION, 'state_ready': 'ready',
-                                                'state_running': 'run, DelayedStart'})
+                                                'state_running': 'run, DelayedStart', 'power_switch': 'switch.dw_power'})
         self.assertEqual(result['type'], 'create_entry', result.get('errors'))
         (row,) = self.stored()
-        self.assertEqual((row['entity'], row['program'], row['release_entity'], row['state_entity'], row['auto']),
-                         (self.SELECT, self.PROGRAMS[1], self.RELEASE, self.OPERATION, True))
+        self.assertEqual((row['entity'], row['program'], row['release_entity'], row['state_entity'], row['auto'],
+                          row['power_switch']),
+                         (self.SELECT, self.PROGRAMS[1], self.RELEASE, self.OPERATION, True, 'switch.dw_power'))
         self.assertEqual((row['state_ready'], row['state_running']), (['ready'], ['run', 'delayedstart']))
 
     async def test_without_a_chosen_program_the_user_picks_one_and_nothing_is_guessed(self):
@@ -240,7 +242,8 @@ class ApplianceSubentries(HomeAssistantCase):
     async def test_changing_a_program_appliance_to_a_switch_drops_what_belongs_to_the_program(self):
         await self.program_device()
         flow, _ = await self.to_program_page()
-        result = await flow.async_step_program({'program': self.PROGRAMS[0], 'release_entity': self.RELEASE})
+        result = await flow.async_step_program({'program': self.PROGRAMS[0], 'release_entity': self.RELEASE,
+                                                'power_switch': 'switch.dw_power'})
         self.assertEqual(result['type'], 'create_entry')
         await self.settle()
         self.entries.sync()
@@ -250,7 +253,8 @@ class ApplianceSubentries(HomeAssistantCase):
         result = await flow.async_step_control({'entity': 'input_boolean.dishwasher', 'auto': True})
         self.assertEqual(result['reason'], 'reconfigure_successful', result.get('errors'))
         (row,) = self.stored()
-        self.assertEqual((row['entity'], row['program'], row['release_entity']), ('input_boolean.dishwasher', '', ''))
+        self.assertEqual((row['entity'], row['program'], row['release_entity'], row['power_switch']),
+                         ('input_boolean.dishwasher', '', '', ''))
 
     async def test_a_power_sensor_another_appliance_uses_is_not_suggested_again(self):
         entities = er.async_get(self.hass)

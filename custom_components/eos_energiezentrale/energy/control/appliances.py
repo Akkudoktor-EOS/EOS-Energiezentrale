@@ -47,7 +47,7 @@ TIME = re.compile(r'(?:[01]\d|2[0-3]):[0-5]\d\Z')
 IDENTITY = re.compile(r'[a-z][a-z0-9_]{0,31}\Z')
 FIELDS = frozenset({'id', 'name', 'kind', 'entity', 'power_entity', 'energy_wh', 'duration_min',
                     'window_start', 'window_end', 'repeat', 'auto',
-                    'program', 'release_entity', 'state_entity', 'state_ready', 'state_running'})
+                    'program', 'release_entity', 'state_entity', 'state_ready', 'state_running', 'power_switch'})
 # Longest name of a program and states that count as ready or running, and how many of them there may be.
 TEXT_MAX = 120
 STATE_MAX = 8
@@ -63,8 +63,10 @@ CONFIRM_S = 300
 PRESS_CONFIRM_S = 60
 # A program start shows in the device state after this time at the latest; a maker's cloud may need a while.
 PROGRAM_CONFIRM_S = 120
+# A device switched on for a program start shows ready after this time at the latest.
+POWER_ON_S = 120
 # Reasons why a program start waits for the device; the next cycle looks again while the window is open.
-HOLDS = frozenset({'program_missing', 'release_missing', 'appliance_not_ready'})
+HOLDS = frozenset({'program_missing', 'release_missing', 'appliance_not_ready', 'power_on_unanswered'})
 # After a withdrawn start its command may still arrive; the device is watched this long.
 SETTLE_S = 60
 # EOS brings removed devices back when its whole configuration is written; own ids stay known this long.
@@ -105,7 +107,7 @@ def validate(row):
         rejected('unknown_fields')
     value = {'kind': 'other', 'entity': '', 'power_entity': '', 'window_start': '00:00', 'window_end': '00:00',
              'repeat': 'request', 'auto': False, 'program': '', 'release_entity': '', 'state_entity': '',
-             'state_ready': [], 'state_running': [], **row}
+             'state_ready': [], 'state_running': [], 'power_switch': '', **row}
     name = value.get('name')
     if not isinstance(name, str) or not 1 <= len(name.strip()) <= 40 or not name.isprintable():
         rejected('invalid_appliance', 'name')
@@ -139,7 +141,7 @@ def validate(row):
 
 
 def _validate_program(value):
-    """Program, release and state entities belong to a ``select`` start and are empty otherwise."""
+    """Program, release, state and power switch belong to a ``select`` start and are empty otherwise."""
     selected = domain(value['entity']) in SELECTS
     program = value['program']
     if not isinstance(program, str) or not selected and program:
@@ -147,7 +149,7 @@ def _validate_program(value):
     value['program'] = program.strip()
     if selected and not (1 <= len(value['program']) <= TEXT_MAX and value['program'].isprintable()):
         rejected('program_required', 'program')
-    for key, domains in (('release_entity', RELEASES), ('state_entity', {'sensor'})):
+    for key, domains in (('release_entity', RELEASES), ('state_entity', {'sensor'}), ('power_switch', SWITCHES)):
         entity = value[key]
         if not isinstance(entity, str) or entity and (not selected or not ENTITY.fullmatch(entity) or domain(entity) not in domains):
             rejected('invalid_entity', key)
@@ -247,6 +249,8 @@ class Appliances:
         # reported (``held``) only while the start is due.
         self.hints = {}
         self.held = {}
+        # The one command that switched a device on for the start of this run, per appliance (not stored).
+        self.powered = {}
         # Appliances a switch starts although their device could start a program; set by the caller.
         self.advice = {}
 
@@ -312,8 +316,10 @@ class Appliances:
         """Create or edit an appliance."""
         config = validate(values)
         others = [row['config'] for row in self.rows if row['config']['id'] != config.get('id')]
-        if config['entity'] and (config['entity'] in self.reserved or config['entity'] in {item['entity'] for item in others}):
-            rejected('entity_in_use', 'entity')
+        used = {item[key] for item in others for key in ('entity', 'power_switch')}
+        for key in ('entity', 'power_switch'):
+            if config[key] and (config[key] in self.reserved or config[key] in used):
+                rejected('entity_in_use', key)
         if 'id' in config:
             row = self.row(config['id'])
             if phase(row) in ACTIVE:
@@ -466,7 +472,7 @@ class Appliances:
 
     def _forget(self, identity):
         for store in (self.low_since, self.off_since, self.stop_since, self.failures, self.retry_at, self.hints,
-                      self.held):
+                      self.held, self.powered):
             store.pop(identity, None)
         self.pressed.discard(identity)
 
@@ -507,7 +513,8 @@ class Appliances:
             return
         if phase(row) is None and domain(config['entity']) in SELECTS:
             problem = self._problem(row, ha)
-            if problem and problem[0] in HOLDS:
+            # A device that is only switched off is switched on when its start is due: nothing to tell before.
+            if problem and problem[0] in HOLDS and not (problem[0] == 'appliance_not_ready' and self._switched_off(config, ha)):
                 self.hints[config['id']] = problem[0]
         if phase(row) is None and (self._ordered(row, plan, now) or config['id'] in self.failures):
             problem = self._require_ready(row, ha, wait=True)
@@ -515,11 +522,37 @@ class Appliances:
             if self._ordered(row, plan, now):
                 if problem:
                     # No error: the device is not ready yet, e.g. its remote start is not allowed. Looked at again next cycle.
-                    self.held[config['id']] = problem[0]
+                    reason = self._power_on(row, ha, now) if problem[0] == 'appliance_not_ready' else problem[0]
+                    self.held[config['id']] = self.hints[config['id']] = reason
                 elif self._fits(row, now):
                     self._start(row, ha, now, automatic=True)
                 else:
                     self.waiting.add(config['id'])
+
+    @staticmethod
+    def _switched_off(config, ha):
+        return bool(config['power_switch']) and ha.state(config['power_switch']).get('state') == 'off'
+
+    def _power_on(self, row, ha, now):
+        """Switch a device on that waits only for that, once for this run; the reason to go on waiting.
+
+        Only reached with the device released (the release is checked first) and its program on offer.
+        The next cycles wait for it to be ready, none sends the command again. A device that does not
+        show ready within ``POWER_ON_S`` (or whose switch refused) is reported, still without an error.
+        """
+        config, run = row['config'], row['run']
+        attempt = self.powered.get(config['id'])
+        if attempt is not None and attempt['run'] != run['id']:
+            attempt = None
+        if attempt is None:
+            if self._switched_off(config, ha):
+                command = Command(config['id'], run['id'], config['power_switch'], True)
+                self.powered[config['id']] = {'run': run['id'], 'at': now, 'failed': False, 'command': command}
+                self.commands.append(command)
+                _LOGGER.info('Appliance switched on for its start: appliance=%s', config['id'])
+            return 'appliance_not_ready'
+        late = (now - attempt['at']).total_seconds() > POWER_ON_S
+        return 'power_on_unanswered' if attempt['failed'] or late else 'appliance_not_ready'
 
     def _fits(self, row, now):
         """The average power of the run still fits into the grid import limit."""
@@ -585,7 +618,9 @@ class Appliances:
             return 'entity_unavailable', 'entity'
         if domain(entity) not in SELECTS:
             return None
-        for field in ('release_entity', 'state_entity'):
+        if config['power_switch'] in self.reserved:
+            return 'entity_in_use', 'power_switch'
+        for field in ('release_entity', 'state_entity', 'power_switch'):
             if config[field] and ha.state(config[field]).get('state') in (None, 'unavailable'):
                 return 'entity_unavailable', field
         attributes = ha.state(entity).get('attributes')
@@ -594,9 +629,15 @@ class Appliances:
             return 'program_missing', 'program'
         if config['release_entity'] and ha.state(config['release_entity']).get('state') != 'on':
             return 'release_missing', 'release_entity'
-        if config['state_entity'] and self._device_state(config, ha) not in config['state_ready']:
+        if self._unready(config, ha):
             return 'appliance_not_ready', 'state_entity'
         return None
+
+    def _unready(self, config, ha):
+        """The device is not ready to start: by its state, without one by its power switch not being on."""
+        if config['state_entity']:
+            return self._device_state(config, ha) not in config['state_ready']
+        return bool(config['power_switch']) and ha.state(config['power_switch']).get('state') != 'on'
 
     def _require_ready(self, row, ha, *, wait=False):
         """Refuse a start that cannot be sent; with ``wait`` a start that only has to wait is returned instead."""
@@ -645,6 +686,11 @@ class Appliances:
 
     def command_done(self, command, error):
         """Result of a sent command; whether a switch followed it is read from its state in the next cycle."""
+        attempt = self.powered.get(command.identity)
+        if attempt is not None and attempt['command'] is command:
+            # Switching on is no start: a refusal only ends the wait for the device, as late as ready would.
+            attempt['failed'] = error is not None
+            return
         if self.in_flight.get(command.identity) is command:
             del self.in_flight[command.identity]
         row = next((row for row in self.rows or [] if row['run'] and row['run']['id'] == command.run), None)

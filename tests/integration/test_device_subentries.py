@@ -1165,7 +1165,7 @@ class FoundDevices(SubentryCase):
 class FoundHomeConnect(SubentryCase):
     """A Home Connect dishwasher is offered with the selection that starts its program, not with its power switch."""
 
-    async def test_a_found_dishwasher_brings_its_program_release_and_state_and_never_its_power_switch(self):
+    async def test_a_found_dishwasher_brings_its_program_release_state_and_its_power_switch_to_switch_it_on(self):
         from homeassistant.helpers import device_registry as dr, entity_registry as er
         from homeassistant.config_entries import ConfigEntry
         entry = ConfigEntry(domain='home_connect', data={}, options={}, version=1, minor_version=1, source='user',
@@ -1192,12 +1192,13 @@ class FoundHomeConnect(SubentryCase):
         self.assertEqual(form['step_id'], 'found')
         await flow.async_step_found({'device': f"appliance:{device.id}"})
         self.assertEqual({key: flow.config[key] for key in ('kind', 'entity', 'program', 'release_entity', 'state_entity',
-                                                            'state_ready', 'state_running')}, {
+                                                            'state_ready', 'state_running', 'power_switch')}, {
             'kind': 'dishwasher', 'entity': 'select.geschirrspuler_active_program', 'program': programs[1],
             'release_entity': 'binary_sensor.geschirrspuler_remote_start',
             'state_entity': 'sensor.geschirrspuler_operation_state', 'state_ready': ['ready'],
-            'state_running': ['run', 'delayedstart']})
-        self.assertNotIn('switch.', str(flow.config))
+            'state_running': ['run', 'delayedstart'], 'power_switch': 'switch.geschirrspuler_power'})
+        # The power switch is not what starts the appliance.
+        self.assertEqual(flow.config['entity'], 'select.geschirrspuler_active_program')
 
 
 class FoundCharger(SubentryCase):

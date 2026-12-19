@@ -65,7 +65,8 @@ class ApplianceTests(ApplianceCase):
     async def test_the_panel_offers_switches_and_power_sensors_to_assign(self):
         choices = (await self.send())['result']['choices']
         self.assertEqual(choices, {'control': [{'entity': PLUG, 'name': 'Kitchen plug'}], 'power': [{'entity': 'sensor.plug', 'name': 'plug'}],
-                                   'release': [{'entity': PLUG, 'name': 'Kitchen plug'}], 'state': [], 'programs': {}, 'chosen': {}})
+                                   'release': [{'entity': PLUG, 'name': 'Kitchen plug'}], 'state': [],
+                                   'switch': [{'entity': PLUG, 'name': 'Kitchen plug'}], 'programs': {}, 'chosen': {}})
 
     async def test_a_created_appliance_is_planned_started_and_reported_to_eos(self):
         created = (await self.send(save=DISHWASHER))['result']['appliances'][0]
@@ -233,6 +234,7 @@ class ApplianceTests(ApplianceCase):
 
 
 SELECT, RELEASE, OPERATION = 'select.dishwasher_active_program', 'binary_sensor.dishwasher_remote_start', 'sensor.dishwasher_operation_state'
+MAIN = 'input_boolean.dishwasher_power'
 PROGRAM = 'dishcare_dishwasher_program_eco_50'
 OPTIONS = [PROGRAM, 'dishcare_dishwasher_program_auto_1']
 PROGRAM_DISHWASHER = {**DISHWASHER, 'entity': SELECT, 'program': PROGRAM, 'release_entity': RELEASE, 'state_entity': OPERATION,
@@ -257,8 +259,8 @@ class ProgramStartTests(ApplianceCase):
         self.hass.states.async_set(RELEASE, 'on', {'friendly_name': 'Remote start'})
         self.hass.states.async_set(OPERATION, 'ready', {'device_class': 'enum', 'friendly_name': 'Operation state'})
 
-    async def due(self):
-        await self.send(save=PROGRAM_DISHWASHER)
+    async def due(self, **values):
+        await self.send(save={**PROGRAM_DISHWASHER, **values})
         await self.send(schedule='dishwasher')
         await self.settle()
         self.app.plan = self.plan(next(iter(self.written()[1])))
@@ -269,6 +271,38 @@ class ProgramStartTests(ApplianceCase):
         self.assertIn({'entity': SELECT, 'name': 'Active program'}, choices['control'])
         self.assertIn({'entity': RELEASE, 'name': 'Remote start'}, choices['release'])
         self.assertEqual(choices['state'], [{'entity': OPERATION, 'name': 'Operation state'}])
+
+    async def test_a_switched_off_device_is_switched_on_once_and_its_program_starts_when_it_is_ready(self):
+        self.hass.states.async_set(MAIN, 'off', {'friendly_name': 'Power'})
+        self.hass.states.async_set(OPERATION, 'inactive', {'device_class': 'enum'})
+
+        async def power_on(call):
+            self.calls.append((call.service, call.data['entity_id']))
+            self.hass.states.async_set(MAIN, 'on')
+        for service in ('turn_on', 'turn_off'):
+            self.hass.services.async_register('input_boolean', service, power_on)
+        await self.due(power_switch=MAIN)
+        with self.assertNoLogs('custom_components.eos_energiezentrale', 'WARNING'):
+            for _ in range(3):
+                data = await self.poll(self.coordinator)
+                await self.settle()
+        row = data['appliances'][0]
+        self.assertEqual((self.calls, self.selected, row['error'], row['hint']), ([('turn_on', MAIN)], [], False, 'appliance_not_ready'))
+        self.hass.states.async_set(OPERATION, 'ready', {'device_class': 'enum'})
+        await self.poll(self.coordinator)
+        await self.settle()
+        self.assertEqual((self.calls, self.selected, self.coordinator.data['appliances'][0]['state']),
+                         ([('turn_on', MAIN)], [(SELECT, PROGRAM)], 'running'))
+
+    async def test_a_device_without_a_release_is_not_switched_on(self):
+        self.hass.states.async_set(MAIN, 'off')
+        self.hass.states.async_set(RELEASE, 'off')
+        self.hass.states.async_set(OPERATION, 'inactive', {'device_class': 'enum'})
+        await self.due(power_switch=MAIN)
+        for _ in range(3):
+            data = await self.poll(self.coordinator)
+            await self.settle()
+        self.assertEqual((self.calls, self.selected, data['appliances'][0]['hint']), ([], [], 'release_missing'))
 
     async def test_a_program_is_started_through_the_selection_and_confirmed_by_the_operation_state(self):
         await self.due()
