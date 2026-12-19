@@ -840,7 +840,8 @@ class Vehicles(SubentryCase):
         with patch(EOS_CONFIG, return_value=EOS_WITHOUT_VEHICLES):
             flow = await self.wallbox_form()
             for change, errors in (({'status': 'select.wallbox_mode'}, {'status': 'pick_select_sensor'}),
-                                   ({'plugged': '', 'status': ''}, {'status': 'pick_select_sensor'}),
+                                   # Both left empty: the error says that one of the two is needed.
+                                   ({'plugged': '', 'status': ''}, {'status': 'status_or_plug'}),
                                    # A field of the collapsed section cannot show an error of its own.
                                    ({'enable': 'sensor.not_a_switch'}, {'base': 'advanced_invalid'})):
                 with self.subTest(change=change):
@@ -853,6 +854,8 @@ class Vehicles(SubentryCase):
         german = json.loads((ROOT / 'custom_components' / DOMAIN / 'translations/de.json').read_text(encoding='utf-8'))
         self.assertEqual(german['config_subentries']['vehicle']['error']['pick_select_sensor'],
                          'Bitte einen Sensor oder eine Auswahlliste wählen.')
+        self.assertTrue(german['config_subentries']['vehicle']['error']['status_or_plug'].startswith(
+            'Bitte den Status der Wallbox oder darunter „Stecker verbunden“ wählen.'))
 
     async def test_mappings_are_prefilled_in_a_collapsed_section_and_checked(self):
         params, _ = generic_wallbox()

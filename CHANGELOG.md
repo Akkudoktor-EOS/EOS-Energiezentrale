@@ -12,7 +12,8 @@ die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Rele
 
 ### Bugfixes
 
-- Keine.
+- Einrichtung: Wurde die Seite während der Einrichtung neu geladen oder geschlossen, zum Beispiel während EOS den ersten Plan rechnet, blieb die angefangene Einrichtung bis zum Neustart von Home Assistant offen, und jeder neue Versuch endete mit „Die Konfiguration läuft bereits“. Ein neuer Start ersetzt jetzt die liegengebliebene Einrichtung; ein gefundenes EOS, das auf Bestätigung wartet, bleibt angeboten.
+- Wallbox „Andere Wallbox (über Home Assistant)“: Die Einrichtung schlug als Status der Wallbox jeden Sensor vor, der einen Zustand meldet, in einem frischen Home Assistant etwa „Backup-Manager-Zustand“. Ein Status wird jetzt nur vorgeschlagen, wenn er zum Gerät oder zur Integration der Wallbox gehört oder nach einer Wallbox oder einem Auto benannt ist. Blieben Status und Stecker beide leer, hieß es nur „Bitte einen Sensor oder eine Auswahlliste wählen“; jetzt sagt die Meldung, dass einer von beiden nötig ist. Der Status ist nicht mehr als optional beschriftet.
 
 ### Breaking Changes
 
