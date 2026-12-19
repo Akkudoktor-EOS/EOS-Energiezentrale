@@ -73,6 +73,20 @@ def test_homeassistant_not_readable_writes_nothing_and_says_so(tmp_path, caplog)
     assert 'climate_read_failed' in caplog.text
 
 
+def test_an_outage_of_home_assistant_is_logged_once_and_its_end_too(tmp_path, caplog):
+    plant = Plant(tmp_path)
+    plant.ha.unreadable = True
+    with caplog.at_level(logging.INFO):
+        for minute in range(4):
+            plant.cycle(minute, power=1000.0)
+        assert caplog.text.count('climate_read_failed') == 1
+        plant.ha.unreadable = False
+        plant.cycle(5, power=1000.0)
+        plant.cycle(6, power=1000.0)
+    assert caplog.text.count('climate_read_failed') == 2
+    assert caplog.text.count('readable again') == 1
+
+
 @pytest.mark.parametrize('room', [
     {'state': 'unavailable', 'attributes': {'unit_of_measurement': '°C'}},
     {'state': 'unknown', 'attributes': {'unit_of_measurement': '°C'}},

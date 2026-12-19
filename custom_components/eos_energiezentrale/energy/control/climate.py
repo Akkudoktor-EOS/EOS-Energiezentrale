@@ -104,6 +104,7 @@ class ClimateControl:
         self.runtime = {}
         self.started = None
         self.occupied = None
+        self.unreadable = False
         self.view = self.build_view([])
         if self.storage_error:
             _LOGGER.warning('Climate settings unusable (climate_storage_invalid); the heat area stays off')
@@ -152,11 +153,17 @@ class ClimateControl:
         try:
             rows = self.ha.read(self.entities() if self.mode != 'off' else self.occupancy_entities())
         except Exception as error:
-            _LOGGER.warning('Climate devices not readable (climate_read_failed): exception=%s', type(error).__name__)
+            if not self.unreadable:
+                # Once per outage, not every cycle.
+                _LOGGER.warning('Climate devices not readable (climate_read_failed): exception=%s', type(error).__name__)
+            self.unreadable = True
             self.view = self.build_view([] if self.mode == 'off' else [
                 {'id': device_id(device['entity']), 'entity': device['entity'], 'status': 'unreadable'}
                 for device in self.devices], planning)
             return self.view
+        if self.unreadable:
+            _LOGGER.info('Climate devices readable again (climate_read_failed resolved)')
+            self.unreadable = False
         if self.mode == 'off':
             self.occupied = self.any_occupied([self.occupancy(rows, device['occupancy_entity']) for device in self.devices])
             self.view = self.build_view([], planning)

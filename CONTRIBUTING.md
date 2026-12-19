@@ -206,7 +206,8 @@ custom_components/eos_energiezentrale/
 ├── const.py, coordinator.py, entity.py                                   HA-Konvention
 ├── bridge/       HA-Seite des Kerns: Zustands-/Dienstzugriff für Treiber, Wettervorhersage und
 │                 die Dienste des Coordinators: EOS-Abgleich (eos_sync), Inbetriebnahme
-│                 (commissioning), Energiebilanz (accounting), Startseite (overview), Verlauf (history)
+│                 (commissioning), Energiebilanz (accounting), Startseite (overview), Verlauf (history),
+│                 Wärmebereich mit Klimageräten (climate)
 ├── flow/         Hilfsmodule des Config-Flows: Formulare, Menüs, Übersetzungen,
 │                 Validierung, Protokollierung von Konfigurationsfehlern
 ├── panel/        Panel: Registrierung in HA, authentifizierte Websocket-API (frontend.py)
@@ -214,11 +215,13 @@ custom_components/eos_energiezentrale/
 └── energy/       HA-freier Kern (Ports & Adapters); im Wurzelordner nur Pakete
     ├── sdk/          öffentliche Plugin-API: Verträge, Fehler, Prüfungen, HTTP, Zustände, Werte
     ├── model/        reine Fachentscheidungen ohne Ein-/Ausgabe
-    ├── control/      Controller, Flotte, Geräte, Plugin-Registry, Einstellungen, Ladeziele
+    ├── control/      Controller, Flotte, Geräte, Plugin-Registry, Einstellungen, Ladeziele,
+    │                 Wärmebereich (`climate.py`: Betriebsart, Speicher, Ausführung)
     ├── vehicles/     Zuordnung, Ladegrenzen, Leerlaufhinweise, SoC-Projektion
     ├── measurements/ Messquellen, Schätzungen, Verbrauch
     ├── eos/          EOS-Preise, -Messwerte, -Status, -Inbetriebnahme, Geräteprofile
-    ├── heating/      Wärmepumpen-Datenblätter als EOS-Profil, Heizkurven der Regler
+    ├── heating/      Wärmepumpen-Datenblätter als EOS-Profil, Heizkurven der Regler,
+    │                 Klimageräte (Einstellungen, Sollwertregeln)
     ├── accounting/   Energiebilanz, Tarife, Ersparnis, CO2, Berichtswerte
     ├── views/        reine Anzeigedaten und Backend-Status für das Panel
     ├── adapters/     EOS- und InfluxDB-Client, atomares Speichern, lokale Historie

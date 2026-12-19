@@ -79,6 +79,42 @@ dynamische Null-Einspeisung um. Fehlender oder abgelaufener Plan gibt den Speich
 zurück. Fehler bei Gerätebefehlen deaktivieren die Regelung. Eine unbestätigte
 Rückgabe bleibt als Störung sichtbar und kann mit Ausschalten erneut versucht werden.
 
+## Wärmesteuerung für Klimageräte
+
+Der Bereich **Wärme** (Einstellungen → Wärme) stellt `climate`-Entitäten nach der
+geplanten Wärme des EOS-Wärmeplans ein: Solltemperatur, Lüfterstufe und Betriebsart.
+Er hat die eigene Betriebsart **Aus**, **Probebetrieb** und **An** und ist unabhängig
+von der Steuerung für Speicher und E-Auto; der Schalter **Energiesteuerung** gilt für
+ihn nicht. Gerät anschließen, Regeln, Standardwerte und Probebetrieb neben einer
+bestehenden Steuerung stehen im README (Abschnitt „Klimagerät und Luft-Luft-Wärmepumpe“).
+
+Technisch läuft der Bereich im Takt der Regelung (alle fünf Sekunden) nach der Regelung
+von Speicher und E-Auto, im Executor von Home Assistant:
+
+- Die Eingaben sind der Wärmeplan der Heizzone (geplante Wärme je Plan-Intervall), der
+  Raumwert des gewählten Sensors (mit der üblichen Aktualitätsprüfung) und der
+  Gerätezustand. Bei mehreren Geräten wird die geplante Wärme nach Nennleistung verteilt.
+- Ein kurzer EOS-Ausfall ändert nichts: Der zuletzt abgerufene Plan gilt je Gerät bis zur
+  eingestellten Höchstdauer (Standard 15 min), danach der manuelle Sollwert. Bis zum ersten
+  Plan nach einem Start, höchstens 3 Minuten, wird nichts geschrieben.
+- Befehle gehen als `climate.set_temperature`, `climate.set_hvac_mode` und
+  `climate.set_fan_mode` in einem eigenen Home-Assistant-Kontext; andere Dienste und
+  Entitäten spricht der Bereich nicht an. Eine Änderung des Geräts aus einem anderen Kontext,
+  die nicht der letzte eigene Befehl erklärt, gilt als Eingriff von Hand und pausiert die
+  Automatik für dieses Gerät.
+- Ein Befehl ist erst bestätigt, wenn der Gerätezustand ihn zeigt (nicht blockierend,
+  dreimal je 60 Sekunden, danach alle 10 Minuten); Sollwertänderungen folgen im Abstand von
+  mindestens 2 Minuten. Infrarotgeräte ohne Rückmeldung bekommen den letzten Befehl im
+  einstellbaren Abstand erneut (Standard aus).
+- Im **Probebetrieb** entsteht dieselbe Entscheidung, aber kein einziger Dienstaufruf. Das
+  Panel und der Sensor **Wärme-Sollwert** zeigen den gewünschten Wert.
+- Die Einstellungen liegen in `climate.json` im Speicherordner der Integration, unabhängig
+  von der gespeicherten Steuerfreigabe (`control.json`). Eine unlesbare Datei lässt den Bereich
+  aus; sie wird nicht stillschweigend überschrieben.
+- Mit einem Belegungssensor meldet die Energiezentrale die Anwesenheit der Heizzone als
+  Messwert `zone1-presence` an EOS (`docs/EOS_SETUP.md`, Abschnitt „Anwesenheit an EOS
+  melden“). Meldungen und Kennungen stehen in `docs/LOGGING.md`.
+
 ## Speichergrenzen
 
 Mindest- und Maximal-SoC werden unter Panel → Einstellungen → Hausspeicher oder
