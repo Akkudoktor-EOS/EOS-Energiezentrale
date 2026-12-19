@@ -3643,7 +3643,7 @@
         "topology_separate": "separados",
         "eos_found": "Ya lo hemos buscado y hemos encontrado EOS: {which}.{configured}\n\nSi la dirección de abajo es correcta, pulsa **Siguiente**.",
         "eos_since": ", en marcha desde {since}",
-        "eos_configured": " Este EOS ya está configurado. La configuración muestra lo que cambia antes de guardar.",
+        "eos_configured": "Este EOS ya está configurado. La configuración muestra lo que cambia antes de guardar.",
         "eos_missing": "Ya lo hemos buscado, pero no hemos encontrado EOS. Si EOS funciona como complemento, la dirección es `{eos_addon_url}`; si funciona en otro equipo, pon su dirección en lugar de `homeassistant.local`. ¿Aún no tienes EOS? [Cómo instalar EOS]({guides}) (en alemán).",
         "current": "Actualmente: {current}.",
         "plane": "{kwp} kWp hacia {direction}",

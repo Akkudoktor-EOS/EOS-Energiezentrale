@@ -245,3 +245,19 @@ def test_texts_name_no_web_address_and_take_examples_from_placeholders(language)
 
     walk(texts(language), ())
     assert found == []
+
+
+@pytest.mark.parametrize('language', ['strings', 'de', 'en', 'es'])
+def test_texts_have_no_leading_or_trailing_spaces(language):
+    """hassfest refuses translations that start or end with whitespace."""
+    found = []
+
+    def walk(node, path):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                walk(value, (*path, key))
+        elif isinstance(node, str) and node != node.strip():
+            found.append('.'.join(path))
+
+    walk(texts(language), ())
+    assert found == []
