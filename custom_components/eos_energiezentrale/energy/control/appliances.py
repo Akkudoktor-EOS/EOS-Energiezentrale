@@ -247,6 +247,8 @@ class Appliances:
         # reported (``held``) only while the start is due.
         self.hints = {}
         self.held = {}
+        # Appliances a switch starts although their device could start a program; set by the caller.
+        self.advice = {}
 
     # Storage -----------------------------------------------------------------------------------
     def load(self):
@@ -812,6 +814,7 @@ class Appliances:
         return {**config, 'state': state, 'start': start and start.isoformat(), 'end': end and end.isoformat(),
                 'earliest': run and run['earliest'], 'deadline': run and run['deadline'],
                 'error': config['id'] in self.failures, 'hint': self.hints.get(config['id']),
+                'advice': self.advice.get(config['id']),
                 'mode_timeline': run_timeline(bars, now, unplanned=run is not None and start is None)}
 
 

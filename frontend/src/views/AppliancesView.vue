@@ -17,13 +17,22 @@ const format = createFormat(host, () => props.snapshot.zone)
 
 const KINDS = ['dishwasher', 'washer', 'dryer', 'water_heater', 'pump', 'other'] as const
 interface Choice { readonly entity: string; readonly name: string }
-interface Answer { readonly appliances: readonly Appliance[]; readonly choices: { readonly control: readonly Choice[]; readonly power: readonly Choice[] } }
+interface Choices {
+  readonly control: readonly Choice[]
+  readonly power: readonly Choice[]
+  readonly release?: readonly Choice[]
+  readonly state?: readonly Choice[]
+  /** The options of every selection that may start a program, and the program each appliance shows as chosen. */
+  readonly programs?: Readonly<Record<string, readonly string[]>>
+  readonly chosen?: Readonly<Record<string, string>>
+}
+interface Answer { readonly appliances: readonly Appliance[]; readonly choices: Choices }
 type Operation = 'save' | 'remove' | 'schedule' | 'cancel' | 'start' | 'finish'
 
 const appliances = computed(() => props.snapshot.appliances ?? [])
 const unreadable = computed(() => props.snapshot.appliances_status === 'unreadable')
 const busy = ref(false)
-const choices = ref<Answer['choices'] | null>(null)
+const choices = ref<Choices | null>(null)
 
 // Requests ------------------------------------------------------------------------------------
 const errors = reactive<Record<string, string>>({})
@@ -55,7 +64,7 @@ async function remove(item: Appliance) {
 }
 
 // Form ----------------------------------------------------------------------------------------
-interface Draft { id: string | null; name: string; kind: string; entity: string; power_entity: string; kwh: number | ''; hours: number | ''; window_start: string; window_end: string; repeat: string; auto: boolean }
+interface Draft { id: string | null; name: string; kind: string; entity: string; power_entity: string; kwh: number | ''; hours: number | ''; window_start: string; window_end: string; repeat: string; auto: boolean; program: string; release_entity: string; state_entity: string; state_ready: string; state_running: string }
 const draft = ref<Draft | null>(null)
 const form = ref<HTMLElement | null>(null)
 
@@ -63,8 +72,10 @@ async function edit(item?: Appliance) {
   for (const field of Object.keys(errors)) delete errors[field]
   message.value = ''
   draft.value = item
-    ? { id: item.id, name: item.name, kind: item.kind, entity: item.entity, power_entity: item.power_entity, kwh: item.energy_wh / 1000, hours: item.duration_min / 60, window_start: item.window_start, window_end: item.window_end, repeat: item.repeat, auto: item.auto }
-    : { id: null, name: '', kind: 'dishwasher', entity: '', power_entity: '', kwh: 1, hours: 3, window_start: '00:00', window_end: '00:00', repeat: 'request', auto: false }
+    ? { id: item.id, name: item.name, kind: item.kind, entity: item.entity, power_entity: item.power_entity, kwh: item.energy_wh / 1000, hours: item.duration_min / 60, window_start: item.window_start, window_end: item.window_end, repeat: item.repeat, auto: item.auto,
+        program: item.program, release_entity: item.release_entity, state_entity: item.state_entity, state_ready: item.state_ready.join(', '), state_running: item.state_running.join(', ') }
+    : { id: null, name: '', kind: 'dishwasher', entity: '', power_entity: '', kwh: 1, hours: 3, window_start: '00:00', window_end: '00:00', repeat: 'request', auto: false,
+        program: '', release_entity: '', state_entity: '', state_ready: '', state_running: '' }
   await nextTick()
   form.value?.scrollIntoView?.({ block: 'nearest' })
   form.value?.querySelector<HTMLInputElement>('[name="name"]')?.focus()
@@ -75,7 +86,16 @@ async function edit(item?: Appliance) {
     message.value = explain(error)
   }
 }
-const entityName = (entity: string, kind: 'control' | 'power') => choices.value?.[kind].find(item => item.entity === entity)?.name ?? ''
+const entityName = (entity: string, kind: 'control' | 'power' | 'release' | 'state') => choices.value?.[kind]?.find(item => item.entity === entity)?.name ?? ''
+// A selection starts a program: which one, what releases the start and what the state of the device says.
+const isProgram = computed(() => draft.value?.entity.trim().startsWith('select.') ?? false)
+const programs = computed(() => choices.value?.programs?.[draft.value?.entity.trim() ?? ''] ?? [])
+// The program chosen on the appliance is the preset as long as none is entered.
+function presetProgram() {
+  const value = draft.value
+  if (value && isProgram.value && !value.program.trim()) value.program = choices.value?.chosen?.[value.entity.trim()] ?? ''
+}
+const states = (text: string) => text.split(',').map(item => item.trim()).filter(Boolean)
 const wholeDay = computed(() => draft.value !== null && draft.value.window_start === draft.value.window_end)
 
 async function save() {
@@ -89,6 +109,9 @@ async function save() {
     duration_min: isNumber(value.hours) ? Math.round(value.hours * 60) : 0,
     window_start: value.window_start, window_end: value.window_end, repeat: value.repeat,
     auto: value.auto && value.entity.trim() !== '',
+    // Only a selection has these; for a switch or a button they are not sent at all.
+    ...(isProgram.value ? { program: value.program.trim(), release_entity: value.release_entity.trim(), state_entity: value.state_entity.trim(),
+      state_ready: states(value.state_ready), state_running: states(value.state_running) } : {}),
   })
   if (saved) {
     draft.value = null
@@ -146,12 +169,37 @@ const open = (item: Appliance) => item.state !== 'off' && item.state !== 'missed
         <input v-model="draft.entity" name="entity" type="text" list="appliance-control" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="switch.…" :aria-invalid="Boolean(errors.entity)">
         <small v-if="errors.entity" class="field-error">{{ errors.entity }}</small><small v-else>{{ entityName(draft.entity, 'control') || t('appliances.entity_info') }}</small>
       </label>
+      <template v-if="isProgram">
+        <label>{{ t('appliances.program') }}
+          <input v-model="draft.program" name="program" type="text" list="appliance-programs" autocomplete="off" autocapitalize="none" spellcheck="false" :aria-invalid="Boolean(errors.program)" @focus="presetProgram">
+          <small v-if="errors.program" class="field-error">{{ errors.program }}</small><small v-else>{{ t('appliances.program_info') }}</small>
+        </label>
+        <label>{{ t('appliances.release_entity') }}
+          <input v-model="draft.release_entity" name="release_entity" type="text" list="appliance-release" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="binary_sensor.…" :aria-invalid="Boolean(errors.release_entity)">
+          <small v-if="errors.release_entity" class="field-error">{{ errors.release_entity }}</small><small v-else>{{ entityName(draft.release_entity, 'release') || t('appliances.release_info') }}</small>
+        </label>
+        <label>{{ t('appliances.program_state_entity') }}
+          <input v-model="draft.state_entity" name="state_entity" type="text" list="appliance-state" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="sensor.…" :aria-invalid="Boolean(errors.state_entity)">
+          <small v-if="errors.state_entity" class="field-error">{{ errors.state_entity }}</small><small v-else>{{ entityName(draft.state_entity, 'state') || t('appliances.program_state_info') }}</small>
+        </label>
+        <label>{{ t('appliances.program_states_ready') }}
+          <input v-model="draft.state_ready" name="state_ready" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="ready" :aria-invalid="Boolean(errors.state_ready)">
+          <small v-if="errors.state_ready" class="field-error">{{ errors.state_ready }}</small><small v-else>{{ t('appliances.states_info') }}</small>
+        </label>
+        <label>{{ t('appliances.program_states_running') }}
+          <input v-model="draft.state_running" name="state_running" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="run, delayedstart" :aria-invalid="Boolean(errors.state_running)">
+          <small v-if="errors.state_running" class="field-error">{{ errors.state_running }}</small>
+        </label>
+      </template>
       <label>{{ t('appliances.power_entity') }}
         <input v-model="draft.power_entity" name="power_entity" type="text" list="appliance-power" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="sensor.…" :aria-invalid="Boolean(errors.power_entity)">
         <small v-if="errors.power_entity" class="field-error">{{ errors.power_entity }}</small><small v-else>{{ entityName(draft.power_entity, 'power') || t('appliances.power_info') }}</small>
       </label>
     </div>
     <datalist id="appliance-control"><option v-for="item in choices?.control" :key="item.entity" :value="item.entity">{{ item.name }}</option></datalist>
+    <datalist id="appliance-programs"><option v-for="item in programs" :key="item" :value="item" /></datalist>
+    <datalist id="appliance-release"><option v-for="item in choices?.release" :key="item.entity" :value="item.entity">{{ item.name }}</option></datalist>
+    <datalist id="appliance-state"><option v-for="item in choices?.state" :key="item.entity" :value="item.entity">{{ item.name }}</option></datalist>
     <datalist id="appliance-power"><option v-for="item in choices?.power" :key="item.entity" :value="item.entity">{{ item.name }}</option></datalist>
     <label class="check"><input v-model="draft.auto" name="auto" type="checkbox" :disabled="!draft.entity.trim()">{{ t('appliances.auto') }}</label>
     <p class="footnote">{{ t('appliances.auto_info') }}</p>
@@ -170,6 +218,8 @@ const open = (item: Appliance) => item.state !== 'off' && item.state !== 'missed
         <h2>{{ item.name }}</h2>
         <p class="appliance-state" role="status">{{ stateText(item) }}</p>
         <p v-if="item.error" class="field-error">{{ t('appliances.command_failed') }}</p>
+        <p v-if="item.hint" class="appliance-alert" role="status" :data-hint="item.hint">{{ t(`appliances.hint_${item.hint}`) }}</p>
+        <p v-if="item.advice" class="footnote" :data-advice="item.advice">{{ t(`appliances.advice_${item.advice}`) }}</p>
         <small>{{ summary(item) }}</small>
         <small>{{ controlText(item) }}</small>
       </div>

@@ -7,6 +7,9 @@ import { RequestError } from '@/utils/bridge'
 
 const NOW = Date.parse('2026-11-11T12:00:00Z')
 const PLUG = 'switch.dishwasher'
+const PROGRAM = 'select.dishwasher_active_program'
+const MACHINE = { name: 'Geschirrspüler', kind: 'dishwasher', energy_wh: 1200, duration_min: 180, entity: PROGRAM, program: 'eco_50',
+  release_entity: 'binary_sensor.dishwasher_remote_start', state_entity: 'sensor.dishwasher_operation_state', state_ready: ['ready'], state_running: ['run', 'delayedstart'] }
 const DISHWASHER = { name: 'Geschirrspüler', kind: 'dishwasher', energy_wh: 1200, duration_min: 180 }
 let root: HTMLElement
 
@@ -20,7 +23,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function open(rows: readonly unknown[], options: { planned?: number[][]; answer?: BackendRequest; status?: string } = {}) {
+function open(rows: readonly unknown[], options: { planned?: number[][]; answer?: BackendRequest; status?: string; choices?: Record<string, unknown>; patch?: Record<string, unknown> } = {}) {
   const sent: Record<string, unknown>[] = []
   const toast = vi.fn()
   const request = (async (action: string, values: Record<string, unknown> = {}) => {
@@ -29,9 +32,10 @@ function open(rows: readonly unknown[], options: { planned?: number[][]; answer?
       sent.push(values)
       if (options.answer) return options.answer(action, values)
     }
-    return { appliances: [], choices: { control: [{ entity: PLUG, name: 'Steckdose Küche' }], power: [] } }
+    return { appliances: [], choices: options.choices ?? { control: [{ entity: PLUG, name: 'Steckdose Küche' }], power: [] } }
   }) as BackendRequest
-  const appliances = rows.length ? backend('appliances', rows, { now: NOW, planned: options.planned ?? [] }) : []
+  const computed = rows.length ? backend<Record<string, unknown>[]>('appliances', rows, { now: NOW, planned: options.planned ?? [] }) : []
+  const appliances = options.patch ? computed.map(item => ({ ...item, ...options.patch })) : computed
   const context = testContext({ snapshot: { zone: 'Europe/Berlin', appliances, appliances_status: options.status ?? null } as unknown as PanelSnapshot, request, now: NOW })
   mountAppliances(context, 'appliances-root', toast)
   const click = async (action: string) => {
@@ -106,6 +110,51 @@ describe('household appliances', () => {
     const { text, actions } = open([{ config: DISHWASHER, action }], planned ? { planned } : {})
     expect(text('.appliance-state')).toContain(state)
     expect(actions()).toEqual(expected)
+  })
+
+  it('asks for the program of a selection, presets the chosen one and sends what releases and confirms the start', async () => {
+    const choices = { control: [{ entity: PROGRAM, name: 'Geschirrspüler Aktives Programm' }], power: [],
+      release: [{ entity: MACHINE.release_entity, name: 'Geschirrspüler Fernstart' }], state: [{ entity: MACHINE.state_entity, name: 'Geschirrspüler Betriebszustand' }],
+      programs: { [PROGRAM]: ['eco_50', 'auto_2'] }, chosen: { [PROGRAM]: 'eco_50' } }
+    const { sent, click, fill, submit } = open([], { choices })
+    await click('add')
+    expect(root.querySelector('[name="program"]')).toBeNull()
+    await fill('name', 'Geschirrspüler')
+    await fill('energy_wh', '1.2')
+    await fill('duration_min', '3')
+    await fill('entity', PROGRAM)
+    const program = root.querySelector<HTMLInputElement>('[name="program"]')!
+    expect(program.value).toBe('')
+    program.dispatchEvent(new Event('focus'))
+    await flush()
+    expect(program.value).toBe('eco_50')
+    expect([...root.querySelectorAll('#appliance-programs option')].map(item => item.getAttribute('value'))).toEqual(['eco_50', 'auto_2'])
+    await fill('release_entity', MACHINE.release_entity)
+    await fill('state_entity', MACHINE.state_entity)
+    await fill('state_ready', 'ready')
+    await fill('state_running', 'run, delayedstart,')
+    await submit()
+    expect(sent).toEqual([{ save: { name: 'Geschirrspüler', kind: 'dishwasher', entity: PROGRAM, power_entity: '', energy_wh: 1200, duration_min: 180,
+      window_start: '00:00', window_end: '00:00', repeat: 'request', auto: false, program: 'eco_50', release_entity: MACHINE.release_entity,
+      state_entity: MACHINE.state_entity, state_ready: ['ready'], state_running: ['run', 'delayedstart'] } }])
+  })
+
+  it('edits a stored selection with all its program values and shows why its start waits', async () => {
+    const { sent, click, submit, text } = open([{ config: MACHINE }], { patch: { hint: 'release_missing' } })
+    expect(text('.appliance-card [data-hint]')).toBe('Fernstart an der Maschine freigeben')
+    expect(root.querySelector('.appliance-card [data-advice]')).toBeNull()
+    await click('edit')
+    expect(root.querySelector<HTMLInputElement>('[name="state_running"]')!.value).toBe('run, delayedstart')
+    await submit()
+    expect(sent).toEqual([{ save: { ...DISHWASHER, id: 'geschirrspuler', entity: PROGRAM, power_entity: '', window_start: '00:00', window_end: '00:00', repeat: 'request', auto: false,
+      program: 'eco_50', release_entity: MACHINE.release_entity, state_entity: MACHINE.state_entity, state_ready: ['ready'], state_running: ['run', 'delayedstart'] } }])
+  })
+
+  it('points a power switch of a device that starts programs to the program selection without touching it', async () => {
+    const { sent, text } = open([{ config: { ...DISHWASHER, entity: PLUG } }], { patch: { advice: 'program_start' } })
+    expect(text('.appliance-card [data-advice]')).toContain('Programmauswahl')
+    expect(root.querySelector('.appliance-card [data-hint]')).toBeNull()
+    expect(sent).toEqual([])
   })
 
   it('schedules on request and deletes only after confirmation', async () => {

@@ -52,6 +52,12 @@ export interface ApplianceConfig {
   readonly window_end: string
   readonly repeat: 'request' | 'daily'
   readonly auto: boolean
+  /** Program start through a selection: the program, what releases the start and what the device state says. */
+  readonly program: string
+  readonly release_entity: string
+  readonly state_entity: string
+  readonly state_ready: readonly string[]
+  readonly state_running: readonly string[]
 }
 
 export interface Appliance extends ApplianceConfig {
@@ -62,6 +68,10 @@ export interface Appliance extends ApplianceConfig {
   readonly deadline?: string | null
   /** The last command to the assigned entity failed. */
   readonly error?: boolean
+  /** Why a program start waits for the device (no error): the panel says what to do. */
+  readonly hint?: 'program_missing' | 'release_missing' | 'appliance_not_ready' | null
+  /** A switch starts this appliance although its device can start a program. */
+  readonly advice?: 'program_start' | null
   readonly mode_timeline?: readonly ModeInterval[]
 }
 

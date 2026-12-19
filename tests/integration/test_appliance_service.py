@@ -320,3 +320,26 @@ class ProgramStartTests(ApplianceCase):
     async def test_a_program_start_without_program_is_refused_with_field_and_reason(self):
         answer = await self.send(save={**PROGRAM_DISHWASHER, 'program': ''})
         self.assertEqual(answer['error']['translation_placeholders'], {'reason': 'program_required', 'fields': 'program'})
+
+    async def test_a_power_switch_of_a_device_that_starts_programs_gets_a_hint_and_is_left_as_it_is(self):
+        from homeassistant.config_entries import ConfigEntry
+        from homeassistant.helpers import device_registry as dr, entity_registry as er
+        from types import MappingProxyType
+        entry = ConfigEntry(domain='home_connect', data={}, options={}, version=1, minor_version=1, source='user', title='HC',
+                            unique_id='hc', discovery_keys=MappingProxyType({}), subentries_data=[])
+        self.hass.config_entries._entries[entry.entry_id] = entry
+        device = dr.async_get(self.hass).async_get_or_create(config_entry_id=entry.entry_id, identifiers={('home_connect', 'dw')})
+        registry = er.async_get(self.hass)
+        power = registry.async_get_or_create('switch', 'home_connect', 'dw-power', device_id=device.id, translation_key='power',
+                                             suggested_object_id='dishwasher_power').entity_id
+        registry.async_get_or_create('select', 'home_connect', 'dw-active', device_id=device.id, translation_key='active_program',
+                                     suggested_object_id='dishwasher_active_program')
+        self.hass.states.async_set(power, 'on')
+        await self.send(save={**DISHWASHER, 'entity': power})
+        await self.send(save={**DISHWASHER, 'name': 'Plug', 'entity': PLUG, 'auto': False})
+        await self.poll(self.coordinator)
+        await self.settle()
+        rows = {row['id']: row for row in (await self.poll(self.coordinator))['appliances']}
+        self.assertEqual((rows['dishwasher']['advice'], rows['dishwasher']['entity'], rows['dishwasher']['program']),
+                         ('program_start', power, ''))
+        self.assertIsNone(rows['plug']['advice'])

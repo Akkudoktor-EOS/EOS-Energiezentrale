@@ -12,6 +12,7 @@ from ..energy.control.appliances import BUTTONS, RELEASES, SELECTS, SWITCHES, Ap
 from ..energy.control.controller import Controller
 from ..energy.sdk.failures import BackendError
 from ..energy.sdk.power_supply import PowerSupplyReading, configured_supply, requires_pause
+from ..flow.detect import PROGRAM_STARTS
 
 _LOGGER = logging.getLogger(__name__)
 # EOS gets the runs at once after a change; otherwise they are checked at this interval.
@@ -232,6 +233,24 @@ class ApplianceService:
                                  er.async_entries_for_config_entry(registry, self.coordinator.entry.entry_id))
         return self.own
 
+    def program_advice(self, appliances):
+        """Appliances started by a switch although their device has a selection that starts programs (event loop).
+
+        Home Connect: the power switch only turns the device on, the program starts with the "active program".
+        Nothing is changed; the panel only says so.
+        """
+        registry = er.async_get(self.coordinator.hass)
+        found = {}
+        for row in appliances.rows or []:
+            entity = row['config']['entity']
+            entry = registry.async_get(entity) if domain(entity) in SWITCHES else None
+            spec = PROGRAM_STARTS.get(getattr(entry, 'platform', None))
+            if spec is not None and entry.device_id and any(
+                    item.domain == 'select' and item.translation_key == spec.select
+                    for item in er.async_entries_for_device(registry, entry.device_id)):
+                found[row['config']['id']] = 'program_start'
+        return found
+
     async def async_request(self, values):
         """List the appliances, or apply exactly one operation first."""
         coordinator = self.coordinator
@@ -318,6 +337,7 @@ class ApplianceService:
         if appliances is None or self.coordinator.closing:
             return
         self.own_entities()
+        appliances.advice = self.program_advice(appliances)
         for command in appliances.take_commands():
             # A newer command replaces one Home Assistant has not finished yet.
             previous = self.command_tasks.get(command.identity)
