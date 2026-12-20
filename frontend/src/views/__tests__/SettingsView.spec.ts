@@ -340,14 +340,21 @@ describe('settings', () => {
 })
 
 describe('control areas', () => {
+  const area = (extra: object = {}) => ({ available: true, enabled: false, release_pending: false, ...extra })
+  const shadowArea = (extra: object = {}) => ({ available: true, direct: false, active: false, version: 0, ...extra })
+  const command = (extra: object = {}) => ({ mode: 'GRID_SUPPORT_IMPORT', writes: { 'number.fronius_power': '3000', 'select.fronius_mode': '2' }, at: '2026-11-18T17:40:00Z', last: '2026-11-18T17:40:00Z', count: 1, ...extra })
+  const set = (key: string, target: string) => `[data-control-area="${key}"] [data-area-action="set"][data-target="${target}"]`
+  const pressed = (query: (selector: string) => HTMLElement | null, key: string) =>
+    (['off', 'shadow', 'on'] as const).filter(target => query(set(key, target))?.getAttribute('aria-pressed') === 'true')
+
   it('take over an area only after confirmation and report the result', async () => {
-    const control = { battery: { available: true, enabled: false, release_pending: false }, vehicle: { available: false, enabled: false, release_pending: false } }
+    const control = { battery: area(), vehicle: area({ available: false }) }
     const { $, text, click, calls, refresh, messages } = open({ control })
     await flush()
     await click('[data-section="system"]')
-    expect($<HTMLButtonElement>('[data-control-area="vehicle"] [data-area-action="toggle"]')?.hidden).toBe(true)
+    expect($('[data-control-area="vehicle"] [data-area-action="set"]')).toBeNull()
     expect(text('[data-control-area="vehicle"] .control-area-state')).toBe(messages['control.area_unavailable.vehicle'])
-    await click('[data-control-area="battery"] [data-area-action="toggle"]')
+    await click(set('battery', 'on'))
     expect(text('[data-control-area="battery"] .control-area-confirm p')).toBe(messages['control.area_confirm.battery'])
     expect(document.activeElement?.getAttribute('data-area-action')).toBe('confirm')
     expect(calls.some(([action]) => action === 'control')).toBe(false)
@@ -358,23 +365,162 @@ describe('control areas', () => {
   })
 
   it('name a clear finding of the check when an area is taken over and confirm it with the take-over', async () => {
-    const control = { battery: { available: true, enabled: false, release_pending: false }, vehicle: { available: false, enabled: false, release_pending: false } }
+    const control = { battery: area(), vehicle: area({ available: false }) }
     const check = { status: 'finding', clear: true, confirmed: false, findings: [{ code: 'grid_sign', severity: 'warning', fields: ['grid'], numbers: {} }] }
     const { text, click, calls, messages } = open({ control, measurement_check: check })
     await flush()
     await click('[data-section="system"]')
-    await click('[data-control-area="battery"] [data-area-action="toggle"]')
+    await click(set('battery', 'on'))
     expect(text('[data-control-area="battery"] [data-check-confirm]')).toContain(messages['check.finding.grid_sign'])
     await click('[data-control-area="battery"] [data-area-action="confirm"]')
     expect(calls).toContainEqual(['control', { battery: true, confirm_measurement_check: true }])
   })
 
+  it('ask for no confirmation of the check when shadow mode starts, which controls nothing, but when it goes on', async () => {
+    const check = { status: 'finding', clear: true, confirmed: false, findings: [{ code: 'grid_sign', severity: 'warning', fields: ['grid'], numbers: {} }] }
+    const { $, click, calls } = open({ control: { battery: area() }, shadow: { battery: shadowArea() }, measurement_check: check })
+    await flush()
+    await click('[data-section="system"]')
+    await click(set('battery', 'shadow'))
+    expect($('[data-control-area="battery"] [data-check-confirm]')).toBeNull()
+    await click('[data-control-area="battery"] [data-area-action="confirm"]')
+    expect(calls).toContainEqual(['control', { battery: 'shadow' }])
+    expect(calls.some(([action, values]) => action === 'control' && 'confirm_measurement_check' in values)).toBe(false)
+  })
+
+  it('name the finding again when shadow mode goes on', async () => {
+    const check = { status: 'finding', clear: true, confirmed: false, findings: [{ code: 'grid_sign', severity: 'warning', fields: ['grid'], numbers: {} }] }
+    const { $, click, calls, messages, text } = open({ control: { battery: area() }, shadow: { battery: shadowArea({ active: true, version: 1 }) }, measurement_check: check }, { request: action => (action === 'shadow' ? { battery: { commands: [] } } : {}) })
+    await flush()
+    await click('[data-section="system"]')
+    await click(set('battery', 'on'))
+    expect(text('[data-control-area="battery"] [data-check-confirm]')).toContain(messages['check.finding.grid_sign'])
+    expect($('[data-control-area="battery"] [data-check-confirm]')).not.toBeNull()
+    await click('[data-control-area="battery"] [data-area-action="confirm"]')
+    expect(calls).toContainEqual(['control', { battery: true, confirm_measurement_check: true }])
+  })
+
+  it('show off, shadow mode and on as three states and mark the current one', async () => {
+    const { $, text, messages, context, page } = open({ control: { battery: area(), vehicle: area({ enabled: true }) }, shadow: { battery: shadowArea(), vehicle: shadowArea() } })
+    await flush()
+    await click_system()
+    const query = (selector: string) => $(selector)
+    expect(pressed(query, 'battery')).toEqual(['off'])
+    expect(pressed(query, 'vehicle')).toEqual(['on'])
+    expect(text(set('battery', 'shadow'))).toBe(messages['control.mode_shadow'])
+    expect(text('[data-control-area="battery"] .control-area-state')).toBe(messages['control.area_off'])
+    expect(text('[data-control-area="battery"] [data-shadow-note]')).toBe(messages['control.shadow_info'])
+    context.snapshot = { ...context.snapshot, control: { battery: area(), vehicle: area() }, shadow: { battery: shadowArea({ active: true, version: 1 }), vehicle: shadowArea() } } as PanelSnapshot
+    page.refresh()
+    await flush()
+    expect(pressed(query, 'battery')).toEqual(['shadow'])
+    expect(text('[data-control-area="battery"] .control-area-state')).toBe(messages['control.area_shadow'])
+  })
+
+  async function click_system() {
+    document.querySelector<HTMLElement>('[data-section="system"]')?.click()
+    await flush()
+  }
+
+  it('start shadow mode after a confirmation that says nothing is written', async () => {
+    const { text, click, calls, messages, $ } = open({ control: { battery: area() }, shadow: { battery: shadowArea() } })
+    await flush()
+    await click('[data-section="system"]')
+    await click(set('battery', 'shadow'))
+    expect(text('[data-control-area="battery"] .control-area-confirm p')).toBe(messages['control.shadow_confirm'])
+    expect(text('[data-control-area="battery"] [data-area-action="confirm"]')).toBe(messages['control.shadow_start'])
+    expect(calls.some(([action]) => action === 'control')).toBe(false)
+    await click('[data-control-area="battery"] [data-area-action="confirm"]')
+    expect(calls).toContainEqual(['control', { battery: 'shadow' }])
+    expect(text('#control-result')).toBe(messages['control.area_shadow_set.battery'])
+    expect($('[data-control-area="battery"] .control-area-confirm')).toBeNull()
+  })
+
+  it('say that a running control is released before shadow mode starts', async () => {
+    const { $, click, calls } = open({ control: { vehicle: area({ enabled: true }) }, shadow: { vehicle: shadowArea() } })
+    await flush()
+    await click('[data-section="system"]')
+    await click(set('vehicle', 'shadow'))
+    const texts = [...document.querySelectorAll('[data-control-area="vehicle"] .control-area-confirm p')].map(item => item.textContent)
+    expect(texts).toHaveLength(2)
+    expect($('[data-control-area="vehicle"] [data-area-action="confirm"]')?.className).not.toContain('danger')
+    await click('[data-control-area="vehicle"] [data-area-action="confirm"]')
+    expect(calls).toContainEqual(['control', { vehicle: 'shadow' }])
+  })
+
+  it('go from shadow mode to on and to off only by an explicit choice', async () => {
+    const { text, click, calls, messages } = open({ control: { battery: area() }, shadow: { battery: shadowArea({ active: true, version: 3 }) } }, { request: action => (action === 'shadow' ? { battery: { commands: [] } } : {}) })
+    await flush()
+    await click('[data-section="system"]')
+    expect(calls.filter(([action]) => action === 'control')).toEqual([])
+    await click(set('battery', 'on'))
+    expect(text('[data-control-area="battery"] .control-area-confirm p')).toBe(messages['control.area_confirm.battery'])
+    await click('[data-control-area="battery"] [data-area-action="cancel"]')
+    await click(set('battery', 'off'))
+    expect(text('[data-control-area="battery"] .control-area-confirm p')).toBe(messages['control.shadow_stop'])
+    expect(text('[data-control-area="battery"] [data-area-action="confirm"]')).toBe(messages['control.shadow_stop_confirm'])
+    await click('[data-control-area="battery"] [data-area-action="confirm"]')
+    expect(calls).toContainEqual(['control', { battery: false }])
+    expect(text('#control-result')).toBe(messages['control.area_shadow_ended.battery'])
+  })
+
+  it('offer no shadow mode for a device with a connection of its own and say why', async () => {
+    const { $, text, click, calls, messages } = open({ control: { battery: area() }, shadow: { battery: shadowArea({ available: false, direct: true }) } })
+    await flush()
+    await click('[data-section="system"]')
+    expect($<HTMLButtonElement>(set('battery', 'shadow'))?.disabled).toBe(true)
+    expect(text('[data-control-area="battery"] [data-shadow-note]')).toBe(messages['control.shadow_direct'])
+    await click(set('battery', 'shadow'))
+    expect($('[data-control-area="battery"] .control-area-confirm')).toBeNull()
+    expect(calls.some(([action]) => action === 'control')).toBe(false)
+  })
+
+  it('list the recorded commands of an area in shadow mode and reload them when they change', async () => {
+    let answer = [command({ count: 3, last: '2026-11-18T17:45:00Z' }), command({ at: '2026-11-18T17:30:00Z', last: '2026-11-18T17:30:00Z', writes: { 'number.fronius_power': '0' } }), command({ event: 'phase_unconfirmed', writes: {}, at: '2026-11-18T17:20:00Z' })]
+    const { $, text, click, calls, messages, context, page } = open({ control: { battery: area() }, shadow: { battery: shadowArea({ active: true, version: 1 }) } }, { request: action => (action === 'shadow' ? { battery: { commands: answer } } : {}) })
+    await flush()
+    await click('[data-section="system"]')
+    expect(calls.filter(([action]) => action === 'shadow')).toHaveLength(1)
+    const items = [...document.querySelectorAll('[data-shadow-commands] li')]
+    expect(items).toHaveLength(3)
+    expect(items[0]?.textContent).toContain('GRID_SUPPORT_IMPORT')
+    expect(items[0]?.textContent).toContain('number.fronius_power')
+    expect(items[0]?.textContent).toContain(messages['control.shadow_repeated']!.replace('{count}', '3').replace(/\{time\}.*/, ''))
+    expect(items[2]?.textContent).toContain(messages['control.shadow_event.phase_unconfirmed'])
+    expect(text('[data-shadow-commands] strong')).toBe(messages['control.shadow_commands'])
+    // Cycles without news do not ask again; a new command does.
+    page.refresh()
+    await flush()
+    expect(calls.filter(([action]) => action === 'shadow')).toHaveLength(1)
+    answer = [command({ writes: { 'number.fronius_power': '500' } }), ...answer]
+    context.snapshot = { ...context.snapshot, shadow: { battery: shadowArea({ active: true, version: 2 }) } } as PanelSnapshot
+    page.refresh()
+    await flush()
+    expect(calls.filter(([action]) => action === 'shadow')).toHaveLength(2)
+    expect(document.querySelectorAll('[data-shadow-commands] li')).toHaveLength(4)
+    expect($('[data-control-area="vehicle"] [data-shadow-commands]')).toBeNull()
+  })
+
+  it('say so when the command list cannot be loaded and when there is none yet', async () => {
+    const { text, messages } = open({ control: { battery: area() }, shadow: { battery: shadowArea({ active: true, version: 1 }) } }, { request: action => { if (action === 'shadow') throw new Error('offline'); return {} } })
+    await flush()
+    await click_system()
+    expect(text('[data-shadow-commands] small')).toBe(messages['control.shadow_unavailable'])
+  })
+
+  it('show an empty list of an area in shadow mode as waiting for the first cycle', async () => {
+    const { text, messages } = open({ control: { battery: area() }, shadow: { battery: shadowArea({ active: true, version: 0 }) } }, { request: action => (action === 'shadow' ? { battery: { commands: [] } } : {}) })
+    await flush()
+    await click_system()
+    expect(text('[data-shadow-commands] small')).toBe(messages['control.shadow_waiting'])
+  })
+
   it('ask again instead of reversing an action whose state changed meanwhile', async () => {
-    const control = (enabled: boolean) => ({ vehicle: { available: true, enabled, release_pending: false } })
+    const control = (enabled: boolean) => ({ vehicle: area({ enabled }) })
     const { $, text, click, calls, page, context, messages } = open({ control: control(true) })
     await flush()
     await click('[data-section="system"]')
-    await click('[data-control-area="vehicle"] [data-area-action="toggle"]')
+    await click(set('vehicle', 'off'))
     context.snapshot = { ...context.snapshot, control: control(false) } as PanelSnapshot
     page.refresh()
     await flush()
@@ -383,10 +529,23 @@ describe('control areas', () => {
     expect(calls.some(([action]) => action === 'control')).toBe(false)
   })
 
-  it('wait for the settings before any change', async () => {
-    const { $ } = open({ settings: {}, control: { battery: { available: true, enabled: true, release_pending: false } } })
+  it('ask again when shadow mode ended meanwhile', async () => {
+    const { $, text, click, calls, page, context, messages } = open({ control: { battery: area() }, shadow: { battery: shadowArea({ active: true, version: 1 }) } }, { request: action => (action === 'shadow' ? { battery: { commands: [] } } : {}) })
     await flush()
-    expect($<HTMLButtonElement>('[data-control-area="battery"] [data-area-action="toggle"]')?.disabled).toBe(true)
+    await click('[data-section="system"]')
+    await click(set('battery', 'on'))
+    context.snapshot = { ...context.snapshot, shadow: { battery: shadowArea() } } as PanelSnapshot
+    page.refresh()
+    await flush()
+    expect($('[data-control-area="battery"] [data-area-action="confirm"]')).toBeNull()
+    expect(text('#control-result')).toBe(messages['control.state_changed'])
+    expect(calls.some(([action]) => action === 'control')).toBe(false)
+  })
+
+  it('wait for the settings before any change', async () => {
+    const { $ } = open({ settings: {}, control: { battery: area({ enabled: true }) } })
+    await flush()
+    expect($<HTMLButtonElement>(set('battery', 'off'))?.disabled).toBe(true)
   })
 })
 

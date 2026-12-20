@@ -172,11 +172,14 @@ class FleetController(Controller):
         self.fleet_display_values=DisplayValues(options.get("display_hold_s",900))
         self.fleet_consumption=ConsumptionBalance()
         self.fleet_alignment=ChargeTransitionDisplay(options.get("display_hold_s",900),options.get("display_transition_s",30))
+        shadow=None
         for index,(identity,values) in enumerate(vehicles):
             child_dir=directory if index==0 else directory/"vehicles"/identity
             child_dir.mkdir(parents=True,exist_ok=True)
             proxy=MeteredAdapter(ha,values,identity,self.targets)
-            config=Configuration(values,proxy,child_dir)
+            # One shadow mode state for the site: loaded with the primary configuration, shared by the others.
+            config=Configuration(values,proxy,child_dir,shadow=shadow)
+            shadow=config.shadow
             config.wallbox.diagnostic_scope = f'vehicle/{index+1}/wallbox'
             if index==0:
                 self.battery_driver=config.battery
@@ -288,6 +291,7 @@ class FleetController(Controller):
             # The snapshot only holds for this cycle: a release afterwards needs current states.
             for _,_,proxy in self.controllers:
                 proxy.rows=None
+            self.close_shadow_cycle(now)
         for _,app,_ in self.controllers:
             app.send_measurements()
 
@@ -377,7 +381,7 @@ class FleetController(Controller):
         self.live["house_total"]=self.live.get("house_total_measured")
         commanded=[app.commanded_car_w for _,app,_ in self.controllers]
         balance=self.fleet_consumption.update(self.live,now,car_enabled=True,heat_enabled=bool(opts["heat_entity"]),
-            commanded_car_w=sum(commanded) if self.armed and all(value is not None for value in commanded) else None,
+            commanded_car_w=sum(commanded) if self.real_domains() and all(value is not None for value in commanded) else None,
             island=supply_view(self.power_supply,now)['state']=='backup')
         balance["consumers"].update({"car/"+identity:value for identity,value in
             split_vehicles(balance["consumers"]["car"],actual,self.targets).items()})
@@ -415,7 +419,7 @@ class FleetController(Controller):
         car_times=[instant(rows.get(proxy.ids["power"],{}).get("last_reported") or rows.get(proxy.ids["power"],{}).get("last_updated")) for _,_,proxy in self.controllers]
         times["car"]=min(car_times) if all(car_times) else None
         commands=[app.last_write for _,app,_ in self.controllers if app.last_write is not None]
-        expected=sum(max(self.targets.get(identity,0),actual[identity] or 0) for identity,_,_ in self.controllers) if 'vehicle' in self.control_domains() else None
+        expected=sum(max(self.targets.get(identity,0),actual[identity] or 0) for identity,_,_ in self.controllers) if 'vehicle' in self.real_domains() else None
         self.flow_display=self.fleet_alignment.update(self.live,times,now,True,bool(opts["heat_entity"]),self.display,
             expected_car_w=expected,command_at=max(commands) if commands else None)
         for payload in snapshots:
@@ -429,7 +433,7 @@ class FleetController(Controller):
                 report[status]=sorted((set(report[status])-set(shared_keys))|set(shared_sources[status]))
         self.history.write(now,self.live)
         if ('battery' not in self.control_domains() or any(app.backup_paused for _,app,_ in self.controllers)
-                or not any(app.owned for _,app,_ in self.controllers)):
+                or not any(app.control_started for _,app,_ in self.controllers)):
             self.grid_charge_refused(None)
             return
         self.control_step="battery_control"

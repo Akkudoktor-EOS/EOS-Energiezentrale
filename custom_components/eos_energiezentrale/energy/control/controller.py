@@ -38,6 +38,7 @@ from ..sdk.failures import (
 from ..sdk.issues import DEVICE_READ_GRACE_S, TransientGrace, failure_details
 from .held_wallbox import stop_reason, support_floor_reached
 from .pv_support import PVSupport
+from .shadow import SHADOW, ShadowState, writes_through_home_assistant
 from .storage_power import PowerTrace, StoragePower, metered_power, reflects
 from ..vehicles.projection import RANGE_MIN_SOC, RangeFactors, car_range_view, projected_vehicle_soc
 from ..eos.status import RUN_GRACE_S, EOSRunStatus
@@ -128,14 +129,20 @@ class Controller:
         self.lock = RLock()
         self.stop_event = Event()
         self.holding = set()
-        self.armed = getattr(config, "control_enabled", False)
+        # Areas in shadow mode (Probebetrieb) live in the configuration; the controllers of a
+        # fleet share them, and the drivers' adapters read them at every write.
+        self.shadow = getattr(config, "shadow", None)
+        if not isinstance(self.shadow, ShadowState):
+            self.shadow = ShadowState()
+        self.scope = dict.fromkeys(DOMAINS, bool(getattr(config, "control_enabled", False)))
         scope = getattr(config, "control_scope", None)
         if isinstance(scope, Mapping):
             self.scope = {domain: scope.get(domain) is True for domain in DOMAINS}
         self.restore_pending = self.armed
         # A remembered intent may follow an unclean stop: devices can still hold
         # the last commands, so explicit OFF or a failed restore must release them.
-        self.owned = self.armed
+        # An area in shadow mode never held a command.
+        self.owned = bool(self.real_domains())
         # Set while control is paused for an unreachable device: the areas to take back,
         # since when and the next attempt ({'scope', 'since', 'retry'}).
         self.connection_pause = None
@@ -254,12 +261,16 @@ class Controller:
 
     @property
     def armed(self):
-        """Any control area is enabled and has a matching controllable device."""
+        """Any control area computes (is on or in shadow mode) and has a matching controllable device."""
         return bool(self.control_domains())
 
     @armed.setter
     def armed(self, enabled):
         self.scope = {domain: bool(enabled) for domain in DOMAINS}
+        # All areas on or all off: no area stays in shadow mode.
+        self.shadow.areas = set()
+        for domain in DOMAINS:
+            self.shadow.forget(domain)
 
     @property
     def owned(self):
@@ -269,13 +280,21 @@ class Controller:
     @owned.setter
     def owned(self, value):
         # Keep an area whose release is still unconfirmed until it is released.
-        self.holding = self.holding | self.control_domains() if value else set()
+        self.holding = self.holding | self.real_domains() if value else set()
+
+    def control_battery_driver(self):
+        battery = getattr(self.config, 'battery', None)
+        return (getattr(self, 'support_driver', None) or getattr(self, 'battery_driver', None)
+                or (battery if hasattr(battery, 'features') else getattr(battery, 'driver', None)))
+
+    @property
+    def control_started(self):
+        """The control cycle passed its readiness check: devices may be commanded, or in shadow
+        mode would be."""
+        return self.owned or (bool(self.shadow_domains()) and not self.restore_pending)
 
     def battery_controllable(self):
-        battery = getattr(self.config, 'battery', None)
-        driver = (getattr(self, 'support_driver', None) or getattr(self, 'battery_driver', None)
-                  or (battery if hasattr(battery, 'features') else getattr(battery, 'driver', None)))
-        features = getattr(driver, 'features', None)
+        features = getattr(self.control_battery_driver(), 'features', None)
         # Every battery command needs charge and discharge limits; a read-only
         # plugin (e.g. Victron without ESS control) offers no storage control.
         return bool(getattr(features, 'charge_limit', False) and getattr(features, 'discharge_limit', False))
@@ -290,14 +309,48 @@ class Controller:
     def controllable(self, domain):
         return self.battery_controllable() if domain == 'battery' else self.vehicle_controllable()
 
-    def control_domains(self):
+    def shadow_capable(self, domain):
+        """Whether shadow mode can hold back every write of the area: only drivers that write
+        through Home Assistant qualify (all wallboxes of a fleet), see ``writes_through_home_assistant``."""
+        if domain == 'battery':
+            return writes_through_home_assistant(self.control_battery_driver())
+        apps = [app for _, app, _ in getattr(self, 'controllers', ())] or [self]
+        return all(writes_through_home_assistant(app.config.wallbox) for app in apps)
+
+    def real_domains(self):
+        """Areas whose devices this controller really commands: on, not in shadow mode."""
         scope = getattr(self, 'scope', {})
         return {domain for domain in DOMAINS if scope.get(domain) and self.controllable(domain)}
 
+    def shadow_domains(self):
+        """Areas in shadow mode: computed like an area that is on, but nothing is written.
+        An area that is on is never in shadow mode."""
+        scope = getattr(self, 'scope', {})
+        return {domain for domain in DOMAINS if domain in self.shadow.areas and not scope.get(domain)
+                and self.controllable(domain) and self.shadow_capable(domain)}
+
+    def control_domains(self):
+        """Areas the control cycle computes: those that are on and those in shadow mode."""
+        return self.real_domains() | self.shadow_domains()
+
     def control_view(self):
-        domains = self.control_domains()
+        domains = self.real_domains()
         return {domain: {'available': self.controllable(domain), 'enabled': domain in domains,
                          'release_pending': domain in self.holding and domain not in domains} for domain in DOMAINS}
+
+    def shadow_view(self, *, commands=False):
+        """Shadow mode per area for the panel: whether it can be chosen, is active and what was recorded."""
+        active = self.shadow_domains()
+        return {domain: {'available': self.controllable(domain) and self.shadow_capable(domain),
+                         'direct': self.controllable(domain) and not self.shadow_capable(domain),
+                         'active': domain in active, **self.shadow.view(domain, commands=commands)}
+                for domain in DOMAINS}
+
+    def close_shadow_cycle(self, now):
+        """End of a control cycle: what the areas in shadow mode would have written is one command."""
+        modes = {'battery': self.battery_control_mode, 'vehicle': self.live.get('car_control')}
+        for domain in self.shadow_domains():
+            self.shadow.close(domain, now, modes[domain])
 
     def close_resources(self):
         """After confirmed device release, stop listeners owned by this controller."""
@@ -305,8 +358,12 @@ class Controller:
         if close is not None:
             close()
 
-    def remember_control(self, enabled):
+    def remember_control(self, enabled, shadow=None):
+        """Persist the intent. ``enabled`` is a bool for all areas or a dict per area; ``shadow`` the
+        areas in shadow mode. All areas on or off at once leave none in shadow mode."""
         scope = dict(enabled) if isinstance(enabled, Mapping) else {domain: enabled for domain in DOMAINS}
+        if shadow is None and not isinstance(enabled, Mapping):
+            shadow = ()
         store = getattr(self.config, "set_control_scope", None)
         if store is not None:
             # Legacy flag for older versions: every controllable area enabled.
@@ -319,44 +376,72 @@ class Controller:
             return
         try:
             store(*arguments)
+            # After the scope: an area in shadow mode stands there as off, for older versions.
+            if shadow is not None and (store_shadow := getattr(self.config, "set_control_shadow", None)) is not None:
+                store_shadow(set(shadow))
         except Exception as error:
             self.record_failure("control_persistence", error)
             raise
         self.errors.pop("control_persistence", None)
 
     def set_control(self, *, battery=None, vehicle=None, persist=True):
-        """Enable or release single control areas. Only an area with a matching
-        controllable device can be enabled."""
+        """Switch single control areas on (True), off (False) or to shadow mode ('shadow').
+
+        Only an area with a matching controllable device can be on, and only one whose drivers
+        all write through Home Assistant can be in shadow mode. On and shadow mode exclude each
+        other. An area that was on is released first; shadow mode starts only after the
+        release is confirmed. A move from shadow mode to on is always an explicit request.
+        """
         with self.lock:
             requested = {'battery': battery, 'vehicle': vehicle}
             if all(value is None for value in requested.values()):
                 raise ValueError("Control area required")
             for domain, value in requested.items():
-                if value is not None and type(value) is not bool:
+                if value is not None and type(value) is not bool and value != SHADOW:
                     raise ValueError("Explicit boolean required for control setting")
-                if value and not self.controllable(domain):
+                if value is True and not self.controllable(domain):
                     raise ValueError("No controllable device for " + domain)
+                if value == SHADOW and not (self.controllable(domain) and self.shadow_capable(domain)):
+                    raise ValueError("Shadow mode unavailable for " + domain)
             self.connection_pause = None
-            scope = {domain: bool(self.scope.get(domain) if value is None else value) and self.controllable(domain)
+            scope = {domain: bool(self.scope.get(domain) if value is None else value is True) and self.controllable(domain)
                      for domain, value in requested.items()}
-            if not any(scope.values()):
+            shadow = {domain: (domain in self.shadow_domains() if value is None else value == SHADOW) and not scope[domain]
+                      for domain, value in requested.items()}
+            if not any(scope.values()) and not any(shadow.values()):
                 return self.set_armed(False, persist=persist)
-            was_armed = self.armed
-            added = {domain for domain in DOMAINS if scope[domain]} - self.control_domains()
+            was_armed = bool(self.real_domains())
+            added = {domain for domain in DOMAINS if scope[domain]} - self.real_domains()
+            # Not yet in shadow mode, and so not persisted: an area still held is released first.
+            started = {domain for domain in DOMAINS if shadow[domain] and domain not in self.holding}
             persistence_error = None
             if persist:
                 try:
-                    self.remember_control(scope)
+                    self.remember_control(scope, shadow=started)
                 except Exception as error:
-                    if added:
+                    # Nothing starts that could not be stored, like an area that is switched on.
+                    if added or started - self.shadow_domains():
                         raise
                     persistence_error = error
             self.scope = scope
+            self.shadow.areas = started
+            for domain in DOMAINS:
+                if domain not in started:
+                    self.shadow.forget(domain)
             if not was_armed:
                 # A fresh takeover waits for valid readings and an EOS plan.
                 self.restore_pending = True
             self.errors.pop("runtime", None)
-            self.release_areas(self.holding - self.control_domains())
+            self.release_areas(self.holding - self.real_domains())
+            # Released and confirmed: the areas that were on may now run in shadow mode, if stored.
+            final = {domain for domain in DOMAINS if shadow[domain]}
+            if persist and final != started:
+                try:
+                    self.remember_control(scope, shadow=final)
+                except Exception as error:
+                    persistence_error = persistence_error or error
+                    final = started
+            self.shadow.areas = final
             if persistence_error is not None:
                 raise persistence_error
 
@@ -491,10 +576,10 @@ class Controller:
         """
         if self.armed:
             # A single released area failed to confirm; retry only that area.
-            if self.holding - self.control_domains():
+            if self.holding - self.real_domains():
                 self.control_step = 'release_retry'
                 try:
-                    self.release_areas(self.holding - self.control_domains())
+                    self.release_areas(self.holding - self.real_domains())
                 except (OSError, ValueError) as error:
                     self.record_failure('release', error)
             else:
@@ -767,6 +852,8 @@ class Controller:
 
     def storage_increase(self, charge, now, grid=None):
         """Grid charging power commanded but not contained in the grid reading yet."""
+        if 'battery' in self.shadow_domains():
+            return 0  # Shadow mode commands nothing: no power is on its way.
         power = self.storage_power
         return self.unmeasured_increase(power.charge_w, power.metered_charge(charge, self.grid_sample(), grid),
                                         power.charge_since, now)
@@ -781,6 +868,8 @@ class Controller:
 
     def vehicle_increase(self, box, now):
         """Charging power released but not contained in the grid reading yet."""
+        if 'vehicle' in self.shadow_domains():
+            return 0  # Shadow mode commands nothing: no power is on its way.
         return self.unmeasured_increase(self.commanded_car_w or 0, self.metered_car(box, self.grid_sample()), self.last_write, now)
 
     def metered_car(self, box, sample):
@@ -1556,7 +1645,10 @@ class Controller:
 
     def tick(self, now, clock):
         """One control cycle, then the exchange with EOS that nothing here waits for."""
-        self.control_tick(now, clock)
+        try:
+            self.control_tick(now, clock)
+        finally:
+            self.close_shadow_cycle(now)
         self.send_measurements()
 
     def send_measurements(self):
@@ -1632,7 +1724,7 @@ class Controller:
         car_enabled = opts.get("wallbox_type") != "none"
         heat_enabled = bool(opts.get("heat_entity"))
         apply_balance(live, self.consumption.update(live, now, car_enabled=car_enabled, heat_enabled=heat_enabled,
-                                                    commanded_car_w=self.commanded_car_w if self.armed else None,
+                                                    commanded_car_w=self.commanded_car_w if self.real_domains() else None,
                                                     island=supply_view(self.power_supply, now)['state'] == 'backup'),
                       car_enabled, heat_enabled)
         live["battery"] = (battery.charge - battery.discharge
@@ -1646,7 +1738,7 @@ class Controller:
             self.display['solar'] = retained
         times=report_times(states,opts,battery_ids if isinstance(battery_ids,Mapping) else {},
                            wallbox_ids if isinstance(wallbox_ids,Mapping) else {},now)
-        self.flow_display=self.flow_alignment.update(live,times,now,car_enabled,heat_enabled,self.display,expected_car_w=self.commanded_car_w if 'vehicle' in self.control_domains() else None,command_at=self.last_write)
+        self.flow_display=self.flow_alignment.update(live,times,now,car_enabled,heat_enabled,self.display,expected_car_w=self.commanded_car_w if 'vehicle' in self.real_domains() else None,command_at=self.last_write)
         battery_order = self.order_for(opts["battery_resource"], now)
         car_order = self.order_for(opts["vehicle_resource"], now) if car_enabled else None
         live["battery_mode"] = battery_order.mode if battery_order else None
@@ -2040,7 +2132,7 @@ class Controller:
         if phase != box.phases or self.phase_target is not None:
             self.phase_target = phase
             self.pv_session = False
-            if not driver.phase(phase, box):
+            if not self.wallbox_phase(driver, phase, box):
                 return
             self.phase_target = None
         if not box.enabled or abs(box.amps - amps) >= 0.05:
@@ -2072,6 +2164,17 @@ class Controller:
             self.note_car_release()
         self.pv_session = solar_only
         live["car_control"] = 'pv_battery' if supported else "pv_only" if solar_only else "eos_pv" if pv else "grid_charge"
+
+    def wallbox_phase(self, driver, phase, box):
+        """Switch the phases; in shadow mode a missing confirmation is no failure: the wallbox
+        never received the request, so it is noted and the switch counts as still pending."""
+        try:
+            return driver.phase(phase, box)
+        except ValueError:
+            if 'vehicle' not in self.shadow_domains():
+                raise
+            self.shadow.note('vehicle', 'phase_unconfirmed', self.command_time(self.cycle_at))
+            return False
 
     def battery_dispatch(self, command, live, minimum=None):
         # Single-device plugins can ignore this optional context; grouped storage
@@ -2274,10 +2377,10 @@ class Controller:
                         "confirmed": self.battery_limits_confirmed == self.battery_limits_request(),
                         "confirmed_at": self.battery_limits_confirmed_at.isoformat()
                             if self.battery_limits_confirmed_at else None},
-                    "control_waiting": self.armed and self.restore_pending,
+                    "control_waiting": bool(self.real_domains()) and self.restore_pending,
                     "control_paused": self.backup_paused,
-                    "armed": self.armed, "release_pending": bool(self.holding - self.control_domains()),
-                    "control": self.control_view(),
+                    "armed": bool(self.real_domains()), "release_pending": bool(self.holding - self.real_domains()),
+                    "control": self.control_view(), "shadow": self.shadow_view(),
                     "eos_measurements": self.eos_measurements.diagnostics(),
                     "eos_cache": {resource:{"remaining_s":max(0,300-(now-failed).total_seconds())} for resource,failed in self.eos_failure_since.items() if resource in self.resource_plans and (now-failed).total_seconds()<300 and self.order_for(resource,now) is not None},
                     "errors": self.visible_errors(now), "error_details": dict(self.error_details), "last_failure": self.last_failure, "zone": opts["timezone"],

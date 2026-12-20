@@ -78,7 +78,7 @@ def async_remove_panel(hass):
 
 @websocket_api.websocket_command({
     vol.Required("type"): DOMAIN + "/request",
-    vol.Required("action"): vol.In(["snapshot", "history", "language", "settings", "control", "accounting", "weather_forecast", "client_event", "eos_setup", "overview", "appliances", "forecast_overview", "profiles"]),
+    vol.Required("action"): vol.In(["snapshot", "history", "language", "settings", "control", "accounting", "weather_forecast", "client_event", "eos_setup", "overview", "appliances", "forecast_overview", "profiles", "shadow"]),
     vol.Optional("values", default={}): dict,
     vol.Optional("language"): str,
 })
@@ -117,6 +117,8 @@ async def websocket_request(hass, connection, msg):
             result = await coordinator.async_forecast_overview(values)
         elif action == 'profiles':
             result = await coordinator.async_profiles(values)
+        elif action == 'shadow':
+            result = await coordinator.async_shadow()
         elif action == "language":
             result = await hass.async_add_executor_job(partial(
                 load_language, coordinator.app.config.options["language"],
@@ -130,7 +132,7 @@ async def websocket_request(hass, connection, msg):
                 if values.keys() == {"enabled"} and type(values["enabled"]) is bool:
                     await coordinator.async_change(enabled=values["enabled"], confirm_measurement_check=confirmed)
                 elif (values and values.keys() <= {"battery", "vehicle"}
-                        and all(type(value) is bool for value in values.values())):
+                        and all(type(value) is bool or value == "shadow" for value in values.values())):
                     await coordinator.async_change(control=dict(values), confirm_measurement_check=confirmed)
                 else:
                     raise ValueError("Explicit boolean required")

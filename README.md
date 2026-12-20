@@ -628,7 +628,8 @@ den aus PV, Netz und Speicher errechneten Wert.
   Tabelle außer der letzten) nennt das Panel ihn deutlich und verlangt einmal eine Bestätigung. Die Steuerung
   wird nie gesperrt, dieselben Befunde werden nicht noch einmal gefragt, ein anderer Befund
   schon. Der Schalter in Home Assistant kann nicht fragen: Er meldet, dass die Bestätigung
-  im Panel erfolgt.
+  im Panel erfolgt. Der Probebetrieb (siehe unten) steuert nichts und fragt nicht; beim Wechsel
+  von dort auf **Ein** kommt die Frage wie bei jedem Einschalten.
 
 Gespeichert wird nur, welche Befunde bestätigt wurden (`measurement_check.json` im
 Konfigurationsordner der Integration), keine Messwerte.
@@ -1356,6 +1357,82 @@ und werden nur bei passendem Gerät angelegt.
 Plant EOS ab 0.4.0rc4 (OHMRAKEL42) im Eigenverbrauch nur einen Teil der
 Entladeleistung, entlädt der Speicher höchstens mit diesem Teil. Einzelheiten stehen in
 [`docs/EOS_COMPATIBILITY.md`](docs/EOS_COMPATIBILITY.md).
+
+## Probebetrieb: mitrechnen, ohne zu schreiben
+
+Der Probebetrieb ist ein dritter Zustand je Bereich (Speicher, E-Auto-Laden) neben
+Aus und Ein. Er ist für den Umstieg von einer anderen Steuerung gedacht, etwa
+Node-RED: Die Energiezentrale rechnet die Steuerung vollständig mit den echten
+Messwerten und dem EOS-Plan, schreibt aber nichts an die Geräte. Die Befehle, die sie
+gesendet hätte, werden festgehalten, sodass sich einige Tage lang vergleichen lässt,
+ob sie dasselbe getan hätte wie die laufende Steuerung. Danach wird bewusst
+umgeschaltet.
+
+Der Zustand wird unter **Einstellungen → System → Gerätesteuerung** je Bereich mit
+**Aus**, **Probebetrieb** und **Ein** gewählt; jeder Wechsel wird bestätigt. Wechselt ein
+gesteuerter Bereich in den Probebetrieb, gibt die Energiezentrale ihn zuerst zurück
+(Speicher in den Automatikbetrieb, Wallbox pausiert); der Probebetrieb beginnt erst nach
+bestätigter Freigabe. Der Schalter **Speichersteuerung** bzw. **E-Auto-Ladesteuerung**
+in Home Assistant zeigt nur die echte Steuerung; ein Bereich im Probebetrieb steht dort
+auf aus, und Einschalten übernimmt die Geräte. Auch das Statusband bleibt im Lesemodus,
+solange kein Bereich wirklich gesteuert wird. Vom Probebetrieb auf Ein wechselt die
+Energiezentrale nie von selbst.
+
+**Was im Probebetrieb nicht geschieht:** Es wird nichts geschrieben, auf keinem Pfad:
+weder Regelbefehle noch Freigabe-, Pause- und Stoppbefehle, Netzbezugsgrenze,
+Notstrom-Pause, Rückfall auf die Speichergrenzen oder auf den Plan. Es wird auch auf
+keine Bestätigung gewartet, und Wiederholungen, Fehlerzähler und Sperrzeiten der echten
+Steuerung bleiben ruhig. Gelesen wird wie immer.
+
+**Was das für die Regelung bedeutet:** Die Geräte folgen den Befehlen nicht, die echte
+Steuerung bestimmt weiter ihren Zustand, und die Energiezentrale rechnet mit dem, was
+gemessen wird. Wie im echten Betrieb erscheint ein Befehl nur, wenn der gemessene
+Zustand vom Wunsch abweicht; ändert die andere Steuerung ein Gerät, folgt der Wunsch
+der Energiezentrale dem neuen Messwert. Abläufe über mehrere Zyklen mit Rückmeldung
+kommen nicht voran: Die Phasenumschaltung der Wallbox bleibt zum Beispiel beim ersten
+Schritt stehen und erscheint nach einer Wartezeit als Hinweis in der Befehlsliste. Kurze Befehlsfolgen
+ähneln dem echten Betrieb daher nur, solange sich der Zustand der Geräte nicht
+entscheidend ändert. Die Leistung, die der Probebetrieb eines Bereichs anfordern würde,
+begrenzt die Steuerung eines anderen, gesteuerten Bereichs nicht.
+
+**Anzeige und Vergleich:**
+
+- Je Bereich im Probebetrieb gibt es einen Diagnosesensor **Probebetrieb: letzter Befehl**.
+  Sein Zustand nennt den gewünschten Befehl in Kurzform (Betriebsart, Entität=Wert), die
+  Attribute `mode`, `since` und `writes` (Entität → Wert, höchstens 12). Zustand und
+  Attribute ändern sich nur, wenn sich der gewünschte Befehl ändert, nicht mit jedem
+  Zyklus; der Recorder von Home Assistant speichert damit nur Änderungen. Außerhalb des
+  Probebetriebs ist der Sensor nicht verfügbar.
+- Zum Vergleich den Verlauf des Sensors neben den Verlauf der Entitäten legen, die die
+  andere Steuerung wirklich setzt (etwa Sollleistung und Betriebsart des Speichers).
+  Ändert sich der Wunsch laufend, etwa eine Sollleistung in jedem Zyklus, ändert sich auch
+  der Sensor entsprechend oft.
+- Das Panel listet unter dem Bereich die letzten Befehle, neueste zuerst; bis zu 100 je
+  Bereich liegen im Arbeitsspeicher und sind nach einem Neustart leer. Wiederholt sich ein
+  Befehl, zählt die Liste ihn mit Zeitpunkt der letzten Wiederholung. Dieselbe Liste
+  liefert die Panel-Aktion `shadow`; die Diagnose enthält sie ohne Entitätsnamen.
+
+**Wo er nicht angeboten wird:** Plugins mit eigener Verbindung (Modbus, HTTP, OCPP:
+Fronius direkt, Deye, Huawei, go-e, NRGkick lokal, OCPP, Victron Modbus) schreiben nicht
+über Home Assistant; ihre Befehle ließen sich nicht zurückhalten. Für sie ist der
+Probebetrieb gesperrt, das Panel nennt den Grund, und die API lehnt die Anforderung
+ab. Bei einer Speichergruppe gilt er nur, wenn alle Speicher über Home Assistant
+schreiben. Haushaltsgeräte haben keinen Probebetrieb: Ihr automatischer Start bleibt
+je Gerät eine eigene Freigabe, und der Start läuft über Dienstaufrufe mit Rückmeldung,
+die sich nicht ohne Weiteres nachbilden lässt.
+
+**Speicherung:** Der Probebetrieb steht getrennt in
+`.storage/eos_energiezentrale/<config-entry-id>/control_shadow.json`. In
+`control_scope.json` steht ein Bereich im Probebetrieb als `false`, in `control.json`
+zählt er nicht als freigegeben; eine ältere Version übernimmt daher nach einem Downgrade
+nie ein Gerät. Ein und Probebetrieb schließen sich aus; steht ein Bereich in beiden
+Dateien, gilt Ein. Eine fehlende oder unlesbare Datei bedeutet Probebetrieb aus (bei
+Beschädigung mit Warnung im Log).
+
+**Umstieg:** Die andere Steuerung läuft während des Probebetriebs weiter und bleibt allein
+zuständig. Passt der Vergleich, die andere Steuerung für diesen Bereich abschalten und
+den Bereich bewusst auf **Ein** stellen (Panel oder Schalter); beide Steuerungen
+gleichzeitig würden gegeneinander arbeiten. Zurück geht es jederzeit mit **Aus**.
 
 ## Steuerfreigabe über Neustarts erhalten
 
