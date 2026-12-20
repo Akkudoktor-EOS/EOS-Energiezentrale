@@ -1272,3 +1272,95 @@ def test_an_unavailable_power_switch_is_a_failure_and_nothing_is_sent(directory)
     cycle(appliances, home, due(appliances, NOW), NOW)
     assert home.commands == [] and appliances.failures[identity]['reason'] == 'entity_unavailable'
     assert 'power_switch' in appliances.failures[identity]['fields']
+
+
+# Shadow mode (Probebetrieb): the start is only recorded ----------------------------------------------------
+def shadowed(directory, **values):
+    from custom_components.eos_energiezentrale.energy.control.shadow import ShadowState
+    appliances, identity = program(directory, auto=False, shadow=True, **values)
+    appliances.shadow = ShadowState()
+    return appliances, identity
+
+
+def test_the_shadow_field_is_a_boolean_that_needs_an_entity_and_defaults_to_off():
+    assert validate({**DISHWASHER, 'auto': False})['shadow'] is False
+    for values, reason, field in (({'shadow': 1}, 'invalid_type', 'shadow'), ({'shadow': True, 'entity': ''}, 'entity_required', 'entity')):
+        with pytest.raises(BackendError) as failure:
+            validate({**DISHWASHER, 'auto': False, **values})
+        assert (failure.value.reason, failure.value.fields) == (reason, [field])
+
+
+def test_a_program_start_in_shadow_mode_is_recorded_once_and_sends_nothing(directory, caplog):
+    appliances, identity = shadowed(directory)
+    home, resource = Machine(), run_id(appliances)
+    with caplog.at_level('INFO'):
+        cycle(appliances, home, due(appliances, NOW), NOW)
+    assert home.commands == [] and appliances.take_commands() == []
+    assert appliances.started() == {} and appliances.devices() == {} and phase_of(appliances) is None
+    assert appliances.recorded[identity] == {'at': NOW.isoformat(), 'program': PROGRAM, 'power_on': False}
+    assert shown(appliances, NOW)['shadow_start'] == appliances.recorded[identity]
+    assert shown(appliances, NOW)['state'] == 'off' and not appliances.failures
+    assert appliances.shadow.last('appliances')['writes'] == {SELECT: PROGRAM}
+    assert f'Appliance start recorded in shadow mode: appliance={identity}' in caplog.text and SELECT not in caplog.text
+    # The run is done: a later cycle with the same plan records and sends nothing more.
+    cycle(appliances, home, plan(resource, NOW, NOW + hours(8), NOW + hours(1)), NOW + hours(1))
+    assert home.commands == [] and appliances.shadow.view('appliances')['version'] == 1
+
+
+def test_a_daily_appliance_in_shadow_mode_continues_with_its_next_window(directory):
+    appliances, _ = shadowed(directory, repeat='daily')
+    home = Machine()
+    cycle(appliances, home, None, NOW)
+    cycle(appliances, home, due(appliances, NOW), NOW)
+    assert home.commands == [] and len(appliances.devices()) == 1
+    assert next(iter(appliances.devices().values()))['earliest_start_datetime'] == '2026-11-10T07:00:00+00:00'
+
+
+def test_the_automatic_start_wins_over_shadow_mode(directory):
+    appliances, _ = program(directory, auto=True, shadow=True)
+    home = Machine()
+    cycle(appliances, home, due(appliances, NOW), NOW)
+    assert home.commands == [(SELECT, PROGRAM)] and appliances.recorded == {} and appliances.started() == {run_id(appliances): NOW}
+
+
+def test_without_the_release_shadow_mode_reports_the_hint_and_records_nothing_until_ready(directory):
+    appliances, identity = shadowed(directory)
+    home = Machine()
+    home.states[RELEASE] = 'off'
+    for minute in range(3):
+        at = NOW + timedelta(minutes=minute)
+        cycle(appliances, home, due(appliances, at), at)
+    row = shown(appliances, NOW + timedelta(minutes=2), due(appliances, NOW))
+    assert (row['hint'], row['state'], row['shadow_start']) == ('release_missing', 'due', None)
+    assert appliances.held == {identity: 'release_missing'} and appliances.recorded == {}
+    assert appliances.shadow.view('appliances')['version'] == 0
+    home.states[RELEASE] = 'on'
+    cycle(appliances, home, due(appliances, NOW + hours(1)), NOW + hours(1))
+    assert appliances.recorded[identity]['at'] == (NOW + hours(1)).isoformat() and home.commands == []
+
+
+def test_a_device_that_is_only_switched_off_counts_as_startable_in_shadow_mode_without_switching_it_on(directory):
+    appliances, identity = shadowed(directory, power_switch=MAIN, state_entity='', state_ready=[], state_running=[])
+    home = Machine()
+    home.states[MAIN] = 'off'
+    cycle(appliances, home, due(appliances, NOW), NOW)
+    assert home.commands == [] and home.states[MAIN] == 'off'
+    assert appliances.recorded[identity]['power_on'] is True
+
+
+def test_a_shadow_switch_start_is_recorded_as_on_and_turning_shadow_mode_off_forgets_it(directory):
+    appliances, identity = configured(directory, auto=False, shadow=True)
+    from custom_components.eos_energiezentrale.energy.control.shadow import ShadowState
+    appliances.shadow = ShadowState()
+    home, resource = Home(), run_id(appliances)
+    start = NOW + hours(2)
+    cycle(appliances, home, plan(resource, start, start + hours(2), start - hours(.5)), start)
+    assert home.commands == [] and appliances.shadow.last('appliances')['writes'] == {SWITCH: 'on'}
+    assert appliances.recorded[identity]['program'] == ''
+    appliances.configure({**appliances.row(identity)['config'], 'shadow': False}, start)
+    assert appliances.recorded == {}
+
+
+def phase_of(appliances):
+    from custom_components.eos_energiezentrale.energy.control.appliances import phase
+    return phase(appliances.rows[0])

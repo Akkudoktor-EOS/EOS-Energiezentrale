@@ -38,6 +38,48 @@ Neue Treiber implementieren `BatteryDriver` oder `WallboxDriver` in
 `custom_components/eos_energiezentrale/energy/control/drivers.py` und werden in der
 entsprechenden Registry sowie der Typauswahl registriert. Fachliche Tests ergänzen.
 
+## Speicher über SolarAssistant
+
+Das Plugin `solarassistant` (Deye, Sunsynk, Sol-Ark) setzt die Einstellungen, die SolarAssistant
+in Home Assistant anlegt: Lade-, Entlade- und Netzladestrom, das Ziel der sechs Zeitfenster
+(Spannung oder Ladestand) und optional Arbeitsmodus und PV-Einspeisung. Die Einrichtung steht in
+[PLUGINS.md](PLUGINS.md#solarassistant-deye-sunsynk-sol-ark-über-home-assistant); die Erkennung
+füllt alle Entitäten vor und nennt fehlende oder in Home Assistant ausgeschaltete.
+
+Wie die Regelung mit dem Plugin arbeitet:
+
+- SolarAssistant schreibt nacheinander (etwa 5 s je Wert) und meldet einen Wert erst nach 3 bis
+  55 s zurück. Das Plugin wartet nie: Es vergleicht in jedem Zyklus Wunsch und Zustand und
+  schreibt nur Abweichendes. Ein noch unterwegs befindlicher anderer Wert wird überschrieben.
+- Ohne Rückmeldung wird nach `readback_timeout_s` (Vorgabe 120 s) erneut geschrieben, höchstens
+  dreimal. Derselbe Wert wird danach erst nach sechs Stunden wieder geschrieben, ein geänderter
+  Wert sofort; die Diagnose zeigt „Einstellung nicht bestätigt“ ohne Entität und Wert.
+- Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Das
+  Plugin spart deshalb Schreibvorgänge: Ein Strom wird nur geschrieben, wenn er um mindestens
+  `current_step_a` (Vorgabe 2 A) oder `current_step_percent` (Vorgabe 5 %) des Sollwerts vom
+  gemeldeten abweicht, je nachdem, was größer ist; eine schwankende Batteriespannung schreibt ihn
+  nicht in jedem Zyklus neu. 0 A, das Maximum (auch bei der Rückgabe) und der Strom, den eine
+  Stützentladung braucht, werden immer sofort und genau geschrieben. Die Diagnose zählt die
+  Schreibvorgänge je Einstellung und Tag (sieben Tage, ohne Entitäten); mehr als 48 an einem Tag
+  schreibt einmal eine Warnung ins Log. Die Spannung für die Umrechnung gilt `voltage_max_age_s`
+  (Vorgabe 30 min) als aktuell; danach, bei `unavailable` oder `unknown` rechnet das Plugin mit der
+  zuletzt gemessenen weiter (bis zu sieben Tage), die Nennspannung nur bis zur ersten Messung.
+  Details in [PLUGINS.md](PLUGINS.md#schreibvorgänge-sparen).
+- Ist eine nötige Entität nicht verfügbar, wird nichts geschrieben; der Zyklus wiederholt sich.
+- Die Rückgabe (Automatik: kein Netzladen, Ziele auf den Ruhewert, Ströme auf das Maximum,
+  Arbeitsmodus normal) wird aus dem Lesezyklus zurückgelesen und bei Bedarf wiederholt, weil die
+  Regelung das Plugin nach der Rückgabe nicht mehr aufruft.
+- Im Probebetrieb (`writes_via_home_assistant`) wird nichts geschrieben und nicht gewartet.
+
+Bei einer Einspeisesperre (siehe [Einspeisesperre bei negativem Preis](#einspeisesperre-bei-negativem-preis))
+schaltet das Plugin die PV-Einspeisung bei vollem Akku aus und wählt einen Zero-Export-Arbeitsmodus;
+Einzelheiten in [PLUGINS.md](PLUGINS.md#einspeisesperre).
+
+Nicht abgedeckt: ein Preis- oder Einspeisemodell (nur die eingestellten Arbeitsmodi), eine Regel
+„nur mit frischem Ladestand über dem Minimum entladen“ (ohne Plan oder bei veraltetem Ladestand
+gibt der Kern den Speicher an die Automatik zurück) und eine Korrektur der Uhr des Wechselrichters
+(nur der Abstand `window_margin_min` an der Fenstergrenze).
+
 ## Regelung
 
 Die Integration prüft alle fünf Sekunden, einschließlich jeder vollen Minute.
@@ -75,9 +117,28 @@ Strom werden aus der Wallbox-Entität berücksichtigt; 0,1 A sind bei passender
 Geräte-Schrittweite möglich.
 
 `NON_EXPORT` sperrt hier die Speicherentladung; es setzt keine anlagenweite
-dynamische Null-Einspeisung um. Fehlender oder abgelaufener Plan gibt den Speicher
-zurück. Fehler bei Gerätebefehlen deaktivieren die Regelung. Eine unbestätigte
+dynamische Null-Einspeisung um. Fehler bei Gerätebefehlen deaktivieren die Regelung. Eine unbestätigte
 Rückgabe bleibt als Störung sichtbar und kann mit Ausschalten erneut versucht werden.
+
+### Ladestand halten und Ausfallschutz des Speichers
+
+Ein Ladestandssensor, der nur bei Änderung meldet (Home Assistant erneuert den Meldezeitpunkt
+eines unveränderten MQTT-Werts nicht), gilt weiter, auch wenn er länger als die übliche Frist
+schweigt: standardmäßig 12 Stunden, einstellbar mit **Letzten Batterie-Ladestand halten für
+(Stunden)** unter **Regelung (Experte)** (`battery_soc_hold_h`, 0–48, `0` schaltet das Halten aus).
+Das gilt nur für Speicher, die ihren Ladestand über Home-Assistant-Entitäten lesen (Generischer
+HA-Speicher, Fronius über HA, Victron über HA); Plugins mit eigener Verbindung bleiben unverändert.
+Ist die Entität kurz nicht verfügbar, gilt der letzte Wert noch 30 Sekunden. Ein gehaltener Wert
+löst keine Quellenwarnung aus; die Messung heißt im Plugin-Ergebnis `soc_source = 'held'`.
+
+Ohne gültigen Plan oder bei unbekanntem Ladestand gibt die Regelung den Speicher nicht mehr an
+den Wechselrichter zurück, sondern arbeitet im **Ausfallschutz**: Eigenverbrauch zwischen
+Mindest- und Höchstladestand mit den eingestellten Leistungen, kein Netzladen, keine Einspeisung
+aus dem Speicher. Bei unbekanntem Ladestand zählt dieser als Mindestladestand: der Speicher
+entlädt nicht, das Laden aus PV und ein geplantes Netzladen bleiben möglich. Das Panel nennt den
+Grund (EOS nicht erreichbar, kein gültiger Plan, Ladestand unbekannt), das Protokoll einmal je
+Änderung. Der Ausfallschutz wechselt nur mit seiner Ursache; solange sie besteht, bleibt der
+Befehl gleich. Ausschalten der Speicherregelung gibt den Speicher weiterhin ganz zurück.
 
 ## Netzbezugsgrenze
 
@@ -132,6 +193,27 @@ Bei 20 s Regelintervall, 5 kW geplantem Netzladen knapp über der freien Leistun
 gleichverteilt um ±300 W (±800 W) schwankenden Hauslast ändert sich die Ladeleistung so etwa
 23-mal (26-mal) pro Stunde statt etwa 45-mal (110-mal) ohne Haltezeit. Dafür bleibt nach
 einer Kürzung bis zu 5 Minuten Ladeleistung ungenutzt.
+
+## Einspeisesperre bei negativem Preis
+
+Solange der Einspeisepreis negativ ist, soll die Anlage nichts ins Netz einspeisen. Die
+Energiezentrale liest dafür den Einspeisetarif aus EOS (feste Vergütung oder die Preisreihe
+`feed_in_tariff_wh`, nicht den Strombezugspreis) alle 5 Minuten, solange der Speicher geregelt
+wird (auch im Probebetrieb). Ist der Preis im aktuellen Zeitabschnitt negativ, oder beginnt in
+den nächsten 120 Sekunden ein negativer Abschnitt (der Speicher-Baustein braucht Zeit zum
+Umschalten), trägt der Speicherbefehl `export_allowed=False`; ein geplantes Entladen ins Netz
+wird zu `limits`. Die Sperre endet am ersten Abschnitt, der nicht negativ ist. Bei einer festen,
+nicht negativen Vergütung sperrt sie nie.
+
+- Ein Speicher-Baustein, der die Einspeisung sperren kann (derzeit `solarassistant`), setzt dafür
+  seine Einstellungen. Alle anderen Bausteine bekommen den Befehl nie; das Panel zeigt dann den
+  Hinweis, dass die Sperre nicht möglich ist.
+- Option **Einspeisung bei unbekanntem Einspeisepreis** (Konfigurieren → Netzgrenzen): `allow`
+  (Vorgabe) speist weiter ein, `block` sperrt, solange EOS für den Zeitpunkt keinen Preis hat.
+  Eine fehlgeschlagene Abfrage behält die zuletzt gelesene Reihe, solange sie den Zeitpunkt abdeckt.
+- Die Diagnose zeigt den Zustand als `export_block` (`off`, `negative_price`, `price_unknown`,
+  `unsupported`); das Panel zeigt dazu einen Hinweis, das Log eine INFO-Zeile je Wechsel.
+- Im Probebetrieb zeigt der aufgezeichnete Befehl `export_allowed=False`; geschrieben wird nichts.
 
 ## Speichergrenzen
 
@@ -199,6 +281,18 @@ und Tests. Deutsch, Englisch und Spanisch (`es`) werden vollständig gepflegt; d
 verlangen für alle drei dieselben Schlüssel. Englisch bleibt der Rückfall.
 
 
+## EOS wird von außen geplant
+
+Die Option `eos_planning` (`own`, Vorgabe, oder `external`) legt fest, wer EOS versorgt.
+Bei `external` (`energy/sdk/planning.py`) schreibt die Energiezentrale nichts nach EOS und
+startet keine Planung: `EOS.writable()` in `energy/adapters/eos_api.py` lehnt jeden Schreibzugriff
+mit dem festen Grund `eos_external_planning` ab, die Aufrufer überspringen ihn vorher
+(`Controller.external_eos()`, `bridge/eos_sync.py`, `bridge/appliances.py`,
+`energy/eos/measurements.py`); die Einrichtung (`EOSSetup.preview`/`apply`) und `guided.run`
+lehnen ab. Der Profil-Editor (`energy/adapters/eos_profiles.py`) bleibt unverändert. Fahrzeug
+und Haushaltsgeräte folgen allein dem Plan (`vehicle_plan_ready`, `Appliances._follow_plan`);
+siehe [README](../README.md#eos-wird-von-außen-geplant).
+
 ## Probebetrieb
 
 Je Bereich (`battery`, `vehicle`) lässt sich neben Aus und Ein ein Probebetrieb wählen:
@@ -213,7 +307,10 @@ Technisch hält der Adapter je Bereich Schreibzugriffe zurück
 (`energy/control/shadow.py`); Treiber, Bestätigungen und Wiederholungen bleiben
 unverändert und warten im Probebetrieb nicht. Plugins mit eigener Verbindung
 (`writes_via_home_assistant` nicht gesetzt, siehe [PLUGINS.md](PLUGINS.md)) bieten
-ihn nicht an.
+ihn nicht an. Ausnahme: ein Plugin mit `shadow_capable = True` fragt vor jedem eigenen
+Schreibzugriff `self.ha.hold(schlüssel, wert)` und sendet nichts, solange es `True` liefert
+(go-e). Haushaltsgeräte haben ein eigenes Feld `shadow` (`energy/control/appliances.py`):
+bei `auto` aus wird der Start nur festgehalten (`ShadowState`, Bereich `appliances`).
 
 ## Persistente Steuerfreigabe
 

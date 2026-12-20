@@ -9,6 +9,7 @@ from ..energy.adapters.eos_api import EOS, EOS_TIMEOUT_S, eos_timeout
 from ..energy.adapters.influx import Influx
 from ..energy.sdk.values import number
 from ..energy.control.drivers import BATTERY_DRIVERS, WALLBOX_DRIVERS
+from ..energy.sdk.planning import EOS_PLANNING_OPTION, EOS_PLANNINGS
 from ..energy.sdk.measurements import GRID_SIGN_OPTION, GRID_SIGNS, SENSOR_OPTIONS
 from ..energy.control.resources import validate_resources
 
@@ -43,6 +44,8 @@ def validate_options(options):
         raise ValueError("Invalid heat pump load scale")
     if options.get(GRID_SIGN_OPTION, GRID_SIGNS[0]) not in GRID_SIGNS:
         raise ValueError("Invalid grid power sign")
+    if options.get(EOS_PLANNING_OPTION, EOS_PLANNINGS[0]) not in EOS_PLANNINGS:
+        raise ValueError("Invalid EOS planning mode")
     peak = number(options.get("pv_peak_w",10000))
     if peak is None or not 1<=peak<=1000000:
         raise ValueError("Invalid PV reference power")
@@ -51,12 +54,14 @@ def validate_options(options):
     validate_resources(options)
     if type(options["allow_battery_export"]) is not bool:
         raise ValueError("Invalid export permission")
-    for key, low, high in (("display_transition_s",0,120),("sensor_alignment_s",1,60),("command_settle_s",5,300),("display_hold_s",60,86400),("capacity_wh", 1000, 300000), ("charging_efficiency", .1, 1),
+    if options.get("export_block_unknown_price", "allow") not in ("allow", "block"):
+        raise ValueError("Invalid export block option")
+    for key, low, high in (("display_transition_s",0,120),("sensor_alignment_s",1,60),("command_settle_s",5,300),("display_hold_s",60,86400),("battery_soc_hold_h",0,48),("capacity_wh", 1000, 300000), ("charging_efficiency", .1, 1),
                            ("grid_limit_w", 1380, 100000), ("max_current_a", 6, 32),
                            ("phase_wait_s", 10, 600), ("regulation_interval_s", 5, 120),
                            ("battery_charge_w", 0, 50000), ("battery_discharge_w", 0, 50000),
                            ("vehicle_match_window_s", 30, 3600)):
-        value = number(options.get(key, 300) if key == "vehicle_match_window_s" else options[key])
+        value = number(options.get(key, {"vehicle_match_window_s": 300, "battery_soc_hold_h": 12}[key]) if key in ("vehicle_match_window_s", "battery_soc_hold_h") else options[key])
         if type(options.get(key)) is bool or value is None or not low <= value <= high:
             raise ValueError("Invalid technical limit")
     # 1 for a vehicle with a single-phase on-board charger, otherwise 3.

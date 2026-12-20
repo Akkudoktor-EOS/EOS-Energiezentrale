@@ -83,6 +83,8 @@ class MeasurementSync:
         retried until the calculation ends, and then the values are sent at once. EOS takes
         them at the start of its next calculation, so the postponement changes no plan.
         """
+        if getattr(eos, 'external', False) is True:
+            return None  # Another tool feeds this EOS.
         if self.deferred:
             if calculating:
                 return None

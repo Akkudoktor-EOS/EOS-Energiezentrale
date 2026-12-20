@@ -13,6 +13,7 @@ from homeassistant.helpers import entity_registry as er, translation
 from ..energy.control.appliances import BUTTONS, RELEASES, SELECTS, SWITCHES, Appliances, domain
 from ..energy.control.controller import Controller
 from ..energy.sdk.failures import BackendError
+from ..energy.sdk.planning import external_planning
 from ..energy.sdk.power_supply import PowerSupplyReading, configured_supply, requires_pause
 from ..flow.detect import PROGRAM_STARTS
 
@@ -62,12 +63,15 @@ class ApplianceService:
         """Stored appliances (executor only); a damaged file is reported and left as it is."""
         if self.appliances is None and self.readable:
             appliances = Appliances(self.app.config.directory, self.app.config.zone)
+            appliances.external = external_planning(self.app.config.options)
             try:
                 appliances.load()
             except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
                 self.readable = False
                 self.coordinator.report_failure('appliances', error, 'appliances_unreadable')
             else:
+                # Starts of appliances in shadow mode are recorded next to the commands of the control areas.
+                appliances.shadow = getattr(self.app, 'shadow', None)
                 self.appliances = appliances
         return self.appliances
 
@@ -417,6 +421,8 @@ class ApplianceService:
         """Send changed runs and starts to EOS in the background; without appliances EOS is not asked."""
         if self.task and not self.task.done():
             return
+        if appliances.external:
+            return  # Another tool plans EOS: nothing is registered there, the plan is only read.
         desired, started = appliances.devices(), appliances.started()
         if not desired and not appliances.published:
             return

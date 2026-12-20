@@ -25,9 +25,12 @@ def writes_through_home_assistant(driver):
     """Whether every write of ``driver`` goes through its Home Assistant adapter.
 
     Only then shadow mode can hold the writes back. A plugin with a transport of its own
-    (Modbus, HTTP, OCPP) never declares it, so shadow mode is refused for it.
+    (Modbus, HTTP, OCPP) never declares it, so shadow mode is refused for it, unless it declares
+    ``shadow_capable``: it then asks its ``AreaAdapter`` (``hold``) before every write of its own
+    and does nothing else while the area is in shadow mode.
     """
-    return getattr(driver, 'writes_via_home_assistant', False) is True
+    return (getattr(driver, 'writes_via_home_assistant', False) is True
+            or getattr(driver, 'shadow_capable', False) is True)
 
 
 def _text(value):
@@ -158,6 +161,14 @@ class AreaAdapter:
             self._state.record(self._area, entity, value)
             return None
         return self._adapter.set(entity, value)
+
+    def hold(self, key, value):
+        """A write of a plugin with a transport of its own: True if it was held back (recorded
+        under ``key``, the plugin's own name of the setting), False if the plugin has to send it."""
+        if self._state.active(self._area):
+            self._state.record(self._area, key, value)
+            return True
+        return False
 
     def __getattr__(self, name):
         if name.startswith('_'):

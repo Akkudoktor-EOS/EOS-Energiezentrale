@@ -36,6 +36,7 @@ from ..energy.control.appliances import (
 from ..energy.control.devices import DeviceSite, REGISTRIES, device_rows
 from ..energy.control.drivers import WALLBOX_DRIVERS
 from ..energy.sdk.failures import BackendError
+from ..energy.sdk.planning import external_planning
 from ..energy.sdk.values import number as numeric
 from .config_logging import configuration_failure, configuration_success
 from .device_pages import (
@@ -196,7 +197,18 @@ def found_label(hass, row, texts, kinds=False):
     if special:
         said = texts.get(special) or note
         label = f'{label[:-1]}, {said})' if label.endswith(')') else f'{label} ({said})'
+    gaps = '; '.join(texts[key].format(settings=setting_names(names)) for key, names in (
+        ('controls_missing', row.missing), ('controls_disabled', row.disabled)) if names and texts.get(key))
+    if gaps and texts.get('controls_incomplete'):
+        said = texts['controls_incomplete'].format(parts=gaps)
+        label = f'{label[:-1]}, {said})' if label.endswith(')') else f'{label} ({said})'
     return f"{texts.get(row.kind) or note}: {label}" if kinds and not special else label
+
+
+def setting_names(names, shown=4):
+    """The first settings of a list by name, then how many more there are."""
+    rest = len(names) - shown
+    return ', '.join(names[:shown]) + (f' (+{rest})' if rest > 0 else '')
 
 
 def size_in_name(*names):
@@ -916,6 +928,8 @@ class VehicleFlow(DeviceFlow):
     detected_kind = VEHICLE
     # The wallbox found with the car (``detect.pair``).
     wallbox_seed = None
+    # EOS vehicles not taken by another vehicle, as read by the last ``resources`` call.
+    eos_existing = ()
     # First setup: one page per vehicle (``async_step_quick``), the wallbox page only for what is not known.
     quick = False
 
@@ -1195,9 +1209,10 @@ class VehicleFlow(DeviceFlow):
             fields[vol.Required('max_current_a', default=self.data.get('max_current_a', 16))] = number(6, 32, 1, 'A')
         if not own_phases:
             fields[vol.Required('max_phases', default=str(self.data.get('max_phases', 3)))] = choice(['1', '3'], 'phases')
-        if len(resources) > 1:
+        if len(resources) > 1 or external_planning(global_options(self.entry)) and self.eos_existing:
             # Only asked when EOS already has vehicles to take over; a new one is created without a question.
-            fields[vol.Required('resource', default=self.data.get('resource', resources[0]))] = choice(resources)
+            default = self.data.get('resource')
+            fields[vol.Required('resource', default=default if default in resources else resources[0])] = choice(resources)
         fields.update(collapsed)
         return self.async_show_form(step_id='control', data_schema=FoldedSchema(fields), errors=errors, last_step=True,
                                     description_placeholders={'new': resources[0], **GOE_EXAMPLES})
@@ -1216,8 +1231,15 @@ class VehicleFlow(DeviceFlow):
             if not saved or self.data.get('resource') != saved:
                 return None
             existing = []
-        own = self.data.get('resource') or self.new_resource()
         taken = {row.get('resource') for row in subentry_rows(self.others(), VEHICLE)}
+        self.eos_existing = [name for name in existing if name not in taken]
+        if external_planning(global_options(self.entry)):
+            # Another tool owns the vehicles in EOS: the user picks one of them, none is created.
+            chosen = self.data.get('resource')
+            own = chosen if chosen in existing or chosen == saved else (
+                sorted(self.eos_existing)[0] if self.eos_existing else chosen or self.new_resource())
+        else:
+            own = self.data.get('resource') or self.new_resource()
         return [own, *sorted(name for name in existing if name != own and name not in taken)]
 
     async def creates_new_resource(self):
@@ -1225,6 +1247,8 @@ class VehicleFlow(DeviceFlow):
 
         Otherwise the control page asks, or says that EOS could not be read."""
         resources = await self.resources()
+        if external_planning(global_options(self.entry)) and self.eos_existing:
+            return False  # The user picks the vehicle EOS already plans.
         return resources is not None and len(resources) == 1
 
     async def unreadable(self):
@@ -1270,7 +1294,10 @@ def _eos_vehicles(options):
         _LOGGER.warning('EOS vehicles could not be read, the vehicle is not saved: unexpected answer')
         return None
     vehicles = configured_vehicles(configuration)
-    return [name for name in vehicles if isinstance(name, str) and DEVICE_ID.fullmatch(name)] if isinstance(vehicles, dict) else []
+    if isinstance(vehicles, list):
+        # EOS before 0.4 lists the vehicles with their ``device_id``.
+        vehicles = [row.get('device_id') if isinstance(row, dict) else row for row in vehicles]
+    return [name for name in vehicles if isinstance(name, str) and DEVICE_ID.fullmatch(name)] if isinstance(vehicles, (dict, list)) else []
 
 
 # Pages of a household appliance and the order they are gone through when it is added.
@@ -1307,8 +1334,8 @@ class ApplianceFlow(Detected, ConfigSubentryFlow):
     def defaults():
         return {'name': '', 'kind': 'dishwasher', 'entity': '', 'power_entity': '', 'energy_wh': 1000,
                 'duration_min': 120, 'window_start': '00:00', 'window_end': '00:00', 'repeat': 'request', 'auto': False,
-                'program': '', 'release_entity': '', 'state_entity': '', 'state_ready': [], 'state_running': [],
-                'power_switch': ''}
+                'shadow': False, 'program': '', 'release_entity': '', 'state_entity': '', 'state_ready': [], 'state_running': [],
+                'power_switch': '', 'plan_resource': ''}
 
     async def async_step_user(self, user_input=None):
         if not self.available():
@@ -1416,7 +1443,9 @@ class ApplianceFlow(Detected, ConfigSubentryFlow):
             # What belongs to a program start is asked again for another selection and dropped without one.
             reset = {'program': '', 'release_entity': '', 'state_entity': '', 'state_ready': [], 'state_running': [],
                      'power_switch': ''}
-            config.update(entity=entity, auto=user_input.get('auto') is True,
+            config.update(entity=entity, auto=user_input.get('auto') is True, shadow=user_input.get('shadow') is True,
+                          **({'plan_resource': str(user_input.get('plan_resource') or '').strip()}
+                             if 'plan_resource' in user_input else {}),
                           **({} if entity == config.get('entity') and entity.startswith('select.') else reset))
         return config
 
@@ -1424,6 +1453,9 @@ class ApplianceFlow(Detected, ConfigSubentryFlow):
         errors = {}
         if user_input is not None:
             config = self.read(self.config, part, user_input)
+            if part == 'control' and external_planning(global_options(self._get_entry())):
+                # A cleared optional field is not sent: it means "none".
+                config['plan_resource'] = str(user_input.get('plan_resource') or '').strip()
             if part == 'control' and config['entity'].startswith('select.'):
                 self.config = self.with_program(config)
                 return await self.async_step_program()
@@ -1465,6 +1497,10 @@ class ApplianceFlow(Detected, ConfigSubentryFlow):
         else:
             fields[optional('entity', c.get('entity'))] = entity(APPLIANCE_CONTROLS)
             fields[vol.Required('auto', default=c['auto'])] = selector.BooleanSelector()
+            fields[vol.Required('shadow', default=c.get('shadow', False))] = selector.BooleanSelector()
+            if external_planning(global_options(self._get_entry())):
+                # The id of this appliance in the plan of the other tool that plans EOS.
+                fields[optional('plan_resource', c.get('plan_resource'))] = text()
         return self.async_show_form(step_id=step, data_schema=FoldedSchema(fields), errors=errors,
                                     last_step=not self.sequence or part == APPLIANCE_PAGES[-1])
 

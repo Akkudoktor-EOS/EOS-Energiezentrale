@@ -15,6 +15,7 @@ from ..model.domain import (
     battery_command, current_for_power, current_instruction, estimate_soc, house_only, plan_series,
     plan_valid, pv_budget, within_import_limit,
 )
+from ..sdk.planning import external_planning
 from ..sdk.values import instant
 from .charge_plans import next_departure
 from ..adapters.history import History, forecast_rows, forecast_vehicle_resource, other_vehicles, vehicle_forecast
@@ -30,6 +31,8 @@ from ..vehicles.limits import (
     vehicle_phases,
 )
 from .late_charging import LateCharging, charge_power, latest_start
+from .export_block import FEEDIN_REFRESH_S, ExportBlock
+from .failsafe import failsafe_inputs, failsafe_state
 from .plan_fallback import FALLBACK_AFTER_S, PlanFallback, charge_seconds
 from ..eos.measurements import MeasurementSync, device_samples
 from ..sdk.failures import (
@@ -241,7 +244,14 @@ class Controller:
         self.late_charging = LateCharging()
         self.late_logged = 'off'
         self.plan_fallback = PlanFallback()
+        # No grid export at a negative feed-in price; the fleet shares one with its vehicle controllers.
+        self.export_block = ExportBlock()
+        self.last_feedin_fetch = -1000
         self.fallback_logged = 'off'
+        # Battery failsafe state (see control/failsafe.py) and whether the last EOS plan request raised.
+        self.battery_failsafe = 'off'
+        self.battery_failsafe_logged = 'off'
+        self.plan_request_failed = False
         # The wallbox reading of this cycle as the plugin reported it (see reported_box).
         self.wallbox_reading = None
         # Last logged cause of a control-initiated wallbox pause (see note_car_pause).
@@ -349,6 +359,8 @@ class Controller:
     def close_shadow_cycle(self, now):
         """End of a control cycle: what the areas in shadow mode would have written is one command."""
         modes = {'battery': self.battery_control_mode, 'vehicle': self.live.get('car_control')}
+        if modes['battery'] and self.export_block.blocking():
+            modes['battery'] = f"{modes['battery']}, export_allowed=False"
         for domain in self.shadow_domains():
             self.shadow.close(domain, now, modes[domain])
 
@@ -791,8 +803,12 @@ class Controller:
             return True
         return panel and bool(keys & SHARED_BATTERY_SETTINGS) and not self.storage_absent()
 
+    def external_eos(self):
+        """Another tool feeds and plans EOS: this controller only reads the plan."""
+        return external_planning(self.config.options)
+
     def battery_sync_managed(self):
-        if self.storage_absent():
+        if self.external_eos() or self.storage_absent():
             return False
         return bool(getattr(self.config,'battery_limits_managed',False) or self.battery_group_capacity() is not None)
 
@@ -966,7 +982,60 @@ class Controller:
             order=current_instruction({**plan,"generated_at":now.isoformat()},resource,now)
         return order
 
+    def needs_feedin(self):
+        """The feed-in tariff steers the storage, so it is read while the storage area is controlled."""
+        return 'battery' in self.control_domains()
+
+    def update_feedin(self, now, clock):
+        if self.needs_feedin() and clock - self.last_feedin_fetch >= FEEDIN_REFRESH_S:
+            self.last_feedin_fetch = clock
+            try:
+                tariff = self.config.eos.feedin_accounting(now)
+            except Exception as error:
+                self.apply_feedin(None, now, error)
+            else:
+                self.apply_feedin(tariff, now)
+
+    def apply_feedin(self, tariff, now, error=None):
+        """Keep a new feed-in tariff; a failed or invalid answer leaves the cached one, which still counts
+        while it covers the time (see ExportBlock.price_at)."""
+        try:
+            if error is not None:
+                raise error
+            self.export_block.store(tariff)
+        except Exception as caught:
+            _LOGGER.warning('Feed-in tariff for the export block not read: %s', type(caught).__name__)
+
+    def export_guard(self, command, now):
+        """The storage command without grid export while the feed-in price is negative (or unknown by option).
+
+        Called with the final command right before it is sent; None (a released storage) stays untouched.
+        """
+        driver = self.control_battery_driver()
+        supported = getattr(getattr(driver, 'features', None), 'export_control', False) is True
+        block = self.export_block
+        state = block.decide(now, self.config.options.get('export_block_unknown_price') == 'block', supported)
+        if state == 'off':
+            self.error_details.pop('export_block', None)
+        else:
+            self.error_details['export_block'] = {'exception': 'ExportBlock', 'reason': state}
+        self.log_export_block(state)
+        return block.guard(command)
+
+    def export_block_ended(self):
+        """The storage is not controlled: no block, no notice."""
+        self.export_block.reset()
+        self.error_details.pop('export_block', None)
+        self.log_export_block('off')
+
+    def log_export_block(self, state):
+        """Once per change of the decision, whichever controller of a fleet sees it first."""
+        if state != self.export_block.logged:
+            _LOGGER.info('Export block: state=%s', state)
+            self.export_block.logged = state
+
     def update_eos(self, now, clock):
+        self.update_feedin(now, clock)
         if self.needs_eos_prices() and clock - self.last_price_fetch >= 60:
             self.last_price_fetch = clock
             try:
@@ -1053,6 +1122,12 @@ class Controller:
         if self.plan_fallback.state != 'off':
             # Display only: the fallback itself is regular control without an EOS plan.
             errors['plan_fallback'] = 'PlanFallback'
+        if self.export_block.state != 'off':
+            # Display only: the block itself is part of the storage command.
+            errors['export_block'] = 'ExportBlock'
+        if self.battery_failsafe != 'off':
+            # Display only: the failsafe itself is regular control without a plan or SoC.
+            errors['battery_failsafe'] = 'BatteryFailsafe'
         present = [area for area in EOS_ISSUE_AREAS if area in errors]
         self.eos_grace.retain(present)
         for area in present:
@@ -1073,6 +1148,7 @@ class Controller:
 
     def apply_eos_plan(self, candidate, now, error=None):
         resources = self.eos_resources()
+        self.plan_request_failed = error is not None
         try:
             if error is not None:
                 raise error
@@ -1117,6 +1193,30 @@ class Controller:
                 self.eos_failure_since.setdefault(resource,now)
             self.plan_failure_since = (self.plan_failure_since or now) if not resources else None
             self.record_failure("eos", error)
+
+    def update_failsafe(self, order, soc, *, held=False, active=True):
+        """Battery failsafe state of this cycle; logged once per change. ``held``: a held battery reading
+        keeps the last command and the last state; ``active``: the battery area is controlled."""
+        if not active:
+            state = 'off'
+        elif held:
+            state = self.battery_failsafe
+        else:
+            state = failsafe_state(order, soc, self.plan_request_failed)
+        self.battery_failsafe = state
+        if state == 'off':
+            self.error_details.pop('battery_failsafe', None)
+        else:
+            self.error_details['battery_failsafe'] = {'reason': state}
+        if state != self.battery_failsafe_logged:
+            log = _LOGGER.warning if state != 'off' and self.battery_failsafe_logged == 'off' else _LOGGER.info
+            log('Battery failsafe: state=%s', state)
+            self.battery_failsafe_logged = state
+        return state
+
+    def failsafe_active(self):
+        return ('battery' in self.control_domains() and self.armed and not self.restore_pending
+                and not self.backup_paused)
 
     def apply_eos_forecast(self, solution, now, error=None):
         # ``now`` may be the time of the request, before the calculation was reported.
@@ -1406,6 +1506,9 @@ class Controller:
     def sync_goal(self, now, clock, departure):
         if self.config.options.get('wallbox_type')=='none':
             return False
+        if self.external_eos():
+            # The goal lives in the other tool; the plan alone decides.
+            return True
         daily = self.config.daily
         ready = (not optional_charger(self.config.wallbox) or
                  self.vehicle_profile is not None and self.vehicle_profile[-1])
@@ -1447,7 +1550,7 @@ class Controller:
         A timeout while EOS calculates is no failure: the values follow when the run ends.
         """
         eos = self.config.eos
-        if not callable(getattr(eos, 'put_measurement', None)):
+        if self.external_eos() or not callable(getattr(eos, 'put_measurement', None)):
             return
         try:
             done = self.eos_measurements.sync(eos, self.eos_measurement_samples(battery, box), now, clock,
@@ -1477,7 +1580,7 @@ class Controller:
             self.goal_sync_revision += 1
             self.goal_at = None
         self.vehicle_profile = profile
-        if (not self.external_vehicle_sync and
+        if (not self.external_vehicle_sync and not self.external_eos() and
                 clock - self.last_vehicle_sync >= (60 if profile == self.vehicle_profile_confirmed else 30)):
             self.last_vehicle_sync = clock
             try:
@@ -1710,7 +1813,8 @@ class Controller:
                 for key, source, kind, age in (("solar", "pv", "solar", 45), ("grid", "grid", "power", 45),
                                                ("house_total", "house", "power", 120), ("heat", "heat", "power", 120),
                                                ("price", "price", "price", 3600), ("co2_intensity", "co2", "co2", 7200))}
-        live.update(time=now.isoformat(), car=box.watts, battery_soc=battery.soc, car_soc=self.soc,
+        live.update(time=now.isoformat(), car=box.watts, battery_soc=battery.soc,
+                    battery_soc_source=battery.soc_source or ('none' if battery.soc is None else 'measured'), car_soc=self.soc,
                     soc_source="vehicle" if measured else "estimate" if self.soc is not None else None,
                     car_status=box.status, car_connected=self.vehicle_connected,
                     car_available=box.status not in ('unknown', 'unavailable', ''),
@@ -1742,6 +1846,9 @@ class Controller:
         battery_order = self.order_for(opts["battery_resource"], now)
         car_order = self.order_for(opts["vehicle_resource"], now) if car_enabled else None
         live["battery_mode"] = battery_order.mode if battery_order else None
+        live["battery_failsafe"] = self.update_failsafe(
+            battery_order, battery.soc, active=self.failsafe_active(),
+            held='battery_read' in self.read_hold and self.battery_control_mode is not None)
         live["car_mode"] = car_order.mode if car_order else None
         live["car_actual_mode"] = ("NON_EXPORT" if box.charging and self.pv_session
                                    else "CHARGING" if box.charging
@@ -1806,18 +1913,20 @@ class Controller:
             maximum_power = 0
         # Without any SoC source the vehicle decides when it is full.
         no_soc = self.soc_mode == 'none'
+        # Planned elsewhere: goal, departure and late charging belong to the other tool, not to this one.
+        external = self.external_eos()
         if daily["fast"] and (no_soc or self.soc is not None and self.soc < daily["target_soc"]):
             planned = maximum_power
         elif (plan_ready
               and car_order and car_order.mode in {"GRID_SUPPORT_IMPORT", "FORCED_CHARGE"}
-              and self.soc is not None and self.soc < self.goal_target(now)):
+              and (external or self.soc is not None and self.soc < self.goal_target(now))):
             # The factor refers to the power EOS planned this vehicle with.
             planned = min(maximum_power, (self.planned_vehicle_w(maximum_power) or maximum_power) * car_order.factor)
-        plan_pv = (self.soc is not None and not daily["fast"] and not daily["pv"] and plan_ready
-                   and car_order and car_order.mode == "NON_EXPORT" and self.soc < self.goal_target(now))
+        plan_pv = ((external or self.soc is not None) and not daily["fast"] and not daily["pv"] and plan_ready
+                   and car_order and car_order.mode == "NON_EXPORT" and (external or self.soc < self.goal_target(now)))
         pv = (not daily["fast"] and ((daily["pv"] and (no_soc or self.soc is not None and self.soc < daily["pv_target_soc"]))
                                      or bool(plan_pv)))
-        late, late_start = self.late_decision(now, departure) if car_enabled else ('off', None)
+        late, late_start = self.late_decision(now, departure) if car_enabled and not external else ('off', None)
         if late != self.late_logged:
             # Only the decision; SoC, target and the latest start time are not logged.
             _LOGGER.info('Vehicle late charging decision: state=%s', late)
@@ -1828,7 +1937,7 @@ class Controller:
         elif late == 'hold' and planned > 0:
             # Before the latest start the grid charge waits; PV surplus may still charge.
             planned, plan_pv, pv = 0, True, True
-        fallback = self.fallback_decision(now, clock, departure, car_enabled and late == 'off')
+        fallback = self.fallback_decision(now, clock, departure, car_enabled and late == 'off' and not external)
         if fallback == 'charge' and planned == 0:
             planned, plan_pv = maximum_power, False
         live['plan_fallback'] = fallback
@@ -1850,7 +1959,8 @@ class Controller:
         if (reason := self.vehicle_idle.active()) is not None:
             self.error_details[VEHICLE_IDLE] = {'reason': reason}
         increase = self.vehicle_increase(box, now) if car_enabled else 0
-        command = battery_command(battery_order, battery.soc,
+        command_order, command_soc = failsafe_inputs(battery_order, battery.soc, daily["battery_min_soc"])
+        command = battery_command(command_order, command_soc,
                                   {**opts, **self.planned_powers(),
                                    "import_reserve_w": self.import_reserve(increase),
                                    "battery_min_soc": daily["battery_min_soc"],
@@ -1865,6 +1975,8 @@ class Controller:
             live["battery_control"] = "auto"
             self.battery_control_mode = None
             self.grid_charge_refused(None)
+            self.export_block_ended()
+            live['export_block'] = 'off'
             return
         if 'battery_read' in self.read_hold and self.battery_control_mode is not None:
             # A held storage reading keeps the last confirmed storage command, within the import limit.
@@ -1872,6 +1984,9 @@ class Controller:
                 live["battery_control"] = self.battery_control_mode
                 return
             command = BatteryCommand('limits')
+        # After the import limit and the PV support: the last word before the command is sent.
+        command = self.export_guard(command, now)
+        live['export_block'] = self.export_block.state
         if command is None:
             self.battery_call(self.config.battery.release, states)
             self.grid_charge_refused(None)
@@ -2004,7 +2119,7 @@ class Controller:
             self.control_step = 'battery_support'
             try:
                 battery_driver.apply(self.battery_dispatch(
-                    BatteryCommand('limits',0,opts['battery_discharge_w']),live,support_floor),states)
+                    self.export_guard(BatteryCommand('limits',0,opts['battery_discharge_w']),now),live,support_floor),states)
             except Exception:
                 self.pv_support.reset()
                 live['car_battery_support'] = False
@@ -2280,6 +2395,8 @@ class Controller:
         """Only use a generation sufficiently newer than confirmed EV inputs."""
         if self.config.options.get('wallbox_type')=='none':
             return False
+        if self.external_eos():
+            return plan_valid(self.plan_for(self.config.options["vehicle_resource"], now), now)
         if self.goal_at is None or (optional_charger(self.config.wallbox) and
                 (self.vehicle_profile is None or self.vehicle_profile != self.vehicle_profile_confirmed)):
             return False
@@ -2291,6 +2408,11 @@ class Controller:
     def vehicle_planning_state(self, now):
         """Describe normal synchronization separately from API failures."""
         daily = self.config.daily
+        if self.external_eos():
+            if ('vehicle' not in self.control_domains() or self.config.options.get("wallbox_type") == "none"
+                    or daily["fast"] or self.vehicle_connected is False):
+                return None
+            return None if self.vehicle_plan_ready(now) else "plan_pending"
         if ('vehicle' not in self.control_domains() or self.config.options.get("wallbox_type") == "none"
                 or daily["fast"] or self.vehicle_connected is False or self.soc_mode == 'none'
                 or (self.vehicle_profile is not None and not self.vehicle_profile[-1])
@@ -2368,6 +2490,7 @@ class Controller:
                     "vehicle_limits": {"profile":self.vehicle_profile,
                         "confirmed":self.vehicle_profile is not None and self.vehicle_profile == self.vehicle_profile_confirmed},
                     "vehicle_planning": self.vehicle_planning_state(now),
+                    "eos_planning": "external" if self.external_eos() else "own",
                     "assignment": self.assignment_view(),
                     "vehicle_plan_hold": self.plan_hold_since is not None,
                     "power_reference":power_references(opts,self.live,getattr(self.config.wallbox,"features",None)),

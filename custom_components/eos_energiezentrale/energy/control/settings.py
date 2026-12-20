@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 from ..sdk.states import ENTITY
 from ..adapters.eos_api import EOS, EOS_TIMEOUT_S
 from ..adapters.influx import Influx
+from ..sdk.planning import external_planning
 from ..sdk.values import instant, number
 from .drivers import BATTERY_DRIVERS, WALLBOX_DRIVERS
 from ..sdk.failures import BackendError
@@ -193,9 +194,11 @@ class Configuration:
             raise ValueError("Ungültiger technischer Parameter")
         if options["battery_type"] not in BATTERY_DRIVERS or options["wallbox_type"] not in WALLBOX_DRIVERS:
             raise ValueError("Unbekannter Hardwaretyp")
-        from .devices import DeviceSite, battery_driver
+        from .devices import DeviceSite, battery_driver, set_soc_hold
         # Each area writes through its own adapter, which holds writes back in shadow mode.
         self.battery = battery_driver(options,self.area_adapter(ha,'battery'))
+        hold_h = number(options.get('battery_soc_hold_h', 12))
+        set_soc_hold(self.battery, hold_h * 3600 if hold_h is not None and 0 <= hold_h <= 48 else 12 * 3600)
         if isinstance(self.battery,DeviceSite) and self.battery.requires_dispatch_context:
             # EOS plans a storage group as one battery: its power limits are the
             # sum of the configured devices, like its capacity, and replace the
@@ -206,7 +209,10 @@ class Configuration:
                                                        ('battery_discharge_w','discharge_w'))}}
             self.options = options
         self.wallbox = WALLBOX_DRIVERS[options["wallbox_type"]](self.area_adapter(ha,'vehicle'), json.loads(options["wallbox_parameters"]))
-        self.eos = EOS(options["eos_url"], options.get("eos_timeout_s", EOS_TIMEOUT_S))
+        self.eos = EOS(options["eos_url"], options.get("eos_timeout_s", EOS_TIMEOUT_S), external_planning(options))
+        # The mode is fixed for this load; changing the option reloads the entry.
+        self.external_planning = external_planning(options)
+        _LOGGER.info('EOS planning: %s', 'external (plan is only read)' if self.external_planning else 'own')
         self.influx = Influx(options["influx_url"], options["influx_database"],
                              options["influx_user"], influx_credential(options))
         self.directory = Path(directory)
