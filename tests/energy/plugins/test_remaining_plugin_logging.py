@@ -49,6 +49,7 @@ def entity_plugin(request):
     ('invalid','invalid_value'),('stale','stale'),('future','future_sample'),('stamp','sample_missing')])
 def test_entity_read_causes_are_precise_deduplicated_and_recover(entity_plugin,change,reason,caplog):
     driver,ha,key,measurement=entity_plugin
+    driver.soc_hold_s=0  # the hold beyond the age limit has its own tests (test_soc_hold)
     entity=driver.ids[key];original=ha.rows[entity];bad={**original}
     ha.rows[entity]=bad
     if change=='missing': del ha.rows[entity]

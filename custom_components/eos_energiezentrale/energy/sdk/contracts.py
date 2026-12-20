@@ -5,6 +5,10 @@ from datetime import datetime
 from typing import ClassVar, Mapping
 
 API_VERSION = 2
+# A state-of-charge entity that reports only on change keeps its last value this long
+# (option battery_soc_hold_h); 0 disables it. A brief gap is bridged for DEVICE_READ_GRACE_S.
+SOC_HOLD_S = 12 * 3600
+SOC_HOLD_MAX_S = 172800
 
 
 @dataclass(frozen=True)
@@ -107,6 +111,8 @@ class BatteryReading:
     discharge_sample: datetime | None = None
     measurements: Mapping[str, Measurement] = field(default_factory=dict)
     power_supply: PowerSupplyReading | None = None
+    #: 'measured', 'held' (last value kept, see BatteryDriver.read) or 'none'; set by the driver.
+    soc_source: str | None = None
 
 
 @dataclass(frozen=True)
@@ -154,6 +160,8 @@ class BatteryDriver(ABC):
     # True only for a measured site total, not grid + this inverter's output.
     provides_site_consumption: ClassVar[bool] = False
     soc_max_age: ClassVar[int] = 120
+    #: Seconds a SoC entity that reports only on change stays valid (0: off); set by control.
+    soc_hold_s: float = SOC_HOLD_S
     measurement_keys: ClassVar[tuple[str, ...]] = ("battery_soc", "battery_charge", "battery_discharge")
     info: ClassVar[PluginInfo]
     configuration: ClassVar[tuple[PluginField, ...]]
@@ -168,9 +176,19 @@ class BatteryDriver(ABC):
         from .sanitiser import battery_reading
         from .measurements import checked_measurements
         from .diagnostics import checked_plugin_read
+        from .issues import DEVICE_READ_GRACE_S
         def collect():
+            self._soc_held, self._soc_held_sample = False, None
             raw = self._read(states,now)
-            result = battery_reading(raw,now,soc_max_age=self.soc_max_age)
+            held = self._soc_held is True
+            hold = None
+            if held:
+                if self._soc_held_sample is not None and isinstance(raw, BatteryReading):
+                    raw = replace(raw, soc_sample=self._soc_held_sample)
+                limit = self.soc_hold_s if isinstance(self.soc_hold_s,(int,float)) and not isinstance(self.soc_hold_s,bool) else 0
+                hold = min(max(limit, self.soc_max_age + DEVICE_READ_GRACE_S), SOC_HOLD_MAX_S)
+            result = battery_reading(raw,now,soc_max_age=self.soc_max_age,soc_hold_s=hold)
+            result = replace(result, soc_source='none' if result.soc is None else 'held' if held else 'measured')
             return replace(result, measurements=checked_measurements(result.measurements, self.measurement_keys, now)), raw
         return checked_plugin_read(self, now, collect)
 

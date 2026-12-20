@@ -7,7 +7,7 @@ from custom_components.eos_energiezentrale.energy.sdk.contracts import Unsupport
 from custom_components.eos_energiezentrale.energy.sdk.device_io import (
     DeviceConfirmationError, DeviceNotReady, ScopedHardwareAdapter,
 )
-from custom_components.eos_energiezentrale.energy.control.devices import DeviceSite
+from custom_components.eos_energiezentrale.energy.control.devices import DeviceSite, set_soc_hold
 from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryCommand
 from custom_components.eos_energiezentrale.energy.control.drivers import BATTERY_DRIVERS
 from custom_components.eos_energiezentrale.energy.measurements.sources import resolve_sources
@@ -63,12 +63,14 @@ class VictronContract:
         self.assertEqual(driver.read(self.ha.rows,self.ha.now).discharge,900)
 
     def test_slow_soc_reports_remain_bounded_and_work_through_the_device_manager(self):
+        self.driver.soc_hold_s=0  # the hold beyond the age limit has its own tests (test_soc_hold)
         self.ha.rows['sensor.soc']['last_reported']=(self.ha.now-timedelta(seconds=200)).isoformat()
         self.assertEqual(self.driver.read(self.ha.rows,self.ha.now).soc,60)
         self.assertIsNone(battery_reading(self.driver.read(self.ha.rows,self.ha.now),self.ha.now).soc)
         self.assertEqual(self.driver.read(self.ha.rows,self.ha.now).soc_sample,self.ha.now-timedelta(seconds=200))
         site=DeviceSite(self.scope,[{'id':'gx','name':'GX','kind':'battery','plugin':self.plugin_id,'parameters':self.params,
             'capacity_wh':10000,'charge_w':5000,'discharge_w':5000,'grid_source':True}])
+        set_soc_hold(site,0)
         self.assertEqual(site.read(self.ha.rows,self.ha.now).soc,60)
         self.assertEqual(site.read(self.ha.rows,self.ha.now).measurements['house_total'].value,3000)
         self.ha.rows['sensor.soc']['last_reported']=(self.ha.now-timedelta(seconds=361)).isoformat()

@@ -136,6 +136,7 @@ def test_entity_plugins_log_precise_missing_source_cause_and_valid_zero_recovers
 
 def test_entity_soc_grace_period_and_battery_power_failures_are_logged(entity_driver):
     case=entity_driver;driver=case.driver
+    driver.soc_hold_s=0  # the hold beyond the age limit has its own tests (test_soc_hold)
     case.ha.rows['sensor.soc']['last_reported']=(case.ha.now-timedelta(seconds=200)).isoformat()
     driver.read(case.ha.rows,case.ha.now)
     assert not driver.telemetry_status

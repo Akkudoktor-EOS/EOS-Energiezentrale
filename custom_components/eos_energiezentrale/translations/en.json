@@ -2584,10 +2584,12 @@
           "display_transition_s": "Hold display jump while vehicle power is delayed (seconds)",
           "command_settle_s": "Measurement timeout after charging command (seconds)",
           "display_hold_s": "Hold last readings for (seconds; display only)",
+          "battery_soc_hold_h": "Hold the last battery charge level for (hours; 0 = off)",
           "phase_wait_s": "Phase change stability wait (s)",
           "vehicle_match_window_s": "Vehicle detection window (s)"
         },
         "data_description": {
+          "battery_soc_hold_h": "How long a battery charge level that is reported only on change stays valid. Without a plan or while the charge level is unknown, the battery runs in self-consumption without discharging below the minimum.",
           "vehicle_match_window_s": "Maximum time between \"plugged in\" at the wallbox and at the vehicle for an automatic assignment."
         }
       },
