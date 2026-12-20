@@ -5,6 +5,7 @@ import json
 import re
 
 from ..sdk.states import reading
+from .failsafe import failsafe_inputs
 from .controller import SHARED_BATTERY_SETTINGS, Controller
 from ..eos.measurements import device_samples
 from ..measurements.consumption import ConsumptionBalance, apply_balance, split_vehicles
@@ -437,17 +438,22 @@ class FleetController(Controller):
                 or not any(app.control_started for _,app,_ in self.controllers)):
             self.grid_charge_refused(None)
             self.export_block_ended()
+            self.update_failsafe(None,None,active=False)
+            self.live['battery_failsafe']='off'
             return
         self.control_step="battery_control"
         battery=self.read_control_input(self.battery_driver,rows,now,'battery_read')
+        self.live['battery_soc_source']=battery.soc_source or ('none' if battery.soc is None else 'measured')
         if 'battery_read' in self.read_hold:
             # A held storage reading keeps the last confirmed storage command, within the import limit.
             if self.held_charge_unsafe(grid):
                 self.battery_call(self.battery_driver.apply,self.battery_dispatch(self.export_guard(BatteryCommand('limits'),now),self.live),rows,grid=grid)
             return
         order=self.order_for(opts["battery_resource"],now)
+        self.live['battery_failsafe']=self.update_failsafe(order,battery.soc)
+        order,soc=failsafe_inputs(order,battery.soc,self.config.daily["battery_min_soc"])
         pending=sum(app.vehicle_increase(boxes[key],now) for key,app,_ in self.controllers)
-        command=battery_command(order,battery.soc,{**opts,**self.planned_powers(),"import_reserve_w":self.import_reserve(pending),"battery_min_soc":self.config.daily["battery_min_soc"],
+        command=battery_command(order,soc,{**opts,**self.planned_powers(),"import_reserve_w":self.import_reserve(pending),"battery_min_soc":self.config.daily["battery_min_soc"],
             "battery_max_soc":self.config.daily["battery_max_soc"]},self.config.daily["battery_pv_support"] and
             any(app.pv_session and app.read_control_input(app.config.wallbox,rows,now,'wallbox_read').charging
                 for _,app,_ in self.controllers),

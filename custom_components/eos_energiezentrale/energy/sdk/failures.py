@@ -33,7 +33,7 @@ FIELDS = frozenset({'target_soc', 'pv_target_soc', 'reserve_w', 'regulation_inte
     'price_provider', 'load_provider', 'price_ct', 'price_zones', 'fee_ct', 'vat_percent', 'bidding_zone',
     'feedin_ct', 'feedin_provider', 'feedin_bidding_zone', 'feedin_fee_ct', 'direct_marketing', 'tibber_token',
     'tibber_home_id', 'fee_zones', 'annual_kwh', 'inverter_power_w', 'horizon_hours', 'prediction_hours', 'interval_seconds',
-    'layout', 'name', 'kind', 'repeat', 'auto', 'entity', 'power_entity', 'energy_wh', 'duration_min',
+    'layout', 'name', 'kind', 'repeat', 'auto', 'shadow', 'entity', 'power_entity', 'energy_wh', 'duration_min',
     'window_start', 'window_end', 'program', 'release_entity', 'state_entity', 'state_ready', 'state_running', 'power_switch'})
 
 

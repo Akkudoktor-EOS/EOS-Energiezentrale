@@ -130,11 +130,11 @@ def test_old_bullets_stay_excluded_after_later_stable_source_drafts_are_cleaned(
     cleaned_source = release.clean_branch_changelog(github, source, 'feature/releases')
     text = github.files[cleaned_source, 'CHANGELOG.md']
     (project/'CHANGELOG.md').write_text(text, encoding='utf-8')
-    release.publish_build(github, plan(project, github, 'stable', source=cleaned_source))
+    release.publish_build(github, plan(project, github, 'stable', source=cleaned_source, bump='patch'))
     next_source = 'f'*40
     next_notes = {**NOTES, 'Bugfixes':['- Another new fix.']}
     (project/'CHANGELOG.md').write_text('## New Version\n\n'+release.render_notes(next_notes), encoding='utf-8')
-    next_plan = plan(project, github, 'stable', source=next_source)
+    next_plan = plan(project, github, 'stable', source=next_source, bump='patch')
     assert next_plan['version'] == '0.20.2'
     assert 'automatic releases' not in next_plan['notes']
     assert 'Another new fix' in next_plan['notes']
@@ -162,7 +162,5 @@ def test_cleanup_workflow_checks_new_head_without_approving_a_release():
     enforce = jobs['required']['steps'][0]['run']
     assert 'test "$CLEANUP" = success' in enforce
     assert 'test "$CLEANUP" = skipped' in enforce
-    for key in ('publish', 'no_release'):
-        assert "github.event_name == 'push'" in jobs[key]['if']
-        assert jobs[key]['needs'] == 'required'
-    assert 'release_decision' not in jobs
+    # Releases come only from the separate release workflow, never from a CI run.
+    assert not {'publish', 'no_release', 'release_decision'} & jobs.keys()

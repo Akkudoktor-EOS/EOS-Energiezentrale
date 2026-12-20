@@ -256,7 +256,10 @@ class ControllerRequirements(ControllerCase):
         self.battery.reset_mock()
         self.app.tick(NOW+timedelta(hours=1), 3600)
         self.box.pause.assert_called_once()
-        self.battery.release.assert_called_once()
+        # Without a valid plan the failsafe runs self-consumption instead of handing the battery back.
+        self.battery.release.assert_not_called()
+        command = self.battery.apply.call_args.args[0]
+        self.assertEqual((command.mode, command.charge_w, command.discharge_w), ("limits", 4760, 4760))
         self.box.charge.assert_not_called()
 
     def test_disarm_stops_writes_even_if_release_fails_and_can_retry(self):
@@ -303,8 +306,9 @@ class ControllerRequirements(ControllerCase):
         self.assertIn("eos", self.app.snapshot(NOW + timedelta(seconds=15))["errors"])
         self.battery.reset_mock()
         self.app.tick(NOW + timedelta(minutes=1), 60)
-        self.battery.apply.assert_not_called()
-        self.battery.release.assert_called_once()
+        # The plan has ended: the failsafe (self-consumption) takes over instead of releasing.
+        self.assertEqual(self.battery.apply.call_args.args[0].mode, "limits")
+        self.battery.release.assert_not_called()
 
     def test_unconfirmed_device_command_returns_control_and_does_not_retry_writes(self):
         self.config.daily = daily_settings({"fast": True}, 20)

@@ -13,7 +13,7 @@ def bounded(value, low, high):
     return float(value) if low <= value <= high and isfinite(value) else None
 
 
-def battery_reading(value, now=None, *, soc_max_age=120):
+def battery_reading(value, now=None, *, soc_max_age=120, soc_hold_s=None):
     if not isinstance(value, BatteryReading):
         raise PluginContractError("Battery plugin must return BatteryReading")
 
@@ -27,7 +27,8 @@ def battery_reading(value, now=None, *, soc_max_age=120):
 
     from .power_supply import checked_supply
     return replace(value, power_supply=checked_supply(value.power_supply, now) if now is not None else value.power_supply,
-        soc=validated_sample(value.soc, value.soc_sample, 100,soc_max_age if bounded(soc_max_age,1,360) is not None else 120),
+        soc=validated_sample(value.soc, value.soc_sample, 100,
+            bounded(soc_hold_s,1,172800) or (soc_max_age if bounded(soc_max_age,1,360) is not None else 120)),
         charge=validated_sample(value.charge, value.charge_sample, 1000000),
         discharge=validated_sample(value.discharge, value.discharge_sample, 1000000))
 

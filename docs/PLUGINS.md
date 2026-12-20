@@ -1335,6 +1335,28 @@ Transport (Modbus, HTTP, OCPP) lässt das Attribut auf `False`; auch ein einzeln
 vorbei würde den Probebetrieb unterlaufen. Bestätigungen laufen über `confirmed_state`; im Probebetrieb
 kehrt es sofort mit dem gelesenen Zustand zurück.
 
+Ein Plugin mit eigenem Transport kann den Probebetrieb trotzdem anbieten, wenn es `shadow_capable = True`
+setzt (Klassenattribut von `WallboxDriver`). Es übergibt dann **jeden** Schreibzugriff zuerst an
+`self.ha.hold(schlüssel, wert)` (der Schlüssel ist der eigene Name der Einstellung, etwa `goe.amp`) und
+sendet nichts, solange der Aufruf `True` liefert. Im Probebetrieb darf es außerdem auf keine Rückmeldung
+warten und keine Wiederherstellung starten; es rechnet den gewünschten Zustand und hält ihn fest. Ohne
+Adapter (`self.ha` ist `None`) liefert `hold` nie `True`. Das go-e-Plugin (`goe_http_v2`) macht es so.
+
+### Ladestand halten (`soc_source`)
+
+`BatteryReading` hat das nachgestellte, optionale Feld `soc_source`. `BatteryDriver.read` setzt es
+bei jedem Ergebnis und überschreibt dabei einen Wert des Plugins: `'measured'`, `'held'` oder
+`'none'` (kein Ladestand). Gehalten wird nur ein Ladestand, den das Plugin mit
+`entity_reading(..., ('battery_soc',))` aus einer Home-Assistant-Entität liest (Generischer HA-Speicher,
+Fronius über HA, Victron über HA): Meldet die Entität nur bei Änderung und ist der Meldezeitpunkt älter
+als die Altersgrenze, aber jünger als `soc_hold_s` (Standard `SOC_HOLD_S`, 12 Stunden, Option
+`battery_soc_hold_h`; `0` schaltet das ab), gilt der Wert weiter und es entsteht kein Quellenproblem
+`stale`. Ist die Entität nicht verfügbar, unbekannt, fehlt oder ist ungültig, liefert
+`entity_reading` den zuletzt gelesenen Wert noch `DEVICE_READ_GRACE_S` (30 s). Plugins skalieren den
+Wert wie bisher selbst (der gehaltene Wert ist der Rückgabewert von `entity_reading`). Plugins mit eigener
+Verbindung (Modbus, HTTP, OCPP) und eigenen Messzeitpunkten sind nicht betroffen: ihr Ladestand gilt
+nur innerhalb von `soc_max_age`, `soc_source` ist dort `'measured'` oder `'none'`.
+
 ### Zusätzliche Messwerte als Sensoralternative
 
 Die Plugin-API 2 erhält eine additive, optionale Erweiterung. Vorhandene Plugins
