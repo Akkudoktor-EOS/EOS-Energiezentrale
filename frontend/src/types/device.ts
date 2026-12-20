@@ -52,6 +52,8 @@ export interface ApplianceConfig {
   readonly window_end: string
   readonly repeat: 'request' | 'daily'
   readonly auto: boolean
+  /** Trial run (Probebetrieb): with `auto` off the start is planned but only recorded. */
+  readonly shadow: boolean
   /** Program start through a selection: the program, what releases the start and what the device state says. */
   readonly program: string
   readonly release_entity: string
@@ -74,6 +76,8 @@ export interface Appliance extends ApplianceConfig {
   readonly hint?: 'program_missing' | 'release_missing' | 'appliance_not_ready' | 'power_on_unanswered' | null
   /** A switch starts this appliance although its device can start a program. */
   readonly advice?: 'program_start' | null
+  /** The last start recorded in trial run: when, and which program (empty for a switch or a button). */
+  readonly shadow_start?: { readonly at: string; readonly program: string } | null
   readonly mode_timeline?: readonly ModeInterval[]
 }
 

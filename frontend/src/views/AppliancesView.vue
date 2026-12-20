@@ -67,7 +67,7 @@ async function remove(item: Appliance) {
 }
 
 // Form ----------------------------------------------------------------------------------------
-interface Draft { id: string | null; name: string; kind: string; entity: string; power_entity: string; kwh: number | ''; hours: number | ''; window_start: string; window_end: string; repeat: string; auto: boolean; program: string; release_entity: string; state_entity: string; state_ready: string; state_running: string; power_switch: string }
+interface Draft { id: string | null; name: string; kind: string; entity: string; power_entity: string; kwh: number | ''; hours: number | ''; window_start: string; window_end: string; repeat: string; auto: boolean; shadow: boolean; program: string; release_entity: string; state_entity: string; state_ready: string; state_running: string; power_switch: string }
 const draft = ref<Draft | null>(null)
 const form = ref<HTMLElement | null>(null)
 
@@ -75,9 +75,9 @@ async function edit(item?: Appliance) {
   for (const field of Object.keys(errors)) delete errors[field]
   message.value = ''
   draft.value = item
-    ? { id: item.id, name: item.name, kind: item.kind, entity: item.entity, power_entity: item.power_entity, kwh: item.energy_wh / 1000, hours: item.duration_min / 60, window_start: item.window_start, window_end: item.window_end, repeat: item.repeat, auto: item.auto,
+    ? { id: item.id, name: item.name, kind: item.kind, entity: item.entity, power_entity: item.power_entity, kwh: item.energy_wh / 1000, hours: item.duration_min / 60, window_start: item.window_start, window_end: item.window_end, repeat: item.repeat, auto: item.auto, shadow: item.shadow,
         program: item.program, release_entity: item.release_entity, state_entity: item.state_entity, state_ready: item.state_ready.join(', '), state_running: item.state_running.join(', '), power_switch: item.power_switch }
-    : { id: null, name: '', kind: 'dishwasher', entity: '', power_entity: '', kwh: 1, hours: 3, window_start: '00:00', window_end: '00:00', repeat: 'request', auto: false,
+    : { id: null, name: '', kind: 'dishwasher', entity: '', power_entity: '', kwh: 1, hours: 3, window_start: '00:00', window_end: '00:00', repeat: 'request', auto: false, shadow: false,
         program: '', release_entity: '', state_entity: '', state_ready: '', state_running: '', power_switch: '' }
   await nextTick()
   form.value?.scrollIntoView?.({ block: 'nearest' })
@@ -123,6 +123,7 @@ async function save() {
     duration_min: isNumber(value.hours) ? Math.round(value.hours * 60) : 0,
     window_start: value.window_start, window_end: value.window_end, repeat: value.repeat,
     auto: value.auto && value.entity.trim() !== '',
+    shadow: value.shadow && value.entity.trim() !== '',
     // Only a selection has these; for a switch or a button they are not sent at all.
     ...(isProgram.value ? { program: value.program.trim(), release_entity: value.release_entity.trim(), state_entity: value.state_entity.trim(),
       state_ready: states(value.state_ready), state_running: states(value.state_running), power_switch: value.power_switch.trim() } : {}),
@@ -148,6 +149,11 @@ const summary = (item: Appliance) => [
   t(`appliances.repeat_${item.repeat}`),
 ].join(' · ')
 const controlText = (item: Appliance) => (item.entity ? t(item.auto ? 'appliances.auto_on' : 'appliances.auto_off', { entity: item.entity }) : t('appliances.no_entity'))
+// Trial run: the start the appliance would have got, recorded instead of sent.
+const shadowText = (item: Appliance) => (item.shadow_start
+  ? t(item.shadow_start.program ? 'appliances.shadow_start_program' : 'appliances.shadow_start', {
+    time: format.when(item.shadow_start.at), program: programName(item.entity, item.shadow_start.program) || item.shadow_start.program })
+  : '')
 const running = (item: Appliance) => item.state === 'starting' || item.state === 'running' || item.state === 'stopping'
 // A start button cannot stop the appliance; its run can only be reported as finished.
 const switched = (item: Appliance) => /^(switch|input_boolean)\./.test(item.entity)
@@ -222,6 +228,8 @@ const open = (item: Appliance) => item.state !== 'off' && item.state !== 'missed
     <datalist id="appliance-power"><option v-for="item in choices?.power" :key="item.entity" :value="item.entity">{{ item.name }}</option></datalist>
     <label class="check"><input v-model="draft.auto" name="auto" type="checkbox" :disabled="!draft.entity.trim()">{{ t('appliances.auto') }}</label>
     <p class="footnote">{{ t('appliances.auto_info') }}</p>
+    <label class="check"><input v-model="draft.shadow" name="shadow" type="checkbox" :disabled="!draft.entity.trim() || draft.auto">{{ t('appliances.shadow') }}</label>
+    <p class="footnote">{{ t('appliances.shadow_info') }}</p>
     <p v-if="message" class="field-error" role="alert">{{ message }}</p>
     <div class="status-actions">
       <button type="submit" class="btn primary" :disabled="busy">{{ t('settings.save') }}</button>
@@ -242,6 +250,7 @@ const open = (item: Appliance) => item.state !== 'off' && item.state !== 'missed
         <small>{{ summary(item) }}</small>
         <small v-if="item.program" data-program>{{ t('appliances.program_shown', { program: programName(item.entity, item.program) || item.program }) }}</small>
         <small>{{ controlText(item) }}</small>
+        <small v-if="item.shadow_start" data-shadow-start>{{ shadowText(item) }}</small>
       </div>
       <div class="appliance-actions">
         <button v-if="!open(item)" type="button" class="btn primary" data-appliance-action="schedule" :disabled="busy" @click="send('schedule', item.id)">{{ t('appliances.schedule') }}</button>
