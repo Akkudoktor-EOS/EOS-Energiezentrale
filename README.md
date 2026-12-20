@@ -930,6 +930,20 @@ Akkugröße, Ladewirkungsgrad, Ladestrom und Ladephasen eines Fahrzeugs stehen b
 | `max_phases` | `3` | 1 oder 3; Ladephasen des Fahrzeugs. `1` für ein Auto mit einphasigem Ladegerät, auch je Fahrzeug in der Fahrzeugliste. |
 | `phase_wait_s` | `60` | 10–600 s; Stabilitätswartezeit für die PV-Phasenumschaltung. |
 | `regulation_interval_s` | `20` | 5–120 s; Startvorgabe für das Regelintervall, im Alltag separat einstellbar. |
+| `battery_soc_hold_h` | `12` | 0–48 h; so lange gilt der Ladestand eines Speichers, dessen Sensor nur bei Änderung meldet (`0`: aus). Siehe unten. |
+
+#### Ladestand halten und Ausfallschutz
+
+Meldet der Ladestandssensor eines Speichers nur bei Änderung, bleibt der letzte Wert bis zu
+`battery_soc_hold_h` Stunden gültig; eine kurze Lücke („nicht verfügbar“) überbrückt die
+Regelung 30 Sekunden. Das gilt nur für Speicher, die den Ladestand aus Home-Assistant-Entitäten
+lesen; Plugins mit eigener Verbindung (Modbus u. a.) bleiben unverändert.
+Fehlt ein gültiger Plan (EOS nicht erreichbar, Plan abgelaufen) oder ist der Ladestand
+unbekannt, gibt die Regelung den Speicher nicht mehr an den Wechselrichter zurück, sondern
+arbeitet im Ausfallschutz: Eigenverbrauch zwischen Mindest- und Höchstladestand, kein Netzladen,
+keine Einspeisung; bei unbekanntem Ladestand entlädt der Speicher nicht. Das Panel zeigt den
+Grund. Das Ausschalten der Speicherregelung gibt den Speicher weiterhin ganz zurück.
+Einzelheiten stehen in [docs/DOCS.md](docs/DOCS.md#ladestand-halten-und-ausfallschutz-des-speichers).
 
 Die tatsächlichen Geräteobergrenzen gelten zusätzlich. Das gesamte Netzlimit
 bildet keine individuelle Überwachung oder Absicherung jeder einzelnen Phase ab.

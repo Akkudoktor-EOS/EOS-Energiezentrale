@@ -87,6 +87,8 @@ def test_storage_failure_is_reported_and_releases_other_plugins():
         site=DeviceSite(ha,[primary(server),extra])
         site.apply(BatteryCommand('grid_charge',3000,min_soc=20,max_soc=90),ha.rows)
         ha.rows['sensor.soc']['state']='unavailable'
+        # A gap shorter than the read grace is bridged with the last SoC; a lasting one fails.
+        clock.now.return_value=NOW+timedelta(seconds=31)
         with pytest.raises(ValueError,match='telemetry'):
             site.apply(BatteryCommand('grid_charge',3000,min_soc=20,max_soc=90),ha.rows)
         assert server.registers[server.base+3]==0
