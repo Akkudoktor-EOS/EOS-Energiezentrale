@@ -1,4 +1,5 @@
 """Huawei SUN2000 / LUNA2000 register profile and control over a local Modbus TCP emulator."""
+from contextlib import contextmanager
 from unittest.mock import patch
 
 import pytest
@@ -171,6 +172,15 @@ def later(seconds):
     return patch.object(huawei_modbus,'monotonic',return_value=huawei_modbus.monotonic()+seconds)
 
 
+@contextmanager
+def frozen_clock():
+    """Stop the plugin clock; the yielded function moves it on by the given seconds."""
+    now=[huawei_modbus.monotonic()]
+    def advance(seconds): now[0]+=seconds
+    with patch.object(huawei_modbus,'monotonic',side_effect=lambda: now[0]):
+        yield advance
+
+
 def test_grid_charge_uses_a_forcible_period_and_starts_last():
     with huawei() as (driver,server,_):
         command=BatteryCommand('grid_charge',2500)
@@ -183,23 +193,23 @@ def test_grid_charge_uses_a_forcible_period_and_starts_last():
 
 
 def test_a_running_forcible_charge_is_renewed_only_when_due():
-    with huawei() as (driver,server,_):
+    with huawei() as (driver,server,_),frozen_clock() as advance:
         command=BatteryCommand('grid_charge',2500)
         driver.apply(command,{})
         server.writes.clear()
         # Control cycles every few seconds write nothing while the period still runs.
         for _ in range(5):
             driver.apply(command,{})
-        with later(huawei_modbus.FORCIBLE_RENEW_S-1):
-            driver.apply(command,{})
+        advance(huawei_modbus.FORCIBLE_RENEW_S-1)
+        driver.apply(command,{})
         assert not server.writes and driver.owns_forcible
         # The renewal leaves reserve before the device ends the period by itself.
         assert huawei_modbus.FORCIBLE_RENEW_S<=huawei_modbus.FORCIBLE_PERIOD_MIN*60/2
-        with later(huawei_modbus.FORCIBLE_RENEW_S):
-            driver.apply(command,{})
-            assert server.writes==[(47083,[5]),(47100,[1])]
-            server.writes.clear()
-            driver.apply(command,{})
+        advance(1)
+        driver.apply(command,{})
+        assert server.writes==[(47083,[5]),(47100,[1])]
+        server.writes.clear()
+        driver.apply(command,{})
         assert not server.writes and server.registers[47100]==1
 
 
