@@ -71,6 +71,10 @@ Wie die Regelung mit dem Plugin arbeitet:
   Regelung das Plugin nach der Rückgabe nicht mehr aufruft.
 - Im Probebetrieb (`writes_via_home_assistant`) wird nichts geschrieben und nicht gewartet.
 
+Bei einer Einspeisesperre (siehe [Einspeisesperre bei negativem Preis](#einspeisesperre-bei-negativem-preis))
+schaltet das Plugin die PV-Einspeisung bei vollem Akku aus und wählt einen Zero-Export-Arbeitsmodus;
+Einzelheiten in [PLUGINS.md](PLUGINS.md#einspeisesperre).
+
 Nicht abgedeckt: ein Preis- oder Einspeisemodell (nur die eingestellten Arbeitsmodi), eine Regel
 „nur mit frischem Ladestand über dem Minimum entladen“ (ohne Plan oder bei veraltetem Ladestand
 gibt der Kern den Speicher an die Automatik zurück) und eine Korrektur der Uhr des Wechselrichters
@@ -170,6 +174,27 @@ Bei 20 s Regelintervall, 5 kW geplantem Netzladen knapp über der freien Leistun
 gleichverteilt um ±300 W (±800 W) schwankenden Hauslast ändert sich die Ladeleistung so etwa
 23-mal (26-mal) pro Stunde statt etwa 45-mal (110-mal) ohne Haltezeit. Dafür bleibt nach
 einer Kürzung bis zu 5 Minuten Ladeleistung ungenutzt.
+
+## Einspeisesperre bei negativem Preis
+
+Solange der Einspeisepreis negativ ist, soll die Anlage nichts ins Netz einspeisen. Die
+Energiezentrale liest dafür den Einspeisetarif aus EOS (feste Vergütung oder die Preisreihe
+`feed_in_tariff_wh`, nicht den Strombezugspreis) alle 5 Minuten, solange der Speicher geregelt
+wird (auch im Probebetrieb). Ist der Preis im aktuellen Zeitabschnitt negativ, oder beginnt in
+den nächsten 120 Sekunden ein negativer Abschnitt (der Speicher-Baustein braucht Zeit zum
+Umschalten), trägt der Speicherbefehl `export_allowed=False`; ein geplantes Entladen ins Netz
+wird zu `limits`. Die Sperre endet am ersten Abschnitt, der nicht negativ ist. Bei einer festen,
+nicht negativen Vergütung sperrt sie nie.
+
+- Ein Speicher-Baustein, der die Einspeisung sperren kann (derzeit `solarassistant`), setzt dafür
+  seine Einstellungen. Alle anderen Bausteine bekommen den Befehl nie; das Panel zeigt dann den
+  Hinweis, dass die Sperre nicht möglich ist.
+- Option **Einspeisung bei unbekanntem Einspeisepreis** (Konfigurieren → Netzgrenzen): `allow`
+  (Vorgabe) speist weiter ein, `block` sperrt, solange EOS für den Zeitpunkt keinen Preis hat.
+  Eine fehlgeschlagene Abfrage behält die zuletzt gelesene Reihe, solange sie den Zeitpunkt abdeckt.
+- Die Diagnose zeigt den Zustand als `export_block` (`off`, `negative_price`, `price_unknown`,
+  `unsupported`); das Panel zeigt dazu einen Hinweis, das Log eine INFO-Zeile je Wechsel.
+- Im Probebetrieb zeigt der aufgezeichnete Befehl `export_allowed=False`; geschrieben wird nichts.
 
 ## Speichergrenzen
 

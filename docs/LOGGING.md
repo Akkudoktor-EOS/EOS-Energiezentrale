@@ -389,6 +389,12 @@ Energiezentrale deshalb ein Ladeziel ersatzweise selbst, erscheint `plan_fallbac
 `Vehicle plan fallback: state=…`, ohne Ladestand, Ziel oder Preise; fehlen die Preise, zusätzlich
 den Ausnahmetyp. Mit einem gültigen Plan wird der Hinweis als behoben protokolliert.
 
+Die Einspeisesperre bei negativem Preis erscheint als `export_block` (Kennung `system/export_block`,
+Stufe info) mit `details.reason` `negative_price`, `price_unknown` oder `unsupported` (der
+Speicher-Baustein kann die Einspeisung nicht sperren). Das Log enthält je Wechsel eine Zeile
+`Export block: state=…`, ohne Preise; ein nicht lesbarer Einspeisetarif steht als Warnung mit dem
+Ausnahmetyp im Log, die Regelung läuft mit der zuletzt gelesenen Reihe weiter.
+
 Kann die Zuordnung von Fahrzeugen zu Wallboxen nicht in `assignment.json` gespeichert
 werden, erscheint `assignment_save` (Kennung `system/assignment_save`) mit dem
 Ausnahmetyp. Die Regelung arbeitet mit der Zuordnung im Speicher weiter; nach einem
@@ -688,6 +694,12 @@ own, `plan_fallback` (ID `system/plan_fallback` or `vehicle/<n>/plan_fallback`) 
 warning with `details.reason` `charge` or `wait` and `details.prices`. The log only contains
 `Vehicle plan fallback: state=…` without SoC, goal or prices; without prices also the exception
 type. A valid plan logs the notice as resolved.
+
+The grid export block at a negative price appears as `export_block` (ID `system/export_block`,
+severity info) with `details.reason` `negative_price`, `price_unknown` or `unsupported` (the
+storage plugin cannot block grid export). The log has one `Export block: state=…` line per change,
+without prices; an unreadable feed-in tariff is logged as a warning with the exception type, and
+control goes on with the last series read.
 
 If the assignment of vehicles to wallboxes cannot be saved to `assignment.json`,
 `assignment_save` (ID `system/assignment_save`) appears with the exception type.

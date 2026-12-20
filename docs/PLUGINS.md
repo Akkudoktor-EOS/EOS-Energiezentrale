@@ -705,7 +705,7 @@ nichts, was die Entität nicht anbietet.
 | `grid_to_battery_efficiency` | Anteil der Netzenergie, der im Akku ankommt. Netzladestrom = Akkustrom ÷ Wirkungsgrad. | 0,93 |
 | `max_current_a` | Optional: Obergrenze für alle Ströme, wenn sie unter der Grenze des Wechselrichters liegen soll. Sonst gilt das Maximum der Entität. | 150 |
 | `normal_work_mode` / `export_work_mode` | Arbeitsmodus im Normalbetrieb und beim gewollten Entladen ins Netz. | `Zero export to CT` / `Selling first` |
-| `solar_export_when_full` | `unchanged` (Vorgabe), `enabled` oder `disabled`: wird mit jedem Befehl und bei der Rückgabe gesetzt. | `unchanged` |
+| `solar_export_when_full` | `unchanged` (Vorgabe), `enabled` oder `disabled`: wird mit jedem Befehl und bei der Rückgabe gesetzt. Während einer Einspeisesperre (siehe [Einspeisesperre](#einspeisesperre)) gilt immer `disabled`; danach bringt `unchanged` den Wert zurück, den das Plugin kurz vor der Sperre gesehen hat. | `unchanged` |
 | `grid_discharge_supported` | Entladen ins Netz erlauben (nur mit `work_mode`). Die globale Exportfreigabe bleibt zusätzlich nötig. | aus |
 | `readback_timeout_s` | Sekunden, bis ein nicht gemeldeter Wert erneut geschrieben wird. | 120 |
 | `current_step_a` / `current_step_percent` | Kleinste Stromänderung, die geschrieben wird: der größere Wert aus diesen Ampere und diesem Prozentsatz des Sollstroms (siehe [Schreibvorgänge sparen](#schreibvorgänge-sparen)). | 2 / 5 |
@@ -724,6 +724,26 @@ nichts, was die Entität nicht anbietet.
 nur den Anteil aus dem Netz. Der PV-Anteil am Laden ist dann nicht mehr frei. Außerhalb des
 Netzladens steht er auf 0, wie es die bisherige Node-RED-Regel in der Entwicklungsanlage tut; das
 überschreibt einen eigenen Zeitplan des Wechselrichters für das Netzladen.
+
+### Einspeisesperre
+
+Das Plugin meldet `features.export_control`, wenn es die Entität `solar_export_when_battery_full`
+kennt und die Steuerung erlaubt ist. Trägt ein Befehl `export_allowed=False` (die Energiezentrale
+sendet das, solange der Einspeisepreis negativ ist, siehe [DOCS.md](DOCS.md#einspeisesperre-bei-negativem-preis)),
+setzt das Plugin zusätzlich zum Befehl:
+
+| Einstellung | Während der Sperre |
+| --- | --- |
+| `solar_export_when_battery_full` | `Disabled`, unabhängig von `solar_export_when_full` |
+| `work_mode` (falls zugeordnet) | `normal_work_mode`, wenn das ein Zero-Export-Modus ist (beginnt mit `Zero export`); sonst die erste Option der Auswahl, die mit `Zero export to CT` beginnt, sonst `Zero export to Load`; gibt es keine, wird der Befehl abgelehnt |
+
+Ein geplantes `grid_discharge` wird vom Kern in dieser Zeit zu `limits`. Die Ziele sind während der
+Sperre konstant, das Plugin schreibt also einmal zu Beginn und einmal am Ende (Schreibersparnis wie
+sonst). Mit `solar_export_when_full = unchanged` merkt sich das Plugin den Wert der Auswahl, den es
+kurz vor der Sperre gesehen hat, und stellt ihn am Ende zurück; er wird vergessen, sobald die
+Auswahl ihn meldet. Startet Home Assistant mitten in einer Sperre neu, ist dieser Wert weg: Die
+Auswahl bleibt dann auf `Disabled`. Mit `solar_export_when_full = enabled` endet die Sperre immer
+zuverlässig. Die Rückgabe an die Automatik stellt den gemerkten Wert ebenfalls zurück.
 
 ### Schreiben und Rückmeldung
 
@@ -1455,6 +1475,15 @@ Hardwaregrenzen als Tupel `(max_charge_w, max_discharge_w)` melden. `None` verwe
 die je Gerät konfigurierten Grenzen. Das Lesen darf keine Steuerbefehle auslösen;
 ungültige Grenzen verhindern neue Gruppenbefehle. Fronius-Modbus und der generische
 HA-Speicher melden ihre Register- beziehungsweise Leistungsentitätsgrenzen.
+
+`BatteryFeatures.export_control` (Standard `False`) meldet, dass das Plugin jede Netzeinspeisung
+stoppen kann, auch die der PV-Anlage. Dann gilt `BatteryCommand.export_allowed` (Standard `True`,
+nur ein echter Wahrheitswert ist erlaubt): Bei `False` darf die Anlage nicht ins Netz einspeisen.
+Die Energiezentrale sendet das nur, solange der Einspeisepreis negativ ist (oder unbekannt, wenn
+die Option es verlangt), und nie an ein Plugin ohne `export_control`; `BatteryDriver.apply`
+lehnt `export_allowed=False` dort mit `UnsupportedFeature('export control')` ab. Ein Plugin muss
+dann PV-Export und Entladen ins Netz sperren und beim nächsten Befehl mit `True` den früheren
+Zustand wiederherstellen (siehe SolarAssistant, [Einspeisesperre](#einspeisesperre)).
 
 `BatteryCommand` enthält zusätzlich optionale Angaben für Speicherpools:
 `min_soc`, `max_soc`, `net_demand_w` und `required_discharge_w` (Standard 0).
