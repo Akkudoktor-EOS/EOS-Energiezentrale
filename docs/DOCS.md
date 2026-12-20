@@ -38,6 +38,44 @@ Neue Treiber implementieren `BatteryDriver` oder `WallboxDriver` in
 `custom_components/eos_energiezentrale/energy/control/drivers.py` und werden in der
 entsprechenden Registry sowie der Typauswahl registriert. Fachliche Tests ergänzen.
 
+## Speicher über SolarAssistant
+
+Das Plugin `solarassistant` (Deye, Sunsynk, Sol-Ark) setzt die Einstellungen, die SolarAssistant
+in Home Assistant anlegt: Lade-, Entlade- und Netzladestrom, das Ziel der sechs Zeitfenster
+(Spannung oder Ladestand) und optional Arbeitsmodus und PV-Einspeisung. Die Einrichtung steht in
+[PLUGINS.md](PLUGINS.md#solarassistant-deye-sunsynk-sol-ark-über-home-assistant); die Erkennung
+füllt alle Entitäten vor und nennt fehlende oder in Home Assistant ausgeschaltete.
+
+Wie die Regelung mit dem Plugin arbeitet:
+
+- SolarAssistant schreibt nacheinander (etwa 5 s je Wert) und meldet einen Wert erst nach 3 bis
+  55 s zurück. Das Plugin wartet nie: Es vergleicht in jedem Zyklus Wunsch und Zustand und
+  schreibt nur Abweichendes. Ein noch unterwegs befindlicher anderer Wert wird überschrieben.
+- Ohne Rückmeldung wird nach `readback_timeout_s` (Vorgabe 120 s) erneut geschrieben, höchstens
+  dreimal. Derselbe Wert wird danach erst nach sechs Stunden wieder geschrieben, ein geänderter
+  Wert sofort; die Diagnose zeigt „Einstellung nicht bestätigt“ ohne Entität und Wert.
+- Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Das
+  Plugin spart deshalb Schreibvorgänge: Ein Strom wird nur geschrieben, wenn er um mindestens
+  `current_step_a` (Vorgabe 2 A) oder `current_step_percent` (Vorgabe 5 %) des Sollwerts vom
+  gemeldeten abweicht, je nachdem, was größer ist; eine schwankende Batteriespannung schreibt ihn
+  nicht in jedem Zyklus neu. 0 A, das Maximum (auch bei der Rückgabe) und der Strom, den eine
+  Stützentladung braucht, werden immer sofort und genau geschrieben. Die Diagnose zählt die
+  Schreibvorgänge je Einstellung und Tag (sieben Tage, ohne Entitäten); mehr als 48 an einem Tag
+  schreibt einmal eine Warnung ins Log. Die Spannung für die Umrechnung gilt `voltage_max_age_s`
+  (Vorgabe 30 min) als aktuell; danach, bei `unavailable` oder `unknown` rechnet das Plugin mit der
+  zuletzt gemessenen weiter (bis zu sieben Tage), die Nennspannung nur bis zur ersten Messung.
+  Details in [PLUGINS.md](PLUGINS.md#schreibvorgänge-sparen).
+- Ist eine nötige Entität nicht verfügbar, wird nichts geschrieben; der Zyklus wiederholt sich.
+- Die Rückgabe (Automatik: kein Netzladen, Ziele auf den Ruhewert, Ströme auf das Maximum,
+  Arbeitsmodus normal) wird aus dem Lesezyklus zurückgelesen und bei Bedarf wiederholt, weil die
+  Regelung das Plugin nach der Rückgabe nicht mehr aufruft.
+- Im Probebetrieb (`writes_via_home_assistant`) wird nichts geschrieben und nicht gewartet.
+
+Nicht abgedeckt: ein Preis- oder Einspeisemodell (nur die eingestellten Arbeitsmodi), eine Regel
+„nur mit frischem Ladestand über dem Minimum entladen“ (ohne Plan oder bei veraltetem Ladestand
+gibt der Kern den Speicher an die Automatik zurück) und eine Korrektur der Uhr des Wechselrichters
+(nur der Abstand `window_margin_min` an der Fenstergrenze).
+
 ## Regelung
 
 Die Integration prüft alle fünf Sekunden, einschließlich jeder vollen Minute.

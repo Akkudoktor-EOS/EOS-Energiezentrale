@@ -399,7 +399,22 @@
           "max_discharge_power": "Maximum inverter power (W)",
           "release_charge_current": "Charge current on release (A DC)",
           "release_discharge_power": "Inverter power on release (W)",
-          "battery_power_sign": "Sign of the power"
+          "battery_power_sign": "Sign of the power",
+          "target_control": "Time windows work with",
+          "charge_target": "Charge target in the window",
+          "idle_target": "Rest value of the other windows",
+          "window_times": "Start of the six time windows",
+          "window_margin_min": "Minutes around a window border",
+          "battery_nominal_voltage": "Nominal battery voltage (V)",
+          "grid_to_battery_efficiency": "Efficiency grid to battery",
+          "max_current_a": "Highest current (A, optional)",
+          "normal_work_mode": "Work mode in normal operation",
+          "export_work_mode": "Work mode for discharging to the grid",
+          "solar_export_when_full": "PV export when the battery is full",
+          "readback_timeout_s": "Seconds until a setting is written again",
+          "current_step_a": "Smallest current change that is written (A)",
+          "current_step_percent": "Smallest current change that is written (% of the value)",
+          "voltage_max_age_s": "Seconds a battery voltage counts as current"
         },
         "data_description": {
           "grid_source": "Only turn on if this device reads the meter at the house connection.",
@@ -455,7 +470,22 @@
           "max_discharge_power": "In steps of 10 W.",
           "release_charge_current": "Needed with control; -1 = unlimited.",
           "release_discharge_power": "Needed with control; in steps of 10 W.",
-          "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\"."
+          "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
+          "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
+          "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
+          "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
+          "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
+          "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
+          "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
+          "grid_to_battery_efficiency": "Share of the grid energy that arrives in the battery. It sets the grid charge current: battery current divided by this value. Default 0.93.",
+          "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
+          "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
+          "export_work_mode": "Option that is set when EOS discharges to the grid on purpose (for example Selling first). Only used if discharging to the grid is allowed.",
+          "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
+          "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+          "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
+          "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+          "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
         },
         "sections": {
           "advanced": {
@@ -518,7 +548,23 @@
               "unit_id": "Modbus address",
               "battery_power_sign": "Sign of the power",
               "charge_kw": "Highest charging power (kW, optional)",
-              "discharge_kw": "Highest discharging power (kW, optional)"
+              "discharge_kw": "Highest discharging power (kW, optional)",
+              "setting_entities": "Settings from SolarAssistant",
+              "battery_nominal_voltage": "Nominal battery voltage (V)",
+              "charge_target": "Charge target in the window",
+              "export_work_mode": "Work mode for discharging to the grid",
+              "grid_to_battery_efficiency": "Efficiency grid to battery",
+              "idle_target": "Rest value of the other windows",
+              "max_current_a": "Highest current (A, optional)",
+              "normal_work_mode": "Work mode in normal operation",
+              "readback_timeout_s": "Seconds until a setting is written again",
+              "solar_export_when_full": "PV export when the battery is full",
+              "target_control": "Time windows work with",
+              "window_margin_min": "Minutes around a window border",
+              "window_times": "Start of the six time windows",
+              "current_step_a": "Smallest current change that is written (A)",
+              "current_step_percent": "Smallest current change that is written (% of the value)",
+              "voltage_max_age_s": "Seconds a battery voltage counts as current"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -577,7 +623,23 @@
               "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
               "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
               "charge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour (10 kWh → 5 kW).",
-              "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour."
+              "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour.",
+              "setting_entities": "Which Home Assistant entity belongs to which setting of the inverter (JSON: name of the setting and entity). The detection fills this in; change it only if an entity is missing.",
+              "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
+              "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
+              "export_work_mode": "Option that is set when EOS discharges to the grid on purpose (for example Selling first). Only used if discharging to the grid is allowed.",
+              "grid_to_battery_efficiency": "Share of the grid energy that arrives in the battery. It sets the grid charge current: battery current divided by this value. Default 0.93.",
+              "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
+              "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
+              "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
+              "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+              "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
+              "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
+              "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
+              "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
+              "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
+              "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+              "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
             }
           },
           "inverter_values": {
@@ -671,7 +733,22 @@
           "soc_scale": "State of charge unit",
           "solar": "PV power",
           "unit_id": "Modbus address",
-          "battery_power_sign": "Sign of the power"
+          "battery_power_sign": "Sign of the power",
+          "battery_nominal_voltage": "Nominal battery voltage (V)",
+          "charge_target": "Charge target in the window",
+          "export_work_mode": "Work mode for discharging to the grid",
+          "grid_to_battery_efficiency": "Efficiency grid to battery",
+          "idle_target": "Rest value of the other windows",
+          "max_current_a": "Highest current (A, optional)",
+          "normal_work_mode": "Work mode in normal operation",
+          "readback_timeout_s": "Seconds until a setting is written again",
+          "solar_export_when_full": "PV export when the battery is full",
+          "target_control": "Time windows work with",
+          "window_margin_min": "Minutes around a window border",
+          "window_times": "Start of the six time windows",
+          "current_step_a": "Smallest current change that is written (A)",
+          "current_step_percent": "Smallest current change that is written (% of the value)",
+          "voltage_max_age_s": "Seconds a battery voltage counts as current"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -726,7 +803,22 @@
           "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
           "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
           "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
-          "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\"."
+          "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
+          "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
+          "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
+          "export_work_mode": "Option that is set when EOS discharges to the grid on purpose (for example Selling first). Only used if discharging to the grid is allowed.",
+          "grid_to_battery_efficiency": "Share of the grid energy that arrives in the battery. It sets the grid charge current: battery current divided by this value. Default 0.93.",
+          "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
+          "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
+          "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
+          "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+          "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
+          "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
+          "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
+          "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
+          "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
+          "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+          "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
         },
         "sections": {
           "advanced": {
@@ -789,7 +881,23 @@
               "unit_id": "Modbus address",
               "battery_power_sign": "Sign of the power",
               "charge_kw": "Highest charging power (kW, optional)",
-              "discharge_kw": "Highest discharging power (kW, optional)"
+              "discharge_kw": "Highest discharging power (kW, optional)",
+              "setting_entities": "Settings from SolarAssistant",
+              "battery_nominal_voltage": "Nominal battery voltage (V)",
+              "charge_target": "Charge target in the window",
+              "export_work_mode": "Work mode for discharging to the grid",
+              "grid_to_battery_efficiency": "Efficiency grid to battery",
+              "idle_target": "Rest value of the other windows",
+              "max_current_a": "Highest current (A, optional)",
+              "normal_work_mode": "Work mode in normal operation",
+              "readback_timeout_s": "Seconds until a setting is written again",
+              "solar_export_when_full": "PV export when the battery is full",
+              "target_control": "Time windows work with",
+              "window_margin_min": "Minutes around a window border",
+              "window_times": "Start of the six time windows",
+              "current_step_a": "Smallest current change that is written (A)",
+              "current_step_percent": "Smallest current change that is written (% of the value)",
+              "voltage_max_age_s": "Seconds a battery voltage counts as current"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -848,7 +956,23 @@
               "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
               "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
               "charge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour (10 kWh → 5 kW).",
-              "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour."
+              "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour.",
+              "setting_entities": "Which Home Assistant entity belongs to which setting of the inverter (JSON: name of the setting and entity). The detection fills this in; change it only if an entity is missing.",
+              "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
+              "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
+              "export_work_mode": "Option that is set when EOS discharges to the grid on purpose (for example Selling first). Only used if discharging to the grid is allowed.",
+              "grid_to_battery_efficiency": "Share of the grid energy that arrives in the battery. It sets the grid charge current: battery current divided by this value. Default 0.93.",
+              "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
+              "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
+              "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
+              "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+              "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
+              "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
+              "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
+              "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
+              "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
+              "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+              "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
             }
           }
         }
@@ -909,7 +1033,22 @@
           "soc_scale": "State of charge unit",
           "solar": "PV power",
           "unit_id": "Modbus address",
-          "battery_power_sign": "Sign of the power"
+          "battery_power_sign": "Sign of the power",
+          "battery_nominal_voltage": "Nominal battery voltage (V)",
+          "charge_target": "Charge target in the window",
+          "export_work_mode": "Work mode for discharging to the grid",
+          "grid_to_battery_efficiency": "Efficiency grid to battery",
+          "idle_target": "Rest value of the other windows",
+          "max_current_a": "Highest current (A, optional)",
+          "normal_work_mode": "Work mode in normal operation",
+          "readback_timeout_s": "Seconds until a setting is written again",
+          "solar_export_when_full": "PV export when the battery is full",
+          "target_control": "Time windows work with",
+          "window_margin_min": "Minutes around a window border",
+          "window_times": "Start of the six time windows",
+          "current_step_a": "Smallest current change that is written (A)",
+          "current_step_percent": "Smallest current change that is written (% of the value)",
+          "voltage_max_age_s": "Seconds a battery voltage counts as current"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -964,7 +1103,22 @@
           "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
           "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
           "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
-          "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\"."
+          "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
+          "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
+          "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
+          "export_work_mode": "Option that is set when EOS discharges to the grid on purpose (for example Selling first). Only used if discharging to the grid is allowed.",
+          "grid_to_battery_efficiency": "Share of the grid energy that arrives in the battery. It sets the grid charge current: battery current divided by this value. Default 0.93.",
+          "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
+          "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
+          "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
+          "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+          "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
+          "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
+          "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
+          "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
+          "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
+          "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+          "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
         },
         "sections": {
           "advanced": {
@@ -1027,7 +1181,23 @@
               "unit_id": "Modbus address",
               "battery_power_sign": "Sign of the power",
               "charge_kw": "Highest charging power (kW, optional)",
-              "discharge_kw": "Highest discharging power (kW, optional)"
+              "discharge_kw": "Highest discharging power (kW, optional)",
+              "setting_entities": "Settings from SolarAssistant",
+              "battery_nominal_voltage": "Nominal battery voltage (V)",
+              "charge_target": "Charge target in the window",
+              "export_work_mode": "Work mode for discharging to the grid",
+              "grid_to_battery_efficiency": "Efficiency grid to battery",
+              "idle_target": "Rest value of the other windows",
+              "max_current_a": "Highest current (A, optional)",
+              "normal_work_mode": "Work mode in normal operation",
+              "readback_timeout_s": "Seconds until a setting is written again",
+              "solar_export_when_full": "PV export when the battery is full",
+              "target_control": "Time windows work with",
+              "window_margin_min": "Minutes around a window border",
+              "window_times": "Start of the six time windows",
+              "current_step_a": "Smallest current change that is written (A)",
+              "current_step_percent": "Smallest current change that is written (% of the value)",
+              "voltage_max_age_s": "Seconds a battery voltage counts as current"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -1086,7 +1256,23 @@
               "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
               "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
               "charge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour (10 kWh → 5 kW).",
-              "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour."
+              "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour.",
+              "setting_entities": "Which Home Assistant entity belongs to which setting of the inverter (JSON: name of the setting and entity). The detection fills this in; change it only if an entity is missing.",
+              "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
+              "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
+              "export_work_mode": "Option that is set when EOS discharges to the grid on purpose (for example Selling first). Only used if discharging to the grid is allowed.",
+              "grid_to_battery_efficiency": "Share of the grid energy that arrives in the battery. It sets the grid charge current: battery current divided by this value. Default 0.93.",
+              "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
+              "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
+              "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
+              "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+              "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
+              "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
+              "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
+              "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
+              "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
+              "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+              "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
             }
           }
         }
@@ -1147,7 +1333,22 @@
           "soc_scale": "State of charge unit",
           "solar": "PV power",
           "unit_id": "Modbus address",
-          "battery_power_sign": "Sign of the power"
+          "battery_power_sign": "Sign of the power",
+          "battery_nominal_voltage": "Nominal battery voltage (V)",
+          "charge_target": "Charge target in the window",
+          "export_work_mode": "Work mode for discharging to the grid",
+          "grid_to_battery_efficiency": "Efficiency grid to battery",
+          "idle_target": "Rest value of the other windows",
+          "max_current_a": "Highest current (A, optional)",
+          "normal_work_mode": "Work mode in normal operation",
+          "readback_timeout_s": "Seconds until a setting is written again",
+          "solar_export_when_full": "PV export when the battery is full",
+          "target_control": "Time windows work with",
+          "window_margin_min": "Minutes around a window border",
+          "window_times": "Start of the six time windows",
+          "current_step_a": "Smallest current change that is written (A)",
+          "current_step_percent": "Smallest current change that is written (% of the value)",
+          "voltage_max_age_s": "Seconds a battery voltage counts as current"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -1202,7 +1403,22 @@
           "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
           "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
           "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
-          "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\"."
+          "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
+          "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
+          "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
+          "export_work_mode": "Option that is set when EOS discharges to the grid on purpose (for example Selling first). Only used if discharging to the grid is allowed.",
+          "grid_to_battery_efficiency": "Share of the grid energy that arrives in the battery. It sets the grid charge current: battery current divided by this value. Default 0.93.",
+          "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
+          "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
+          "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
+          "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+          "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
+          "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
+          "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
+          "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
+          "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
+          "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+          "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
         },
         "sections": {
           "advanced": {
@@ -1265,7 +1481,23 @@
               "unit_id": "Modbus address",
               "battery_power_sign": "Sign of the power",
               "charge_kw": "Highest charging power (kW, optional)",
-              "discharge_kw": "Highest discharging power (kW, optional)"
+              "discharge_kw": "Highest discharging power (kW, optional)",
+              "setting_entities": "Settings from SolarAssistant",
+              "battery_nominal_voltage": "Nominal battery voltage (V)",
+              "charge_target": "Charge target in the window",
+              "export_work_mode": "Work mode for discharging to the grid",
+              "grid_to_battery_efficiency": "Efficiency grid to battery",
+              "idle_target": "Rest value of the other windows",
+              "max_current_a": "Highest current (A, optional)",
+              "normal_work_mode": "Work mode in normal operation",
+              "readback_timeout_s": "Seconds until a setting is written again",
+              "solar_export_when_full": "PV export when the battery is full",
+              "target_control": "Time windows work with",
+              "window_margin_min": "Minutes around a window border",
+              "window_times": "Start of the six time windows",
+              "current_step_a": "Smallest current change that is written (A)",
+              "current_step_percent": "Smallest current change that is written (% of the value)",
+              "voltage_max_age_s": "Seconds a battery voltage counts as current"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -1324,7 +1556,23 @@
               "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
               "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
               "charge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour (10 kWh → 5 kW).",
-              "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour."
+              "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour.",
+              "setting_entities": "Which Home Assistant entity belongs to which setting of the inverter (JSON: name of the setting and entity). The detection fills this in; change it only if an entity is missing.",
+              "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
+              "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
+              "export_work_mode": "Option that is set when EOS discharges to the grid on purpose (for example Selling first). Only used if discharging to the grid is allowed.",
+              "grid_to_battery_efficiency": "Share of the grid energy that arrives in the battery. It sets the grid charge current: battery current divided by this value. Default 0.93.",
+              "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
+              "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
+              "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
+              "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+              "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
+              "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
+              "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
+              "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
+              "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
+              "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+              "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
             }
           }
         }
@@ -1385,7 +1633,22 @@
           "soc_scale": "State of charge unit",
           "solar": "PV power",
           "unit_id": "Modbus address",
-          "battery_power_sign": "Sign of the power"
+          "battery_power_sign": "Sign of the power",
+          "battery_nominal_voltage": "Nominal battery voltage (V)",
+          "charge_target": "Charge target in the window",
+          "export_work_mode": "Work mode for discharging to the grid",
+          "grid_to_battery_efficiency": "Efficiency grid to battery",
+          "idle_target": "Rest value of the other windows",
+          "max_current_a": "Highest current (A, optional)",
+          "normal_work_mode": "Work mode in normal operation",
+          "readback_timeout_s": "Seconds until a setting is written again",
+          "solar_export_when_full": "PV export when the battery is full",
+          "target_control": "Time windows work with",
+          "window_margin_min": "Minutes around a window border",
+          "window_times": "Start of the six time windows",
+          "current_step_a": "Smallest current change that is written (A)",
+          "current_step_percent": "Smallest current change that is written (% of the value)",
+          "voltage_max_age_s": "Seconds a battery voltage counts as current"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -1440,7 +1703,22 @@
           "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
           "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
           "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
-          "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\"."
+          "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
+          "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
+          "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
+          "export_work_mode": "Option that is set when EOS discharges to the grid on purpose (for example Selling first). Only used if discharging to the grid is allowed.",
+          "grid_to_battery_efficiency": "Share of the grid energy that arrives in the battery. It sets the grid charge current: battery current divided by this value. Default 0.93.",
+          "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
+          "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
+          "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
+          "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+          "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
+          "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
+          "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
+          "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
+          "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
+          "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+          "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
         },
         "sections": {
           "advanced": {
@@ -1503,7 +1781,23 @@
               "unit_id": "Modbus address",
               "battery_power_sign": "Sign of the power",
               "charge_kw": "Highest charging power (kW, optional)",
-              "discharge_kw": "Highest discharging power (kW, optional)"
+              "discharge_kw": "Highest discharging power (kW, optional)",
+              "setting_entities": "Settings from SolarAssistant",
+              "battery_nominal_voltage": "Nominal battery voltage (V)",
+              "charge_target": "Charge target in the window",
+              "export_work_mode": "Work mode for discharging to the grid",
+              "grid_to_battery_efficiency": "Efficiency grid to battery",
+              "idle_target": "Rest value of the other windows",
+              "max_current_a": "Highest current (A, optional)",
+              "normal_work_mode": "Work mode in normal operation",
+              "readback_timeout_s": "Seconds until a setting is written again",
+              "solar_export_when_full": "PV export when the battery is full",
+              "target_control": "Time windows work with",
+              "window_margin_min": "Minutes around a window border",
+              "window_times": "Start of the six time windows",
+              "current_step_a": "Smallest current change that is written (A)",
+              "current_step_percent": "Smallest current change that is written (% of the value)",
+              "voltage_max_age_s": "Seconds a battery voltage counts as current"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -1562,7 +1856,23 @@
               "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
               "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
               "charge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour (10 kWh → 5 kW).",
-              "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour."
+              "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour.",
+              "setting_entities": "Which Home Assistant entity belongs to which setting of the inverter (JSON: name of the setting and entity). The detection fills this in; change it only if an entity is missing.",
+              "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
+              "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
+              "export_work_mode": "Option that is set when EOS discharges to the grid on purpose (for example Selling first). Only used if discharging to the grid is allowed.",
+              "grid_to_battery_efficiency": "Share of the grid energy that arrives in the battery. It sets the grid charge current: battery current divided by this value. Default 0.93.",
+              "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
+              "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
+              "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
+              "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+              "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
+              "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
+              "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
+              "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
+              "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
+              "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+              "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
             }
           }
         }
@@ -1623,7 +1933,22 @@
           "soc_scale": "State of charge unit",
           "solar": "PV power",
           "unit_id": "Modbus address",
-          "battery_power_sign": "Sign of the power"
+          "battery_power_sign": "Sign of the power",
+          "battery_nominal_voltage": "Nominal battery voltage (V)",
+          "charge_target": "Charge target in the window",
+          "export_work_mode": "Work mode for discharging to the grid",
+          "grid_to_battery_efficiency": "Efficiency grid to battery",
+          "idle_target": "Rest value of the other windows",
+          "max_current_a": "Highest current (A, optional)",
+          "normal_work_mode": "Work mode in normal operation",
+          "readback_timeout_s": "Seconds until a setting is written again",
+          "solar_export_when_full": "PV export when the battery is full",
+          "target_control": "Time windows work with",
+          "window_margin_min": "Minutes around a window border",
+          "window_times": "Start of the six time windows",
+          "current_step_a": "Smallest current change that is written (A)",
+          "current_step_percent": "Smallest current change that is written (% of the value)",
+          "voltage_max_age_s": "Seconds a battery voltage counts as current"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -1678,7 +2003,22 @@
           "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
           "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
           "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
-          "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\"."
+          "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
+          "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
+          "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
+          "export_work_mode": "Option that is set when EOS discharges to the grid on purpose (for example Selling first). Only used if discharging to the grid is allowed.",
+          "grid_to_battery_efficiency": "Share of the grid energy that arrives in the battery. It sets the grid charge current: battery current divided by this value. Default 0.93.",
+          "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
+          "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
+          "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
+          "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+          "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
+          "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
+          "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
+          "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
+          "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
+          "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+          "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
         },
         "sections": {
           "advanced": {
@@ -1741,7 +2081,23 @@
               "unit_id": "Modbus address",
               "battery_power_sign": "Sign of the power",
               "charge_kw": "Highest charging power (kW, optional)",
-              "discharge_kw": "Highest discharging power (kW, optional)"
+              "discharge_kw": "Highest discharging power (kW, optional)",
+              "setting_entities": "Settings from SolarAssistant",
+              "battery_nominal_voltage": "Nominal battery voltage (V)",
+              "charge_target": "Charge target in the window",
+              "export_work_mode": "Work mode for discharging to the grid",
+              "grid_to_battery_efficiency": "Efficiency grid to battery",
+              "idle_target": "Rest value of the other windows",
+              "max_current_a": "Highest current (A, optional)",
+              "normal_work_mode": "Work mode in normal operation",
+              "readback_timeout_s": "Seconds until a setting is written again",
+              "solar_export_when_full": "PV export when the battery is full",
+              "target_control": "Time windows work with",
+              "window_margin_min": "Minutes around a window border",
+              "window_times": "Start of the six time windows",
+              "current_step_a": "Smallest current change that is written (A)",
+              "current_step_percent": "Smallest current change that is written (% of the value)",
+              "voltage_max_age_s": "Seconds a battery voltage counts as current"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -1800,7 +2156,23 @@
               "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
               "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
               "charge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour (10 kWh → 5 kW).",
-              "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour."
+              "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour.",
+              "setting_entities": "Which Home Assistant entity belongs to which setting of the inverter (JSON: name of the setting and entity). The detection fills this in; change it only if an entity is missing.",
+              "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
+              "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
+              "export_work_mode": "Option that is set when EOS discharges to the grid on purpose (for example Selling first). Only used if discharging to the grid is allowed.",
+              "grid_to_battery_efficiency": "Share of the grid energy that arrives in the battery. It sets the grid charge current: battery current divided by this value. Default 0.93.",
+              "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
+              "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
+              "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
+              "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+              "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
+              "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
+              "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
+              "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
+              "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
+              "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+              "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
             }
           }
         }
@@ -1907,7 +2279,22 @@
           "soc": "State of charge (%)",
           "soc_scale": "State of charge unit",
           "solar": "PV power",
-          "unit_id": "Modbus address"
+          "unit_id": "Modbus address",
+          "battery_nominal_voltage": "Nominal battery voltage (V)",
+          "charge_target": "Charge target in the window",
+          "export_work_mode": "Work mode for discharging to the grid",
+          "grid_to_battery_efficiency": "Efficiency grid to battery",
+          "idle_target": "Rest value of the other windows",
+          "max_current_a": "Highest current (A, optional)",
+          "normal_work_mode": "Work mode in normal operation",
+          "readback_timeout_s": "Seconds until a setting is written again",
+          "solar_export_when_full": "PV export when the battery is full",
+          "target_control": "Time windows work with",
+          "window_margin_min": "Minutes around a window border",
+          "window_times": "Start of the six time windows",
+          "current_step_a": "Smallest current change that is written (A)",
+          "current_step_percent": "Smallest current change that is written (% of the value)",
+          "voltage_max_age_s": "Seconds a battery voltage counts as current"
         },
         "data_description": {
           "capacity_kwh": "E.g. 10. Take the usable size if both are given.",
@@ -1964,7 +2351,22 @@
           "soc": "Measurement from Home Assistant that shows how full the battery is.",
           "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
           "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
-          "unit_id": "Usually 1. You find it in the Modbus settings of the inverter."
+          "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
+          "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
+          "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
+          "export_work_mode": "Option that is set when EOS discharges to the grid on purpose (for example Selling first). Only used if discharging to the grid is allowed.",
+          "grid_to_battery_efficiency": "Share of the grid energy that arrives in the battery. It sets the grid charge current: battery current divided by this value. Default 0.93.",
+          "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
+          "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
+          "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
+          "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+          "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
+          "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
+          "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
+          "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
+          "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
+          "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+          "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
         },
         "sections": {
           "advanced": {
@@ -2027,7 +2429,23 @@
               "unit_id": "Modbus address",
               "battery_power_sign": "Sign of the power",
               "charge_kw": "Highest charging power (kW, optional)",
-              "discharge_kw": "Highest discharging power (kW, optional)"
+              "discharge_kw": "Highest discharging power (kW, optional)",
+              "setting_entities": "Settings from SolarAssistant",
+              "battery_nominal_voltage": "Nominal battery voltage (V)",
+              "charge_target": "Charge target in the window",
+              "export_work_mode": "Work mode for discharging to the grid",
+              "grid_to_battery_efficiency": "Efficiency grid to battery",
+              "idle_target": "Rest value of the other windows",
+              "max_current_a": "Highest current (A, optional)",
+              "normal_work_mode": "Work mode in normal operation",
+              "readback_timeout_s": "Seconds until a setting is written again",
+              "solar_export_when_full": "PV export when the battery is full",
+              "target_control": "Time windows work with",
+              "window_margin_min": "Minutes around a window border",
+              "window_times": "Start of the six time windows",
+              "current_step_a": "Smallest current change that is written (A)",
+              "current_step_percent": "Smallest current change that is written (% of the value)",
+              "voltage_max_age_s": "Seconds a battery voltage counts as current"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -2086,7 +2504,23 @@
               "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
               "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
               "charge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour (10 kWh → 5 kW).",
-              "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour."
+              "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour.",
+              "setting_entities": "Which Home Assistant entity belongs to which setting of the inverter (JSON: name of the setting and entity). The detection fills this in; change it only if an entity is missing.",
+              "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
+              "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
+              "export_work_mode": "Option that is set when EOS discharges to the grid on purpose (for example Selling first). Only used if discharging to the grid is allowed.",
+              "grid_to_battery_efficiency": "Share of the grid energy that arrives in the battery. It sets the grid charge current: battery current divided by this value. Default 0.93.",
+              "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
+              "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
+              "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
+              "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+              "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
+              "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
+              "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
+              "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
+              "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
+              "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+              "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
             }
           }
         }
@@ -3631,6 +4065,7 @@
         "fronius_modbus": "Fronius GEN24 – directly at the device (Modbus)",
         "generic": "Another battery through Home Assistant",
         "huawei_modbus": "Huawei SUN2000/LUNA2000 (Modbus)",
+        "solarassistant": "Deye, Sunsynk, Sol-Ark – through SolarAssistant in Home Assistant",
         "victron_gx": "Victron – through the \"Victron GX\" integration",
         "victron_ha": "Victron – through the \"Victron MQTT\" integration (HACS)",
         "victron_modbus": "Victron – directly at the GX device (Modbus)"
@@ -3793,7 +4228,10 @@
         "pack": "measured only",
         "wallbox_car": "electric car at the wallbox",
         "pack_title": "Battery pack",
-        "packs": "{count} battery packs"
+        "packs": "{count} battery packs",
+        "controls_incomplete": "control incomplete: {parts}",
+        "controls_missing": "not found: {settings}",
+        "controls_disabled": "turned off in Home Assistant: {settings}"
       }
     },
     "plugin_battery_generic_battery_power_sign": {
@@ -3837,6 +4275,25 @@
       "options": {
         "import_positive": "Import positive, export negative (default)",
         "export_positive": "Export positive, import negative"
+      }
+    },
+    "plugin_battery_solarassistant_battery_power_sign": {
+      "options": {
+        "charging_positive": "Positive = the storage is charging",
+        "discharging_positive": "Positive = the storage is discharging"
+      }
+    },
+    "plugin_battery_solarassistant_target_control": {
+      "options": {
+        "voltage": "Battery voltage (V)",
+        "capacity": "State of charge (%)"
+      }
+    },
+    "plugin_battery_solarassistant_solar_export_when_full": {
+      "options": {
+        "unchanged": "Leave as it is",
+        "enabled": "Allow",
+        "disabled": "Do not allow"
       }
     }
   },
@@ -3954,7 +4411,22 @@
             "max_discharge_power": "Maximum inverter power (W)",
             "release_charge_current": "Charge current on release (A DC)",
             "release_discharge_power": "Inverter power on release (W)",
-            "battery_power_sign": "Sign of the power"
+            "battery_power_sign": "Sign of the power",
+            "target_control": "Time windows work with",
+            "charge_target": "Charge target in the window",
+            "idle_target": "Rest value of the other windows",
+            "window_times": "Start of the six time windows",
+            "window_margin_min": "Minutes around a window border",
+            "battery_nominal_voltage": "Nominal battery voltage (V)",
+            "grid_to_battery_efficiency": "Efficiency grid to battery",
+            "max_current_a": "Highest current (A, optional)",
+            "normal_work_mode": "Work mode in normal operation",
+            "export_work_mode": "Work mode for discharging to the grid",
+            "solar_export_when_full": "PV export when the battery is full",
+            "readback_timeout_s": "Seconds until a setting is written again",
+            "current_step_a": "Smallest current change that is written (A)",
+            "current_step_percent": "Smallest current change that is written (% of the value)",
+            "voltage_max_age_s": "Seconds a battery voltage counts as current"
           },
           "data_description": {
             "grid_source": "Only turn on if this device reads the meter at the house connection.",
@@ -4010,7 +4482,22 @@
             "max_discharge_power": "In steps of 10 W.",
             "release_charge_current": "Needed with control; -1 = unlimited.",
             "release_discharge_power": "Needed with control; in steps of 10 W.",
-            "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\"."
+            "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
+            "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
+            "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
+            "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
+            "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
+            "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
+            "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
+            "grid_to_battery_efficiency": "Share of the grid energy that arrives in the battery. It sets the grid charge current: battery current divided by this value. Default 0.93.",
+            "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
+            "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
+            "export_work_mode": "Option that is set when EOS discharges to the grid on purpose (for example Selling first). Only used if discharging to the grid is allowed.",
+            "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
+            "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+            "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
+            "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+            "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
           },
           "sections": {
             "advanced": {
@@ -4073,7 +4560,23 @@
                 "unit_id": "Modbus address",
                 "battery_power_sign": "Sign of the power",
                 "charge_kw": "Highest charging power (kW, optional)",
-                "discharge_kw": "Highest discharging power (kW, optional)"
+                "discharge_kw": "Highest discharging power (kW, optional)",
+                "setting_entities": "Settings from SolarAssistant",
+                "battery_nominal_voltage": "Nominal battery voltage (V)",
+                "charge_target": "Charge target in the window",
+                "export_work_mode": "Work mode for discharging to the grid",
+                "grid_to_battery_efficiency": "Efficiency grid to battery",
+                "idle_target": "Rest value of the other windows",
+                "max_current_a": "Highest current (A, optional)",
+                "normal_work_mode": "Work mode in normal operation",
+                "readback_timeout_s": "Seconds until a setting is written again",
+                "solar_export_when_full": "PV export when the battery is full",
+                "target_control": "Time windows work with",
+                "window_margin_min": "Minutes around a window border",
+                "window_times": "Start of the six time windows",
+                "current_step_a": "Smallest current change that is written (A)",
+                "current_step_percent": "Smallest current change that is written (% of the value)",
+                "voltage_max_age_s": "Seconds a battery voltage counts as current"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -4132,7 +4635,23 @@
                 "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
                 "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
                 "charge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour (10 kWh → 5 kW).",
-                "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour."
+                "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour.",
+                "setting_entities": "Which Home Assistant entity belongs to which setting of the inverter (JSON: name of the setting and entity). The detection fills this in; change it only if an entity is missing.",
+                "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
+                "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
+                "export_work_mode": "Option that is set when EOS discharges to the grid on purpose (for example Selling first). Only used if discharging to the grid is allowed.",
+                "grid_to_battery_efficiency": "Share of the grid energy that arrives in the battery. It sets the grid charge current: battery current divided by this value. Default 0.93.",
+                "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
+                "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
+                "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
+                "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+                "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
+                "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
+                "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
+                "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
+                "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
+                "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+                "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
               }
             },
             "inverter_values": {
@@ -4226,7 +4745,22 @@
             "soc_scale": "State of charge unit",
             "solar": "PV power",
             "unit_id": "Modbus address",
-            "battery_power_sign": "Sign of the power"
+            "battery_power_sign": "Sign of the power",
+            "battery_nominal_voltage": "Nominal battery voltage (V)",
+            "charge_target": "Charge target in the window",
+            "export_work_mode": "Work mode for discharging to the grid",
+            "grid_to_battery_efficiency": "Efficiency grid to battery",
+            "idle_target": "Rest value of the other windows",
+            "max_current_a": "Highest current (A, optional)",
+            "normal_work_mode": "Work mode in normal operation",
+            "readback_timeout_s": "Seconds until a setting is written again",
+            "solar_export_when_full": "PV export when the battery is full",
+            "target_control": "Time windows work with",
+            "window_margin_min": "Minutes around a window border",
+            "window_times": "Start of the six time windows",
+            "current_step_a": "Smallest current change that is written (A)",
+            "current_step_percent": "Smallest current change that is written (% of the value)",
+            "voltage_max_age_s": "Seconds a battery voltage counts as current"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -4281,7 +4815,22 @@
             "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
             "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
             "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
-            "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\"."
+            "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
+            "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
+            "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
+            "export_work_mode": "Option that is set when EOS discharges to the grid on purpose (for example Selling first). Only used if discharging to the grid is allowed.",
+            "grid_to_battery_efficiency": "Share of the grid energy that arrives in the battery. It sets the grid charge current: battery current divided by this value. Default 0.93.",
+            "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
+            "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
+            "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
+            "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+            "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
+            "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
+            "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
+            "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
+            "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
+            "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+            "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
           },
           "sections": {
             "advanced": {
@@ -4344,7 +4893,23 @@
                 "unit_id": "Modbus address",
                 "battery_power_sign": "Sign of the power",
                 "charge_kw": "Highest charging power (kW, optional)",
-                "discharge_kw": "Highest discharging power (kW, optional)"
+                "discharge_kw": "Highest discharging power (kW, optional)",
+                "setting_entities": "Settings from SolarAssistant",
+                "battery_nominal_voltage": "Nominal battery voltage (V)",
+                "charge_target": "Charge target in the window",
+                "export_work_mode": "Work mode for discharging to the grid",
+                "grid_to_battery_efficiency": "Efficiency grid to battery",
+                "idle_target": "Rest value of the other windows",
+                "max_current_a": "Highest current (A, optional)",
+                "normal_work_mode": "Work mode in normal operation",
+                "readback_timeout_s": "Seconds until a setting is written again",
+                "solar_export_when_full": "PV export when the battery is full",
+                "target_control": "Time windows work with",
+                "window_margin_min": "Minutes around a window border",
+                "window_times": "Start of the six time windows",
+                "current_step_a": "Smallest current change that is written (A)",
+                "current_step_percent": "Smallest current change that is written (% of the value)",
+                "voltage_max_age_s": "Seconds a battery voltage counts as current"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -4403,7 +4968,23 @@
                 "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
                 "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
                 "charge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour (10 kWh → 5 kW).",
-                "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour."
+                "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour.",
+                "setting_entities": "Which Home Assistant entity belongs to which setting of the inverter (JSON: name of the setting and entity). The detection fills this in; change it only if an entity is missing.",
+                "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
+                "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
+                "export_work_mode": "Option that is set when EOS discharges to the grid on purpose (for example Selling first). Only used if discharging to the grid is allowed.",
+                "grid_to_battery_efficiency": "Share of the grid energy that arrives in the battery. It sets the grid charge current: battery current divided by this value. Default 0.93.",
+                "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
+                "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
+                "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
+                "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+                "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
+                "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
+                "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
+                "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
+                "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
+                "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+                "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
               }
             }
           }
@@ -4464,7 +5045,22 @@
             "soc_scale": "State of charge unit",
             "solar": "PV power",
             "unit_id": "Modbus address",
-            "battery_power_sign": "Sign of the power"
+            "battery_power_sign": "Sign of the power",
+            "battery_nominal_voltage": "Nominal battery voltage (V)",
+            "charge_target": "Charge target in the window",
+            "export_work_mode": "Work mode for discharging to the grid",
+            "grid_to_battery_efficiency": "Efficiency grid to battery",
+            "idle_target": "Rest value of the other windows",
+            "max_current_a": "Highest current (A, optional)",
+            "normal_work_mode": "Work mode in normal operation",
+            "readback_timeout_s": "Seconds until a setting is written again",
+            "solar_export_when_full": "PV export when the battery is full",
+            "target_control": "Time windows work with",
+            "window_margin_min": "Minutes around a window border",
+            "window_times": "Start of the six time windows",
+            "current_step_a": "Smallest current change that is written (A)",
+            "current_step_percent": "Smallest current change that is written (% of the value)",
+            "voltage_max_age_s": "Seconds a battery voltage counts as current"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -4519,7 +5115,22 @@
             "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
             "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
             "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
-            "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\"."
+            "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
+            "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
+            "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
+            "export_work_mode": "Option that is set when EOS discharges to the grid on purpose (for example Selling first). Only used if discharging to the grid is allowed.",
+            "grid_to_battery_efficiency": "Share of the grid energy that arrives in the battery. It sets the grid charge current: battery current divided by this value. Default 0.93.",
+            "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
+            "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
+            "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
+            "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+            "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
+            "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
+            "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
+            "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
+            "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
+            "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+            "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
           },
           "sections": {
             "advanced": {
@@ -4582,7 +5193,23 @@
                 "unit_id": "Modbus address",
                 "battery_power_sign": "Sign of the power",
                 "charge_kw": "Highest charging power (kW, optional)",
-                "discharge_kw": "Highest discharging power (kW, optional)"
+                "discharge_kw": "Highest discharging power (kW, optional)",
+                "setting_entities": "Settings from SolarAssistant",
+                "battery_nominal_voltage": "Nominal battery voltage (V)",
+                "charge_target": "Charge target in the window",
+                "export_work_mode": "Work mode for discharging to the grid",
+                "grid_to_battery_efficiency": "Efficiency grid to battery",
+                "idle_target": "Rest value of the other windows",
+                "max_current_a": "Highest current (A, optional)",
+                "normal_work_mode": "Work mode in normal operation",
+                "readback_timeout_s": "Seconds until a setting is written again",
+                "solar_export_when_full": "PV export when the battery is full",
+                "target_control": "Time windows work with",
+                "window_margin_min": "Minutes around a window border",
+                "window_times": "Start of the six time windows",
+                "current_step_a": "Smallest current change that is written (A)",
+                "current_step_percent": "Smallest current change that is written (% of the value)",
+                "voltage_max_age_s": "Seconds a battery voltage counts as current"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -4641,7 +5268,23 @@
                 "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
                 "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
                 "charge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour (10 kWh → 5 kW).",
-                "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour."
+                "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour.",
+                "setting_entities": "Which Home Assistant entity belongs to which setting of the inverter (JSON: name of the setting and entity). The detection fills this in; change it only if an entity is missing.",
+                "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
+                "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
+                "export_work_mode": "Option that is set when EOS discharges to the grid on purpose (for example Selling first). Only used if discharging to the grid is allowed.",
+                "grid_to_battery_efficiency": "Share of the grid energy that arrives in the battery. It sets the grid charge current: battery current divided by this value. Default 0.93.",
+                "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
+                "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
+                "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
+                "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+                "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
+                "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
+                "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
+                "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
+                "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
+                "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+                "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
               }
             }
           }
@@ -4702,7 +5345,22 @@
             "soc_scale": "State of charge unit",
             "solar": "PV power",
             "unit_id": "Modbus address",
-            "battery_power_sign": "Sign of the power"
+            "battery_power_sign": "Sign of the power",
+            "battery_nominal_voltage": "Nominal battery voltage (V)",
+            "charge_target": "Charge target in the window",
+            "export_work_mode": "Work mode for discharging to the grid",
+            "grid_to_battery_efficiency": "Efficiency grid to battery",
+            "idle_target": "Rest value of the other windows",
+            "max_current_a": "Highest current (A, optional)",
+            "normal_work_mode": "Work mode in normal operation",
+            "readback_timeout_s": "Seconds until a setting is written again",
+            "solar_export_when_full": "PV export when the battery is full",
+            "target_control": "Time windows work with",
+            "window_margin_min": "Minutes around a window border",
+            "window_times": "Start of the six time windows",
+            "current_step_a": "Smallest current change that is written (A)",
+            "current_step_percent": "Smallest current change that is written (% of the value)",
+            "voltage_max_age_s": "Seconds a battery voltage counts as current"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -4757,7 +5415,22 @@
             "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
             "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
             "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
-            "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\"."
+            "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
+            "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
+            "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
+            "export_work_mode": "Option that is set when EOS discharges to the grid on purpose (for example Selling first). Only used if discharging to the grid is allowed.",
+            "grid_to_battery_efficiency": "Share of the grid energy that arrives in the battery. It sets the grid charge current: battery current divided by this value. Default 0.93.",
+            "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
+            "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
+            "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
+            "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+            "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
+            "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
+            "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
+            "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
+            "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
+            "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+            "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
           },
           "sections": {
             "advanced": {
@@ -4820,7 +5493,23 @@
                 "unit_id": "Modbus address",
                 "battery_power_sign": "Sign of the power",
                 "charge_kw": "Highest charging power (kW, optional)",
-                "discharge_kw": "Highest discharging power (kW, optional)"
+                "discharge_kw": "Highest discharging power (kW, optional)",
+                "setting_entities": "Settings from SolarAssistant",
+                "battery_nominal_voltage": "Nominal battery voltage (V)",
+                "charge_target": "Charge target in the window",
+                "export_work_mode": "Work mode for discharging to the grid",
+                "grid_to_battery_efficiency": "Efficiency grid to battery",
+                "idle_target": "Rest value of the other windows",
+                "max_current_a": "Highest current (A, optional)",
+                "normal_work_mode": "Work mode in normal operation",
+                "readback_timeout_s": "Seconds until a setting is written again",
+                "solar_export_when_full": "PV export when the battery is full",
+                "target_control": "Time windows work with",
+                "window_margin_min": "Minutes around a window border",
+                "window_times": "Start of the six time windows",
+                "current_step_a": "Smallest current change that is written (A)",
+                "current_step_percent": "Smallest current change that is written (% of the value)",
+                "voltage_max_age_s": "Seconds a battery voltage counts as current"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -4879,7 +5568,23 @@
                 "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
                 "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
                 "charge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour (10 kWh → 5 kW).",
-                "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour."
+                "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour.",
+                "setting_entities": "Which Home Assistant entity belongs to which setting of the inverter (JSON: name of the setting and entity). The detection fills this in; change it only if an entity is missing.",
+                "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
+                "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
+                "export_work_mode": "Option that is set when EOS discharges to the grid on purpose (for example Selling first). Only used if discharging to the grid is allowed.",
+                "grid_to_battery_efficiency": "Share of the grid energy that arrives in the battery. It sets the grid charge current: battery current divided by this value. Default 0.93.",
+                "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
+                "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
+                "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
+                "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+                "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
+                "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
+                "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
+                "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
+                "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
+                "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+                "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
               }
             }
           }
@@ -4940,7 +5645,22 @@
             "soc_scale": "State of charge unit",
             "solar": "PV power",
             "unit_id": "Modbus address",
-            "battery_power_sign": "Sign of the power"
+            "battery_power_sign": "Sign of the power",
+            "battery_nominal_voltage": "Nominal battery voltage (V)",
+            "charge_target": "Charge target in the window",
+            "export_work_mode": "Work mode for discharging to the grid",
+            "grid_to_battery_efficiency": "Efficiency grid to battery",
+            "idle_target": "Rest value of the other windows",
+            "max_current_a": "Highest current (A, optional)",
+            "normal_work_mode": "Work mode in normal operation",
+            "readback_timeout_s": "Seconds until a setting is written again",
+            "solar_export_when_full": "PV export when the battery is full",
+            "target_control": "Time windows work with",
+            "window_margin_min": "Minutes around a window border",
+            "window_times": "Start of the six time windows",
+            "current_step_a": "Smallest current change that is written (A)",
+            "current_step_percent": "Smallest current change that is written (% of the value)",
+            "voltage_max_age_s": "Seconds a battery voltage counts as current"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -4995,7 +5715,22 @@
             "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
             "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
             "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
-            "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\"."
+            "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
+            "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
+            "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
+            "export_work_mode": "Option that is set when EOS discharges to the grid on purpose (for example Selling first). Only used if discharging to the grid is allowed.",
+            "grid_to_battery_efficiency": "Share of the grid energy that arrives in the battery. It sets the grid charge current: battery current divided by this value. Default 0.93.",
+            "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
+            "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
+            "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
+            "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+            "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
+            "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
+            "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
+            "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
+            "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
+            "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+            "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
           },
           "sections": {
             "advanced": {
@@ -5058,7 +5793,23 @@
                 "unit_id": "Modbus address",
                 "battery_power_sign": "Sign of the power",
                 "charge_kw": "Highest charging power (kW, optional)",
-                "discharge_kw": "Highest discharging power (kW, optional)"
+                "discharge_kw": "Highest discharging power (kW, optional)",
+                "setting_entities": "Settings from SolarAssistant",
+                "battery_nominal_voltage": "Nominal battery voltage (V)",
+                "charge_target": "Charge target in the window",
+                "export_work_mode": "Work mode for discharging to the grid",
+                "grid_to_battery_efficiency": "Efficiency grid to battery",
+                "idle_target": "Rest value of the other windows",
+                "max_current_a": "Highest current (A, optional)",
+                "normal_work_mode": "Work mode in normal operation",
+                "readback_timeout_s": "Seconds until a setting is written again",
+                "solar_export_when_full": "PV export when the battery is full",
+                "target_control": "Time windows work with",
+                "window_margin_min": "Minutes around a window border",
+                "window_times": "Start of the six time windows",
+                "current_step_a": "Smallest current change that is written (A)",
+                "current_step_percent": "Smallest current change that is written (% of the value)",
+                "voltage_max_age_s": "Seconds a battery voltage counts as current"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -5117,7 +5868,23 @@
                 "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
                 "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
                 "charge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour (10 kWh → 5 kW).",
-                "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour."
+                "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour.",
+                "setting_entities": "Which Home Assistant entity belongs to which setting of the inverter (JSON: name of the setting and entity). The detection fills this in; change it only if an entity is missing.",
+                "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
+                "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
+                "export_work_mode": "Option that is set when EOS discharges to the grid on purpose (for example Selling first). Only used if discharging to the grid is allowed.",
+                "grid_to_battery_efficiency": "Share of the grid energy that arrives in the battery. It sets the grid charge current: battery current divided by this value. Default 0.93.",
+                "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
+                "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
+                "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
+                "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+                "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
+                "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
+                "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
+                "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
+                "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
+                "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+                "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
               }
             }
           }
@@ -5178,7 +5945,22 @@
             "soc_scale": "State of charge unit",
             "solar": "PV power",
             "unit_id": "Modbus address",
-            "battery_power_sign": "Sign of the power"
+            "battery_power_sign": "Sign of the power",
+            "battery_nominal_voltage": "Nominal battery voltage (V)",
+            "charge_target": "Charge target in the window",
+            "export_work_mode": "Work mode for discharging to the grid",
+            "grid_to_battery_efficiency": "Efficiency grid to battery",
+            "idle_target": "Rest value of the other windows",
+            "max_current_a": "Highest current (A, optional)",
+            "normal_work_mode": "Work mode in normal operation",
+            "readback_timeout_s": "Seconds until a setting is written again",
+            "solar_export_when_full": "PV export when the battery is full",
+            "target_control": "Time windows work with",
+            "window_margin_min": "Minutes around a window border",
+            "window_times": "Start of the six time windows",
+            "current_step_a": "Smallest current change that is written (A)",
+            "current_step_percent": "Smallest current change that is written (% of the value)",
+            "voltage_max_age_s": "Seconds a battery voltage counts as current"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -5233,7 +6015,22 @@
             "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
             "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
             "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
-            "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\"."
+            "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
+            "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
+            "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
+            "export_work_mode": "Option that is set when EOS discharges to the grid on purpose (for example Selling first). Only used if discharging to the grid is allowed.",
+            "grid_to_battery_efficiency": "Share of the grid energy that arrives in the battery. It sets the grid charge current: battery current divided by this value. Default 0.93.",
+            "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
+            "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
+            "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
+            "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+            "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
+            "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
+            "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
+            "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
+            "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
+            "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+            "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
           },
           "sections": {
             "advanced": {
@@ -5296,7 +6093,23 @@
                 "unit_id": "Modbus address",
                 "battery_power_sign": "Sign of the power",
                 "charge_kw": "Highest charging power (kW, optional)",
-                "discharge_kw": "Highest discharging power (kW, optional)"
+                "discharge_kw": "Highest discharging power (kW, optional)",
+                "setting_entities": "Settings from SolarAssistant",
+                "battery_nominal_voltage": "Nominal battery voltage (V)",
+                "charge_target": "Charge target in the window",
+                "export_work_mode": "Work mode for discharging to the grid",
+                "grid_to_battery_efficiency": "Efficiency grid to battery",
+                "idle_target": "Rest value of the other windows",
+                "max_current_a": "Highest current (A, optional)",
+                "normal_work_mode": "Work mode in normal operation",
+                "readback_timeout_s": "Seconds until a setting is written again",
+                "solar_export_when_full": "PV export when the battery is full",
+                "target_control": "Time windows work with",
+                "window_margin_min": "Minutes around a window border",
+                "window_times": "Start of the six time windows",
+                "current_step_a": "Smallest current change that is written (A)",
+                "current_step_percent": "Smallest current change that is written (% of the value)",
+                "voltage_max_age_s": "Seconds a battery voltage counts as current"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -5355,7 +6168,23 @@
                 "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
                 "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
                 "charge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour (10 kWh → 5 kW).",
-                "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour."
+                "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour.",
+                "setting_entities": "Which Home Assistant entity belongs to which setting of the inverter (JSON: name of the setting and entity). The detection fills this in; change it only if an entity is missing.",
+                "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
+                "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
+                "export_work_mode": "Option that is set when EOS discharges to the grid on purpose (for example Selling first). Only used if discharging to the grid is allowed.",
+                "grid_to_battery_efficiency": "Share of the grid energy that arrives in the battery. It sets the grid charge current: battery current divided by this value. Default 0.93.",
+                "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
+                "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
+                "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
+                "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+                "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
+                "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
+                "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
+                "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
+                "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
+                "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+                "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
               }
             }
           }
@@ -5462,7 +6291,22 @@
             "soc": "State of charge (%)",
             "soc_scale": "State of charge unit",
             "solar": "PV power",
-            "unit_id": "Modbus address"
+            "unit_id": "Modbus address",
+            "battery_nominal_voltage": "Nominal battery voltage (V)",
+            "charge_target": "Charge target in the window",
+            "export_work_mode": "Work mode for discharging to the grid",
+            "grid_to_battery_efficiency": "Efficiency grid to battery",
+            "idle_target": "Rest value of the other windows",
+            "max_current_a": "Highest current (A, optional)",
+            "normal_work_mode": "Work mode in normal operation",
+            "readback_timeout_s": "Seconds until a setting is written again",
+            "solar_export_when_full": "PV export when the battery is full",
+            "target_control": "Time windows work with",
+            "window_margin_min": "Minutes around a window border",
+            "window_times": "Start of the six time windows",
+            "current_step_a": "Smallest current change that is written (A)",
+            "current_step_percent": "Smallest current change that is written (% of the value)",
+            "voltage_max_age_s": "Seconds a battery voltage counts as current"
           },
           "data_description": {
             "capacity_kwh": "E.g. 10. Take the usable size if both are given.",
@@ -5519,7 +6363,22 @@
             "soc": "Measurement from Home Assistant that shows how full the battery is.",
             "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
             "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
-            "unit_id": "Usually 1. You find it in the Modbus settings of the inverter."
+            "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
+            "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
+            "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
+            "export_work_mode": "Option that is set when EOS discharges to the grid on purpose (for example Selling first). Only used if discharging to the grid is allowed.",
+            "grid_to_battery_efficiency": "Share of the grid energy that arrives in the battery. It sets the grid charge current: battery current divided by this value. Default 0.93.",
+            "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
+            "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
+            "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
+            "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+            "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
+            "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
+            "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
+            "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
+            "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
+            "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+            "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
           },
           "sections": {
             "advanced": {
@@ -5582,7 +6441,23 @@
                 "unit_id": "Modbus address",
                 "battery_power_sign": "Sign of the power",
                 "charge_kw": "Highest charging power (kW, optional)",
-                "discharge_kw": "Highest discharging power (kW, optional)"
+                "discharge_kw": "Highest discharging power (kW, optional)",
+                "setting_entities": "Settings from SolarAssistant",
+                "battery_nominal_voltage": "Nominal battery voltage (V)",
+                "charge_target": "Charge target in the window",
+                "export_work_mode": "Work mode for discharging to the grid",
+                "grid_to_battery_efficiency": "Efficiency grid to battery",
+                "idle_target": "Rest value of the other windows",
+                "max_current_a": "Highest current (A, optional)",
+                "normal_work_mode": "Work mode in normal operation",
+                "readback_timeout_s": "Seconds until a setting is written again",
+                "solar_export_when_full": "PV export when the battery is full",
+                "target_control": "Time windows work with",
+                "window_margin_min": "Minutes around a window border",
+                "window_times": "Start of the six time windows",
+                "current_step_a": "Smallest current change that is written (A)",
+                "current_step_percent": "Smallest current change that is written (% of the value)",
+                "voltage_max_age_s": "Seconds a battery voltage counts as current"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -5641,7 +6516,23 @@
                 "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
                 "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
                 "charge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour (10 kWh → 5 kW).",
-                "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour."
+                "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour.",
+                "setting_entities": "Which Home Assistant entity belongs to which setting of the inverter (JSON: name of the setting and entity). The detection fills this in; change it only if an entity is missing.",
+                "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
+                "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
+                "export_work_mode": "Option that is set when EOS discharges to the grid on purpose (for example Selling first). Only used if discharging to the grid is allowed.",
+                "grid_to_battery_efficiency": "Share of the grid energy that arrives in the battery. It sets the grid charge current: battery current divided by this value. Default 0.93.",
+                "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
+                "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
+                "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
+                "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+                "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
+                "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
+                "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
+                "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
+                "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
+                "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+                "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
               }
             }
           }
