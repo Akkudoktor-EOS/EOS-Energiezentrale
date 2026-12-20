@@ -575,7 +575,7 @@ Integrationsseite und unter **Neu konfigurieren**.
 | Speicher | **Von welchem Hersteller ist dein Speicher?** (Deye, Fronius, Huawei, Victron, **Anderer Hersteller (über Home Assistant)**; vorgewählt nach der Integration des Akkus, den Home Assistant kennt, nicht nach einer PV-Integration) → **Wie ist er angebunden?** nur, wenn mehrere Plugins des Herstellers passen und die installierten Integrationen es nicht entscheiden → **Ein Gerät oder zwei?** (hängt der Speicher am Wechselrichter der Solarmodule; nur wenn das Gerät es nicht selbst beantwortet: Huawei und Deye sind Hybrid, Victron getrennt; gespeichert als `topology`, änderbar unter **Eckdaten**) → **Eckdaten** (Name, Größe, größte Lade-/Entladeleistung) → **Messwerte** (Ladestand; Leistung als ein Sensor mit Vorzeichen oder je ein Sensor für Laden und Entladen; ein Gerät mit eigener Netzwerkadresse fragt diese Adresse und prüft beim Absenden, ob dort etwas antwortet) → **Darf EOS den Speicher steuern?** (**Nur anzeigen** zuerst und ohne weitere Seite, sonst die Steuerarten des Plugins). |
 | PV-Wechselrichter | **Welcher Wechselrichter?** → **Eckdaten** (Name) → **Messwerte**. Er steuert nichts. |
 | Fahrzeug | **Eckdaten** (Name, Akkugröße; keine Größe ist vorbelegt) → **Datenquelle** (Ladestand, Reichweite, eingesteckt; vorgeschlagen aus einer Auto-Integration, nie der Hausakku) → **Wallbox** (vorgewählt aus einer vorhandenen Integration; „Keine eigene Wallbox / später – EOS zeigt das Auto dann nur an“ steht zuletzt) → **Wallbox** (Felder der Wallbox, Ladestrom, Phasen). Die EOS-Ressource vergibt die Einrichtung selbst; sie wird nur gefragt, wenn EOS mehrere Fahrzeuge kennt. Bei einer Wallbox über Home Assistant stehen Freigabe, Ladestrom und Phasen unter **Erweitert** und bleiben leer, bis EOS steuern soll: Ohne sie wird die Wallbox nur gemessen und angezeigt. |
-| Haushaltsgerät | **Gerät** (Art; ohne Namen heißt es wie die Art) → **Verbrauch** (Leistungssensor nach der Art vorgeschlagen, Energie, Dauer) → **Zeitfenster** → **Schalten** (Schalter desselben Geräts wie der Leistungssensor vorgeschlagen, Automatik). |
+| Haushaltsgerät | **Gerät** (Art; ohne Namen heißt es wie die Art) → **Verbrauch** (Leistungssensor nach der Art vorgeschlagen, Energie, Dauer) → **Zeitfenster** → **Schalten** (Schalter desselben Geräts wie der Leistungssensor vorgeschlagen, Automatik; bei einem Home-Connect-Gerät stattdessen die Programmauswahl, danach die Seite **Programm**, siehe [Geräte mit Programmauswahl](#geräte-mit-programmauswahl-home-connect)). |
 
 Steuerarten der Speicher, wie die Plugins sie brauchen:
 
@@ -593,7 +593,7 @@ erklärt; liegt er unter **Erweitert** oder auf einer anderen Seite, nennt die M
 diesen Ort. **Neu konfigurieren** öffnet die Seiten einzeln: Speicher **Eckdaten /
 Messwerte / Steuerung** (bei einem PV-Wechselrichter ohne Steuerung), Fahrzeug
 **Eckdaten / Datenquelle / Wallbox / Steuerung der Wallbox**, Haushaltsgerät **Gerät /
-Verbrauch / Zeitfenster / Schalten**; jede Seite speichert für sich, ein anderes Gerät
+Verbrauch / Zeitfenster / Schalten** (bei einer Programmauswahl zusätzlich **Programm**); jede Seite speichert für sich, ein anderes Gerät
 führt durch seine Messwerte und Steuerung. Gespeicherte Geräte behalten ihr Format,
 ihre IDs und Entitäten.
 
@@ -628,7 +628,8 @@ den aus PV, Netz und Speicher errechneten Wert.
   Tabelle außer der letzten) nennt das Panel ihn deutlich und verlangt einmal eine Bestätigung. Die Steuerung
   wird nie gesperrt, dieselben Befunde werden nicht noch einmal gefragt, ein anderer Befund
   schon. Der Schalter in Home Assistant kann nicht fragen: Er meldet, dass die Bestätigung
-  im Panel erfolgt.
+  im Panel erfolgt. Der Probebetrieb (siehe unten) steuert nichts und fragt nicht; beim Wechsel
+  von dort auf **Ein** kommt die Frage wie bei jedem Einschalten.
 
 Gespeichert wird nur, welche Befunde bestätigt wurden (`measurement_check.json` im
 Konfigurationsordner der Integration), keine Messwerte.
@@ -1357,6 +1358,82 @@ Plant EOS ab 0.4.0rc4 (OHMRAKEL42) im Eigenverbrauch nur einen Teil der
 Entladeleistung, entlädt der Speicher höchstens mit diesem Teil. Einzelheiten stehen in
 [`docs/EOS_COMPATIBILITY.md`](docs/EOS_COMPATIBILITY.md).
 
+## Probebetrieb: mitrechnen, ohne zu schreiben
+
+Der Probebetrieb ist ein dritter Zustand je Bereich (Speicher, E-Auto-Laden) neben
+Aus und Ein. Er ist für den Umstieg von einer anderen Steuerung gedacht, etwa
+Node-RED: Die Energiezentrale rechnet die Steuerung vollständig mit den echten
+Messwerten und dem EOS-Plan, schreibt aber nichts an die Geräte. Die Befehle, die sie
+gesendet hätte, werden festgehalten, sodass sich einige Tage lang vergleichen lässt,
+ob sie dasselbe getan hätte wie die laufende Steuerung. Danach wird bewusst
+umgeschaltet.
+
+Der Zustand wird unter **Einstellungen → System → Gerätesteuerung** je Bereich mit
+**Aus**, **Probebetrieb** und **Ein** gewählt; jeder Wechsel wird bestätigt. Wechselt ein
+gesteuerter Bereich in den Probebetrieb, gibt die Energiezentrale ihn zuerst zurück
+(Speicher in den Automatikbetrieb, Wallbox pausiert); der Probebetrieb beginnt erst nach
+bestätigter Freigabe. Der Schalter **Speichersteuerung** bzw. **E-Auto-Ladesteuerung**
+in Home Assistant zeigt nur die echte Steuerung; ein Bereich im Probebetrieb steht dort
+auf aus, und Einschalten übernimmt die Geräte. Auch das Statusband bleibt im Lesemodus,
+solange kein Bereich wirklich gesteuert wird. Vom Probebetrieb auf Ein wechselt die
+Energiezentrale nie von selbst.
+
+**Was im Probebetrieb nicht geschieht:** Es wird nichts geschrieben, auf keinem Pfad:
+weder Regelbefehle noch Freigabe-, Pause- und Stoppbefehle, Netzbezugsgrenze,
+Notstrom-Pause, Rückfall auf die Speichergrenzen oder auf den Plan. Es wird auch auf
+keine Bestätigung gewartet, und Wiederholungen, Fehlerzähler und Sperrzeiten der echten
+Steuerung bleiben ruhig. Gelesen wird wie immer.
+
+**Was das für die Regelung bedeutet:** Die Geräte folgen den Befehlen nicht, die echte
+Steuerung bestimmt weiter ihren Zustand, und die Energiezentrale rechnet mit dem, was
+gemessen wird. Wie im echten Betrieb erscheint ein Befehl nur, wenn der gemessene
+Zustand vom Wunsch abweicht; ändert die andere Steuerung ein Gerät, folgt der Wunsch
+der Energiezentrale dem neuen Messwert. Abläufe über mehrere Zyklen mit Rückmeldung
+kommen nicht voran: Die Phasenumschaltung der Wallbox bleibt zum Beispiel beim ersten
+Schritt stehen und erscheint nach einer Wartezeit als Hinweis in der Befehlsliste. Kurze Befehlsfolgen
+ähneln dem echten Betrieb daher nur, solange sich der Zustand der Geräte nicht
+entscheidend ändert. Die Leistung, die der Probebetrieb eines Bereichs anfordern würde,
+begrenzt die Steuerung eines anderen, gesteuerten Bereichs nicht.
+
+**Anzeige und Vergleich:**
+
+- Je Bereich im Probebetrieb gibt es einen Diagnosesensor **Probebetrieb: letzter Befehl**.
+  Sein Zustand nennt den gewünschten Befehl in Kurzform (Betriebsart, Entität=Wert), die
+  Attribute `mode`, `since` und `writes` (Entität → Wert, höchstens 12). Zustand und
+  Attribute ändern sich nur, wenn sich der gewünschte Befehl ändert, nicht mit jedem
+  Zyklus; der Recorder von Home Assistant speichert damit nur Änderungen. Außerhalb des
+  Probebetriebs ist der Sensor nicht verfügbar.
+- Zum Vergleich den Verlauf des Sensors neben den Verlauf der Entitäten legen, die die
+  andere Steuerung wirklich setzt (etwa Sollleistung und Betriebsart des Speichers).
+  Ändert sich der Wunsch laufend, etwa eine Sollleistung in jedem Zyklus, ändert sich auch
+  der Sensor entsprechend oft.
+- Das Panel listet unter dem Bereich die letzten Befehle, neueste zuerst; bis zu 100 je
+  Bereich liegen im Arbeitsspeicher und sind nach einem Neustart leer. Wiederholt sich ein
+  Befehl, zählt die Liste ihn mit Zeitpunkt der letzten Wiederholung. Dieselbe Liste
+  liefert die Panel-Aktion `shadow`; die Diagnose enthält sie ohne Entitätsnamen.
+
+**Wo er nicht angeboten wird:** Plugins mit eigener Verbindung (Modbus, HTTP, OCPP:
+Fronius direkt, Deye, Huawei, go-e, NRGkick lokal, OCPP, Victron Modbus) schreiben nicht
+über Home Assistant; ihre Befehle ließen sich nicht zurückhalten. Für sie ist der
+Probebetrieb gesperrt, das Panel nennt den Grund, und die API lehnt die Anforderung
+ab. Bei einer Speichergruppe gilt er nur, wenn alle Speicher über Home Assistant
+schreiben. Haushaltsgeräte haben keinen Probebetrieb: Ihr automatischer Start bleibt
+je Gerät eine eigene Freigabe, und der Start läuft über Dienstaufrufe mit Rückmeldung,
+die sich nicht ohne Weiteres nachbilden lässt.
+
+**Speicherung:** Der Probebetrieb steht getrennt in
+`.storage/eos_energiezentrale/<config-entry-id>/control_shadow.json`. In
+`control_scope.json` steht ein Bereich im Probebetrieb als `false`, in `control.json`
+zählt er nicht als freigegeben; eine ältere Version übernimmt daher nach einem Downgrade
+nie ein Gerät. Ein und Probebetrieb schließen sich aus; steht ein Bereich in beiden
+Dateien, gilt Ein. Eine fehlende oder unlesbare Datei bedeutet Probebetrieb aus (bei
+Beschädigung mit Warnung im Log).
+
+**Umstieg:** Die andere Steuerung läuft während des Probebetriebs weiter und bleibt allein
+zuständig. Passt der Vergleich, die andere Steuerung für diesen Bereich abschalten und
+den Bereich bewusst auf **Ein** stellen (Panel oder Schalter); beide Steuerungen
+gleichzeitig würden gegeneinander arbeiten. Zurück geht es jederzeit mit **Aus**.
+
 ## Steuerfreigabe über Neustarts erhalten
 
 Im Panel steht der Steuerzustand auf jeder Seite im Statusband oben, zusammen
@@ -1719,7 +1796,7 @@ neuer; in EOS selbst ist nichts einzurichten.
 | Verbrauch je Lauf, Laufzeit | Energie eines Programms und seine Dauer in Schritten von 15 Minuten, höchstens 23 Stunden |
 | Darf laufen ab / Fertig bis | Erlaubtes Zeitfenster, auch über Mitternacht; gleiche Zeiten bedeuten ganztägig |
 | Wann einplanen? | **nur auf Wunsch**: ein Lauf je Klick auf **Einplanen**; **jeden Tag**: ein Lauf je Zeitfenster |
-| Schalter oder Start-Taste | Zugeordnete Entität: `switch`/`input_boolean` (z. B. Steckdose) oder `button`/`input_button`. Leer: EOS plant nur, gestartet wird von Hand |
+| Schalter, Start-Taste oder Programmauswahl | Zugeordnete Entität: `switch`/`input_boolean` (z. B. Steckdose), `button`/`input_button` oder `select` (Programmauswahl, siehe [Geräte mit Programmauswahl](#geräte-mit-programmauswahl-home-connect)). Leer: EOS plant nur, gestartet wird von Hand |
 | Leistungssensor | Optional: Eine Steckdose wird nach Ablauf der Laufzeit erst abgeschaltet, wenn das Gerät fünf Minuten lang unter 5 W braucht |
 | Zur geplanten Zeit automatisch starten | Ausdrückliche Freigabe je Gerät, anfangs aus |
 
@@ -1766,6 +1843,81 @@ dieselben gespeicherten Angaben wie das Panel:
 - **Nicht wählbar** sind Schalter der Energiezentrale selbst und Schalter einer eingerichteten Wallbox.
 - **Steckdose:** Das Gerät muss nach dem Einschalten des Stroms von selbst weiterlaufen. Am besten das
   Programm starten und die Steckdose danach ausschalten.
+
+#### Geräte mit Programmauswahl (Home Connect)
+
+Geschirrspüler, Waschmaschinen und Trockner von Home Connect lassen sich nicht über ihren Netzschalter
+starten: Der **Einschalter** (`switch`, Schlüssel `power`) schaltet das Gerät nur ein, ein Programm startet er nicht. Stattdessen
+wählt und startet EOS das Programm über die Auswahl **Aktives Programm** (`select`, Schlüssel
+`active_program`). Das ist allgemein gehalten: Jede Programmauswahl lässt sich so zuordnen, Home Connect
+ist die erste Vorgabe der Erkennung.
+
+1. **Am Gerät den Fernstart erlauben** (Home Connect: Taste **Fernstart** am Gerät). Home Assistant zeigt
+   die Freigabe als Binärsensor **Fernstart**; ob sie nach einem Lauf, beim Öffnen der Tür oder nach einer
+   Zeit erlischt, bestimmt Home Connect. EOS startet nur, solange der Sensor „an“ ist.
+2. **Gerät anlegen:** Unter **Haushaltsgerät hinzufügen** (oder im Panel unter **Geräte**) erkennt die
+   Einrichtung ein Home-Connect-Gerät an den Schlüsseln seiner Entitäten, nicht an den Namen, also auch in
+   anderer Sprache. Die Seite **Haushaltsgerät: Programm** fragt dann:
+
+   | Angabe | Bedeutung |
+   |---|---|
+   | Programm | Eine Option der Programmauswahl, z. B. `dishcare_dishwasher_program_eco_50`. Vorgeschlagen wird das am Gerät gewählte Programm; ist keines gewählt, bleibt das Feld leer und ist Pflicht |
+   | Fernstart erlaubt (optional) | Binärsensor, Schalter oder `input_boolean`, der „an“ ist, solange der Fernstart erlaubt ist (Home Connect: Fernstart). Leer: EOS startet ohne diese Prüfung |
+   | Betriebszustand (optional) | Sensor mit dem Zustand des Geräts (Home Connect: Betriebszustand) |
+   | Gerät einschalten (optional) | Schalter, mit dem EOS das Gerät vor dem Start einschaltet (Home Connect: Einschalter, `switch`, Schlüssel `power`). Die Erkennung schlägt ihn vor. Leer: EOS schaltet nichts ein |
+   | Zustände für „bereit“ / „gestartet“ | Mit Komma getrennt, wie der Sensor sie meldet, bei Home Connect `ready` bzw. `run, delayedstart`. Nur mit Betriebszustand |
+
+3. **Automatik erlauben** wie bei jedem Haushaltsgerät; ohne diese Freigabe startet EOS nichts.
+
+Verhalten:
+
+- **Start:** EOS startet erst, wenn das Gerät freigegeben **und** bereit ist, sonst nicht. Die Programmwahl
+  ist der Start: EOS schickt `select.select_option` mit dem Programm. Ist der Fernstart nicht freigegeben,
+  zeigt das Panel „Fernstart an der Maschine freigeben“; EOS prüft im offenen Zeitfenster bei jedem
+  Zyklus erneut und startet, sobald das Gerät bereit ist. Das ist kein Fehler und erscheint nur einmal je
+  Änderung im Protokoll (Hinweis `appliance_waiting`, siehe [LOGGING.md](docs/LOGGING.md)). Ist das
+  Zeitfenster vorbei, bevor das Gerät bereit war, gilt der Lauf als verpasst.
+- **Programmnamen:** Das Panel zeigt Programme so, wie Home Assistant die Optionen der Auswahl benennt
+  (bei Home Connect z. B. „Eco 50 °C“ statt `dishcare_dishwasher_program_eco_50`), in der Sprache des
+  Panels: auf der Gerätekarte, in der Vorschlagsliste und unter dem Feld **Programm**. Gespeichert und an
+  Home Assistant gesendet wird immer die Option selbst; hat eine Option keinen Namen, zeigt das Panel sie
+  unverändert. Die Namen stammen aus den Übersetzungen der Integration des Geräts in Home Assistant
+  (`component.<integration>.entity.select.<Schlüssel>.state.<Option>`); eine Auswahl ohne Übersetzungsschlüssel
+  hat keine Namen.
+- **Einschalten vor dem Start (optional):** Ist ein Schalter für „Gerät einschalten“ eingetragen, schaltet EOS
+  ein ausgeschaltetes Gerät ein, bevor es das Programm startet. Das geschieht nur, wenn der Fernstart
+  freigegeben ist (ohne Freigabe schaltet EOS nie ein), der Schalter „aus“ meldet und das Gerät nicht bereit
+  ist, und höchstens **einmal je Start**. Danach wartet EOS im offenen Zeitfenster bei jedem Zyklus, ohne
+  zu blockieren, bis der Betriebszustand „bereit“ zeigt (ohne Betriebszustand: bis der Schalter „an“
+  meldet), und startet dann das Programm. Bleibt „bereit“ aus oder lehnt Home Assistant das Einschalten ab,
+  wiederholt EOS den Befehl nicht; das Panel sagt „Das Gerät wurde eingeschaltet, meldet sich aber nicht
+  bereit“ und das Protokoll warnt einmal (`appliances_waiting`, Grund `power_on_unanswered`). Ein Fehler ist
+  das nicht, und EOS startet weiterhin, sobald das Gerät bereit wird. Vor der geplanten Startzeit schaltet
+  EOS nichts ein. Ohne den Schalter bleibt alles wie oben beschrieben. Der Schalter darf nicht zugleich der
+  Start oder der Schalter eines anderen Haushaltsgeräts sein.
+- **Programm weg:** Bietet die Auswahl das Programm nicht mehr an (andere Optionen, Gerät ohne Verbindung),
+  startet EOS nicht; das Panel nennt den Grund, das Protokoll warnt einmal (`program_missing`). Eine
+  nicht verfügbare Auswahl, ein nicht verfügbarer Sensor oder ein nicht verfügbarer Schalter (bei Home
+  Connect ein Gerät ohne Verbindung) gelten wie bei Schaltern als Fehler `entity_unavailable`.
+- **Bestätigung:** Mit Betriebszustand gilt der Lauf als gestartet, sobald der Zustand einen der Werte für
+  „gestartet“ zeigt; ohne Betriebszustand, sobald Home Assistant den Befehl angenommen hat. Zeigt der
+  Betriebszustand innerhalb von zwei Minuten keinen dieser Werte, ist der Start nicht bestätigt: Der Lauf
+  gilt als gescheitert und das Panel bittet um Prüfung am Gerät. Wie bei einer Taste wird der Befehl nie
+  von selbst ein zweites Mal gesendet, weil ein zweiter Start ein laufendes Gerät stören würde. Lehnt
+  Home Assistant den Befehl ab (z. B. weil das Gerät keinen Fernstart erlaubt), gilt der Start sofort
+  als gescheitert.
+- **Ende:** Der Lauf endet nach der eingestellten Laufzeit, wie bei einer Taste. Es wird nichts
+  ausgeschaltet.
+- **Bestehende Geräte:** Ein Haushaltsgerät, das schon mit dem Netzschalter eines Home-Connect-Geräts
+  eingerichtet ist, wird nicht umgeschrieben. Das Panel weist an seiner Karte darauf hin, dass das Gerät
+  sein Programm selbst starten kann; wer umstellen will, wählt unter **Bearbeiten** die Programmauswahl.
+- **Nicht geprüft:** Wie die Home-Connect-Cloud antwortet, wenn der Fernstart nicht erlaubt oder das Gerät
+  ausgeschaltet ist, steht nicht im Quelltext von Home Assistant und wurde an keinem Gerät getestet. EOS
+  schaltet ein ausgeschaltetes Gerät deshalb nur mit eingetragenem Einschalter ein und nur bei erlaubtem
+  Fernstart, sonst wartet es auf „bereit“ (Betriebszustand); ohne Betriebszustand und Fernstart-Sensor fehlt
+  diese Prüfung. Ebenfalls nicht geprüft: ob der Fernstart-Sensor bei einem ausgeschalteten Gerät „an“ ist.
+  Meldet er dann „aus“, wartet EOS auf die Freigabe und schaltet nicht ein; das Gerät muss dann einmal
+  von Hand eingeschaltet oder die Freigabe auf andere Weise angezeigt werden.
 
 Die Integration legt in EOS je Lauf ein eigenes Gerät an (`<gerät>_<zeitstempel>`) und entfernt es
 danach wieder. In EOS von Hand angelegte Haushaltsgeräte bleiben unverändert. Reicht

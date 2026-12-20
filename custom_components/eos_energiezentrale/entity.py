@@ -15,8 +15,8 @@ CATEGORIES = {
     **dict.fromkeys(('battery_min_soc', 'battery_max_soc', 'battery_pv_support', 'battery_pv_start',
                      'battery_pv_min_soc', 'battery_pv_wait_s', 'battery_pv_surplus_w', 'reserve_w',
                      'regulation_interval_s', 'phase_auto'), EntityCategory.CONFIG),
-    **dict.fromkeys(('battery_limits_confirmed', 'release_pending', 'plan_current', 'car_soc_factor'),
-                    EntityCategory.DIAGNOSTIC),
+    **dict.fromkeys(('battery_limits_confirmed', 'release_pending', 'plan_current', 'car_soc_factor',
+                     'shadow_battery', 'shadow_vehicle'), EntityCategory.DIAGNOSTIC),
 }
 
 # Entities whose name names the storage or the vehicle. On their own device they use the translation
@@ -25,7 +25,8 @@ CATEGORIES = {
 OWN_NAMES = frozenset({
     'battery', 'battery_charge', 'battery_discharge', 'battery_soc', 'battery_mode', 'battery_limits_confirmed',
     'control_battery', 'battery_pv_support', 'battery_pv_start', 'battery_min_soc', 'battery_max_soc',
-    'battery_pv_min_soc', 'control_vehicle', 'car', 'car_soc', 'car_soc_factor', 'car_mode', 'car_status'})
+    'battery_pv_min_soc', 'control_vehicle', 'car', 'car_soc', 'car_soc_factor', 'car_mode', 'car_status',
+    'shadow_battery', 'shadow_vehicle'})
 
 
 class EnergyEntity(CoordinatorEntity):

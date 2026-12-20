@@ -253,9 +253,10 @@ class EnergyCoordinator(DataUpdateCoordinator):
     async def async_change(self, *, enabled=None, settings=None, control=None, source='panel', confirm_measurement_check=False):
         if source not in CHANGE_SOURCES:
             raise ValueError('Unknown change source')
-        if enabled is True or (control and any(control.values())):
+        if enabled is True or (control and any(value is True for value in control.values())):
             # A clear finding of the measurement check is named when the control starts and confirmed once;
             # it never locks the control: with the confirmation (or without a finding) it starts as before.
+            # Shadow mode (``'shadow'``) starts no control: it writes nothing and confirms nothing.
             if self.measurement_check.unconfirmed():
                 if not confirm_measurement_check:
                     raise BackendError('The measurement check found something; confirm it first',
@@ -340,7 +341,8 @@ class EnergyCoordinator(DataUpdateCoordinator):
             if enabled is not None:
                 _LOGGER.info('Control changed: area=all state=%s source=%s', 'on' if enabled else 'off', source)
             for name, value in (control or {}).items():
-                _LOGGER.info('Control changed: area=%s state=%s source=%s', name, 'on' if value else 'off', source)
+                _LOGGER.info('Control changed: area=%s state=%s source=%s', name,
+                             'shadow' if value == 'shadow' else 'on' if value else 'off', source)
             self.eos_sync.schedule_battery()
             self.eos_sync.schedule_goals()
             self.report_success(area)
@@ -356,8 +358,15 @@ class EnergyCoordinator(DataUpdateCoordinator):
     async def async_overview(self, values):
         return await self.overview.async_request(values)
 
-    async def async_appliances(self, values):
-        return await self.appliances.async_request(values)
+    async def async_appliances(self, values, language=None):
+        return await self.appliances.async_request(values, language)
+
+    async def async_shadow(self):
+        """Shadow mode (Probebetrieb) per area with the recorded commands, newest first."""
+        def view():
+            with self.app.lock:
+                return self.app.shadow_view(commands=True)
+        return await self.hass.async_add_executor_job(view)
 
     async def async_appliance_change(self, identity, values, source):
         """A setting of one appliance changed through its entity; logged by name, never by value."""

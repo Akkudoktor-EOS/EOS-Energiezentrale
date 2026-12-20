@@ -4,7 +4,7 @@
  */
 import { computed, inject, reactive, ref, shallowRef, watch, type ComputedRef, type InjectionKey, type Ref, type ShallowRef } from 'vue'
 import type { Host } from '@/types/host'
-import type { ControlKey, StatusSnapshot } from '@/types/status'
+import type { ControlKey, ControlTarget, StatusSnapshot } from '@/types/status'
 import type { BasePrice, CostSettings } from '@/types/usage'
 import { RequestError } from '@/utils/bridge'
 import { isNumber } from '@/utils/format'
@@ -64,9 +64,13 @@ export interface SettingsStore {
   discard(): void
   readonly control: {
     readonly confirming: Ref<ControlKey | null>
+    /** What the open question asks for. */
+    readonly target: Ref<ControlTarget>
     readonly busy: Ref<boolean>
     readonly result: Ref<string>
-    ask(key: ControlKey): void
+    /** What the area is now: on (also while its release is unconfirmed), in shadow mode or off. */
+    mode(key: ControlKey): ControlTarget
+    ask(key: ControlKey, target: ControlTarget): void
     cancel(): void
     confirm(key: ControlKey): Promise<void>
   }
@@ -192,13 +196,15 @@ export function createSettingsStore(
   const confirming = ref<ControlKey | null>(null)
   const busy = ref(false)
   const result = ref('')
-  // The action the open question asks for; a state changed meanwhile would turn it into its opposite.
-  let intended = false
-  const takesOver = (key: ControlKey) => {
+  const target = ref<ControlTarget>('off')
+  // The state the question was asked in; a state changed meanwhile would make its answer another change.
+  let askedIn: ControlTarget = 'off'
+  const modeOf = (key: ControlKey): ControlTarget => {
     const view = snapshot.value.control?.[key]
-    return !view?.enabled && !view?.release_pending
+    if (view?.enabled || view?.release_pending) return 'on'
+    return snapshot.value.shadow?.[key]?.active ? 'shadow' : 'off'
   }
-  watch(() => confirming.value !== null && !busy.value && takesOver(confirming.value) !== intended, changed => {
+  watch(() => confirming.value !== null && !busy.value && modeOf(confirming.value) !== askedIn, changed => {
     if (!changed) return
     confirming.value = null
     result.value = t('control.state_changed')
@@ -283,10 +289,13 @@ export function createSettingsStore(
     },
     control: {
       confirming,
+      target,
       busy,
       result,
-      ask(key) {
-        intended = takesOver(key)
+      mode: modeOf,
+      ask(key, wanted) {
+        askedIn = modeOf(key)
+        target.value = wanted
         confirming.value = key
         result.value = ''
       },
@@ -296,13 +305,16 @@ export function createSettingsStore(
       async confirm(key) {
         if (confirming.value !== key || busy.value) return
         // Only this area changes; the backend rejects an area without a matching device.
-        const enabled = intended
-        // A clear finding of the check of the measurements is confirmed with the take-over.
-        const found = enabled && check.needsConfirmation(snapshot.value.measurement_check)
+        const wanted = target.value
+        // A clear finding of the check of the measurements is confirmed with the take-over, not with shadow
+        // mode: it controls nothing.
+        const found = wanted === 'on' && check.needsConfirmation(snapshot.value.measurement_check)
+        const value = wanted === 'shadow' ? 'shadow' : wanted === 'on'
         busy.value = true
         try {
-          await host.request('control', found ? { [key]: enabled, confirm_measurement_check: true } : { [key]: enabled })
-          result.value = t(enabled ? `control.area_taken.${key}` : `control.area_released.${key}`)
+          await host.request('control', found ? { [key]: value, confirm_measurement_check: true } : { [key]: value })
+          result.value = t(wanted === 'shadow' ? `control.area_shadow_set.${key}` : wanted === 'on' ? `control.area_taken.${key}`
+            : askedIn === 'shadow' ? `control.area_shadow_ended.${key}` : `control.area_released.${key}`)
         } catch (error) {
           result.value = error instanceof Error ? error.message : String(error)
         }

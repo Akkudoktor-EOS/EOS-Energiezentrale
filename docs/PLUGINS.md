@@ -1141,6 +1141,14 @@ Wallboxen reserviert die Flottenregelung bestätigte Stromvorgaben unabhängig v
 HA-Serviceaufrufen. Die erforderlichen `ids`-Schlüssel bleiben vorhanden, dürfen
 bei direktem Zugriff aber leere Werte enthalten.
 
+Ein Plugin, dessen Schreibzugriffe alle über den von der Energiezentrale übergebenen
+Home-Assistant-Adapter (`self.ha.set`) laufen, setzt `writes_via_home_assistant = True` (Klassenattribut
+von `BatteryDriver` und `WallboxDriver`, Standard `False`). Nur dann bietet die Energiezentrale den
+Probebetrieb an, der Schreibzugriffe zurückhält und festhält (siehe `README.md`). Ein Plugin mit eigenem
+Transport (Modbus, HTTP, OCPP) lässt das Attribut auf `False`; auch ein einzelner Schreibzugriff daran
+vorbei würde den Probebetrieb unterlaufen. Bestätigungen laufen über `confirmed_state`; im Probebetrieb
+kehrt es sofort mit dem gelesenen Zustand zurück.
+
 ### Zusätzliche Messwerte als Sensoralternative
 
 Die Plugin-API 2 erhält eine additive, optionale Erweiterung. Vorhandene Plugins

@@ -11,6 +11,7 @@ from ..sdk import (
 
 class VictronHA(BatteryDriver):
     info=PluginInfo('victron_ha','Victron Venus MQTT / HACS (Home Assistant)','battery')
+    writes_via_home_assistant = True
     uses_dispatch_context=True
     soc_max_age=360
     configuration=(

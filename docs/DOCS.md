@@ -108,7 +108,9 @@ Für Fahrzeuge gilt dasselbe mit dem freigegebenen Ladestrom; ein Befehl, der we
 Lesefehlers nicht gesendet wurde (`DeviceReadError`), reserviert nichts; startet ein Plugin ein Fahrzeug
 neu (`WallboxDriver.restarts`, siehe [PLUGINS.md](PLUGINS.md)), zählt das wie eine neue Freigabe.
 
-Haushaltsgeräte mit automatischem Start (siehe [README.md](../README.md)) starten nur, wenn ihre
+Haushaltsgeräte mit automatischem Start (siehe [README.md](../README.md), auch mit Programmauswahl wie bei
+Home Connect, die zusätzlich auf Fernstart und Bereitschaft des Geräts wartet und es auf Wunsch einmal je Start
+einschaltet) starten nur, wenn ihre
 mittlere Leistung noch in die Grenze passt. Wartet ein Start oder ist ein gestartetes Gerät noch
 nicht am Zähler sichtbar (bis 60 s), lassen Speicher und Fahrzeuge dessen Leistung frei
 (`bridge/appliances.py`, `Controller.appliance_reserve_w`). Ein Gerät über der ganzen Grenze wartet
@@ -196,6 +198,22 @@ Panel-Sprachdateien liegen in `energy/i18n`, native Dialog- und Entitätstexte i
 und Tests. Deutsch, Englisch und Spanisch (`es`) werden vollständig gepflegt; die Tests
 verlangen für alle drei dieselben Schlüssel. Englisch bleibt der Rückfall.
 
+
+## Probebetrieb
+
+Je Bereich (`battery`, `vehicle`) lässt sich neben Aus und Ein ein Probebetrieb wählen:
+die Regelung rechnet vollständig und schreibt nichts, die gewünschten Befehle landen
+in einem Ringpuffer (100 je Bereich, nur im Arbeitsspeicher) und im Diagnosesensor
+`shadow_battery` bzw. `shadow_vehicle`. Der Probebetrieb steht getrennt in
+`control_shadow.json`; `control_scope.json` zeigt den Bereich als aus, eine fehlende
+oder defekte Datei bedeutet aus. Beschreibung, Vergleich und Umstieg stehen in der
+[README](../README.md#probebetrieb-mitrechnen-ohne-zu-schreiben).
+
+Technisch hält der Adapter je Bereich Schreibzugriffe zurück
+(`energy/control/shadow.py`); Treiber, Bestätigungen und Wiederholungen bleiben
+unverändert und warten im Probebetrieb nicht. Plugins mit eigener Verbindung
+(`writes_via_home_assistant` nicht gesetzt, siehe [PLUGINS.md](PLUGINS.md)) bieten
+ihn nicht an.
 
 ## Persistente Steuerfreigabe
 

@@ -90,6 +90,19 @@ class Confirmation(HomeAssistantCase):
         await self.coordinator.async_change(control={'battery': True})
         self.app.set_control.assert_called_once_with(battery=True)
 
+    async def test_shadow_mode_starts_no_control_so_nothing_is_asked_or_confirmed(self):
+        await self.checked(grid=-1)
+        await self.coordinator.async_change(control={'battery': 'shadow'})
+        self.app.set_control.assert_called_once_with(battery='shadow')
+        self.assertFalse(self.file().exists())
+        answer = await self.client.request('control', {'vehicle': 'shadow'})
+        self.assertEqual(answer['result'], {'ok': True})
+        self.assertFalse(self.file().exists())
+        # Going on from there is asked as before.
+        answer = await self.client.request('control', {'battery': True})
+        self.assertEqual(answer['error']['code'], 'invalid_settings')
+        self.assertEqual(answer['error']['translation_placeholders']['reason'], 'measurement_check_unconfirmed')
+
     async def test_switching_off_is_never_asked(self):
         await self.checked(grid=-1)
         await self.coordinator.async_change(enabled=False)
