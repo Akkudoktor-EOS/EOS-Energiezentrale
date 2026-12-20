@@ -696,7 +696,7 @@ nichts, was die Entität nicht anbietet.
 | --- | --- | --- |
 | `soc` | Ladestand in %. Vorgabe: der Sensor der SolarAssistant-Entitäten; ein eigener Zähler lässt sich einsetzen. | – |
 | `battery_power` / `battery_power_sign` | Optional: Akkuleistung mit Vorzeichen. SolarAssistant meldet Laden positiv (`charging_positive`). | – |
-| `battery_voltage` | Optional: gemessene Akkuspannung für die Umrechnung von Watt in Ampere. Fehlt sie oder ist sie älter als zwei Minuten, gilt die Nennspannung. | – |
+| `battery_voltage` / `voltage_max_age_s` | Optional: gemessene Akkuspannung für die Umrechnung von Watt in Ampere und die Zeit, die eine Messung als aktuell gilt (Vorgabe 1800 s, 60 bis 21600). Ist der Sensor älter, `unavailable` oder `unknown`, gilt die zuletzt gemessene Spannung; die Nennspannung nur, solange noch keine gemessen wurde (siehe [Schreibvorgänge sparen](#schreibvorgänge-sparen)). | – / 1800 |
 | `target_control` | Ziel der Zeitfenster: `voltage` oder `capacity`. | `voltage` |
 | `charge_target` / `idle_target` | Ladeziel im aktiven Zeitfenster und Ruhewert der anderen. Leer: 55,2 V / 48,0 V bzw. 100 % / 10 %. Der Ruhewert muss kleiner als das Ladeziel sein. | 55,2 / 48,0 (AGM) |
 | `window_times` | Beginn der sechs Zeitfenster (hh:mm, Komma getrennt). SolarAssistant bietet dafür keine Entität an. | `01:00,05:00,09:00,13:00,17:00,21:00` |
@@ -764,6 +764,17 @@ schreibt deshalb nur, was sich wirklich ändert:
   außerhalb des Netzladens), das Maximum (auch bei der Rückgabe in die Automatik) und mindestens
   der Strom, den `required_discharge_w` einer Stützentladung braucht. Ein gemeldeter Strom über dem
   eigenen Deckel `max_current_a` wird ebenfalls zurückgesetzt.
+- **Spannung halten.** Ströme sind Leistung ÷ Spannung. Ein Spannungssensor, der nur bei Änderung
+  meldet (SolarAssistant über MQTT), schweigt Minuten bis Stunden, auch wenn der Wert stimmt.
+  Eine Messung gilt `voltage_max_age_s` lang als aktuell. Ist sie älter, ist der Sensor
+  `unavailable` oder `unknown`, hat er nicht die Einheit V oder liegt der Wert außerhalb von 10 bis
+  1000 V, rechnet das Plugin mit der zuletzt gemessenen Spannung weiter (im Speicher gehalten, bis
+  zu sieben Tage). Die Nennspannung gilt nur bis zur ersten Messung nach dem Start und nach diesen
+  sieben Tagen. Sonst würde jeder Wechsel der Quelle den Strom um etwa 10 % verschieben (53 V
+  gegen 48 V), mehr als der Schritt, und ihn schreiben. Der Wechsel zwischen gemessener und
+  gehaltener Spannung schreibt für sich nichts. Nach einem Neustart von Home Assistant ist nichts
+  gemerkt, bis zur ersten Messung gilt die Nennspannung. Die Diagnose zeigt die Quelle
+  (`voltage_source`: `measured`, `held` oder `nominal`).
 - **Wiederholungen enden.** Ein nicht bestätigter Wert wird höchstens dreimal wiederholt; derselbe
   Wert wird danach erst nach sechs Stunden wieder geschrieben, sodass ein Wechselrichter, der
   zwischendurch aus war, trotzdem noch nachzieht (höchstens vier Schreibvorgänge am Tag und

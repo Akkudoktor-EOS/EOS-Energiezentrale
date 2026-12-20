@@ -61,7 +61,10 @@ Wie die Regelung mit dem Plugin arbeitet:
   nicht in jedem Zyklus neu. 0 A, das Maximum (auch bei der Rückgabe) und der Strom, den eine
   Stützentladung braucht, werden immer sofort und genau geschrieben. Die Diagnose zählt die
   Schreibvorgänge je Einstellung und Tag (sieben Tage, ohne Entitäten); mehr als 48 an einem Tag
-  schreibt einmal eine Warnung ins Log. Details in [PLUGINS.md](PLUGINS.md#schreibvorgänge-sparen).
+  schreibt einmal eine Warnung ins Log. Die Spannung für die Umrechnung gilt `voltage_max_age_s`
+  (Vorgabe 30 min) als aktuell; danach, bei `unavailable` oder `unknown` rechnet das Plugin mit der
+  zuletzt gemessenen weiter (bis zu sieben Tage), die Nennspannung nur bis zur ersten Messung.
+  Details in [PLUGINS.md](PLUGINS.md#schreibvorgänge-sparen).
 - Ist eine nötige Entität nicht verfügbar, wird nichts geschrieben; der Zyklus wiederholt sich.
 - Die Rückgabe (Automatik: kein Netzladen, Ziele auf den Ruhewert, Ströme auf das Maximum,
   Arbeitsmodus normal) wird aus dem Lesezyklus zurückgelesen und bei Bedarf wiederholt, weil die
