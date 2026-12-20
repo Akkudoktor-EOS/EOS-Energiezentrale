@@ -112,7 +112,7 @@ async def websocket_request(hass, connection, msg):
         elif action == 'overview':
             result = await coordinator.async_overview(values)
         elif action == 'appliances':
-            result = await coordinator.async_appliances(values)
+            result = await coordinator.async_appliances(values, msg.get("language"))
         elif action == 'forecast_overview':
             result = await coordinator.async_forecast_overview(values)
         elif action == 'profiles':

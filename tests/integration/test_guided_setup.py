@@ -1078,6 +1078,20 @@ class FoundDevices(GuidedSetup):
         result = await self.step(result, {'devices': [f"storage:{ids['luna']}"]})
         self.assertEqual(form_fields(result)['name'][0].default(), 'Akku im Keller')
 
+    async def test_a_program_selection_asks_for_its_program_and_keeps_what_releases_and_confirms_the_start(self):
+        self.hass.states.async_set('select.dish_active_program', 'unknown', {'options': ['eco_50', 'auto_2']})
+        result = await self.through_pv(await self.until_site())
+        result = await self.step(result, {'devices': ['manual_appliance']})
+        result = await self.step(result, {'kind': 'dishwasher', 'name': 'Spülmaschine', 'entity': 'select.dish_active_program'})
+        self.assertEqual(result['step_id'], 'appliance_program')
+        self.assertEqual(list(form_fields(result)['program'][1].config['options']), ['eco_50', 'auto_2'])
+        result = await self.step(result, {'program': 'eco_50'})
+        self.assertEqual(result['step_id'], 'tariff')
+        flow = self.manager._progress[result['flow_id']]
+        (stored,) = [dict(subentry.data['pending']) for subentry in flow.pending.values()]
+        self.assertEqual((stored['entity'], stored['program'], stored['release_entity'], stored['state_entity']),
+                         ('select.dish_active_program', 'eco_50', '', ''))
+
     async def test_nothing_ticked_means_no_device_and_what_was_offered_is_not_ticked_again(self):
         from helpers.found_devices import HOUSE, add_house
         ids = await add_house(self.hass, {key: HOUSE[key] for key in ('luna', 'dish')})

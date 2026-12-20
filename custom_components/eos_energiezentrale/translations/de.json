@@ -2701,7 +2701,7 @@
         "title": "Haushaltsgerät: Schalten",
         "description": "Womit startet EOS das Gerät? Ohne Schalter zeigt EOS nur die beste Startzeit an.",
         "data": {
-          "entity": "Schalter oder Taste (optional)",
+          "entity": "Schalter, Taste oder Programmauswahl (optional)",
           "auto": "Selbst starten"
         },
         "data_description": {
@@ -2724,11 +2724,11 @@
         "data": {
           "kind": "Art",
           "name": "Name (optional)",
-          "entity": "Schalter oder Taste (optional)"
+          "entity": "Schalter, Taste oder Programmauswahl (optional)"
         },
         "data_description": {
           "name": "Leer lassen, dann heißt es wie die Art.",
-          "entity": "Ein Schalter aus Home Assistant, z. B. eine schaltbare Steckdose. Ohne ihn zeigt EOS nur die beste Startzeit an."
+          "entity": "Ein Schalter aus Home Assistant, z. B. eine schaltbare Steckdose, oder die Auswahl, die ein Programm startet (Home Connect: „Aktives Programm“). Ohne sie zeigt EOS nur die beste Startzeit an."
         },
         "sections": {
           "advanced": {
@@ -2749,6 +2749,25 @@
               "window_end": "Zweimal dieselbe Zeit heißt: rund um die Uhr."
             }
           }
+        }
+      },
+      "appliance_program": {
+        "title": "Haushaltsgerät: Programm",
+        "description": "Welches Programm soll EOS starten? Am Gerät muss der Fernstart erlaubt sein (Home Connect: Taste „Fernstart“ am Gerät drücken). EOS startet nur, wenn das Gerät freigegeben und bereit ist.",
+        "data": {
+          "program": "Programm",
+          "release_entity": "Fernstart erlaubt (optional)",
+          "state_entity": "Betriebszustand (optional)",
+          "power_switch": "Gerät einschalten (optional)",
+          "state_ready": "Zustände für „bereit“",
+          "state_running": "Zustände für „gestartet“"
+        },
+        "data_description": {
+          "release_entity": "Ein Sensor oder Schalter, der an ist, solange das Gerät aus der Ferne gestartet werden darf. Ohne ihn startet EOS zur geplanten Zeit ohne Prüfung.",
+          "state_entity": "Ein Sensor mit dem Zustand des Geräts. Er zeigt, ob das Programm wirklich gestartet ist.",
+          "power_switch": "Ein Schalter, mit dem EOS das Gerät vor dem Start einschaltet, wenn es ausgeschaltet ist (Home Connect: „Einschalter“). Das geschieht nur bei erlaubtem Fernstart und einmal je Start. Leer: EOS schaltet nichts ein.",
+          "state_ready": "Mit Komma getrennt, z. B. ready.",
+          "state_running": "Mit Komma getrennt, z. B. run, delayedstart."
         }
       }
     },
@@ -2840,7 +2859,9 @@
       "feedin_price_needed": "Bitte die Vergütung je kWh eintragen, z. B. 8,03. Bekommst du nichts, wähle „Keine Vergütung“.",
       "capacity_missing": "Bitte die Größe in kWh eintragen. Sie steht im Datenblatt oder in der App des Herstellers.",
       "device_unreachable": "Unter dieser Adresse antwortet das Gerät nicht. Stimmt die Adresse, und ist Modbus TCP am Gerät eingeschaltet? Ist es nur gerade aus, sende die Seite noch einmal ab.",
-      "st_needed": "Bitte den Normaltarif (ST) eintragen. Er steht im Preisblatt deines Netzbetreibers."
+      "st_needed": "Bitte den Normaltarif (ST) eintragen. Er steht im Preisblatt deines Netzbetreibers.",
+      "state_values_needed": "Mit Betriebszustand sind beide Zustandslisten nötig, ohne bleiben beide leer.",
+      "program_required": "Bitte ein Programm wählen."
     },
     "abort": {
       "already_configured": "Bereits eingerichtet",
@@ -6876,7 +6897,7 @@
           "title": "Haushaltsgerät: Schalten",
           "description": "Womit startet EOS das Gerät? Ohne Schalter zeigt EOS nur die beste Startzeit an.",
           "data": {
-            "entity": "Schalter oder Taste (optional)",
+            "entity": "Schalter, Taste oder Programmauswahl (optional)",
             "auto": "Selbst starten"
           },
           "data_description": {
@@ -6899,11 +6920,11 @@
           "data": {
             "kind": "Art",
             "name": "Name (optional)",
-            "entity": "Schalter oder Taste (optional)"
+            "entity": "Schalter, Taste oder Programmauswahl (optional)"
           },
           "data_description": {
             "name": "Leer lassen, dann heißt es wie die Art.",
-            "entity": "Ein Schalter aus Home Assistant, z. B. eine schaltbare Steckdose. Ohne ihn zeigt EOS nur die beste Startzeit an."
+            "entity": "Ein Schalter aus Home Assistant, z. B. eine schaltbare Steckdose, oder die Auswahl, die ein Programm startet (Home Connect: „Aktives Programm“). Ohne sie zeigt EOS nur die beste Startzeit an."
           },
           "sections": {
             "advanced": {
@@ -6925,6 +6946,25 @@
               }
             }
           }
+        },
+        "program": {
+          "title": "Haushaltsgerät: Programm",
+          "description": "Welches Programm soll EOS starten? Am Gerät muss der Fernstart erlaubt sein (Home Connect: Taste „Fernstart“ am Gerät drücken). EOS startet nur, wenn das Gerät freigegeben und bereit ist.",
+          "data": {
+            "program": "Programm",
+            "release_entity": "Fernstart erlaubt (optional)",
+            "state_entity": "Betriebszustand (optional)",
+            "power_switch": "Gerät einschalten (optional)",
+            "state_ready": "Zustände für „bereit“",
+            "state_running": "Zustände für „gestartet“"
+          },
+          "data_description": {
+            "release_entity": "Ein Sensor oder Schalter, der an ist, solange das Gerät aus der Ferne gestartet werden darf. Ohne ihn startet EOS zur geplanten Zeit ohne Prüfung.",
+            "state_entity": "Ein Sensor mit dem Zustand des Geräts. Er zeigt, ob das Programm wirklich gestartet ist.",
+            "power_switch": "Ein Schalter, mit dem EOS das Gerät vor dem Start einschaltet, wenn es ausgeschaltet ist (Home Connect: „Einschalter“). Das geschieht nur bei erlaubtem Fernstart und einmal je Start. Leer: EOS schaltet nichts ein.",
+            "state_ready": "Mit Komma getrennt, z. B. ready.",
+            "state_running": "Mit Komma getrennt, z. B. run, delayedstart."
+          }
         }
       },
       "error": {
@@ -6941,7 +6981,9 @@
         "appliance_running": "Das Gerät läuft gerade. Bitte danach ändern.",
         "appliances_unreadable": "Die gespeicherten Geräte konnten nicht gelesen werden.",
         "other_page_invalid": "Dafür fehlt noch ein Wert auf einer anderen Seite (Messwerte oder Steuerung). Bitte dort ergänzen.",
-        "pick_choice": "Bitte einen Eintrag aus der Liste wählen."
+        "pick_choice": "Bitte einen Eintrag aus der Liste wählen.",
+        "state_values_needed": "Mit Betriebszustand sind beide Zustandslisten nötig, ohne bleiben beide leer.",
+        "program_required": "Bitte ein Programm wählen."
       },
       "abort": {
         "reconfigure_successful": "Gespeichert.",

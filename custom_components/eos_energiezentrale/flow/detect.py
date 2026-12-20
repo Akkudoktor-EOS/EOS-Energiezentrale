@@ -94,6 +94,34 @@ INTEGRATIONS = {
     'electrolux': Integration(APPLIANCE, None, True),
     'electrolux_status': Integration(APPLIANCE),
 }
+
+
+@dataclass(frozen=True)
+class ProgramStart:
+    """How an integration starts a program: by choosing it on a selection, not by a switch.
+
+    The fields are translation keys of the entities (the same in every language): the selection that
+    starts the chosen program, the entity that says whether it may be started from afar, the state of the
+    device, and the selection that holds the program chosen on the device (the program to start unless asked
+    otherwise). ``ready`` and ``running`` are the states that mean the device can be started and that its
+    program runs, as the state entity spells them. ``power`` is the switch that turns the device on, which
+    EOS does before the start when the device is released and switched off."""
+    select: str
+    release: str
+    state: str
+    chosen: str
+    ready: tuple
+    running: tuple
+    power: str = ''
+
+
+# Home Connect (HA core ``home_connect``, 2026.12): choosing an option of the "active program" selection starts
+# that program; its power switch only turns the device on. ``remote_start`` is the binary sensor of "remote start
+# allowed", ``operation_state`` the sensor whose states are ``ready``, ``delayedstart`` and ``run`` among others.
+PROGRAM_STARTS = {
+    'home_connect': ProgramStart('active_program', 'remote_start', 'operation_state', 'selected_program',
+                                 ('ready',), ('run', 'delayedstart'), 'power'),
+}
 # Smart plugs and switches: an appliance when the names say which one. MQTT carries anything (Zigbee2MQTT,
 # Tasmota, but also storages and chargers): there a device is a plug with a switch of its own, when it is nothing else.
 PLUG_PLATFORMS = frozenset({'shelly', 'tasmota', 'tplink', 'fritzbox', 'zha'})
@@ -294,6 +322,9 @@ class EntityRecord:
     key: str = ''
     category: str | None = None
     disabled: bool = False
+    # Of a selection: its options and the chosen one (``unknown`` or ``unavailable`` are no choice).
+    options: tuple = ()
+    current: str = ''
     unique_id: str = ''
 
     @property
@@ -784,6 +815,27 @@ def _wallbox_car(device, wallbox):
                      None, values, device.record.id, wallbox.key)
 
 
+def _program_start(device, spec):
+    """The entities and states to start a program on this appliance, or None without its selection.
+
+    The program is the one chosen on the device, when the selection that starts programs offers it: asked
+    again in the setup when nothing is chosen. No entity is guessed by name: the translation keys say what it is."""
+    def row(key, domain):
+        found = [item for item in device.rows if item.key == key and item.domain == domain and item.category is None]
+        return found[0] if len(found) == 1 else None
+    select = row(spec.select, 'select')
+    if select is None:
+        return None
+    release, state, chosen = row(spec.release, 'binary_sensor'), row(spec.state, 'sensor'), row(spec.chosen, 'select')
+    power = row(spec.power, 'switch') if spec.power else None
+    chosen_program = chosen.current if chosen is not None and chosen.current in select.options else ''
+    return {'entity': select.entity_id, 'program': chosen_program,
+            **({'release_entity': release.entity_id} if release is not None else {}),
+            **({'state_entity': state.entity_id, 'state_ready': list(spec.ready), 'state_running': list(spec.running)}
+               if state is not None else {}),
+            **({'power_switch': power.entity_id} if power is not None else {})}
+
+
 def _appliance(device, consumption):
     appliance = _appliance_kind(device)
     known = device.known
@@ -797,6 +849,11 @@ def _appliance(device, consumption):
     switch = best(device, APPLIANCE_SWITCH, [row.entity_id for row in device.rows if row.category is not None]) or next(
         iter(switches), None)
     values = {'kind': appliance, **({'power_entity': power} if power else {}), **({'entity': switch} if switch else {})}
+    start = _program_start(device, PROGRAM_STARTS[device.platform]) if device.platform in PROGRAM_STARTS else None
+    if start is not None:
+        # The power switch of such a device only turns it on; the program starts the run.
+        values = {'kind': appliance, **({'power_entity': power} if power else {}), **start}
+        switch = start['entity']
     sure = appliance != 'other' and switch is not None and (known is not None or power is not None)
     return _make(f'{APPLIANCE}:{device.record.id}', APPLIANCE, device, HIGH if sure else LOW, None, values)
 
@@ -817,6 +874,13 @@ def _hardware_ids(device):
     return tuple(sorted(value for value in values if len(value) >= HARDWARE_ID_LENGTH))
 
 
+def _choice(entity_id, state):
+    """Options and chosen option of a selection from its state."""
+    options = state.attributes.get('options') if state is not None else None
+    options = tuple(item for item in options if isinstance(item, str)) if isinstance(options, (list, tuple)) else ()
+    return options, state.state if state is not None and state.state in options else ''
+
+
 def records(hass):
     """Device and entity records of Home Assistant's registries and states (event loop, no I/O)."""
     from homeassistant.helpers import device_registry as dr, entity_registry as er
@@ -835,5 +899,6 @@ def records(hass):
             attributes.get('unit_of_measurement') or row.unit_of_measurement,
             str(attributes.get('friendly_name') or row.name or row.original_name or ''),
             row.translation_key or '', getattr(row.entity_category, 'value', row.entity_category),
-            row.disabled_by is not None, row.unique_id or ''))
+            row.disabled_by is not None,
+            *_choice(row.entity_id, state) if row.domain == 'select' else (), unique_id=row.unique_id or ''))
     return devices, entities

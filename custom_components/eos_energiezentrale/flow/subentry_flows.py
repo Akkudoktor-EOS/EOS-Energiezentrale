@@ -61,7 +61,9 @@ GOE_EXAMPLES = {'goe_host_url': 'http://go-echarger.local', 'goe_ip_url': 'http:
 # Reasons of the appliance store shown as form errors; others become "invalid_config".
 APPLIANCE_ERRORS = frozenset({'invalid_appliance', 'invalid_entity', 'entity_required', 'out_of_range',
                               'window_too_short', 'entity_in_use', 'too_many_appliances', 'appliance_running',
-                              'appliances_unreadable'})
+                              'appliances_unreadable', 'program_required'})
+# What may start an appliance: a switch, a button, or a selection that starts the chosen program.
+APPLIANCE_CONTROLS = ('switch', 'input_boolean', 'button', 'input_button', 'select')
 RECONFIGURE = ('basics', 'measurements', 'control')
 # Plugins whose optional fields are suggested too: a control style needs them, or the plugin needs some of them
 # (the generic storage its power: one signed sensor, else one per direction).
@@ -104,6 +106,11 @@ def text():
     return selector.TextSelector()
 
 
+def split_states(value):
+    """States of a device as typed, separated by commas."""
+    return [item.strip() for item in str(value or '').split(',') if item.strip()]
+
+
 def optional(key, value):
     """An optional picker that can be cleared without the old value coming back."""
     return vol.Optional(key, description={'suggested_value': value} if value else {})
@@ -127,7 +134,7 @@ def entities_of(rows):
             found |= set(entity_values(values))
         appliance = row.get('pending') if isinstance(row.get('pending'), dict) else row
         found |= {source[key] for source, keys in ((row, ('soc_entity', 'range_entity', 'connected_entity')),
-                                                   (appliance, ('entity', 'power_entity')))
+                                                   (appliance, ('entity', 'power_entity', 'power_switch')))
                   for key in keys if isinstance(source.get(key), str) and '.' in source[key]}
     return found
 
@@ -1283,7 +1290,7 @@ APPLIANCE_PAGES = ('basics', 'measurements', 'window', 'control')
 
 class ApplianceFlow(Detected, ConfigSubentryFlow):
     """A household appliance; its settings are stored by the running integration (panel file)."""
-    STEPS = ('user', 'found', 'quick', 'basics', 'measurements', 'window', 'control')
+    STEPS = ('user', 'found', 'quick', 'basics', 'measurements', 'window', 'control', 'program')
     detected_kind = APPLIANCE
     # First setup: one page per appliance (``async_step_quick``) with the usual values of its kind.
     quick = False
@@ -1310,7 +1317,9 @@ class ApplianceFlow(Detected, ConfigSubentryFlow):
     @staticmethod
     def defaults():
         return {'name': '', 'kind': 'dishwasher', 'entity': '', 'power_entity': '', 'energy_wh': 1000,
-                'duration_min': 120, 'window_start': '00:00', 'window_end': '00:00', 'repeat': 'request', 'auto': False}
+                'duration_min': 120, 'window_start': '00:00', 'window_end': '00:00', 'repeat': 'request', 'auto': False,
+                'program': '', 'release_entity': '', 'state_entity': '', 'state_ready': [], 'state_running': [],
+                'power_switch': ''}
 
     async def async_step_user(self, user_input=None):
         if not self.available():
@@ -1351,6 +1360,11 @@ class ApplianceFlow(Detected, ConfigSubentryFlow):
                 if not 1 <= len(config['name']) <= 60:
                     errors['name'] = 'invalid_name'
                 else:
+                    config = self.with_program(config)
+                    if config['entity'].startswith('select.') and config['program'] not in self.program_options(config['entity']):
+                        # A device that starts programs: which one is asked next, then the device is stored.
+                        self.config = config
+                        return await self.async_step_program()
                     errors = await self.store(config)
                     if not errors:
                         return self.saved()
@@ -1364,7 +1378,7 @@ class ApplianceFlow(Detected, ConfigSubentryFlow):
         return self.async_show_form(step_id='quick', errors=errors, last_step=False, data_schema=FoldedSchema({
             vol.Required('kind', default=c['kind']): choice(list(APPLIANCE_KINDS), 'appliance_kind'),
             optional('name', c['name']): text(),
-            optional('entity', c.get('entity')): entity(('switch', 'input_boolean', 'button', 'input_button')),
+            optional('entity', c.get('entity')): entity(APPLIANCE_CONTROLS),
             vol.Optional(ADVANCED): section(vol.Schema({
                 vol.Optional('energy_kwh'): number(0.01, 50, 0.01, 'kWh'),
                 vol.Optional('duration_min'): number(STEP_MIN, MAX_DURATION_MIN, STEP_MIN, 'min'),
@@ -1409,13 +1423,21 @@ class ApplianceFlow(Detected, ConfigSubentryFlow):
             config.update(window_start=str(user_input.get('window_start', '00:00'))[:5],
                           window_end=str(user_input.get('window_end', '00:00'))[:5], repeat=user_input.get('repeat'))
         else:
-            config.update(entity=user_input.get('entity') or '', auto=user_input.get('auto') is True)
+            entity = user_input.get('entity') or ''
+            # What belongs to a program start is asked again for another selection and dropped without one.
+            reset = {'program': '', 'release_entity': '', 'state_entity': '', 'state_ready': [], 'state_running': [],
+                     'power_switch': ''}
+            config.update(entity=entity, auto=user_input.get('auto') is True,
+                          **({} if entity == config.get('entity') and entity.startswith('select.') else reset))
         return config
 
     async def page(self, step, part, user_input):
         errors = {}
         if user_input is not None:
             config = self.read(self.config, part, user_input)
+            if part == 'control' and config['entity'].startswith('select.'):
+                self.config = self.with_program(config)
+                return await self.async_step_program()
             if part == 'basics' and not config['name'] and config['kind'] in APPLIANCE_KINDS:
                 # Without a name the appliance is called after its kind.
                 config['name'] = await self.hass.async_add_executor_job(_appliance_name, flow_language(self), config['kind'])
@@ -1452,10 +1474,52 @@ class ApplianceFlow(Detected, ConfigSubentryFlow):
             fields[vol.Required('window_end', default=c['window_end'])] = selector.TimeSelector()
             fields[vol.Required('repeat', default=c['repeat'])] = choice(list(REPEATS), 'appliance_repeat')
         else:
-            fields[optional('entity', c.get('entity'))] = entity(('switch', 'input_boolean', 'button', 'input_button'))
+            fields[optional('entity', c.get('entity'))] = entity(APPLIANCE_CONTROLS)
             fields[vol.Required('auto', default=c['auto'])] = selector.BooleanSelector()
         return self.async_show_form(step_id=step, data_schema=FoldedSchema(fields), errors=errors,
                                     last_step=not self.sequence or part == APPLIANCE_PAGES[-1])
+
+    def program_options(self, entity):
+        """The programs a selection offers now (an unavailable one offers none)."""
+        state = self.hass.states.get(entity)
+        options = state.attributes.get('options') if state is not None else None
+        return [item for item in options if isinstance(item, str)] if isinstance(options, (list, tuple)) else []
+
+    def with_program(self, config):
+        """The program chosen on the device when none is set: the one the appliance shows as chosen."""
+        if config['entity'].startswith('select.') and not config.get('program') and self.coordinator is not None:
+            chosen = self.coordinator.appliances.chosen_program(config['entity'])
+            return {**config, 'program': chosen} if chosen else config
+        return config
+
+    async def async_step_program(self, user_input=None):
+        """The program to start, and optionally what says that the device may be started and runs."""
+        errors = {}
+        options = self.program_options(self.config.get('entity', ''))
+        if user_input is not None:
+            ready, running = (split_states(user_input.get(key)) for key in ('state_ready', 'state_running'))
+            config = {**self.config, 'program': user_input.get('program') or '',
+                      'release_entity': user_input.get('release_entity') or '',
+                      'state_entity': user_input.get('state_entity') or '', 'state_ready': ready, 'state_running': running,
+                      'power_switch': user_input.get('power_switch') or ''}
+            if bool(config['state_entity']) != bool(ready) or bool(config['state_entity']) != bool(running):
+                errors['base'] = 'state_values_needed'
+            else:
+                errors = await self.store(config)
+                if not errors:
+                    return self.saved()
+            self.config = config
+        c = self.config
+        program = c.get('program') if c.get('program') in options else ''
+        fields = {
+            (vol.Required('program', default=program) if program else vol.Required('program')): selector.SelectSelector(
+                selector.SelectSelectorConfig(options=options, custom_value=not options, mode=selector.SelectSelectorMode.DROPDOWN)),
+            optional('release_entity', c.get('release_entity')): entity(('binary_sensor', 'switch', 'input_boolean')),
+            optional('state_entity', c.get('state_entity')): entity(('sensor',)),
+            optional('power_switch', c.get('power_switch')): entity(('switch', 'input_boolean')),
+            vol.Optional('state_ready', default=', '.join(c.get('state_ready') or ())): text(),
+            vol.Optional('state_running', default=', '.join(c.get('state_running') or ())): text()}
+        return self.async_show_form(step_id='program', data_schema=FoldedSchema(fields), errors=errors, last_step=True)
 
     async def reserved_entities(self):
         """Entities never suggested for this appliance: those of the devices, other appliances and the house."""
