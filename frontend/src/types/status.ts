@@ -57,6 +57,35 @@ export interface MeasurementCheck {
   readonly confirmed?: boolean
 }
 
+/** What a control area is set to: off, shadow mode (computes, sends nothing) or on. */
+export type ControlTarget = 'off' | 'shadow' | 'on'
+
+/** One command EOS would have sent in shadow mode; repeats of the same command are counted. */
+export interface ShadowCommand {
+  readonly mode?: string | null
+  /** An event without a write, e.g. a confirmation that cannot arrive. */
+  readonly event?: string
+  /** Entity → value. */
+  readonly writes: Readonly<Record<string, string>>
+  readonly at: string
+  readonly last: string
+  readonly count: number
+}
+
+export interface ShadowArea {
+  /** Shadow mode can be chosen. */
+  readonly available: boolean
+  /** The device has a connection of its own: shadow mode cannot hold its commands back. */
+  readonly direct: boolean
+  readonly active: boolean
+  /** Changes with every recorded command and repeat. */
+  readonly version: number
+  readonly commands?: readonly ShadowCommand[]
+}
+
+/** Shadow mode per area, with the recorded commands when asked for (action `shadow`). */
+export type ShadowView = Readonly<Partial<Record<ControlKey, ShadowArea>>>
+
 export interface StatusSnapshot {
   readonly control_status?: string
   readonly armed?: boolean
@@ -64,6 +93,7 @@ export interface StatusSnapshot {
   readonly eos_run?: { readonly state?: string; readonly elapsed_s?: number } | null
   readonly next_mode?: { readonly battery?: { readonly time?: string; readonly mode?: string } | null }
   readonly control?: Readonly<Partial<Record<ControlKey, ControlArea>>>
+  readonly shadow?: ShadowView
   readonly notices?: readonly Notice[]
   readonly resolved_notices?: readonly ResolvedNotice[]
   readonly settings?: Readonly<Record<string, unknown>>

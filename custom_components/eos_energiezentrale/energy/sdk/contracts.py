@@ -146,6 +146,10 @@ class UnsupportedFeature(PluginContractError):
 
 
 class BatteryDriver(ABC):
+    #: True only if every write of the plugin goes through ``self.ha`` (Home Assistant entities).
+    #: Shadow mode (control area computes, writes nothing) needs it: a plugin with a transport of
+    #: its own would still write, so shadow mode is refused for it.
+    writes_via_home_assistant: ClassVar[bool] = False
     uses_dispatch_context: ClassVar[bool] = False
     # True only for a measured site total, not grid + this inverter's output.
     provides_site_consumption: ClassVar[bool] = False
@@ -193,6 +197,10 @@ class BatteryDriver(ABC):
 
 
 class WallboxDriver(ABC):
+    #: True only if every write of the plugin goes through ``self.ha`` (Home Assistant entities).
+    #: Shadow mode (control area computes, writes nothing) needs it: a plugin with a transport of
+    #: its own would still write, so shadow mode is refused for it.
+    writes_via_home_assistant: ClassVar[bool] = False
     device_key: ClassVar[str | None] = None
     measurement_keys: ClassVar[tuple[str, ...]] = ("car",)
     info: ClassVar[PluginInfo]

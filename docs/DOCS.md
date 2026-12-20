@@ -199,6 +199,22 @@ und Tests. Deutsch, Englisch und Spanisch (`es`) werden vollständig gepflegt; d
 verlangen für alle drei dieselben Schlüssel. Englisch bleibt der Rückfall.
 
 
+## Probebetrieb
+
+Je Bereich (`battery`, `vehicle`) lässt sich neben Aus und Ein ein Probebetrieb wählen:
+die Regelung rechnet vollständig und schreibt nichts, die gewünschten Befehle landen
+in einem Ringpuffer (100 je Bereich, nur im Arbeitsspeicher) und im Diagnosesensor
+`shadow_battery` bzw. `shadow_vehicle`. Der Probebetrieb steht getrennt in
+`control_shadow.json`; `control_scope.json` zeigt den Bereich als aus, eine fehlende
+oder defekte Datei bedeutet aus. Beschreibung, Vergleich und Umstieg stehen in der
+[README](../README.md#probebetrieb-mitrechnen-ohne-zu-schreiben).
+
+Technisch hält der Adapter je Bereich Schreibzugriffe zurück
+(`energy/control/shadow.py`); Treiber, Bestätigungen und Wiederholungen bleiben
+unverändert und warten im Probebetrieb nicht. Plugins mit eigener Verbindung
+(`writes_via_home_assistant` nicht gesetzt, siehe [PLUGINS.md](PLUGINS.md)) bieten
+ihn nicht an.
+
 ## Persistente Steuerfreigabe
 
 Ein- und Ausschalten der Energiesteuerung speichert die Freigabe separat in

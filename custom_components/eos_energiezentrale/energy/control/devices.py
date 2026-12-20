@@ -113,6 +113,12 @@ class DeviceSite(BatteryDriver):
         self.site_summary={'inverter_count':len(self.devices),'battery_count':len(self.batteries),
                            'capacity_wh':size,'devices':[],'approximate':self.requires_dispatch_context}
 
+    @property
+    def writes_via_home_assistant(self):
+        """Shadow mode holds the writes of the group back only if every storage writes through Home Assistant."""
+        return bool(self.batteries) and all(getattr(driver,'writes_via_home_assistant',False) is True
+                                            for _,driver in self.batteries)
+
     def _read(self,states,now):
         samples=[];snapshots=[]
         for row,driver in self.devices:

@@ -3008,6 +3008,12 @@
       "car_status": {
         "name": "Estado del cargador de {vehicle}"
       },
+      "shadow_battery": {
+        "name": "Modo de prueba del almacenamiento: último comando"
+      },
+      "shadow_vehicle": {
+        "name": "Modo de prueba de la carga: último comando"
+      },
       "tile_consumption_day_total": {
         "name": "Consumo hoy"
       },
@@ -3321,6 +3327,12 @@
       },
       "own_car_status": {
         "name": "Estado del cargador"
+      },
+      "own_shadow_battery": {
+        "name": "Modo de prueba: último comando"
+      },
+      "own_shadow_vehicle": {
+        "name": "Modo de prueba: último comando"
       },
       "own_tile_vehicle_range_km": {
         "name": "Autonomía"

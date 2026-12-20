@@ -19,6 +19,7 @@ CONTROLS = ("mode","charge_limit","discharge_limit")
 
 class GenericBattery(BatteryDriver):
     info = PluginInfo("generic","Generic Home Assistant battery/inverter","battery")
+    writes_via_home_assistant = True
     configuration = (
         PluginField("soc","Battery SoC",domains=("sensor",)),
         PluginField("soc_scale","SoC unit","choice",default="percent",choices=("percent","factor")),

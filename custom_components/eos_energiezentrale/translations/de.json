@@ -3008,6 +3008,12 @@
       "car_status": {
         "name": "{vehicle} Ladestatus"
       },
+      "shadow_battery": {
+        "name": "Probebetrieb Speicher: letzter Befehl"
+      },
+      "shadow_vehicle": {
+        "name": "Probebetrieb Ladesteuerung: letzter Befehl"
+      },
       "tile_consumption_day_total": {
         "name": "Verbrauch heute"
       },
@@ -3321,6 +3327,12 @@
       },
       "own_car_status": {
         "name": "Ladestatus"
+      },
+      "own_shadow_battery": {
+        "name": "Probebetrieb: letzter Befehl"
+      },
+      "own_shadow_vehicle": {
+        "name": "Probebetrieb: letzter Befehl"
       },
       "own_tile_vehicle_range_km": {
         "name": "Reichweite"

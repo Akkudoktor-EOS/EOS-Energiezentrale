@@ -33,6 +33,11 @@ class ScopedHardwareAdapter:
         self._check(entity)
         return self._adapter.set(entity, value)
 
+    @property
+    def shadow(self):
+        """Whether writes are only recorded (shadow mode), so no confirmation can arrive."""
+        return getattr(self._adapter, 'shadow', False) is True
+
 
 def entities(defaults, supplied):
     if not isinstance(supplied, dict) or supplied.keys() - defaults.keys():
@@ -127,6 +132,9 @@ class PendingStart:
 
 
 def confirmed_state(ha, entity, matches, timeout=5):
+    if getattr(ha, 'shadow', False) is True:
+        # Shadow mode: the write was only recorded, the device never changes; do not wait for it.
+        return ha.state(entity)
     deadline = monotonic() + timeout
     while True:
         row = ha.state(entity)

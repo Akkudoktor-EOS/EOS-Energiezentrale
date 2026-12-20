@@ -6,6 +6,7 @@ from .values import number, instant
 from .device_io import PendingStart, confirmed_state
 
 class EntityWallbox(WallboxDriver):
+    writes_via_home_assistant = True
     _pending_start = None
 
     @property

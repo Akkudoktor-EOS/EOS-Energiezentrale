@@ -26,6 +26,24 @@ def device_diagnostics(data):
     return result
 
 
+def shadow_diagnostics(coordinator):
+    """Shadow mode per area and its recorded commands, with the domain of each entity but not its name:
+    entity IDs are the user's own labels, the panel shows them in full."""
+    view = getattr(coordinator.app, 'shadow_view', None)
+    if not callable(view):
+        return {}
+    with coordinator.app.lock:
+        areas = view(commands=True)
+    if not isinstance(areas, dict):
+        return {}
+    return {area: {**{key: value for key, value in state.items() if key not in ('commands', 'last')},
+                   'commands': [{**{key: value for key, value in command.items() if key != 'writes'},
+                                 'writes': [{'domain': entity.split('.', 1)[0], 'value': value}
+                                            for entity, value in command['writes'].items()]}
+                                for command in state.get('commands', ())]}
+            for area, state in areas.items()}
+
+
 def wallbox_diagnostics(coordinator):
     """Each charger's own last reported charging decision (plugins exposing ``charger_status``)."""
     apps = coordinator.vehicle_controllers() or (coordinator.app,)
@@ -52,5 +70,6 @@ async def async_get_config_entry_diagnostics(hass, entry):
             "eos_measurements": data.get("eos_measurements", {}),
             "errors": data.get("errors", {}), "last_failure": data.get("last_failure"), "plan_available": bool(data.get("plan_end")),
             "wallbox_status": wallbox_diagnostics(coordinator),
+            "shadow": shadow_diagnostics(coordinator),
             "battery_type": coordinator.app.config.options["battery_type"],
             "wallbox_type": coordinator.app.config.options["wallbox_type"]}
