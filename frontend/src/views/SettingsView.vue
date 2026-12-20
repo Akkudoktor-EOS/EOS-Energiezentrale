@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import BasePriceHistory from '@/components/settings/BasePriceHistory.vue'
 import Connections from '@/components/settings/Connections.vue'
+import ClimateArea from '@/components/settings/ClimateArea.vue'
 import ControlAreas from '@/components/settings/ControlAreas.vue'
 import SettingField from '@/components/settings/SettingField.vue'
 import SourceDiagnostics from '@/components/settings/SourceDiagnostics.vue'
@@ -19,8 +20,8 @@ type Snapshot = SettingsSnapshot & {
 }
 
 /**
- * Settings in six sections: battery, car, holiday calendar, costs, start page layout and system
- * (control areas, connections and source diagnostics). Daily and cost settings share one save bar.
+ * Settings in sections: battery, car, holiday calendar, costs, heat (climate devices), start page layout
+ * and system (control areas, connections and source diagnostics). Daily and cost settings share one save bar.
  */
 const props = defineProps<{ snapshot: Snapshot; historyStatus: string | undefined }>()
 const store = useSettingsStore()
@@ -36,6 +37,7 @@ const sections = computed(() => [
   { key: 'car' as const, shown: car.value },
   { key: 'calendar' as const, shown: car.value },
   { key: 'costs' as const, shown: true },
+  { key: 'heat' as const, shown: true },
   { key: 'overview' as const, shown: true },
   { key: 'system' as const, shown: true },
 ])
@@ -185,6 +187,9 @@ const STATES = [['BW', 'Baden-Württemberg'], ['BY', 'Bayern'], ['BE', 'Berlin']
             </details>
             <p class="footnote" role="status">{{ costMessage }}</p>
           </form>
+        </section>
+        <section v-if="section === 'heat'" data-settings-section="heat">
+          <ClimateArea :view="snapshot.climate" :zone="snapshot.zone" />
         </section>
         <section v-if="section === 'overview'" data-settings-section="overview">
           <h2>{{ t('overview.layout_title') }}</h2>

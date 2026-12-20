@@ -2,9 +2,12 @@
 
 EOS writes the room band of each zone to ``/v1/energy-management/thermal-plan`` and the planned
 delivered heat of each heat source to the ``controls`` of the OHMRAKEL42 solution
-(``<device>_heat_w``). It plans heat, not electrical input; the panel shows it as such. A heat
-source EOS cannot plan is listed in the solution's ``warnings`` (``thermal_not_planned``) with a
-free text that may contain measured values; only a fixed cause derived from it is kept.
+(``<device>_heat_w``). It plans heat, not electrical input; the panel shows it as such. The
+electrical input the plan implies is a column of the *general* solution of the same run
+(``prediction``: ``<device>_planned_electric_w``, W per slot), which EOS 0.4.1 publishes together
+with the OHMRAKEL42 solution and names in its ``optimization_solution_id``. A heat source EOS cannot
+plan is listed in the solution's ``warnings`` (``thermal_not_planned``) with a free text that may
+contain measured values; only a fixed cause derived from it is kept.
 """
 from datetime import timedelta
 from math import isfinite
@@ -14,6 +17,7 @@ from ..sdk.values import instant, number
 from .measurements import HEAT_SOURCE, HEAT_ZONE
 
 HEAT_KEY = f'{HEAT_SOURCE}_heat_w'
+ELECTRIC_KEY = f'{HEAT_SOURCE}_planned_electric_w'
 HORIZON_H = 72
 # Fixed causes in the order they are recognised in EOS's message.
 CAUSES = (
@@ -23,6 +27,40 @@ CAUSES = (
     ('thermal_forecast', ('forecast',)),
     ('thermal_measurement', ('measurement',)),
 )
+
+
+class Thermal(tuple):
+    """``(plan, solution)`` of the heat pump poll; ``electric`` holds the planned electrical input of the same run.
+
+    A tuple, so everything that unpacks or compares the pair keeps working; ``electric`` is a
+    mapping of slot start to W or None when EOS does not deliver the series.
+    """
+
+    def __new__(cls, plan, solution, electric=None):
+        result = super().__new__(cls, (plan, solution))
+        result.electric = electric
+        return result
+
+
+def electric_series(solution, general):
+    """Slot start -> planned electrical input in W of the run ``solution`` belongs to, or None.
+
+    ``general`` is the answer of ``/v1/energy-management/optimization/solution``. A solution of
+    another run (EOS planned in between) or one without the column gives nothing: the two
+    answers are fetched one after the other and must not be mixed.
+    """
+    identity = solution.get('optimization_solution_id') if isinstance(solution, dict) else None
+    if not isinstance(identity, str) or not isinstance(general, dict) or general.get('id') != identity:
+        return None
+    frame = general.get('prediction')
+    data = frame.get('data') if isinstance(frame, dict) else None
+    series = {}
+    for moment, row in data.items() if isinstance(data, dict) else ():
+        start = instant(moment)
+        watts = _value(row.get(ELECTRIC_KEY), 0, 1e6) if isinstance(row, dict) else None
+        if start is not None and watts is not None:
+            series[start] = watts
+    return series or None
 
 
 def cause(message):
@@ -46,8 +84,9 @@ def _value(value, low, high):
     return value if value is not None and isfinite(value) and low <= value <= high else None
 
 
-def plan_rows(plan, solution, now):
-    """Rows ``time``/``end`` with ``heat_planned`` (W heat) and ``room_min``/``room_target``/``room_max`` (°C).
+def plan_rows(plan, solution, now, electric=None):
+    """Rows ``time``/``end`` with ``heat_planned`` (W heat), ``electric_planned`` (W electrical input, when
+    ``electric`` has the slot) and ``room_min``/``room_target``/``room_max`` (°C).
 
     Only a current plan counts: an expired thermal plan or a solution older than one hour shows nothing.
     """
@@ -80,11 +119,13 @@ def plan_rows(plan, solution, now):
             value = _value(watts, 0, 1e6)
             if value is not None:
                 rows.setdefault((begin, end), {})['heat_planned'] = value
+                if electric and begin in electric:
+                    rows[(begin, end)]['electric_planned'] = electric[begin]
     return [{'time': max(now, begin).isoformat(), 'end': end.isoformat(), **values}
             for (begin, end), values in sorted(rows.items()) if any(v is not None for v in values.values())]
 
 
-THERMAL_KEYS = ('heat_planned', 'room_min', 'room_target', 'room_max')
+THERMAL_KEYS = ('heat_planned', 'electric_planned', 'room_min', 'room_target', 'room_max')
 
 
 def strip(forecast):

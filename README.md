@@ -885,6 +885,119 @@ Der Schalter **Energiesteuerung** schaltet alle steuerbaren Bereiche gemeinsam; 
 Schalter **Speichersteuerung** und **E-Auto-Ladesteuerung** schalten je einen Bereich
 und werden nur bei passendem Gerät angelegt.
 
+## Klimagerät und Luft-Luft-Wärmepumpe (Bereich Wärme)
+
+Die Energiezentrale kann ein oder mehrere Klimageräte (`climate`-Entitäten, auch
+Luft-Luft-Wärmepumpen und Infrarot-Geräte) nach dem EOS-Wärmeplan einstellen. Sie
+setzt Solltemperatur, Lüfterstufe und Betriebsart des Geräts, damit es die geplante
+Wärme liefert. Der Bereich **Wärme** ist unabhängig von der Steuerung für Speicher
+und E-Auto: Er hat eine eigene Betriebsart und läuft auch ohne Speicher und Wallbox.
+
+**Voraussetzung:** Ein EOS-Wärmeplan (EOS-Assistent, Schritt **Wärmepumpe**, mit
+Raum- und Außentemperatur in den Optionen, siehe `docs/EOS_SETUP.md`). Ohne gültigen
+Plan hält die Energiezentrale den manuellen Sollwert des Geräts. Die Schwellen messen
+die von EOS geplante **elektrische Leistung** der Wärmequelle (EOS ab 0.4.1, Spalte
+`<Quelle>_planned_electric_w` der Lösung); die Energiezentrale ruft sie mit dem
+Wärmeplan ab.
+
+### Gerät anschließen
+
+1. **Einstellungen → Wärme** öffnen. Die Liste unter **Gerät hinzufügen** zeigt alle
+   Klimageräte mit Heizmodus (`heat`); ein nicht verfügbares Gerät erscheint nicht.
+2. Gerät hinzufügen und den **Raumtemperatur-Sensor** wählen. Das ist der Sensor,
+   den Sie als Raumtemperatur ansehen, nicht der Fühler im Gerät (er misst oft einige
+   Kelvin zu warm). Optional einen **Belegungssensor** wählen; der Lüfter läuft dann
+   bei Anwesenheit leise.
+3. Nennleistung (elektrisch) prüfen. Neue Geräte starten mit der maximalen elektrischen
+   Leistung der EOS-Wärmequelle (`max_electric_power_w`), wenn EOS sie liefert, sonst mit
+   2000 W; das Panel nennt den übernommenen Wert. Daraus folgen die Schwellen: ab 40 %
+   ist Nachheizen, ab 70 % hohe Leistung, gemessen an der geplanten elektrischen
+   Leistung. Eigene Schwellen, Abstände und der Komfortrand stehen unter **Expertenwerte**.
+4. **Speichern.** Der Bereich bleibt auf **Aus**, bis Sie die Betriebsart ändern.
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| Nennleistung elektrisch | `max_electric_power_w` der EOS-Wärmequelle, sonst 2000 W | Bezugsgröße der Schwellen; bei mehreren Geräten verteilt sie auch den Plan. |
+| Schwelle Nachheizen / hohe Leistung | 40 % / 70 % der Nennleistung | Geplante elektrische Leistung, ab der der Sollwert um den jeweiligen Abstand über dem Raum liegt. |
+| Abstand unter der Schwelle / Nachheizen / hohe Leistung | 1 K / 3 K / 4 K | Sollwert = abgerundeter Raumwert + Abstand. |
+| Versatz des Gerätesensors | 0 K | Wird zum Sollwert addiert, wenn der Gerätesensor zu warm misst. |
+| Komfortrand | 0,2 K | Fällt der Raum um mehr als diesen Rand unter das Minimum des Plans, heizt das Gerät mindestens mit dem Abstand fürs Nachheizen, bis der Raum wieder über dem Minimum liegt. |
+| Haltewert | 16 °C | Sollwert, wenn keine Leistung geplant ist. |
+| Manueller Sollwert | 21 °C | Gilt ohne gültigen Plan oder Raumwert. |
+| Betriebsart zum Heizen | `heat` | Aus den Betriebsarten des Geräts. |
+| Lüfterstufe hoch / leise | Vorschlag aus den Stufen des Geräts | Leer lässt den Lüfter unverändert. |
+| Plan gültig höchstens | 15 min | Ältere Pläne gelten nicht mehr. |
+| Pause nach Eingriff von Hand | 60 min | 0 pausiert bis zum Wechsel des Planblocks. |
+| Infrarot: Befehl wiederholen | aus | Geräte ohne Rückmeldung bekommen den letzten Befehl in diesem Abstand erneut. |
+
+Beispiel aus einer bisherigen Node-RED-Steuerung: Sie vergleicht die geplante
+elektrische Leistung und setzt ab 800 W den Raumwert +3 K, ab 1400 W +4 K, darunter
++1 K; ein Versatz des Gerätesensors steckt schon in diesen +3 K und +4 K. In der
+Energiezentrale entspricht das Nennleistung 2000 W (Schwellen 40 % und 70 %, also 800 W
+und 1400 W), Abstände 1 K, 3 K und 4 K, Versatz des Gerätesensors 0 K und Haltewert 16 °C.
+
+Liefert EOS die elektrische Reihe nicht (ältere EOS-Version, Abruf fehlgeschlagen),
+entscheidet die geplante **Wärme**. Das Panel sagt es dann („Plan: … W Wärme,
+elektrische Planleistung fehlt“), ebenso das Attribut `plan_basis` des Sensors. Wärme
+ist bei einer Leistungszahl über 1 größer als die Stromaufnahme, die Schwellen greifen
+dann früher.
+
+### Die Regeln in einfachen Worten
+
+- **Leistung geplant:** Der Sollwert liegt über dem **abgerundeten** Raumwert. Ab der
+  ersten Schwelle um den Abstand für Nachheizen, ab der zweiten um den für hohe
+  Leistung, aber nur, solange der Raum unter dem Ziel des Plans liegt; sonst um den
+  kleinen Abstand. Er liegt nie unter dem gerundeten Raumwert.
+- **Absenken:** höchstens 1 K je Schritt und frühestens nach 15 Minuten, damit der
+  Sollwert nicht pendelt.
+- **Keine Leistung geplant:** Das Gerät bekommt den niedrigen Haltewert und wird nicht
+  ständig aus- und eingeschaltet. Ein ausgeschaltetes Gerät wird nur eingeschaltet,
+  wenn Leistung geplant ist.
+- **Komfortschutz:** Fällt der Raum um mehr als den Komfortrand (Standard 0,2 K) unter
+  das Minimum des laufenden Plan-Intervalls, heizt das Gerät mindestens mit dem Abstand
+  fürs Nachheizen, auch wenn keine Leistung geplant ist, und ein ausgeschaltetes Gerät
+  wird eingeschaltet. Das gilt, bis der Raum wieder über dem Minimum liegt; so schaltet
+  ein Raum an der Grenze den Schutz nicht ständig ein und aus. Eine geplante hohe
+  Leistung bleibt, und ohne Plan gilt weiter der manuelle Sollwert. Im Probebetrieb
+  wird der Schutz nur angezeigt („Komfortschutz“, Attribut `protecting`).
+- **Kein gültiger Plan** (EOS fehlt, Plan zu alt) oder **kein gültiger Raumwert:** Der
+  manuelle Sollwert gilt, das Gerät wird nie von selbst ausgeschaltet. Nach einem
+  Start schreibt die Energiezentrale erst, wenn der erste Plan da ist oder drei
+  Minuten vergangen sind.
+- **Lüfter:** hoch (Luft wird gut durchmischt); bei Anwesenheit leise.
+- **Von Hand eingreifen:** Ändern Sie Sollwert, Lüfter oder Betriebsart (oder schalten
+  das Gerät aus), pausiert die Automatik für dieses Gerät; das Panel zeigt „pausiert
+  bis …“. Danach übernimmt sie wieder. Eigene Befehle erkennt die Energiezentrale
+  an ihrem eigenen Befehlskontext und an der Rückmeldung des Geräts.
+- **Befehle prüfen:** Ein Befehl gilt erst, wenn der Gerätezustand ihn zeigt. Sonst
+  wird er wiederholt (dreimal im Abstand von 60 Sekunden, danach alle 10 Minuten);
+  Sollwertänderungen folgen frühestens nach 2 Minuten aufeinander. Schlägt ein Dienst
+  fehl, steht das im Panel und im Log.
+- **Mehrere Geräte:** Der Plan der Heizzone wird nach Nennleistung auf die Geräte
+  verteilt. Ein Gerät in einer anderen Betriebsart (z. B. Kühlen) bleibt unverändert.
+  Kühlen wird nicht gesteuert.
+- **Anwesenheit:** Zeigt ein Belegungssensor Anwesenheit, meldet die Energiezentrale
+  das an EOS (siehe `docs/EOS_SETUP.md`). Ein unbekannter Zustand sendet nichts.
+
+### Probebetrieb neben einer bestehenden Steuerung
+
+Die Betriebsart **Probebetrieb** rechnet genau wie **An**, schreibt aber **nichts** an
+die Geräte. Der gewünschte Sollwert erscheint je Gerät im Panel und als Sensor
+(**Wärme-Sollwert …**, Attribute: Betriebsart, Grund, geplante Leistung und ihre
+Grundlage, Komfortschutz, Raumwert, Lüfterstufe). So lässt sich der Vorschlag neben der bisherigen Steuerung (z. B.
+Node-RED) im Verlauf vergleichen. Zum Umstieg zuerst die bisherige Steuerung dieses
+Geräts abschalten und dann **An** wählen; **An** braucht eine Bestätigung. Würde
+die alte Steuerung weiter schreiben, behandelte die Energiezentrale das als Eingriff
+von Hand und pausierte.
+
+Die Einstellungen stehen in der eigenen Datei `climate.json` im Speicherordner der
+Integration. Eine ältere Version der Integration ignoriert sie; die Steuerfreigabe
+für Speicher und E-Auto ändert sie nicht. Ist die Datei unlesbar, bleibt der
+Bereich aus und wird erst durch erneutes Speichern ersetzt.
+
+Entitäten: die Auswahl **Wärmesteuerung** (`select`: Aus, Probebetrieb, An) und je
+Gerät der Sensor **Wärme-Sollwert** (°C, Attribute klein gehalten).
+
 ## Steuerfreigabe über Neustarts erhalten
 
 Im Panel steht der Steuerzustand auf jeder Seite im Statusband oben, zusammen
@@ -1070,6 +1183,7 @@ in `control.json` gespeichert; fehlt diese Datei bei der erstmaligen Einrichtung
 - Detailseiten mit historischen Messwerten, EOS-Prognosen, Strompreis und Modus-Zeitlinien.
 - Native Leistungssensoren in **kW**, SoC in **%**, zusätzlicher Auto-SoC-Faktor **0–1**.
 - Native Schalter für Steuerfreigabe (gesamt sowie getrennt für Speicher und E-Auto), PV-Überschussladen, Schnellladen und Phasenautomatik.
+- Auswahl **Wärmesteuerung** (Aus, Probebetrieb, An) und je Klimagerät ein Sollwert-Sensor für den Bereich Wärme (siehe unten).
 - Ziel-SoC, PV-Ziel, Einspeisereserve und Regelintervall als `number`-Entitäten.
 - Einmalige und wiederkehrende Abfahrtsplanung mit Wochentagsauswahl im Panel.
 - Geschätzter Auto-SoC während der Ladung, falls das Fahrzeug keine neuen Werte meldet.

@@ -79,6 +79,57 @@ dynamische Null-Einspeisung um. Fehlender oder abgelaufener Plan gibt den Speich
 zurück. Fehler bei Gerätebefehlen deaktivieren die Regelung. Eine unbestätigte
 Rückgabe bleibt als Störung sichtbar und kann mit Ausschalten erneut versucht werden.
 
+## Wärmesteuerung für Klimageräte
+
+Der Bereich **Wärme** (Einstellungen → Wärme) stellt `climate`-Entitäten nach der
+geplanten Leistung des EOS-Plans ein: Solltemperatur, Lüfterstufe und Betriebsart.
+Er hat die eigene Betriebsart **Aus**, **Probebetrieb** und **An** und ist unabhängig
+von der Steuerung für Speicher und E-Auto; der Schalter **Energiesteuerung** gilt für
+ihn nicht. Gerät anschließen, Regeln, Standardwerte und Probebetrieb neben einer
+bestehenden Steuerung stehen im README (Abschnitt „Klimagerät und Luft-Luft-Wärmepumpe“).
+
+Technisch läuft der Bereich im Takt der Regelung (alle fünf Sekunden) nach der Regelung
+von Speicher und E-Auto, im Executor von Home Assistant:
+
+- Die Eingaben sind der Plan der Heizzone je Plan-Intervall, der Raumwert des gewählten
+  Sensors (mit der üblichen Aktualitätsprüfung) und der Gerätezustand. Die Planleistung ist
+  die geplante **elektrische Leistung** (`heatpump1_planned_electric_w`, Spalte des
+  `prediction`-Frames der allgemeinen Lösung `/v1/energy-management/optimization/solution`,
+  EOS ab 0.4.1). Die OHMRAKEL42-Lösung nennt diese Lösung in `optimization_solution_id`; die
+  Energiezentrale ruft die Spalte einmal je Planlauf ab und verwendet sie nur bei gleicher
+  Kennung, damit Antworten verschiedener Läufe nie gemischt werden. Fehlt die Spalte (ältere
+  EOS-Version) oder schlägt der Abruf fehl, entscheidet die geplante Wärme
+  (`heatpump1_heat_w`); das Panel kennzeichnet es („elektrische Planleistung fehlt“,
+  `plan_basis` am Sensor), und der Wärmeplan bleibt davon unberührt. Das Raumband des Plans
+  (Minimum, Ziel) kommt aus `/v1/energy-management/thermal-plan`. Bei mehreren Geräten wird
+  die Planleistung nach Nennleistung verteilt.
+- Die Nennleistung eines neuen Geräts startet mit `max_electric_power_w` der EOS-Wärmequelle
+  (`GET /v1/config`, beim Öffnen des Panels gelesen, nie im Regelzyklus), sonst mit 2000 W.
+- Komfortschutz: Liegt der Raum um mehr als den Komfortrand unter `min_temperature_c` des
+  laufenden Plan-Intervalls, gilt mindestens der Abstand fürs Nachheizen, unabhängig von der
+  Planleistung, bis der Raum über dem Minimum liegt (Hysterese). Ohne Plan gilt der manuelle
+  Sollwert; im Probebetrieb wird der Schutz nur aufgezeichnet.
+- Ein kurzer EOS-Ausfall ändert nichts: Der zuletzt abgerufene Plan gilt je Gerät bis zur
+  eingestellten Höchstdauer (Standard 15 min), danach der manuelle Sollwert. Bis zum ersten
+  Plan nach einem Start, höchstens 3 Minuten, wird nichts geschrieben.
+- Befehle gehen als `climate.set_temperature`, `climate.set_hvac_mode` und
+  `climate.set_fan_mode` in einem eigenen Home-Assistant-Kontext; andere Dienste und
+  Entitäten spricht der Bereich nicht an. Eine Änderung des Geräts aus einem anderen Kontext,
+  die nicht der letzte eigene Befehl erklärt, gilt als Eingriff von Hand und pausiert die
+  Automatik für dieses Gerät.
+- Ein Befehl ist erst bestätigt, wenn der Gerätezustand ihn zeigt (nicht blockierend,
+  dreimal je 60 Sekunden, danach alle 10 Minuten); Sollwertänderungen folgen im Abstand von
+  mindestens 2 Minuten. Infrarotgeräte ohne Rückmeldung bekommen den letzten Befehl im
+  einstellbaren Abstand erneut (Standard aus).
+- Im **Probebetrieb** entsteht dieselbe Entscheidung, aber kein einziger Dienstaufruf. Das
+  Panel und der Sensor **Wärme-Sollwert** zeigen den gewünschten Wert.
+- Die Einstellungen liegen in `climate.json` im Speicherordner der Integration, unabhängig
+  von der gespeicherten Steuerfreigabe (`control.json`). Eine unlesbare Datei lässt den Bereich
+  aus; sie wird nicht stillschweigend überschrieben.
+- Mit einem Belegungssensor meldet die Energiezentrale die Anwesenheit der Heizzone als
+  Messwert `zone1-presence` an EOS (`docs/EOS_SETUP.md`, Abschnitt „Anwesenheit an EOS
+  melden“). Meldungen und Kennungen stehen in `docs/LOGGING.md`.
+
 ## Speichergrenzen
 
 Mindest- und Maximal-SoC werden unter Panel → Einstellungen → Hausspeicher oder

@@ -26,6 +26,8 @@ ROOM_KEY = f'{HEAT_SOURCE}-room-temperature-c'
 OUTDOOR_KEY = f'{HEAT_SOURCE}-outdoor-temperature-c'
 HEAT_POWER_KEY = f'{HEAT_SOURCE}-electric-power-w'
 HEAT_THERMAL_KEY = f'{HEAT_SOURCE}-thermal-power-w'
+# Presence in the heating zone, 1 = someone is home, 0 = nobody. The user binds this key to the EOS presence area of the zone.
+PRESENCE_KEY = f'{HEAT_ZONE}-presence'
 # Delivered heat may be negative while defrosting; beyond this it is a sensor fault.
 HEAT_THERMAL_LIMITS = (-50000.0, 100000.0)
 
@@ -63,6 +65,15 @@ def heat_samples(*, room_c=None, outdoor_c=None, electric_w=None, thermal_w=None
     if _finite(thermal_w) and HEAT_THERMAL_LIMITS[0] <= thermal_w <= HEAT_THERMAL_LIMITS[1]:
         result.append(Sample(HEAT_THERMAL_KEY, round(thermal_w, 1)))
     return result
+
+
+def presence_samples(occupied):
+    """EOS sample of the presence in the heating zone; an unknown state sends nothing, never an absence."""
+    if occupied is True:
+        return [Sample(PRESENCE_KEY, 1.0)]
+    if occupied is False:
+        return [Sample(PRESENCE_KEY, 0.0)]
+    return []
 
 
 def _finite(value):

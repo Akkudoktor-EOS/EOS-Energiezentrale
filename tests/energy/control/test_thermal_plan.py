@@ -7,6 +7,7 @@ from urllib.error import HTTPError
 from custom_components.eos_energiezentrale.const import DEFAULTS
 from custom_components.eos_energiezentrale.energy.control.controller import Controller
 from custom_components.eos_energiezentrale.energy.control.settings import Configuration
+from custom_components.eos_energiezentrale.energy.eos.thermal import Thermal
 from custom_components.eos_energiezentrale.energy.views.status import view_state
 from helpers.common import NOW, temporary_project_directory
 
@@ -45,6 +46,32 @@ class ThermalPlan(unittest.TestCase):
         self.assertTrue(app.forecast)
         self.assertTrue(all(row['room_target'] == 21.5 and row['heat_planned'] == 3000.0 for row in app.forecast))
         self.assertNotIn('thermal', app.errors)
+
+    def test_the_electrical_plan_of_the_same_run_joins_the_rows_and_a_plain_pair_still_works(self):
+        app, _ = self.controller()
+        plan, solution = thermal()
+        begin = NOW.replace(minute=0, second=0, microsecond=0)
+        app.apply_eos_thermal(Thermal(plan, solution, {begin + timedelta(minutes=15 * k): 600.0 + k for k in range(8)}), NOW)
+        self.assertTrue(app.thermal and all(600.0 <= row['electric_planned'] < 608.0 for row in app.thermal))
+        self.assertTrue(all(row['electric_planned'] >= 600.0 for row in app.forecast if 'electric_planned' in row))
+        self.assertTrue(all(row['heat_planned'] == 3000.0 for row in app.thermal))
+        # The next plan without the series drops the electrical values: nothing stale is kept.
+        app.apply_eos_thermal(Thermal(plan, solution), NOW + timedelta(minutes=1))
+        self.assertTrue(app.thermal and all('electric_planned' not in row for row in app.thermal))
+        app.apply_eos_thermal((plan, solution), NOW + timedelta(minutes=2))
+        self.assertTrue(app.thermal and all('electric_planned' not in row for row in app.thermal))
+        self.assertTrue(all('electric_planned' not in row for row in app.forecast))
+
+    def test_the_time_of_the_last_good_plan_is_kept_for_the_heat_area_and_cleared_without_a_plan(self):
+        app, _ = self.controller()
+        self.assertIsNone(app.thermal_at)
+        app.apply_eos_thermal(thermal(), NOW)
+        self.assertEqual(app.thermal_at, NOW)
+        app.apply_eos_thermal(None, NOW + timedelta(minutes=1), HTTPError('http://eos', 500, 'error', {}, None))
+        self.assertIsNone(app.thermal_at)
+        app.apply_eos_thermal(thermal(), NOW + timedelta(minutes=2))
+        app.apply_eos_thermal(None, NOW + timedelta(minutes=3))
+        self.assertIsNone(app.thermal_at)
 
     def test_without_heat_sensors_nothing_is_fetched(self):
         app, eos = self.controller(options={})

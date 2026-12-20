@@ -10,7 +10,7 @@ import pytest
 from custom_components.eos_energiezentrale.energy.adapters.eos_api import EOS
 from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryReading
 from custom_components.eos_energiezentrale.energy.eos.measurements import (
-    CALCULATING_TIMEOUT_S, KEYS_INTERVAL_S, SYNC_INTERVAL_S, MeasurementSync, Sample, device_samples, heat_samples,
+    CALCULATING_TIMEOUT_S, KEYS_INTERVAL_S, SYNC_INTERVAL_S, MeasurementSync, Sample, device_samples, heat_samples, presence_samples,
 )
 from custom_components.eos_energiezentrale.energy.sdk.issues import EOS_ISSUE_GRACE_S
 from custom_components.eos_energiezentrale.energy.sdk.states import reading
@@ -235,6 +235,26 @@ def test_heat_pump_samples_carry_the_zone_temperatures_and_skip_implausible_valu
         Sample('heatpump1-electric-power-w', 812.4)]
     assert heat_samples(room_c=float('nan'), outdoor_c=90, electric_w=-1) == []
     assert heat_samples(room_c=True, outdoor_c=None) == []
+
+
+def test_presence_is_sent_as_zero_or_one_and_an_unknown_state_sends_nothing():
+    assert presence_samples(True) == [Sample('zone1-presence', 1.0)]
+    assert presence_samples(False) == [Sample('zone1-presence', 0.0)]
+    assert presence_samples(None) == presence_samples('on') == presence_samples(1) == []
+
+
+def test_the_presence_of_the_heat_area_reaches_eos_and_a_missing_channel_is_reported_not_sent(control):
+    control.eos.keys |= {'zone1-presence'}
+    control.app.climate_occupied = True
+    tick(control, 0)
+    assert ('zone1-presence', 1.0) in [(key, value) for key, value, _ in control.eos.writes]
+    control.eos.keys -= {'zone1-presence'}
+    control.eos.writes.clear()
+    control.app.eos_measurements.keys_at = None
+    control.app.climate_occupied = False
+    tick(control, 120)
+    assert 'zone1-presence' not in [key for key, *_ in control.eos.writes]
+    assert 'zone1-presence' in control.app.eos_measurements.diagnostics()['missing']
 
 
 def test_the_metered_heat_is_sent_also_when_negative_while_defrosting():

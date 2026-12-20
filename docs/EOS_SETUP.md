@@ -344,6 +344,36 @@ Raumtemperaturverlauf, fehlende Außentemperatur in der Wetterprognose, fehlende
 oder veralteter Messwert oder sonstige Ursache. Der Text von EOS kann Messwerte
 enthalten und wird nicht übernommen. Ohne Wärmeplan bleibt der bisherige Hinweis.
 
+## Anwesenheit an EOS melden
+
+Hat ein Klimagerät im Bereich **Wärme** einen Belegungssensor (Einstellungen → Wärme),
+sendet die Energiezentrale die Anwesenheit der Heizzone an EOS: `1`, wenn mindestens
+einer der Sensoren Anwesenheit meldet, `0`, wenn alle bekannten Sensoren Abwesenheit
+melden. Ein unbekannter oder nicht verfügbarer Sensor sendet nichts und gilt nie als
+Abwesenheit. Der Bereich sendet auch in der Betriebsart **Aus**.
+
+EOS nimmt den Wert nur an, wenn der Messkanal dort angelegt ist. Der EOS-Assistent legt
+ihn nicht an; die Zuordnung ist Sache der EOS-Konfiguration (ab EOS 0.4.1). Mit der
+EOS-Konfigurations-API oder in der EOS-Oberfläche anlegen:
+
+```json
+{
+  "measurement": {"channels": {"zone1-presence": {"quantity": "presence", "unit": "1"}}},
+  "presence": {"provider": "PresenceHistory",
+               "zones": {"home": {"measurement_key": "zone1-presence"}}},
+  "thermal": {"zones": {"zone1": {"presence_area_id": "home"}}}
+}
+```
+
+`home` ist ein frei gewählter Name der Anwesenheitszone. Der Kanal muss die Größe
+`presence` haben und der Schlüssel genau `zone1-presence` lauten. Eine bereits
+vorhandene `presence`-Konfiguration nicht überschreiben, sondern die Zone ergänzen.
+
+Fehlt der Kanal, zeigt das Panel unter **Einstellungen → Wärme** „Anwesenheit kann nicht
+an EOS gemeldet werden“, und das Log meldet einmalig `climate_presence_channel_missing`;
+die Wärmesteuerung selbst arbeitet unverändert weiter. Die Diagnosedatei führt den
+Schlüssel unter `eos_measurements.missing`.
+
 ## SG-Ready-Empfehlung (Schattenbetrieb)
 
 EOS 0.4.0rc4 kennt kein SG-Ready. Unter **Konfigurieren → SG-Ready-Wärmepumpe

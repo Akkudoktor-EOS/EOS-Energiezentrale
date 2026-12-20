@@ -5,7 +5,7 @@ from .entity import EnergyEntity
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    async_add_entities([ScheduleSelect(entry.runtime_data, "schedule")])
+    async_add_entities([ScheduleSelect(entry.runtime_data, "schedule"), HeatControlSelect(entry.runtime_data, "heat_control")])
 
 
 class ScheduleSelect(EnergyEntity, SelectEntity):
@@ -23,3 +23,19 @@ class ScheduleSelect(EnergyEntity, SelectEntity):
         if (self.coordinator.data or {}).get('settings', {}).get('charge_plans') is not None:
             raise ValueError('Edit charging goals in the vehicle panel')
         await self.coordinator.async_change(settings={"schedule": option}, source=self.change_source())
+
+
+class HeatControlSelect(EnergyEntity, SelectEntity):
+    """Area "Wärme": off, trial operation (calculate and show, write nothing) or on."""
+    _attr_options = ["off", "shadow", "on"]
+
+    @property
+    def available(self):
+        return super().available and self.coordinator.climate.available()
+
+    @property
+    def current_option(self):
+        return ((self.coordinator.data or {}).get("climate") or {}).get("mode")
+
+    async def async_select_option(self, option):
+        await self.coordinator.async_climate({"mode": option}, source=self.change_source())

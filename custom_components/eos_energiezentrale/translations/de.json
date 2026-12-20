@@ -534,6 +534,9 @@
       "car": {
         "name": "{vehicle} Ladeleistung"
       },
+      "heat_device": {
+        "name": "Wärme-Sollwert {device}"
+      },
       "battery": {
         "name": "Speicher Laden / Entladen"
       },
@@ -909,6 +912,14 @@
           "off": "Aus",
           "once": "Einmalig",
           "weekly": "Wöchentlich"
+        }
+      },
+      "heat_control": {
+        "name": "Wärmesteuerung",
+        "state": {
+          "off": "Aus",
+          "shadow": "Probebetrieb",
+          "on": "An"
         }
       }
     },

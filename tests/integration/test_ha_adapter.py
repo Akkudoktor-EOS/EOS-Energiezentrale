@@ -80,3 +80,88 @@ class Adapter(HomeAssistantCase):
         self.assertEqual(await self.hass.async_add_executor_job(self.adapter.state, 'sensor.missing'), {})
         state = await self.hass.async_add_executor_job(self.adapter.state, 'sensor.power')
         self.assertEqual((state['state'], state['attributes']), ('1200', {'unit_of_measurement': 'W'}))
+
+
+class ClimateAdapter(HomeAssistantCase):
+    """The heat area reads entities with their change context and sends three checked climate commands."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.adapter = HomeAssistantAdapter(self.hass)
+        self.calls = []
+
+    def register(self, domain, service, handler=None):
+        async def record(call):
+            self.calls.append((domain, service, dict(call.data)))
+            if handler:
+                await handler(call)
+        self.hass.services.async_register(domain, service, record)
+
+    async def read(self, entities):
+        return await self.hass.async_add_executor_job(self.adapter.read, entities)
+
+    async def command(self, service, data, domain='climate'):
+        return await self.hass.async_add_executor_job(self.adapter.call_service, domain, service, data)
+
+    async def test_reading_names_the_context_of_the_last_change_and_leaves_out_missing_entities(self):
+        from homeassistant.core import Context
+        self.hass.states.async_set('climate.living', 'heat', {'temperature': 21}, context=Context(user_id='hand'))
+        rows = await self.read(['climate.living', 'climate.missing'])
+        self.assertEqual(list(rows), ['climate.living'])
+        row = rows['climate.living']
+        self.assertEqual((row['state'], row['attributes']['temperature'], row['context_user_id']), ('heat', 21, 'hand'))
+        self.assertTrue(row['context_id'])
+        self.assertIn('last_updated', row)
+
+    async def test_a_malformed_entity_list_is_rejected(self):
+        for entities in ('climate.living', [''], ['climate.living; rm'], [None], list(f'sensor.s{n}' for n in range(65))):
+            with self.subTest(entities=entities), self.assertRaises(ValueError):
+                await self.read(entities)
+
+    async def test_a_command_is_a_blocking_service_call_in_a_context_of_its_own(self):
+        contexts = []
+
+        async def handler(call):
+            contexts.append(call.context.id)
+        self.register('climate', 'set_temperature', handler)
+        self.register('climate', 'set_hvac_mode')
+        self.register('climate', 'set_fan_mode')
+        first = await self.command('set_temperature', {'entity_id': 'climate.living', 'temperature': 23.5})
+        await self.command('set_hvac_mode', {'entity_id': 'climate.living', 'hvac_mode': 'heat'})
+        await self.command('set_fan_mode', {'entity_id': 'climate.living', 'fan_mode': 'Max'})
+        self.assertEqual(self.calls, [
+            ('climate', 'set_temperature', {'entity_id': 'climate.living', 'temperature': 23.5}),
+            ('climate', 'set_hvac_mode', {'entity_id': 'climate.living', 'hvac_mode': 'heat'}),
+            ('climate', 'set_fan_mode', {'entity_id': 'climate.living', 'fan_mode': 'Max'})])
+        self.assertEqual(contexts, [first])
+
+    async def test_other_or_malformed_commands_never_reach_home_assistant(self):
+        for domain, service in (('climate', 'set_temperature'), ('climate', 'set_hvac_mode'), ('climate', 'turn_off'),
+                                ('switch', 'turn_on')):
+            self.register(domain, service)
+        living = {'entity_id': 'climate.living'}
+        for domain, service, data in (
+                ('climate', 'turn_off', living),
+                ('switch', 'set_temperature', {'entity_id': 'switch.x', 'temperature': 20}),
+                ('climate', 'set_temperature', {**living}),
+                ('climate', 'set_temperature', {**living, 'temperature': True}),
+                ('climate', 'set_temperature', {**living, 'temperature': '21'}),
+                ('climate', 'set_temperature', {**living, 'temperature': float('nan')}),
+                ('climate', 'set_temperature', {**living, 'temperature': 21, 'hvac_mode': 'heat'}),
+                ('climate', 'set_hvac_mode', {**living, 'hvac_mode': ''}),
+                ('climate', 'set_hvac_mode', {**living, 'hvac_mode': 5}),
+                ('climate', 'set_temperature', {'entity_id': 'switch.wallbox', 'temperature': 21}),
+                ('climate', 'set_temperature', {'entity_id': 'climate.living; x', 'temperature': 21}),
+                ('climate', 'set_temperature', None)):
+            with self.subTest(service=service, data=data), self.assertRaises(ValueError):
+                await self.command(service, data, domain)
+        self.assertEqual(self.calls, [])
+
+    async def test_a_failing_command_is_reported_to_the_caller(self):
+        async def refuse(call):
+            raise HomeAssistantError('device refused')
+        self.register('climate', 'set_temperature', refuse)
+        with self.assertRaises(HomeAssistantError):
+            await self.command('set_temperature', {'entity_id': 'climate.living', 'temperature': 21})
+        with self.assertRaises(ServiceNotFound):
+            await self.command('set_fan_mode', {'entity_id': 'climate.living', 'fan_mode': 'Max'})

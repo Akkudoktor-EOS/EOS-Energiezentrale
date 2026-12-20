@@ -1,5 +1,6 @@
 """EOS REST API client."""
 from datetime import timedelta
+import logging
 from urllib.error import HTTPError
 from urllib.parse import quote, urlencode
 import re
@@ -8,9 +9,14 @@ from ..eos.battery_profile import (
     accounting_values, confirmed, limits_patch, matches, profiled, updated_collection,
 )
 from ..eos.efficiency_curves import CurveError, battery_curves, inverter_curves
+from ..eos.measurements import HEAT_SOURCE
+from ..eos.thermal import Thermal, electric_series
 from ..sdk.failures import BackendError
 from ..sdk.http import base_url, configuration_lock, request, set_backend_timeout
 from ..sdk.values import instant, number
+
+
+_LOGGER = logging.getLogger(__name__)
 
 
 def configured_vehicles(configuration):
@@ -41,6 +47,9 @@ class EOS:
         self._configuration_lock = configuration_lock(self.url)
         if timeout is not None:
             set_backend_timeout(self.url, eos_timeout(timeout))
+        # The electrical plan of the last run fetched: (id of the general solution, slot -> W or None).
+        self._electric = None
+        self._electric_failed = False
 
     def plan(self):
         return request(self.url + "/v1/energy-management/plan")
@@ -73,7 +82,38 @@ class EOS:
             if error.code != 404:
                 raise
             solution = None
-        return plan, solution
+        return Thermal(plan, solution, self.electric_plan(solution) if isinstance(solution, dict) else None)
+
+    def electric_plan(self, solution):
+        """Planned electrical input per slot of the run ``solution`` belongs to; None when EOS does not deliver it.
+
+        It is a column of the general solution (EOS 0.4.1), fetched once per run. An optional extra:
+        a failure leaves the heat plan as it is, and the climate rules say they fall back to heat.
+        """
+        identity = solution.get('optimization_solution_id')
+        if not isinstance(identity, str) or not identity:
+            return None
+        if self._electric is not None and self._electric[0] == identity:
+            return self._electric[1]
+        try:
+            series = electric_series(solution, request(self.url + '/v1/energy-management/optimization/solution'))
+        except Exception as error:
+            if not self._electric_failed:
+                _LOGGER.warning('EOS electrical heat plan not readable (eos_electric_plan): exception=%s', type(error).__name__)
+            self._electric_failed = True
+            return None
+        self._electric_failed = False
+        self._electric = (identity, series)
+        return series
+
+    def heat_source_power(self):
+        """Maximum electrical input power in W of the EOS heat source; None when the configuration has none."""
+        configuration = request(self.url + '/v1/config')
+        devices = configuration.get('devices') if isinstance(configuration, dict) else None
+        sources = devices.get('heat_sources') if isinstance(devices, dict) else None
+        source = sources.get(HEAT_SOURCE) if isinstance(sources, dict) else None
+        value = number(source.get('max_electric_power_w')) if isinstance(source, dict) else None
+        return value if value is not None and 0 < value <= 1e6 else None
 
     def health(self):
         return request(self.url + '/v1/health')
