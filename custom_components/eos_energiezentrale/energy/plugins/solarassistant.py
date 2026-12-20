@@ -10,6 +10,10 @@ those settings and writes only what differs:
   the neighbour window), with the charge target and the grid charge current. The grid charge current
   caps the whole charge current, the PV share included.
 - ``grid_discharge``: the selling work mode with the discharge current; only if it is allowed.
+- ``export_allowed`` False (the feed-in price is negative, see the Einspeisesperre of the core): the select
+  ``solar_export_when_battery_full`` is disabled and the work mode is a zero-export mode (the normal one if it
+  is one, else the first ``Zero export to CT`` option, else ``Zero export to Load``). Afterwards the option
+  ``solar_export_when_full`` decides; with ``unchanged`` the value seen right before the block comes back.
 - release: the safe basic state, as ``auto``: no grid charging in any window, rest targets, both
   currents at their maximum, the normal work mode.
 
@@ -144,6 +148,9 @@ class SolarAssistant(BatteryDriver):
         self._clock = lambda: datetime.now(timezone.utc)
         self._sent = {}
         self._releasing = False
+        #: The state of the PV export select observed right before an export block began (``export_allowed``
+        #: False); None outside a block and after a restart, see ``_export_select``.
+        self._export_memory = None
         #: Writes per day and setting (names of the settings, no entity ids), the last WRITES_DAYS days.
         self._written = {}
         self._warned = {}
@@ -195,7 +202,8 @@ class SolarAssistant(BatteryDriver):
                 raise PluginParameterError('Either all six window switches or none', 'setting_entities')
         self.features = BatteryFeatures(
             charge_limit=self.enabled, discharge_limit=self.enabled, grid_charge=self.enabled and self.has_grid_charge,
-            grid_discharge=self.enabled and values['grid_discharge_supported'] and 'work_mode' in self.entities)
+            grid_discharge=self.enabled and values['grid_discharge_supported'] and 'work_mode' in self.entities,
+            export_control=self.enabled and 'solar_export_when_battery_full' in self.entities)
 
     @staticmethod
     def _entities(supplied):
@@ -309,6 +317,45 @@ class SolarAssistant(BatteryDriver):
         step = max(self.values['current_step_a'], wanted * self.values['current_step_percent'] / 100)
         return max(wanted - step, needed - .5, low + .5), min(wanted + step, high + .5)
 
+    def _zero_export_mode(self, row):
+        """The work mode while grid export is blocked: the normal one if it is a zero-export mode, else the
+        first option of the select starting with ``Zero export to CT``, else ``Zero export to Load``."""
+        normal = self.values['normal_work_mode']
+        if normal.casefold().startswith('zero export'):
+            return normal
+        options = [str(option) for option in row.get('attributes', {}).get('options', [])]
+        for prefix in ('zero export to ct', 'zero export to load'):
+            for option in options:
+                if option.casefold().startswith(prefix):
+                    return option
+        self._operation_context = {'stage': 'mode_option', 'parameter': 'work_mode'}
+        raise ValueError('Configured SolarAssistant option is not available')
+
+    def _export_select(self, rows, blocked):
+        """The step of the PV export select (``solar_export_when_battery_full``), if there is one.
+
+        While blocked it is disabled whatever the option says. After a block the option decides; with
+        ``unchanged`` the value observed right before the block comes back (it is forgotten once the select
+        reports it). After a restart in the middle of a block that value is unknown, so the select stays as it
+        is: ``enabled`` ends a block reliably."""
+        key = 'solar_export_when_battery_full'
+        if key not in self.entities:
+            return []
+        flag, row = self.values['solar_export_when_full'], rows[key]
+        if blocked:
+            if self._export_memory is None and not self._shadow():
+                self._export_memory = str(row.get('state'))
+            return [(key, self._option(key, row, False))]
+        memory, self._export_memory = self._export_memory, None
+        if flag != 'unchanged':
+            return [(key, self._option(key, row, flag == 'enabled'))]
+        sent = self._sent.get(key)
+        if memory is None or (str(row.get('state')).casefold() == memory.casefold()
+                              and (sent is None or _same(sent['value'], memory))):
+            return []
+        self._export_memory = memory
+        return [(key, self._option(key, row, memory))]
+
     def _steps(self, command, rows, states, now):
         """The wanted settings in the order they are sent, and the band of each current; ``command`` None is
         the basic state (auto)."""
@@ -316,6 +363,7 @@ class SolarAssistant(BatteryDriver):
         maximum = {key: self._maximum(key, rows[key]) for key in CURRENTS}
         charge_a, discharge_a = maximum['max_charge_current'], maximum['max_discharge_current']
         grid_a, charging, export, needed = 0, False, False, 0
+        blocked = command is not None and command.export_allowed is False
         if command is not None:
             charge_w = 0 if command.mode == 'grid_discharge' else command.charge_w
             discharge_w = 0 if command.mode in ('block_discharge', 'grid_charge') else command.discharge_w
@@ -344,11 +392,9 @@ class SolarAssistant(BatteryDriver):
         bands = {key: self._band(wanted, low[key], maximum[key], needed if key == 'max_discharge_current' else 0)
                  for key, wanted in (*grid, *currents)}
         mode = [('work_mode', self._option('work_mode', rows['work_mode'], self.values['export_work_mode'] if export
+                                           else self._zero_export_mode(rows['work_mode']) if blocked
                                            else self.values['normal_work_mode']))] if 'work_mode' in self.entities else []
-        flag = self.values['solar_export_when_full']
-        solar = [('solar_export_when_battery_full', self._option('solar_export_when_battery_full',
-                 rows['solar_export_when_battery_full'], flag == 'enabled'))] \
-            if flag != 'unchanged' and 'solar_export_when_battery_full' in self.entities else []
+        solar = self._export_select(rows, blocked)
         if charging:
             # Target and current first, then release: the inverter works through the writes in this order.
             order = targets + grid + currents + switches + master + mode + solar
