@@ -2,6 +2,7 @@
 import type { Host } from '@/types/host'
 import type { ControlArea, ControlKey, Notice, ResolvedNotice, Severity, StatusSnapshot } from '@/types/status'
 import type { Format } from '@/utils/format'
+import { createMeasurementCheck } from '@/utils/measurementCheck'
 import type { StateLabels } from '@/utils/modes'
 
 export type Tone = 'ok' | 'info' | 'warn' | 'off' | 'crit'
@@ -65,6 +66,7 @@ export function controlAreas(snapshot: StatusSnapshot, car: boolean) {
 
 export function createStatusTexts(host: Host, format: Format, states: StateLabels) {
   const { t } = host
+  const check = createMeasurementCheck(host)
   const noticeText = (notice: Pick<Notice, 'message' | 'measurements' | 'vehicle_name'>) => {
     const values = (notice.measurements ?? []).map(key => t(`measurement.${key}`)).join(', ')
     return (notice.vehicle_name ? `${notice.vehicle_name}: ` : '') + t(notice.message, { values })
@@ -77,8 +79,10 @@ export function createStatusTexts(host: Host, format: Format, states: StateLabel
       const cached = info.state === 'cached_eos'
       const shown = cached ? 'active' : info.state
       const areas = controlAreas(snapshot, car)
+      // Appliances start on their own permission, also while storage and wallbox are not controlled.
+      const automatic = (snapshot.appliances ?? []).filter(item => item.auto).length
       const only = areas.enabled?.length === 1 ? areas.enabled[0] : null
-      let text = t(info.releasing ? 'status_band.release_pending' : `status_band.${shown}${shown === 'active' && only ? `_${only}` : ''}`)
+      let text = t(info.releasing ? 'status_band.release_pending' : shown === 'read_only' && automatic ? 'status_band.read_only_appliances' : `status_band.${shown}${shown === 'active' && only ? `_${only}` : ''}`)
       const next = snapshot.next_mode?.battery
       if (shown === 'active' && !info.releasing && only !== 'vehicle' && next?.time) {
         text += ` ${t('status_band.next_change', { time: format.whenDated(next.time), mode: states.mode(next.mode) })}`
@@ -88,6 +92,8 @@ export function createStatusTexts(host: Host, format: Format, states: StateLabel
       const run = snapshot.eos_run
       if (run?.state === 'calculating' || run?.state === 'updating') text += ` ${t(`eos.run_${run.state}`, { seconds: run.elapsed_s ?? 0 })}.`
       const take = areas.available.length > 1 ? 'control.take_devices' : `control.take_${areas.available[0] ?? 'battery'}`
+      // A clear finding of the check of the measurements is named once, when the control is taken over.
+      const found = confirming === 'take' ? check.unconfirmed(snapshot.measurement_check) : []
       return {
         ...info,
         title: t(`control.${shown}`),
@@ -97,10 +103,11 @@ export function createStatusTexts(host: Host, format: Format, states: StateLabel
         confirm: confirming && {
           title: t(`control.${confirming}_title`),
           items: (confirming === 'release'
-            ? [...areas.held.map(key => (key === 'vehicle' ? 'control.release_wallbox' : 'control.release_battery')), 'control.release_persist']
+            ? [...areas.held.map(key => (key === 'vehicle' ? 'control.release_wallbox' : 'control.release_battery')), ...(automatic ? ['control.release_appliances'] : []), 'control.release_persist']
             : [take, 'control.take_start', 'control.take_persist']).map(key => t(key)),
           label: t(`control.${confirming}_confirm`),
           danger: confirming === 'release',
+          check: found.length ? { title: t('control.take_check'), lines: found, hint: t('control.take_check_hint') } : null,
         },
       }
     },

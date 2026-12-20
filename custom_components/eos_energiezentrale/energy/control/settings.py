@@ -1,5 +1,6 @@
 """Validated controller configuration and durable daily settings."""
 import json
+import logging
 import os
 import re
 from datetime import datetime, timezone
@@ -9,12 +10,16 @@ from zoneinfo import ZoneInfo
 from ..sdk.states import ENTITY
 from ..adapters.eos_api import EOS, EOS_TIMEOUT_S
 from ..adapters.influx import Influx
+from ..sdk.planning import external_planning
 from ..sdk.values import instant, number
 from .drivers import BATTERY_DRIVERS, WALLBOX_DRIVERS
 from ..sdk.failures import BackendError
 from .resources import validate_resources
 from .charge_plans import validate_calendar, validate_plans
 from ..adapters.storage import save_json
+from .shadow import AreaAdapter, ShadowState
+
+_LOGGER = logging.getLogger(__name__)
 
 DAILY = {"schedule": "off", "departure": "", "departure_time": "07:30",
          "weekdays": [0, 1, 2, 3, 4], "target_soc": 80, "pv_target_soc": 80,
@@ -44,6 +49,29 @@ def load_control_scope(scope_file, control_file, enabled):
                                 or scope_file.stat().st_mtime_ns >= control_file.stat().st_mtime_ns):
         return checked_control_scope(json.loads(scope_file.read_text(encoding="utf-8")))
     return {area: enabled for area in CONTROL_AREAS}
+
+
+def checked_control_shadow(value):
+    if (not isinstance(value, dict) or value.keys() != set(CONTROL_AREAS)
+            or any(type(item) is not bool for item in value.values())):
+        raise ValueError("Invalid persisted shadow setting")
+    return dict(value)
+
+
+def load_control_shadow(shadow_file, scope):
+    """Areas in shadow mode (Probebetrieb), kept apart from ``control_scope.json`` so that older
+    versions, which know only on and off, read an area in shadow mode as off.
+
+    A missing or defective file means no shadow mode. An area that is on is never in shadow
+    mode: an older version may have switched it on later, which is the newer intent."""
+    try:
+        saved = checked_control_shadow(json.loads(shadow_file.read_text(encoding="utf-8")))
+    except FileNotFoundError:
+        saved = {area: False for area in CONTROL_AREAS}
+    except (OSError, ValueError):
+        _LOGGER.warning('Shadow mode setting is unreadable and ignored: shadow mode is off')
+        saved = {area: False for area in CONTROL_AREAS}
+    return {area: saved[area] and not scope[area] for area in CONTROL_AREAS}
 
 
 def settings_payload(raw, zone):
@@ -138,13 +166,17 @@ def influx_credential(options, environment=None):
 
 
 class Configuration:
-    def __init__(self, options, ha, directory):
+    def __init__(self, options, ha, directory, shadow=None):
+        """``shadow``: the shadow mode state shared with other configurations of one site (the
+        vehicles of a fleet); without it this configuration owns and loads its own."""
         from ..sdk.power_supply import validate_supply_options
         from ..heating.dhw import validate_dhw_options
         from ..heating.sg_ready import validate_sg_options
         validate_supply_options(options)
         validate_dhw_options(options)
         validate_sg_options(options)
+        self.shadow = shadow if shadow is not None else ShadowState()
+        self.owns_shadow = shadow is None
         options={**options,'vehicle_resource':options.get('vehicle_resource','')}
         self.options = options
         self.zone = ZoneInfo(options["timezone"])
@@ -167,8 +199,11 @@ class Configuration:
             raise ValueError("Ungültiger technischer Parameter")
         if options["battery_type"] not in BATTERY_DRIVERS or options["wallbox_type"] not in WALLBOX_DRIVERS:
             raise ValueError("Unbekannter Hardwaretyp")
-        from .devices import DeviceSite, battery_driver
-        self.battery = battery_driver(options,ha)
+        from .devices import DeviceSite, battery_driver, set_soc_hold
+        # Each area writes through its own adapter, which holds writes back in shadow mode.
+        self.battery = battery_driver(options,self.area_adapter(ha,'battery'))
+        hold_h = number(options.get('battery_soc_hold_h', 12))
+        set_soc_hold(self.battery, hold_h * 3600 if hold_h is not None and 0 <= hold_h <= 48 else 12 * 3600)
         if isinstance(self.battery,DeviceSite) and self.battery.requires_dispatch_context:
             # EOS plans a storage group as one battery: its power limits are the
             # sum of the configured devices, like its capacity, and replace the
@@ -178,8 +213,11 @@ class Configuration:
                                      for key, name in (('battery_charge_w','charge_w'),
                                                        ('battery_discharge_w','discharge_w'))}}
             self.options = options
-        self.wallbox = WALLBOX_DRIVERS[options["wallbox_type"]](ha, json.loads(options["wallbox_parameters"]))
-        self.eos = EOS(options["eos_url"], options.get("eos_timeout_s", EOS_TIMEOUT_S))
+        self.wallbox = WALLBOX_DRIVERS[options["wallbox_type"]](self.area_adapter(ha,'vehicle'), json.loads(options["wallbox_parameters"]))
+        self.eos = EOS(options["eos_url"], options.get("eos_timeout_s", EOS_TIMEOUT_S), external_planning(options))
+        # The mode is fixed for this load; changing the option reloads the entry.
+        self.external_planning = external_planning(options)
+        _LOGGER.info('EOS planning: %s', 'external (plan is only read)' if self.external_planning else 'own')
         self.influx = Influx(options["influx_url"], options["influx_database"],
                              options["influx_user"], influx_credential(options))
         self.directory = Path(directory)
@@ -195,6 +233,10 @@ class Configuration:
         self.control_enabled = control["enabled"]
         self.control_scope_file = self.directory / "control_scope.json"
         self.control_scope = load_control_scope(self.control_scope_file, self.control_file, self.control_enabled)
+        self.control_shadow_file = self.directory / "control_shadow.json"
+        self.control_shadow = load_control_shadow(self.control_shadow_file, self.control_scope)
+        if self.owns_shadow:
+            self.shadow.areas = {area for area, shadowed in self.control_shadow.items() if shadowed}
         self.file = self.directory / "daily.json"
         raw = json.loads(self.file.read_text(encoding="utf-8")) if self.file.exists() else {}
         self.battery_limits_managed = raw.pop("_battery_limits_managed", False)
@@ -203,6 +245,9 @@ class Configuration:
         self.daily = daily_settings({"battery_min_soc": options["battery_min_soc"],
                                      "battery_max_soc": options["battery_max_soc"],
                                      **raw, "fast": False}, options["regulation_interval_s"])
+
+    def area_adapter(self, ha, area):
+        return AreaAdapter(ha, area, self.shadow) if ha is not None else None
 
     def update(self, values, *, manage_battery_limits=False):
         checked = daily_settings({"battery_min_soc": self.daily["battery_min_soc"],
@@ -234,3 +279,14 @@ class Configuration:
             self.control_enabled = enabled
         save(self.control_scope_file, scope)
         self.control_scope = scope
+
+    def set_control_shadow(self, areas):
+        """Persist the areas in shadow mode. Written after ``control_scope.json``: an area that
+        is in shadow mode stands there as off, so an older version never switches it."""
+        shadow = {area: area in areas for area in CONTROL_AREAS}
+        if any(shadow[area] and self.control_scope[area] for area in CONTROL_AREAS):
+            raise ValueError("An area cannot be on and in shadow mode")
+        if shadow == self.control_shadow and (self.control_shadow_file.exists() or not any(shadow.values())):
+            return
+        save(self.control_shadow_file, shadow)
+        self.control_shadow = shadow

@@ -65,7 +65,12 @@ def test_derived_house_matches_the_controller_formula_and_disabled_consumers_cou
 def test_empty_snapshot_is_safe():
     assert source_diagnostics({}, NOW) == {'time': None, 'sources': [], 'derived': {'house': None, 'house_total': None,
         'house_total_measured': None, 'car': 0., 'heat': 0.}, 'balance': None, 'complete': False, 'estimates': [],
-        'deviation_since': None, 'devices': [], 'vehicles': [], 'heat_pump': None}
+        'deviation_since': None, 'check': None, 'devices': [], 'vehicles': [], 'heat_pump': None}
+
+
+def test_the_result_of_the_measurement_check_is_part_of_the_diagnostics():
+    check = {'status': 'finding', 'findings': [{'code': 'grid_sign', 'fields': ['grid']}], 'clear': True, 'confirmed': False}
+    assert source_diagnostics({'measurement_check': check}, NOW)['check'] == check
 
 
 def test_balance_values_and_estimates_replace_the_measured_split():

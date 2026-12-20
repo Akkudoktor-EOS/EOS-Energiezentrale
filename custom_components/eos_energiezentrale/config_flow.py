@@ -1,24 +1,43 @@
-"""Guided setup and separate commissioning options."""
+"""Guided setup and separate commissioning options; devices are subentries (``flow/subentry_flows.py``)."""
+import asyncio
+from datetime import datetime
 from functools import partial
-import json
+import logging
+import re
+from urllib.parse import urlsplit
+
 import probatio as vol
 
 from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import selector
+from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
+from homeassistant.util import dt as dt_util
 
-from .const import DEFAULTS, DOMAIN, GROUPS, LANGUAGES, SETUP_GROUPS
+from .bridge.configuration import DEVICE_OPTIONS, ENTRY_VERSION, GUIDED_TARIFF, global_options, options_from
+from .bridge.measurement_check import Sensors, options_frame
+from .bridge.discovery import PROBE_TIMEOUT_S, discovered_url, eos_health, eos_probe, instance_id, same_url
+from .const import DEFAULTS, DOMAIN, GROUPS, LANGUAGES
 from .energy.adapters.eos_api import EOS_TIMEOUT_S, eos_timeout
 from .energy.sdk.http import request
 from .flow.validation import validate_options
 from .flow.config_logging import configuration_failure, configuration_success
-from .flow.plugin_forms import (
-    PluginFormMixin, plugin_choices, async_plugin_object, configured, plugin_configuration_error,
-)
-from .energy.control.drivers import BATTERY_DRIVERS, WALLBOX_DRIVERS
-from .energy.sdk.measurements import SENSOR_OPTIONS
-from .flow.device_forms import DeviceFormMixin
+from .flow.plugin_forms import plugin_configuration_error
+from .energy.sdk.planning import EOS_PLANNING_OPTION, EOS_PLANNINGS
+from .energy.sdk.measurements import GRID_SIGN_OPTION, GRID_SIGNS, SENSOR_OPTIONS, grid_factor
 from .flow.menus import show_menu
+from .flow.subentry_flows import SUBENTRY_FLOWS
+from .bridge.first_setup import eos_setup, setup_hardware
+from .energy.eos import guided
+from .energy.eos.setup import factory_location
+from .energy.sdk.failures import BackendError
+from .flow.energy_prefs import async_suggestions
+from .flow.device_pages import HINTS, best_entity, candidates
+from .flow.guided_setup import FirstSetupDevicesMixin, GuidedSetupMixin
+from .flow.house_check import HouseCheckMixin, battery_sensor
+from .flow.translations import flow_language
+
+_LOGGER = logging.getLogger(__name__)
 
 # Optional entities with a state of their own (binary_sensor or sensor); clearing them must stick.
 STATE_ENTITIES = ('backup_mode_entity', 'heat_dhw_entity')
@@ -40,21 +59,17 @@ class OptionalWeatherSelector(selector.EntitySelector):
         return "" if value == "" else super().__call__(value)
 
 
-def schema_for(group, values):
+def schema_for(group, values, resources=None):
+    """Form of one topic; ``resources`` lists the EOS storages for ``battery_resource``."""
     fields = {}
     for key in GROUPS[group]:
         default = values[key]
-        if group == 'connection' and key == 'vehicle_resource':
-            # Only vehicles with their own wallbox have an EOS resource.
-            vehicles=[row for row in json.loads(values.get('vehicles','[]')) if row.get('wallbox_type')!='none']
-            if vehicles:
-                resources={row['id']:row.get('resource',row['id']) for row in vehicles}
-                control=selector.ObjectSelector(selector.ObjectSelectorConfig(fields={
-                    row['id']:{'label':f"{row.get('name',row['id'])} ({row['id']})",'required':True,
-                               'default':resources[row['id']],'selector':selector.TextSelector()}
-                    for row in vehicles}))
-                fields[vol.Required('vehicle_resources',default=values.get('vehicle_resources',resources))]=control
-                continue
+        if key == 'battery_resource':
+            # Picked from what EOS has, never typed: an unknown id would leave the storage without a plan.
+            choices = list(dict.fromkeys([default, *(resources or ())]))
+            fields[vol.Required(key, default=default)] = selector.SelectSelector(
+                selector.SelectSelectorConfig(options=choices, mode=selector.SelectSelectorMode.DROPDOWN))
+            continue
         if key in SG_ENTITIES:
             field = OptionalWeatherSelector(selector.EntitySelectorConfig(domain=SG_ENTITIES[key]))
         elif key.endswith("_entity"):
@@ -63,9 +78,19 @@ def schema_for(group, values):
                      if key in STATE_ENTITIES else OptionalWeatherSelector(selector.EntitySelectorConfig(domain="sensor")))
         elif isinstance(default, bool):
             field = selector.BooleanSelector()
-        elif key in {"language", "car_soc_scale", "heat_load_scale", "battery_type", "wallbox_type", "sg_mode"}:
-            choices = {"language": list(LANGUAGES), "sg_mode": ["off", "shadow", "control"], "car_soc_scale": ["factor", "percent"], "heat_load_scale": ["percent","factor"],
-                       "battery_type": plugin_choices(BATTERY_DRIVERS), "wallbox_type": plugin_choices(WALLBOX_DRIVERS)}[key]
+        elif key == GRID_SIGN_OPTION:
+            # Which way the grid meter counts; the labels are translated (selector.grid_power_sign).
+            field = selector.SelectSelector(selector.SelectSelectorConfig(
+                options=list(GRID_SIGNS), translation_key=GRID_SIGN_OPTION, mode=selector.SelectSelectorMode.DROPDOWN))
+        elif key == 'export_block_unknown_price':
+            field = selector.SelectSelector(selector.SelectSelectorConfig(
+                options=['allow', 'block'], translation_key=key, mode=selector.SelectSelectorMode.DROPDOWN))
+        elif key == EOS_PLANNING_OPTION:
+            # Who plans in EOS; the labels are translated (selector.eos_planning).
+            field = selector.SelectSelector(selector.SelectSelectorConfig(
+                options=list(EOS_PLANNINGS), translation_key=EOS_PLANNING_OPTION, mode=selector.SelectSelectorMode.DROPDOWN))
+        elif key in {"language", "heat_load_scale", "sg_mode"}:
+            choices = {"language": list(LANGUAGES), "sg_mode": ["off", "shadow", "control"], "heat_load_scale": ["percent","factor"]}[key]
             field = selector.SelectSelector(selector.SelectSelectorConfig(
                 options=choices, **({'translation_key': key} if key == 'sg_mode' else {})))
         elif isinstance(default, (int, float)):
@@ -73,12 +98,12 @@ def schema_for(group, values):
         else:
             field = selector.TextSelector(selector.TextSelectorConfig(
                 type=selector.TextSelectorType.PASSWORD if key == "influx_password"
-                else selector.TextSelectorType.TEXT, multiline=key.endswith("_parameters") or key == "vehicles"))
+                else selector.TextSelectorType.TEXT))
         optional_source = key in SENSOR_OPTIONS or key == 'weather_entity' or key in STATE_ENTITIES or key in SG_ENTITIES
         marker = vol.Optional if optional_source or key in {"influx_url", "influx_user", "influx_password", "influx_password_env"} else vol.Required
         # Password fields must not send the saved credential back as a form default.
         omit_default = key == "influx_password" or (optional_source and not default)
-        if key in SENSOR_OPTIONS or key in STATE_ENTITIES or key in SG_ENTITIES or key=='vehicle_resource' and values.get('wallbox_type')=='none':
+        if key in SENSOR_OPTIONS or key in STATE_ENTITIES or key in SG_ENTITIES:
             # Suggested values remain visible, but clearing an optional picker
             # must not reinsert the old entity through schema defaults.
             fields[vol.Optional(key, description={"suggested_value": default} if default else {})] = field
@@ -87,23 +112,30 @@ def schema_for(group, values):
     return vol.Schema(fields)
 
 
-def connection_values(base, submitted):
-    """Keep vehicle EOS assignments in the existing device list only."""
-    values={**base,**submitted}
-    values.pop('vehicle_resources',None)
-    if base.get('wallbox_type')=='none' and not json.loads(base.get('vehicles','[]')):
-        values['vehicle_resource']=submitted.get('vehicle_resource','')
-    if 'vehicle_resources' in submitted:
-        rows=json.loads(base.get('vehicles','[]'))
-        charging=[row for row in rows if row.get('wallbox_type')!='none']
-        resources=submitted['vehicle_resources']
-        if (not charging or not isinstance(resources,dict)
-                or resources.keys()!={row['id'] for row in charging}
-                or any(not isinstance(value,str) for value in resources.values())):
-            raise ValueError('Invalid vehicle resource assignment')
-        values['vehicles']=json.dumps([{**row,'resource':resources[row['id']]} if row['id'] in resources else row
-                                       for row in rows])
-    return values
+def eos_batteries(values):
+    """Storage resources EOS has; none when EOS cannot be read (executor).
+
+    Only offered as a choice next to the stored one: nothing is created when the read fails. EOS answers late
+    while it plans, so the waiting time is the one set for EOS."""
+    try:
+        timeout = eos_timeout(values.get("eos_timeout_s", EOS_TIMEOUT_S))
+    except ValueError:
+        timeout = EOS_TIMEOUT_S
+    try:
+        configuration = request(values["eos_url"].rstrip("/") + "/v1/config", timeout=timeout)
+    except (OSError, ValueError, TypeError):
+        return []
+    devices = configuration.get('devices') if isinstance(configuration, dict) else None
+    batteries = devices.get('batteries') if isinstance(devices, dict) else None
+    if isinstance(batteries, dict):
+        batteries = list(batteries)
+    names = [row.get('device_id') if isinstance(row, dict) else row for row in batteries or ()]
+    return [name for name in names if isinstance(name, str) and name.replace('_', '').replace('-', '').isalnum()]
+
+
+def without_devices(values):
+    """Global settings only: the devices are subentries."""
+    return {key: value for key, value in values.items() if key not in DEVICE_OPTIONS}
 
 
 async def check(hass, values, connection=False, stage='validation'):
@@ -122,56 +154,362 @@ async def check(hass, values, connection=False, stage='validation'):
     return {}
 
 
-class ConfigFlow(DeviceFormMixin, PluginFormMixin, config_entries.ConfigFlow, domain=DOMAIN):
-    VERSION = 1
+# Where EOS usually runs: the add-on, the same computer, a container named "eos".
+URL_CANDIDATES = ('http://homeassistant.local:8503', 'http://localhost:8503', 'http://eos:8503',
+                  'http://local-eos:8503', 'http://a0d7b954-eos:8503')
+HOUSE_FIELDS = ('pv_entity', 'grid_entity', 'house_entity')
+# What a sensor of each house measurement is called, for the page shown without an energy dashboard.
+HOUSE_HINTS = {'pv_entity': 'solar', 'grid_entity': 'grid', 'house_entity': 'house_total'}
+# Where the installation of EOS is explained, linked when no EOS is found.
+EOS_GUIDES = 'https://eos.akkudoktor.net/anleitungen.html'
+
+
+async def probe(hass, candidates=URL_CANDIDATES):
+    """``(address, health)`` of the first candidate where EOS answers, or ``(None, None)``."""
+    found = await asyncio.gather(*(hass.async_add_executor_job(eos_probe, url) for url in candidates))
+    return next(((url, answer) for url, (state, answer) in zip(candidates, found) if state == 'ok'), (None, None))
+
+
+def already_set_up(configuration):
+    """Whether an EOS configuration holds a setup somebody made: PV planes, a battery, inverter or vehicle, or a
+    location that is not EOS's factory location. A fresh EOS has none of these."""
+    configuration = configuration if isinstance(configuration, dict) else {}
+    def section(name):
+        value = configuration.get(name)
+        return value if isinstance(value, dict) else {}
+    planes = section('pvforecast').get('planes')
+    devices = section('devices')
+    general = section('general')
+    located = (isinstance(general.get('latitude'), (int, float)) and isinstance(general.get('longitude'), (int, float))
+               and not factory_location(general))
+    return bool(planes) or any(devices.get(kind) for kind in ('batteries', 'electric_vehicles', 'inverters')) or located
+
+
+def identity(url, health):
+    """What the address page shows about the EOS found at ``url``: its version, since when it runs
+    (``health['started_at']``) and whether it already has a configuration (executor, one read of ``/v1/config``)."""
+    health = health if isinstance(health, dict) else {}
+    version = str(health.get('version') or '')
+    started = None
+    try:
+        started = datetime.fromisoformat(str(health.get('started_at')).replace('Z', '+00:00'))
+    except ValueError:
+        pass
+    try:
+        configured = already_set_up(request(url.rstrip('/') + '/v1/config', timeout=PROBE_TIMEOUT_S))
+    except (OSError, ValueError, TypeError):
+        configured = False
+    return {'version': version if VERSION_TEXT.fullmatch(version) else '', 'started': started, 'configured': configured}
+
+
+MONTHS_EN = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
+
+
+def since_text(started, language):
+    """'18.12. 07:03' ('18 Dec 07:03' in English) in the time zone of Home Assistant."""
+    started = dt_util.as_local(started)
+    if language == 'en':
+        return f'{started.day} {MONTHS_EN[started.month - 1]} {started:%H:%M}'
+    return f'{started:%d.%m. %H:%M}'
+
+
+# What any host on the network announces is shown in the frontend, which renders Markdown.
+VERSION_TEXT = re.compile(r'[A-Za-z0-9.+-]{1,40}')
+NAME_UNSAFE = re.compile(r'[^\w .()-]')
+
+
+def service_name(discovery_info, host):
+    """Card name: the instance name EOS announces ("EOS (<host name>)"), else "EOS (<address>)"."""
+    suffix = '.' + discovery_info.type
+    name = discovery_info.name[:-len(suffix)] if discovery_info.name.endswith(suffix) else ''
+    return NAME_UNSAFE.sub('', name)[:63].strip() or f'EOS ({host})'
+
+
+def announced_version(properties):
+    """The EOS version of the TXT record, or '?' if it is missing or no plain version."""
+    version = str(properties.get('version') or '')
+    return version if VERSION_TEXT.fullmatch(version) else '?'
+
+
+class ConfigFlow(HouseCheckMixin, FirstSetupDevicesMixin, GuidedSetupMixin, config_entries.ConfigFlow, domain=DOMAIN):
+    """Guided first setup: EOS address, site, solar system, devices, tariff, check of the plan.
+
+    The measurements of the house come from the energy dashboard without a page; the page is shown only when
+    the dashboard names none and Home Assistant has sensors that look like them."""
+    VERSION = ENTRY_VERSION
+    translation_section = 'config'
 
     def __init__(self):
-        self.values = {**DEFAULTS, "devices":"[]", "wallbox_type":"none", "vehicle_resource":"", "heat_entity":"", "car_soc_entity":""}
+        self.values = {**{key: value for key, value in DEFAULTS.items() if key not in DEVICE_OPTIONS}}
+        self.pending = {}
+        self.answers = None
+        self.suggestions = {}
+        self.discovered = None
+        # Where the house measurements came from: 'dashboard', 'page' or None (none taken).
+        self.house_source = None
+
+    @classmethod
+    @callback
+    def async_get_supported_subentry_types(cls, config_entry):
+        """Storages, inverters, vehicles and household appliances are added on the integration page."""
+        return dict(SUBENTRY_FLOWS)
+
+    def global_values(self):
+        from .bridge.configuration import STORAGE
+        values = without_devices(self.values)
+        storages = [subentry.data for subentry in self.of_kind(STORAGE) if subentry.data.get('kind') == 'battery']
+        if len(storages) == 1:
+            # One storage: its power is what EOS plans with (the core sums several), not the preset of the options.
+            values.update({f'battery_{key}': storages[0][key] for key in ('charge_w', 'discharge_w') if storages[0].get(key)})
+        return values
 
     async def async_step_user(self, user_input=None):
+        if user_input is None:
+            # A setup by hand left open (page reloaded or closed, e.g. while EOS plans) stays in Home Assistant
+            # until a restart and would turn every new start away as "already in progress": the new start replaces it.
+            # Discoveries stay; the address step offers them.
+            for flow in self._async_in_progress(include_uninitialized=True,
+                                                match_context={'source': config_entries.SOURCE_USER}):
+                self.hass.config_entries.flow.async_abort(flow['flow_id'])
         await self.async_set_unique_id(DOMAIN)
         self._abort_if_unique_id_configured()
-        return await self._step("connection", user_input)
+        # One entry only; an entry set up from a discovery has the id of its EOS instead.
+        if self._async_current_entries(include_ignore=False):
+            return self.async_abort(reason='already_configured')
+        errors = {}
+        discovered = self.discovered_flows()
+        health = None
+        if user_input is not None:
+            url = str(user_input.get('eos_url', '')).strip().rstrip('/')
+            errors = await self.connect(url)
+            if not errors:
+                found = next((flow for flow in discovered if same_url(flow['context'].get('configuration_url'), url)), None)
+                if found is not None:
+                    # The discovered EOS: the entry gets its id, Home Assistant closes the discovery card.
+                    await self.async_set_unique_id(found['context']['unique_id'], raise_on_progress=False)
+                return await self.after_address()
+            shown = url
+        elif discovered:
+            # Already found via mDNS and checked there; no need to search the usual addresses.
+            shown = discovered[0]['context']['configuration_url']
+        else:
+            # Only an address where EOS answers is filled in; otherwise the help text says what to enter.
+            shown, health = await probe(self.hass)
+        return await self.address_form(shown, errors, health)
 
-    async def _step(self, group, user_input):
+    async def address_form(self, shown, errors, health=None):
+        """The address of EOS; the text says which EOS was found (version, running since when, already set up),
+        and where to get EOS when none was."""
+        from .flow.guided_setup import selector_label
+        language = flow_language(self)
+        label = partial(selector_label, language, 'summary_text')
+        note = await self.hass.async_add_executor_job(label, 'eos_found' if shown else 'eos_missing')
+        which = configured = ''
+        if shown and not errors:
+            which, configured = await self.found_text(shown, health, language, label)
+        return self.async_show_form(step_id='user', errors=errors, last_step=False,
+                                    description_placeholders={'found': note.format(
+                                        guides=EOS_GUIDES, eos_addon_url=URL_CANDIDATES[0], which=which, configured=configured)},
+                                    data_schema=vol.Schema({
+            vol.Required('eos_url', description={'suggested_value': shown} if shown else {}): selector.TextSelector(
+                selector.TextSelectorConfig(type=selector.TextSelectorType.URL))}))
+
+    async def found_text(self, url, health, language, label):
+        """``(which, configured)`` texts of the EOS found at ``url``; the health answer of the search is reused,
+        a discovered EOS is asked once. Never fails: what cannot be read is left out."""
+        if health is None:
+            health = (await self.hass.async_add_executor_job(eos_probe, url))[1]
+        who = await self.hass.async_add_executor_job(identity, url, health)
+        which = f"EOS {who['version']}".strip()
+        if who['started'] is not None:
+            which += (await self.hass.async_add_executor_job(label, 'eos_since')).format(since=since_text(who['started'], language))
+        configured = ''
+        if who['configured']:
+            configured = ' ' + await self.hass.async_add_executor_job(label, 'eos_configured')
+        return which, configured
+
+    def discovered_flows(self):
+        """Discoveries of EOS waiting for a confirmation, each with its checked address."""
+        return [flow for flow in self._async_in_progress(match_context={'source': config_entries.SOURCE_ZEROCONF})
+                if flow['context'].get('configuration_url') and flow['context'].get('unique_id')]
+
+    async def connect(self, url):
+        """Errors of the EOS address ``url``; without errors it is taken for the setup."""
+        errors = {}
+        state = await self.hass.async_add_executor_job(eos_health, url, eos_timeout(self.values['eos_timeout_s']))
+        values = {**self.values, 'eos_url': url}
+        if state is None:
+            configuration_failure(self.hass, 'connection', OSError('EOS not reachable'))
+            errors['base'] = 'cannot_connect'
+        elif state == 'not_eos':
+            configuration_failure(self.hass, 'connection', ValueError('No EOS at this address'))
+            errors['base'] = 'not_eos'
+        else:
+            errors = await check(self.hass, options_from(without_devices(values), self.pending), True, stage='connection')
+        if not errors:
+            self.values = values
+        return errors
+
+    async def async_step_zeroconf(self, discovery_info: ZeroconfServiceInfo):
+        """EOS announced itself via mDNS (``_akkudoktor-eos._tcp.local.``) before the first setup.
+
+        With an entry Home Assistant aborts this flow before it starts (``single_config_entry``); the
+        running integration follows the address of its EOS (``bridge/discovery.py``)."""
+        identity = instance_id(discovery_info)
+        if identity is None:
+            return self.async_abort(reason='missing_id')
+        url = discovered_url(discovery_info)
+        if url is None:
+            return self.async_abort(reason='cannot_connect')
+        await self.async_set_unique_id(identity)
+        # An ignored EOS stays hidden.
+        self._abort_if_unique_id_configured()
+        if self._async_current_entries(include_ignore=False):
+            return self.async_abort(reason='already_configured')
+        state = await self.hass.async_add_executor_job(eos_health, url)
+        if state is None:
+            return self.async_abort(reason='cannot_connect')
+        if state == 'not_eos':
+            return self.async_abort(reason='not_eos')
+        self.discovered = {'name': service_name(discovery_info, urlsplit(url).hostname),
+                           'version': announced_version(discovery_info.properties), 'url': url}
+        self.context['title_placeholders'] = {'name': self.discovered['name']}
+        self.context['configuration_url'] = url
+        return await self.async_step_zeroconf_confirm()
+
+    async def async_step_zeroconf_confirm(self, user_input=None):
+        """Ask before the setup starts; then it goes on as the manual setup, with the address known."""
         errors = {}
         if user_input is not None:
-            if group == "sensors":
-                user_input = {**dict.fromkeys((*SENSOR_OPTIONS, *STATE_ENTITIES), ""), "weather_entity":"", **user_input}
-            if group == "history" and user_input.get("influx_password_env") and not user_input.get("influx_password"):
-                user_input = {**user_input, "influx_password": ""}
-            try:
-                values = connection_values(self.values,user_input) if group == 'connection' else {**self.values, **user_input}
-                errors = await check(self.hass, values, group == "connection", stage=group)
-            except (ValueError,TypeError,KeyError) as error:
-                configuration_failure(self, group, error)
-                errors={'base':'invalid_config'}
+            if self._async_current_entries(include_ignore=False):
+                return self.async_abort(reason='already_configured')
+            errors = await self.connect(self.discovered['url'])
+            if not errors:
+                return await self.after_address()
+        return self.async_show_form(step_id='zeroconf_confirm', last_step=False, data_schema=vol.Schema({}), errors=errors,
+                                    description_placeholders=dict(self.discovered))
+
+    async def after_address(self):
+        """The measurements of the house from the energy dashboard, without a page; else the page, if Home
+        Assistant has sensors that look like them; else none (EOS then plans with the yearly consumption)."""
+        self.suggestions = await async_suggestions(self.hass)
+        found = {key: self.suggestions[key] for key in HOUSE_FIELDS if self.suggestions.get(key)}
+        if found:
+            values = {**self.values, **found}
+            if not await check(self.hass, options_from(without_devices(values), self.pending), stage='house_sensors'):
+                self.values, self.house_source = values, 'dashboard'
+                return await self.start_site()
+        if self.house_guesses():
+            return await self.async_step_house()
+        return await self.start_site()
+
+    def house_guesses(self):
+        """Sensors named like the PV, the grid meter or the consumption of the house, each used once."""
+        pool, found = candidates(self.hass), {}
+        for key, hint in HOUSE_HINTS.items():
+            entity_id = best_entity(self.hass, HINTS[hint], ('sensor',), pool, set(found.values()), key=hint, kind='house')
+            if entity_id is not None:
+                found[key] = entity_id
+        return found
+
+    async def start_site(self):
+        loaded = await self.hass.async_add_executor_job(self.loaded_draft)
+        self.start_answers(loaded)
+        if 'feedin_ct' in self.suggestions and self.answers['feedin']['kind'] == 'fixed':
+            # The energy dashboard knows what a kWh fed in earns.
+            self.answers['feedin'] = {'kind': 'fixed', 'price_ct': self.suggestions['feedin_ct']}
+        return await self.async_step_site()
+
+    async def async_step_house(self, user_input=None):
+        """What the house uses and produces, when the energy dashboard does not say it."""
+        errors = {}
+        if user_input is not None:
+            values = {**self.values, **{key: user_input.get(key) or '' for key in HOUSE_FIELDS}}
+            errors = await check(self.hass, options_from(without_devices(values), self.pending), stage='house_sensors')
             if not errors:
                 self.values = values
-                groups = list(SETUP_GROUPS)
-                position = groups.index(group) + 1
-                if position == len(groups):
-                    return self.async_create_entry(title="EOS Energiezentrale", data=self.values)
-                if groups[position] == "hardware":
-                    return await self.async_step_hardware()
-                return await self._step(groups[position], None)
-        return self.async_show_form(step_id="user" if group == "connection" else group,
-                                    data_schema=schema_for(group, {**self.values, **(user_input or {})}),
-                                    errors=errors)
+                self.house_source = 'page' if any(values[key] for key in HOUSE_FIELDS) else None
+                return await self.start_site()
+        guesses = self.house_guesses() if user_input is None else {}
+        shown = {key: (user_input or {}).get(key) or self.values.get(key) or guesses.get(key) for key in HOUSE_FIELDS}
+        power = selector.EntitySelector(selector.EntitySelectorConfig(domain='sensor', device_class='power'))
+        return self.async_show_form(step_id='house', errors=errors, last_step=False, data_schema=vol.Schema({
+            vol.Optional(key, description={'suggested_value': shown[key]} if shown[key] else {}): power
+            for key in HOUSE_FIELDS}))
 
-    async def async_step_sensors(self, user_input=None):
-        return await self._step("sensors", user_input)
+    def house_lines(self, texts):
+        names = []
+        for key in HOUSE_FIELDS:
+            entity_id = self.values.get(key)
+            state = self.hass.states.get(entity_id) if entity_id else None
+            if entity_id:
+                names.append(texts['house_' + key].format(name=state.name if state is not None else entity_id))
+        if not names:
+            return [texts['line_house_none']]
+        lines = [texts['line_house_dashboard' if self.house_source == 'dashboard' else 'line_house'].format(
+            values=', '.join(names))]
+        if grid_factor(self.values) < 0:
+            lines.append(texts['line_grid_sign'])
+        return lines
 
-    async def async_step_hardware(self, user_input=None):
-        if user_input is None:
-            return await self.async_step_devices()
-        return await self._hardware_selection(user_input)
+    def loaded_draft(self):
+        """What EOS already has, to prefill the answers; nothing when it cannot be read (executor)."""
+        try:
+            return eos_setup(self.values).load([], self.location())
+        except (BackendError, OSError, ValueError, KeyError, TypeError) as error:
+            _LOGGER.debug('EOS configuration not read for the setup: %s', type(error).__name__)
+            return None
 
-    async def async_step_limits(self, user_input=None):
-        return await self._step("limits", user_input)
+    async def after_tariff(self):
+        """The check of the house measurements comes last: only now the size of the PV system and the yearly
+        consumption are known, and the storage that carries a battery sensor."""
+        if any(self.values.get(key) for key in HOUSE_FIELDS):
+            return await self.async_step_house_check()
+        return await self.async_step_summary()
 
-    async def async_step_history(self, user_input=None):
-        return await self._step("history", user_input)
+    def check_options(self):
+        return self.values
+
+    def check_sensors(self):
+        from .bridge.configuration import STORAGE
+        battery, factor = battery_sensor([subentry.data for subentry in self.of_kind(STORAGE)])
+        if not battery and self.suggestions.get('battery_power'):
+            # The energy dashboard counts discharging as positive.
+            battery, factor = self.suggestions['battery_power'], -1
+        return Sensors(solar=self.values.get('pv_entity', ''), grid=self.values.get('grid_entity', ''),
+                       house=self.values.get('house_entity', ''), battery=battery, battery_factor=factor,
+                       grid_factor=grid_factor(self.values))
+
+    def check_frame(self):
+        planes = [row.get('peakpower') for row in self.answers['planes'] if isinstance(row.get('peakpower'), (int, float))]
+        return options_frame(self.values, pv_peak_w=sum(planes) * 1000 if planes else None,
+                             annual_kwh=self.answers.get('annual_kwh'), battery=bool(self.check_sensors().battery))
+
+    async def async_step_house_check(self, user_input=None):
+        """What the check of the measurements found; shown only, nothing is changed by it."""
+        if user_input is not None:
+            self.values = {**self.values, **self.house_check_changes(user_input)}
+            return await self.async_step_summary()
+        await self.run_house_check()
+        return await self.house_check_form(last_step=False)
+
+    async def setup_job(self):
+        options = self.site_options()
+        hardware = await self.hass.async_add_executor_job(setup_hardware, options)
+        setup = eos_setup(options)
+        return await self.hass.async_add_executor_job(guided.run, setup, setup.eos.url, hardware, self.location(),
+                                                      self.run_answers())
+
+    async def finish(self):
+        if self._async_current_entries(include_ignore=False):
+            return self.async_abort(reason='already_configured')
+        # One entry only: discoveries of other EOS installations are no longer offered.
+        for flow in self._async_in_progress(include_uninitialized=True,
+                                            match_context={'source': config_entries.SOURCE_ZEROCONF}):
+            self.hass.config_entries.flow.async_abort(flow['flow_id'])
+        return self.async_create_entry(title='EOS Energiezentrale',
+                                       data={**self.global_values(), GUIDED_TARIFF: self.stored_tariff()},
+                                       subentries=self.subentries_data())
 
     @staticmethod
     @callback
@@ -179,204 +517,143 @@ class ConfigFlow(DeviceFormMixin, PluginFormMixin, config_entries.ConfigFlow, do
         return OptionsFlow()
 
 
-class OptionsFlow(DeviceFormMixin, PluginFormMixin, config_entries.OptionsFlow):
+class OptionsFlow(HouseCheckMixin, GuidedSetupMixin, config_entries.OptionsFlow):
+    """Global settings; devices are changed on the integration page (subentries)."""
+    translation_section = 'options'
+    rerun = True
+    pending_input = None
+
+    def asks_grid_fee(self):
+        """With a storage, a vehicle or a heat pump of the entry."""
+        from .bridge.configuration import STORAGE, VEHICLE
+        kinds = {subentry.subentry_type for subentry in self.config_entry.subentries.values()}
+        return bool(kinds & {STORAGE, VEHICLE}) or bool(global_options(self.config_entry).get('heat_entity'))
+
+    def resource_names(self, resource):
+        """Titles of the devices of the integration page behind an EOS resource."""
+        from .bridge.configuration import STORAGE, VEHICLE
+        options = global_options(self.config_entry)
+        subentries = self.config_entry.subentries.values()
+        if resource == options.get('battery_resource'):
+            names = [subentry.title for subentry in subentries if subentry.subentry_type == STORAGE]
+        else:
+            names = [subentry.title for subentry in subentries if subentry.subentry_type == VEHICLE
+                     and subentry.data.get('resource') == resource]
+        return names or [resource]
+
     async def async_step_init(self, user_input=None):
-        return await show_menu(self,'options','init',[
-            'devices' if group=='hardware' else group for group in GROUPS]+['vehicles'])
+        # The guided setup first: it is what most people look for here.
+        return await show_menu(self,'options','init',['rerun_setup', *GROUPS])
+
+    async def async_step_rerun_setup(self, user_input=None):
+        """The guided setup again, with the devices of the integration page; only with control off."""
+        coordinator = getattr(self.config_entry, 'runtime_data', None)
+        if coordinator is None or not hasattr(coordinator, 'app') or not hasattr(coordinator.app, 'config'):
+            return self.async_abort(reason='not_loaded')
+        if coordinator.app.armed or coordinator.app.owned:
+            return self.async_abort(reason='control_active')
+        from .bridge.commissioning import Commissioning
+        self.commissioning = Commissioning(coordinator)
+        loaded = await self.hass.async_add_executor_job(self.loaded_draft)
+        self.start_answers(loaded, global_options(self.config_entry).get(GUIDED_TARIFF))
+        return await self.async_step_site()
+
+    def loaded_draft(self):
+        try:
+            return self.commissioning.setup.load([], self.location())
+        except (BackendError, OSError, ValueError, KeyError, TypeError) as error:
+            _LOGGER.debug('EOS configuration not read for the setup: %s', type(error).__name__)
+            return None
+
+    async def setup_job(self):
+        commissioning = self.commissioning
+        app = commissioning.coordinator.app
+
+        def run():
+            with app.lock:
+                if app.armed or app.owned:
+                    return guided.failure(BackendError('Control is active', reason='setup_control_active'))
+                hardware = commissioning.hardware()
+                return guided.run(commissioning.setup, commissioning.setup.eos.url, hardware, self.location(),
+                                  self.run_answers(), commissioning.reset)
+        try:
+            return await self.hass.async_add_executor_job(run)
+        finally:
+            await commissioning.coordinator.publish_snapshot()
+
+    async def finish(self):
+        # Only the tariff answers change, to show them again; the EOS configuration was written.
+        return self.async_create_entry(title='', data={**self.config_entry.options, GUIDED_TARIFF: self.stored_tariff()})
 
     async def _step(self, group, user_input):
-        if group == "sensors" and user_input is not None:
+        if group == "house_sensors" and user_input is not None:
             user_input = {**dict.fromkeys((*SENSOR_OPTIONS, *STATE_ENTITIES), ""), "weather_entity":"", **user_input}
         if group == "sg_ready" and user_input is not None:
             user_input = {**dict.fromkeys(SG_ENTITIES, ""), **user_input}
         if group == "history" and user_input and user_input.get("influx_password_env") and not user_input.get("influx_password"):
             user_input = {**user_input, "influx_password": ""}
-        base = {**DEFAULTS, **self.config_entry.data, **self.config_entry.options}
+        from .bridge.configuration import entry_options
+        base = entry_options(self.config_entry)
         values = {**base, **(user_input or {})}
         errors = {}
         if user_input is not None:
-            try:
-                if group == 'connection': values=connection_values(base,user_input)
-                errors = await check(self.hass, values, group == "connection", stage=group)
-            except (ValueError,TypeError,KeyError) as error:
-                configuration_failure(self, group, error)
-                errors={'base':'invalid_config'}
+            errors = await check(self.hass, values, group == "connection", stage=group)
+            if not errors and group == 'house_sensors' and any(
+                    user_input.get(key) and user_input.get(key) != base.get(key) for key in (*HOUSE_FIELDS, GRID_SIGN_OPTION)):
+                # New sensors are checked before they are saved; the page only shows the result.
+                self.pending_input = user_input
+                await self.run_house_check()
+                return await self.house_check_form(last_step=True)
             if not errors:
-                return self.async_create_entry(title="", data=values)
-            if group == 'connection': values={**base,**user_input}
-        return self.async_show_form(step_id=group, data_schema=schema_for(group, values), errors=errors)
+                return self.async_create_entry(title="", data=without_devices(
+                    {**global_options(self.config_entry), **user_input}))
+        resources = await self.hass.async_add_executor_job(eos_batteries, values) if group == 'connection' else None
+        return self.async_show_form(step_id=group, data_schema=schema_for(group, values, resources), errors=errors,
+                                    last_step=True)
+
+    def check_options(self):
+        return {**global_options(self.config_entry), **self.pending_input}
+
+    def check_sensors(self):
+        from .bridge.configuration import STORAGE, subentry_rows
+        values = self.check_options()
+        battery, factor = battery_sensor(subentry_rows(self.config_entry.subentries, STORAGE))
+        return Sensors(solar=values.get('pv_entity', ''), grid=values.get('grid_entity', ''),
+                       house=values.get('house_entity', ''), battery=battery, battery_factor=factor,
+                       grid_factor=grid_factor(values))
+
+    def check_frame(self):
+        from .bridge.configuration import entry_options
+        return options_frame(entry_options(self.config_entry), battery=bool(self.check_sensors().battery))
+
+    def check_history(self):
+        coordinator = getattr(self.config_entry, 'runtime_data', None)
+        return getattr(getattr(getattr(coordinator, 'app', None), 'history', None), 'read_range', None)
+
+    async def async_step_house_check(self, user_input=None):
+        """The result page of the new sensors; Submit saves them as they were entered."""
+        if self.pending_input is None:
+            return await self.async_step_init()
+        return self.async_create_entry(title="", data=without_devices(
+            {**global_options(self.config_entry), **self.pending_input, **self.house_check_changes(user_input)}))
 
     async def async_step_connection(self, user_input=None):
         return await self._step("connection", user_input)
 
-    async def async_step_sensors(self, user_input=None):
-        return await self._step("sensors", user_input)
+    async def async_step_house_sensors(self, user_input=None):
+        return await self._step("house_sensors", user_input)
 
-    async def async_step_hardware(self, user_input=None):
-        if user_input is None:
-            return await self.async_step_devices()
-        return await self._hardware_selection(user_input)
+    async def async_step_grid_limits(self, user_input=None):
+        return await self._step("grid_limits", user_input)
 
-    async def async_step_limits(self, user_input=None):
-        return await self._step("limits", user_input)
+    async def async_step_regulation(self, user_input=None):
+        return await self._step("regulation", user_input)
 
     async def async_step_history(self, user_input=None):
         return await self._step("history", user_input)
 
+    async def async_step_language_timeout(self, user_input=None):
+        return await self._step("language_timeout", user_input)
+
     async def async_step_sg_ready(self, user_input=None):
         return await self._step("sg_ready", user_input)
-
-
-    def _vehicle_values(self):
-        return {**DEFAULTS,**self.config_entry.data,**self.config_entry.options}
-
-    def _vehicle_rows(self):
-        import json
-        values=self._vehicle_values()
-        rows=json.loads(values.get("vehicles","[]"))
-        if not rows and values["wallbox_type"]!="none":
-            rows=[{"id":"vehicle1","name":values["vehicle_name"],"resource":values["vehicle_resource"],
-                   "soc_entity":values["car_soc_entity"],"soc_scale":values["car_soc_scale"],
-                   "range_entity":values.get("car_range_entity",""),
-                   "capacity_wh":values["capacity_wh"],"charging_efficiency":values["charging_efficiency"],
-                   "max_current_a":values["max_current_a"],"max_phases":values.get("max_phases",3),
-                   "wallbox_type":values["wallbox_type"],
-                   "wallbox_parameters":json.loads(values["wallbox_parameters"])}]
-        return rows
-
-    async def async_step_vehicles(self,user_input=None):
-        return await show_menu(self,'options','vehicles',["vehicle_add","vehicle_edit","vehicle_remove"])
-
-    async def _choose_vehicle(self,step_id,user_input):
-        rows=self._vehicle_rows()
-        if not rows:
-            return self.async_abort(reason="no_vehicles")
-        if user_input is None:
-            return self.async_show_form(step_id=step_id,data_schema=vol.Schema({
-                vol.Required("vehicle_id"):selector.SelectSelector(selector.SelectSelectorConfig(
-                    options=[{"value":row["id"],"label":row.get("name",row["id"])} for row in rows]))}))
-        identity=user_input.get("vehicle_id")
-        if not any(row["id"]==identity for row in rows):
-            return self.async_abort(reason="no_vehicles")
-        return identity
-
-    async def async_step_vehicle_remove(self,user_input=None):
-        import json
-        selected=await self._choose_vehicle("vehicle_remove",user_input)
-        if not isinstance(selected,str):
-            return selected
-        rows=[row for row in self._vehicle_rows() if row["id"]!=selected]
-        if rows and all(row.get("wallbox_type")=="none" for row in rows):
-            # Vehicles without a wallbox need at least one wallbox to charge at.
-            return self.async_abort(reason="wallbox_required")
-        values={**self._vehicle_values(),"vehicles":json.dumps(rows)}
-        if not rows:
-            values["wallbox_type"]="none"
-            values["vehicle_resource"]=""
-        return self.async_create_entry(title="",data=values)
-
-    async def async_step_vehicle_add(self,user_input=None):
-        self._listed_device=None
-        if user_input is not None and "id" in user_input:
-            return await self._vehicle_form("vehicle_add",None,user_input)
-        self._editing_vehicle = None
-        return await self.async_step_vehicle_plugin(user_input)
-
-    async def async_step_vehicle_plugin(self,user_input=None):
-        if user_input is not None:
-            if user_input.get('remove_device') and getattr(self,'_listed_device',None):
-                return await self.async_step_device_delete()
-            plugin = user_input.get("wallbox_type")
-            if plugin not in WALLBOX_DRIVERS:
-                configuration_failure(self, 'vehicle_plugin', ValueError('Invalid wallbox selection'))
-                return self.async_abort(reason="invalid_plugin")
-            configuration_success(self, 'vehicle_plugin')
-            self._vehicle_plugin = plugin
-            return await self.async_step_vehicle_parameters()
-        old=next((row for row in self._vehicle_rows() if row['id']==self._editing_vehicle),{})
-        marker=vol.Required('wallbox_type',**({'default':old['wallbox_type']} if old else {}))
-        # "none": a vehicle without its own wallbox, charged at any assigned wallbox.
-        choices=[{**item,"label":"No own wallbox (vehicle only)"} if item["value"]=="none" else item
-                 for item in plugin_choices(WALLBOX_DRIVERS,True)]
-        fields={marker:selector.SelectSelector(selector.SelectSelectorConfig(options=choices))}
-        if old and getattr(self,'_listed_device',None):
-            fields[vol.Optional('remove_device',default=False)]=selector.BooleanSelector()
-        return self.async_show_form(step_id='vehicle_plugin',data_schema=vol.Schema(fields))
-
-    async def async_step_vehicle_parameters(self,user_input=None):
-        return await self._vehicle_form("vehicle_parameters",self._editing_vehicle,user_input)
-
-    async def async_step_vehicle_edit(self,user_input=None):
-        if user_input is None or "vehicle_id" in user_input:
-            selected=await self._choose_vehicle("vehicle_edit",user_input)
-            if not isinstance(selected,str):
-                return selected
-            self._editing_vehicle=selected
-            self._listed_device='vehicle:'+selected
-            return await self.async_step_vehicle_plugin()
-        return await self._vehicle_form("vehicle_edit",self._editing_vehicle,user_input)
-
-    async def _vehicle_form(self,step_id,identity,user_input):
-        import json
-        rows=self._vehicle_rows()
-        old=next((row for row in rows if row["id"]==identity),{})
-        index=len(rows)+1
-        defaults={"id":identity or f"vehicle{index}","name":old.get("name","E-Auto"),
-                  "resource":old.get("resource",f"ev{index}"),"soc_entity":old.get("soc_entity",""),
-                  "connected_entity":old.get("connected_entity",""),
-                  "soc_scale":old.get("soc_scale","factor"),"range_entity":old.get("range_entity",""),"capacity_wh":old.get("capacity_wh",77000),
-                  "charging_efficiency":old.get("charging_efficiency",.9),"max_current_a":old.get("max_current_a",16),
-                  "max_phases":old.get("max_phases",3)}
-        plugin_id = getattr(self,"_vehicle_plugin",old.get("wallbox_type","nrgkick"))
-        factory = WALLBOX_DRIVERS[plugin_id]
-        if plugin_id=="none":
-            # Without a wallbox the vehicle has no EOS resource of its own.
-            defaults.pop("resource")
-        old_parameters = old.get("wallbox_parameters",{}) if old.get("wallbox_type",plugin_id)==plugin_id else {}
-        defaults["wallbox_parameters"] = old_parameters
-        errors={}
-        if user_input is not None:
-            row={key:user_input.get(key,"") for key in ("id","name","resource","soc_entity","connected_entity","soc_scale","range_entity","capacity_wh","charging_efficiency","max_current_a")}
-            # Forms of older versions do not send the phases; keep the vehicle's value.
-            row["max_phases"]=user_input.get("max_phases",defaults["max_phases"])
-            if identity is not None and row["id"]!=identity:
-                configuration_failure(self, 'vehicle_parameters', ValueError('Vehicle identity changed'), plugin_id)
-                errors={"base":"invalid_config"}
-            try:
-                raw = user_input.get("wallbox_parameters")
-                if raw is None: raw={field.key:user_input["wallbox_"+field.key] for field in factory.configuration if "wallbox_"+field.key in user_input}
-                row.update(wallbox_type=plugin_id,wallbox_parameters=configured(factory,raw))
-            except (ValueError,KeyError,TypeError) as error:
-                configuration_failure(self, 'vehicle_parameters', error, plugin_id)
-                errors={"base":"invalid_config"}
-            updated=[row if item["id"]==identity else item for item in rows]
-            if identity is None:
-                updated.append(row)
-            values={**self._vehicle_values(),"vehicles":json.dumps(updated)}
-            errors=errors or await check(self.hass,values)
-            if not errors:
-                configuration_success(self, 'vehicle_parameters')
-                return self.async_create_entry(title="",data=values)
-            defaults.update(user_input)
-        fields={}
-        for key,value in defaults.items():
-            if key=="wallbox_parameters":
-                field,value=await async_plugin_object(self,factory,value)
-            elif key in {"soc_entity","range_entity"}:
-                field=selector.EntitySelector(selector.EntitySelectorConfig(domain="weather" if key == "weather_entity" else "sensor"))
-            elif key=="connected_entity":
-                field=selector.EntitySelector(selector.EntitySelectorConfig(domain=["binary_sensor","sensor","input_boolean"]))
-            elif key=="soc_scale":
-                field=selector.SelectSelector(selector.SelectSelectorConfig(options=["factor","percent"]))
-            elif key in {"capacity_wh","max_current_a"}:
-                field=vol.Coerce(int)
-            elif key=="max_phases":
-                field=vol.Coerce(int)
-            elif key=="charging_efficiency":
-                field=vol.Coerce(float)
-            else:
-                field=str
-            optional=key in {"soc_entity","range_entity","connected_entity"}
-            marker=vol.Optional if optional else vol.Required
-            fields[marker(key,**({} if optional and not value else {"default":value}))]=field
-        return self.async_show_form(step_id=step_id,data_schema=vol.Schema(fields),errors=errors)

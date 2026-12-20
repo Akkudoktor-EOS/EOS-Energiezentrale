@@ -19,6 +19,12 @@ class HomeAssistantAdapter:
     def __init__(self, hass):
         self.hass = hass
 
+    @property
+    def time_zone(self):
+        """The local time zone of Home Assistant, for drivers of devices with local time windows."""
+        from homeassistant.util import dt as dt_util
+        return dt_util.get_default_time_zone()
+
     def _wait(self, coroutine):
         pending = run_coroutine_threadsafe(coroutine, self.hass.loop)
         try:

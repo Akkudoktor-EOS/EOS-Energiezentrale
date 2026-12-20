@@ -29,8 +29,9 @@ Abhängigkeitsupdates, ergänzt `CHANGELOG.md`:
    ausschließlich von der CI im veröffentlichten Tag gesetzt. Keine manuellen
    Versionsbumps oder datierten Abschnitte für neue Änderungen anlegen.
 3. Die CI berücksichtigt nur neue/geänderte Stichpunkte gegenüber dem letzten
-   stabil veröffentlichten Quellstand: Breaking Changes erhöht Major, Features
-   Minor, sonst Bugfixes/Security Patch. Die stabile Release-Historie verhindert
+   stabil veröffentlichten Quellstand. Erhöht wird Patch, auch bei Features;
+   Minor oder Major nur über den Input **bump** beim Start des Release-Workflows,
+   Breaking Changes erhöhen immer Major. Die stabile Release-Historie verhindert
    Wiederholungen auch nach der Bereinigung des Entwurfs. Bereits veröffentlichte
    Stichpunkte entfernt die CI bei erfolgreichen Push-Läufen auf Arbeitsbranches
    durch einen Bot-Commit und übernimmt dabei die nummerierte Historie des letzten
@@ -42,17 +43,15 @@ Abhängigkeitsupdates, ergänzt `CHANGELOG.md`:
    Ein normales Versionsupdate nicht ohne Beleg als behobene Sicherheitslücke
    darstellen. Dokumentation gehört ebenfalls zum Änderungsumfang.
 
-Nach erfolgreichen Pflichtprüfungen wartet der Publish-Job des Push-/Merge-Laufs
-am geschützten GitHub-Environment `release`. Ein dort eingetragener Required
-reviewer gibt unter **Review deployments → Approve and deploy** den Release frei:
-auf `feature/`, `bug/` oder `bugfix/` eine Beta, auf `main` ein stabiles HACS-Release.
-Ohne Freigabe startet der Veröffentlichungsjob nicht. GitHubs **Reject** lässt
-den Job fehlschlagen; es gibt kein erfolgreiches Nein über ein Issue mehr.
-Required reviewers müssen in den Repository-Einstellungen gesetzt sein;
-`environment: release` allein schützt eine neu angelegte Umgebung nicht.
-Bot-Folgeprüfungen fragen keine Freigabe an. Agents dürfen eine
-Freigabe nur im ausdrücklich beauftragten Rahmen erteilen; ein Auftrag zur Änderung
-der CI ist keine Release-Freigabe. Details stehen in `docs/CI.md`.
+CI-Läufe veröffentlichen nichts. Einen Release startet jede Person mit Schreibrecht
+am Repository über **Actions → Release → Run workflow**: unter **Use workflow from**
+den Branch, unter **kind** die Art wählen; auf `main` `stable` (stabiles
+HACS-Release `vX.Y.Z`) oder `rc` (`vX.Y.ZrcN`), auf `feature/`, `bug/` oder
+`bugfix/` `dev` (`vX.Y.ZdevN`). Veröffentlicht wird der Kopf-Commit des Branches,
+und nur wenn ein CI-Lauf genau dieses Commits auf diesem Branch **Required checks**
+bestanden hat; sonst bricht der Workflow ohne Release ab. Ohne Start kein Release.
+Agents starten den Release-Workflow nur im ausdrücklich beauftragten Rahmen; ein
+Auftrag zur Änderung der CI ist keine Release-Freigabe. Details stehen in `docs/CI.md`.
 Die Pipeline erzeugt einen Metadatencommit mit dem geprüften Quellcommit als
 direktem Elterncommit. Zusätzlich bereinigt sie `New Version` auf Arbeitsbranches
 nach erfolgreichen Tests, Sicherheits- und Integrationsprüfungen durch einen
@@ -118,7 +117,8 @@ Referenzen: [Dependabot-Konfiguration](https://docs.github.com/en/code-security/
   prüft die Importregeln und wird nicht abgeschwächt, sondern die Abhängigkeit
   korrigiert.
   Der HA-Adapter führt synchrone Arbeit im Executor aus; Polling,
-  Steuerbefehle, Einstellungen und Stoppen bleiben serialisiert. Kein
+  Steuerbefehle, Einstellungen und Stoppen bleiben serialisiert (Ausnahme:
+  Haushaltsgeräte, siehe `CONTRIBUTING.md`, Architektur). Kein
   blockierender HTTP-, Datei- oder SQLite-Zugriff im HA-Eventloop.
 - Gerätebefehle brauchen Bestätigungen. Ausschalten und Fehler verhindern neue
   Regelbefehle; fehlende oder veraltete Messwerte dürfen nicht als gültige
@@ -128,8 +128,10 @@ Referenzen: [Dependabot-Konfiguration](https://docs.github.com/en/code-security/
   Die Schwärzung sensibler Inhalte in SARIF-Berichten erhalten.
 - Pflichtprüfungen, Scanner und deren Fehlerauswertung nicht abschwächen, um
   einen grünen Status zu erreichen. Bekannte Advisories von `pip-audit`/`npm audit`
-  nimmt nur ein Freigeber über das Environment `dependency-findings` an (siehe
-  `docs/CI.md`); Agents erteilen diese Freigabe nicht und tragen keine Ausnahmen ein. Begrenzte Workflow-Berechtigungen und
+  nimmt nur ein Freigeber über das Environment `dependency-findings` an, pro Lauf
+  oder durch Schließen des Code-Scanning-Alerts als `mitigated`/`false positive`
+  (siehe `docs/CI.md`); Agents erteilen diese Freigabe nicht, schließen keine
+  Alerts und tragen keine Ausnahmen ein. Begrenzte Workflow-Berechtigungen und
   `persist-credentials: false` erhalten. Fremden PR-Code nicht mit privilegierten
   Tokens über `pull_request_target` ausführen.
 - Das Panel ist die Vue-App in `frontend/` (Vue 3, TypeScript, Vite). `loader.js` lädt

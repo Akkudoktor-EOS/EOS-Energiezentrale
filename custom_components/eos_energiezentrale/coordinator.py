@@ -14,9 +14,14 @@ from time import monotonic
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .bridge.accounting import AccountingService
+from .bridge.appliance_entries import ApplianceEntries
+from .bridge.appliances import ApplianceService
 from .bridge.commissioning import Commissioning
 from .bridge.eos_sync import EOSSync, desired_goal, sync_failure
+from .bridge.forecast_overview import ForecastOverview
+from .bridge.profiles import ProfileService
 from .bridge.history import HistoryService
+from .bridge.measurement_check import MeasurementCheck
 from .bridge.overview import OverviewService
 from .bridge.weather_forecast import WeatherForecast
 from .energy.accounting.report_values import current_day_values
@@ -50,11 +55,16 @@ class EnergyCoordinator(DataUpdateCoordinator):
         self.control_status = None
         self.eos_run_status = None
         self.weather_forecast = WeatherForecast(hass)
+        self.forecast_overview = ForecastOverview(self)
+        self.profiles = ProfileService(self)
         self.eos_sync = EOSSync(self)
         self.commissioning = Commissioning(self)
         self.accounting = AccountingService(self)
         self.overview = OverviewService(self)
         self.history = HistoryService(self)
+        self.measurement_check = MeasurementCheck(self)
+        self.appliances = ApplianceService(self)
+        self.appliance_entries = ApplianceEntries(self)
         self.eos_sync.take_over()
 
     def _tick(self):
@@ -100,8 +110,15 @@ class EnergyCoordinator(DataUpdateCoordinator):
                     if self.app.owned:
                         try:
                             self.app.release(self.app.ha.states(), datetime.now(timezone.utc))
-                        except Exception:
-                            self.app.errors["release"] = "Device release unconfirmed"
+                        except Exception as release_error:
+                            if controller:
+                                # Keep the cause (e.g. TimeoutError) for notice, log and diagnostics.
+                                self.app.record_failure("release", release_error)
+                            else:
+                                self.app.errors["release"] = "Device release unconfirmed"
+                        else:
+                            # A release confirmed in a later failed cycle ends an earlier notice.
+                            self.app.errors.pop("release", None)
             now = datetime.now(timezone.utc)
             result = self.app.snapshot(now)
             try:
@@ -126,6 +143,9 @@ class EnergyCoordinator(DataUpdateCoordinator):
                 result['pv_price_ct'] = None
                 if isinstance(self.app, Controller):
                     self.app.record_failure("accounting", error)
+            # Appliances come after storage and vehicles and only reserve import for a start.
+            result['appliances'] = self.appliances.tick(now)
+            result['appliances_status'] = self.appliances.status()
             # Read the start page layout here, in the executor; the presentation only uses it.
             self.overview.load()
             result["errors"] = self.app.visible_errors(now) if isinstance(self.app, Controller) else dict(self.app.errors)
@@ -136,7 +156,7 @@ class EnergyCoordinator(DataUpdateCoordinator):
     def _present(self, data):
         now = datetime.now(timezone.utc)
         retained = {key:self.data[key] for key in ('accounting', 'pv_today_kwh', 'pv_price_ct') if self.data and key in self.data}
-        result = view_state({**retained, **data}, now)
+        result = view_state({**retained, **data, 'measurement_check': self.measurement_check.view()}, now)
         measured = result.get('pv_today_kwh')
         result['pv_forecast_totals'] = [{**row, 'total_kwh':row['kwh'] + measured if index == 0
             and row.get('kwh') is not None and measured is not None else row.get('kwh'),
@@ -207,6 +227,8 @@ class EnergyCoordinator(DataUpdateCoordinator):
             self.accounting.schedule_refresh()
             self.overview.schedule_tile_refresh()
             self.eos_sync.schedule()
+            self.appliances.schedule()
+            self.measurement_check.schedule()
             return result
 
     def vehicle_controllers(self):
@@ -233,13 +255,27 @@ class EnergyCoordinator(DataUpdateCoordinator):
             if others:
                 _LOGGER.info('Charging settings changed: keys=%s scope=%s source=%s', ','.join(others), scope, source)
 
-    async def async_change(self, *, enabled=None, settings=None, control=None, source='panel'):
+    async def async_change(self, *, enabled=None, settings=None, control=None, source='panel', confirm_measurement_check=False):
         if source not in CHANGE_SOURCES:
             raise ValueError('Unknown change source')
+        if enabled is True or (control and any(value is True for value in control.values())):
+            # A clear finding of the measurement check is named when the control starts and confirmed once;
+            # it never locks the control: with the confirmation (or without a finding) it starts as before.
+            # Shadow mode (``'shadow'``) starts no control: it writes nothing and confirms nothing.
+            if self.measurement_check.unconfirmed():
+                if not confirm_measurement_check:
+                    raise BackendError('The measurement check found something; confirm it first',
+                                       reason='measurement_check_unconfirmed')
+                await self.measurement_check.async_confirm()
         area = 'api/control' if enabled is not None or control is not None else 'api/settings'
         async with self.work_lock:
             if self.closing:
                 raise ValueError("Integration is stopping")
+            def snapshot():
+                now = datetime.now(timezone.utc)
+                with self.app.lock:
+                    return {**self.app.snapshot(now), **self.appliances.snapshot(now)}
+
             def change(settings=settings):
                 with self.app.lock:
                     now = datetime.now(timezone.utc)
@@ -254,7 +290,12 @@ class EnergyCoordinator(DataUpdateCoordinator):
                         self.app.hands_over_battery_limits(settings.keys(), panel=source == 'panel')
                         if isinstance(self.app, Controller) else bool(settings.keys() & {"battery_min_soc", "battery_max_soc"}))
                     if enabled is not None:
-                        self.app.set_armed(enabled)
+                        try:
+                            if not enabled:
+                                self.appliances.stop_automatic()
+                        finally:
+                            # Neither an unconfirmed release nor unstored appliances keep the other part on.
+                            self.app.set_armed(enabled)
                     if control is not None:
                         self.app.set_control(**control)
                     if settings is not None and "assigned_vehicle" in settings:
@@ -292,20 +333,21 @@ class EnergyCoordinator(DataUpdateCoordinator):
                             vehicle.goal_sync_revision += 1
                             vehicle.goal_at = None
                     self.log_settings_changes(before, self.vehicle_settings(), source)
-                    return self.app.snapshot(datetime.now(timezone.utc))
+                    return snapshot()
             try:
                 result = await self.hass.async_add_executor_job(change)
             except Exception as error:
                 self.report_failure(area, error, 'invalid_settings' if isinstance(error, ValueError) else 'change_unconfirmed')
                 # A failed release already disarms the core; expose its pending
                 # state immediately instead of showing an obsolete enabled switch.
-                result = await self.hass.async_add_executor_job(self.app.snapshot, datetime.now(timezone.utc))
+                result = await self.hass.async_add_executor_job(snapshot)
                 self.async_set_updated_data(result)
                 raise
             if enabled is not None:
                 _LOGGER.info('Control changed: area=all state=%s source=%s', 'on' if enabled else 'off', source)
             for name, value in (control or {}).items():
-                _LOGGER.info('Control changed: area=%s state=%s source=%s', name, 'on' if value else 'off', source)
+                _LOGGER.info('Control changed: area=%s state=%s source=%s', name,
+                             'shadow' if value == 'shadow' else 'on' if value else 'off', source)
             self.eos_sync.schedule_battery()
             self.eos_sync.schedule_goals()
             self.report_success(area)
@@ -320,6 +362,36 @@ class EnergyCoordinator(DataUpdateCoordinator):
 
     async def async_overview(self, values):
         return await self.overview.async_request(values)
+
+    async def async_appliances(self, values, language=None):
+        return await self.appliances.async_request(values, language)
+
+    async def async_shadow(self):
+        """Shadow mode (Probebetrieb) per area with the recorded commands, newest first."""
+        def view():
+            with self.app.lock:
+                return self.app.shadow_view(commands=True)
+        return await self.hass.async_add_executor_job(view)
+
+    async def async_appliance_change(self, identity, values, source):
+        """A setting of one appliance changed through its entity; logged by name, never by value."""
+        if source not in CHANGE_SOURCES:
+            raise ValueError('Unknown change source')
+        try:
+            await self.appliances.async_entity_change(identity, values)
+        except Exception as error:
+            self.report_failure('api/appliances', error,
+                                'invalid_settings' if isinstance(error, ValueError) else 'change_unconfirmed')
+            raise
+        self.report_success('api/appliances')
+        _LOGGER.info('Appliance settings changed: appliance=%s keys=%s source=%s',
+                     identity, ','.join(sorted(values)), source)
+
+    async def async_forecast_overview(self, values):
+        return await self.forecast_overview.async_request(values)
+
+    async def async_profiles(self, values):
+        return await self.profiles.async_request(values)
 
     async def async_history(self):
         return await self.history.async_request()
@@ -354,6 +426,7 @@ class EnergyCoordinator(DataUpdateCoordinator):
         self.closing = True
         self.overview.cancel()
         self.eos_sync.cancel()
+        self.appliances.cancel()
         if self.accounting.refresh_task and not self.accounting.refresh_task.done():
             self.accounting.refresh_task.cancel()
         async with self.work_lock:

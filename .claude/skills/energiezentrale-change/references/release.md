@@ -7,7 +7,8 @@ Ausführlich in `AGENTS.md` und `docs/CI.md`; hier die Kurzfassung für die Umse
   `Security`; leer bleibt `- Keine.`. Veröffentlichte Abschnitte nie anfassen.
 - Ein Stichpunkt je zusammenhängender Änderung, im tatsächlichen Verhalten beschrieben
   (was Nutzer/Installation merken, was gleich bleibt). Deutsch.
-- Versionssprung ergibt sich aus den Kategorien: Breaking → Major, Feature → Minor, sonst Patch.
+- Versionssprung: Patch, auch für Features; Minor/Major wählt der Release-Start (Input `bump`),
+  Breaking Changes erhöhen immer Major.
   Keine Versionen oder Daten von Hand; Manifest bleibt `0.0.0`.
 - Abhängigkeiten: Name, alte → neue Version/SHA, betroffener Einsatz. Ein Versionsupdate ist
   ohne Beleg keine behobene Sicherheitslücke. Major-Updates immer mit eigenem Stichpunkt.
@@ -17,7 +18,7 @@ Ausführlich in `AGENTS.md` und `docs/CI.md`; hier die Kurzfassung für die Umse
 - Arbeitsbranch `feature/`, `bug/` oder `bugfix/` von aktuellem `main`.
 - Vor dem ersten Push: `python tools/release.py clean-draft`.
 - Nach einem Bot-Commit der CI vor weiteren Änderungen `git pull --ff-only`.
-- Commit/Push/PR nur auf Auftrag; Merge, Freigaben im Environment `release`, Tags und Releases
+- Commit/Push/PR nur auf Auftrag; Merge, Start des Release-Workflows (`release.yml`), Tags und Releases
   nie eigenmächtig.
 
 ## PR-Beschreibung

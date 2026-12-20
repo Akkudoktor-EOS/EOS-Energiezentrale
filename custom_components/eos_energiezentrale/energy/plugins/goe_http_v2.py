@@ -104,6 +104,8 @@ def integer(value,minimum,maximum):
 
 class GoEHTTPv2(WallboxDriver):
     info=PluginInfo('goe_http_v2','go-e Charger – lokale HTTP-API v2','wallbox')
+    # Shadow mode: every write is handed to ``self.ha.hold`` first, see ``_set``.
+    shadow_capable=True
     configuration=(
         PluginField('url','Local HTTP API v2 base URL','text',default='http://go-echarger.local'),
         PluginField('phase_switching','Enable supported 1-/3-phase switching','boolean',default=False),
@@ -114,6 +116,7 @@ class GoEHTTPv2(WallboxDriver):
 
     def __init__(self,ha,params):
         values=parameters(self.configuration,params)
+        self.ha=ha
         self.url=base_url(values['url'])
         parsed=urlsplit(self.url)
         if parsed.port==0: raise ValueError('Invalid go-e API port')
@@ -180,6 +183,7 @@ class GoEHTTPv2(WallboxDriver):
                 if value is not True: raise ValueError('Invalid go-e setting value')
             elif integer(value,6 if key=='amp' else 1,32 if key=='amp' else 2) is None:
                 raise ValueError('Invalid go-e setting value')
+        if self._shadow(values): return {}
         result=self._request('/api/set?'+urlencode({key:json.dumps(value) for key,value in values.items()}))
         if any(result.get(key) is not True for key in values):
             raise GoEAPIError('go-e rejected requested setting')
@@ -204,6 +208,15 @@ class GoEHTTPv2(WallboxDriver):
             if matches: return actual
             if deadline-monotonic()<=.25: raise GoEAPIError('go-e did not confirm requested setting')
             sleep(.25)  # The charger recalculates permission once per second.
+
+    def _shadow(self,values=None):
+        """The area is in shadow mode. With ``values``: they were recorded instead of sent."""
+        hold=getattr(self.ha,'hold',None)
+        if not callable(hold): return False
+        if values is None: return getattr(self.ha,'shadow',False) is True
+        held=False
+        for key,value in values.items(): held=hold(f'goe.{key}',value) or held
+        return held
 
     def _observe(self,now):
         data=self._telemetry()
@@ -291,6 +304,12 @@ class GoEHTTPv2(WallboxDriver):
         with self.deadline.priority(): self._set(frc=1)
 
     def _phase(self,phases,state):
+        if self._shadow():
+            # As if sent: no pause, no read-back, no wait. Nothing of this stays for later.
+            self.zero_after=self.zero_sample=self.phase_requested=None
+            if not self.features.phase_switching: raise GoEAPIError('go-e phase switching is unavailable')
+            self._set(psm={1:1,3:2}[phases])
+            return True
         fresh,data,reported,zero=self._observe(datetime.now(timezone.utc))
         desired={1:1,3:2}[phases]
         if not self.features.phase_switching:
@@ -326,6 +345,13 @@ class GoEHTTPv2(WallboxDriver):
         return False
 
     def _charge(self,amps,state):
+        if self._shadow():
+            # The wanted state, as if sent: the box is driven by another control, so its read-back
+            # would differ and nothing is awaited. Reads stay real, recovery is never started.
+            self.stalled_since=None
+            self._set(amp=int(amps))
+            self._set(frc=2)
+            return
         if self.phase_requested is not None: raise GoEAPIError('go-e phase switch is pending')
         try:
             fresh,data,_,_=self._observe(datetime.now(timezone.utc))
@@ -347,6 +373,9 @@ class GoEHTTPv2(WallboxDriver):
             raise
 
     def _hold(self,amps,state):
+        if self._shadow():
+            self.stalled_since=None
+            return
         if (not self.unplugging or self.unplug_attempts>=MAX_UNPLUG_ATTEMPTS or self.phase_requested is not None
                 or not state.enabled or state.status!='connected' or state.watts is None or state.watts>STALLED_IDLE_W):
             self.stalled_since=None
@@ -374,6 +403,7 @@ class GoEHTTPv2(WallboxDriver):
     def _simulate_unplugging(self,data):
         """Let the charger simulate unplugging and restart the released session."""
         self.unplug_attempts+=1
+        self.restarts+=1
         self.stalled_since=None
         enabled=data.get('sua') is not True
         if enabled: self._set(sua=True)

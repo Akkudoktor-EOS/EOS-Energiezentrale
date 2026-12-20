@@ -7,6 +7,17 @@ Er steht wie das übrige Panel nur Home-Assistant-Administratoren zur Verfügung
 
 ![EOS-Einrichtungsassistent mit Standortübernahme und Schrittfolge](screenshots/wizard.jpg)
 
+Die geführte Ersteinrichtung der Integration und **Einrichtung erneut ausführen** in
+den Optionen nutzen denselben Assistenten: Sie füllen Standort, Jahresverbrauch,
+PV-Flächen und Strompreis aus ihren eigenen Fragen, schreiben mit Vorschau und
+Übernahme und lassen EOS danach einmal planen (`POST /v1/energy-management/run`;
+ältere EOS-Versionen ohne diesen Aufruf: Warten auf den nächsten automatischen Plan,
+höchstens 3 Minuten). Der erste Plan einer frisch installierten EOS dauert bis zu drei
+Minuten, weil sie zuerst Preis- und Wetterdaten lädt; die Einrichtung wartet so lange und
+meldet erst danach, dass EOS noch rechnet. Ein Plan gilt als gültig, wenn EOS ohne Fehler plant und jeder
+Speicher und jedes Fahrzeug Anweisungen hat. Haushaltsgeräte prüft die Ersteinrichtung
+nicht: sie gelangen erst mit der laufenden Integration zu EOS.
+
 ## Voraussetzungen
 
 - EOS ist installiert, gestartet und über die in der Integration hinterlegte
@@ -36,8 +47,17 @@ Er steht wie das übrige Panel nur Home-Assistant-Administratoren zur Verfügung
    „Beibehalten“ erscheint nur, wenn EOS bereits einen Anbieter verwendet.
 4. **Speicher & Fahrzeuge:** Gerätezuordnungen und Profile prüfen. Bekannte
    Hardwaregrenzen sind übernommen und werden in der HA-Konfiguration geändert.
-   Fehlt die Speicherkapazität, kann sie für EOS angegeben werden. Die
-   Wechselrichter-Nennleistung und dessen Zuordnung prüfen. Weitere, nicht von der
+   Mit einer Geräteliste gilt die Kapazität aller Speicher zusammen. Als Leistung
+   gelten die gemeinsamen Grenzwerte, mit denen die Regelung die EOS-Anweisungen
+   umrechnet. Fehlt die Speicherkapazität, kann sie für EOS angegeben werden. Ein neues Fahrzeug bleibt gesperrt (`charge_rates: [0]`), bis die
+   Energiezentrale die Ladegrenzen erstmals überträgt (go-e, NRGkick lokal, OCPP). An
+   Ladegeräten ohne diese laufende Übertragung schreibt der Assistent die Stromstufen
+   ab 6 A in ganzen Ampere, bezogen auf die Leistung, welche die Regelung bei voller
+   Anweisung freigibt; ein früher dort gesperrt angelegtes Fahrzeug gibt ein
+   erneuter Durchlauf frei, vorhandene Stufen bleiben erhalten. Die
+   Wechselrichter-Nennleistung und dessen Zuordnung prüfen. Eine Wechselrichter-ID
+   lässt sich nicht ändern, solange in EOS ein anderer Wechselrichter denselben
+   Speicher verwendet; EOS würde sonst jede Planung ablehnen. Weitere, nicht von der
    Energiezentrale verwaltete EOS-Geräte werden nicht entfernt.
 5. **Tarif & Verbrauch:** einen Festpreis oder einen verfügbaren dynamischen
    Anbieter wählen. Dynamische Preise verwenden einen Netto-Aufschlag und eine
@@ -54,7 +74,7 @@ Er steht wie das übrige Panel nur Home-Assistant-Administratoren zur Verfügung
    separat optimierte Fahrzeugladung ergänzen. Bestehende andere Anbieter können
    einschließlich ihrer Zugangsdaten beibehalten werden. Neu auswählbar sind
    Anbieter ohne zusätzliche Zugangsdaten: Akkudoktor/Forecast.Solar für PV sowie
-   Energy-Charts, Akkudoktor und SMARD für Netzpreise.
+   Energy-Charts, Akkudoktor, SMARD und die Preisprognose aus der Residuallast (`ElecPriceResidualLoad`) für Netzpreise.
 6. **Wärmepumpe** (ab EOS 0.4.0rc4): siehe [Wärmepumpe einplanen](#wärmepumpe-einplanen).
    Ältere EOS-Versionen planen keine Wärmepumpen; der Schritt zeigt dann nur einen
    Hinweis und schreibt nichts.
@@ -575,7 +595,7 @@ verfügbarer Ortung.
 <details>
 <summary>Smartphone-Ansicht mit synthetischen Beispieldaten</summary>
 
-<img src="docs/screenshots/wizard-mobile.jpg" width="375" alt="EOS-Assistent auf einem schmalen Bildschirm mit optionaler Ortung und manuellen Standortfeldern">
+<img src="screenshots/wizard-mobile.jpg" width="375" alt="EOS-Assistent auf einem schmalen Bildschirm mit optionaler Ortung und manuellen Standortfeldern">
 
 </details>
 

@@ -23,7 +23,7 @@ Verpflichtender Sammelstatus: **Required checks**. Er hängt ab von:
 Containerbau, Container-Vulnerability-Scan und GHCR-Publish entfallen, weil kein
 eigenes Laufzeit-Image mehr ausgeliefert wird.
 
-## Automatische Versionierung und Betas
+## Automatische Versionierung, Release Candidates und Entwicklungsstände
 
 Im Quellbranch wird ausschließlich der oberste Changelog-Abschnitt gepflegt:
 
@@ -48,18 +48,22 @@ Im Quellbranch wird ausschließlich der oberste Changelog-Abschnitt gepflegt:
 ```
 
 Die CI ermittelt die nächste Version aus dem letzten stabilen Release und den
-bereits belegten stabilen Tags. Neue Einträge unter `Breaking Changes` erhöhen
-Major (auch von 0.x auf 1.0.0), `Features` Minor, sonst `Bugfixes`/`Security` Patch.
-Die höchste betroffene Kategorie entscheidet. Aus 0.19.0 wird beispielsweise
-0.20.0 für ein Feature oder 0.19.1 für einen Fehlerfix.
+bereits belegten stabilen Tags. Ohne Auswahl erhöht sie nur Patch, auch für neue
+`Features`. Minor oder Major wählt, wer den Release startet, unter **bump**
+(`patch`, `minor`, `major`; Vorgabe `patch`). Neue Einträge unter `Breaking Changes`
+erhöhen immer Major (auch von 0.x auf 1.0.0), auch wenn `patch` oder `minor`
+gewählt ist. Aus 0.19.0 wird beispielsweise 0.19.1 für ein Feature oder einen
+Fehlerfix, 0.20.0 mit `minor` und 1.0.0 mit `major`. Release Candidates und
+Entwicklungsbuilds folgen demselben Schritt (`minor` auf `main` mit `rc` ergibt
+`0.20.0rc1`).
 
 Die Stichpunkte werden mit `New Version` des zuletzt stabil veröffentlichten
 Quellcommits und der nummerierten stabilen Release-Historie verglichen. Bereits
 veröffentlichte Einträge werden nicht erneut gezählt, auch wenn sie aus späteren
 Quellbranches bereits entfernt wurden. Neue/geänderte Stichpunkte müssen das neue
 Verhalten beschreiben. Ohne neue Einträge schlägt die Versionsplanung fehl.
-Veröffentlichte nummerierte Einträge bleiben erhalten; Betas verbrauchen keine
-Einträge für das nächste stabile Release.
+Veröffentlichte nummerierte Einträge bleiben erhalten; Release Candidates und
+Entwicklungsstände verbrauchen keine Einträge für das nächste stabile Release.
 
 ### Automatische Einträge für Abhängigkeitsupdates
 
@@ -119,7 +123,8 @@ nummerierte Abschnitte werden im Quellbranch nie von Hand geschrieben. Mit
 Da ein Push mit `GITHUB_TOKEN` keinen weiteren Push-Lauf startet, löst die CI
 ausdrücklich einen `workflow_dispatch` für den bereinigten Branch aus. Dieser
 prüft den neuen Commit, bereinigt aber nicht erneut und veröffentlicht
-kein Release und fordert auch keine Release-Freigabe an.
+kein Release. Ein erfolgreicher Folgelauf genügt dem Release-Workflow für den
+bereinigten Kopf-Commit.
 
 Der Code des Bereinigungscommits ist der seines Elterncommits. Der Job `reuse`
 (`tools/release.py reuse-checks`, nur Leserechte) prüft im Folgelauf, dass der
@@ -153,82 +158,81 @@ wird nicht umgangen: Verbietet eine Regel Bot-Updates auf dem Arbeitsbranch,
 schlägt die Bereinigung sichtbar fehl. `main`, Forks und Pull-Request-Läufe werden
 nicht automatisch beschrieben.
 
-Pushes und Merges starten weiterhin alle Pflichtprüfungen. Nach **allen**
-erfolgreichen Pflichtprüfungen wartet der Job **Publish stable or beta HACS release**
-am geschützten GitHub-Environment `release`. Ohne ausdrückliche Freigabe starten
-weder der Release-Build noch die Veröffentlichung. Es werden keine Release-Issues
-mehr angelegt oder Kommentare abgefragt. Nach der Freigabe gelten folgende Kanäle:
+Pushes und Merges starten weiterhin alle Pflichtprüfungen; ein CI-Lauf veröffentlicht
+selbst nie etwas. Ein Release startet getrennt davon über den Workflow **Release**
+(`.github/workflows/release.yml`) unter **Actions → Release → Run workflow**. GitHub
+lässt diesen manuellen Start (`workflow_dispatch`) nur Personen mit Schreibrecht
+(Write, Maintain oder Admin) am Repository zu; damit darf jeder mit Schreibrecht einen
+Release freigeben, ohne in einem Environment eingetragen zu sein.
 
-| Auslöser im Originalrepository | Veröffentlichung |
+Beim Start **Use workflow from** den Branch wählen, unter **kind** die Art (Vorgabe
+`rc`; ein stabiler Release muss ausdrücklich `stable` wählen, ein Arbeitsbranch `dev`)
+und unter **bump** den Versionsschritt (`patch`, `minor`, `major`; siehe oben):
+
+| Branch („Use workflow from“) | kind | Ergebnis |
+| --- | --- | --- |
+| `main` | `stable` | `vX.Y.Z` als stabiles, neuestes Release |
+| `main` | `rc` | `vX.Y.ZrcN` als GitHub-Prerelease |
+| `feature/**`, `bug/**`, `bugfix/**` | `dev` | `vX.Y.ZdevN` als GitHub-Prerelease |
+
+Veröffentlicht wird der Kopf-Commit des gewählten Branches zum Startzeitpunkt
+(`github.sha`). Kein Start bedeutet kein Release; es wartet nichts und nichts muss
+abgelehnt werden.
+
+| Situation | Verhalten |
 | --- | --- |
-| Push auf `feature/**`, `bug/**`, `bugfix/**`, danach Freigabe | `vX.Y.Zb<GitHub-Run-ID>` als GitHub-Prerelease |
-| Push/Merge nach `main`, danach Freigabe | `vX.Y.Z` als stabiles, neuestes Release |
-| Noch keine Environment-Freigabe | Publish-Job wartet; kein Release-Build, kein Release |
-| **Reject** oder keine Freigabe innerhalb GitHubs Wartefrist von 30 Tagen | Kein Release; Job schlägt fehl |
-| Pull Request, Merge Queue, Fork, manueller Lauf, Bot-Folgeprüfung | Nur Prüfungen, keine Freigabeanfrage und keine Veröffentlichung |
+| CI des Kopf-Commits auf diesem Branch hat **Required checks** bestanden | Release wird veröffentlicht |
+| CI läuft noch, ist fehlgeschlagen oder fehlt | Abbruch vor dem Build, kein Release; nach erfolgreicher CI erneut starten |
+| Falsche Art für den Branch (`dev` auf `main`, `stable`/`rc` auf Arbeitsbranch) oder anderer Branch/Tag | Abbruch, kein Release |
+| Gleicher Commit und gleiche Art erneut gestartet | Setzt die vorhandene Veröffentlichung fort; kein zweiter Tag (ein stabiler Release auch bei anderem **bump**) |
+| Zwei Starts gleichzeitig | Laufen nacheinander (Concurrency-Gruppe `release`); ein noch wartender Start wird durch einen neueren ersetzt |
+| Fork, Pull Request, Merge Queue, Zeitplan | Kein Release; der Workflow läuft nur im Originalrepository und nur manuell |
 
-Im betreffenden Lauf unter **Actions → CI → Review deployments** das Environment
-**release** auswählen, Branch und Commit prüfen und **Approve and deploy** drücken.
-Eine Freigabe durch einen eingetragenen Required reviewer genügt. Die Freigabe gilt
-für den wartenden Job dieses Laufs und seinen geprüften Quellcommit, nicht für
-zukünftige Pushes. Neue Versuche können erneut auf eine Environment-Freigabe warten.
-Ein neuer Push auf einen Arbeitsbranch kann einen älteren wartenden Lauf nach der
-bestehenden Concurrency-Regel abbrechen. Auf `main` werden Releases nicht durch einen
-neuen Push abgebrochen. Der gewöhnliche Frontend-Build im Testjob bleibt Teil der
-Pflichtprüfungen; der zusätzliche Release-Build beginnt erst nach Freigabe.
+Der Workflow hat drei Jobs:
 
-### Geschütztes Environment einrichten
+1. **Check branch, kind and CI result** (nur Leserechte, `actions: read`):
+   `tools/release.py verify-source` prüft Branch und Art und sucht einen CI-Lauf
+   (`ci.yml`, Ereignis `push` oder der `workflow_dispatch` der Changelog-Bereinigung)
+   genau dieses Commits auf diesem Branch, dessen Job **Required checks** erfolgreich
+   war. Ein Lauf von Pull Request, Merge Queue oder einem anderen Branch zählt nicht.
+2. **Build the Vue bundle** (nur Leserechte): baut das Bundle aus diesem Commit und
+   legt es für einen Tag als Artefakt ab.
+3. **Publish** (`contents: write`): lädt nur dieses Artefakt und veröffentlicht mit
+   `tools/release.py publish`. npm, Node oder Build-Code laufen nicht neben dem
+   Schreibtoken. Die Zusammenfassung nennt Tag, Versionsschritt und startende Person.
 
-Ein Repository-Administrator richtet unter **Settings → Environments → release**
-die folgenden Regeln ein. Das Environment existiert in diesem Repository bereits.
-Die YAML-Zeile `environment: release` allein fordert keine Freigabe an: Wenn die
-Umgebung fehlt, legt GitHub sie ohne Schutzregeln an. Deshalb die Regeln vor dem
-ersten Push des geänderten Workflows prüfen und bei einer Neuerstellung wieder setzen.
+Lesende GitHub-API-Aufrufe von `tools/release.py` werden nach vorübergehenden
+Fehlern (5xx, Rate-Limit, Netzwerk) bis zu dreimal wiederholt; schreibende nie. Für
+einen neuen Versuch nach einem Fehler den Workflow erneut starten oder **Re-run
+failed jobs** verwenden; die Veröffentlichung setzt beim Quellcommit fort und
+verschiebt keine Tags.
 
-1. **Required reviewers** aktivieren und berechtigte Benutzer oder Teams eintragen;
-   aktuell ist `szech77` als Freigeber eingerichtet. GitHub erlaubt höchstens sechs
-   Benutzer oder Teams. Eine Repository-Berechtigung allein macht jemanden noch
-   nicht zum Freigeber; die Person muss auch hier eingetragen sein oder einem
-   eingetragenen Team angehören. Weitere Maintainer werden hier ergänzt, nicht im
-   Workflow. Organisationen können dafür ein gemeinsames Release-Team verwenden.
-2. **Prevent self-review** ausgeschaltet lassen, damit ein eingetragener Freigeber
-   auch seinen eigenen Push freigeben kann. Bei einem verpflichtenden Vier-Augen-
-   Verfahren erst einen weiteren Freigeber eintragen und dann diese Option aktivieren.
-3. **Allow administrators to bypass configured protection rules** ausschalten.
-   Auch Administratoren sollen regulär über **Approve and deploy** freigeben.
-4. Schutzregeln speichern. Die Regeln gelten für Beta- und stabile Releases;
-   die Workflow-Bedingung begrenzt Veröffentlichungen weiterhin auf die erlaubten
-   Push-Branches im Originalrepository.
+Die früheren Environments `release`, `release-candidate`, `release-dev` und
+`no-release` verwendet die Pipeline nicht mehr; ein Administrator kann sie unter
+**Settings → Environments** löschen. CI-Läufe von vor dieser Umstellung können noch
+wartende **Release choice**-Jobs zeigen; sie lassen sich mit **Cancel workflow**
+beenden. Das Environment `dependency-findings` bleibt unverändert in Gebrauch.
 
-Wartende Environment-Jobs belegen noch keinen Runner. Der Publish-Job erhält
-weiterhin ausschließlich `contents: write`; Issue-Schreibrechte entfallen vollständig.
-Die zehn Minuten Job-Laufzeit gelten nach dem Start, nicht als bisherige einstündige
-Entscheidungsfrist. GitHub lässt einen Job ohne Freigabe nach 30 Tagen fehlschlagen.
-**Reject** ist ebenfalls ein fehlgeschlagener Job. Das bisherige erfolgreiche
-„Nein“ oder automatische erfolgreiche Überspringen gibt es bei dieser nativen
-Freigabe nicht. **Cancel workflow** beendet den Lauf als abgebrochen ohne Release.
-Pflichtprüfungen bleiben bei einer Ablehnung weiterhin separat sichtbar.
+Referenz: [GitHub: Workflow manuell ausführen](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
+(erfordert Schreibrecht).
 
-Referenzen: [GitHub: Environments einrichten](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments),
-[GitHub: Review deployments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/review-deployments),
-[GitHub: Warteverhalten](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/control-deployments).
-
-Der Publish-Job prüft ausdrücklich `!cancelled()`, ein erfolgreiches
-`needs.required.result` sowie Push-Ereignis, Originalrepository und erlaubte
-Quellbranches. Danach setzt GitHub die Environment-Freigabe durch. Vorher wird kein
-Schritt des Publish-Jobs ausgeführt; echte Veröffentlichungsfehler bleiben rot.
-Das ist auch nach einem grünen Sammelstatus nötig:
-GitHubs implizites `success()` berücksichtigt übersprungene Vorgänger entlang
-der Abhängigkeitskette. Auf `main` ist die Branch-Changelog-Bereinigung absichtlich
-übersprungen; das darf die Environment-Freigabe und die anschließende stabile
-Veröffentlichung nicht überspringen. Die
-explizite Statusfunktion hebt nur diese implizite Sperre auf. Fehlgeschlagene,
-übersprungene oder abgebrochene Pflichtprüfungen geben keinen Release frei.
-
-Jeder freigegebene Branchlauf erhält eine eindeutige Beta-Nummer, etwa
-`0.20.0b123456789`. Wiederholungen desselben Laufs verwenden dieselbe Version,
-denselben Tag und dieselben Release Notes; bestehende Tags werden nie verschoben.
-Betas verändern nicht das neueste stabile Release. Für Betas in HACS
+Entwicklungsstände (`devN`, Arbeitsbranches) und Release Candidates (`rcN`, `main`)
+werden je Zielversion und Art fortlaufend nummeriert: Der erste veröffentlichte
+Entwicklungsstand für `0.20.0` wird `0.20.0dev1`, der nächste mit einem anderen Quellcommit
+`0.20.0dev2`, auch wenn er von einem anderen Branch kommt. Release Candidates zählen
+unabhängig davon ab `0.20.0rc1`. Steigt die Zielversion, etwa nach einem stabilen
+Release oder durch einen neuen Feature-Eintrag, beginnt die Zählung wieder bei 1.
+Ein Quellcommit behält seine Version je Art: Wiederholungen desselben Laufs und
+weitere Läufe desselben Commits verwenden dieselbe Version, denselben Tag und
+dieselben Release Notes; bestehende Tags werden nie verschoben. Ein stabiles
+Release nach Release Candidates erhält die reine Version `0.20.0`.
+`.release-source.json` vermerkt unter `build` die Run-ID des veröffentlichenden
+Laufs. Veröffentlichen zwei Läufe gleichzeitig dieselbe Nummer, legt GitHub den Tag
+nur für einen Lauf an; der andere plant neu und veröffentlicht die nächste Nummer
+(höchstens drei Versuche). Frühere Betas im Format `X.Y.Zb<Run-ID>` bleiben gültig.
+HACS und Home Assistant ordnen nach PEP 440: `0.20.0b…` < `0.20.0dev1` <
+`0.20.0rc1` < `0.20.0`.
+Pre-Releases verändern nicht das neueste stabile Release. Für sie in HACS
 **Beta-Versionen anzeigen** aktivieren und die gewünschte Version auswählen;
 der Release-Titel nennt den Quellbranch.
 
@@ -243,7 +247,7 @@ Tag passende Manifest-Version. Der Default-Branch wird in HACS ausgeblendet.
 Die Pipeline schreibt keine Bot-Commits auf `main` und benötigt keinen
 Branchschutz-Bypass und kein persönliches Token. Der Bereinigungsjob für
 Arbeitsbranches hat `contents: write` und für die Folgeprüfung `actions: write`;
-der Publish-Job hat ausschließlich `contents: write`. Versionsplanung und
+die Veröffentlichungs-Jobs haben `contents: write` und `actions: write`. Versionsplanung und
 PR-Prüfungen bleiben lesend. Die nummerierte Historie wird aus dem letzten stabilen Release übernommen
 und steht vollständig im Changelog der Release-Tags. In den Quellbranch gelangt sie
 über die Bereinigung der Arbeitsbranches: Diese übernimmt die Historie des letzten
@@ -267,17 +271,56 @@ Lokal prüft `python tools/release.py validate` die Eingaben. Eine lesende Vorsc
 für einen bereits auf GitHub vorhandenen Quellcommit ist beispielsweise:
 
 ```sh
-python tools/release.py plan --repository szech77/HA_EOS_Akkodoktor_Energiezentrale --commit <vollständige-SHA> --channel beta --beta-number 123456789 --branch feature/meine-aenderung
+python tools/release.py plan --repository Akkudoktor-EOS/EOS-Energiezentrale --commit <vollständige-SHA> --channel dev --build 123456789 --branch feature/meine-aenderung
 ```
+
+`--channel` ist `stable` oder `rc` (nur mit `--branch main`) bzw. `dev` (nur für
+Arbeitsbranches). `--build` (früher `--beta-number`) ist die Run-ID des Laufs; sie
+bestimmt nicht die Version, sondern wird nur als Herkunft gespeichert. Die Vorschau
+zeigt die nächste freie `dev`- bzw. `rc`-Nummer zum Zeitpunkt der Abfrage.
 
 Die Veröffentlichung akzeptiert nur den Changelog des angegebenen Quellcommits.
 Nicht committete Änderungen sind keine gültige Release-Grundlage. Tags/Releases
 werden ausschließlich durch die Pipeline veröffentlicht.
 
-`main-ruleset.json` und `tools/configure_github.py` bleiben für den Branchschutz
-vorbereitet. Ihre bloße Existenz aktiviert ihn nicht: Ein Repository-Administrator
-muss den Regelsatz über GitHub oder das Skript mit geeignetem Token einrichten.
-Direkte Pushes verbieten und **Required checks** als Pflichtprüfung hinterlegen.
+### Rulesets für `main` und Release-Tags
+
+`.github/main-ruleset.json` („Protect main“) und `.github/tag-ruleset.json`
+(„Protect release tags“) beschreiben den eingerichteten Stand; ihre bloße Existenz
+aktiviert nichts. Ein Repository-Administrator setzt beide über GitHub oder mit
+`GH_TOKEN=… python tools/configure_github.py --repo <owner/name>` (Token mit
+Administrationsrecht). Das Skript aktualisiert vorhandene Rulesets gleichen Namens.
+
+- **Protect main:** keine direkten oder erzwungenen Pushes, kein Löschen; Merge nur
+  per Pull Request mit aufgelösten Review-Threads. Pflichtprüfung ist
+  **Required checks**, und zwar nur von GitHub Actions (`integration_id` 15368): Eine
+  von Hand gesetzte Commit-Status-Meldung gleichen Namens zählt nicht. Der Branch muss
+  vor dem Merge aktuell sein. Dazu kommen die Code-Scanning-, Code-Quality- und
+  Coverage-Regeln.
+- **Protect release tags:** `v*`-Tags dürfen angelegt, aber weder verschoben noch
+  gelöscht werden, auch nicht von Administratoren. Die Pipeline legt Tags nur neu an
+  und setzt bestehende fort. Ein fehlerhaft veröffentlichter Tag bleibt bestehen; die
+  Korrektur ist ein neuer Release.
+
+Weil die Required checks nur über einen Pull Request erfüllt werden, gelten die
+Regeln für alle Collaborators gleichermaßen. Schreibrecht reicht, um einen Release zu
+starten, und auch, um auf einem Arbeitsbranch einen Workflow zu ändern und neue Tags
+anzulegen. Der Release-Workflow sichert den Ablauf (nur geprüfte Commits, kein Build
+neben dem Schreibtoken), nicht gegen Personen mit Schreibrecht.
+
+### Actions-Einstellungen des Repositorys
+
+Unter **Settings → Actions → General** gilt:
+
+- **Allow select actions:** GitHub-eigene Actions (`actions/*`, `github/*`) sowie
+  `aquasecurity/setup-trivy@*`, `home-assistant/actions/hassfest@*` und `hacs/action@*`.
+  Eine neue Fremd-Action muss hier zuerst ergänzt werden, sonst startet der Lauf nicht.
+- **Require actions to be pinned to a full-length commit SHA:** aktiv; ein Tag wie
+  `@v4` wird von GitHub abgelehnt, auch in verschachtelten Actions.
+- **Fork pull request workflows:** Läufe aller externen Beitragenden brauchen eine
+  Freigabe durch einen Maintainer.
+- **Workflow permissions:** Lesen als Standard; Actions dürfen keine Pull Requests
+  freigeben. Schreibrechte vergeben nur einzelne Jobs.
 
 Die eingesetzten Scanner sind frei verfügbar. GitHub-Actions-Kosten richten sich
 nach Repository-Sichtbarkeit, Tarif und genutztem Kontingent. HACS benötigt ein
@@ -287,9 +330,13 @@ erreichbares öffentliches Repository; das ist vor Veröffentlichung zu prüfen.
 ## Gebautes Frontend im Release
 
 Das Vue-Bundle `custom_components/eos_energiezentrale/panel/web/vue/` ist nicht im
-Quellbaum versioniert. Der Publish-Job baut es aus dem geprüften Quellcommit
-(`npm ci --ignore-scripts`, `npm run build`, ohne npm-Cache im schreibberechtigten Job)
-und `tools/release.py publish` legt die gebauten `.js`/`.css`-Dateien zusammen mit
+Quellbaum versioniert. Der Job **Build the Vue bundle** des Release-Workflows baut es
+aus dem geprüften Quellcommit (`npm ci --ignore-scripts` gegen die Integritätswerte der
+Lockdatei, `npm run build`), ohne Schreibrechte, und legt es als Artefakt
+`release-bundle` für einen Tag ab. Der Job **Publish** lädt nur dieses
+Artefakt in ein temporäres Verzeichnis; npm, Node oder Build-Code laufen dort nicht
+neben dem Schreibtoken. `tools/release.py publish --bundle-dir` übernimmt nur
+reguläre `.js`/`.css`-Dateien (keine Symlinks) unter `panel/web/vue/` und legt sie zusammen mit
 Manifest, Changelog und `.release-source.json` in den Release-Commit. Ohne Bundle
 bricht die Veröffentlichung ab. `.release-source.json` enthält `bundle_sha256` über
 Pfade und Inhalte der ausgelieferten Bundle-Dateien. HACS installiert diesen Tag-Stand.
@@ -316,7 +363,7 @@ Topics: `home-assistant`, `hacs`, `akkudoktor-eos`, `energy-management`,
 Alternativ mit einem vorhandenen `GH_TOKEN` mit Repository-Administrationsrechten:
 
 ```sh
-python tools/configure_github.py --repo szech77/HA_EOS_Akkodoktor_Energiezentrale --metadata-only
+python tools/configure_github.py --repo Akkudoktor-EOS/EOS-Energiezentrale --metadata-only
 ```
 
 Diese Variante ergänzt fehlende Beschreibung und Topics, erhält vorhandene Topics
@@ -370,6 +417,7 @@ wertet beide Berichte aus:
 | --- | --- |
 | Beide bestanden | Keine Freigabeanfrage |
 | Vollständiger Bericht, Fehlschlag nur durch bekannte Advisories (bei npm ab `moderate`) | Warnung je Advisory und Tabelle in der Zusammenfassung des Laufs; **Accept dependency findings** wartet am Environment `dependency-findings` |
+| Wie zuvor, jedes Advisory hat ein Freigeber in Code scanning geschlossen (siehe unten) | Warnung je Advisory und Tabelle mit Alert, Freigeber und Grund; keine Freigabeanfrage |
 | Kein oder kaputter Bericht, nicht prüfbare Abhängigkeit, Abbruch ohne Advisory, Audit nicht gelaufen | **Source security** schlägt fehl; keine Annahme möglich |
 
 GitHub benachrichtigt die eingetragenen Freigeber über den wartenden Job. Im Lauf
@@ -379,15 +427,47 @@ Advisories gelten für diesen Lauf als angenommen, **Required checks** kann best
 **Reject** oder keine Freigabe lässt **Required checks** fehlschlagen. Die Annahme
 gilt nur für den einen Lauf; jeder neue Lauf, auch der Folgelauf nach einer
 Changelog-Bereinigung, fragt erneut. Die Changelog-Bereinigung startet erst nach der
-Annahme. Bandit, Semgrep, Trivy, SARIF-Erstellung und Upload bleiben ohne Ausnahme
+Annahme.
+
+#### Dauerhafte Annahme durch Schließen des Alerts
+
+Trifft ein Advisory die Integration nicht, etwa weil Home Assistant ab 2026.12.2
+`import orjson` auf den korrigierten Fork `meteorjson` umleitet, kann ein Freigeber den
+Alert unter **Security → Code scanning** schließen, statt jeden Lauf freizugeben:
+**Dismiss alert** mit dem Grund **Mitigated** oder **False positive** und einer
+Begründung. `tools/dependency_audit.py classify` liest vor der Freigabeanfrage mit dem
+Workflow-Token (`security-events` und `actions` nur lesend benötigt) die geschlossenen
+Alerts und die Freigeber des Environments. Die Anfrage entfällt nur, wenn **jedes**
+gemeldete Advisory einen Alert hat, der
+
+- dieselbe Advisory-ID als Regel, dasselbe Werkzeug (`pip-audit` bzw. `npm audit`) und
+  dasselbe Paket nennt,
+- mit **Mitigated** oder **False positive** geschlossen ist (nicht **Won't fix** oder
+  **Used in tests**) und
+- von einem als Benutzer eingetragenen Required reviewer von `dependency-findings`
+  geschlossen wurde; das Environment muss wie oben geschützt sein.
+
+Code-Scanning-Alerts darf jeder mit Schreibrecht schließen; nur die Prüfung auf den
+Freigeber verhindert, dass ein Collaborator so die Annahme umgeht. Teams als Freigeber
+zählen hier nicht, weil das Workflow-Token ihre Mitglieder nicht prüfen kann; für sie
+bleibt die Freigabe pro Lauf. Fehlt eine Bedingung, ist die API nicht erreichbar (etwa
+mit dem eingeschränkten Token eines Fork-PRs) oder liefert sie mehr als 1000 geschlossene
+Alerts eines Werkzeugs, wartet der Lauf wie bisher auf die Freigabe; die Zusammenfassung
+nennt die nicht abgedeckten Advisories. Der Freitext der Begründung gelangt nicht in
+Log oder Zusammenfassung.
+
+Die Schließung hat kein Ablaufdatum. GitHub hält sie am Alert fest, auch wenn derselbe
+Befund später mit einer anderen Version desselben Pakets erneut hochgeladen wird; ein
+neues Advisory erzeugt einen neuen Alert und braucht wieder eine Annahme. Zum Widerrufen
+den Alert wieder öffnen (**Reopen alert**); der nächste Lauf fragt dann erneut. Bandit, Semgrep, Trivy, SARIF-Erstellung und Upload bleiben ohne Ausnahme
 verpflichtend; die Befunde erscheinen weiterhin unter Code scanning.
 
 Der Job prüft vor der Annahme über die GitHub-API, dass `dependency-findings`
 mindestens einen Required reviewer hat und Administratoren die Regel nicht umgehen
 dürfen. Fehlt das Environment, legt GitHub es ohne Schutz an und startet den Job sofort;
 diese Prüfung lässt ihn dann fehlschlagen, statt die Advisories ungeprüft anzunehmen.
-Einrichtung unter **Settings → Environments → dependency-findings** wie bei `release`:
-**Required reviewers** mit `szech77`, **Prevent self-review** aus, **Allow
+Einrichtung unter **Settings → Environments → dependency-findings**:
+**Required reviewers** eintragen (GitHub erlaubt höchstens sechs Benutzer oder Teams), **Prevent self-review** aus, **Allow
 administrators to bypass configured protection rules** aus. Keine Secrets und keine
 Branch-Einschränkung hinterlegen. Coding-Agents geben diese Annahme nicht frei.
 
@@ -453,6 +533,12 @@ vor (`ignore` in `.github/dependabot.yml`). Ändert ein `homeassistant`-Update d
 PyYAML-Pin, schlägt dessen Installation fehl, bis `PyYAML` im selben PR auf die neue
 HA-Version angehoben ist; die verlangte Version steht in den Paketmetadaten unter
 `https://pypi.org/pypi/homeassistant/<version>/json` (`requires_dist`).
+
+Alle Schritte von `github/codeql-action` (`init` und `analyze` in `codeql.yml`,
+`upload-sarif` in `ci.yml`) müssen dieselbe Version verwenden; sonst bricht CodeQL mit
+„Loaded a configuration file for version …, but running version …“ ab. Die Gruppe
+`codeql-action` in `.github/dependabot.yml` hebt sie deshalb in einem gemeinsamen PR an.
+Ein einzeln angehobener Schritt wird im selben PR mit den übrigen gleichgezogen.
 
 Dependabot und pip-audit erfassen `.semgrep/tool.json` nicht. Ein Semgrep-Update
 erfolgt manuell in einem eigenen PR: Release Notes lesen, `version` sowie `url`,

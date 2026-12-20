@@ -18,31 +18,96 @@ def test_draft_has_no_manual_release_version(project):
 
 
 @pytest.mark.parametrize('sections,expected',[
-    ({**EMPTY,'Features':['- New feature.']},'0.20.0'),
+    ({**EMPTY,'Features':['- New feature.']},'0.19.1'),
     ({**EMPTY,'Bugfixes':['- Correction.']},'0.19.1'),
     ({**EMPTY,'Security':['- Security fix.']},'0.19.1'),
     ({**NOTES,'Breaking Changes':['- Incompatible API.']},'1.0.0'),
 ])
-def test_version_increment_uses_only_new_category_entries(sections, expected):
+def test_without_a_chosen_step_only_the_patch_number_rises_also_for_features(sections, expected):
     assert release.next_version('0.19.0',sections)==expected
 
 
-def test_two_branch_builds_have_distinct_beta_versions_and_do_not_replace_latest_stable(project):
+@pytest.mark.parametrize('bump,sections,expected',[
+    ('minor',{**EMPTY,'Bugfixes':['- Correction.']},'0.20.0'),
+    ('minor',NOTES,'0.20.0'),
+    ('major',{**EMPTY,'Bugfixes':['- Correction.']},'1.0.0'),
+    # Breaking Changes never ship as patch or minor, whatever step was chosen.
+    ('patch',{**EMPTY,'Breaking Changes':['- Incompatible API.']},'1.0.0'),
+    ('minor',{**EMPTY,'Breaking Changes':['- Incompatible API.']},'1.0.0'),
+])
+def test_the_step_chosen_at_the_start_raises_minor_or_major(bump, sections, expected):
+    assert release.next_version('0.19.4',sections,bump)==expected
+
+
+@pytest.mark.parametrize('bump',['', 'Minor', 'feature', None])
+def test_an_unknown_step_stops_the_release_before_any_lookup(project, bump):
+    with pytest.raises(ValueError,match='patch, minor or major'):
+        release.next_version('0.19.0',NOTES,bump)
     github=Repository()
-    for build in ('123','124'):
-        build_plan=plan(project,github,build=build)
-        assert build_plan['version']=='0.20.0b'+build
+    with pytest.raises(ValueError,match='patch, minor or major'):
+        plan(project,github,'stable',bump=bump)
+    assert github.writes==[]
+
+
+@pytest.mark.parametrize('channel,expected',[('stable','0.19.1'),('rc','0.19.1rc1'),('dev','0.19.1dev1')])
+def test_a_feature_release_without_a_chosen_step_is_a_patch_release(project, channel, expected):
+    assert plan(project,Repository(),channel,bump='patch')['version']==expected
+
+
+@pytest.mark.parametrize('bump,expected',[('minor','0.20.0rc1'),('major','1.0.0rc1')])
+def test_release_candidates_follow_the_chosen_step(project, bump, expected):
+    assert plan(project,Repository(),'rc',bump=bump)['version']==expected
+
+
+def other_source(github, sha):
+    github.files[sha, 'CHANGELOG.md'] = github.files[SOURCE, 'CHANGELOG.md']
+    github.files[sha, release.MANIFEST] = github.files[SOURCE, release.MANIFEST]
+    github.commits[sha] = {'sha': sha, 'tree': {'sha': '3' * 40}, 'parents': [{'sha': SOURCE}]}
+    return sha
+
+
+def test_branch_builds_are_numbered_development_builds_and_do_not_replace_latest_stable(project):
+    github=Repository()
+    # Earlier betas carried the run ID; they neither block nor shift the numbering.
+    github.tags['v0.20.0b49780296371'] = BASE
+    for build,source,expected in (('123',SOURCE,'0.20.0dev1'),('124',other_source(github,'c'*40),'0.20.0dev2'),
+                                  ('125',other_source(github,'e'*40),'0.20.0dev3')):
+        build_plan=plan(project,github,build=build,source=source)
+        assert build_plan['version']==expected
+        assert build_plan['origin']['build']==build
         result=release.publish_build(github,build_plan)
+        assert result['tag_name']=='v'+expected
         assert result['prerelease'] is True
         assert result['make_latest']=='false'
+    # Another run of an already published source keeps its development build.
+    resumed=plan(project,github,build='126',source='c'*40)
+    assert resumed['version']=='0.20.0dev2' and resumed['origin']['build']=='124'
+    assert 'build' not in plan(project,github,'stable')['origin']
     assert github.request('/releases/latest')['tag_name']=='v0.19.0'
     assert not any(path.endswith('/heads/main') for path,_ in github.writes)
 
 
-@pytest.mark.parametrize('channel', ['stable', 'beta'])
+def test_release_candidates_of_main_are_numbered_independently_of_development_builds(project):
+    github=Repository()
+    release.publish_build(github,plan(project,github,'dev','10'))
+    first=plan(project,github,'rc','11')
+    assert first['version']=='0.20.0rc1' and first['origin']['branch']=='main'
+    published=release.publish_build(github,first)
+    assert published['prerelease'] is True and published['make_latest']=='false'
+    second=plan(project,github,'rc','12',source=other_source(github,'c'*40))
+    assert second['version']=='0.20.0rc2'
+    # The same source resumes its candidate instead of taking a new number.
+    assert plan(project,github,'rc','13')['version']=='0.20.0rc1'
+    # A stable release after candidates keeps the plain version and becomes latest.
+    stable=plan(project,github,'stable')
+    assert stable['version']=='0.20.0'
+    assert release.publish_build(github,stable)['make_latest']=='true'
+
+
+@pytest.mark.parametrize('channel', ['stable', 'dev'])
 def test_generated_tag_has_matching_manifest_date_history_and_checked_source_parent(project, channel):
     github=Repository();build_plan=plan(project,github,channel)
-    version = '0.20.0' if channel == 'stable' else '0.20.0b123'
+    version = '0.20.0' if channel == 'stable' else '0.20.0dev1'
     result=release.publish_build(github,build_plan)
     target=github.tags['v'+version]
     assert target!=SOURCE
@@ -52,18 +117,19 @@ def test_generated_tag_has_matching_manifest_date_history_and_checked_source_par
     assert '## '+version+' - 2026-11-17' in github.files[target,'CHANGELOG.md']
     assert '## 0.19.0' in github.files[target,'CHANGELOG.md']
     assert '## New Version' not in github.files[target,'CHANGELOG.md']
-    assert result['prerelease'] is (channel == 'beta')
+    assert result['prerelease'] is (channel == 'dev')
     assert result['make_latest'] == ('true' if channel == 'stable' else 'false')
     assert (project/'CHANGELOG.md').read_text(encoding='utf-8')==DRAFT
     assert json.loads((project/release.MANIFEST).read_text())['version']=='0.0.0'
 
 
-@pytest.mark.parametrize('channel',['stable','beta'])
+@pytest.mark.parametrize('channel',['stable','dev'])
 def test_retry_reuses_version_release_and_metadata_commit_even_on_a_different_day(project,channel):
     github=Repository();first=plan(project,github,channel)
     release.publish_build(github,first)
     count=len(github.writes)
-    second=release.build_plan(project,github,SOURCE,channel,'123',first['origin']['branch'],today='2026-11-18')
+    second=release.build_plan(project,github,SOURCE,channel,'123',first['origin']['branch'],today='2026-11-18',
+                              bump='minor')
     assert second['version']==first['version']
     assert second['origin']['date']=='2026-11-17'
     release.publish_build(github,second)
@@ -78,7 +144,7 @@ def test_next_release_does_not_repeat_old_draft_bullets_or_feature_increment(pro
     (project/'CHANGELOG.md').write_text(text,encoding='utf-8')
     github.files[following,'CHANGELOG.md']=text
     github.commits[following]={'sha':following,'tree':{'sha':'1'*40},'parents':[{'sha':SOURCE}]}
-    build_plan=plan(project,github,'stable',source=following)
+    build_plan=plan(project,github,'stable',source=following,bump='patch')
     assert build_plan['version']=='0.20.1'
     assert 'automatic releases' not in build_plan['notes']
     assert 'Fix the next problem' in build_plan['notes']
@@ -104,7 +170,7 @@ def test_working_copy_notes_cannot_be_published_under_an_older_source_sha(projec
 def test_protected_main_and_fork_publication_are_not_bypassed_by_workflow():
     workflow=(ROOT/'.github/workflows/ci.yml').read_text()
     assert "github.event_name == 'push'" in workflow
-    assert "github.repository == 'szech77/HA_EOS_Akkodoktor_Energiezentrale'" in workflow
+    assert "github.repository == 'Akkudoktor-EOS/EOS-Energiezentrale'" in workflow
     assert 'pull_request_target' not in workflow
     assert 'persist-credentials: false' in workflow
     github=release.GitHub('owner/repo','',read_only=True)
@@ -138,8 +204,8 @@ def test_squash_merged_stable_snapshot_allows_following_branch_release(project):
         {'sha':'c'*40, 'commit':{'tree':github.commits[SOURCE]['tree']}},
         {'sha':following, 'commit':{'tree':github.commits[following]['tree']}},
     ]
-    build_plan = plan(project, github, source=following)
-    assert build_plan['version'] == '0.20.1b123'
+    build_plan = plan(project, github, source=following, bump='patch')
+    assert build_plan['version'] == '0.20.1dev1'
     assert 'automatic releases' not in build_plan['notes']
     assert 'Fix the next problem' in build_plan['notes']
     assert '## New Version' not in build_plan['changelog']
@@ -166,7 +232,7 @@ def test_equivalent_snapshot_is_found_after_first_comparison_page(project):
     github.comparison = 'diverged'
     github.comparison_commits = [{'commit':{'tree':{'sha':'2'*40}}} for _ in range(100)]
     github.comparison_commits.append({'commit':{'tree':github.commits[BASE]['tree']}})
-    assert plan(project, github)['version'] == '0.20.0b123'
+    assert plan(project, github)['version'] == '0.20.0dev1'
     github.comparison_commits.pop()
     with pytest.raises(ValueError, match='latest stable source'):
         plan(project, github)
@@ -185,7 +251,7 @@ def test_partial_publication_resumes_existing_tag_without_creating_another_commi
     second=plan(project,github)
     release.publish_build(github,second)
     assert len(github.commits)==count
-    assert github.releases[-1]['tag_name']=='v0.20.0b123'
+    assert github.releases[-1]['tag_name']=='v0.20.0dev1'
 
 
 def test_published_notes_and_source_parent_cannot_be_replaced(project):
@@ -194,7 +260,7 @@ def test_published_notes_and_source_parent_cannot_be_replaced(project):
     github.releases[-1]['body']='Different published notes'
     with pytest.raises(ValueError,match='not overwritten'):
         release.publish_build(github,plan(project,github))
-    target=github.tags['v0.20.0b123']
+    target=github.tags['v0.20.0dev1']
     github.commits[target]['parents']=[{'sha':BASE}]
     with pytest.raises(ValueError,match='directly follow'):
         plan(project,github)
@@ -232,7 +298,7 @@ def test_dependency_patch_update_without_entry_gets_an_automatic_bugfix_note(pro
         plan(project, github)
     # The Dependabot case: only the pin changes, nobody wrote a changelog entry.
     dependencies(project, github, 'homeassistant==2026.11.1\npytest==9.2.0\n', 'homeassistant==2026.11.2\npytest==9.2.0\n')
-    result = plan(project, github, 'stable')
+    result = plan(project, github, 'stable', bump='patch')
     assert result['version'] == '0.19.1'
     assert ('- Abhängigkeit `homeassistant` von 2026.11.1 auf 2026.11.2 aktualisiert '
             '(`requirements-test.txt`); automatisch erfasst.') in result['notes']
@@ -266,7 +332,7 @@ def test_sha_only_dependabot_action_update_gets_a_patch_without_a_written_entry(
         dependencies(project, github, f'steps:\n  - uses: home-assistant/actions/hassfest@{old}\n',
                      f'steps:\n  - uses: home-assistant/actions/hassfest@{new}\n',
                      f'.github/workflows/{name}.{suffix}')
-    result = plan(project, github, 'stable')
+    result = plan(project, github, 'stable', bump='patch')
     assert result['version'] == '0.19.1'
     entry = f'- GitHub Action `home-assistant/actions/hassfest` von Commit `{old}` auf Commit `{new}` aktualisiert (CI); automatisch erfasst.'
     assert result['notes'].count(entry) == 1
@@ -416,7 +482,7 @@ def test_exact_npm_alias_updates_get_automatic_release_notes(project, name, targ
                  json.dumps({'devDependencies': {name: f'npm:{target}@{old}'}}),
                  json.dumps({'devDependencies': {name: f'npm:{target}@{new}'}}),
                  release.FRONTEND_PACKAGE)
-    result = plan(project, github, 'stable')
+    result = plan(project, github, 'stable', bump='patch')
     assert result['version'] == '0.19.1'
     assert f'`{name}` von {old} auf {new} aktualisiert (`frontend/package.json`)' in result['notes']
 
@@ -454,6 +520,19 @@ def test_publishing_requires_the_built_frontend_bundle(project):
         release.bundle_files(project)
     built(project)
     assert release.bundle_files(project) == {release.BUNDLE_ENTRY:'globalThis.EosForecast={};'}
+
+
+def test_a_downloaded_bundle_is_released_under_the_frontend_folder(project, tmp_path):
+    downloaded = tmp_path/'release-bundle'
+    (downloaded/'assets').mkdir(parents=True)
+    (downloaded/'eos-vue.js').write_text('globalThis.EosForecast={};', encoding='utf-8')
+    (downloaded/'assets'/'app.css').write_text('a{}', encoding='utf-8')
+    (downloaded/'readme.md').write_text('ignored', encoding='utf-8')
+    assert release.bundle_files(project, downloaded) == {
+        release.BUNDLE_ENTRY:'globalThis.EosForecast={};', release.BUNDLE_DIR+'/assets/app.css':'a{}'}
+    # The checkout build is not used once a download folder is given.
+    with pytest.raises(ValueError, match='npm run build'):
+        release.bundle_files(project, tmp_path/'missing')
 
 
 def test_the_release_commit_ships_the_built_bundle_with_its_provenance(project):

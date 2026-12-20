@@ -6,6 +6,7 @@ import { createApp, defineComponent, h, shallowRef, triggerRef, type App, type C
 import { HOST, SNAPSHOT } from '@/composables/useHost'
 import { CAR_STORE, createCarStore } from '@/stores/car'
 import { createDeviceStore, DEVICE_STORE, parseDeviceRoute } from '@/stores/device'
+import { createForecastsStore, FORECASTS_STORE } from '@/stores/forecasts'
 import { createOverviewStore, OVERVIEW_STORE } from '@/stores/overview'
 import { createPvWeatherStore, PV_WEATHER_STORE } from '@/stores/pvWeather'
 import { createSettingsStore, SETTINGS_STORE, type SettingsSnapshot } from '@/stores/settings'
@@ -18,7 +19,9 @@ import type { Notice, StatusSnapshot } from '@/types/status'
 import NavBadge from '@/components/status/NavBadge.vue'
 import StatusArea from '@/components/status/StatusArea.vue'
 import DevicePageView from '@/views/DevicePageView.vue'
+import ForecastsView from '@/views/ForecastsView.vue'
 import NoticesView from '@/views/NoticesView.vue'
+import AppliancesView from '@/views/AppliancesView.vue'
 import OverviewView from '@/views/OverviewView.vue'
 import PvWeatherView from '@/views/PvWeatherView.vue'
 import SettingsView from '@/views/SettingsView.vue'
@@ -114,6 +117,31 @@ export function mountPvWeather(context: TestContext, id: string) {
   }
 }
 
+/** Forecasts page: open() mounts a fresh visit, update() follows a refresh, close() leaves. */
+export function mountForecasts(context: TestContext, id: string) {
+  const host = hostOf(context)
+  const snapshot = shallowRef<PanelSnapshot>(context.getSnapshot())
+  const store = createForecastsStore(host, snapshot)
+  let app: App | null = null
+  const close = () => {
+    app?.unmount()
+    app = null
+  }
+  return {
+    open() {
+      close()
+      snapshot.value = context.getSnapshot()
+      ;(app = createApp(ForecastsView).provide(HOST, host).provide(SNAPSHOT, snapshot).provide(FORECASTS_STORE, store)).mount(target(id))
+    },
+    /** A panel refresh: the app always receives a new snapshot, even with unchanged values. */
+    update() {
+      snapshot.value = context.getSnapshot()
+      triggerRef(snapshot)
+    },
+    close,
+  }
+}
+
 /** Status band and notices; the badge goes to #nav-badge-host and the notices page to #notices-view. */
 export function mountStatus(context: TestContext & { getBrowserNotices?: () => readonly Notice[] }, id: string) {
   const host = hostOf(context)
@@ -191,4 +219,12 @@ export function mountSettings(context: TestContext, id: string, options: { histo
     },
     unmount: () => app.unmount(),
   }
+}
+
+/** Appliance page; a refresh requested by the page reads the context's snapshot again. */
+export function mountAppliances(context: TestContext, id: string, toast: (message: string) => void) {
+  const host = hostOf(context)
+  const snapshot = shallowRef(context.getSnapshot() as unknown as DeviceSnapshot)
+  const refreshing = { ...host, refresh: async () => { snapshot.value = context.getSnapshot() as unknown as DeviceSnapshot } }
+  createApp({ render: () => h(AppliancesView, { snapshot: snapshot.value, toast }) }).provide(HOST, refreshing).mount(target(id))
 }

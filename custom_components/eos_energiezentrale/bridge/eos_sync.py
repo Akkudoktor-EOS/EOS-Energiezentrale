@@ -13,10 +13,11 @@ from time import monotonic
 from ..energy.control.charge_plans import next_departure
 from ..energy.control.controller import Controller
 from ..energy.sdk.issues import failure_details
+from ..energy.sdk.planning import external_planning
 
 _LOGGER = logging.getLogger(__name__)
 # Polling interval per EOS resource in seconds.
-POLL_INTERVALS_S = (('plan', 15), ('solution', 60), ('prices', 60), ('thermal', 60))
+POLL_INTERVALS_S = (('plan', 15), ('solution', 60), ('prices', 60), ('thermal', 60), ('feedin', 300))
 
 
 def desired_goal(app, now):
@@ -81,6 +82,10 @@ class EOSSync:
     def app(self):
         return self.coordinator.app
 
+    def external(self):
+        """Another tool feeds and plans EOS: nothing here writes to it."""
+        return external_planning(self.app.config.options)
+
     def take_over(self):
         """The coordinator, not the controller's own tick, talks to EOS."""
         app = self.app
@@ -115,7 +120,7 @@ class EOSSync:
 
     # Vehicle charging limits -----------------------------------------------------------------
     def schedule_vehicles(self):
-        if self.coordinator.closing:
+        if self.coordinator.closing or self.external():
             return
         for app in self.coordinator.vehicle_controllers():
             desired = app.vehicle_profile
@@ -167,7 +172,7 @@ class EOSSync:
 
     # Vehicle goals ---------------------------------------------------------------------------
     def schedule_goals(self):
-        if not isinstance(self.app, Controller) or 'vehicle' not in self.app.control_domains():
+        if self.external() or not isinstance(self.app, Controller) or 'vehicle' not in self.app.control_domains():
             return
         for app in self.coordinator.vehicle_controllers():
             if (not app.goal_sync_ready or app.restore_pending
@@ -217,7 +222,7 @@ class EOSSync:
     # Battery limits --------------------------------------------------------------------------
     def schedule_battery(self):
         app = self.app
-        if (not isinstance(app, Controller) or not app.battery_sync_managed()
+        if (self.external() or not isinstance(app, Controller) or not app.battery_sync_managed()
                 or (self.battery_task and not self.battery_task.done())):
             return
         desired = app.battery_limits_request()
@@ -264,8 +269,16 @@ class EOSSync:
                 continue
             if kind == 'thermal' and not (self.app.heat_planning_configured() or self.app.thermal_shown()):
                 continue
+            if kind == 'feedin' and not self.app.needs_feedin():
+                continue
             task = self.poll_tasks.get(kind)
-            if (task and not task.done()) or now - self.poll_started.get(kind, float('-inf')) < interval:
+            if task and not task.done():
+                continue
+            due = now - self.poll_started.get(kind, float('-inf')) >= interval
+            if kind == 'solution':
+                # Only reads the controller state: it changes in the executor, under the work lock.
+                due = self.app.forecast_due(datetime.now(timezone.utc), due)
+            if not due:
                 continue
             self.poll_started[kind] = now
             self.poll_tasks[kind] = self.coordinator.hass.async_create_background_task(
@@ -291,7 +304,8 @@ class EOSSync:
                 # The heat pump sensors were removed: the remaining plan or notice is cleared.
                 result = None
             else:
-                call = partial(app.config.eos.electricity_prices, started) if kind == 'prices' else getattr(app.config.eos, kind)
+                call = (partial(app.config.eos.electricity_prices, started) if kind == 'prices' else
+                        partial(app.config.eos.feedin_accounting, started) if kind == 'feedin' else getattr(app.config.eos, kind))
                 result = await hass.async_add_executor_job(call)
             error = None
         except Exception as caught:
@@ -312,6 +326,8 @@ class EOSSync:
                         app.apply_eos_prices(result, now, error)
                     elif kind == 'thermal':
                         app.apply_eos_thermal(result, now, error)
+                    elif kind == 'feedin':
+                        app.apply_feedin(result, now, error)
                     else:
                         app.apply_eos_forecast(result, now, error)
             await hass.async_add_executor_job(apply)

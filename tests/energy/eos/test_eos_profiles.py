@@ -117,6 +117,41 @@ def test_goal_update_preserves_profile_and_never_echoes_computed_fields():
         assert len(api.puts)==1
 
 
+@pytest.mark.parametrize('rates,expected',[([0.,1.],(0,5)),([0.],(0,100))])
+def test_clearing_a_goal_leaves_a_soc_range_the_vehicle_profile_allows(rates,expected):
+    api=ProfileAPI()
+    row=api.rows['electric_vehicles']['ev1']
+    row.update(charge_rates=rates,min_soc_percentage=80,max_soc_percentage=80,min_soc_deadline_datetime='2026-12-14T06:00:00+00:00')
+    def request(url,**options):
+        return {'technical_min_soc_percent':4.5} if '/v1/profile/battery/' in url else api.request(url,**options)
+    with patch('custom_components.eos_energiezentrale.energy.adapters.eos_api.request',side_effect=request):
+        client=EOS('http://eos')
+        client.set_vehicle_goal('ev1',0,None)
+        client.set_vehicle_goal('ev1',0,None)
+    row=api.rows['electric_vehicles']['ev1']
+    # Below the technical minimum EOS refuses the whole plan; above it the vehicle could be charged.
+    assert (row['min_soc_percentage'],row['max_soc_percentage'])==expected
+    assert row['min_soc_deadline_datetime'] is None and len(api.puts)==1
+
+
+@pytest.mark.parametrize('goal_first',[True,False])
+def test_a_vehicle_released_without_a_goal_cannot_be_planned_up_to_full(goal_first):
+    api=ProfileAPI()
+    def request(url,**options):
+        return {'technical_min_soc_percent':4.5} if '/v1/profile/battery/' in url else api.request(url,**options)
+    with patch('custom_components.eos_energiezentrale.energy.adapters.eos_api.request',side_effect=request):
+        client=EOS('http://eos')
+        client.set_vehicle_charging_limits('ev1',None,None,(0.,),False)
+        # On reconnection the goal and the limits are synchronised independently.
+        steps=[lambda:client.set_vehicle_goal('ev1',0,None),
+               lambda:client.set_vehicle_charging_limits('ev1',11040,4140,(0.,.375,1.),True)]
+        for step in (steps if goal_first else steps[::-1]):
+            step()
+    row=api.rows['electric_vehicles']['ev1']
+    assert row['charge_rates']==[0.,.375,1.]
+    assert (row['min_soc_percentage'],row['max_soc_percentage'])==(0,5)
+
+
 @pytest.mark.parametrize('kind',['battery','vehicle'])
 @pytest.mark.parametrize('failure',['ignored','profile_cap','unresolved'])
 def test_unconfirmed_or_effectively_different_limits_remain_an_error(kind,failure):

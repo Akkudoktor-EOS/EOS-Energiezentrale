@@ -36,6 +36,17 @@ TEMPERATURES = {"room_temperature": (-20, 50), "outdoor_temperature": (-60, 60)}
 MEASUREMENT_KEYS = frozenset(SOURCES) | {"battery_soc", "battery_charge", "battery_discharge", "car", "inverter_ac"}
 SENSOR_OPTIONS = frozenset(item[0] for item in SOURCES.values())
 
+# The sign of the grid sensor. The Energiezentrale works with import positive and export negative; a meter that
+# counts export as positive is turned where its sensor is read (``measurements/sources.py``) and where the
+# history of the sensor is read, so that control, display and accounting see the same values as before.
+GRID_SIGN_OPTION = 'grid_power_sign'
+GRID_SIGNS = ('import_positive', 'export_positive')
+
+
+def grid_factor(options):
+    """-1 for a grid sensor that counts export as positive, else 1."""
+    return -1 if options.get(GRID_SIGN_OPTION) == 'export_positive' else 1
+
 
 def checked_measurements(values, declared, now):
     if not isinstance(values, Mapping) or values.keys() - set(declared):

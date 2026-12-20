@@ -144,13 +144,16 @@ def request(url, *, method="GET", payload=None, headers=None, timeout=None):
         data = json.dumps(payload, allow_nan=False).encode()
         headers["Content-Type"] = "application/json"
     operation = {'/v1/config':'eos_config', '/v1/config/devices/batteries':'eos_battery_config',
-        '/v1/config/devices/electric_vehicles':'eos_vehicle_config', '/v1/energy-management/plan':'eos_plan',
+        '/v1/config/devices/electric_vehicles':'eos_vehicle_config', '/v1/energy-management/plan':'eos_plan', '/v1/energy-management/run':'eos_run',
+        '/v1/config/devices/home_appliances':'eos_appliance_config', '/v1/config/devices/max_home_appliances':'eos_appliance_config',
+        '/v1/energy-management/optimization/solution/OHMRAKEL42':'eos_solution_native',
+        '/v1/energy-management/optimization/solution':'eos_solution_curves',
         '/v1/energy-management/optimization/solution/GENETIC':'eos_solution', '/v1/health':'eos_health',
         '/v1/measurement/keys':'eos_measurement_keys', '/v1/measurement/value':'eos_measurement',
         '/v1/measurement/series':'eos_measurement_series', '/v1/energy-management/thermal-plan':'eos_thermal_plan',
         '/v1/energy-management/optimization/solution/OHMRAKEL42':'eos_thermal_solution',
-        '/v1/prediction/series':'eos_prediction_series',
-        '/query':'influx_history'}.get(urlsplit(url).path, 'http')
+        '/v1/prediction/series':'eos_prediction_series', '/v1/prediction/overview':'eos_forecast_overview',
+        '/query':'influx_history'}.get(urlsplit(url).path, 'eos_profile' if urlsplit(url).path.startswith('/v1/profile') else 'http')
     if timeout is None:
         timeout = backend_timeout(url)
     verb = method if method in {'GET','PUT','POST','PATCH','DELETE'} else 'HTTP'

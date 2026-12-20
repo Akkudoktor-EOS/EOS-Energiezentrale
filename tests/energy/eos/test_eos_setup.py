@@ -80,6 +80,56 @@ def test_a_fixed_current_charger_gets_only_off_or_full_power_in_eos(setup_backen
     assert backend.current['devices']['electric_vehicles']['ev1']['charge_rates'] == [0., 1.]
 
 
+def test_a_charger_without_running_limit_synchronisation_is_released_by_the_wizard(setup_backend):
+    setup, backend = setup_backend
+    hardware = deepcopy(HARDWARE)
+    hardware[1]['initial_charge_rates'] = [0., .5, 1.]
+
+    def run():
+        values = setup.load(hardware, LOCATION)['draft']
+        assert all('initial_charge_rates' not in row for row in values['devices'])
+        setup.apply(setup.preview(values, hardware)['token'], hardware)
+        return backend.current['devices']['electric_vehicles']['ev1']
+
+    vehicle = run()
+    assert vehicle['charge_rates'] == [0., .5, 1.]
+    # Rates chosen in EOS stay; a vehicle an earlier version left without any is repaired.
+    vehicle['charge_rates'] = [0., .7]
+    assert run()['charge_rates'] == [0., .7]
+    vehicle['charge_rates'] = [0.]
+    assert run()['charge_rates'] == [0., .5, 1.]
+
+
+def test_a_changed_inverter_id_never_leaves_two_inverters_on_one_battery(setup_backend):
+    setup, backend = setup_backend
+    setup.apply(setup.preview(draft(setup), HARDWARE)['token'], HARDWARE)
+    values = draft(setup)
+    assert values['inverter_id'] == 'inverter1'
+    values['inverter_id'] = 'other'
+    with pytest.raises(BackendError) as error:
+        setup.preview(values, HARDWARE)
+    assert (error.value.reason, error.value.fields) == ('invalid_type', ['resource'])
+    assert list(backend.current['devices']['inverters']) == ['inverter1']
+
+
+def test_an_inverter_assigned_after_the_preview_stops_the_setup(setup_backend):
+    setup, backend = setup_backend
+    token = setup.preview(draft(setup), HARDWARE)['token']
+    backend.current['devices']['inverters'] = {'other': {'device_id': 'other', 'battery_id': HARDWARE[0]['resource']}}
+    with pytest.raises(BackendError) as error:
+        setup.apply(token, HARDWARE)
+    assert error.value.reason == 'setup_conflict'
+
+
+def test_a_site_without_storage_and_pv_gets_the_inverter_eos_needs(setup_backend):
+    setup, backend = setup_backend
+    hardware = HARDWARE[1:]
+    values = {**setup.load(hardware, LOCATION)['draft'], 'planes': [], 'pv_provider': 'keep'}
+    backend.current['pvforecast'] = {'provider': None, 'planes': []}
+    setup.apply(setup.preview(values, hardware)['token'], hardware)
+    assert [row['battery_id'] for row in backend.current['devices']['inverters'].values()] == [None]
+
+
 @pytest.mark.parametrize('rates', [[], [True], [1.5], 'full'])
 def test_invalid_charge_rates_never_write_configuration(setup_backend, rates):
     setup, backend = setup_backend
@@ -482,4 +532,120 @@ def test_an_eos_without_a_known_horizon_setting_is_rejected_before_writing(setup
     with pytest.raises(BackendError) as error:
         setup.preview(draft(setup), HARDWARE)
     assert error.value.reason == 'setup_unsupported'
+    assert not any(method == 'PUT' for method, _, _ in backend.calls)
+
+
+def submitted(backend):
+    return next(payload for method, path, payload in backend.calls if method == 'PUT' and path == '/v1/config')
+
+
+def test_a_new_tibber_token_is_written_but_never_shown_and_confirmed_although_eos_masks_it(setup_backend):
+    setup, backend = setup_backend
+    backend.current['elecprice'] = {'provider': 'ElecPriceFixed'}
+    loaded = setup.load(HARDWARE, LOCATION)
+    assert loaded['tibber_token_stored'] is False and 'tibber_token' not in loaded['draft']
+    values = {**loaded['draft'], 'price_provider': 'ElecPriceTibber', 'fee_ct': 0, 'vat_percent': 0}
+    with pytest.raises(BackendError) as error:
+        setup.preview(values, HARDWARE)
+    assert (error.value.reason, error.value.fields) == ('provider_missing', ['tibber_token'])
+    for wrong in ('short', 'with space inside', 42):
+        with pytest.raises(BackendError, match='rejected'):
+            setup.preview({**values, 'tibber_token': wrong}, HARDWARE)
+    preview = setup.preview({**values, 'tibber_token': 'tibber_pat_new-token-value', 'tibber_home_id': 'home-1'}, HARDWARE)
+    assert 'tibber_pat' not in json.dumps(preview)
+    assert {'path': 'elecprice/tibber/access_token', 'before': None, 'after': '***'} in preview['changes']
+    assert setup.apply(preview['token'], HARDWARE)['ok']
+    assert backend.current['elecprice']['tibber'] == {'access_token': 'tibber_pat_new-token-value', 'home_id': 'home-1'}
+    assert backend.request('http://eos/v1/config')['elecprice']['tibber']['access_token'] == '***'
+    assert setup.load(HARDWARE, LOCATION)['tibber_token_stored'] is True
+
+
+def test_without_a_new_tibber_token_the_one_eos_holds_stays(setup_backend):
+    setup, backend = setup_backend
+    values = {**draft(setup), 'price_provider': 'ElecPriceTibber', 'fee_ct': 0, 'vat_percent': 0, 'tibber_token': ''}
+    setup.apply(setup.preview(values, HARDWARE)['token'], HARDWARE)
+    assert 'tibber' not in submitted(backend)['elecprice']
+    assert backend.current['elecprice']['tibber']['access_token'] == 'secret-not-for-browser'
+    fees = submitted(backend)['elecfee']['elecfeefixed']
+    # Tibber's price already holds taxes and grid fees.
+    assert fees['consumption_amt_kwh']['windows'][0]['value'] == 0 and fees['consumption_percent_amt']['windows'][0]['value'] == 0
+
+
+@pytest.mark.parametrize('provider,extra', [
+    ('FeedInTariffEnergyCharts', {'energycharts': {'bidding_zone': 'AT'}}),
+    ('FeedInTariffSMARD', {}),
+])
+def test_direct_marketing_sells_at_the_exchange_price_minus_the_marketer_fee(setup_backend, provider, extra):
+    setup, backend = setup_backend
+    values = {**draft(setup), 'price_provider': 'ElecPriceEnergyCharts', 'fee_ct': 15, 'vat_percent': 19,
+              'feedin_provider': provider, 'feedin_bidding_zone': 'AT', 'feedin_fee_ct': 0.4, 'direct_marketing': True}
+    setup.apply(setup.preview(values, HARDWARE)['token'], HARDWARE)
+    patch = submitted(backend)
+    assert patch['feedintariff'] == {'provider': provider, 'direct_marketing_enabled': True, **extra}
+    fees = patch['elecfee']['elecfeefixed']
+    assert fees['feedin_amt_kwh']['windows'][0]['value'] == 0.004 and fees['feedin_percent_amt']['windows'][0]['value'] == 0
+    loaded = draft(setup)
+    assert (loaded['feedin_provider'], loaded['direct_marketing'], round(loaded['feedin_fee_ct'], 6)) == ('keep', True, 0.4)
+    assert loaded['feedin_bidding_zone'] == ('AT' if extra else 'DE-LU')
+
+
+def test_a_fixed_feed_in_clears_the_marketer_fee_and_turns_direct_marketing_off(setup_backend):
+    setup, backend = setup_backend
+    backend.current['feedintariff'].update(direct_marketing_enabled=True)
+    values = {**draft(setup), 'price_provider': 'ElecPriceFixed', 'feedin_provider': 'FeedInTariffFixed', 'feedin_ct': 0,
+              'feedin_fee_ct': 0, 'direct_marketing': False}
+    setup.apply(setup.preview(values, HARDWARE)['token'], HARDWARE)
+    patch = submitted(backend)
+    assert patch['feedintariff']['direct_marketing_enabled'] is False
+    assert patch['feedintariff']['feedintarifffixed']['feed_in_tariff_amt_kwh']['windows'][0]['value'] == 0
+    assert patch['elecfee']['elecfeefixed']['feedin_amt_kwh']['windows'][0]['value'] == 0
+
+
+def test_feed_in_settings_eos_cannot_take_are_rejected_before_writing(setup_backend):
+    setup, backend = setup_backend
+    base = draft(setup)
+    for values, field in (({'feedin_provider': 'FeedInTariffEnergyCharts', 'feedin_bidding_zone': 'XX'}, 'feedin_bidding_zone'),
+                          ({'feedin_provider': 'FeedInTariffSomething'}, 'feedin_ct'),
+                          ({'direct_marketing': 'yes'}, 'direct_marketing'),
+                          ({'feedin_fee_ct': 500}, 'feedin_fee_ct'), ({'feedin_fee_ct': -0.2}, 'feedin_fee_ct'),
+                          # Without fixed fees in EOS a deduction would change its consumption fees as well.
+                          ({'feedin_fee_ct': 0.4}, 'feedin_fee_ct')):
+        with pytest.raises(BackendError) as error:
+            setup.preview({**base, **values}, HARDWARE)
+        assert field in error.value.fields
+    backend.current['feedintariff']['providers'] = ['FeedInTariffFixed']
+    with pytest.raises(BackendError):
+        setup.preview({**base, 'feedin_provider': 'FeedInTariffSMARD'}, HARDWARE)
+    # An EOS without the switch: turning it on is unsupported, leaving it off writes nothing.
+    schemas = backend.api['components']['schemas']
+    schemas['FeedInTariffCommonSettings-Input']['properties'].pop('direct_marketing_enabled')
+    with pytest.raises(BackendError, match='rejected'):
+        setup.preview({**base, 'direct_marketing': True}, HARDWARE)
+    assert 'feedintariff' not in str(setup.preview({**base, 'direct_marketing': False}, HARDWARE)['changes'])
+    assert not any(method == 'PUT' for method, _, _ in backend.calls)
+
+
+def test_consumption_fee_zones_replace_the_single_fee_and_are_shown_again(setup_backend):
+    setup, backend = setup_backend
+    zones = [{'start': '00:00', 'fee_ct': 10}, {'start': '06:00', 'fee_ct': 16}, {'start': '17:00', 'fee_ct': 20},
+             {'start': '21:00', 'fee_ct': 16}]
+    values = {**draft(setup), 'price_provider': 'ElecPriceEnergyCharts', 'fee_ct': 16, 'vat_percent': 19, 'fee_zones': zones}
+    setup.apply(setup.preview(values, HARDWARE)['token'], HARDWARE)
+    windows = submitted(backend)['elecfee']['elecfeefixed']['consumption_amt_kwh']['windows']
+    assert [(row['start_time'], row['duration'], row['value']) for row in windows] == [
+        ('00:00:00', 'PT6H', .1), ('06:00:00', 'PT11H', .16), ('17:00:00', 'PT4H', .2), ('21:00:00', 'PT3H', .16)]
+    loaded = draft(setup)
+    assert loaded['fee_zones'] == zones and loaded['fee_ct'] == 0
+    # Applied unchanged (as the panel does), the zones stay.
+    changes = setup.preview(loaded, HARDWARE)['changes']
+    assert not any(row['path'].startswith('elecfee/elecfeefixed/consumption_amt_kwh') for row in changes)
+
+
+@pytest.mark.parametrize('zones', [[{'start': '00:00', 'fee_ct': -1}], [{'start': '00:00', 'price_ct': 1}], [], 'x'])
+def test_invalid_fee_zones_never_write_configuration(setup_backend, zones):
+    setup, backend = setup_backend
+    values = {**draft(setup), 'price_provider': 'ElecPriceEnergyCharts', 'fee_zones': zones}
+    with pytest.raises(BackendError) as error:
+        setup.preview(values, HARDWARE)
+    assert error.value.fields == ['fee_zones']
     assert not any(method == 'PUT' for method, _, _ in backend.calls)

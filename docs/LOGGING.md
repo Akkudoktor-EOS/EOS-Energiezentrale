@@ -21,6 +21,10 @@ HTTP-Debugmeldungen verwenden `eos_prediction_series`, ohne URL, Rohantwort oder
 Preiswerte zu protokollieren. Erfolgreiche Folgeabrufe beheben die Meldung.
 Nicht mehr aktuelle Preisintervalle und mindestens zwei Minuten alte Abrufe
 werden für Livewerte, Steuerung und neue Bilanzbuchungen verworfen.
+Bis der erste Preisabruf nach dem Start oder nach einer neuen EOS-Einrichtung
+beantwortet ist, höchstens zwei Minuten lang, ist der Preis noch unbekannt
+(Ursache `pending`) und erzeugt keine Warnung `sources_unavailable`; ein
+fehlgeschlagener Abruf beendet diese Wartezeit sofort.
 
 Der EOS-Einrichtungsassistent verwendet die Kennung `api/eos_setup` für Anzeige,
 Backend-Log und Diagnose. Ungültige Eingaben, abgelaufene Vorschauen,
@@ -100,6 +104,28 @@ Die Anordnung der Übersicht verwendet die Kennung `api/overview` für Anfragen,
 (`overview_layout_invalid`; die Standardanordnung wird angezeigt, bis eine neue
 gespeichert ist) und `overview` für nicht verfügbare Monats- oder Jahresauswertungen
 (`report_unavailable`). Inhalte der Anordnung und Messwerte werden nicht protokolliert.
+
+Haushaltsgeräte verwenden `api/appliances` für Anfragen des Panels, `appliances` für unlesbare
+gespeicherte Geräte (`appliances_unreadable`; die Datei `appliances.json` bleibt unverändert, die übrige
+Regelung läuft weiter) und `appliances_eos`, wenn EOS die Läufe nicht übernimmt
+(`appliances_unconfirmed`; Grund `appliances_unsupported` bei einem EOS ohne Haushaltsgeräte). Starts,
+Enden und verpasste Zeitfenster erscheinen als `Appliance run started/finished/missed its window:
+appliance=<kennung>`. Ein fehlgeschlagener oder unbestätigter Schaltbefehl erscheint als `appliance_command`
+mit der Kennung `appliance/<kennung>` und dem Grund (`entity_unavailable`, `settings_unconfirmed`,
+`entity_in_use`), solange er besteht, und danach als behoben. Ein Start über eine Programmauswahl, der auf das
+Gerät wartet, erscheint nicht als Fehler, sondern einmal je Änderung als Hinweis `appliances_waiting` (Kennung
+`appliance_waiting`, Grund `release_missing` Fernstart nicht freigegeben, `appliance_not_ready` Gerät nicht
+bereit, `program_missing` Programm nicht mehr angeboten oder `power_on_unanswered` Gerät eingeschaltet, aber nicht
+bereit; die beiden Letzten als Warnung) und danach als behoben. Das Einschalten selbst steht einmal je Start als
+`Appliance switched on for its start: appliance=<kennung>` im Protokoll.
+`appliances_unsaved` steht an,
+solange eine bereits geltende Entscheidung (Ausschalten, Entzug des automatischen Starts) nicht gespeichert
+werden konnte. Befehle an Geräte laufen außerhalb des
+Regeltakts; ein hängendes Gerät verzögert Speicher und Wallbox nicht.
+Die Kennung entsteht aus dem Gerätenamen; Entitäten und Messwerte werden nicht protokolliert.
+Änderungen über die Entitäten eines Haushaltsgeräts erscheinen als `Appliance settings changed:
+appliance=<kennung> keys=<namen> source=<quelle>` ohne Werte; eine abgelehnte Änderung als Hinweis
+`invalid_settings` bzw. `change_unconfirmed` unter `api/appliances`.
 
 Bestätigter Notstrombetrieb erscheint als normale Information (`INFO`)
 `backup_power_active`, ein nicht
@@ -195,7 +221,9 @@ und Warnung im Log, wenn er 30 Sekunden anhält. Andere Lesefehler, etwa HTTP 40
 oder ungültige Antworten, erscheinen sofort; die Regelung überbrückt sie trotzdem
 höchstens 30 Sekunden (Wallbox: 120 Sekunden). Überschreitet der frische Netzbezug
 während einer überbrückten Wallbox-Ablesung die Netzbezugsgrenze, stoppt die Regelung
-die Wallbox trotzdem (`grid_limit_during_wallbox_hold`).
+die Wallbox trotzdem (`grid_limit_during_wallbox_hold`), ebenso bei erreichtem Ladeziel
+(`no_charge_demand`) und an der Speicher-Untergrenze der PV-Unterstützung
+(`battery_support_floor`). Ein gescheiterter Stopp wird im nächsten Zyklus wiederholt.
 Beginn und Ende einer solchen Überbrückung stehen nur im Debug-Log:
 `Device reading held: area=<wallbox_read|battery_read>` und
 `Device reading hold ended: area=… reason=<valid_reading|not_held>`.
@@ -240,13 +268,25 @@ zurück, beginnt die 30-Sekunden-Frist neu. Ein einzelner Timeout eines Befehls,
 nach einem früheren Ausfall länger nicht gesendet wurde (z. B. `release` oder `apply`
 nach einem Planwechsel), erscheint so nicht mehr sofort als Fehler.
 
+Verbietet der Zustand eines Speichers einen Befehl, wird nichts geschrieben und nicht
+wiederholt; `runtime` nennt die Ursache unter `details.reason` mit eigenem Hinweistext:
+`storage_mode` (Huawei: nicht „Eigenverbrauch maximieren“), `forcible_foreign` (fremde
+erzwungene Ladung/Entladung), `telemetry_missing` (kein gültiger Akkuzustand),
+`device_identity` (anderes Gerät am Anschluss) oder `power_limits_invalid`. Lehnt der
+Speicher ein von EOS geplantes Netzladen ab, weil „Laden aus dem Netz“ im Wechselrichter
+ausgeschaltet ist (`reason` `grid_charge_disabled`), läuft die Steuerung dagegen weiter:
+Sie hält den Ladestand (Entladesperre, PV-Laden bleibt möglich), und die Warnung
+`battery_grid_charge` (Kennung `system/battery_grid_charge`) bleibt sichtbar, bis Netzladen
+wieder angenommen wird oder nicht mehr geplant ist; Beginn und Ende stehen im Log.
+
 Ist ein Gerät während der Steuerung nicht erreichbar (auch Modbus-Ausnahme 10 oder 11
 eines Gateways wie des Victron GX), erscheint statt `runtime`
 die Warnung `control_resume`: Die Steuerung ist pausiert und wird jede Minute
 wieder aufgenommen. Gelingt ein Regelzyklus, wird `control_resume` als behoben
 protokolliert. Nach 30 Minuten ohne Verbindung wird daraus der Fehler `runtime`,
 und die Steuerung bleibt aus. Eine nicht bestätigte Freigabe während des Ausfalls
-bleibt der Fehler `release`.
+bleibt der Fehler `release` und wird in jedem Zyklus wiederholt. Er endet, sobald eine
+Freigabe bestätigt ist oder die wieder aufgenommene Steuerung das Gerät erneut regelt.
 
 Die Meldungskennung bleibt zwischen Anzeige, Log und Diagnosedaten gleich.
 `sources_unavailable` enthält beispielsweise den Messwerttyp `solar`, die Ursache
@@ -275,6 +315,40 @@ logger:
 Für die Dauer einer Fehlersuche kann statt `info` der Wert `debug` genutzt werden.
 Home Assistants eigene Log-Konfiguration entscheidet über Speicherung und Filterung.
 Bei einem auf `error` eingeschränkten Logger werden Warnungen entsprechend gefiltert.
+
+Die Seite **Prognosen** liest die Übersicht über die Panelaktion `forecast_overview`. Schlägt das Lesen aus
+EOS fehl (Netzwerk-, HTTP- oder Formatfehler), erscheint die Kennung `forecast_overview` mit festen
+Fehlerdetails (Ausnahmeklasse, HTTP-Status), und die Seite zeigt „nicht lesbar“; der nächste erfolgreiche
+Abruf behebt die Meldung. Ein EOS ohne den Endpunkt (HTTP 404 oder 405) ist keine Störung: Die Antwort
+trägt den Status `unsupported`, es gibt weder Meldung noch Logeintrag. Prognose-, Mess- und Preiswerte
+werden nicht protokolliert. Der Wert der Restladung und die Kostenaufteilung des Plans stammen aus einer
+zweiten Abfrage; schlägt sie fehl, bleibt die Übersicht vollständig, die Kennung `plan_value` erscheint mit
+festen Fehlerdetails (Ausnahmeklasse, HTTP-Status), und der nächste erfolgreiche Abruf behebt sie. Ein EOS ohne
+diese Werte (HTTP 404 oder 422, noch kein Lauf) ist keine Störung. Die Antwort mit einem Lesefehler wird nicht
+zwischengespeichert, der nächste Abruf liest also gleich wieder. Die Preisstufen, das günstigste Fenster und die
+Preistabelle des Backends werden aus den Preisdaten der Übersicht berechnet; kann es sie nicht lesen (etwa wegen
+eines unmöglichen Zeitstempels), fehlen nur diese Angaben, die Kennung `price_facts` erscheint mit festen
+Fehlerdetails (Ausnahmeklasse), und der nächste Abruf mit lesbaren Daten behebt sie.
+
+Die Kennfeld-Ansicht (Einstellungen → **Kennfelder**) liest und schreibt über die Panelaktion `profiles`. Das Öffnen
+schreibt nichts. Ein Speichern wird mit INFO protokolliert (`EOS map saved: device_type=… device=… profile=… status=…`:
+Gerätetyp, Geräte-ID, Profilname, Ergebnis; keine Kurven- oder Messwerte); das Entfernen einer eigenen Profildatei, die ein
+Standardprofil ersetzt, ebenfalls mit INFO (`EOS profile override removed: device_type=… device=… profile=… status=…`, dieselben
+Felder). Schlägt das Lesen oder Schreiben fehl
+(Netzwerk-, HTTP- oder Formatfehler), erscheint die Kennung `profiles` mit festen Fehlerdetails (Ausnahmeklasse,
+HTTP-Status), und die Ansicht nennt den Grund in einfachen Worten; ein erfolgreicher Folgeabruf behebt die Meldung. Eine
+Ablehnung durch die Integration selbst (geändertes Profil, ungültiger Name oder ungültige Kurve) ist keine
+Störung: Sie steht nur in der Antwort, ohne Meldung und ohne Logeintrag, und eingegebene Werte werden nie zurückgegeben. Lehnt
+EOS eine Änderung mit einer Meldung ab (HTTP 400, 409 oder 422), steht diese Meldung als einfacher Text in der Antwort an die
+Ansicht (höchstens 600 Zeichen, ohne Steuerzeichen); sie kommt weder in den Log noch in die Meldung `profiles`. Ist
+ein Profil in EOS gespeichert, die Konfigurationsdatei aber nicht beschreibbar (HTTP 409), meldet die Ansicht „gespeichert, aber
+nicht dauerhaft“ und der Log enthält eine WARNING `EOS profile change is not saved to the configuration file:
+exception=…`. HTTP-Debugmeldungen der Profil-Endpunkte verwenden `eos_profile`, ohne URL, Rohantwort oder Kennfeldwerte. Die Operationen
+`curve` (Verlustmodell anpassen) und `check` (physikalische Prüfung) protokollieren nichts. `check` rechnet nur mit den Angaben
+der Anfrage, greift nicht auf EOS zu und wartet nicht auf die Arbeitssperre; es läuft im Executor, damit eine große Karte
+die Ereignisschleife nicht blockiert. `curve` liest die Geräte aus EOS (für die Achse des Verlustmodells, die höchste C-Rate der
+Geräte, die die Kurve nutzen), unter der Arbeitssperre wie jede andere EOS-Abfrage und ebenfalls im Executor. Scheitert dieses Lesen,
+erscheint wie oben die Kennung `profiles` mit festen Fehlerdetails; die Kurve selbst ist reine Rechnung und verändert nichts.
 
 ## Plugin- und Konfigurationsfehler
 
@@ -326,6 +400,19 @@ Ein Ursachenwechsel wird als Änderung, Laden oder das Ende der Freigabe als Beh
 protokolliert. Der Hinweis beeinflusst die Regelung nicht. Ohne Fahrzeug-SoC (Gastfahrzeug
 oder Fahrzeug ohne SoC-Sensor) erscheint er auch, wenn das Fahrzeug voll ist.
 
+Die Prüfung der Messwerte des Hauses (PV, Netz, Hausverbrauch) liest Stundenmittel von sieben
+Tagen aus der Statistik von Home Assistant und dem lokalen Verlauf, zwei Minuten nach dem
+Start und danach täglich (stündlich, solange der Verlauf fehlt). Findet sie etwas, erscheint
+der Hinweis `measurement_check` (Kennung `system/measurement_check`, Stufe Info) mit den
+betroffenen Messgrößen; die Einzelheiten stehen in der Diagnose der Messquellen. Ein
+Prüffehler erscheint nur als WARNING `Measurement check failed (<Ausnahmetyp>)` (in der
+Einrichtung: `Measurement check could not run (<Ausnahmetyp>)`) und beeinflusst die Regelung
+nie. Beim Einschalten der Steuerung muss ein klarer Befund einmal bestätigt werden
+(INFO `Measurement check: findings confirmed when the control was switched on: <Befundcodes>`);
+die Steuerung wird nie gesperrt. Gespeichert wird nur, welche Befunde bestätigt wurden
+(`measurement_check.json`). Zahlen der Prüfung, Sensornamen und Messwerte stehen weder im
+Log noch im Hinweis.
+
 Kann die EOS-Prognose nicht gelesen werden, erscheint `forecast` (Kennung
 `system/forecast`) mit der festen Ursache unter `details.reason`: `timeout` (EOS antwortet
 nicht rechtzeitig), `unreachable` (keine Verbindung), `http_error` (EOS meldet einen
@@ -344,6 +431,12 @@ Energiezentrale deshalb ein Ladeziel ersatzweise selbst, erscheint `plan_fallbac
 `details.reason` `charge` oder `wait` und `details.prices`. Das Log enthält nur
 `Vehicle plan fallback: state=…`, ohne Ladestand, Ziel oder Preise; fehlen die Preise, zusätzlich
 den Ausnahmetyp. Mit einem gültigen Plan wird der Hinweis als behoben protokolliert.
+
+Die Einspeisesperre bei negativem Preis erscheint als `export_block` (Kennung `system/export_block`,
+Stufe info) mit `details.reason` `negative_price`, `price_unknown` oder `unsupported` (der
+Speicher-Baustein kann die Einspeisung nicht sperren). Das Log enthält je Wechsel eine Zeile
+`Export block: state=…`, ohne Preise; ein nicht lesbarer Einspeisetarif steht als Warnung mit dem
+Ausnahmetyp im Log, die Regelung läuft mit der zuletzt gelesenen Reihe weiter.
 
 Kann die Zuordnung von Fahrzeugen zu Wallboxen nicht in `assignment.json` gespeichert
 werden, erscheint `assignment_save` (Kennung `system/assignment_save`) mit dem
@@ -491,6 +584,8 @@ connection, or Modbus gateway exception 10/11) raises the warning `control_resum
 paused, not stored as switched off, and taken back every minute once readings and
 an EOS plan are valid. After 30 minutes it becomes the `runtime` error and control
 stays off. Refusals and wrong confirmations of a device still switch control off.
+An unconfirmed release during the outage remains the `release` error and is retried
+every cycle. It ends once a release is confirmed or resumed control commands the device again.
 
 A single failed read of a storage device that reports the power supply raises
 `backup_power_unknown` only once the last confirmed grid report is older than
@@ -510,7 +605,9 @@ a notice and log warning only once it lasts 30 seconds. Other read failures, suc
 as HTTP 404 or invalid answers, appear at once; control still bridges them for at
 most 30 seconds (a wallbox: 120 seconds). If the fresh grid import exceeds the grid
 limit while a wallbox reading is bridged, control still stops the wallbox
-(`grid_limit_during_wallbox_hold`).
+(`grid_limit_during_wallbox_hold`), as it does when the charge target is reached
+(`no_charge_demand`) and at the lowest storage SoC of PV support (`battery_support_floor`).
+A failed stop is repeated in the next cycle.
 The start and end of such a bridge are only in the debug log:
 `Device reading held: area=<wallbox_read|battery_read>` and
 `Device reading hold ended: area=… reason=<valid_reading|not_held>`.
@@ -596,6 +693,17 @@ back, the 30-second period starts again. A single timeout of a command not sent 
 a while after an earlier outage (e.g. `release` or `apply` after a plan change) thus
 no longer appears as an error at once.
 
+If the state of a storage forbids a command, nothing is written and nothing is retried;
+`runtime` names the cause under `details.reason` with its own notice text: `storage_mode`
+(Huawei: not "Maximise self-consumption"), `forcible_foreign` (a forced charge/discharge
+from elsewhere), `telemetry_missing` (no valid battery state), `device_identity` (another
+device at the connection) or `power_limits_invalid`. If the storage refuses a grid charge
+planned by EOS because "Charge from grid" is off in the inverter (`reason`
+`grid_charge_disabled`), control keeps running instead: it holds the state of charge (no
+discharge, PV charging stays possible), and the warning `battery_grid_charge` (ID
+`system/battery_grid_charge`) stays visible until a grid charge is accepted again or no
+longer planned; its start and end are logged.
+
 Plugin reads are monitored independently of the selected HA measurement sources.
 Exceptions, suppressed partial failures, incomplete/invalid telemetry and missing
 charger controls are logged per instance, with plugin ID, ordinal scope and safe
@@ -626,6 +734,19 @@ as a change; charging or the end of the release as resolved. The notice never af
 control. Without a vehicle SoC (guest vehicle or vehicle without SoC sensor) it also
 appears when the vehicle is full.
 
+The check of the house measurements (PV, grid, house consumption) reads hourly means of
+seven days from the Home Assistant statistics and the local history, two minutes after
+the start and then daily (hourly while there is no history). If it finds something, the
+notice `measurement_check` (ID `system/measurement_check`, level info) appears with the
+measurements concerned; the details are in the diagnostics of the measurement sources. A
+failing check only appears as the WARNING `Measurement check failed (<exception type>)` (in
+the setup: `Measurement check could not run (<exception type>)`) and never affects control.
+A clear finding must be confirmed once when the control is switched on (INFO
+`Measurement check: findings confirmed when the control was switched on: <finding codes>`);
+the control is never locked. Only which findings were confirmed is stored
+(`measurement_check.json`). Numbers of the check, sensor names and measured values appear
+neither in the log nor in the notice.
+
 If the EOS forecast cannot be read, `forecast` (ID `system/forecast`) appears with the
 fixed cause in `details.reason`: `timeout` (EOS did not answer in time), `unreachable`
 (no connection), `http_error` (EOS returned an HTTP error), `start_unknown` (the
@@ -642,6 +763,12 @@ own, `plan_fallback` (ID `system/plan_fallback` or `vehicle/<n>/plan_fallback`) 
 warning with `details.reason` `charge` or `wait` and `details.prices`. The log only contains
 `Vehicle plan fallback: state=…` without SoC, goal or prices; without prices also the exception
 type. A valid plan logs the notice as resolved.
+
+The grid export block at a negative price appears as `export_block` (ID `system/export_block`,
+severity info) with `details.reason` `negative_price`, `price_unknown` or `unsupported` (the
+storage plugin cannot block grid export). The log has one `Export block: state=…` line per change,
+without prices; an unreadable feed-in tariff is logged as a warning with the exception type, and
+control goes on with the last series read.
 
 If the assignment of vehicles to wallboxes cannot be saved to `assignment.json`,
 `assignment_save` (ID `system/assignment_save`) appears with the exception type.
@@ -724,3 +851,34 @@ to the backend after reconnect/restart. Old reports from cached previous panels 
 acknowledged and discarded without logging or persistence. Ordinary panel requests
 during HA startup do not produce integration-not-ready log spam. Other integrations'
 service failures remain HA/the respective integration's responsibility.
+
+The page **Forecasts** reads the overview through the panel action `forecast_overview`. If reading it
+from EOS fails (network, HTTP or format error), the notice `forecast_overview` appears with fixed
+details (exception class, HTTP status) and the page says the data cannot be read; the next successful
+read resolves it. An EOS without the endpoint (HTTP 404 or 405) is no fault: the answer carries the
+status `unsupported`, with neither notice nor log entry. Forecast, measurement and price values are not
+logged. The worth of the battery charge left at the plan end and the cost split of the plan come from a second
+request; if it fails, the overview stays complete, the notice `plan_value` appears with fixed details
+(exception class, HTTP status) and the next successful read resolves it. An EOS without these values (HTTP 404
+or 422, no run yet) is no fault. An answer with a read error is not cached, so the next request reads again.
+The price levels, the cheapest stretch and the price table of the backend are worked out from the price data of the
+overview; if it cannot read them (an impossible time stamp, say), only these facts are missing, the notice
+`price_facts` appears with fixed details (exception class) and the next request with readable data resolves it.
+
+The characteristic-map view (Settings → **Characteristic maps**) reads and writes through the panel action `profiles`.
+Opening it writes nothing. A save is logged at INFO (`EOS map saved: device_type=… device=… profile=… status=…`: device
+type, device id, profile name, result; no curve or measured values); removing an own profile file that replaces a standard
+profile is logged at INFO as well (`EOS profile override removed: device_type=… device=… profile=… status=…`, the same
+fields). If reading or writing fails (network, HTTP or format
+error), the notice `profiles` appears with fixed details (exception class, HTTP status) and the view says the reason in
+plain words; a successful follow-up resolves it. A refusal by the integration itself (changed profile, invalid
+name or curve) is no fault: it appears only in the answer, with neither notice nor log entry, and submitted values are never
+echoed. If EOS refuses a change with a message (HTTP 400, 409 or 422), that message appears as plain text in the answer to the
+view (at most 600 characters, no control characters); it reaches neither the log nor the notice `profiles`. If a profile is stored in EOS but the configuration file cannot be written (HTTP 409), the view reports "saved,
+but not permanent" and the log carries a WARNING `EOS profile change is not saved to the configuration file:
+exception=…`. HTTP debug messages of the profile endpoints use `eos_profile`, without URL, raw response or map values. The operations
+`curve` (fit the loss model) and `check` (physical check) log nothing. `check` computes only from the data of the request,
+does not access EOS and does not wait for the work lock; it runs in the executor so that a large map does not block the event
+loop. `curve` reads the devices from EOS (for the axis of the loss model: the highest C-rate of the devices that use the curve),
+under the work lock like every other EOS request and in the executor as well. If that read fails, the notice `profiles` appears
+with fixed details as above; the curve itself is plain arithmetic and changes nothing.

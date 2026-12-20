@@ -7,7 +7,13 @@ from ..sdk.issues import safe_kind
 ERROR_MESSAGES = {key: 'notice.' + key for key in (
     'eos', 'eos_price', 'accounting', 'device_pending', 'goal', 'runtime', 'forecast', 'release',
     'battery_limits', 'vehicle_limits', 'eos_measurements', 'wallbox', 'wallbox_stop', 'battery_read', 'wallbox_read', 'control_persistence', 'connection', 'control_resume',
-    'vehicle_idle', 'assignment_save', 'thermal', 'sg_relay', 'sg_flex')}
+    'vehicle_idle', 'assignment_save', 'battery_grid_charge', 'thermal', 'sg_relay', 'sg_flex')}
+# The measurements of the house EOS can plan without (it then uses the yearly consumption). While the control is
+# off, a missing one is a calm hint, not a warning; with the control on, the control relies on them.
+HOUSE_MEASUREMENTS = frozenset(('grid', 'house_total', 'solar'))
+# The measurement keys of the panel texts for the readings the check names.
+CHECK_MEASUREMENTS = {'solar': 'solar', 'grid': 'grid', 'house': 'house_total', 'battery': 'battery_charge'}
+EXPORT_BLOCK_REASONS = ('negative_price', 'price_unknown', 'unsupported')
 CRITICAL = {'runtime', 'release', 'wallbox_stop', 'control_persistence'}
 CONTROL_STATUSES = ('waiting', 'read_only', 'backup', 'power_supply_waiting', 'cached_eos', 'syncing_vehicle', 'planning_vehicle', 'active')
 BATTERY_LIMIT_STATUSES = ('failed', 'confirmed', 'pending', 'unmanaged')
@@ -30,6 +36,17 @@ def view_state(data, now):
         message = 'backup_power_paused' if backup and data.get('armed') and data.get('control_paused') else code
         notices.append({'id':'system/power_supply', 'code':code, 'message':'notice.'+message,
                         'severity':'info' if backup else 'warning', 'scope':'system', 'details':{}})
+    if data.get('eos_planning') == 'external':
+        notices.append({'id': 'system/eos_planning', 'code': 'eos_external_planning', 'message': 'notice.eos_external_planning',
+                        'severity': 'info', 'scope': 'system', 'details': {}})
+    check = data.get('measurement_check')
+    if isinstance(check, dict) and check.get('status') in ('finding', 'note'):
+        # A calm hint: the details are in the diagnostics of the settings, the change under Configure.
+        named = sorted({CHECK_MEASUREMENTS[field] for item in check.get('findings') or () for field in item.get('fields') or ()
+                        if field in CHECK_MEASUREMENTS})
+        notices.append({'id': 'system/measurement_check', 'code': 'measurement_check',
+                        'message': 'notice.measurement_check' if named else 'notice.measurement_check_general',
+                        'severity': 'info', 'scope': 'system', 'measurements': named, 'details': {}})
     vehicles = data.get('vehicles') or [data]
     scopes = [(data, 'system', None)] + [(vehicle, f'vehicle/{index}', vehicle.get('name'))
         for index, vehicle in enumerate(vehicles[1:], 2)]
@@ -54,11 +71,16 @@ def view_state(data, now):
                 message = 'notice.forecast_' + details['reason']
             elif area == 'eos' and code == 'eos' and details.get('reason') in ('plan_stale', 'plan_incomplete'):
                 message = 'notice.eos_' + details['reason']
+            elif area == 'battery_failsafe':
+                message = 'notice.battery_failsafe_' + (details.get('reason') if details.get('reason') in
+                                                        ('eos_unreachable', 'plan_expired', 'soc_unknown') else 'plan_expired')
             elif area == 'plan_fallback':
                 message = ('notice.plan_fallback_wait' if details.get('reason') == 'wait' else
                            'notice.plan_fallback_charge' if details.get('prices') else 'notice.plan_fallback_no_prices')
+            elif area == 'export_block':
+                message = 'notice.export_block_' + (details.get('reason') if details.get('reason') in EXPORT_BLOCK_REASONS else 'negative_price')
             notices.append({'id': f'{scope}/{area}', 'code': code, 'message': message,
-                'severity': 'error' if area in CRITICAL else 'warning', 'scope': scope,
+                'severity': 'info' if area == 'export_block' else 'error' if area in CRITICAL else 'warning', 'scope': scope,
                 'vehicle_name': name, 'details': details})
         report = source.get('source_configuration') or {}
         for kind in ('missing', 'unavailable'):
@@ -72,6 +94,13 @@ def view_state(data, now):
                                          not in ('unit_invalid', 'future_sample'))
                             and not (kind == 'unavailable' and key == 'solar'
                                 and (instant(report.get('sources', {}).get(key, {}).get('warning_after')) or now) > now)]
+            if kind == 'missing' and scope == 'system' and not data.get('armed'):
+                optional = [key for key in measurements if key in HOUSE_MEASUREMENTS]
+                measurements = [key for key in measurements if key not in HOUSE_MEASUREMENTS]
+                if optional:
+                    notices.append({'id': f'{scope}/sources_optional', 'code': 'sources_optional',
+                        'message': 'notice.sources_optional', 'severity': 'info', 'scope': scope,
+                        'vehicle_name': name, 'measurements': sorted(optional), 'details': {}})
             if measurements:
                 notices.append({'id': f'{scope}/sources_{kind}', 'code': f'sources_{kind}',
                     'message': f'notice.sources_{kind}', 'severity': 'warning', 'scope': scope,

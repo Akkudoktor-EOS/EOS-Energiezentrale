@@ -7,6 +7,12 @@ updates:
       cronjob: "0 8 * * *"
       timezone: "Europe/Berlin"
     open-pull-requests-limit: 5
+    groups:
+      # All github/codeql-action steps (init, analyze, upload-sarif) must use the same
+      # version; separate PRs fail CodeQL until all of them are updated (see docs/CI.md).
+      codeql-action:
+        patterns:
+          - "github/codeql-action*"
   - package-ecosystem: "pip"
     directory: "/"
     schedule:

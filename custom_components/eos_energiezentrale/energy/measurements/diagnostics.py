@@ -119,5 +119,5 @@ def source_diagnostics(data, now):
     return {'time': live.get('time'), 'sources': _rows(data, now), 'derived': derived,
             'balance': check, 'complete': balance.get('complete', check is not None),
             'estimates': [{'key': key, 'reason': estimates[key]} for key in sorted(estimates)],
-            'deviation_since': balance.get('deviation_since'),
+            'deviation_since': balance.get('deviation_since'), 'check': data.get('measurement_check'),
             'devices': _devices(data), 'vehicles': _vehicles(data), 'heat_pump': _heat_pump(data, now)}

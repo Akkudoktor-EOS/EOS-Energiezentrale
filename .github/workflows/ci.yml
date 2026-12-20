@@ -15,8 +15,11 @@ on:
 permissions:
   contents: read
 
+# Working branches and PRs: a newer run replaces the older one. main: every run gets its
+# own group, so every merge is checked completely. Releases are published by the separate
+# release workflow (release.yml) from a commit whose required checks passed here.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
@@ -163,12 +166,16 @@ jobs:
         id: semgrep_rules
         if: ${{ !cancelled() && steps.semgrep_tools.outcome == 'success' }}
         continue-on-error: true
-        run: python tools/semgrep_scan.py --executable "${{ steps.semgrep_tools.outputs.executable }}" --test
+        env:
+          SEMGREP: ${{ steps.semgrep_tools.outputs.executable }}
+        run: python tools/semgrep_scan.py --executable "$SEMGREP" --test
       - name: Semgrep Python and JavaScript security analysis
         id: semgrep
         if: ${{ !cancelled() && steps.semgrep_tools.outcome == 'success' && steps.semgrep_rules.outcome == 'success' }}
         continue-on-error: true
-        run: python tools/semgrep_scan.py --executable "${{ steps.semgrep_tools.outputs.executable }}" --output "$RUNNER_TEMP/semgrep.json"
+        env:
+          SEMGREP: ${{ steps.semgrep_tools.outputs.executable }}
+        run: python tools/semgrep_scan.py --executable "$SEMGREP" --output "$RUNNER_TEMP/semgrep.json"
       - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
         with:
           version: v0.76.2
@@ -191,13 +198,14 @@ jobs:
       - name: Publish findings to GitHub Code scanning
         id: upload
         if: ${{ !cancelled() && hashFiles('.security-results/*.sarif') != '' }}
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           sarif_file: .security-results
           category: source-security
           wait-for-processing: true
-      # Known advisories of a complete audit await acceptance in dependency_findings;
-      # a scanner error or an incomplete report fails here.
+      # Known advisories of a complete audit await acceptance in dependency_findings,
+      # unless a required reviewer of that environment dismissed each of them in Code
+      # scanning; a scanner error or an incomplete report fails here.
       - name: Classify dependency audit results
         id: dependency_findings
         if: ${{ !cancelled() }}
@@ -205,10 +213,13 @@ jobs:
         env:
           AUDIT: ${{ steps.audit.outcome }}
           NPM_AUDIT: ${{ steps.npm_audit.outcome }}
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
         run: >-
           python tools/dependency_audit.py classify
           --pip-audit-outcome "$AUDIT" --pip-audit "$RUNNER_TEMP/pip-audit.json"
           --npm-audit-outcome "$NPM_AUDIT" --npm-audit "$RUNNER_TEMP/npm-audit.json"
+          --repository "$REPOSITORY" --environment dependency-findings
           --summary "$GITHUB_STEP_SUMMARY" --github-output "$GITHUB_OUTPUT"
       - name: Enforce scanner and reporting results
         if: ${{ !cancelled() }}
@@ -218,6 +229,7 @@ jobs:
           NPM_AUDIT: ${{ steps.npm_audit.outcome }}
           FINDINGS: ${{ steps.dependency_findings.outcome }}
           ACCEPT: ${{ steps.dependency_findings.outputs.accept }}
+          DISMISSED: ${{ steps.dependency_findings.outputs.dismissed }}
           SEMGREP_TOOLS: ${{ steps.semgrep_tools.outcome }}
           SEMGREP_RULES: ${{ steps.semgrep_rules.outcome }}
           SEMGREP: ${{ steps.semgrep.outcome }}
@@ -227,7 +239,7 @@ jobs:
         run: |
           test "$BANDIT" = success
           test "$FINDINGS" = success
-          if [ "$ACCEPT" != true ]; then
+          if [ "$ACCEPT" != true ] && [ "$DISMISSED" != true ]; then
             test "$AUDIT" = success
             test "$NPM_AUDIT" = success
           fi
@@ -312,12 +324,12 @@ jobs:
           COMMIT: ${{ github.sha }}
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-          CHANNEL: ${{ github.ref == 'refs/heads/main' && 'stable' || 'beta' }}
+          CHANNEL: ${{ github.ref == 'refs/heads/main' && 'stable' || 'dev' }}
           BUILD: ${{ github.run_id }}
           BRANCH: ${{ github.ref_name }}
         run: >-
           python tools/release.py plan --repository "$REPOSITORY" --commit "$COMMIT"
-          --channel "$CHANNEL" --beta-number "$BUILD" --branch "$BRANCH"
+          --channel "$CHANNEL" --build "$BUILD" --branch "$BRANCH"
 
   clean_changelog:
     name: Remove released entries from branch draft
@@ -330,7 +342,7 @@ jobs:
       (needs.dependency_findings.result == 'success' || needs.dependency_findings.result == 'skipped') &&
       needs.integration.result == 'success' &&
       github.event_name == 'push' &&
-      github.repository == 'szech77/HA_EOS_Akkodoktor_Energiezentrale' &&
+      github.repository == 'Akkudoktor-EOS/EOS-Energiezentrale' &&
       (startsWith(github.ref, 'refs/heads/feature/') ||
       startsWith(github.ref, 'refs/heads/bug/') || startsWith(github.ref, 'refs/heads/bugfix/'))
     runs-on: ubuntu-24.04
@@ -378,7 +390,7 @@ jobs:
           DISPATCH: ${{ github.event_name == 'workflow_dispatch' }}
           CLEANUP_EXPECTED: >-
             ${{ github.event_name == 'push' &&
-            github.repository == 'szech77/HA_EOS_Akkodoktor_Energiezentrale' &&
+            github.repository == 'Akkudoktor-EOS/EOS-Energiezentrale' &&
             (startsWith(github.ref, 'refs/heads/feature/') ||
             startsWith(github.ref, 'refs/heads/bug/') || startsWith(github.ref, 'refs/heads/bugfix/')) }}
         run: |
@@ -409,50 +421,3 @@ jobs:
           else
             test "$CLEANUP" = skipped
           fi
-
-  publish:
-    name: Publish stable or beta HACS release
-    needs: required
-    if: >-
-      !cancelled() && needs.required.result == 'success' &&
-      github.event_name == 'push' &&
-      github.repository == 'szech77/HA_EOS_Akkodoktor_Energiezentrale' &&
-      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/feature/') ||
-      startsWith(github.ref, 'refs/heads/bug/') || startsWith(github.ref, 'refs/heads/bugfix/'))
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    # Required reviewers are configured in Settings > Environments > release.
-    # GitHub waits before starting this job, including its build and write token.
-    environment: release
-    permissions:
-      contents: write
-    concurrency:
-      group: publish-${{ github.ref }}
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.14"
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "24"
-      # HACS installs the release tag; release.py adds this build to the release commit.
-      - name: Build the Vue bundle from the checked source
-        working-directory: frontend
-        run: |
-          npm ci --ignore-scripts
-          npm run build
-      - name: Publish generated version and immutable release snapshot
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPOSITORY: ${{ github.repository }}
-          COMMIT: ${{ github.sha }}
-          CHANNEL: ${{ github.ref == 'refs/heads/main' && 'stable' || 'beta' }}
-          BUILD: ${{ github.run_id }}
-          BRANCH: ${{ github.ref_name }}
-        run: >-
-          python tools/release.py publish --repository "$REPOSITORY" --commit "$COMMIT"
-          --channel "$CHANNEL" --beta-number "$BUILD" --branch "$BRANCH"

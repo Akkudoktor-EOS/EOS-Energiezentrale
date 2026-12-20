@@ -57,6 +57,27 @@ def test_visible_source_notices_have_matching_safe_transition_logs(caplog):
     assert 'stale' in caplog.text and 'unit_invalid' in caplog.text
 
 
+def check_notices(check):
+    return [notice for notice in view_state({'measurement_check': check}, NOW)['notices'] if notice['code'] == 'measurement_check']
+
+
+def test_a_finding_of_the_measurement_check_is_a_calm_hint_that_names_the_readings():
+    check = {'status': 'finding', 'clear': True, 'confirmed': False, 'findings': [
+        {'code': 'grid_sign', 'fields': ['grid', 'house']}, {'code': 'pv_at_night', 'fields': ['solar']}]}
+    [notice] = check_notices(check)
+    assert (notice['message'], notice['severity'], notice['scope']) == ('notice.measurement_check', 'info', 'system')
+    assert notice['measurements'] == ['grid', 'house_total', 'solar']
+    # A note without a named reading uses the general text; the notice never contains the findings' numbers.
+    [notice] = check_notices({'status': 'note', 'findings': [{'code': 'balance_mismatch', 'fields': [], 'numbers': {'share': .4}}]})
+    assert (notice['message'], notice['measurements']) == ('notice.measurement_check_general', [])
+    assert 'share' not in json.dumps(notice)
+
+
+def test_without_a_finding_or_before_the_first_check_there_is_no_hint():
+    for check in (None, {}, {'status': 'ok', 'findings': []}, {'status': 'no_data', 'findings': [], 'reason': 'no_statistics'}):
+        assert check_notices(check) == []
+
+
 def test_safe_failure_details_distinguish_http_status_connection_and_readback():
     error = HTTPError('http://private-host',503,'private-response',{},None)
     assert failure_details(error) == {'exception':'HTTPError', 'http_status':503}
@@ -129,6 +150,14 @@ def test_mode_history_and_plan_gap_policy_is_computed_in_backend():
     assert charging['end']-charging['start'] == 120000
     assert bands[-1]['kind'] == 'plan' and bands[-1]['mode'] is None
     assert bands[-2]['mode'] == 'FORCED_CHARGE'
+
+
+def test_a_car_that_is_not_plugged_in_has_no_gap_in_its_plan():
+    """EOS plans no unplugged car; unknown connections stay missing data."""
+    for connected, mode in ((False, 'DISCONNECTED'), (None, None)):
+        bands = mode_timeline({'live':{'car_connected':connected}, 'plan':{}}, [], NOW)['car']
+        assert [row['mode'] for row in bands if row['kind'] == 'plan'] == [mode]
+        assert [row['mode'] for row in bands if row['kind'] == 'history'] == [None]
 
 
 def test_departure_form_input_uses_installation_timezone_and_rejects_nonexistent_dst_time():
@@ -216,3 +245,24 @@ def test_planned_battery_intervals_split_where_the_effect_changes_and_keep_the_m
     # Vehicles keep their mode intervals unchanged.
     data['plan']['car'] = [{'time': at(0), 'mode': 'FORCED_CHARGE'}]
     assert all('effect' not in row for row in mode_timeline(data, [], start)['car'])
+
+
+def test_missing_house_measurements_are_a_calm_hint_while_the_control_is_off_and_a_warning_when_it_is_on():
+    report = {'missing': ['grid', 'house_total', 'solar'], 'unavailable': []}
+    notices = view_state({'armed': False, 'source_configuration': report}, NOW)['notices']
+    assert [row['code'] for row in notices] == ['sources_optional']
+    assert notices[0]['severity'] == 'info'
+    assert notices[0]['message'] == 'notice.sources_optional'
+    assert notices[0]['measurements'] == ['grid', 'house_total', 'solar']
+    # The control relies on them: unchanged warning.
+    armed = view_state({'armed': True, 'source_configuration': report}, NOW)['notices']
+    assert [(row['code'], row['severity']) for row in armed] == [('sources_missing', 'warning')]
+
+
+def test_other_missing_configuration_stays_a_warning_next_to_the_house_hint():
+    report = {'missing': ['solar', 'car_soc'], 'unavailable': ['grid']}
+    notices = {row['code']: row for row in view_state({'armed': False, 'source_configuration': report}, NOW)['notices']}
+    assert (notices['sources_optional']['severity'], notices['sources_optional']['measurements']) == ('info', ['solar'])
+    assert (notices['sources_missing']['severity'], notices['sources_missing']['measurements']) == ('warning', ['car_soc'])
+    # A measurement that exists but gives no valid value is a real problem, not a missing option.
+    assert notices['sources_unavailable']['severity'] == 'warning'

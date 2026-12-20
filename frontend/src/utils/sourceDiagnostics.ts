@@ -3,6 +3,8 @@
  * rule; the browser shows them as tables and as an aligned plain-text report.
  */
 import type { Host } from '@/types/host'
+import type { MeasurementCheck } from '@/types/status'
+import { createMeasurementCheck } from '@/utils/measurementCheck'
 import { isNumber } from '@/utils/format'
 
 export interface DiagnosticSource {
@@ -30,6 +32,7 @@ export interface DiagnosticsView {
   readonly complete?: boolean
   readonly estimates?: readonly { readonly key: string; readonly reason: string }[]
   readonly devices?: readonly { readonly name: string; readonly plugin?: string | null; readonly available?: boolean; readonly read_error?: string | null; readonly values?: Readonly<Record<string, number | null>> }[]
+  readonly check?: MeasurementCheck | null
   readonly vehicles?: readonly { readonly name: string; readonly connected?: boolean; readonly car?: number | null; readonly car_soc?: number | null; readonly soc_source?: string | null; readonly car_range?: number | null }[]
   readonly heat_pump?: {
     readonly inputs?: readonly HeatPumpInput[]
@@ -59,10 +62,13 @@ export interface DiagnosticsModel {
   readonly vehicles: readonly { readonly name: string; readonly power: string; readonly soc: string }[]
   /** Heat pump inputs as source rows, then the SG-Ready recommendation as label/value rows. */
   readonly heatPump: { readonly inputs: readonly SourceRow[]; readonly sgReady: readonly { readonly label: string; readonly value: string }[] } | null
+  /** The last check of the house measurements: its state, the clear findings, the notes and the details. */
+  readonly check: { readonly state: string; readonly findings: readonly string[]; readonly notes: readonly string[]; readonly info: readonly string[] } | null
 }
 
 export function createDiagnostics(host: Pick<Host, 't' | 'decimal' | 'locale'>, zone: () => string | undefined) {
   const { t, decimal } = host
+  const check = createMeasurementCheck(host)
   const digits = (unit: string) => (unit === 'W' ? 0 : unit === 'ct/kWh' ? 2 : 1)
   /** Table value: a typographic minus before the absolute value. */
   const number = (value: number | null | undefined, unit: string) => (isNumber(value) ? `${value < 0 ? '−' : ''}${decimal(Math.abs(value), digits(unit))} ${unit}` : '—')
@@ -121,6 +127,8 @@ export function createDiagnostics(host: Pick<Host, 't' | 'decimal' | 'locale'>, 
   const stamp = (time: string | null | undefined, options: Intl.DateTimeFormatOptions) =>
     time ? new Intl.DateTimeFormat(host.locale(), { timeZone: zone(), ...options }).format(new Date(time)) : '—'
 
+  const checked = (view: DiagnosticsView, options: Intl.DateTimeFormatOptions) => check.summary(view.check, stamp(view.check?.time, options))
+
   function model(view: DiagnosticsView | null | undefined): DiagnosticsModel | null {
     if (!view) return null
     const { rows, state, estimates } = derived(view)
@@ -157,6 +165,7 @@ export function createDiagnostics(host: Pick<Host, 't' | 'decimal' | 'locale'>, 
         })),
         sgReady: sgReady(view, number),
       } : null,
+      check: checked(view, { dateStyle: 'short', timeStyle: 'short' }),
     }
   }
 
@@ -191,6 +200,11 @@ export function createDiagnostics(host: Pick<Host, 't' | 'decimal' | 'locale'>, 
         lines.push(...columns((heat.inputs ?? []).map(row => [t(`measurement.${row.key}`), source(row), inputValue(row, plainNumber), age(row), status(row)]), [2, 3]))
       }
       lines.push(...columns(sgReady(view, plainNumber).map(row => [row.label, row.value]), []))
+    }
+    const summary = checked(view, { dateStyle: 'short', timeStyle: 'short' })
+    if (summary) {
+      lines.push('', t('diagnostics.check_title'), ...[summary.state, ...summary.findings.map(item => `${t('diagnostics.check_finding')}: ${item}`),
+        ...summary.notes.map(item => `${t('diagnostics.check_note')}: ${item}`), ...summary.info].filter(Boolean).map(plain))
     }
     return `${lines.join('\n')}\n`
   }
