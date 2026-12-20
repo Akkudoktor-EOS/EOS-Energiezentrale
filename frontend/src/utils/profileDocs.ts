@@ -4,7 +4,7 @@
  * are shown in. Reading and writing touch only the arrays of the edited map; every other field of the
  * document stays as EOS delivered it.
  */
-import { SINGLE_KEYS, type DeviceRow, type DeviceType, type Doc, type OverrideKey, type SingleKey } from '@/types/profiles'
+import { SINGLE_KEYS, type DeviceRow, type DeviceType, type Doc, type EfficiencyMapKey, type OverrideKey, type SingleKey } from '@/types/profiles'
 import {
   gridProblems, insertBreakpoint, newBreakpoint, removeBreakpoint, setBreakpoint, setCell,
   curveProblems, roundTo,
@@ -63,6 +63,42 @@ export function standbyPower(doc: Doc | null | undefined): number | null {
 }
 export const hasStandby = (doc: Doc | null | undefined): boolean => doc != null && Object.hasOwn(doc, 'standby_power_w')
 export const withStandbyPower = (doc: Doc, watt: number): Doc => ({ ...doc, standby_power_w: watt })
+
+export const EFFICIENCY_MAP_KEYS = ['charge_efficiency_map', 'discharge_efficiency_map'] as const
+export const efficiencyMapKey = (key: SingleKey): EfficiencyMapKey | undefined =>
+  key === 'charge_efficiency' || key === 'discharge_efficiency' ? `${key}_map` : undefined
+
+export const EFFICIENCY_GRID_RULES: GridRules = {
+  minAxis: 1, colRange: [0, Infinity], valueMin: 0, valueMax: 1, valueMinOpen: true,
+  allowEmpty: false, rowDigits: 3, colDigits: 6, valueDigits: 8,
+}
+
+export function readEfficiencyGrid(doc: Doc, key: EfficiencyMapKey): Grid | null {
+  const map = doc[key]
+  if (!isRecord(map)) return null
+  const rows = numbers(map['temperature_degC'])
+  const cols = numbers(map['c_rate'])
+  if (!rows || !cols || !Array.isArray(map['values']) || map['values'].length !== rows.length) return null
+  const values = map['values'].map(numbers)
+  if (!values.every((line): line is number[] => line !== null && line.length === cols.length)) return null
+  return { rows, cols, values }
+}
+
+export function writeEfficiencyGrid(doc: Doc, key: EfficiencyMapKey, grid: Grid | null): Doc {
+  const previous = doc[key]
+  return { ...doc, [key]: grid === null ? null : {
+    ...(isRecord(previous) ? previous : {}), temperature_degC: [...grid.rows], c_rate: [...grid.cols],
+    values: grid.values.map(line => [...line]),
+  } }
+}
+
+/** Start from the stored curve at EOS's default battery temperature. The existing curve stays available as a fallback. */
+export function startEfficiencyGrid(doc: Doc, key: SingleKey): Grid | null {
+  const def = BATTERY_CURVES.find(item => item.key === key)
+  const curve = def ? readCurve(doc, def) : null
+  if (!curve?.length) return null
+  return { rows: [25], cols: curve.map(point => point.x), values: [curve.map(point => point.y)] }
+}
 
 export interface GridDef {
   readonly key: GridKey
@@ -234,6 +270,7 @@ export interface DocumentIssues {
   readonly grids: Readonly<Partial<Record<GridKey, readonly GridProblem[]>>>
   /** A field of the document that is not a map: the standby power of an inverter must not be negative. */
   readonly standby: boolean
+  readonly selfDischarge: boolean
   readonly count: number
 }
 
@@ -254,9 +291,18 @@ export function documentIssues(type: DeviceType, doc: Doc, heatGrid?: Grid): Doc
     if (problems.length) grids[def.key] = problems
     count += problems.length
   }
-  // The standby power is a plain number of watt; a document of an older EOS has none.
-  const standby = type === 'inverter' && hasStandby(doc) && !((standbyPower(doc) ?? -1) >= 0)
-  return { curves, grids, standby, count: count + (standby ? 1 : 0) }
+  const battery = type === 'battery' || type === 'electric_vehicle'
+  if (battery) {
+    for (const key of EFFICIENCY_MAP_KEYS) {
+      if (doc[key] == null) continue
+      const grid = readEfficiencyGrid(doc, key)
+      count += grid ? gridProblems(grid, EFFICIENCY_GRID_RULES).length : 1
+    }
+  }
+  const standby = (type === 'inverter' || battery) && hasStandby(doc) && !((standbyPower(doc) ?? -1) >= 0)
+  const self = doc['self_discharge_per_day']
+  const selfDischarge = battery && self !== undefined && !(typeof self === 'number' && self >= 0 && self < 1)
+  return { curves, grids, standby, selfDischarge, count: count + Number(standby) + Number(selfDischarge) }
 }
 
 // --- units ------------------------------------------------------------------------------------------------------------

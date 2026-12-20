@@ -23,6 +23,8 @@ CURVE_AXES = {'charge_efficiency': 'c_rate', 'discharge_efficiency': 'c_rate',
 SINGLE_VALUES = {'battery': ('charge_efficiency', 'discharge_efficiency'),
                  'electric_vehicle': ('charge_efficiency', 'discharge_efficiency'),
                  'inverter': ('dc_to_ac_efficiency', 'ac_to_dc_efficiency')}
+EFFICIENCY_MAPS = {key: f'{key}_map' for key in SINGLE_VALUES['battery']}
+BATTERY_EFFICIENCY_FIELDS = (*EFFICIENCY_MAPS.values(), 'standby_power_w', 'self_discharge_per_day')
 # Of an inverter, 0 for the AC to DC direction switches AC charging off; no other value may be 0.
 ZERO_ALLOWED = ('ac_to_dc_efficiency',)
 # What an estimate can be: the curve with scaled losses, a constant, AC charging off, a device curve that takes
@@ -38,7 +40,10 @@ def edited_efficiencies(device_type, base, document):
         base: The profile document the edit started from.
         document: The document that is about to be saved.
     """
-    return [key for key in SINGLE_VALUES.get(device_type, ()) if document.get(key) != base.get(key)]
+    return [key for key in SINGLE_VALUES.get(device_type, ())
+            if document.get(key) != base.get(key)
+            or (key in EFFICIENCY_MAPS and document.get(EFFICIENCY_MAPS[key]) is not None
+                and document[EFFICIENCY_MAPS[key]] != base.get(EFFICIENCY_MAPS[key]))]
 
 
 def keeps_value(key, value):

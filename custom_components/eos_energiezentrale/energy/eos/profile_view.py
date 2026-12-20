@@ -8,7 +8,7 @@ the rule of EOS (``profile_estimate``), or the points or the three values the pe
 from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
-from .profile_estimate import CURVE_AXES, SINGLE_VALUES, battery_reference, curve_points, estimate, valid_value
+from .profile_estimate import CURVE_AXES, EFFICIENCY_MAPS, SINGLE_VALUES, battery_reference, curve_points, estimate, valid_value
 from .profile_loss import (
     Fit, Loss, facts, fit_loss, handle_loads, is_lossless, loss_from_shown, sample_curve, start_loss, usable_points, values_shown)
 
@@ -130,6 +130,8 @@ def curve_view(device_type: str, key: str, document: Mapping[str, Any], row: Map
         holds no usable curve).
     """
     battery = is_battery(key)
+    if battery and document.get(EFFICIENCY_MAPS[key]) is not None:
+        return {'key': key, 'mode': 'temperature_map'}
     if battery and unused(document, key):
         return {'key': key, 'mode': 'unused'}
     stored = curve_points(document, key)

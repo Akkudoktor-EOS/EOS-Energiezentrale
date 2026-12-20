@@ -1141,6 +1141,18 @@ Stützwerte mit linearer Interpolation (`interpolation: linear`), also im Format
 die Gerade braucht (bei den Standardkurven 10 bis 47): unten, wo der Wirkungsgrad steil fällt, liegen sie dicht, im flachen Teil
 weit auseinander, und die Gerade trifft das Modell überall auf 0,05 Prozentpunkte. Weniger Punkte halten EOS schnell.
 
+Für Batterieprofile mit **temperaturabhängigen Wirkungsgradkennfeldern** zeigt jede Richtung ein Diagramm mit einer
+Linie je Akkutemperatur und ein bearbeitbares Raster. Die Zellen geben den Wirkungsgrad in Prozent an. Die senkrechte Achse
+des Rasters enthält Temperaturen in °C, die waagerechte Achse C-Raten oder Leistung, wenn eine Referenzkapazität vorliegt.
+Mit **Temperaturabhängiges Kennfeld anlegen** beginnt das Raster bei 25 °C mit den Stützwerten der bisherigen Kurve. Über die
+Tabelle lassen sich Stützstellen und Werte ändern. EOS interpoliert zwischen den Stützstellen und verwendet außerhalb des
+Rasters die Randwerte. Der offene Punkt markiert 0 W, wo kein Wirkungsgrad definiert ist. Ein gespeicherter Wert bei 0 W
+dient als Randwert für die Interpolation bei positiver Leistung. **Kennfeld entfernen und Profilkurve verwenden** aktiviert die gespeicherte eindimensionale Kurve
+wieder. Das EOS-Profilschema bestimmt, ob Sie diese Kennfelder sowie die **Akkuverluste** des Hausspeichers
+(Leerlaufleistung und tägliche Selbstentladung) bearbeiten können. Liegt ein fester Gerätewirkungsgrad vor, benennt ein
+Hinweis dessen Auswirkung auf das Kennfeld. Beim Speichern eines bearbeiteten Kennfelds entfällt dieser Wert für die
+bearbeitete Richtung.
+
 Die Grenzkennfelder (maximale Leistung über Ladestand und Temperatur) und die Wärmepumpen-COP-Heatmap bleiben Tabellen; die
 Integration prüft sie auf physikalische Regeln: Leistung nie negativ, null außerhalb der Abschaltgrenzen, über der Temperatur
 erst steigend, dann fallend, die Ladeleistung bei fast vollem Akku nicht steigend, die Entladeleistung bei fast leerem Akku nicht
@@ -1149,8 +1161,8 @@ steigend und mit der Vorlauftemperatur fallend. Bei einer Grenzkarte erscheint e
 geändert; **Stimmig machen** senkt genau die unmöglichen Werte (nie erhöhen). Ein COP über dem Carnot-Wert wird schon beim
 Eintippen auf den Carnot-Wert begrenzt, und die Ansicht sagt es.
 
-Die Kurven, die EOS für ein Profil liefert, gelten **vor der Anpassung an das Gerät**; die Ansicht zeigt dagegen immer, was
-EOS für dieses Gerät verwendet, einschließlich eines bekannten Wirkungsgrads. Die Grundlage des Geräts steht als eine Zeile
+Die eindimensionalen Kurven, die EOS für ein Profil liefert, gelten **vor der Anpassung an das Gerät**. Das Kurvendiagramm
+berücksichtigt den bekannten Wirkungsgrad des Geräts. Die Grundlage des Geräts steht als eine Zeile
 („Grundlage: …· ändern“); der Wechsel wirkt erst mit **Speichern**. Dateinamen und Werte, die EOS aus Gerät und Profil
 zusammensetzt, stehen unter **Erweitert**.
 

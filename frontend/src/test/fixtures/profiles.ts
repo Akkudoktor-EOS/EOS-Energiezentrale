@@ -5,7 +5,7 @@
  */
 import { createRequire } from 'node:module'
 import { backend as python } from '@/test/backend'
-import type { CheckAnswer, CurveView, CurveViews, DeviceRow, Doc, DocumentAnswer, OperatingView, Overview, ProfileEntry, Reference, SaveAnswer } from '@/types/profiles'
+import type { BatteryEfficiencyField, CheckAnswer, CurveView, CurveViews, DeviceRow, Doc, DocumentAnswer, OperatingView, Overview, ProfileEntry, Reference, SaveAnswer } from '@/types/profiles'
 
 const require = createRequire(import.meta.url)
 
@@ -118,6 +118,7 @@ export interface FakeState {
   refuse?: SaveAnswer | undefined
   /** The packaged vehicle profile of this EOS; null for an EOS that ships none (0.4.1). */
   vehicleStandard?: string | null
+  batteryEfficiencyFields?: readonly BatteryEfficiencyField[]
   /** The packaged profile a user file of the same name hides, by kind and name; deleting the file brings it back. */
   behind?: Partial<Record<'battery' | 'inverter', Record<string, Doc>>>
 }
@@ -194,6 +195,7 @@ export function profileBackend(state: FakeState) {
       return {
         status: 'available', device, profile: wanted, entry: entries(kind).find(entry => entry.name === wanted),
         document: own.doc, revision: hash(own.doc), curves: model.curves,
+        ...(kind === 'battery' && state.batteryEfficiencyFields ? { battery_efficiency_fields: state.batteryEfficiencyFields } : {}),
         reference: reference && referenceDoc ? { name: reference, document: referenceDoc, ...model.reference } : null,
       }
     }
@@ -238,7 +240,8 @@ export function profileBackend(state: FakeState) {
       const base = state.documents[kind][device.profile!]?.doc ?? {}
       const document = values['document'] as Doc
       const directions = kind === 'inverter' ? ['dc_to_ac_efficiency', 'ac_to_dc_efficiency'] : ['charge_efficiency', 'discharge_efficiency']
-      const drawn = directions.filter(key => JSON.stringify(document[key]) !== JSON.stringify(base[key]))
+      const drawn = directions.filter(key => JSON.stringify(document[key]) !== JSON.stringify(base[key])
+        || (kind === 'battery' && document[`${key}_map`] != null && JSON.stringify(document[`${key}_map`]) !== JSON.stringify(base[`${key}_map`])))
       for (const key of drawn) {
         if (key === 'ac_to_dc_efficiency' && (known[key] ?? device.overrides?.[key]) === 0) continue
         delete known[key]

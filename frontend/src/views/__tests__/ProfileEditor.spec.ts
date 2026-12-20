@@ -105,8 +105,63 @@ describe('characteristic map editor', () => {
     expect($$('[data-grid]').map(item => item.dataset['grid'])).toEqual(['charge_limit_crate', 'discharge_limit_crate'])
     expect($('[data-dirty]')).toBeNull()
     expect($('[data-save]')).toBeNull()
+    expect($('[data-add-efficiency-map]')).toBeNull()
+    expect($('[data-self-discharge]')).toBeNull()
     expect(backend.calls.some(call => call['op'] === 'save')).toBe(false)
     expect(text('[data-base-name]')).toBe('Grundlage: Standard-Heimspeicher (LFP)')
+  })
+
+  it('shows both temperature maps, edits their axes independently and round-trips the battery losses', async () => {
+    const state = freshState()
+    state.batteryEfficiencyFields = ['charge_efficiency_map', 'discharge_efficiency_map', 'standby_power_w', 'self_discharge_per_day']
+    const charge = { temperature_degC: [-5, 25], c_rate: [0, 0.5], values: [[1.0, 0.9], [0.94, 0.96]] }
+    const discharge = { temperature_degC: [25], c_rate: [0.2], values: [[0.92]] }
+    const document = { ...BATTERY_STANDARD, charge_efficiency_map: charge, discharge_efficiency_map: discharge, standby_power_w: 10, self_discharge_per_day: 0.003 }
+    state.documents.battery['generic-lfp'] = { source: 'package', doc: document }
+    const { $, $$, click, type, saves, curves } = await open(state)
+    const charging = '[data-efficiency-map="charge_efficiency_map"]'
+    const discharging = '[data-efficiency-map="discharge_efficiency_map"]'
+    expect($$(`${charging} [data-map-series]`)).toHaveLength(2)
+    expect($$(`${charging} [data-map-zero]`)).toHaveLength(2)
+    expect($(`${charging} [data-map-zero-note]`)?.textContent).toContain('Bei 0 W ist der Wirkungsgrad nicht definiert')
+    expect($<HTMLInputElement>(cell('charge_efficiency_map', '0-0'))?.value).toBe('100')
+    expect($$(`${discharging} [data-map-series]`)).toHaveLength(1)
+    expect($(`${charging} [data-map-chart] svg`)?.getAttribute('aria-label')).toContain('kW')
+    expect($<HTMLInputElement>(`${charging} [data-col="1"]`)?.value).toBe('5')
+    await click(`${charging} [data-map-crate]`)
+    expect($<HTMLInputElement>(`${charging} [data-col="1"]`)?.value).toBe('0.5')
+    await type(`${charging} [data-row="0"]`, '-10')
+    await type(cell('charge_efficiency_map', '0-1'), '0')
+    expect($<HTMLButtonElement>('[data-save]')?.disabled).toBe(true)
+    await type(cell('charge_efficiency_map', '0-1'), '91.2')
+    await type('[data-self-discharge]', '100', 'input')
+    expect($<HTMLButtonElement>('[data-save]')?.disabled).toBe(true)
+    await type('[data-self-discharge]', '0.25', 'input')
+    await click('[data-save]')
+    expect(curves()).toHaveLength(0)
+    expect(saves()).toHaveLength(1)
+    expect(saves()[0]?.['document']).toEqual({ ...document, self_discharge_per_day: 0.0025,
+      charge_efficiency_map: { ...charge, temperature_degC: [-10, 25], values: [[1, 0.912], [0.94, 0.96]] } })
+    expect($<HTMLInputElement>('[data-standby]')?.value).toBe('10')
+    expect($<HTMLInputElement>(cell('charge_efficiency_map', '0-1'))?.value).toBe('91.2')
+    expect($<HTMLInputElement>(cell('discharge_efficiency_map', '0-0'))?.value).toBe('92')
+  })
+
+  it('starts a new map from the stored curve and explicitly restores that curve on removal', async () => {
+    const state = freshState()
+    state.batteryEfficiencyFields = ['charge_efficiency_map', 'discharge_efficiency_map']
+    const { $, click, saves } = await open(state)
+    await click('[data-add-efficiency-map="charge_efficiency_map"]')
+    expect($('[data-efficiency-map="charge_efficiency_map"] [data-map-chart]')).not.toBeNull()
+    expect($('[data-curve="charge_efficiency"] [data-point]')).toBeNull()
+    await click('[data-save]')
+    const legacy = BATTERY_STANDARD['charge_efficiency'] as { c_rate: number[]; efficiency: number[] }
+    expect(saves()[0]?.['document']).toEqual({ ...BATTERY_STANDARD,
+      charge_efficiency_map: { temperature_degC: [25], c_rate: legacy.c_rate, values: [legacy.efficiency] } })
+    await click('[data-efficiency-map="charge_efficiency_map"] [data-remove-efficiency-map]')
+    expect($('[data-curve="charge_efficiency"] [data-point]')).not.toBeNull()
+    await click('[data-save]')
+    expect(saves()[1]?.['document']).toEqual({ ...BATTERY_STANDARD, charge_efficiency_map: null })
   })
 
   it('use plain words in the main view and keep file names and the like in the folded part', async () => {

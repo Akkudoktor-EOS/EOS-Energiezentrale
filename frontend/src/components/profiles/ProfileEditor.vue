@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import CurveEditor from '@/components/profiles/CurveEditor.vue'
 import DirectionEditor from '@/components/profiles/DirectionEditor.vue'
+import EfficiencyMapEditor from '@/components/profiles/EfficiencyMapEditor.vue'
 import GridEditor from '@/components/profiles/GridEditor.vue'
 import OperatingPointsChart from '@/components/profiles/OperatingPointsChart.vue'
 import { DIRECTIONS, useProfileEditor } from '@/composables/useProfileEditor'
@@ -9,7 +10,8 @@ import { useSettingsStore } from '@/stores/settings'
 import type { CheckIssue, DeviceRef, DeviceType, OverrideKey, SingleKey } from '@/types/profiles'
 import { SINGLE_KEYS } from '@/types/profiles'
 import {
-  COP_GRID, curveDefs, emptyCurve, gridDefs, hasStandby, HEAT_PUMP_TYPES, limitScales, readCurve, readGrid, scalesCurves, standbyPower,
+  COP_GRID, curveDefs, efficiencyCapacity, efficiencyMapKey, emptyCurve, gridDefs, hasStandby, HEAT_PUMP_TYPES, limitScales,
+  readCurve, readEfficiencyGrid, readGrid, scalesCurves, standbyPower, startEfficiencyGrid,
   type CurveDef, type GridDef, type Scale,
 } from '@/utils/profileDocs'
 import { roundTo, type Curve } from '@/utils/profileCurves'
@@ -57,6 +59,21 @@ const percent = (fraction: number) => `${decimal(fraction * 100, 1)} %`
 // --- the curves ---------------------------------------------------------------------------------------------------------------
 const directions = computed<readonly SingleKey[]>(() => (type.value ? DIRECTIONS[type.value] : []))
 const directionTitle = (key: SingleKey) => t(type.value === 'electric_vehicle' && key === 'charge_efficiency' ? 'profiles.curve_charge_efficiency_ev' : `profiles.curve_${key}`)
+const battery = computed(() => type.value === 'battery')
+const batteryFields = computed(() => answer.value?.battery_efficiency_fields ?? [])
+const capacity = computed(() => efficiencyCapacity(draft.value ?? undefined, row.value))
+const directionItems = computed(() => directions.value.map(key => {
+  const map = efficiencyMapKey(key)
+  const doc = draft.value
+  const supported = map !== undefined && batteryFields.value.includes(map)
+  const present = map !== undefined && doc?.[map] != null
+  return {
+    key, map, supported, present,
+    grid: map && doc && present ? readEfficiencyGrid(doc, map) : null,
+    reference: map && reference.value ? readEfficiencyGrid(reference.value.document, map) : null,
+    seed: supported && !present && doc && views.value[key]?.mode !== 'unused' ? startEfficiencyGrid(doc, key) : null,
+  }
+}))
 // A user file (a drawn curve of the person or of somebody else) scales where the profile asks for it: a known efficiency of the device
 // would scale those points once more.
 const doubleScaling = (key: SingleKey) => editor.valueOf(key) !== null && scalesCurves(draft.value) && entry.value?.source === 'user'
@@ -112,17 +129,35 @@ const copText = (item: CheckIssue): string => {
 }
 const copTexts = computed(() => copIssues.value.map(copText))
 
-// The standby consumption of an inverter profile (W); older EOS versions have no such field.
-const standby = computed(() => (type.value === 'inverter' && hasStandby(draft.value) ? standbyPower(draft.value) : null))
+const standby = computed(() => {
+  if (battery.value && batteryFields.value.includes('standby_power_w')) return standbyPower(draft.value) ?? 0
+  return type.value === 'inverter' && hasStandby(draft.value) ? standbyPower(draft.value) : null
+})
+const selfDischarge = computed(() => {
+  if (!battery.value || !batteryFields.value.includes('self_discharge_per_day')) return null
+  const fraction = draft.value?.['self_discharge_per_day']
+  return typeof fraction === 'number' ? roundTo(fraction * 100, 12) : 0
+})
 const standbyShown = ref<string | null>(null)
-watch(answer, () => { standbyShown.value = null })
+const selfDischargeShown = ref<string | null>(null)
+watch([answer, editor.epoch], () => { standbyShown.value = null; selfDischargeShown.value = null })
 function typeStandby(event: Event) {
   const raw = (event.target as HTMLInputElement).value
   standbyShown.value = raw
   const watt = Number(raw.trim().replace(',', '.'))
-  if (raw.trim() !== '' && Number.isFinite(watt) && watt >= 0) editor.setStandby(roundTo(watt, 3))
+  if (raw.trim() !== '' && Number.isFinite(watt) && watt >= 0) editor.setStandby(watt)
 }
-const standbyBad = computed(() => standbyShown.value !== null && !(standbyShown.value.trim() !== '' && Number(standbyShown.value.trim().replace(',', '.')) >= 0))
+function validLoss(raw: string, maximum = Infinity) {
+  const value = Number(raw.trim().replace(',', '.'))
+  return raw.trim() !== '' && Number.isFinite(value) && value >= 0 && value < maximum
+}
+const standbyBad = computed(() => standbyShown.value !== null && !validLoss(standbyShown.value))
+const selfDischargeBad = computed(() => selfDischargeShown.value !== null && !validLoss(selfDischargeShown.value, 100))
+function typeSelfDischarge(event: Event) {
+  const raw = (event.target as HTMLInputElement).value
+  selfDischargeShown.value = raw
+  if (validLoss(raw, 100)) editor.setSelfDischarge(Number(raw.trim().replace(',', '.')) / 100)
+}
 
 // The choice of another base for this device.
 const picking = ref(false)
@@ -167,7 +202,8 @@ const canRestore = computed(() => {
 })
 
 const nameLabel = computed(() => (nameProblem.value ? t(`profiles.${nameProblem.value}`) : ''))
-const blocked = computed(() => (dirty.value && !writable.value ? 'read_mode' : dirty.value && issues.value && issues.value.count > 0 ? 'invalid' : dirty.value && nameProblem.value ? 'name' : null))
+const lossInputBad = computed(() => standbyBad.value || selfDischargeBad.value)
+const blocked = computed(() => (dirty.value && !writable.value ? 'read_mode' : dirty.value && (lossInputBad.value || (issues.value?.count ?? 0) > 0) ? 'invalid' : dirty.value && nameProblem.value ? 'name' : null))
 // The result of a save appears under the device head, not in the bar (which is gone once nothing is unsaved): bring it into view.
 const statusBlock = ref<HTMLElement | null>(null)
 const messageText = computed(() => {
@@ -264,36 +300,48 @@ const placing = computed(() => saveMode.value === 'place' && canPlace.value)
           <button type="button" class="btn ghost" @click="editor.clearOverride(key, !clearing.includes(key))">{{ clearing.includes(key) ? t('profiles.override_keep') : t('profiles.override_remove') }}</button>
         </div>
 
-        <!-- batteries, vehicles and inverters: one picture per direction -->
+        <!-- batteries, vehicles and inverters: one diagram per direction -->
         <template v-if="!heat">
-          <DirectionEditor
-            v-for="key in directions"
-            :id="key"
-            :key="key"
-            :title="directionTitle(key)"
-            :view="views[key]"
-            :standard="standards[key] ?? null"
-            :known="editor.valueOf(key)"
-            :measured="editor.measured(key)"
-            :switchable="key === 'ac_to_dc_efficiency'"
-            :scales="scalesCurves(draft)"
-            :double-scaling="doubleScaling(key)"
-            :epoch="editor.epoch.value"
-            @commit="editor.fitCurve(key, { points: $event })"
-            @typed="editor.fitCurve(key, { shown: $event })"
-            @known="editor.setValue(key, $event)"
-            @start="editor.fitCurve(key, { shown: $event })"
-          />
+          <template v-for="{ key, map, supported, present, grid, reference: referenceGrid, seed } in directionItems" :key="key">
+            <EfficiencyMapEditor v-if="present && map" :id="map" :title="directionTitle(key)" :grid="grid"
+                                 :reference="referenceGrid" :reference-label="referenceLabel" :capacity="capacity"
+                                 :known="editor.valueOf(key)" :scales="scalesCurves(draft)" :measured="editor.measured(key)" :removable="supported"
+                                 @change="editor.setEfficiencyGrid(key, $event)" @clear-known="editor.setValue(key, null)" />
+            <DirectionEditor v-else
+              :id="key"
+              :title="directionTitle(key)"
+              :view="views[key]"
+              :standard="standards[key] ?? null"
+              :known="editor.valueOf(key)"
+              :measured="editor.measured(key)"
+              :switchable="key === 'ac_to_dc_efficiency'"
+              :scales="scalesCurves(draft)"
+              :double-scaling="doubleScaling(key)"
+              :epoch="editor.epoch.value"
+              @commit="editor.fitCurve(key, { points: $event })"
+              @typed="editor.fitCurve(key, { shown: $event })"
+              @known="editor.setValue(key, $event)"
+              @start="editor.fitCurve(key, { shown: $event })"
+            >
+              <p v-if="seed"><button type="button" class="btn ghost" :data-add-efficiency-map="map"
+                                     @click="editor.setEfficiencyGrid(key, seed)">{{ t('profiles.efficiency_map_add') }}</button></p>
+            </DirectionEditor>
+          </template>
 
-          <!-- inverters: the standby consumption (only EOS versions that have the field) -->
-          <section v-if="standby !== null" class="pe-section" data-section="standby">
-            <h3>{{ t('profiles.section_standby') }}</h3>
-            <label class="pe-single-row">{{ t('profiles.standby_label') }}
+          <section v-if="standby !== null || selfDischarge !== null" class="pe-section" data-section="standby">
+            <h3>{{ t(battery ? 'profiles.section_battery_losses' : 'profiles.section_standby') }}</h3>
+            <label v-if="standby !== null" class="pe-single-row">{{ t('profiles.standby_label') }}
               <input type="number" min="0" step="any" inputmode="decimal" name="standby_power_w" data-standby :class="{ bad: standbyBad || issues?.standby }"
                      :value="standbyShown ?? String(standby)" @input="typeStandby($event)" @change="typeStandby($event)">
             </label>
-            <p class="footnote" data-standby-note>{{ t('profiles.standby_note') }}</p>
+            <p v-if="standby !== null" class="footnote" data-standby-note>{{ t(battery ? 'profiles.battery_standby_note' : 'profiles.standby_note') }}</p>
             <p v-if="standbyBad || issues?.standby" class="field-error" role="alert">{{ t('profiles.standby_invalid') }}</p>
+            <label v-if="selfDischarge !== null" class="pe-single-row">{{ t('profiles.self_discharge_label') }}
+              <input type="number" min="0" step="any" inputmode="decimal" name="self_discharge_per_day" data-self-discharge
+                     :class="{ bad: selfDischargeBad || issues?.selfDischarge }"
+                     :value="selfDischargeShown ?? selfDischarge" @input="typeSelfDischarge($event)" @change="typeSelfDischarge($event)">
+            </label>
+            <p v-if="selfDischargeBad || issues?.selfDischarge" class="field-error" role="alert">{{ t('profiles.self_discharge_invalid') }}</p>
           </section>
 
           <details v-if="derating" class="pe-fold" data-section="temperature">
@@ -462,7 +510,7 @@ const placing = computed(() => saveMode.value === 'place' && canPlace.value)
             <p v-else class="field-error" role="status">{{ t('profiles.invalid') }}</p>
           </div>
           <div class="savebar-actions pe-buttons">
-            <button type="button" class="btn primary" data-save :disabled="!canSave" @click="editor.save()">{{ saving ? t('profiles.saving') : t('profiles.save') }}</button>
+            <button type="button" class="btn primary" data-save :disabled="!canSave || lossInputBad" @click="editor.save()">{{ saving ? t('profiles.saving') : t('profiles.save') }}</button>
             <button type="button" class="btn ghost" data-discard :disabled="!dirty || saving" @click="editor.discard()">{{ t('profiles.cancel') }}</button>
           </div>
         </div>
