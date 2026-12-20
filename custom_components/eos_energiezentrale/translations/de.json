@@ -3010,9 +3010,11 @@
           "battery_charge_w": "Speicher-Ladebasis (W)",
           "battery_discharge_w": "Speicher-Entladebasis (W)",
           "allow_battery_export": "Speichereinspeisung erlauben",
+          "export_block_unknown_price": "Einspeisung bei unbekanntem Einspeisepreis",
           "allow_backup_ev_charging": "Manuelles E-Auto-Laden im Notstrom erlauben (EOS bleibt pausiert)"
         },
         "data_description": {
+          "export_block_unknown_price": "Bei negativem Einspeisepreis sperrt die Energiezentrale die Netzeinspeisung, wenn der Speicher-Baustein das kann. Hier steht, was bei unbekanntem Einspeisepreis geschieht: weiter einspeisen (Vorgabe) oder die Einspeisung sperren.",
           "battery_charge_w": "Gilt für einen einzelnen Speicher. Bei mehreren Speichern wird die Summe der Ladeleistungen der Geräte verwendet.",
           "battery_discharge_w": "Gilt für einen einzelnen Speicher. Bei mehreren Speichern wird die Summe der Entladeleistungen der Geräte verwendet."
         }
@@ -4263,6 +4265,12 @@
       "options": {
         "observe": "Nur anzeigen (empfohlen für den Anfang) – EOS plant, steuert aber noch nichts",
         "control": "EOS darf steuern – du ordnest danach die Regler zu"
+      }
+    },
+    "export_block_unknown_price": {
+      "options": {
+        "allow": "Weiter einspeisen (Vorgabe)",
+        "block": "Einspeisung sperren"
       }
     },
     "eos_planning": {

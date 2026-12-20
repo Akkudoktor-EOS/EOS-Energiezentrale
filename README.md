@@ -1056,6 +1056,17 @@ Das Panel übernimmt die vollständige Termin- und Wochentagsauswahl. Für eine
 einmalige Planung muss vor der Wahl von `once` über native Entitäten ein gültiger
 Abfahrtszeitpunkt gesetzt sein. Im Panel werden die Angaben gemeinsam gespeichert.
 
+### Einspeisesperre bei negativem Preis
+
+Ist der Einspeisepreis negativ, speist die Anlage nicht ins Netz ein: Der Speicherbefehl trägt
+dann `export_allowed=False`, und ein Speicher-Baustein, der das kann (derzeit SolarAssistant),
+sperrt die PV-Einspeisung. Der Preis stammt aus dem Einspeisetarif von EOS (nicht aus dem
+Bezugspreis) und wird alle 5 Minuten gelesen; die Sperre beginnt höchstens 120 Sekunden vor einem
+negativen Zeitabschnitt und endet am ersten nicht negativen. Mit einer festen, nicht negativen
+Vergütung sperrt sie nie. Die Option **Einspeisung bei unbekanntem Einspeisepreis** (Konfigurieren →
+Netzgrenzen, Vorgabe `allow`) legt fest, ob auch ohne bekannten Preis gesperrt wird (`block`).
+Einzelheiten: [docs/DOCS.md](docs/DOCS.md#einspeisesperre-bei-negativem-preis).
+
 ### Speichergrenzen an EOS übergeben
 
 1. Im Panel **Einstellungen → Speicher** öffnen.

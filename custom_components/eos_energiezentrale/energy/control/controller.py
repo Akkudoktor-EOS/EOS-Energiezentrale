@@ -31,6 +31,7 @@ from ..vehicles.limits import (
     vehicle_phases,
 )
 from .late_charging import LateCharging, charge_power, latest_start
+from .export_block import FEEDIN_REFRESH_S, ExportBlock
 from .failsafe import failsafe_inputs, failsafe_state
 from .plan_fallback import FALLBACK_AFTER_S, PlanFallback, charge_seconds
 from ..eos.measurements import MeasurementSync, device_samples
@@ -243,6 +244,9 @@ class Controller:
         self.late_charging = LateCharging()
         self.late_logged = 'off'
         self.plan_fallback = PlanFallback()
+        # No grid export at a negative feed-in price; the fleet shares one with its vehicle controllers.
+        self.export_block = ExportBlock()
+        self.last_feedin_fetch = -1000
         self.fallback_logged = 'off'
         # Battery failsafe state (see control/failsafe.py) and whether the last EOS plan request raised.
         self.battery_failsafe = 'off'
@@ -355,6 +359,8 @@ class Controller:
     def close_shadow_cycle(self, now):
         """End of a control cycle: what the areas in shadow mode would have written is one command."""
         modes = {'battery': self.battery_control_mode, 'vehicle': self.live.get('car_control')}
+        if modes['battery'] and self.export_block.blocking():
+            modes['battery'] = f"{modes['battery']}, export_allowed=False"
         for domain in self.shadow_domains():
             self.shadow.close(domain, now, modes[domain])
 
@@ -976,7 +982,60 @@ class Controller:
             order=current_instruction({**plan,"generated_at":now.isoformat()},resource,now)
         return order
 
+    def needs_feedin(self):
+        """The feed-in tariff steers the storage, so it is read while the storage area is controlled."""
+        return 'battery' in self.control_domains()
+
+    def update_feedin(self, now, clock):
+        if self.needs_feedin() and clock - self.last_feedin_fetch >= FEEDIN_REFRESH_S:
+            self.last_feedin_fetch = clock
+            try:
+                tariff = self.config.eos.feedin_accounting(now)
+            except Exception as error:
+                self.apply_feedin(None, now, error)
+            else:
+                self.apply_feedin(tariff, now)
+
+    def apply_feedin(self, tariff, now, error=None):
+        """Keep a new feed-in tariff; a failed or invalid answer leaves the cached one, which still counts
+        while it covers the time (see ExportBlock.price_at)."""
+        try:
+            if error is not None:
+                raise error
+            self.export_block.store(tariff)
+        except Exception as caught:
+            _LOGGER.warning('Feed-in tariff for the export block not read: %s', type(caught).__name__)
+
+    def export_guard(self, command, now):
+        """The storage command without grid export while the feed-in price is negative (or unknown by option).
+
+        Called with the final command right before it is sent; None (a released storage) stays untouched.
+        """
+        driver = self.control_battery_driver()
+        supported = getattr(getattr(driver, 'features', None), 'export_control', False) is True
+        block = self.export_block
+        state = block.decide(now, self.config.options.get('export_block_unknown_price') == 'block', supported)
+        if state == 'off':
+            self.error_details.pop('export_block', None)
+        else:
+            self.error_details['export_block'] = {'exception': 'ExportBlock', 'reason': state}
+        self.log_export_block(state)
+        return block.guard(command)
+
+    def export_block_ended(self):
+        """The storage is not controlled: no block, no notice."""
+        self.export_block.reset()
+        self.error_details.pop('export_block', None)
+        self.log_export_block('off')
+
+    def log_export_block(self, state):
+        """Once per change of the decision, whichever controller of a fleet sees it first."""
+        if state != self.export_block.logged:
+            _LOGGER.info('Export block: state=%s', state)
+            self.export_block.logged = state
+
     def update_eos(self, now, clock):
+        self.update_feedin(now, clock)
         if self.needs_eos_prices() and clock - self.last_price_fetch >= 60:
             self.last_price_fetch = clock
             try:
@@ -1063,6 +1122,9 @@ class Controller:
         if self.plan_fallback.state != 'off':
             # Display only: the fallback itself is regular control without an EOS plan.
             errors['plan_fallback'] = 'PlanFallback'
+        if self.export_block.state != 'off':
+            # Display only: the block itself is part of the storage command.
+            errors['export_block'] = 'ExportBlock'
         if self.battery_failsafe != 'off':
             # Display only: the failsafe itself is regular control without a plan or SoC.
             errors['battery_failsafe'] = 'BatteryFailsafe'
@@ -1913,6 +1975,8 @@ class Controller:
             live["battery_control"] = "auto"
             self.battery_control_mode = None
             self.grid_charge_refused(None)
+            self.export_block_ended()
+            live['export_block'] = 'off'
             return
         if 'battery_read' in self.read_hold and self.battery_control_mode is not None:
             # A held storage reading keeps the last confirmed storage command, within the import limit.
@@ -1920,6 +1984,9 @@ class Controller:
                 live["battery_control"] = self.battery_control_mode
                 return
             command = BatteryCommand('limits')
+        # After the import limit and the PV support: the last word before the command is sent.
+        command = self.export_guard(command, now)
+        live['export_block'] = self.export_block.state
         if command is None:
             self.battery_call(self.config.battery.release, states)
             self.grid_charge_refused(None)
@@ -2052,7 +2119,7 @@ class Controller:
             self.control_step = 'battery_support'
             try:
                 battery_driver.apply(self.battery_dispatch(
-                    BatteryCommand('limits',0,opts['battery_discharge_w']),live,support_floor),states)
+                    self.export_guard(BatteryCommand('limits',0,opts['battery_discharge_w']),now),live,support_floor),states)
             except Exception:
                 self.pv_support.reset()
                 live['car_battery_support'] = False

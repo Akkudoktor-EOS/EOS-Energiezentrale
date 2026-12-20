@@ -206,6 +206,7 @@ class FleetController(Controller):
             # assumption that devices may still hold commands after a crash.
             controller.scope = dict(self.scope)
             controller.eos_prices = self.eos_prices
+            controller.export_block = self.export_block
             controller.owned = self.armed
             self.controllers.append((identity,controller,proxy))
         self.fleet_resources={self.config.options["battery_resource"],*(app.config.options["vehicle_resource"] for _,app,_ in self.controllers)}
@@ -436,6 +437,7 @@ class FleetController(Controller):
         if ('battery' not in self.control_domains() or any(app.backup_paused for _,app,_ in self.controllers)
                 or not any(app.control_started for _,app,_ in self.controllers)):
             self.grid_charge_refused(None)
+            self.export_block_ended()
             self.update_failsafe(None,None,active=False)
             self.live['battery_failsafe']='off'
             return
@@ -445,7 +447,7 @@ class FleetController(Controller):
         if 'battery_read' in self.read_hold:
             # A held storage reading keeps the last confirmed storage command, within the import limit.
             if self.held_charge_unsafe(grid):
-                self.battery_call(self.battery_driver.apply,self.battery_dispatch(BatteryCommand('limits'),self.live),rows,grid=grid)
+                self.battery_call(self.battery_driver.apply,self.battery_dispatch(self.export_guard(BatteryCommand('limits'),now),self.live),rows,grid=grid)
             return
         order=self.order_for(opts["battery_resource"],now)
         self.live['battery_failsafe']=self.update_failsafe(order,battery.soc)
@@ -463,6 +465,9 @@ class FleetController(Controller):
             command=self.limit_import(command,grid,battery.discharge,battery.charge,pending,now)
         if any(app.pv_support.active for _,app,_ in self.controllers):
             command=BatteryCommand('limits',0,opts['battery_discharge_w'])
+        # After the import limit and the PV support: the last word before the command is sent.
+        command=self.export_guard(command,now)
+        self.live['export_block']=self.export_block.state
         if command is None:
             self.battery_call(self.battery_driver.release,rows,grid=grid)
             self.grid_charge_refused(None)

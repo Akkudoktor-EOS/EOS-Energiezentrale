@@ -149,16 +149,22 @@ class Rig:
         return self.ha.rows[entity(setting)]['state']
 
 
-def normal_day(cycle_s=20, **extra):
+def normal_day(cycle_s=20, guard=None, setup=None, **extra):
     """A normal day of control cycles from 12:00 to 12:00, with the writes it costs; returns (Rig, Counter).
 
     Assumptions: one cycle every ``cycle_s`` seconds (the default control interval), the inverter obeys at
     once. The battery voltage swings slowly by +-0.5 V around 51 V (load and state of charge) and jitters by
     0.1 V at the resolution of the sensor. The plan changes every full hour: limits that move by a few
     hundred watt; 01:30 to 04:30 grid charging in the night window; 10:00 to 15:00 automatic (released
-    once, then only read); 17:00 to 18:00 discharge blocked."""
+    once, then only read); 17:00 to 18:00 discharge blocked. ``guard(now, command)`` may change every command
+    before it is applied (the export block); ``setup(rig)`` prepares the rig."""
     rng = random.Random(7)
     rig = Rig(**extra)
+    if setup is not None:
+        setup(rig)
+    if guard is not None:
+        apply = rig.apply
+        rig.apply = lambda command: apply(guard(rig.now, command))
     writes, released = Counter(), False
     for cycle in range(24 * 3600 // cycle_s):
         seconds = cycle * cycle_s

@@ -795,3 +795,108 @@ def test_the_switch_to_the_held_voltage_alone_writes_nothing():
     silence(rig, 31 * 60)
     rig.apply(command)
     assert rig.driver.read_diagnostics['voltage_source'] == 'held' and rig.writes() == []
+
+
+# Export block (export_allowed False) ---------------------------------------------------------------
+BLOCKED = BatteryCommand('limits', 1000, 1000, export_allowed=False)
+FREE = BatteryCommand('limits', 1000, 1000)
+SELECT = 'solar_export_when_battery_full'
+
+
+def test_export_control_needs_control_and_the_pv_export_select():
+    assert Rig().driver.features.export_control is True
+    assert Rig(control_enabled=False).driver.features.export_control is False
+    mapped = parameters()
+    del mapped['setting_entities'][SELECT]
+    assert BATTERY_DRIVERS['solarassistant'](Mock(), mapped).features.export_control is False
+
+
+def test_a_block_disables_the_pv_export_and_the_end_brings_back_what_was_seen_before_it():
+    rig = Rig()
+    rig.ha.rows[entity(SELECT)]['state'] = 'Enabled'
+    rig.apply(FREE)
+    assert SELECT not in rig.wrote()
+    rig.apply(BLOCKED)
+    assert rig.wrote()[SELECT] == 'Disabled'
+    rig.apply(BLOCKED)
+    assert SELECT not in rig.wrote(), 'constant targets cost no further write'
+    rig.apply(FREE)
+    assert rig.wrote()[SELECT] == 'Enabled'
+    rig.apply(FREE)
+    assert SELECT not in rig.wrote() and rig.driver._export_memory is None
+
+
+def test_the_option_decides_the_end_of_a_block_and_a_restart_in_the_middle_leaves_the_select_alone():
+    rig = Rig(solar_export_when_full='enabled')
+    rig.ha.rows[entity(SELECT)]['state'] = 'Enabled'
+    rig.apply(BLOCKED)
+    assert rig.wrote()[SELECT] == 'Disabled'
+    rig.apply(FREE)
+    assert rig.wrote()[SELECT] == 'Enabled'
+    restarted = Rig()
+    restarted.ha.rows[entity(SELECT)]['state'] = 'Enabled'
+    restarted.apply(BLOCKED)
+    restarted.writes()
+    restarted.driver._export_memory = None
+    restarted.apply(FREE)
+    assert SELECT not in restarted.wrote() and restarted.state(SELECT) == 'Disabled'
+
+
+def test_a_slow_inverter_gets_the_restore_even_when_the_block_ends_before_it_reported_the_disable():
+    rig = Rig(instant=False)
+    rig.ha.rows[entity(SELECT)]['state'] = 'Enabled'
+    rig.apply(BLOCKED)
+    assert rig.wrote()[SELECT] == 'Disabled'
+    rig.at(seconds=20)
+    rig.apply(FREE)
+    assert rig.wrote()[SELECT] == 'Enabled'
+
+
+def test_a_release_restores_the_remembered_value():
+    rig = Rig()
+    rig.ha.rows[entity(SELECT)]['state'] = 'Enabled'
+    rig.apply(BLOCKED)
+    rig.wrote()
+    rig.release()
+    assert rig.wrote()[SELECT] == 'Enabled'
+
+
+@pytest.mark.parametrize('normal, options, expected', [
+    ('Zero export to CT', None, 'Zero export to CT'),
+    ('Zero export to Load', None, 'Zero export to Load'),
+    ('Selling first', None, 'Zero export to CT'),
+    ('Selling first', ['Selling first', 'Zero export to Load'], 'Zero export to Load')])
+def test_a_block_needs_a_zero_export_work_mode(normal, options, expected):
+    rig = Rig(normal_work_mode=normal)
+    row = rig.ha.rows[entity('work_mode')]
+    row['state'] = 'Selling first'
+    if options:
+        row['attributes']['options'] = options
+    rig.apply(BLOCKED)
+    assert rig.wrote()['work_mode'] == expected
+
+
+def test_without_any_zero_export_work_mode_the_block_is_refused():
+    rig = Rig(normal_work_mode='Selling first')
+    rig.ha.rows[entity('work_mode')]['attributes']['options'] = ['Selling first', 'Load first']
+    with pytest.raises(Exception):
+        rig.apply(BLOCKED)
+    assert rig.writes() == []
+
+
+def test_shadow_mode_records_a_block_and_remembers_nothing():
+    rig = Rig()
+    rig.ha.shadow = True
+    rig.apply(BLOCKED)
+    assert rig.driver._export_memory is None
+
+
+def test_a_block_that_starts_on_a_select_value_outside_its_options_restores_nothing_afterwards():
+    rig = Rig()
+    rig.ha.rows[entity(SELECT)]['state'] = 'Partly'
+    rig.apply(BLOCKED)
+    assert rig.driver._export_memory is None
+    rig.writes()
+    rig.ha.rows[entity(SELECT)]['state'] = 'Disabled'
+    rig.apply(FREE)
+    assert SELECT not in rig.wrote()
