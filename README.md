@@ -2510,7 +2510,10 @@ Für **Deye, Sunsynk und Sol-Ark mit SolarAssistant** steuert die Energiezentral
 über die Entitäten, die SolarAssistant in Home Assistant anlegt (Lade-, Entlade- und
 Netzladestrom, Ziel der sechs Zeitfenster): ohne eigene Verbindung zum Wechselrichter und mit
 [Probebetrieb](#probebetrieb-mitrechnen-ohne-zu-schreiben). Die Erkennung nennt, welche nötige
-Entität fehlt oder in Home Assistant ausgeschaltet ist.
+Entität fehlt oder in Home Assistant ausgeschaltet ist. Weil der Wechselrichter jeden geschriebenen
+Wert im Flash-Speicher ablegt, schreibt das Plugin einen Strom nur ab einem Schritt (Vorgabe 2 A
+oder 5 %), wiederholt nicht bestätigte Werte nicht endlos, und die Diagnose zählt die
+Schreibvorgänge je Einstellung und Tag.
 [Verbindung, Einstellungen und Grenzen](docs/PLUGINS.md#solarassistant-deye-sunsynk-sol-ark-über-home-assistant).
 
 Für **Huawei SUN2000 mit LUNA2000** gibt es eine lokale Anbindung über den SDongle

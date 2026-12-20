@@ -708,6 +708,7 @@ nichts, was die Entität nicht anbietet.
 | `solar_export_when_full` | `unchanged` (Vorgabe), `enabled` oder `disabled`: wird mit jedem Befehl und bei der Rückgabe gesetzt. | `unchanged` |
 | `grid_discharge_supported` | Entladen ins Netz erlauben (nur mit `work_mode`). Die globale Exportfreigabe bleibt zusätzlich nötig. | aus |
 | `readback_timeout_s` | Sekunden, bis ein nicht gemeldeter Wert erneut geschrieben wird. | 120 |
+| `current_step_a` / `current_step_percent` | Kleinste Stromänderung, die geschrieben wird: der größere Wert aus diesen Ampere und diesem Prozentsatz des Sollstroms (siehe [Schreibvorgänge sparen](#schreibvorgänge-sparen)). | 2 / 5 |
 
 ### Was ein Befehl setzt
 
@@ -735,14 +736,52 @@ deshalb nie auf eine Antwort:
   beim Zurücknehmen zuerst sperren, dann lockern). Ein noch unterwegs befindlicher, anderer Wert
   wird überschrieben, auch wenn der gemeldete Zustand zufällig dem neuen Ziel entspricht.
 - Meldet der Wechselrichter einen Wert nicht innerhalb von `readback_timeout_s`, wird er erneut
-  geschrieben, höchstens dreimal. Danach alle zehn Minuten, mit einer Meldung in der Diagnose
-  („Einstellung nicht bestätigt“, ohne Entität und Wert); das Log läuft nicht voll.
+  geschrieben, höchstens dreimal. Danach wird derselbe Wert erst nach sechs Stunden wieder
+  geschrieben (höchstens viermal am Tag), ein geänderter Sollwert sofort. Dazu gibt es eine Meldung
+  in der Diagnose („Einstellung nicht bestätigt“, ohne Entität und Wert); das Log läuft nicht voll.
 - Ist eine nötige Entität `unavailable` oder `unknown`, wird nichts geschrieben. Die Regelung
   versucht es im nächsten Zyklus erneut; hält es an, erscheint eine Meldung.
 - Die Rückgabe wird ebenso zurückgelesen: Erst wenn alle Einstellungen den Ausgangszustand zeigen,
   gilt sie als erledigt; fehlende Werte werden erneut geschrieben.
 - Im Probebetrieb wird nichts geschrieben und nicht gewartet; die Befehle erscheinen in der
   Befehlsliste.
+
+### Schreibvorgänge sparen
+
+Der Wechselrichter speichert jede per Modbus geschriebene Einstellung im Flash-Speicher (EEPROM),
+der nur eine begrenzte Zahl von Schreibzyklen verträgt
+([Akkudoktor-EOS/EOS#1735](https://github.com/Akkudoktor-EOS/EOS/issues/1735)). Das Plugin
+schreibt deshalb nur, was sich wirklich ändert:
+
+- **Ströme mit Schritt.** Ein Lade-, Entlade- oder Netzladestrom wird nur geschrieben, wenn er vom
+  gemeldeten Wert um mindestens einen Schritt abweicht: den größeren Wert aus `current_step_a`
+  (Vorgabe 2 A) und `current_step_percent` (Vorgabe 5 %) des Sollstroms, bei 60 A also 3 A. Der
+  Sollstrom ist Leistung ÷ Spannung und ändert sich mit der Spannung. Ohne Schritt würde eine
+  Spannung, die über eine Rundungsgrenze wandert, ihn jeden Zyklus um 1 A ändern. Ein noch
+  unterwegs befindlicher Wert zählt wie ein gemeldeter. Mit 1 A und 0 % schreibt das Plugin jede
+  Änderung um ein Ampere.
+- **Immer sofort und genau:** 0 A (Entladen sperren, Entladen ins Netz mit Ladestrom 0, Netzladestrom
+  außerhalb des Netzladens), das Maximum (auch bei der Rückgabe in die Automatik) und mindestens
+  der Strom, den `required_discharge_w` einer Stützentladung braucht. Ein gemeldeter Strom über dem
+  eigenen Deckel `max_current_a` wird ebenfalls zurückgesetzt.
+- **Wiederholungen enden.** Ein nicht bestätigter Wert wird höchstens dreimal wiederholt; derselbe
+  Wert wird danach erst nach sechs Stunden wieder geschrieben, sodass ein Wechselrichter, der
+  zwischendurch aus war, trotzdem noch nachzieht (höchstens vier Schreibvorgänge am Tag und
+  Einstellung statt 144). Ändert sich der Sollwert, wird er sofort geschrieben.
+- **Schreibzähler.** Die Diagnose der Integration führt je Gerät `writes`: je Tag und Einstellung
+  die Zahl der Schreibvorgänge (die letzten sieben Tage, nach Name der Einstellung, ohne Entitäten;
+  nach einem Neustart beginnt der Zähler neu). Ein vorhandener Diagnosesensor eignet sich nicht
+  dafür: Die Sensoren für Plan, Freigabe und bestätigte Grenzen sind je ein Schalter für die ganze
+  Regelung, der Probebetriebssensor zeigt nur den letzten Befehl und nur im Probebetrieb. Schreibt
+  das Plugin eine Einstellung an einem Tag öfter als 48 Mal, steht einmal je Einstellung und Tag
+  eine Warnung im Log (`SolarAssistant setting written … times today`). 48 ist das Doppelte des
+  Takts, den ein stündlicher Planwechsel erzeugt (24 am Tag), und kommt nur bei flatternden Werten
+  oder einem Wert vor, der nicht ankommt.
+- Der Probebetrieb schreibt nichts und zählt nichts.
+
+Ein normaler Tag (Spannung schwankt um ±0,5 V, einmal Netzladen in der Nacht, einige Stunden
+Automatik und ein gesperrter Entladestrom, sonst stündlich wechselnde Grenzen) kostet damit etwa 47
+statt 388 Schreibvorgänge.
 
 ### Grenzen
 

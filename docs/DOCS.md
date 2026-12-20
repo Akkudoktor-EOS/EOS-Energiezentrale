@@ -52,8 +52,16 @@ Wie die Regelung mit dem Plugin arbeitet:
   55 s zurück. Das Plugin wartet nie: Es vergleicht in jedem Zyklus Wunsch und Zustand und
   schreibt nur Abweichendes. Ein noch unterwegs befindlicher anderer Wert wird überschrieben.
 - Ohne Rückmeldung wird nach `readback_timeout_s` (Vorgabe 120 s) erneut geschrieben, höchstens
-  dreimal, danach alle zehn Minuten; dann zeigt die Diagnose „Einstellung nicht bestätigt“ ohne
-  Entität und Wert.
+  dreimal. Derselbe Wert wird danach erst nach sechs Stunden wieder geschrieben, ein geänderter
+  Wert sofort; die Diagnose zeigt „Einstellung nicht bestätigt“ ohne Entität und Wert.
+- Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Das
+  Plugin spart deshalb Schreibvorgänge: Ein Strom wird nur geschrieben, wenn er um mindestens
+  `current_step_a` (Vorgabe 2 A) oder `current_step_percent` (Vorgabe 5 %) des Sollwerts vom
+  gemeldeten abweicht, je nachdem, was größer ist; eine schwankende Batteriespannung schreibt ihn
+  nicht in jedem Zyklus neu. 0 A, das Maximum (auch bei der Rückgabe) und der Strom, den eine
+  Stützentladung braucht, werden immer sofort und genau geschrieben. Die Diagnose zählt die
+  Schreibvorgänge je Einstellung und Tag (sieben Tage, ohne Entitäten); mehr als 48 an einem Tag
+  schreibt einmal eine Warnung ins Log. Details in [PLUGINS.md](PLUGINS.md#schreibvorgänge-sparen).
 - Ist eine nötige Entität nicht verfügbar, wird nichts geschrieben; der Zyklus wiederholt sich.
 - Die Rückgabe (Automatik: kein Netzladen, Ziele auf den Ruhewert, Ströme auf das Maximum,
   Arbeitsmodus normal) wird aus dem Lesezyklus zurückgelesen und bei Bedarf wiederholt, weil die
