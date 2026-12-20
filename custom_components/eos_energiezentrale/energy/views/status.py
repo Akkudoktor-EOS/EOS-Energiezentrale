@@ -36,6 +36,9 @@ def view_state(data, now):
         message = 'backup_power_paused' if backup and data.get('armed') and data.get('control_paused') else code
         notices.append({'id':'system/power_supply', 'code':code, 'message':'notice.'+message,
                         'severity':'info' if backup else 'warning', 'scope':'system', 'details':{}})
+    if data.get('eos_planning') == 'external':
+        notices.append({'id': 'system/eos_planning', 'code': 'eos_external_planning', 'message': 'notice.eos_external_planning',
+                        'severity': 'info', 'scope': 'system', 'details': {}})
     check = data.get('measurement_check')
     if isinstance(check, dict) and check.get('status') in ('finding', 'note'):
         # A calm hint: the details are in the diagnostics of the settings, the change under Configure.

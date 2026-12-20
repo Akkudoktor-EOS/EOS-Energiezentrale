@@ -699,6 +699,7 @@ Add-on-Build `0.3.0.dev2611122196862169`.
 | EOS-API-Basisadresse / `eos_url` | `http://homeassistant.local:8503` | Erreichbare Adresse des separat laufenden EOS-Servers, einschließlich Port. |
 | Wartezeit auf EOS-Antworten / `eos_timeout_s` | `10` | 3–60 Sekunden ohne Daten von EOS, bevor ein Abruf als Zeitüberschreitung gilt. Während der Optimierung antwortet EOS auf einem ausgelasteten Host verzögert; dann den Wert erhöhen. Eine Messwertübertragung an EOS kann einen Regelzyklus höchstens so lange aufhalten. |
 | Panel-Sprache / `language` | `auto` | Übernimmt die Sprache des HA-Frontends. Alternativen: `de`, `en`, `es`; Rückfall ist Englisch. |
+| Planung in EOS / `eos_planning` | `own` | `own`: Die Energiezentrale versorgt EOS und startet die Planung (Vorgabe). `external`: EOS wird von einem anderen Werkzeug versorgt und geplant, die Energiezentrale liest nur den Plan, siehe [EOS wird von außen geplant](#eos-wird-von-außen-geplant). |
 | Speicher in EOS / `battery_resource` | `battery1` | Ressourcen-ID des Hausspeichers im EOS-Plan; in den Optionen aus der Liste der Speicher gewählt, die EOS kennt. |
 
 Die EOS-Ressource eines Fahrzeugs gehört zum Fahrzeug: **Fahrzeug hinzufügen** bzw.
@@ -1384,6 +1385,53 @@ und werden nur bei passendem Gerät angelegt.
 Plant EOS ab 0.4.0rc4 (OHMRAKEL42) im Eigenverbrauch nur einen Teil der
 Entladeleistung, entlädt der Speicher höchstens mit diesem Teil. Einzelheiten stehen in
 [`docs/EOS_COMPATIBILITY.md`](docs/EOS_COMPATIBILITY.md).
+
+## EOS wird von außen geplant
+
+Manche Anlagen lassen ein anderes Werkzeug (etwa Node-RED) EOS versorgen und alle paar
+Minuten die Planung starten; dieses Werkzeug setzt dabei auch die EOS-Konfiguration zurück.
+Dafür gibt es unter **Konfigurieren → Verbindung** die Option **Planung in EOS**
+(`eos_planning`). Mit **EOS wird von außen versorgt und geplant (nur Plan lesen)** liest die
+Energiezentrale nur den Plan und schaltet die Geräte danach. Sie schreibt dann nichts mehr
+nach EOS und startet keine Planung: keine Messwerte (SoC, Leistung), keine Speichergrenzen,
+keine Ladegrenzen und kein Ziel des Fahrzeugs, keine Haushaltsgeräte-Läufe. Abgerufen werden
+weiter Plan, Lösung, Preise, Einspeisevergütung, Konfiguration und Zustand von EOS. Die
+Einrichtung (Konfigurieren → Einrichtung erneut ausführen) schreibt die EOS-Konfiguration und
+startet eine Planung; sie wird in diesem Modus mit „EOS wird von außen geplant“ abgelehnt.
+Der Profil-Editor ist eine ausdrückliche Handlung mit eigenem Speicher und bleibt
+unverändert. Das Panel zeigt einen Hinweis, die Diagnose nennt den Modus (`eos_planning`),
+und das Protokoll nennt ihn einmal beim Start.
+
+**Zuordnung Plan → Gerät.** Gerätekennungen sind die des anderen Werkzeugs; die
+Energiezentrale legt nichts in EOS an und ändert nichts an vorhandenen Geräten.
+
+- **Speicher:** In den Optionen unter **Speicher in EOS** einen vorhandenen Speicher wählen,
+  etwa `pv_akku`. Die Steuerung folgt wie bisher dem Plan; die Speichergrenzen gelten in EOS
+  nicht als verwaltet (`battery_limits_status`: `unmanaged`), ein Problem ist das nie.
+- **Fahrzeug:** Beim Hinzufügen oder unter **Steuerung der Wallbox** ein vorhandenes
+  EOS-Fahrzeug wählen, etwa `e-auto`; eine neue Kennung wird in diesem Modus nicht angeboten.
+  Maßgeblich ist die Anweisung des Plans für diese Ressource. Ziel-SoC, Abfahrt und
+  „heute Spülmaschine“ bleiben im anderen Werkzeug: Ein gültiger Plan genügt, ein eigenes Ziel
+  oder Fahrzeug-SoC braucht es nicht, und es wird nichts bestätigt (kein „Ziel wird gesendet“,
+  keine 120-Sekunden-Regel). `FORCED_CHARGE` und `GRID_SUPPORT_IMPORT` laden mit dem geplanten
+  Anteil der Planleistung, `NON_EXPORT` mit PV-Überschuss, jeweils ohne Zielgrenze. Spätes
+  Laden und der Planersatz sind aus, weil sie Abfahrt und Ziel der Energiezentrale brauchen; die
+  lokalen Betriebsarten **Schnell** und **PV** funktionieren wie bisher.
+- **Haushaltsgeräte:** Je Gerät gibt es das Feld **Kennung im Plan des externen Werkzeugs**
+  (`plan_resource`, optional, Buchstaben, Ziffern, `_`, `.`, `-`, bis 64 Zeichen; im Panel
+  bleibt ein im Dialog der Integration gesetzter Wert beim Speichern erhalten, gesetzt wird er
+  in Home Assistant über das Haushaltsgerät der Integration → **Neu konfigurieren → Schaltung**). Ein Lauf entsteht, solange der aktuelle Plan eine
+  `RUN`-Anweisung für diese Kennung hat, die jetzt läuft oder in der Zukunft beginnt: Frühester
+  Start ist der geplante Start, Ende der geplante Start plus die eingestellte Laufzeit. Ein
+  neuerer Plan verschiebt den Lauf, solange er nicht begonnen hat; fehlt die Kennung im Plan
+  vor dem Start, wird der Lauf zurückgenommen (Protokoll „withdrawn“, nicht „verpasst“). Nach
+  dem Start überwacht das Gerät den Lauf wie bisher. Ein neuer Lauf braucht eine `RUN`-Anweisung
+  aus einem Plan, der nach dem Ende des letzten Laufs entstand, so startet derselbe geplante
+  Termin nie zweimal. Der automatische Start braucht weiter die Freigabe; Freigabe, Programm
+  und Zustand des Geräts werden unverändert geprüft. Einplanen, Zeitfenster und „jeden Tag“
+  sind in diesem Modus ohne Wirkung (Einplanen wird mit „EOS wird von außen geplant“
+  abgelehnt); ohne Kennung bekommt ein Gerät keine automatischen Läufe, das Panel weist
+  darauf hin.
 
 ## Probebetrieb: mitrechnen, ohne zu schreiben
 

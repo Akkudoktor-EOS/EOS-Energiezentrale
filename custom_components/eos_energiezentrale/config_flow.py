@@ -23,6 +23,7 @@ from .energy.sdk.http import request
 from .flow.validation import validate_options
 from .flow.config_logging import configuration_failure, configuration_success
 from .flow.plugin_forms import plugin_configuration_error
+from .energy.sdk.planning import EOS_PLANNING_OPTION, EOS_PLANNINGS
 from .energy.sdk.measurements import GRID_SIGN_OPTION, GRID_SIGNS, SENSOR_OPTIONS, grid_factor
 from .flow.menus import show_menu
 from .flow.subentry_flows import SUBENTRY_FLOWS
@@ -70,6 +71,10 @@ def schema_for(group, values, resources=None):
         elif key == 'export_block_unknown_price':
             field = selector.SelectSelector(selector.SelectSelectorConfig(
                 options=['allow', 'block'], translation_key=key, mode=selector.SelectSelectorMode.DROPDOWN))
+        elif key == EOS_PLANNING_OPTION:
+            # Who plans in EOS; the labels are translated (selector.eos_planning).
+            field = selector.SelectSelector(selector.SelectSelectorConfig(
+                options=list(EOS_PLANNINGS), translation_key=EOS_PLANNING_OPTION, mode=selector.SelectSelectorMode.DROPDOWN))
         elif key in {"language", "heat_load_scale"}:
             choices = {"language": list(LANGUAGES), "heat_load_scale": ["percent","factor"]}[key]
             field = selector.SelectSelector(selector.SelectSelectorConfig(options=choices))

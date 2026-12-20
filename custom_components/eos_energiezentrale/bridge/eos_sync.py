@@ -13,6 +13,7 @@ from time import monotonic
 from ..energy.control.charge_plans import next_departure
 from ..energy.control.controller import Controller
 from ..energy.sdk.issues import failure_details
+from ..energy.sdk.planning import external_planning
 
 _LOGGER = logging.getLogger(__name__)
 # Polling interval per EOS resource in seconds.
@@ -81,6 +82,10 @@ class EOSSync:
     def app(self):
         return self.coordinator.app
 
+    def external(self):
+        """Another tool feeds and plans EOS: nothing here writes to it."""
+        return external_planning(self.app.config.options)
+
     def take_over(self):
         """The coordinator, not the controller's own tick, talks to EOS."""
         app = self.app
@@ -115,7 +120,7 @@ class EOSSync:
 
     # Vehicle charging limits -----------------------------------------------------------------
     def schedule_vehicles(self):
-        if self.coordinator.closing:
+        if self.coordinator.closing or self.external():
             return
         for app in self.coordinator.vehicle_controllers():
             desired = app.vehicle_profile
@@ -167,7 +172,7 @@ class EOSSync:
 
     # Vehicle goals ---------------------------------------------------------------------------
     def schedule_goals(self):
-        if not isinstance(self.app, Controller) or 'vehicle' not in self.app.control_domains():
+        if self.external() or not isinstance(self.app, Controller) or 'vehicle' not in self.app.control_domains():
             return
         for app in self.coordinator.vehicle_controllers():
             if (not app.goal_sync_ready or app.restore_pending
@@ -217,7 +222,7 @@ class EOSSync:
     # Battery limits --------------------------------------------------------------------------
     def schedule_battery(self):
         app = self.app
-        if (not isinstance(app, Controller) or not app.battery_sync_managed()
+        if (self.external() or not isinstance(app, Controller) or not app.battery_sync_managed()
                 or (self.battery_task and not self.battery_task.done())):
             return
         desired = app.battery_limits_request()
