@@ -15,12 +15,23 @@ those settings and writes only what differs:
 
 SolarAssistant writes one setting after the other over a serial line (about 5 s each) and reports the
 new state after 3 to 55 s. Nothing here waits for it: ``_apply`` runs every control cycle, compares wanted
-and reported state and writes again only after ``readback_timeout_s`` (at most ``MAX_REPEATS`` times, then
-every ``BACKOFF_S``); a setting that stays unconfirmed becomes one notice. A release is verified the same
-way by ``_read``, because control no longer calls the plugin after it. In shadow mode nothing is awaited,
-remembered or verified: the writes are only recorded.
+and reported state and writes again only after ``readback_timeout_s`` (at most ``MAX_REPEATS`` times; then
+the same value only again after ``RETRY_AFTER_S``, and at once when the wanted value changes); a setting
+that stays unconfirmed becomes one notice. A release is verified the same way by ``_read``, because control
+no longer calls the plugin after it. In shadow mode nothing is awaited, remembered or verified: the writes
+are only recorded.
+
+The inverter keeps every written setting in flash memory, which wears out, so writes are saved:
+
+- A current is written only when it differs from the reported one by a step (``current_step_a`` or
+  ``current_step_percent`` of the wanted value, the larger one), so a voltage drifting over a rounding
+  border does not rewrite it every cycle. Always exact, and at once: 0 A, the maximum (also the release),
+  and at least the current that a ``required_discharge_w`` needs.
+- The writes are counted per setting and day (``read_diagnostics['writes']``, without entity ids); one
+  setting written more than ``WRITES_WARNING`` times in a day is logged once.
 """
 from datetime import datetime, timedelta, timezone
+import logging
 from math import ceil, floor
 import re
 
@@ -31,6 +42,7 @@ from ..sdk import (
 )
 from ..sdk.states import ENTITY
 
+_LOGGER = logging.getLogger(__name__)
 WINDOWS = tuple(range(1, 7))
 CURRENTS = ('max_charge_current', 'max_discharge_current', 'max_grid_charge_current')
 # Setting of SolarAssistant (the end of the unique id of its discovery entity) -> domain of its entity.
@@ -47,16 +59,26 @@ TARGETS = {'voltage': ('voltage_point', 55.2, 48.0, 10, 1000), 'capacity': ('cap
 ENABLED = ('enabled', 'enable', 'on', 'yes', 'true')
 DISABLED = ('disabled', 'disable', 'off', 'no', 'false')
 UNAVAILABLE = (None, '', 'unknown', 'unavailable')
-# A written setting that is not reported back: repeated this often after the timeout, then every BACKOFF_S.
+# A written setting that is not reported back: repeated this often after the timeout. The same value is then
+# written again only after RETRY_AFTER_S (a few times a day at most, enough for an inverter that was offline
+# and still too rare to wear out its memory); a changed wanted value is written at once, as always.
 MAX_REPEATS = 3
-BACKOFF_S = 600
+RETRY_AFTER_S = 6 * 3600
+# More writes of one setting in a day than this are logged once: an hourly plan change writes a current
+# 24 times a day at most, so this is twice the pace of the plan and means flutter or a value that sticks.
+WRITES_WARNING = 48
+# Days of the write counter kept in the diagnostics.
+WRITES_DAYS = 7
 TIME = re.compile(r'([01]?\d|2[0-3]):([0-5]\d)\Z')
 
 
-def _same(first, second):
+def _same(first, second, band=None):
+    """Whether a written value stands for the wanted one: equal, or inside ``band`` (low, high) if there is one."""
     if isinstance(first, str) or isinstance(second, str):
         return str(first).casefold() == str(second).casefold()
-    return first == second if isinstance(first, bool) or isinstance(second, bool) else abs(first - second) < .05
+    if isinstance(first, bool) or isinstance(second, bool):
+        return first == second
+    return band[0] < first < band[1] if band is not None else abs(first - second) < .05
 
 
 def _times(text):
@@ -102,6 +124,8 @@ class SolarAssistant(BatteryDriver):
                     choices=('unchanged', 'enabled', 'disabled')),
         PluginField('grid_discharge_supported', 'Allow discharging to the grid', 'boolean', default=False),
         PluginField('readback_timeout_s', 'Seconds until a setting is written again', 'number', default=120),
+        PluginField('current_step_a', 'Smallest current change that is written (A)', 'number', default=2),
+        PluginField('current_step_percent', 'Smallest current change that is written (% of the value)', 'number', default=5),
     )
 
     def __init__(self, ha, params):
@@ -111,6 +135,10 @@ class SolarAssistant(BatteryDriver):
         self._clock = lambda: datetime.now(timezone.utc)
         self._sent = {}
         self._releasing = False
+        #: Writes per day and setting (names of the settings, no entity ids), the last WRITES_DAYS days.
+        self._written = {}
+        self._warned = {}
+        self.read_diagnostics = {'writes': self._written}
         #: Settings that did not match their wanted value after the last command, and those not confirmed in time.
         self.unconfirmed = ()
         self.failing = ()
@@ -129,7 +157,8 @@ class SolarAssistant(BatteryDriver):
         self.measurement_keys = BatteryDriver.measurement_keys + tuple(
             key for key in ('solar', 'inverter_ac', 'grid') if self.ids[key])
         for key, low, high in (('window_margin_min', 0, 30), ('battery_nominal_voltage', 10, 1000),
-                               ('grid_to_battery_efficiency', .5, 1), ('readback_timeout_s', 30, 3600)):
+                               ('grid_to_battery_efficiency', .5, 1), ('readback_timeout_s', 30, 3600),
+                               ('current_step_a', 1, 50), ('current_step_percent', 0, 50)):
             if not low <= values[key] <= high:
                 raise PluginParameterError('Invalid SolarAssistant value', key)
         if values['max_current_a'] is not None and not 1 <= values['max_current_a'] <= 1000:
@@ -242,12 +271,25 @@ class SolarAssistant(BatteryDriver):
                     return option
         raise ValueError('Configured SolarAssistant option is not available')
 
+    def _band(self, wanted, low, high, needed=0):
+        """The reported values of a current that stand for ``wanted`` without a write: (below, above), exclusive.
+
+        Within a step (the larger of ``current_step_a`` and ``current_step_percent`` of the wanted value) a
+        reported current is left alone, but never above the highest one (an own cap of the user). Exact, so
+        written at once: the lowest value (0 A), the highest (also the release) and, below the step, a
+        current that is less than ``needed`` (a support discharge)."""
+        if wanted <= low or wanted >= high:
+            return wanted - .5, wanted + .5
+        step = max(self.values['current_step_a'], wanted * self.values['current_step_percent'] / 100)
+        return max(wanted - step, needed - .5), min(wanted + step, high + .5)
+
     def _steps(self, command, rows, states, now):
-        """The wanted settings in the order they are sent; ``command`` None is the basic state (auto)."""
+        """The wanted settings in the order they are sent, and the band of each current; ``command`` None is
+        the basic state (auto)."""
         voltage = self._voltage(states, now)
         maximum = {key: self._maximum(key, rows[key]) for key in CURRENTS}
         charge_a, discharge_a = maximum['max_charge_current'], maximum['max_discharge_current']
-        grid_a, charging, export = 0, False, False
+        grid_a, charging, export, needed = 0, False, False, 0
         if command is not None:
             charge_w = 0 if command.mode == 'grid_discharge' else command.charge_w
             discharge_w = 0 if command.mode in ('block_discharge', 'grid_charge') else command.discharge_w
@@ -255,8 +297,8 @@ class SolarAssistant(BatteryDriver):
             charge_a = charge_a if command.mode == 'grid_charge' else self._amps(charge_w, voltage, charge_a)
             discharge_a = self._amps(discharge_w, voltage, discharge_a)
             if command.required_discharge_w > 0:
-                discharge_a = max(discharge_a, min(maximum['max_discharge_current'],
-                                                   ceil(command.required_discharge_w / voltage - 1e-9)))
+                needed = min(maximum['max_discharge_current'], ceil(command.required_discharge_w / voltage - 1e-9))
+                discharge_a = max(discharge_a, needed)
                 if discharge_a * voltage + 1e-6 < command.required_discharge_w:
                     raise ValueError('SolarAssistant discharge support unavailable')
             if command.mode == 'grid_charge':
@@ -273,6 +315,8 @@ class SolarAssistant(BatteryDriver):
         grid = [('max_grid_charge_current', max(low['max_grid_charge_current'], grid_a))]
         currents = [('max_charge_current', max(low['max_charge_current'], charge_a)),
                     ('max_discharge_current', max(low['max_discharge_current'], discharge_a))]
+        bands = {key: self._band(wanted, low[key], maximum[key], needed if key == 'max_discharge_current' else 0)
+                 for key, wanted in (*grid, *currents)}
         mode = [('work_mode', self._option('work_mode', rows['work_mode'], self.values['export_work_mode'] if export
                                            else self.values['normal_work_mode']))] if 'work_mode' in self.entities else []
         flag = self.values['solar_export_when_full']
@@ -293,11 +337,11 @@ class SolarAssistant(BatteryDriver):
                 if (low_ is not None and wanted < low_) or (high_ is not None and wanted > high_):
                     self._operation_context = {'stage': 'control_bounds', 'parameter': key}
                     raise ValueError('SolarAssistant target outside entity bounds')
-        return order
+        return order, bands
 
     # Comparing and writing -----------------------------------------------------------------------
     @staticmethod
-    def _matches(key, row, wanted):
+    def _matches(key, row, wanted, band=None):
         state = row.get('state')
         domain = SETTING_DOMAINS[key]
         if domain == 'switch':
@@ -305,7 +349,11 @@ class SolarAssistant(BatteryDriver):
         if domain == 'select':
             return str(state).casefold() == str(wanted).casefold()
         value = number(state)
-        return value is not None and abs(value - wanted) < (.05 if key.startswith('voltage_point') else .5)
+        if value is None:
+            return False
+        if band is not None:
+            return band[0] < value < band[1]
+        return abs(value - wanted) < (.05 if key.startswith('voltage_point') else .5)
 
     def _write(self, key, wanted):
         self._operation_context = {'stage': 'write_command', 'parameter': key}
@@ -313,20 +361,37 @@ class SolarAssistant(BatteryDriver):
             wanted = int(wanted)
         self.ha.set(self.entities[key], wanted)
 
-    def _sync(self, steps, rows, now):
+    def _count(self, key, now):
+        """Count a write per setting and day; one warning in the log when a setting is written too often."""
+        day = self._local(now).date().isoformat()
+        today = self._written.setdefault(day, {})
+        today[key] = count = today.get(key, 0) + 1
+        for old in sorted(self._written)[:-WRITES_DAYS]:
+            del self._written[old]
+        if count > WRITES_WARNING and self._warned.get(key) != day:
+            self._warned[key] = day
+            _LOGGER.warning('SolarAssistant setting written %d times today: setting=%s limit=%d; the inverter keeps '
+                            'written settings in flash memory, which wears out: check what changes it', count, key,
+                            WRITES_WARNING)
+
+    def _sync(self, plan, rows, now):
         """Write what differs from the reported state, once; returns (unconfirmed, failing) settings.
 
         A setting written less than ``readback_timeout_s`` ago is not written again; a value that differs
-        from the one still on its way is written at once (the earlier one would still be applied later)."""
+        from the one still on its way is written at once (the earlier one would still be applied later). A
+        current close enough to the wanted one (its band) counts as the wanted one, reported or on its way.
+        An unconfirmed value is written ``MAX_REPEATS`` times more, then only after ``RETRY_AFTER_S``."""
+        steps, bands = plan
         shadow = self._shadow()
         timeout = self.values['readback_timeout_s']
         unconfirmed, failing = [], []
         for key, wanted in steps:
+            band = bands.get(key)
             sent = None if shadow else self._sent.get(key)
-            on_its_way = sent is not None and not _same(sent['value'], wanted)
+            on_its_way = sent is not None and not _same(sent['value'], wanted, band)
             age = (now - sent['at']).total_seconds() if sent is not None else 0
             repeats = 0
-            if self._matches(key, rows[key], wanted):
+            if self._matches(key, rows[key], wanted, band):
                 if not (on_its_way and age < timeout):
                     self._sent.pop(key, None)
                     continue
@@ -334,12 +399,14 @@ class SolarAssistant(BatteryDriver):
                 exhausted = sent['repeats'] >= MAX_REPEATS
                 if exhausted:
                     failing.append(key)
-                if age < (BACKOFF_S if exhausted else timeout):
+                if age < (RETRY_AFTER_S if exhausted else timeout):
                     unconfirmed.append(key)
                     continue
-                repeats = sent['repeats'] + 1
+                repeats = min(sent['repeats'] + 1, MAX_REPEATS)
+                wanted = sent['value']
             self._write(key, wanted)
             if not shadow:
+                self._count(key, now)
                 self._sent[key] = {'value': wanted, 'at': now, 'repeats': repeats}
                 unconfirmed.append(key)
         if shadow:

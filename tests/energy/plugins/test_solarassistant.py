@@ -4,6 +4,7 @@ The inverter reports a written setting only after 3 to 55 s. The fake inverter e
 holds the writes back (``instant`` False) until the test delivers them. Failures come first.
 """
 from datetime import timedelta
+import logging
 from unittest.mock import Mock
 
 import pytest
@@ -15,7 +16,7 @@ from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryCo
 from custom_components.eos_energiezentrale.energy.sdk.device_io import ScopedHardwareAdapter
 from custom_components.eos_energiezentrale.energy.sdk.failures import DeviceReadError, PluginParameterError
 from helpers.common import NOW
-from helpers.solarassistant import CHARGE_V, IDLE_V, Rig, SolarAssistantHA, entity, parameters
+from helpers.solarassistant import CHARGE_V, IDLE_V, Rig, SolarAssistantHA, entity, normal_day, parameters
 
 GRID = BatteryCommand('grid_charge', 5000, 0)
 AUTO_STATE = {'grid_charge': 'Disabled', 'max_grid_charge_current': '0', 'voltage_point_3': str(IDLE_V),
@@ -33,11 +34,12 @@ def notices(rig):
 
 
 # Failures --------------------------------------------------------------------------------------
-def test_a_setting_never_reported_is_written_again_after_the_timeout_three_times_then_every_ten_minutes():
-    rig = Rig(instant=False)
+def test_a_setting_never_reported_is_written_again_after_the_timeout_three_times_then_only_after_six_hours():
+    # One window for the whole afternoon and night, so that the wanted state does not change with the clock.
+    rig = Rig(instant=False, window_times='04:00,05:00,06:00,07:00,08:00,09:00')
     rig.apply(GRID)
     first = rig.wrote()
-    assert first['grid_charge'] == 'Enabled' and first['grid_charge_point_3'] is True
+    assert first['grid_charge'] == 'Enabled' and first['grid_charge_point_6'] is True
     for seconds in (5, 60, 119):
         rig.at(seconds=seconds)
         rig.apply(GRID)
@@ -57,7 +59,19 @@ def test_a_setting_never_reported_is_written_again_after_the_timeout_three_times
     (notice,) = notices(rig)
     assert notice['details']['reason'] == 'settings_unconfirmed' and notice['details']['stage'] == 'readback'
     assert 'test_inverter' not in str(notice)
-    rig.at(seconds=960)
+    # The value is not written endlessly: not after ten minutes, not after hours, until six hours have passed.
+    # The pause counts from the last write, at 360 s.
+    for seconds in (960, 1560, 3 * 3600, 360 + 6 * 3600 - 1):
+        rig.at(seconds=seconds)
+        rig.apply(GRID)
+        assert rig.wrote() == {}
+    rig.at(seconds=360 + 6 * 3600)
+    rig.apply(GRID)
+    assert rig.wrote() == first, 'once after the long pause'
+    rig.at(seconds=360 + 6 * 3600 + 120)
+    rig.apply(GRID)
+    assert rig.wrote() == {} and len(notices(rig)) == 1, 'no new round of repeats, and still one notice'
+    rig.at(seconds=360 + 12 * 3600)
     rig.apply(GRID)
     assert rig.wrote() == first
 
@@ -197,6 +211,7 @@ def test_shadow_mode_records_what_would_be_written_remembers_nothing_and_does_no
         state.close('battery', NOW + timedelta(seconds=offset), 'grid_charge')
     assert ha.writes == []
     assert driver._sent == {} and driver.unconfirmed == ()
+    assert driver.read_diagnostics['writes'] == {}, 'nothing is written, so nothing is counted'
     last = state.last('battery')
     assert last['writes'][entity('grid_charge')] == 'Enabled' and last['writes'][entity('grid_charge_point_3')] == 'on'
     assert last['count'] == 3, 'the same command each cycle, counted once'
@@ -455,7 +470,8 @@ def test_the_window_switches_come_all_six_or_none_and_grid_charging_needs_one_wa
     {'window_times': '01:00,05:00,09:00,13:00,17:00,17:00'}, {'window_times': '1,2,3,4,5,6'},
     {'charge_target': 47}, {'idle_target': 56}, {'charge_target': 5000}, {'target_control': 'capacity', 'charge_target': 101},
     {'window_margin_min': 31}, {'grid_to_battery_efficiency': .2}, {'grid_to_battery_efficiency': 1.1},
-    {'battery_nominal_voltage': 3}, {'readback_timeout_s': 5}, {'max_current_a': 0}, {'normal_work_mode': 'Bad\nMode'}])
+    {'battery_nominal_voltage': 3}, {'readback_timeout_s': 5}, {'current_step_a': 0},
+    {'current_step_percent': 51}, {'current_step_percent': -1}, {'max_current_a': 0}, {'normal_work_mode': 'Bad\nMode'}])
 def test_invalid_numbers_times_and_targets_are_refused_with_their_field(change):
     with pytest.raises(PluginParameterError) as error:
         build(**change)
@@ -473,3 +489,207 @@ def test_the_scoped_adapter_passes_the_time_zone_on_and_knows_none_without_one()
     rig = Rig()
     assert rig.scope.time_zone is rig.ha.time_zone
     assert ScopedHardwareAdapter(Mock(spec=[])).time_zone is None
+
+
+# Saving writes: the inverter keeps every written setting in flash memory -----------------------------
+def amps(rig):
+    return {setting: float(rig.state(setting)) for setting in ('max_charge_current', 'max_discharge_current')}
+
+
+def set_voltage(rig, volts):
+    rig.ha.rows['sensor.test_battery_voltage']['state'] = str(volts)
+
+
+def test_a_voltage_drifting_over_a_rounding_border_does_not_rewrite_the_currents_every_cycle():
+    rig = Rig()
+    command = BatteryCommand('limits', 3000, 3000)
+    set_voltage(rig, 51.0)                    # 58.8 A: 58
+    rig.apply(command)
+    first = rig.wrote()
+    assert first['max_charge_current'] == 58 and first['max_discharge_current'] == 58
+    for cycle in range(1, 24 * 3600 // 20):   # 24 hours of control cycles on either side of the border at 50.85 V
+        rig.at(seconds=cycle * 20)
+        set_voltage(rig, 50.8 if cycle % 2 else 51.0)
+        rig.apply(command)
+        assert rig.writes() == [], f'rewritten in cycle {cycle}'
+    assert amps(rig) == {'max_charge_current': 58, 'max_discharge_current': 58}
+
+
+def test_a_current_is_written_when_it_differs_by_a_step_and_the_step_is_a_setting():
+    # 3000 W at 51 V: 58 A. Step: the larger of 2 A and 5 % of the wanted value (2.9 A at 58 A).
+    rig = Rig()
+    set_voltage(rig, 51.0)
+    rig.apply(BatteryCommand('limits', 3000, 3000))
+    rig.writes()
+    for watts, written in ((3100, False), (2900, False), (3200, True), (3300, False), (2800, True)):
+        rig.apply(BatteryCommand('limits', watts, watts))
+        assert bool(rig.writes()) is written, watts
+    # With 1 A and 0 % every change of one ampere is written, as it would be without saving.
+    rig = Rig(current_step_a=1, current_step_percent=0)
+    set_voltage(rig, 50.0)
+    rig.apply(BatteryCommand('limits', 3000, 3000))
+    rig.writes()
+    rig.apply(BatteryCommand('limits', 3050, 3050))
+    assert rig.wrote() == {'max_charge_current': 61, 'max_discharge_current': 61}
+    # A larger percentage keeps a bigger swing: 10 % of 100 A is 10 A.
+    rig = Rig(current_step_percent=10)
+    set_voltage(rig, 50.0)
+    rig.apply(BatteryCommand('limits', 5000, 5000))
+    rig.writes()
+    rig.apply(BatteryCommand('limits', 4600, 4600))
+    assert rig.writes() == []
+    rig.apply(BatteryCommand('limits', 4400, 4400))
+    assert rig.wrote() == {'max_charge_current': 88, 'max_discharge_current': 88}
+
+
+def test_zero_ampere_and_the_maximum_are_written_at_once_even_when_close_to_the_reported_value():
+    rig = Rig()
+    set_voltage(rig, 50.0)
+    rig.ha.rows[entity('max_discharge_current')]['state'] = '1'
+    rig.apply(BatteryCommand('block_discharge', 3000, 0))
+    assert rig.wrote()['max_discharge_current'] == 0
+    # The maximum: 149 A of 150 A is left alone for a limit, but not when the limit is the maximum itself.
+    rig = Rig()
+    rig.ha.rows[entity('max_charge_current')]['state'] = '149'
+    rig.apply(BatteryCommand('limits', 1000000, 0))
+    assert rig.wrote()['max_charge_current'] == 150
+    # Below the maximum a close value stays: 3 A less than the wanted 58 A is 2.9 A at most.
+    rig = Rig()
+    set_voltage(rig, 51.0)
+    rig.ha.rows[entity('max_charge_current')]['state'] = '56'
+    rig.apply(BatteryCommand('limits', 3000, 0))
+    assert 'max_charge_current' not in rig.wrote()
+
+
+def test_a_release_writes_the_maximum_and_zero_grid_current_whatever_the_reported_values_are():
+    rig = Rig()
+    rig.ha.rows[entity('max_charge_current')]['state'] = '149'
+    rig.ha.rows[entity('max_discharge_current')]['state'] = '148'
+    rig.ha.rows[entity('max_grid_charge_current')]['state'] = '1'
+    rig.release()
+    wrote = rig.wrote()
+    assert (wrote['max_charge_current'], wrote['max_discharge_current'], wrote['max_grid_charge_current']) == (150, 150, 0)
+
+
+def test_a_current_that_a_support_discharge_needs_is_never_left_below_it():
+    # 3000 W at 52 V: 57 A as a limit, but 58 A when the requirement of 3000 W must be met.
+    rig = Rig()
+    set_voltage(rig, 52.0)
+    rig.ha.rows[entity('max_discharge_current')]['state'] = '56'
+    rig.apply(BatteryCommand('limits', 0, 3000))
+    assert 'max_discharge_current' not in rig.wrote(), 'one ampere below a limit is within the step'
+    rig.apply(BatteryCommand('limits', 0, 3000, required_discharge_w=3000))
+    assert rig.wrote()['max_discharge_current'] == 58, 'below what the requirement needs: written at once'
+    # Above it, inside the step, it is left alone; a larger value than needed is no harm.
+    rig.ha.rows[entity('max_discharge_current')]['state'] = '60'
+    rig.apply(BatteryCommand('limits', 0, 3000, required_discharge_w=3000))
+    assert rig.writes() == []
+    rig.ha.rows[entity('max_discharge_current')]['state'] = '57'
+    rig.apply(BatteryCommand('limits', 0, 3000, required_discharge_w=3000))
+    assert rig.wrote() == {'max_discharge_current': 58}
+
+
+def test_a_current_that_is_reported_as_no_number_is_written():
+    rig = Rig()
+    set_voltage(rig, 51.0)
+    rig.ha.rows[entity('max_charge_current')]['state'] = 'not a number'
+    rig.apply(BatteryCommand('limits', 3000, 3000))
+    assert rig.wrote()['max_charge_current'] == 58
+
+
+def test_a_reported_current_above_the_own_cap_of_the_user_is_written_down_to_it():
+    rig = Rig(max_current_a=60)
+    set_voltage(rig, 51.0)
+    rig.ha.rows[entity('max_charge_current')]['state'] = '61'        # the entity allows 150 A, the user's cap is 60 A
+    rig.apply(BatteryCommand('limits', 3000, 0))                     # 58 A wanted: 61 is not within the cap
+    assert rig.wrote()['max_charge_current'] == 58
+    rig.ha.rows[entity('max_charge_current')]['state'] = '60'
+    rig.apply(BatteryCommand('limits', 3000, 0))
+    assert 'max_charge_current' not in rig.wrote(), '60 A is the cap itself and within the step'
+
+
+def test_a_value_on_its_way_stands_for_a_wanted_current_within_the_step():
+    rig = Rig(instant=False)
+    set_voltage(rig, 51.0)
+    rig.apply(BatteryCommand('limits', 3000, 0))
+    assert rig.wrote()['max_charge_current'] == 58
+    rig.at(seconds=20)
+    rig.apply(BatteryCommand('limits', 3100, 0))                     # 60 A: within the step of the 58 A on their way
+    assert rig.writes() == []
+    rig.at(seconds=40)
+    rig.apply(BatteryCommand('limits', 3300, 0))                     # 64 A: a new value, written at once
+    assert rig.wrote()['max_charge_current'] == 64
+
+
+def test_an_unconfirmed_value_costs_a_bounded_number_of_writes_in_a_day_not_one_every_ten_minutes():
+    rig = Rig(instant=False)
+    command = BatteryCommand('limits', 3000, 3000)
+    count = 0
+    for cycle in range(24 * 3600 // 20):
+        rig.at(seconds=cycle * 20)
+        set_voltage(rig, 51.0 + (.1 if cycle % 2 else 0))
+        rig.apply(command)
+        count += sum(1 for entity_id, _ in rig.writes() if entity_id == entity('max_charge_current'))
+    # First write and three repeats within the first minutes, then once every six hours (6, 12 and 18 h):
+    # 4 + 3. The old pause of ten minutes wrote 3 + 143 times.
+    assert count == 7
+    assert len(notices(rig)) == 1
+
+
+def test_a_changed_wanted_value_is_written_at_once_after_the_repeats_have_ended():
+    rig = Rig(instant=False)
+    rig.apply(BatteryCommand('limits', 3000, 0))
+    for seconds in (120, 240, 360, 480, 3600):
+        rig.at(seconds=seconds)
+        rig.apply(BatteryCommand('limits', 3000, 0))
+    assert 'max_charge_current' in rig.driver.failing
+    rig.writes()
+    rig.at(seconds=3620)
+    rig.apply(BatteryCommand('limits', 4000, 0))
+    assert rig.wrote()['max_charge_current'] == 80
+    # ... and that value gets its own repeats.
+    rig.at(seconds=3620 + 120)
+    rig.apply(BatteryCommand('limits', 4000, 0))
+    assert rig.wrote()['max_charge_current'] == 80
+
+
+def test_the_writes_are_counted_per_setting_and_day_without_entity_ids():
+    rig = Rig()
+    set_voltage(rig, 51.0)
+    rig.apply(BatteryCommand('limits', 3000, 3000))
+    rig.apply(BatteryCommand('limits', 4000, 3000))
+    rig.apply(GRID)
+    today = rig.driver.read_diagnostics['writes']['2026-11-08']
+    assert today['max_charge_current'] == 3 and today['max_discharge_current'] == 2 and today['grid_charge'] == 1
+    assert today['max_grid_charge_current'] == 2, 'to zero for the limits, then the grid current of the charge'
+    assert 'test_inverter' not in str(rig.driver.read_diagnostics)
+    # The next day counts anew; the last seven days stay.
+    for day in range(1, 10):
+        rig.at(minutes=day * 24 * 60)
+        rig.apply(BatteryCommand('limits', 3000 + 400 * day, 3000))
+    days = rig.driver.read_diagnostics['writes']
+    assert list(days) == [f'2026-11-{number}' for number in range(11, 18)] and days['2026-11-17']['max_charge_current'] == 1
+
+
+def test_a_setting_written_too_often_in_a_day_is_logged_once_per_day(caplog):
+    rig = Rig(current_step_a=1, current_step_percent=0)
+    set_voltage(rig, 51.0)
+    caplog.set_level(logging.WARNING)
+    for index in range(60):
+        rig.apply(BatteryCommand('limits', 3500 if index % 2 else 3000, 0))
+    warnings = [record for record in caplog.records if 'written' in record.getMessage()]
+    assert len(warnings) == 1 and 'setting=max_charge_current' in warnings[0].getMessage()
+    assert 'test_inverter' not in warnings[0].getMessage()
+    rig.at(minutes=24 * 60)
+    for index in range(60):
+        rig.apply(BatteryCommand('limits', 3500 if index % 2 else 3000, 0))
+    assert len([record for record in caplog.records if 'written' in record.getMessage()]) == 2
+
+
+def test_a_normal_day_costs_a_few_dozen_writes_not_hundreds():
+    rig, writes = normal_day()
+    # The same day cost 388 writes before saving (158 charge current, 131 discharge current, 93 grid charge
+    # current, 6 for the night window and the release). Now only what the plan changes is written.
+    assert sum(writes.values()) <= 60
+    assert max(writes.values()) <= 24, 'a current is written about once an hour, as the plan changes'
+    assert not any(count > 48 for day in rig.driver.read_diagnostics['writes'].values() for count in day.values())

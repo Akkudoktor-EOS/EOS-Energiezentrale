@@ -1,9 +1,13 @@
 """Shared test helpers (SolarAssistant storage); no tests are defined here."""
+from collections import Counter
 from copy import deepcopy
 from datetime import timedelta, timezone
+from math import pi, sin
+import random
 
 from custom_components.eos_energiezentrale.energy.control.drivers import BATTERY_DRIVERS
 from custom_components.eos_energiezentrale.energy.plugins.solarassistant import SETTING_DOMAINS
+from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryCommand
 from custom_components.eos_energiezentrale.energy.sdk.device_io import ScopedHardwareAdapter
 
 from helpers.common import NOW
@@ -143,3 +147,38 @@ class Rig:
 
     def state(self, setting):
         return self.ha.rows[entity(setting)]['state']
+
+
+def normal_day(cycle_s=20, **extra):
+    """A normal day of control cycles from 12:00 to 12:00, with the writes it costs; returns (Rig, Counter).
+
+    Assumptions: one cycle every ``cycle_s`` seconds (the default control interval), the inverter obeys at
+    once. The battery voltage swings slowly by +-0.5 V around 51 V (load and state of charge) and jitters by
+    0.1 V at the resolution of the sensor. The plan changes every full hour: limits that move by a few
+    hundred watt; 01:30 to 04:30 grid charging in the night window; 10:00 to 15:00 automatic (released
+    once, then only read); 17:00 to 18:00 discharge blocked."""
+    rng = random.Random(7)
+    rig = Rig(**extra)
+    writes, released = Counter(), False
+    for cycle in range(24 * 3600 // cycle_s):
+        seconds = cycle * cycle_s
+        rig.at(seconds=seconds)
+        volts = round(51 + .5 * sin(2 * pi * seconds / (4 * 3600)) + rng.choice((-.1, 0, 0, .1)), 1)
+        rig.ha.rows['sensor.test_battery_voltage']['state'] = str(volts)
+        hour = (12 + seconds // 3600) % 24
+        clock = hour * 60 + seconds % 3600 // 60
+        if 10 * 60 <= clock < 15 * 60:
+            if not released:
+                rig.release()
+            released = True
+        else:
+            released = False
+            if 90 <= clock < 270:
+                rig.apply(BatteryCommand('grid_charge', 5000, 0))
+            elif 17 * 60 <= clock < 18 * 60:
+                rig.apply(BatteryCommand('block_discharge', 3000 + 200 * (hour % 4), 0))
+            else:
+                rig.apply(BatteryCommand('limits', 3000 + 200 * (hour % 4), 2500 + 300 * (hour % 3)))
+        rig.read()
+        writes.update(rig.wrote().keys())
+    return rig, writes

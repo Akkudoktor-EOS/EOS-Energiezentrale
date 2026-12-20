@@ -411,7 +411,9 @@
           "normal_work_mode": "Modo de trabajo en funcionamiento normal",
           "export_work_mode": "Modo de trabajo para descargar a la red",
           "solar_export_when_full": "Inyección FV con la batería llena",
-          "readback_timeout_s": "Segundos hasta volver a escribir un ajuste"
+          "readback_timeout_s": "Segundos hasta volver a escribir un ajuste",
+          "current_step_a": "Menor cambio de corriente que se escribe (A)",
+          "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
         },
         "data_description": {
           "grid_source": "Actívalo solo si este equipo lee el contador de la acometida.",
@@ -479,7 +481,9 @@
           "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
           "export_work_mode": "Opción que se fija cuando EOS descarga a la red a propósito (por ejemplo Selling first). Solo actúa si se permite descargar a la red.",
           "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
-          "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos."
+          "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces; el mismo valor se escribe de nuevo solo pasadas seis horas, y un valor distinto de inmediato.",
+          "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
+          "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
         },
         "sections": {
           "advanced": {
@@ -555,7 +559,9 @@
               "solar_export_when_full": "Inyección FV con la batería llena",
               "target_control": "Las franjas horarias trabajan con",
               "window_margin_min": "Minutos alrededor del límite de una franja",
-              "window_times": "Inicio de las seis franjas horarias"
+              "window_times": "Inicio de las seis franjas horarias",
+              "current_step_a": "Menor cambio de corriente que se escribe (A)",
+              "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -623,11 +629,13 @@
               "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
               "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
               "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
-              "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+              "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces; el mismo valor se escribe de nuevo solo pasadas seis horas, y un valor distinto de inmediato.",
               "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
               "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
               "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
-              "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
+              "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
+              "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
+              "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
             }
           },
           "inverter_values": {
@@ -733,7 +741,9 @@
           "solar_export_when_full": "Inyección FV con la batería llena",
           "target_control": "Las franjas horarias trabajan con",
           "window_margin_min": "Minutos alrededor del límite de una franja",
-          "window_times": "Inicio de las seis franjas horarias"
+          "window_times": "Inicio de las seis franjas horarias",
+          "current_step_a": "Menor cambio de corriente que se escribe (A)",
+          "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -796,11 +806,13 @@
           "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
           "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
           "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
-          "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+          "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces; el mismo valor se escribe de nuevo solo pasadas seis horas, y un valor distinto de inmediato.",
           "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
           "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
           "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
-          "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
+          "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
+          "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
+          "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
         },
         "sections": {
           "advanced": {
@@ -876,7 +888,9 @@
               "solar_export_when_full": "Inyección FV con la batería llena",
               "target_control": "Las franjas horarias trabajan con",
               "window_margin_min": "Minutos alrededor del límite de una franja",
-              "window_times": "Inicio de las seis franjas horarias"
+              "window_times": "Inicio de las seis franjas horarias",
+              "current_step_a": "Menor cambio de corriente que se escribe (A)",
+              "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -944,11 +958,13 @@
               "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
               "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
               "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
-              "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+              "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces; el mismo valor se escribe de nuevo solo pasadas seis horas, y un valor distinto de inmediato.",
               "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
               "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
               "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
-              "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
+              "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
+              "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
+              "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
             }
           }
         }
@@ -1021,7 +1037,9 @@
           "solar_export_when_full": "Inyección FV con la batería llena",
           "target_control": "Las franjas horarias trabajan con",
           "window_margin_min": "Minutos alrededor del límite de una franja",
-          "window_times": "Inicio de las seis franjas horarias"
+          "window_times": "Inicio de las seis franjas horarias",
+          "current_step_a": "Menor cambio de corriente que se escribe (A)",
+          "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -1084,11 +1102,13 @@
           "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
           "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
           "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
-          "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+          "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces; el mismo valor se escribe de nuevo solo pasadas seis horas, y un valor distinto de inmediato.",
           "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
           "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
           "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
-          "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
+          "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
+          "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
+          "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
         },
         "sections": {
           "advanced": {
@@ -1164,7 +1184,9 @@
               "solar_export_when_full": "Inyección FV con la batería llena",
               "target_control": "Las franjas horarias trabajan con",
               "window_margin_min": "Minutos alrededor del límite de una franja",
-              "window_times": "Inicio de las seis franjas horarias"
+              "window_times": "Inicio de las seis franjas horarias",
+              "current_step_a": "Menor cambio de corriente que se escribe (A)",
+              "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -1232,11 +1254,13 @@
               "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
               "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
               "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
-              "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+              "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces; el mismo valor se escribe de nuevo solo pasadas seis horas, y un valor distinto de inmediato.",
               "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
               "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
               "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
-              "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
+              "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
+              "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
+              "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
             }
           }
         }
@@ -1309,7 +1333,9 @@
           "solar_export_when_full": "Inyección FV con la batería llena",
           "target_control": "Las franjas horarias trabajan con",
           "window_margin_min": "Minutos alrededor del límite de una franja",
-          "window_times": "Inicio de las seis franjas horarias"
+          "window_times": "Inicio de las seis franjas horarias",
+          "current_step_a": "Menor cambio de corriente que se escribe (A)",
+          "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -1372,11 +1398,13 @@
           "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
           "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
           "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
-          "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+          "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces; el mismo valor se escribe de nuevo solo pasadas seis horas, y un valor distinto de inmediato.",
           "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
           "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
           "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
-          "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
+          "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
+          "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
+          "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
         },
         "sections": {
           "advanced": {
@@ -1452,7 +1480,9 @@
               "solar_export_when_full": "Inyección FV con la batería llena",
               "target_control": "Las franjas horarias trabajan con",
               "window_margin_min": "Minutos alrededor del límite de una franja",
-              "window_times": "Inicio de las seis franjas horarias"
+              "window_times": "Inicio de las seis franjas horarias",
+              "current_step_a": "Menor cambio de corriente que se escribe (A)",
+              "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -1520,11 +1550,13 @@
               "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
               "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
               "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
-              "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+              "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces; el mismo valor se escribe de nuevo solo pasadas seis horas, y un valor distinto de inmediato.",
               "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
               "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
               "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
-              "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
+              "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
+              "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
+              "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
             }
           }
         }
@@ -1597,7 +1629,9 @@
           "solar_export_when_full": "Inyección FV con la batería llena",
           "target_control": "Las franjas horarias trabajan con",
           "window_margin_min": "Minutos alrededor del límite de una franja",
-          "window_times": "Inicio de las seis franjas horarias"
+          "window_times": "Inicio de las seis franjas horarias",
+          "current_step_a": "Menor cambio de corriente que se escribe (A)",
+          "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -1660,11 +1694,13 @@
           "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
           "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
           "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
-          "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+          "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces; el mismo valor se escribe de nuevo solo pasadas seis horas, y un valor distinto de inmediato.",
           "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
           "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
           "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
-          "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
+          "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
+          "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
+          "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
         },
         "sections": {
           "advanced": {
@@ -1740,7 +1776,9 @@
               "solar_export_when_full": "Inyección FV con la batería llena",
               "target_control": "Las franjas horarias trabajan con",
               "window_margin_min": "Minutos alrededor del límite de una franja",
-              "window_times": "Inicio de las seis franjas horarias"
+              "window_times": "Inicio de las seis franjas horarias",
+              "current_step_a": "Menor cambio de corriente que se escribe (A)",
+              "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -1808,11 +1846,13 @@
               "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
               "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
               "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
-              "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+              "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces; el mismo valor se escribe de nuevo solo pasadas seis horas, y un valor distinto de inmediato.",
               "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
               "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
               "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
-              "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
+              "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
+              "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
+              "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
             }
           }
         }
@@ -1885,7 +1925,9 @@
           "solar_export_when_full": "Inyección FV con la batería llena",
           "target_control": "Las franjas horarias trabajan con",
           "window_margin_min": "Minutos alrededor del límite de una franja",
-          "window_times": "Inicio de las seis franjas horarias"
+          "window_times": "Inicio de las seis franjas horarias",
+          "current_step_a": "Menor cambio de corriente que se escribe (A)",
+          "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -1948,11 +1990,13 @@
           "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
           "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
           "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
-          "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+          "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces; el mismo valor se escribe de nuevo solo pasadas seis horas, y un valor distinto de inmediato.",
           "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
           "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
           "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
-          "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
+          "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
+          "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
+          "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
         },
         "sections": {
           "advanced": {
@@ -2028,7 +2072,9 @@
               "solar_export_when_full": "Inyección FV con la batería llena",
               "target_control": "Las franjas horarias trabajan con",
               "window_margin_min": "Minutos alrededor del límite de una franja",
-              "window_times": "Inicio de las seis franjas horarias"
+              "window_times": "Inicio de las seis franjas horarias",
+              "current_step_a": "Menor cambio de corriente que se escribe (A)",
+              "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -2096,11 +2142,13 @@
               "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
               "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
               "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
-              "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+              "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces; el mismo valor se escribe de nuevo solo pasadas seis horas, y un valor distinto de inmediato.",
               "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
               "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
               "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
-              "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
+              "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
+              "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
+              "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
             }
           }
         }
@@ -2219,7 +2267,9 @@
           "solar_export_when_full": "Inyección FV con la batería llena",
           "target_control": "Las franjas horarias trabajan con",
           "window_margin_min": "Minutos alrededor del límite de una franja",
-          "window_times": "Inicio de las seis franjas horarias"
+          "window_times": "Inicio de las seis franjas horarias",
+          "current_step_a": "Menor cambio de corriente que se escribe (A)",
+          "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
         },
         "data_description": {
           "capacity_kwh": "P. ej. 10. Toma el tamaño útil si se indican ambos.",
@@ -2284,11 +2334,13 @@
           "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
           "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
           "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
-          "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+          "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces; el mismo valor se escribe de nuevo solo pasadas seis horas, y un valor distinto de inmediato.",
           "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
           "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
           "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
-          "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
+          "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
+          "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
+          "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
         },
         "sections": {
           "advanced": {
@@ -2364,7 +2416,9 @@
               "solar_export_when_full": "Inyección FV con la batería llena",
               "target_control": "Las franjas horarias trabajan con",
               "window_margin_min": "Minutos alrededor del límite de una franja",
-              "window_times": "Inicio de las seis franjas horarias"
+              "window_times": "Inicio de las seis franjas horarias",
+              "current_step_a": "Menor cambio de corriente que se escribe (A)",
+              "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -2432,11 +2486,13 @@
               "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
               "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
               "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
-              "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+              "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces; el mismo valor se escribe de nuevo solo pasadas seis horas, y un valor distinto de inmediato.",
               "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
               "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
               "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
-              "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
+              "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
+              "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
+              "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
             }
           }
         }
@@ -4323,7 +4379,9 @@
             "normal_work_mode": "Modo de trabajo en funcionamiento normal",
             "export_work_mode": "Modo de trabajo para descargar a la red",
             "solar_export_when_full": "Inyección FV con la batería llena",
-            "readback_timeout_s": "Segundos hasta volver a escribir un ajuste"
+            "readback_timeout_s": "Segundos hasta volver a escribir un ajuste",
+            "current_step_a": "Menor cambio de corriente que se escribe (A)",
+            "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
           },
           "data_description": {
             "grid_source": "Actívalo solo si este equipo lee el contador de la acometida.",
@@ -4391,7 +4449,9 @@
             "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
             "export_work_mode": "Opción que se fija cuando EOS descarga a la red a propósito (por ejemplo Selling first). Solo actúa si se permite descargar a la red.",
             "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
-            "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos."
+            "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces; el mismo valor se escribe de nuevo solo pasadas seis horas, y un valor distinto de inmediato.",
+            "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
+            "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
           },
           "sections": {
             "advanced": {
@@ -4467,7 +4527,9 @@
                 "solar_export_when_full": "Inyección FV con la batería llena",
                 "target_control": "Las franjas horarias trabajan con",
                 "window_margin_min": "Minutos alrededor del límite de una franja",
-                "window_times": "Inicio de las seis franjas horarias"
+                "window_times": "Inicio de las seis franjas horarias",
+                "current_step_a": "Menor cambio de corriente que se escribe (A)",
+                "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -4535,11 +4597,13 @@
                 "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
                 "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
                 "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
-                "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+                "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces; el mismo valor se escribe de nuevo solo pasadas seis horas, y un valor distinto de inmediato.",
                 "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
                 "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
                 "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
-                "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
+                "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
+                "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
+                "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
               }
             },
             "inverter_values": {
@@ -4645,7 +4709,9 @@
             "solar_export_when_full": "Inyección FV con la batería llena",
             "target_control": "Las franjas horarias trabajan con",
             "window_margin_min": "Minutos alrededor del límite de una franja",
-            "window_times": "Inicio de las seis franjas horarias"
+            "window_times": "Inicio de las seis franjas horarias",
+            "current_step_a": "Menor cambio de corriente que se escribe (A)",
+            "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -4708,11 +4774,13 @@
             "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
             "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
             "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
-            "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+            "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces; el mismo valor se escribe de nuevo solo pasadas seis horas, y un valor distinto de inmediato.",
             "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
             "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
             "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
-            "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
+            "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
+            "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
+            "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
           },
           "sections": {
             "advanced": {
@@ -4788,7 +4856,9 @@
                 "solar_export_when_full": "Inyección FV con la batería llena",
                 "target_control": "Las franjas horarias trabajan con",
                 "window_margin_min": "Minutos alrededor del límite de una franja",
-                "window_times": "Inicio de las seis franjas horarias"
+                "window_times": "Inicio de las seis franjas horarias",
+                "current_step_a": "Menor cambio de corriente que se escribe (A)",
+                "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -4856,11 +4926,13 @@
                 "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
                 "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
                 "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
-                "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+                "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces; el mismo valor se escribe de nuevo solo pasadas seis horas, y un valor distinto de inmediato.",
                 "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
                 "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
                 "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
-                "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
+                "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
+                "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
+                "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
               }
             }
           }
@@ -4933,7 +5005,9 @@
             "solar_export_when_full": "Inyección FV con la batería llena",
             "target_control": "Las franjas horarias trabajan con",
             "window_margin_min": "Minutos alrededor del límite de una franja",
-            "window_times": "Inicio de las seis franjas horarias"
+            "window_times": "Inicio de las seis franjas horarias",
+            "current_step_a": "Menor cambio de corriente que se escribe (A)",
+            "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -4996,11 +5070,13 @@
             "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
             "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
             "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
-            "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+            "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces; el mismo valor se escribe de nuevo solo pasadas seis horas, y un valor distinto de inmediato.",
             "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
             "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
             "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
-            "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
+            "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
+            "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
+            "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
           },
           "sections": {
             "advanced": {
@@ -5076,7 +5152,9 @@
                 "solar_export_when_full": "Inyección FV con la batería llena",
                 "target_control": "Las franjas horarias trabajan con",
                 "window_margin_min": "Minutos alrededor del límite de una franja",
-                "window_times": "Inicio de las seis franjas horarias"
+                "window_times": "Inicio de las seis franjas horarias",
+                "current_step_a": "Menor cambio de corriente que se escribe (A)",
+                "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -5144,11 +5222,13 @@
                 "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
                 "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
                 "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
-                "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+                "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces; el mismo valor se escribe de nuevo solo pasadas seis horas, y un valor distinto de inmediato.",
                 "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
                 "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
                 "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
-                "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
+                "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
+                "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
+                "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
               }
             }
           }
@@ -5221,7 +5301,9 @@
             "solar_export_when_full": "Inyección FV con la batería llena",
             "target_control": "Las franjas horarias trabajan con",
             "window_margin_min": "Minutos alrededor del límite de una franja",
-            "window_times": "Inicio de las seis franjas horarias"
+            "window_times": "Inicio de las seis franjas horarias",
+            "current_step_a": "Menor cambio de corriente que se escribe (A)",
+            "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -5284,11 +5366,13 @@
             "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
             "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
             "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
-            "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+            "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces; el mismo valor se escribe de nuevo solo pasadas seis horas, y un valor distinto de inmediato.",
             "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
             "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
             "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
-            "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
+            "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
+            "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
+            "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
           },
           "sections": {
             "advanced": {
@@ -5364,7 +5448,9 @@
                 "solar_export_when_full": "Inyección FV con la batería llena",
                 "target_control": "Las franjas horarias trabajan con",
                 "window_margin_min": "Minutos alrededor del límite de una franja",
-                "window_times": "Inicio de las seis franjas horarias"
+                "window_times": "Inicio de las seis franjas horarias",
+                "current_step_a": "Menor cambio de corriente que se escribe (A)",
+                "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -5432,11 +5518,13 @@
                 "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
                 "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
                 "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
-                "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+                "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces; el mismo valor se escribe de nuevo solo pasadas seis horas, y un valor distinto de inmediato.",
                 "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
                 "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
                 "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
-                "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
+                "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
+                "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
+                "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
               }
             }
           }
@@ -5509,7 +5597,9 @@
             "solar_export_when_full": "Inyección FV con la batería llena",
             "target_control": "Las franjas horarias trabajan con",
             "window_margin_min": "Minutos alrededor del límite de una franja",
-            "window_times": "Inicio de las seis franjas horarias"
+            "window_times": "Inicio de las seis franjas horarias",
+            "current_step_a": "Menor cambio de corriente que se escribe (A)",
+            "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -5572,11 +5662,13 @@
             "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
             "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
             "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
-            "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+            "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces; el mismo valor se escribe de nuevo solo pasadas seis horas, y un valor distinto de inmediato.",
             "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
             "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
             "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
-            "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
+            "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
+            "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
+            "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
           },
           "sections": {
             "advanced": {
@@ -5652,7 +5744,9 @@
                 "solar_export_when_full": "Inyección FV con la batería llena",
                 "target_control": "Las franjas horarias trabajan con",
                 "window_margin_min": "Minutos alrededor del límite de una franja",
-                "window_times": "Inicio de las seis franjas horarias"
+                "window_times": "Inicio de las seis franjas horarias",
+                "current_step_a": "Menor cambio de corriente que se escribe (A)",
+                "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -5720,11 +5814,13 @@
                 "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
                 "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
                 "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
-                "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+                "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces; el mismo valor se escribe de nuevo solo pasadas seis horas, y un valor distinto de inmediato.",
                 "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
                 "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
                 "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
-                "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
+                "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
+                "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
+                "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
               }
             }
           }
@@ -5797,7 +5893,9 @@
             "solar_export_when_full": "Inyección FV con la batería llena",
             "target_control": "Las franjas horarias trabajan con",
             "window_margin_min": "Minutos alrededor del límite de una franja",
-            "window_times": "Inicio de las seis franjas horarias"
+            "window_times": "Inicio de las seis franjas horarias",
+            "current_step_a": "Menor cambio de corriente que se escribe (A)",
+            "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -5860,11 +5958,13 @@
             "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
             "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
             "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
-            "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+            "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces; el mismo valor se escribe de nuevo solo pasadas seis horas, y un valor distinto de inmediato.",
             "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
             "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
             "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
-            "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
+            "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
+            "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
+            "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
           },
           "sections": {
             "advanced": {
@@ -5940,7 +6040,9 @@
                 "solar_export_when_full": "Inyección FV con la batería llena",
                 "target_control": "Las franjas horarias trabajan con",
                 "window_margin_min": "Minutos alrededor del límite de una franja",
-                "window_times": "Inicio de las seis franjas horarias"
+                "window_times": "Inicio de las seis franjas horarias",
+                "current_step_a": "Menor cambio de corriente que se escribe (A)",
+                "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -6008,11 +6110,13 @@
                 "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
                 "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
                 "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
-                "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+                "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces; el mismo valor se escribe de nuevo solo pasadas seis horas, y un valor distinto de inmediato.",
                 "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
                 "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
                 "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
-                "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
+                "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
+                "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
+                "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
               }
             }
           }
@@ -6131,7 +6235,9 @@
             "solar_export_when_full": "Inyección FV con la batería llena",
             "target_control": "Las franjas horarias trabajan con",
             "window_margin_min": "Minutos alrededor del límite de una franja",
-            "window_times": "Inicio de las seis franjas horarias"
+            "window_times": "Inicio de las seis franjas horarias",
+            "current_step_a": "Menor cambio de corriente que se escribe (A)",
+            "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
           },
           "data_description": {
             "capacity_kwh": "P. ej. 10. Toma el tamaño útil si se indican ambos.",
@@ -6196,11 +6302,13 @@
             "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
             "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
             "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
-            "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+            "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces; el mismo valor se escribe de nuevo solo pasadas seis horas, y un valor distinto de inmediato.",
             "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
             "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
             "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
-            "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
+            "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
+            "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
+            "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
           },
           "sections": {
             "advanced": {
@@ -6276,7 +6384,9 @@
                 "solar_export_when_full": "Inyección FV con la batería llena",
                 "target_control": "Las franjas horarias trabajan con",
                 "window_margin_min": "Minutos alrededor del límite de una franja",
-                "window_times": "Inicio de las seis franjas horarias"
+                "window_times": "Inicio de las seis franjas horarias",
+                "current_step_a": "Menor cambio de corriente que se escribe (A)",
+                "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -6344,11 +6454,13 @@
                 "idle_target": "Valor de las franjas sin carga desde la red. Debe ser menor que el objetivo de carga para que el inversor no cargue allí desde la red. Vacío = 48 V o 10 %.",
                 "max_current_a": "Límite superior para las tres corrientes si debe ser menor que el límite del inversor. Vacío = el límite del inversor.",
                 "normal_work_mode": "Texto de la opción del modo de trabajo tal como lo muestra el inversor (por ejemplo Zero export to CT). Vale en funcionamiento normal y tras liberar. Solo actúa si existe la entidad del modo de trabajo.",
-                "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces y luego cada diez minutos.",
+                "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces; el mismo valor se escribe de nuevo solo pasadas seis horas, y un valor distinto de inmediato.",
                 "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
                 "target_control": "Qué tipo de valor usan como objetivo las seis franjas horarias del inversor: tensión de la batería (V) o nivel de carga (%). Elige el tipo que muestra la tabla horaria de tu inversor.",
                 "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
-                "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí."
+                "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
+                "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
+                "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
               }
             }
           }

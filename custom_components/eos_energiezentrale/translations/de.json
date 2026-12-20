@@ -411,7 +411,9 @@
           "normal_work_mode": "Arbeitsmodus im Normalbetrieb",
           "export_work_mode": "Arbeitsmodus zum Einspeisen",
           "solar_export_when_full": "PV-Einspeisung bei vollem Akku",
-          "readback_timeout_s": "Sekunden bis zum erneuten Schreiben"
+          "readback_timeout_s": "Sekunden bis zum erneuten Schreiben",
+          "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
+          "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
         },
         "data_description": {
           "grid_source": "Nur einschalten, wenn dieses Gerät den Zähler am Hausanschluss ausliest.",
@@ -479,7 +481,9 @@
           "normal_work_mode": "Text der Option des Arbeitsmodus, wie ihn der Wechselrichter zeigt (z. B. Zero export to CT). Gilt im Normalbetrieb und nach dem Freigeben. Nur wirksam, wenn es die Entität des Arbeitsmodus gibt.",
           "export_work_mode": "Option, die gesetzt wird, wenn EOS gezielt ins Netz entlädt (z. B. Selling first). Nur wirksam, wenn das Entladen ins Netz erlaubt ist.",
           "solar_export_when_full": "Ob der Wechselrichter PV-Überschuss ins Netz einspeisen darf, wenn der Akku voll ist: so lassen, immer ein oder immer aus. EOS entscheidet das nicht nach dem Preis; der Wert wird mit jedem Befehl und beim Freigeben gesetzt.",
-          "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal, dann alle zehn Minuten."
+          "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal; derselbe Wert wird dann erst nach sechs Stunden wieder geschrieben, ein geänderter Wert sofort.",
+          "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
+          "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
         },
         "sections": {
           "advanced": {
@@ -555,7 +559,9 @@
               "solar_export_when_full": "PV-Einspeisung bei vollem Akku",
               "target_control": "Zeitfenster arbeiten mit",
               "window_margin_min": "Minuten um eine Fenstergrenze",
-              "window_times": "Beginn der sechs Zeitfenster"
+              "window_times": "Beginn der sechs Zeitfenster",
+              "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
+              "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -623,11 +629,13 @@
               "idle_target": "Wert der Zeitfenster ohne Netzladen. Er muss unter dem Ladeziel liegen, damit der Wechselrichter dort nicht aus dem Netz lädt. Leer = 48 V bzw. 10 %.",
               "max_current_a": "Obergrenze für alle drei Ströme, falls sie niedriger sein soll als die Grenze des Wechselrichters. Leer = Grenze des Wechselrichters.",
               "normal_work_mode": "Text der Option des Arbeitsmodus, wie ihn der Wechselrichter zeigt (z. B. Zero export to CT). Gilt im Normalbetrieb und nach dem Freigeben. Nur wirksam, wenn es die Entität des Arbeitsmodus gibt.",
-              "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal, dann alle zehn Minuten.",
+              "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal; derselbe Wert wird dann erst nach sechs Stunden wieder geschrieben, ein geänderter Wert sofort.",
               "solar_export_when_full": "Ob der Wechselrichter PV-Überschuss ins Netz einspeisen darf, wenn der Akku voll ist: so lassen, immer ein oder immer aus. EOS entscheidet das nicht nach dem Preis; der Wert wird mit jedem Befehl und beim Freigeben gesetzt.",
               "target_control": "Welche Art Wert die sechs Zeitfenster des Wechselrichters als Ziel nutzen: Batteriespannung (V) oder Ladestand (%). Nimm die Art, die dein Wechselrichter in seiner Zeittabelle zeigt.",
               "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
-              "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein."
+              "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
+              "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
+              "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
             }
           },
           "inverter_values": {
@@ -733,7 +741,9 @@
           "solar_export_when_full": "PV-Einspeisung bei vollem Akku",
           "target_control": "Zeitfenster arbeiten mit",
           "window_margin_min": "Minuten um eine Fenstergrenze",
-          "window_times": "Beginn der sechs Zeitfenster"
+          "window_times": "Beginn der sechs Zeitfenster",
+          "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
+          "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
         },
         "data_description": {
           "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -796,11 +806,13 @@
           "idle_target": "Wert der Zeitfenster ohne Netzladen. Er muss unter dem Ladeziel liegen, damit der Wechselrichter dort nicht aus dem Netz lädt. Leer = 48 V bzw. 10 %.",
           "max_current_a": "Obergrenze für alle drei Ströme, falls sie niedriger sein soll als die Grenze des Wechselrichters. Leer = Grenze des Wechselrichters.",
           "normal_work_mode": "Text der Option des Arbeitsmodus, wie ihn der Wechselrichter zeigt (z. B. Zero export to CT). Gilt im Normalbetrieb und nach dem Freigeben. Nur wirksam, wenn es die Entität des Arbeitsmodus gibt.",
-          "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal, dann alle zehn Minuten.",
+          "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal; derselbe Wert wird dann erst nach sechs Stunden wieder geschrieben, ein geänderter Wert sofort.",
           "solar_export_when_full": "Ob der Wechselrichter PV-Überschuss ins Netz einspeisen darf, wenn der Akku voll ist: so lassen, immer ein oder immer aus. EOS entscheidet das nicht nach dem Preis; der Wert wird mit jedem Befehl und beim Freigeben gesetzt.",
           "target_control": "Welche Art Wert die sechs Zeitfenster des Wechselrichters als Ziel nutzen: Batteriespannung (V) oder Ladestand (%). Nimm die Art, die dein Wechselrichter in seiner Zeittabelle zeigt.",
           "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
-          "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein."
+          "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
+          "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
+          "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
         },
         "sections": {
           "advanced": {
@@ -876,7 +888,9 @@
               "solar_export_when_full": "PV-Einspeisung bei vollem Akku",
               "target_control": "Zeitfenster arbeiten mit",
               "window_margin_min": "Minuten um eine Fenstergrenze",
-              "window_times": "Beginn der sechs Zeitfenster"
+              "window_times": "Beginn der sechs Zeitfenster",
+              "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
+              "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -944,11 +958,13 @@
               "idle_target": "Wert der Zeitfenster ohne Netzladen. Er muss unter dem Ladeziel liegen, damit der Wechselrichter dort nicht aus dem Netz lädt. Leer = 48 V bzw. 10 %.",
               "max_current_a": "Obergrenze für alle drei Ströme, falls sie niedriger sein soll als die Grenze des Wechselrichters. Leer = Grenze des Wechselrichters.",
               "normal_work_mode": "Text der Option des Arbeitsmodus, wie ihn der Wechselrichter zeigt (z. B. Zero export to CT). Gilt im Normalbetrieb und nach dem Freigeben. Nur wirksam, wenn es die Entität des Arbeitsmodus gibt.",
-              "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal, dann alle zehn Minuten.",
+              "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal; derselbe Wert wird dann erst nach sechs Stunden wieder geschrieben, ein geänderter Wert sofort.",
               "solar_export_when_full": "Ob der Wechselrichter PV-Überschuss ins Netz einspeisen darf, wenn der Akku voll ist: so lassen, immer ein oder immer aus. EOS entscheidet das nicht nach dem Preis; der Wert wird mit jedem Befehl und beim Freigeben gesetzt.",
               "target_control": "Welche Art Wert die sechs Zeitfenster des Wechselrichters als Ziel nutzen: Batteriespannung (V) oder Ladestand (%). Nimm die Art, die dein Wechselrichter in seiner Zeittabelle zeigt.",
               "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
-              "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein."
+              "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
+              "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
+              "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
             }
           }
         }
@@ -1021,7 +1037,9 @@
           "solar_export_when_full": "PV-Einspeisung bei vollem Akku",
           "target_control": "Zeitfenster arbeiten mit",
           "window_margin_min": "Minuten um eine Fenstergrenze",
-          "window_times": "Beginn der sechs Zeitfenster"
+          "window_times": "Beginn der sechs Zeitfenster",
+          "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
+          "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
         },
         "data_description": {
           "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -1084,11 +1102,13 @@
           "idle_target": "Wert der Zeitfenster ohne Netzladen. Er muss unter dem Ladeziel liegen, damit der Wechselrichter dort nicht aus dem Netz lädt. Leer = 48 V bzw. 10 %.",
           "max_current_a": "Obergrenze für alle drei Ströme, falls sie niedriger sein soll als die Grenze des Wechselrichters. Leer = Grenze des Wechselrichters.",
           "normal_work_mode": "Text der Option des Arbeitsmodus, wie ihn der Wechselrichter zeigt (z. B. Zero export to CT). Gilt im Normalbetrieb und nach dem Freigeben. Nur wirksam, wenn es die Entität des Arbeitsmodus gibt.",
-          "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal, dann alle zehn Minuten.",
+          "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal; derselbe Wert wird dann erst nach sechs Stunden wieder geschrieben, ein geänderter Wert sofort.",
           "solar_export_when_full": "Ob der Wechselrichter PV-Überschuss ins Netz einspeisen darf, wenn der Akku voll ist: so lassen, immer ein oder immer aus. EOS entscheidet das nicht nach dem Preis; der Wert wird mit jedem Befehl und beim Freigeben gesetzt.",
           "target_control": "Welche Art Wert die sechs Zeitfenster des Wechselrichters als Ziel nutzen: Batteriespannung (V) oder Ladestand (%). Nimm die Art, die dein Wechselrichter in seiner Zeittabelle zeigt.",
           "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
-          "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein."
+          "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
+          "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
+          "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
         },
         "sections": {
           "advanced": {
@@ -1164,7 +1184,9 @@
               "solar_export_when_full": "PV-Einspeisung bei vollem Akku",
               "target_control": "Zeitfenster arbeiten mit",
               "window_margin_min": "Minuten um eine Fenstergrenze",
-              "window_times": "Beginn der sechs Zeitfenster"
+              "window_times": "Beginn der sechs Zeitfenster",
+              "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
+              "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -1232,11 +1254,13 @@
               "idle_target": "Wert der Zeitfenster ohne Netzladen. Er muss unter dem Ladeziel liegen, damit der Wechselrichter dort nicht aus dem Netz lädt. Leer = 48 V bzw. 10 %.",
               "max_current_a": "Obergrenze für alle drei Ströme, falls sie niedriger sein soll als die Grenze des Wechselrichters. Leer = Grenze des Wechselrichters.",
               "normal_work_mode": "Text der Option des Arbeitsmodus, wie ihn der Wechselrichter zeigt (z. B. Zero export to CT). Gilt im Normalbetrieb und nach dem Freigeben. Nur wirksam, wenn es die Entität des Arbeitsmodus gibt.",
-              "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal, dann alle zehn Minuten.",
+              "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal; derselbe Wert wird dann erst nach sechs Stunden wieder geschrieben, ein geänderter Wert sofort.",
               "solar_export_when_full": "Ob der Wechselrichter PV-Überschuss ins Netz einspeisen darf, wenn der Akku voll ist: so lassen, immer ein oder immer aus. EOS entscheidet das nicht nach dem Preis; der Wert wird mit jedem Befehl und beim Freigeben gesetzt.",
               "target_control": "Welche Art Wert die sechs Zeitfenster des Wechselrichters als Ziel nutzen: Batteriespannung (V) oder Ladestand (%). Nimm die Art, die dein Wechselrichter in seiner Zeittabelle zeigt.",
               "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
-              "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein."
+              "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
+              "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
+              "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
             }
           }
         }
@@ -1309,7 +1333,9 @@
           "solar_export_when_full": "PV-Einspeisung bei vollem Akku",
           "target_control": "Zeitfenster arbeiten mit",
           "window_margin_min": "Minuten um eine Fenstergrenze",
-          "window_times": "Beginn der sechs Zeitfenster"
+          "window_times": "Beginn der sechs Zeitfenster",
+          "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
+          "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
         },
         "data_description": {
           "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -1372,11 +1398,13 @@
           "idle_target": "Wert der Zeitfenster ohne Netzladen. Er muss unter dem Ladeziel liegen, damit der Wechselrichter dort nicht aus dem Netz lädt. Leer = 48 V bzw. 10 %.",
           "max_current_a": "Obergrenze für alle drei Ströme, falls sie niedriger sein soll als die Grenze des Wechselrichters. Leer = Grenze des Wechselrichters.",
           "normal_work_mode": "Text der Option des Arbeitsmodus, wie ihn der Wechselrichter zeigt (z. B. Zero export to CT). Gilt im Normalbetrieb und nach dem Freigeben. Nur wirksam, wenn es die Entität des Arbeitsmodus gibt.",
-          "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal, dann alle zehn Minuten.",
+          "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal; derselbe Wert wird dann erst nach sechs Stunden wieder geschrieben, ein geänderter Wert sofort.",
           "solar_export_when_full": "Ob der Wechselrichter PV-Überschuss ins Netz einspeisen darf, wenn der Akku voll ist: so lassen, immer ein oder immer aus. EOS entscheidet das nicht nach dem Preis; der Wert wird mit jedem Befehl und beim Freigeben gesetzt.",
           "target_control": "Welche Art Wert die sechs Zeitfenster des Wechselrichters als Ziel nutzen: Batteriespannung (V) oder Ladestand (%). Nimm die Art, die dein Wechselrichter in seiner Zeittabelle zeigt.",
           "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
-          "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein."
+          "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
+          "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
+          "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
         },
         "sections": {
           "advanced": {
@@ -1452,7 +1480,9 @@
               "solar_export_when_full": "PV-Einspeisung bei vollem Akku",
               "target_control": "Zeitfenster arbeiten mit",
               "window_margin_min": "Minuten um eine Fenstergrenze",
-              "window_times": "Beginn der sechs Zeitfenster"
+              "window_times": "Beginn der sechs Zeitfenster",
+              "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
+              "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -1520,11 +1550,13 @@
               "idle_target": "Wert der Zeitfenster ohne Netzladen. Er muss unter dem Ladeziel liegen, damit der Wechselrichter dort nicht aus dem Netz lädt. Leer = 48 V bzw. 10 %.",
               "max_current_a": "Obergrenze für alle drei Ströme, falls sie niedriger sein soll als die Grenze des Wechselrichters. Leer = Grenze des Wechselrichters.",
               "normal_work_mode": "Text der Option des Arbeitsmodus, wie ihn der Wechselrichter zeigt (z. B. Zero export to CT). Gilt im Normalbetrieb und nach dem Freigeben. Nur wirksam, wenn es die Entität des Arbeitsmodus gibt.",
-              "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal, dann alle zehn Minuten.",
+              "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal; derselbe Wert wird dann erst nach sechs Stunden wieder geschrieben, ein geänderter Wert sofort.",
               "solar_export_when_full": "Ob der Wechselrichter PV-Überschuss ins Netz einspeisen darf, wenn der Akku voll ist: so lassen, immer ein oder immer aus. EOS entscheidet das nicht nach dem Preis; der Wert wird mit jedem Befehl und beim Freigeben gesetzt.",
               "target_control": "Welche Art Wert die sechs Zeitfenster des Wechselrichters als Ziel nutzen: Batteriespannung (V) oder Ladestand (%). Nimm die Art, die dein Wechselrichter in seiner Zeittabelle zeigt.",
               "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
-              "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein."
+              "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
+              "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
+              "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
             }
           }
         }
@@ -1597,7 +1629,9 @@
           "solar_export_when_full": "PV-Einspeisung bei vollem Akku",
           "target_control": "Zeitfenster arbeiten mit",
           "window_margin_min": "Minuten um eine Fenstergrenze",
-          "window_times": "Beginn der sechs Zeitfenster"
+          "window_times": "Beginn der sechs Zeitfenster",
+          "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
+          "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
         },
         "data_description": {
           "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -1660,11 +1694,13 @@
           "idle_target": "Wert der Zeitfenster ohne Netzladen. Er muss unter dem Ladeziel liegen, damit der Wechselrichter dort nicht aus dem Netz lädt. Leer = 48 V bzw. 10 %.",
           "max_current_a": "Obergrenze für alle drei Ströme, falls sie niedriger sein soll als die Grenze des Wechselrichters. Leer = Grenze des Wechselrichters.",
           "normal_work_mode": "Text der Option des Arbeitsmodus, wie ihn der Wechselrichter zeigt (z. B. Zero export to CT). Gilt im Normalbetrieb und nach dem Freigeben. Nur wirksam, wenn es die Entität des Arbeitsmodus gibt.",
-          "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal, dann alle zehn Minuten.",
+          "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal; derselbe Wert wird dann erst nach sechs Stunden wieder geschrieben, ein geänderter Wert sofort.",
           "solar_export_when_full": "Ob der Wechselrichter PV-Überschuss ins Netz einspeisen darf, wenn der Akku voll ist: so lassen, immer ein oder immer aus. EOS entscheidet das nicht nach dem Preis; der Wert wird mit jedem Befehl und beim Freigeben gesetzt.",
           "target_control": "Welche Art Wert die sechs Zeitfenster des Wechselrichters als Ziel nutzen: Batteriespannung (V) oder Ladestand (%). Nimm die Art, die dein Wechselrichter in seiner Zeittabelle zeigt.",
           "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
-          "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein."
+          "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
+          "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
+          "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
         },
         "sections": {
           "advanced": {
@@ -1740,7 +1776,9 @@
               "solar_export_when_full": "PV-Einspeisung bei vollem Akku",
               "target_control": "Zeitfenster arbeiten mit",
               "window_margin_min": "Minuten um eine Fenstergrenze",
-              "window_times": "Beginn der sechs Zeitfenster"
+              "window_times": "Beginn der sechs Zeitfenster",
+              "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
+              "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -1808,11 +1846,13 @@
               "idle_target": "Wert der Zeitfenster ohne Netzladen. Er muss unter dem Ladeziel liegen, damit der Wechselrichter dort nicht aus dem Netz lädt. Leer = 48 V bzw. 10 %.",
               "max_current_a": "Obergrenze für alle drei Ströme, falls sie niedriger sein soll als die Grenze des Wechselrichters. Leer = Grenze des Wechselrichters.",
               "normal_work_mode": "Text der Option des Arbeitsmodus, wie ihn der Wechselrichter zeigt (z. B. Zero export to CT). Gilt im Normalbetrieb und nach dem Freigeben. Nur wirksam, wenn es die Entität des Arbeitsmodus gibt.",
-              "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal, dann alle zehn Minuten.",
+              "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal; derselbe Wert wird dann erst nach sechs Stunden wieder geschrieben, ein geänderter Wert sofort.",
               "solar_export_when_full": "Ob der Wechselrichter PV-Überschuss ins Netz einspeisen darf, wenn der Akku voll ist: so lassen, immer ein oder immer aus. EOS entscheidet das nicht nach dem Preis; der Wert wird mit jedem Befehl und beim Freigeben gesetzt.",
               "target_control": "Welche Art Wert die sechs Zeitfenster des Wechselrichters als Ziel nutzen: Batteriespannung (V) oder Ladestand (%). Nimm die Art, die dein Wechselrichter in seiner Zeittabelle zeigt.",
               "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
-              "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein."
+              "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
+              "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
+              "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
             }
           }
         }
@@ -1885,7 +1925,9 @@
           "solar_export_when_full": "PV-Einspeisung bei vollem Akku",
           "target_control": "Zeitfenster arbeiten mit",
           "window_margin_min": "Minuten um eine Fenstergrenze",
-          "window_times": "Beginn der sechs Zeitfenster"
+          "window_times": "Beginn der sechs Zeitfenster",
+          "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
+          "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
         },
         "data_description": {
           "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -1948,11 +1990,13 @@
           "idle_target": "Wert der Zeitfenster ohne Netzladen. Er muss unter dem Ladeziel liegen, damit der Wechselrichter dort nicht aus dem Netz lädt. Leer = 48 V bzw. 10 %.",
           "max_current_a": "Obergrenze für alle drei Ströme, falls sie niedriger sein soll als die Grenze des Wechselrichters. Leer = Grenze des Wechselrichters.",
           "normal_work_mode": "Text der Option des Arbeitsmodus, wie ihn der Wechselrichter zeigt (z. B. Zero export to CT). Gilt im Normalbetrieb und nach dem Freigeben. Nur wirksam, wenn es die Entität des Arbeitsmodus gibt.",
-          "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal, dann alle zehn Minuten.",
+          "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal; derselbe Wert wird dann erst nach sechs Stunden wieder geschrieben, ein geänderter Wert sofort.",
           "solar_export_when_full": "Ob der Wechselrichter PV-Überschuss ins Netz einspeisen darf, wenn der Akku voll ist: so lassen, immer ein oder immer aus. EOS entscheidet das nicht nach dem Preis; der Wert wird mit jedem Befehl und beim Freigeben gesetzt.",
           "target_control": "Welche Art Wert die sechs Zeitfenster des Wechselrichters als Ziel nutzen: Batteriespannung (V) oder Ladestand (%). Nimm die Art, die dein Wechselrichter in seiner Zeittabelle zeigt.",
           "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
-          "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein."
+          "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
+          "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
+          "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
         },
         "sections": {
           "advanced": {
@@ -2028,7 +2072,9 @@
               "solar_export_when_full": "PV-Einspeisung bei vollem Akku",
               "target_control": "Zeitfenster arbeiten mit",
               "window_margin_min": "Minuten um eine Fenstergrenze",
-              "window_times": "Beginn der sechs Zeitfenster"
+              "window_times": "Beginn der sechs Zeitfenster",
+              "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
+              "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -2096,11 +2142,13 @@
               "idle_target": "Wert der Zeitfenster ohne Netzladen. Er muss unter dem Ladeziel liegen, damit der Wechselrichter dort nicht aus dem Netz lädt. Leer = 48 V bzw. 10 %.",
               "max_current_a": "Obergrenze für alle drei Ströme, falls sie niedriger sein soll als die Grenze des Wechselrichters. Leer = Grenze des Wechselrichters.",
               "normal_work_mode": "Text der Option des Arbeitsmodus, wie ihn der Wechselrichter zeigt (z. B. Zero export to CT). Gilt im Normalbetrieb und nach dem Freigeben. Nur wirksam, wenn es die Entität des Arbeitsmodus gibt.",
-              "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal, dann alle zehn Minuten.",
+              "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal; derselbe Wert wird dann erst nach sechs Stunden wieder geschrieben, ein geänderter Wert sofort.",
               "solar_export_when_full": "Ob der Wechselrichter PV-Überschuss ins Netz einspeisen darf, wenn der Akku voll ist: so lassen, immer ein oder immer aus. EOS entscheidet das nicht nach dem Preis; der Wert wird mit jedem Befehl und beim Freigeben gesetzt.",
               "target_control": "Welche Art Wert die sechs Zeitfenster des Wechselrichters als Ziel nutzen: Batteriespannung (V) oder Ladestand (%). Nimm die Art, die dein Wechselrichter in seiner Zeittabelle zeigt.",
               "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
-              "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein."
+              "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
+              "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
+              "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
             }
           }
         }
@@ -2219,7 +2267,9 @@
           "solar_export_when_full": "PV-Einspeisung bei vollem Akku",
           "target_control": "Zeitfenster arbeiten mit",
           "window_margin_min": "Minuten um eine Fenstergrenze",
-          "window_times": "Beginn der sechs Zeitfenster"
+          "window_times": "Beginn der sechs Zeitfenster",
+          "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
+          "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
         },
         "data_description": {
           "capacity_kwh": "Z. B. 10. Nimm die nutzbare Größe, wenn beide angegeben sind.",
@@ -2284,11 +2334,13 @@
           "idle_target": "Wert der Zeitfenster ohne Netzladen. Er muss unter dem Ladeziel liegen, damit der Wechselrichter dort nicht aus dem Netz lädt. Leer = 48 V bzw. 10 %.",
           "max_current_a": "Obergrenze für alle drei Ströme, falls sie niedriger sein soll als die Grenze des Wechselrichters. Leer = Grenze des Wechselrichters.",
           "normal_work_mode": "Text der Option des Arbeitsmodus, wie ihn der Wechselrichter zeigt (z. B. Zero export to CT). Gilt im Normalbetrieb und nach dem Freigeben. Nur wirksam, wenn es die Entität des Arbeitsmodus gibt.",
-          "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal, dann alle zehn Minuten.",
+          "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal; derselbe Wert wird dann erst nach sechs Stunden wieder geschrieben, ein geänderter Wert sofort.",
           "solar_export_when_full": "Ob der Wechselrichter PV-Überschuss ins Netz einspeisen darf, wenn der Akku voll ist: so lassen, immer ein oder immer aus. EOS entscheidet das nicht nach dem Preis; der Wert wird mit jedem Befehl und beim Freigeben gesetzt.",
           "target_control": "Welche Art Wert die sechs Zeitfenster des Wechselrichters als Ziel nutzen: Batteriespannung (V) oder Ladestand (%). Nimm die Art, die dein Wechselrichter in seiner Zeittabelle zeigt.",
           "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
-          "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein."
+          "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
+          "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
+          "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
         },
         "sections": {
           "advanced": {
@@ -2364,7 +2416,9 @@
               "solar_export_when_full": "PV-Einspeisung bei vollem Akku",
               "target_control": "Zeitfenster arbeiten mit",
               "window_margin_min": "Minuten um eine Fenstergrenze",
-              "window_times": "Beginn der sechs Zeitfenster"
+              "window_times": "Beginn der sechs Zeitfenster",
+              "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
+              "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -2432,11 +2486,13 @@
               "idle_target": "Wert der Zeitfenster ohne Netzladen. Er muss unter dem Ladeziel liegen, damit der Wechselrichter dort nicht aus dem Netz lädt. Leer = 48 V bzw. 10 %.",
               "max_current_a": "Obergrenze für alle drei Ströme, falls sie niedriger sein soll als die Grenze des Wechselrichters. Leer = Grenze des Wechselrichters.",
               "normal_work_mode": "Text der Option des Arbeitsmodus, wie ihn der Wechselrichter zeigt (z. B. Zero export to CT). Gilt im Normalbetrieb und nach dem Freigeben. Nur wirksam, wenn es die Entität des Arbeitsmodus gibt.",
-              "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal, dann alle zehn Minuten.",
+              "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal; derselbe Wert wird dann erst nach sechs Stunden wieder geschrieben, ein geänderter Wert sofort.",
               "solar_export_when_full": "Ob der Wechselrichter PV-Überschuss ins Netz einspeisen darf, wenn der Akku voll ist: so lassen, immer ein oder immer aus. EOS entscheidet das nicht nach dem Preis; der Wert wird mit jedem Befehl und beim Freigeben gesetzt.",
               "target_control": "Welche Art Wert die sechs Zeitfenster des Wechselrichters als Ziel nutzen: Batteriespannung (V) oder Ladestand (%). Nimm die Art, die dein Wechselrichter in seiner Zeittabelle zeigt.",
               "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
-              "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein."
+              "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
+              "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
+              "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
             }
           }
         }
@@ -4323,7 +4379,9 @@
             "normal_work_mode": "Arbeitsmodus im Normalbetrieb",
             "export_work_mode": "Arbeitsmodus zum Einspeisen",
             "solar_export_when_full": "PV-Einspeisung bei vollem Akku",
-            "readback_timeout_s": "Sekunden bis zum erneuten Schreiben"
+            "readback_timeout_s": "Sekunden bis zum erneuten Schreiben",
+            "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
+            "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
           },
           "data_description": {
             "grid_source": "Nur einschalten, wenn dieses Gerät den Zähler am Hausanschluss ausliest.",
@@ -4391,7 +4449,9 @@
             "normal_work_mode": "Text der Option des Arbeitsmodus, wie ihn der Wechselrichter zeigt (z. B. Zero export to CT). Gilt im Normalbetrieb und nach dem Freigeben. Nur wirksam, wenn es die Entität des Arbeitsmodus gibt.",
             "export_work_mode": "Option, die gesetzt wird, wenn EOS gezielt ins Netz entlädt (z. B. Selling first). Nur wirksam, wenn das Entladen ins Netz erlaubt ist.",
             "solar_export_when_full": "Ob der Wechselrichter PV-Überschuss ins Netz einspeisen darf, wenn der Akku voll ist: so lassen, immer ein oder immer aus. EOS entscheidet das nicht nach dem Preis; der Wert wird mit jedem Befehl und beim Freigeben gesetzt.",
-            "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal, dann alle zehn Minuten."
+            "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal; derselbe Wert wird dann erst nach sechs Stunden wieder geschrieben, ein geänderter Wert sofort.",
+            "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
+            "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
           },
           "sections": {
             "advanced": {
@@ -4467,7 +4527,9 @@
                 "solar_export_when_full": "PV-Einspeisung bei vollem Akku",
                 "target_control": "Zeitfenster arbeiten mit",
                 "window_margin_min": "Minuten um eine Fenstergrenze",
-                "window_times": "Beginn der sechs Zeitfenster"
+                "window_times": "Beginn der sechs Zeitfenster",
+                "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
+                "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -4535,11 +4597,13 @@
                 "idle_target": "Wert der Zeitfenster ohne Netzladen. Er muss unter dem Ladeziel liegen, damit der Wechselrichter dort nicht aus dem Netz lädt. Leer = 48 V bzw. 10 %.",
                 "max_current_a": "Obergrenze für alle drei Ströme, falls sie niedriger sein soll als die Grenze des Wechselrichters. Leer = Grenze des Wechselrichters.",
                 "normal_work_mode": "Text der Option des Arbeitsmodus, wie ihn der Wechselrichter zeigt (z. B. Zero export to CT). Gilt im Normalbetrieb und nach dem Freigeben. Nur wirksam, wenn es die Entität des Arbeitsmodus gibt.",
-                "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal, dann alle zehn Minuten.",
+                "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal; derselbe Wert wird dann erst nach sechs Stunden wieder geschrieben, ein geänderter Wert sofort.",
                 "solar_export_when_full": "Ob der Wechselrichter PV-Überschuss ins Netz einspeisen darf, wenn der Akku voll ist: so lassen, immer ein oder immer aus. EOS entscheidet das nicht nach dem Preis; der Wert wird mit jedem Befehl und beim Freigeben gesetzt.",
                 "target_control": "Welche Art Wert die sechs Zeitfenster des Wechselrichters als Ziel nutzen: Batteriespannung (V) oder Ladestand (%). Nimm die Art, die dein Wechselrichter in seiner Zeittabelle zeigt.",
                 "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
-                "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein."
+                "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
+                "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
+                "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
               }
             },
             "inverter_values": {
@@ -4645,7 +4709,9 @@
             "solar_export_when_full": "PV-Einspeisung bei vollem Akku",
             "target_control": "Zeitfenster arbeiten mit",
             "window_margin_min": "Minuten um eine Fenstergrenze",
-            "window_times": "Beginn der sechs Zeitfenster"
+            "window_times": "Beginn der sechs Zeitfenster",
+            "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
+            "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
           },
           "data_description": {
             "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -4708,11 +4774,13 @@
             "idle_target": "Wert der Zeitfenster ohne Netzladen. Er muss unter dem Ladeziel liegen, damit der Wechselrichter dort nicht aus dem Netz lädt. Leer = 48 V bzw. 10 %.",
             "max_current_a": "Obergrenze für alle drei Ströme, falls sie niedriger sein soll als die Grenze des Wechselrichters. Leer = Grenze des Wechselrichters.",
             "normal_work_mode": "Text der Option des Arbeitsmodus, wie ihn der Wechselrichter zeigt (z. B. Zero export to CT). Gilt im Normalbetrieb und nach dem Freigeben. Nur wirksam, wenn es die Entität des Arbeitsmodus gibt.",
-            "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal, dann alle zehn Minuten.",
+            "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal; derselbe Wert wird dann erst nach sechs Stunden wieder geschrieben, ein geänderter Wert sofort.",
             "solar_export_when_full": "Ob der Wechselrichter PV-Überschuss ins Netz einspeisen darf, wenn der Akku voll ist: so lassen, immer ein oder immer aus. EOS entscheidet das nicht nach dem Preis; der Wert wird mit jedem Befehl und beim Freigeben gesetzt.",
             "target_control": "Welche Art Wert die sechs Zeitfenster des Wechselrichters als Ziel nutzen: Batteriespannung (V) oder Ladestand (%). Nimm die Art, die dein Wechselrichter in seiner Zeittabelle zeigt.",
             "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
-            "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein."
+            "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
+            "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
+            "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
           },
           "sections": {
             "advanced": {
@@ -4788,7 +4856,9 @@
                 "solar_export_when_full": "PV-Einspeisung bei vollem Akku",
                 "target_control": "Zeitfenster arbeiten mit",
                 "window_margin_min": "Minuten um eine Fenstergrenze",
-                "window_times": "Beginn der sechs Zeitfenster"
+                "window_times": "Beginn der sechs Zeitfenster",
+                "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
+                "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -4856,11 +4926,13 @@
                 "idle_target": "Wert der Zeitfenster ohne Netzladen. Er muss unter dem Ladeziel liegen, damit der Wechselrichter dort nicht aus dem Netz lädt. Leer = 48 V bzw. 10 %.",
                 "max_current_a": "Obergrenze für alle drei Ströme, falls sie niedriger sein soll als die Grenze des Wechselrichters. Leer = Grenze des Wechselrichters.",
                 "normal_work_mode": "Text der Option des Arbeitsmodus, wie ihn der Wechselrichter zeigt (z. B. Zero export to CT). Gilt im Normalbetrieb und nach dem Freigeben. Nur wirksam, wenn es die Entität des Arbeitsmodus gibt.",
-                "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal, dann alle zehn Minuten.",
+                "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal; derselbe Wert wird dann erst nach sechs Stunden wieder geschrieben, ein geänderter Wert sofort.",
                 "solar_export_when_full": "Ob der Wechselrichter PV-Überschuss ins Netz einspeisen darf, wenn der Akku voll ist: so lassen, immer ein oder immer aus. EOS entscheidet das nicht nach dem Preis; der Wert wird mit jedem Befehl und beim Freigeben gesetzt.",
                 "target_control": "Welche Art Wert die sechs Zeitfenster des Wechselrichters als Ziel nutzen: Batteriespannung (V) oder Ladestand (%). Nimm die Art, die dein Wechselrichter in seiner Zeittabelle zeigt.",
                 "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
-                "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein."
+                "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
+                "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
+                "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
               }
             }
           }
@@ -4933,7 +5005,9 @@
             "solar_export_when_full": "PV-Einspeisung bei vollem Akku",
             "target_control": "Zeitfenster arbeiten mit",
             "window_margin_min": "Minuten um eine Fenstergrenze",
-            "window_times": "Beginn der sechs Zeitfenster"
+            "window_times": "Beginn der sechs Zeitfenster",
+            "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
+            "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
           },
           "data_description": {
             "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -4996,11 +5070,13 @@
             "idle_target": "Wert der Zeitfenster ohne Netzladen. Er muss unter dem Ladeziel liegen, damit der Wechselrichter dort nicht aus dem Netz lädt. Leer = 48 V bzw. 10 %.",
             "max_current_a": "Obergrenze für alle drei Ströme, falls sie niedriger sein soll als die Grenze des Wechselrichters. Leer = Grenze des Wechselrichters.",
             "normal_work_mode": "Text der Option des Arbeitsmodus, wie ihn der Wechselrichter zeigt (z. B. Zero export to CT). Gilt im Normalbetrieb und nach dem Freigeben. Nur wirksam, wenn es die Entität des Arbeitsmodus gibt.",
-            "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal, dann alle zehn Minuten.",
+            "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal; derselbe Wert wird dann erst nach sechs Stunden wieder geschrieben, ein geänderter Wert sofort.",
             "solar_export_when_full": "Ob der Wechselrichter PV-Überschuss ins Netz einspeisen darf, wenn der Akku voll ist: so lassen, immer ein oder immer aus. EOS entscheidet das nicht nach dem Preis; der Wert wird mit jedem Befehl und beim Freigeben gesetzt.",
             "target_control": "Welche Art Wert die sechs Zeitfenster des Wechselrichters als Ziel nutzen: Batteriespannung (V) oder Ladestand (%). Nimm die Art, die dein Wechselrichter in seiner Zeittabelle zeigt.",
             "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
-            "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein."
+            "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
+            "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
+            "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
           },
           "sections": {
             "advanced": {
@@ -5076,7 +5152,9 @@
                 "solar_export_when_full": "PV-Einspeisung bei vollem Akku",
                 "target_control": "Zeitfenster arbeiten mit",
                 "window_margin_min": "Minuten um eine Fenstergrenze",
-                "window_times": "Beginn der sechs Zeitfenster"
+                "window_times": "Beginn der sechs Zeitfenster",
+                "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
+                "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -5144,11 +5222,13 @@
                 "idle_target": "Wert der Zeitfenster ohne Netzladen. Er muss unter dem Ladeziel liegen, damit der Wechselrichter dort nicht aus dem Netz lädt. Leer = 48 V bzw. 10 %.",
                 "max_current_a": "Obergrenze für alle drei Ströme, falls sie niedriger sein soll als die Grenze des Wechselrichters. Leer = Grenze des Wechselrichters.",
                 "normal_work_mode": "Text der Option des Arbeitsmodus, wie ihn der Wechselrichter zeigt (z. B. Zero export to CT). Gilt im Normalbetrieb und nach dem Freigeben. Nur wirksam, wenn es die Entität des Arbeitsmodus gibt.",
-                "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal, dann alle zehn Minuten.",
+                "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal; derselbe Wert wird dann erst nach sechs Stunden wieder geschrieben, ein geänderter Wert sofort.",
                 "solar_export_when_full": "Ob der Wechselrichter PV-Überschuss ins Netz einspeisen darf, wenn der Akku voll ist: so lassen, immer ein oder immer aus. EOS entscheidet das nicht nach dem Preis; der Wert wird mit jedem Befehl und beim Freigeben gesetzt.",
                 "target_control": "Welche Art Wert die sechs Zeitfenster des Wechselrichters als Ziel nutzen: Batteriespannung (V) oder Ladestand (%). Nimm die Art, die dein Wechselrichter in seiner Zeittabelle zeigt.",
                 "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
-                "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein."
+                "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
+                "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
+                "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
               }
             }
           }
@@ -5221,7 +5301,9 @@
             "solar_export_when_full": "PV-Einspeisung bei vollem Akku",
             "target_control": "Zeitfenster arbeiten mit",
             "window_margin_min": "Minuten um eine Fenstergrenze",
-            "window_times": "Beginn der sechs Zeitfenster"
+            "window_times": "Beginn der sechs Zeitfenster",
+            "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
+            "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
           },
           "data_description": {
             "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -5284,11 +5366,13 @@
             "idle_target": "Wert der Zeitfenster ohne Netzladen. Er muss unter dem Ladeziel liegen, damit der Wechselrichter dort nicht aus dem Netz lädt. Leer = 48 V bzw. 10 %.",
             "max_current_a": "Obergrenze für alle drei Ströme, falls sie niedriger sein soll als die Grenze des Wechselrichters. Leer = Grenze des Wechselrichters.",
             "normal_work_mode": "Text der Option des Arbeitsmodus, wie ihn der Wechselrichter zeigt (z. B. Zero export to CT). Gilt im Normalbetrieb und nach dem Freigeben. Nur wirksam, wenn es die Entität des Arbeitsmodus gibt.",
-            "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal, dann alle zehn Minuten.",
+            "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal; derselbe Wert wird dann erst nach sechs Stunden wieder geschrieben, ein geänderter Wert sofort.",
             "solar_export_when_full": "Ob der Wechselrichter PV-Überschuss ins Netz einspeisen darf, wenn der Akku voll ist: so lassen, immer ein oder immer aus. EOS entscheidet das nicht nach dem Preis; der Wert wird mit jedem Befehl und beim Freigeben gesetzt.",
             "target_control": "Welche Art Wert die sechs Zeitfenster des Wechselrichters als Ziel nutzen: Batteriespannung (V) oder Ladestand (%). Nimm die Art, die dein Wechselrichter in seiner Zeittabelle zeigt.",
             "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
-            "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein."
+            "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
+            "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
+            "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
           },
           "sections": {
             "advanced": {
@@ -5364,7 +5448,9 @@
                 "solar_export_when_full": "PV-Einspeisung bei vollem Akku",
                 "target_control": "Zeitfenster arbeiten mit",
                 "window_margin_min": "Minuten um eine Fenstergrenze",
-                "window_times": "Beginn der sechs Zeitfenster"
+                "window_times": "Beginn der sechs Zeitfenster",
+                "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
+                "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -5432,11 +5518,13 @@
                 "idle_target": "Wert der Zeitfenster ohne Netzladen. Er muss unter dem Ladeziel liegen, damit der Wechselrichter dort nicht aus dem Netz lädt. Leer = 48 V bzw. 10 %.",
                 "max_current_a": "Obergrenze für alle drei Ströme, falls sie niedriger sein soll als die Grenze des Wechselrichters. Leer = Grenze des Wechselrichters.",
                 "normal_work_mode": "Text der Option des Arbeitsmodus, wie ihn der Wechselrichter zeigt (z. B. Zero export to CT). Gilt im Normalbetrieb und nach dem Freigeben. Nur wirksam, wenn es die Entität des Arbeitsmodus gibt.",
-                "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal, dann alle zehn Minuten.",
+                "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal; derselbe Wert wird dann erst nach sechs Stunden wieder geschrieben, ein geänderter Wert sofort.",
                 "solar_export_when_full": "Ob der Wechselrichter PV-Überschuss ins Netz einspeisen darf, wenn der Akku voll ist: so lassen, immer ein oder immer aus. EOS entscheidet das nicht nach dem Preis; der Wert wird mit jedem Befehl und beim Freigeben gesetzt.",
                 "target_control": "Welche Art Wert die sechs Zeitfenster des Wechselrichters als Ziel nutzen: Batteriespannung (V) oder Ladestand (%). Nimm die Art, die dein Wechselrichter in seiner Zeittabelle zeigt.",
                 "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
-                "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein."
+                "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
+                "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
+                "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
               }
             }
           }
@@ -5509,7 +5597,9 @@
             "solar_export_when_full": "PV-Einspeisung bei vollem Akku",
             "target_control": "Zeitfenster arbeiten mit",
             "window_margin_min": "Minuten um eine Fenstergrenze",
-            "window_times": "Beginn der sechs Zeitfenster"
+            "window_times": "Beginn der sechs Zeitfenster",
+            "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
+            "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
           },
           "data_description": {
             "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -5572,11 +5662,13 @@
             "idle_target": "Wert der Zeitfenster ohne Netzladen. Er muss unter dem Ladeziel liegen, damit der Wechselrichter dort nicht aus dem Netz lädt. Leer = 48 V bzw. 10 %.",
             "max_current_a": "Obergrenze für alle drei Ströme, falls sie niedriger sein soll als die Grenze des Wechselrichters. Leer = Grenze des Wechselrichters.",
             "normal_work_mode": "Text der Option des Arbeitsmodus, wie ihn der Wechselrichter zeigt (z. B. Zero export to CT). Gilt im Normalbetrieb und nach dem Freigeben. Nur wirksam, wenn es die Entität des Arbeitsmodus gibt.",
-            "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal, dann alle zehn Minuten.",
+            "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal; derselbe Wert wird dann erst nach sechs Stunden wieder geschrieben, ein geänderter Wert sofort.",
             "solar_export_when_full": "Ob der Wechselrichter PV-Überschuss ins Netz einspeisen darf, wenn der Akku voll ist: so lassen, immer ein oder immer aus. EOS entscheidet das nicht nach dem Preis; der Wert wird mit jedem Befehl und beim Freigeben gesetzt.",
             "target_control": "Welche Art Wert die sechs Zeitfenster des Wechselrichters als Ziel nutzen: Batteriespannung (V) oder Ladestand (%). Nimm die Art, die dein Wechselrichter in seiner Zeittabelle zeigt.",
             "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
-            "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein."
+            "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
+            "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
+            "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
           },
           "sections": {
             "advanced": {
@@ -5652,7 +5744,9 @@
                 "solar_export_when_full": "PV-Einspeisung bei vollem Akku",
                 "target_control": "Zeitfenster arbeiten mit",
                 "window_margin_min": "Minuten um eine Fenstergrenze",
-                "window_times": "Beginn der sechs Zeitfenster"
+                "window_times": "Beginn der sechs Zeitfenster",
+                "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
+                "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -5720,11 +5814,13 @@
                 "idle_target": "Wert der Zeitfenster ohne Netzladen. Er muss unter dem Ladeziel liegen, damit der Wechselrichter dort nicht aus dem Netz lädt. Leer = 48 V bzw. 10 %.",
                 "max_current_a": "Obergrenze für alle drei Ströme, falls sie niedriger sein soll als die Grenze des Wechselrichters. Leer = Grenze des Wechselrichters.",
                 "normal_work_mode": "Text der Option des Arbeitsmodus, wie ihn der Wechselrichter zeigt (z. B. Zero export to CT). Gilt im Normalbetrieb und nach dem Freigeben. Nur wirksam, wenn es die Entität des Arbeitsmodus gibt.",
-                "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal, dann alle zehn Minuten.",
+                "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal; derselbe Wert wird dann erst nach sechs Stunden wieder geschrieben, ein geänderter Wert sofort.",
                 "solar_export_when_full": "Ob der Wechselrichter PV-Überschuss ins Netz einspeisen darf, wenn der Akku voll ist: so lassen, immer ein oder immer aus. EOS entscheidet das nicht nach dem Preis; der Wert wird mit jedem Befehl und beim Freigeben gesetzt.",
                 "target_control": "Welche Art Wert die sechs Zeitfenster des Wechselrichters als Ziel nutzen: Batteriespannung (V) oder Ladestand (%). Nimm die Art, die dein Wechselrichter in seiner Zeittabelle zeigt.",
                 "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
-                "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein."
+                "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
+                "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
+                "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
               }
             }
           }
@@ -5797,7 +5893,9 @@
             "solar_export_when_full": "PV-Einspeisung bei vollem Akku",
             "target_control": "Zeitfenster arbeiten mit",
             "window_margin_min": "Minuten um eine Fenstergrenze",
-            "window_times": "Beginn der sechs Zeitfenster"
+            "window_times": "Beginn der sechs Zeitfenster",
+            "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
+            "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
           },
           "data_description": {
             "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -5860,11 +5958,13 @@
             "idle_target": "Wert der Zeitfenster ohne Netzladen. Er muss unter dem Ladeziel liegen, damit der Wechselrichter dort nicht aus dem Netz lädt. Leer = 48 V bzw. 10 %.",
             "max_current_a": "Obergrenze für alle drei Ströme, falls sie niedriger sein soll als die Grenze des Wechselrichters. Leer = Grenze des Wechselrichters.",
             "normal_work_mode": "Text der Option des Arbeitsmodus, wie ihn der Wechselrichter zeigt (z. B. Zero export to CT). Gilt im Normalbetrieb und nach dem Freigeben. Nur wirksam, wenn es die Entität des Arbeitsmodus gibt.",
-            "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal, dann alle zehn Minuten.",
+            "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal; derselbe Wert wird dann erst nach sechs Stunden wieder geschrieben, ein geänderter Wert sofort.",
             "solar_export_when_full": "Ob der Wechselrichter PV-Überschuss ins Netz einspeisen darf, wenn der Akku voll ist: so lassen, immer ein oder immer aus. EOS entscheidet das nicht nach dem Preis; der Wert wird mit jedem Befehl und beim Freigeben gesetzt.",
             "target_control": "Welche Art Wert die sechs Zeitfenster des Wechselrichters als Ziel nutzen: Batteriespannung (V) oder Ladestand (%). Nimm die Art, die dein Wechselrichter in seiner Zeittabelle zeigt.",
             "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
-            "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein."
+            "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
+            "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
+            "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
           },
           "sections": {
             "advanced": {
@@ -5940,7 +6040,9 @@
                 "solar_export_when_full": "PV-Einspeisung bei vollem Akku",
                 "target_control": "Zeitfenster arbeiten mit",
                 "window_margin_min": "Minuten um eine Fenstergrenze",
-                "window_times": "Beginn der sechs Zeitfenster"
+                "window_times": "Beginn der sechs Zeitfenster",
+                "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
+                "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -6008,11 +6110,13 @@
                 "idle_target": "Wert der Zeitfenster ohne Netzladen. Er muss unter dem Ladeziel liegen, damit der Wechselrichter dort nicht aus dem Netz lädt. Leer = 48 V bzw. 10 %.",
                 "max_current_a": "Obergrenze für alle drei Ströme, falls sie niedriger sein soll als die Grenze des Wechselrichters. Leer = Grenze des Wechselrichters.",
                 "normal_work_mode": "Text der Option des Arbeitsmodus, wie ihn der Wechselrichter zeigt (z. B. Zero export to CT). Gilt im Normalbetrieb und nach dem Freigeben. Nur wirksam, wenn es die Entität des Arbeitsmodus gibt.",
-                "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal, dann alle zehn Minuten.",
+                "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal; derselbe Wert wird dann erst nach sechs Stunden wieder geschrieben, ein geänderter Wert sofort.",
                 "solar_export_when_full": "Ob der Wechselrichter PV-Überschuss ins Netz einspeisen darf, wenn der Akku voll ist: so lassen, immer ein oder immer aus. EOS entscheidet das nicht nach dem Preis; der Wert wird mit jedem Befehl und beim Freigeben gesetzt.",
                 "target_control": "Welche Art Wert die sechs Zeitfenster des Wechselrichters als Ziel nutzen: Batteriespannung (V) oder Ladestand (%). Nimm die Art, die dein Wechselrichter in seiner Zeittabelle zeigt.",
                 "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
-                "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein."
+                "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
+                "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
+                "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
               }
             }
           }
@@ -6131,7 +6235,9 @@
             "solar_export_when_full": "PV-Einspeisung bei vollem Akku",
             "target_control": "Zeitfenster arbeiten mit",
             "window_margin_min": "Minuten um eine Fenstergrenze",
-            "window_times": "Beginn der sechs Zeitfenster"
+            "window_times": "Beginn der sechs Zeitfenster",
+            "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
+            "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
           },
           "data_description": {
             "capacity_kwh": "Z. B. 10. Nimm die nutzbare Größe, wenn beide angegeben sind.",
@@ -6196,11 +6302,13 @@
             "idle_target": "Wert der Zeitfenster ohne Netzladen. Er muss unter dem Ladeziel liegen, damit der Wechselrichter dort nicht aus dem Netz lädt. Leer = 48 V bzw. 10 %.",
             "max_current_a": "Obergrenze für alle drei Ströme, falls sie niedriger sein soll als die Grenze des Wechselrichters. Leer = Grenze des Wechselrichters.",
             "normal_work_mode": "Text der Option des Arbeitsmodus, wie ihn der Wechselrichter zeigt (z. B. Zero export to CT). Gilt im Normalbetrieb und nach dem Freigeben. Nur wirksam, wenn es die Entität des Arbeitsmodus gibt.",
-            "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal, dann alle zehn Minuten.",
+            "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal; derselbe Wert wird dann erst nach sechs Stunden wieder geschrieben, ein geänderter Wert sofort.",
             "solar_export_when_full": "Ob der Wechselrichter PV-Überschuss ins Netz einspeisen darf, wenn der Akku voll ist: so lassen, immer ein oder immer aus. EOS entscheidet das nicht nach dem Preis; der Wert wird mit jedem Befehl und beim Freigeben gesetzt.",
             "target_control": "Welche Art Wert die sechs Zeitfenster des Wechselrichters als Ziel nutzen: Batteriespannung (V) oder Ladestand (%). Nimm die Art, die dein Wechselrichter in seiner Zeittabelle zeigt.",
             "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
-            "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein."
+            "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
+            "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
+            "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
           },
           "sections": {
             "advanced": {
@@ -6276,7 +6384,9 @@
                 "solar_export_when_full": "PV-Einspeisung bei vollem Akku",
                 "target_control": "Zeitfenster arbeiten mit",
                 "window_margin_min": "Minuten um eine Fenstergrenze",
-                "window_times": "Beginn der sechs Zeitfenster"
+                "window_times": "Beginn der sechs Zeitfenster",
+                "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
+                "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -6344,11 +6454,13 @@
                 "idle_target": "Wert der Zeitfenster ohne Netzladen. Er muss unter dem Ladeziel liegen, damit der Wechselrichter dort nicht aus dem Netz lädt. Leer = 48 V bzw. 10 %.",
                 "max_current_a": "Obergrenze für alle drei Ströme, falls sie niedriger sein soll als die Grenze des Wechselrichters. Leer = Grenze des Wechselrichters.",
                 "normal_work_mode": "Text der Option des Arbeitsmodus, wie ihn der Wechselrichter zeigt (z. B. Zero export to CT). Gilt im Normalbetrieb und nach dem Freigeben. Nur wirksam, wenn es die Entität des Arbeitsmodus gibt.",
-                "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal, dann alle zehn Minuten.",
+                "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal; derselbe Wert wird dann erst nach sechs Stunden wieder geschrieben, ein geänderter Wert sofort.",
                 "solar_export_when_full": "Ob der Wechselrichter PV-Überschuss ins Netz einspeisen darf, wenn der Akku voll ist: so lassen, immer ein oder immer aus. EOS entscheidet das nicht nach dem Preis; der Wert wird mit jedem Befehl und beim Freigeben gesetzt.",
                 "target_control": "Welche Art Wert die sechs Zeitfenster des Wechselrichters als Ziel nutzen: Batteriespannung (V) oder Ladestand (%). Nimm die Art, die dein Wechselrichter in seiner Zeittabelle zeigt.",
                 "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
-                "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein."
+                "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
+                "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
+                "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
               }
             }
           }

@@ -1,9 +1,20 @@
 """Diagnostics without credentials, network locations or household history."""
 
 
+import re
+
 from .energy.control.drivers import PLUGIN_ERRORS
 from .energy.sdk.issues import IssueLog
 from .const import DOMAIN
+
+
+def _writes(value):
+    """Writes of a device per day and setting (day -> name of the setting -> count): numbers under plain names."""
+    if not isinstance(value, dict):
+        return {}
+    return {day: {name: count for name, count in row.items()
+                  if re.fullmatch(r'[a-z0-9_]{1,40}', str(name)) and type(count) is int}
+            for day, row in value.items() if re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(day)) and isinstance(row, dict)}
 
 
 def device_diagnostics(data):
@@ -18,6 +29,7 @@ def device_diagnostics(data):
             'available':device.get('available'),'read_error':device.get('read_error'),
             'configuration':{key:details[key] for key in ('phases','control_enabled','legacy_control_enabled','grid_meter_enabled',
                 'read_consumption','dc_pv_enabled','ac_pv_input_enabled','ac_pv_output_enabled') if key in details},
+            **({'writes':_writes(details['writes'])} if _writes(details.get('writes')) else {}),
             **({'firmware':{key:details['firmware'][key] for key in (
                 'version','source','detected','configured','register_status','raw_words') if key in details['firmware']}}
                 if isinstance(details.get('firmware'),dict) else {}),
