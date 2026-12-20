@@ -2352,10 +2352,12 @@
         "description": "How does EOS start the appliance? Without a switch EOS only shows the best start time.",
         "data": {
           "entity": "Switch, button or program selection (optional)",
-          "auto": "Start by itself"
+          "auto": "Start by itself",
+          "plan_resource": "Plan ID in the external tool (optional)"
         },
         "data_description": {
-          "auto": "Off: EOS only suggests. On: EOS switches on at the best time."
+          "auto": "Off: EOS only suggests. On: EOS switches on at the best time.",
+          "plan_resource": "The id of this appliance in the plan of the tool that plans EOS. Without it, nothing starts by itself."
         }
       },
       "appliance_found": {
@@ -2462,6 +2464,7 @@
       "reason_setup_save_failed": "EOS could not save the settings permanently.",
       "reason_settings_unconfirmed": "EOS did not confirm the settings. Please try again.",
       "reason_setup_conflict": "The EOS settings were just changed elsewhere. Please try again.",
+      "reason_eos_external_planning": "This EOS is planned externally. The Energiezentrale does not write to it. Switch the option \"Planning in EOS\" to the default to use this.",
       "reason_setup_control_active": "Control is on. Please switch it off in the panel and try again.",
       "reason_planning_failed": "EOS could not plan.",
       "reason_no_plan": "EOS created no plan. Is the optimization switched on in EOS?",
@@ -2532,9 +2535,11 @@
         "description": "Where EOS runs and which EOS storage belongs to this site.",
         "data": {
           "eos_url": "EOS API base URL",
+          "eos_planning": "Planning in EOS",
           "battery_resource": "Storage in EOS"
         },
         "data_description": {
+          "eos_planning": "Who feeds EOS and starts its planning. Choose \"EOS is fed and planned from outside\" when another tool does that: the Energiezentrale then only reads the plan, writes nothing to EOS and creates no setup or runs there.",
           "battery_resource": "The list shows the storages EOS knows."
         }
       },
@@ -2921,6 +2926,7 @@
       "reason_setup_save_failed": "EOS could not save the settings permanently.",
       "reason_settings_unconfirmed": "EOS did not confirm the settings. Please try again.",
       "reason_setup_conflict": "The EOS settings were just changed elsewhere. Please try again.",
+      "reason_eos_external_planning": "This EOS is planned externally. The Energiezentrale does not write to it. Switch the option \"Planning in EOS\" to the default to use this.",
       "reason_setup_control_active": "Control is on. Please switch it off in the panel and try again.",
       "reason_planning_failed": "EOS could not plan.",
       "reason_no_plan": "EOS created no plan. Is the optimization switched on in EOS?",
@@ -3815,6 +3821,12 @@
       "options": {
         "observe": "Show only (recommended to begin with) – EOS plans but controls nothing yet",
         "control": "EOS may control – you then assign the controls"
+      }
+    },
+    "eos_planning": {
+      "options": {
+        "own": "Energiezentrale feeds EOS and starts the planning (default)",
+        "external": "EOS is fed and planned from outside (read the plan only)"
       }
     },
     "grid_power_sign": {
@@ -6175,10 +6187,12 @@
           "description": "How does EOS start the appliance? Without a switch EOS only shows the best start time.",
           "data": {
             "entity": "Switch, button or program selection (optional)",
-            "auto": "Start by itself"
+            "auto": "Start by itself",
+            "plan_resource": "Plan ID in the external tool (optional)"
           },
           "data_description": {
-            "auto": "Off: EOS only suggests. On: EOS switches on at the best time."
+            "auto": "Off: EOS only suggests. On: EOS switches on at the best time.",
+            "plan_resource": "The id of this appliance in the plan of the tool that plans EOS. Without it, nothing starts by itself."
           }
         },
         "found": {

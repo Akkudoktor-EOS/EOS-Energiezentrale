@@ -58,6 +58,7 @@
     "wizard.success_note": "EOS confirmó los valores y el almacenamiento persistente. Las mediciones se envían de nuevo; las previsiones y un nuevo plan pueden tardar unos minutos. La Central Energética permanece en modo solo lectura hasta que habilites el control. Los planes anteriores a este cambio de configuración se rechazan.",
     "wizard.error_request": "No se pudo completar la solicitud a EOS. Comprueba la conexión y las notificaciones, y vuelve a cargar la configuración.",
     "wizard.error_setup_unsupported": "Esta versión de EOS no proporciona todas las funciones de configuración necesarias. Usa una versión de EOS con API de perfiles y almacenamiento persistente de configuración.",
+    "wizard.error_eos_external_planning": "EOS se planifica desde fuera. La Energiezentrale no cambia su configuración ni inicia la planificación. Para la configuración, pon la opción «Planificación en EOS» en el valor por defecto.",
     "wizard.error_setup_control_active": "El control aún está habilitado o hay una liberación de dispositivo sin confirmar. Libera el control primero.",
     "wizard.error_setup_conflict": "EOS ha cambiado desde la vista previa. Recarga la configuración y revisa los cambios de nuevo.",
     "wizard.error_setup_preview_expired": "La vista previa expiró o las asignaciones de hardware han cambiado. Revisa los cambios de nuevo.",
@@ -1940,6 +1941,9 @@
     "appliances.error_program_required": "Elige un programa.",
     "appliances.error_program_missing": "El aparato ya no ofrece este programa.",
     "appliances.error_release_missing": "Permite el inicio remoto en el aparato y vuelve a iniciar.",
-    "appliances.error_appliance_not_ready": "El aparato no está listo. Revísalo."
+    "appliances.error_appliance_not_ready": "El aparato no está listo. Revísalo.",
+    "appliances.hint_plan_resource_missing": "Este aparato no tiene ID de plan. Con planificación externa solo arranca solo si la tiene.",
+    "appliances.error_eos_external_planning": "Las ejecuciones de los aparatos salen del plan de la otra herramienta. Aquí no se inicia ninguna planificación.",
+    "notice.eos_external_planning": "EOS se planifica desde fuera: la Energiezentrale solo lee el plan y no escribe nada en EOS."
   }
 }

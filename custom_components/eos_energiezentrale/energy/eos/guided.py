@@ -410,7 +410,7 @@ def failure(error):
         fields = [field for field in getattr(error, 'fields', ()) or () if isinstance(field, str)]
         named = [FIELD_TOPICS[field] for field in fields if field in FIELD_TOPICS]
         if reason in ('no_plan', 'run_timeout', 'setup_unsupported', 'setup_save_failed', 'settings_unconfirmed',
-                      'setup_conflict', 'setup_control_active'):
+                      'setup_conflict', 'setup_control_active', 'eos_external_planning'):
             return {'valid': False, 'reasons': [reason, *named], 'missing': [], 'detail': None}
         return {'valid': False, 'reasons': ['setup_rejected', *dict.fromkeys(named)], 'missing': [], 'detail': None}
     if isinstance(error, (OSError, TimeoutError)):
@@ -421,6 +421,7 @@ def failure(error):
 def run(setup, url, hardware, location, answers, before_write=lambda: None):
     """Apply, plan and check (blocking, executor); never raises for EOS failures."""
     try:
+        setup.refuse_external()
         configure(setup, hardware, location, answers, before_write)
         plan = optimize(url)
     except (BackendError, OSError, ValueError) as error:

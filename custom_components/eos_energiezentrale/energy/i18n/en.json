@@ -58,6 +58,7 @@
     "wizard.success_note": "EOS confirmed the values and persistent storage. Measurements are sent again; forecasts and a new plan may take a few minutes. Energiezentrale stays in read-only mode until you enable control. Plans predating this configuration change are rejected.",
     "wizard.error_request": "The EOS request could not be completed. Check the connection and notices, then reload configuration.",
     "wizard.error_setup_unsupported": "This EOS version does not provide all required configuration capabilities. Use EOS with the profile API and persistent configuration storage.",
+    "wizard.error_eos_external_planning": "EOS is planned externally. The Energiezentrale does not change its configuration and does not start planning. Switch the option \"Planning in EOS\" to the default to use the setup.",
     "wizard.error_setup_control_active": "Control is still enabled or a device release is unconfirmed. Release control first.",
     "wizard.error_setup_conflict": "EOS changed since the preview. Reload configuration and review the changes again.",
     "wizard.error_setup_preview_expired": "The preview expired or hardware assignments changed. Review the changes again.",
@@ -1940,6 +1941,9 @@
     "appliances.error_program_required": "Please choose a program.",
     "appliances.error_program_missing": "The appliance does not offer this program (any more).",
     "appliances.error_release_missing": "Allow remote start on the appliance, then start again.",
-    "appliances.error_appliance_not_ready": "The appliance is not ready. Please check it."
+    "appliances.error_appliance_not_ready": "The appliance is not ready. Please check it.",
+    "appliances.hint_plan_resource_missing": "This appliance has no plan ID. In externally planned operation it only starts by itself with one.",
+    "appliances.error_eos_external_planning": "The appliances start from the plan of another tool. Planning is not started here.",
+    "notice.eos_external_planning": "EOS is planned externally: the Energiezentrale only reads the plan and writes nothing to EOS."
   }
 }

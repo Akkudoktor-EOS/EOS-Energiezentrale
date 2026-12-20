@@ -2352,10 +2352,12 @@
         "description": "¿Con qué arranca EOS el aparato? Sin interruptor EOS solo muestra la mejor hora de inicio.",
         "data": {
           "entity": "Interruptor, botón o selección de programa (opcional)",
-          "auto": "Arrancar solo"
+          "auto": "Arrancar solo",
+          "plan_resource": "ID en el plan de la herramienta externa (opcional)"
         },
         "data_description": {
-          "auto": "Apagado: EOS solo sugiere. Encendido: EOS lo enciende a la mejor hora."
+          "auto": "Apagado: EOS solo sugiere. Encendido: EOS lo enciende a la mejor hora.",
+          "plan_resource": "El ID de este aparato en el plan de la herramienta que planifica EOS. Sin él no arranca nada por sí solo."
         }
       },
       "appliance_found": {
@@ -2462,6 +2464,7 @@
       "reason_setup_save_failed": "EOS no pudo guardar los ajustes de forma permanente.",
       "reason_settings_unconfirmed": "EOS no confirmó los ajustes. Inténtalo de nuevo.",
       "reason_setup_conflict": "Los ajustes de EOS acaban de cambiar en otro lugar. Inténtalo de nuevo.",
+      "reason_eos_external_planning": "Este EOS se planifica desde fuera. La Energiezentrale no escribe en él. Para usarlo, pon la opción «Planificación en EOS» en el valor por defecto.",
       "reason_setup_control_active": "El control está activado. Desactívalo en el panel e inténtalo de nuevo.",
       "reason_planning_failed": "EOS no pudo planificar.",
       "reason_no_plan": "EOS no creó ningún plan. ¿Está activada la optimización en EOS?",
@@ -2532,9 +2535,11 @@
         "description": "Dónde funciona EOS y qué batería de EOS pertenece a esta instalación.",
         "data": {
           "eos_url": "URL base de la API de EOS",
+          "eos_planning": "Planificación en EOS",
           "battery_resource": "Batería en EOS"
         },
         "data_description": {
+          "eos_planning": "Quién alimenta EOS e inicia su planificación. Elige «EOS se alimenta y planifica desde fuera» si lo hace otra herramienta: la Energiezentrale solo lee el plan, no escribe nada en EOS y no crea allí configuración ni ejecuciones.",
           "battery_resource": "La lista muestra las baterías que conoce EOS."
         }
       },
@@ -2921,6 +2926,7 @@
       "reason_setup_save_failed": "EOS no pudo guardar los ajustes de forma permanente.",
       "reason_settings_unconfirmed": "EOS no confirmó los ajustes. Inténtalo de nuevo.",
       "reason_setup_conflict": "Los ajustes de EOS acaban de cambiar en otro lugar. Inténtalo de nuevo.",
+      "reason_eos_external_planning": "Este EOS se planifica desde fuera. La Energiezentrale no escribe en él. Para usarlo, pon la opción «Planificación en EOS» en el valor por defecto.",
       "reason_setup_control_active": "El control está activado. Desactívalo en el panel e inténtalo de nuevo.",
       "reason_planning_failed": "EOS no pudo planificar.",
       "reason_no_plan": "EOS no creó ningún plan. ¿Está activada la optimización en EOS?",
@@ -3815,6 +3821,12 @@
       "options": {
         "observe": "Solo mostrar (recomendado para empezar) – EOS planifica, pero todavía no controla nada",
         "control": "EOS puede controlar – después asignas los reguladores"
+      }
+    },
+    "eos_planning": {
+      "options": {
+        "own": "La Energiezentrale alimenta EOS e inicia la planificación (por defecto)",
+        "external": "EOS se alimenta y planifica desde fuera (solo leer el plan)"
       }
     },
     "grid_power_sign": {
@@ -6175,10 +6187,12 @@
           "description": "¿Con qué arranca EOS el aparato? Sin interruptor EOS solo muestra la mejor hora de inicio.",
           "data": {
             "entity": "Interruptor, botón o selección de programa (opcional)",
-            "auto": "Arrancar solo"
+            "auto": "Arrancar solo",
+            "plan_resource": "ID en el plan de la herramienta externa (opcional)"
           },
           "data_description": {
-            "auto": "Apagado: EOS solo sugiere. Encendido: EOS lo enciende a la mejor hora."
+            "auto": "Apagado: EOS solo sugiere. Encendido: EOS lo enciende a la mejor hora.",
+            "plan_resource": "El ID de este aparato en el plan de la herramienta que planifica EOS. Sin él no arranca nada por sí solo."
           }
         },
         "found": {

@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from ..energy.adapters.eos_api import EOS
 from ..energy.control.fleet import create_controller
 from ..energy.eos.setup import EOSSetup
+from ..energy.sdk.planning import external_planning
 from .commissioning import Commissioning
 
 
@@ -37,4 +38,4 @@ def setup_hardware(options):
 
 def eos_setup(options):
     """``EOSSetup`` for the EOS of ``options``."""
-    return EOSSetup(EOS(options['eos_url'], options.get('eos_timeout_s')))
+    return EOSSetup(EOS(options['eos_url'], options.get('eos_timeout_s'), external_planning(options)))
