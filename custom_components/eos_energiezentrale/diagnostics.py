@@ -68,6 +68,7 @@ async def async_get_config_entry_diagnostics(hass, entry):
             "plugin_read_issues": data.get('plugin_read_issues', {}),
             "eos_cache": data.get("eos_cache", {}),
             "eos_measurements": data.get("eos_measurements", {}),
+            "eos_planning": data.get("eos_planning"),
             "errors": data.get("errors", {}), "last_failure": data.get("last_failure"), "plan_available": bool(data.get("plan_end")),
             "wallbox_status": wallbox_diagnostics(coordinator),
             "shadow": shadow_diagnostics(coordinator),
