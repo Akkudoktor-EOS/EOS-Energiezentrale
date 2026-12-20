@@ -1752,16 +1752,13 @@ cd frontend && npm ci && npm run typecheck && npm test && npm run build
 
 Details zu Prüfungen, Releases und Branchschutz: [CI.md](docs/CI.md).
 
-Versionen vergibt die CI automatisch. Nach den erfolgreichen Prüfungen warten die
-Release-Auswahlen an je einem geschützten GitHub-Environment. Im betreffenden
-Actions-Lauf unter **Review deployments** genau ein Environment auswählen und mit
-**Approve and deploy** freigeben: auf `main` `release` (stabil, `vX.Y.Z`),
-`release-candidate` (`vX.Y.ZrcN`) oder `no-release`; auf Arbeitsbranches
-`release-dev` (`vX.Y.ZdevN`) oder `no-release`. `N` zählt je Version fortlaufend.
-Die gewählte Auswahl beendet danach den Lauf, die übrigen enden als abgebrochen.
-Freigeben können die dort eingetragenen Required reviewers; aktuell ist `szech77`
-eingerichtet. Ohne Freigabe startet kein Release-Build.
-Einrichtung und weitere Freigeber: [CI.md](docs/CI.md).
+Versionen vergibt die CI automatisch. Einen Release startet jede Person mit
+Schreibrecht am Repository unter **Actions → Release → Run workflow**: unter
+**Use workflow from** den Branch und unter **kind** die Art wählen, auf `main`
+`stable` (`vX.Y.Z`) oder `rc` (`vX.Y.ZrcN`), auf Arbeitsbranches `dev`
+(`vX.Y.ZdevN`). `N` zählt je Version fortlaufend. Veröffentlicht wird der
+Kopf-Commit des Branches, und nur wenn dessen CI **Required checks** bestanden hat.
+Ohne Start kein Release. Details: [CI.md](docs/CI.md).
 Für Release Candidates und Entwicklungsstände im Marketplace auf der Seite der
 Integration im Menü **Vorabversionen einschließen** aktivieren; der Release-Titel nennt den Branch.
 Für Beiträge genügt der Abschnitt **New Version** im [Changelog](CHANGELOG.md).

@@ -48,10 +48,14 @@ Im Quellbranch wird ausschließlich der oberste Changelog-Abschnitt gepflegt:
 ```
 
 Die CI ermittelt die nächste Version aus dem letzten stabilen Release und den
-bereits belegten stabilen Tags. Neue Einträge unter `Breaking Changes` erhöhen
-Major (auch von 0.x auf 1.0.0), `Features` Minor, sonst `Bugfixes`/`Security` Patch.
-Die höchste betroffene Kategorie entscheidet. Aus 0.19.0 wird beispielsweise
-0.20.0 für ein Feature oder 0.19.1 für einen Fehlerfix.
+bereits belegten stabilen Tags. Ohne Auswahl erhöht sie nur Patch, auch für neue
+`Features`. Minor oder Major wählt, wer den Release startet, unter **bump**
+(`patch`, `minor`, `major`; Vorgabe `patch`). Neue Einträge unter `Breaking Changes`
+erhöhen immer Major (auch von 0.x auf 1.0.0), auch wenn `patch` oder `minor`
+gewählt ist. Aus 0.19.0 wird beispielsweise 0.19.1 für ein Feature oder einen
+Fehlerfix, 0.20.0 mit `minor` und 1.0.0 mit `major`. Release Candidates und
+Entwicklungsbuilds folgen demselben Schritt (`minor` auf `main` mit `rc` ergibt
+`0.20.0rc1`).
 
 Die Stichpunkte werden mit `New Version` des zuletzt stabil veröffentlichten
 Quellcommits und der nummerierten stabilen Release-Historie verglichen. Bereits
@@ -119,7 +123,8 @@ nummerierte Abschnitte werden im Quellbranch nie von Hand geschrieben. Mit
 Da ein Push mit `GITHUB_TOKEN` keinen weiteren Push-Lauf startet, löst die CI
 ausdrücklich einen `workflow_dispatch` für den bereinigten Branch aus. Dieser
 prüft den neuen Commit, bereinigt aber nicht erneut und veröffentlicht
-kein Release und fordert auch keine Release-Freigabe an.
+kein Release. Ein erfolgreicher Folgelauf genügt dem Release-Workflow für den
+bereinigten Kopf-Commit.
 
 Der Code des Bereinigungscommits ist der seines Elterncommits. Der Job `reuse`
 (`tools/release.py reuse-checks`, nur Leserechte) prüft im Folgelauf, dass der
@@ -153,124 +158,66 @@ wird nicht umgangen: Verbietet eine Regel Bot-Updates auf dem Arbeitsbranch,
 schlägt die Bereinigung sichtbar fehl. `main`, Forks und Pull-Request-Läufe werden
 nicht automatisch beschrieben.
 
-Pushes und Merges starten weiterhin alle Pflichtprüfungen. Nach **allen**
-erfolgreichen Pflichtprüfungen warten die Jobs **Release choice: …** jeweils an
-einem eigenen geschützten GitHub-Environment. Jede Auswahl ist ein Environment:
+Pushes und Merges starten weiterhin alle Pflichtprüfungen; ein CI-Lauf veröffentlicht
+selbst nie etwas. Ein Release startet getrennt davon über den Workflow **Release**
+(`.github/workflows/release.yml`) unter **Actions → Release → Run workflow**. GitHub
+lässt diesen manuellen Start (`workflow_dispatch`) nur Personen mit Schreibrecht
+(Write, Maintain oder Admin) am Repository zu; damit darf jeder mit Schreibrecht einen
+Release freigeben, ohne in einem Environment eingetragen zu sein.
 
-| Branch des Push im Originalrepository | Environment | Job | Ergebnis nach Freigabe |
-| --- | --- | --- | --- |
-| `main` | `release` | Release choice: stable release vX.Y.Z | `vX.Y.Z` als stabiles, neuestes Release |
-| `main` | `release-candidate` | Release choice: release candidate vX.Y.ZrcN | `vX.Y.ZrcN` als GitHub-Prerelease |
-| `feature/**`, `bug/**`, `bugfix/**` | `release-dev` | Release choice: development build vX.Y.ZdevN | `vX.Y.ZdevN` als GitHub-Prerelease |
-| alle oben genannten | `no-release` | Release choice: no release | Kein Release |
+Beim Start **Use workflow from** den Branch wählen, unter **kind** die Art und unter
+**bump** den Versionsschritt (`patch`, `minor`, `major`; siehe oben):
 
-Ohne ausdrückliche Freigabe startet keine Veröffentlichung. Es werden keine Release-Issues angelegt oder Kommentare abgefragt.
+| Branch („Use workflow from“) | kind | Ergebnis |
+| --- | --- | --- |
+| `main` | `stable` | `vX.Y.Z` als stabiles, neuestes Release |
+| `main` | `rc` | `vX.Y.ZrcN` als GitHub-Prerelease |
+| `feature/**`, `bug/**`, `bugfix/**` | `dev` | `vX.Y.ZdevN` als GitHub-Prerelease |
+
+Veröffentlicht wird der Kopf-Commit des gewählten Branches zum Startzeitpunkt
+(`github.sha`). Kein Start bedeutet kein Release; es wartet nichts und nichts muss
+abgelehnt werden.
 
 | Situation | Verhalten |
 | --- | --- |
-| Noch keine Environment-Freigabe | Alle Auswahl-Jobs warten; kein Release |
-| Eine Auswahl freigegeben | Nur dieser Job läuft; danach bricht er den Lauf ab, die übrigen Auswahl-Jobs enden als abgebrochen |
-| **Reject** einer Auswahl | Dieser Job schlägt fehl; die übrigen warten weiter |
-| Veröffentlichung fehlgeschlagen | Die übrigen warten weiter; `no-release` beendet den Lauf, eine andere Veröffentlichung bleibt gesperrt |
-| Keine Freigabe innerhalb GitHubs Wartefrist von 30 Tagen | Kein Release; die wartenden Jobs schlagen fehl |
-| Pull Request, Merge Queue, Fork, manueller Lauf, Bot-Folgeprüfung | Nur Prüfungen, keine Freigabeanfrage und keine Veröffentlichung |
+| CI des Kopf-Commits auf diesem Branch hat **Required checks** bestanden | Release wird veröffentlicht |
+| CI läuft noch, ist fehlgeschlagen oder fehlt | Abbruch vor dem Build, kein Release; nach erfolgreicher CI erneut starten |
+| Falsche Art für den Branch (`dev` auf `main`, `stable`/`rc` auf Arbeitsbranch) oder anderer Branch/Tag | Abbruch, kein Release |
+| Gleicher Commit und gleiche Art erneut gestartet | Setzt die vorhandene Veröffentlichung fort; kein zweiter Tag (ein stabiler Release auch bei anderem **bump**) |
+| Zwei Starts gleichzeitig | Laufen nacheinander (Concurrency-Gruppe `release`); ein noch wartender Start wird durch einen neueren ersetzt |
+| Fork, Pull Request, Merge Queue, Zeitplan | Kein Release; der Workflow läuft nur im Originalrepository und nur manuell |
 
-Im betreffenden Lauf unter **Actions → CI → Review deployments** **genau ein**
-Environment auswählen (`release`, `release-candidate`, `release-dev` oder
-`no-release`), Branch und Commit prüfen und **Approve and deploy** drücken.
-Eine Freigabe durch einen eingetragenen Required reviewer genügt. Die Freigabe gilt
-für den wartenden Job dieses Laufs und seinen geprüften Quellcommit, nicht für
-zukünftige Pushes.
+Der Workflow hat drei Jobs:
 
-Die gewählte Auswahl prüft zuerst, dass ihr Environment Required reviewers hat und
-Administratoren die Regeln nicht umgehen dürfen
-(`tools/dependency_audit.py require-reviewers`), und dann mit
-`tools/release.py claim-choice`, dass keine andere Auswahl desselben Laufs bereits
-gestartet ist. Werden versehentlich zwei Environments zugleich freigegeben, stoppen
-beide ohne Veröffentlichung. Als letzten Schritt bricht die gewählte Auswahl den
-Lauf über die GitHub-API ab (`actions: write`), damit die übrigen Auswahl-Jobs nicht
-30 Tage warten. Der Lauf erscheint danach grau als **Cancelled**; auch der gewählte
-Job kann so angezeigt werden, obwohl sein Release vollständig veröffentlicht ist.
-Die Zusammenfassung des Laufs nennt den veröffentlichten Tag bzw. „No release“; das
-Release steht unter **Releases**. Lesende GitHub-API-Aufrufe von `tools/release.py`
-werden nach vorübergehenden Fehlern (5xx, Rate-Limit, Netzwerk) bis zu dreimal
-wiederholt; schreibende nie, ein neuer Versuch setzt stattdessen beim Quellcommit fort. Pflichtprüfungen bleiben davon unberührt grün
-sichtbar.
+1. **Check branch, kind and CI result** (nur Leserechte, `actions: read`):
+   `tools/release.py verify-source` prüft Branch und Art und sucht einen CI-Lauf
+   (`ci.yml`, Ereignis `push` oder der `workflow_dispatch` der Changelog-Bereinigung)
+   genau dieses Commits auf diesem Branch, dessen Job **Required checks** erfolgreich
+   war. Ein Lauf von Pull Request, Merge Queue oder einem anderen Branch zählt nicht.
+2. **Build the Vue bundle** (nur Leserechte): baut das Bundle aus diesem Commit und
+   legt es für einen Tag als Artefakt ab.
+3. **Publish** (`contents: write`): lädt nur dieses Artefakt und veröffentlicht mit
+   `tools/release.py publish`. npm, Node oder Build-Code laufen nicht neben dem
+   Schreibtoken. Die Zusammenfassung nennt Tag, Versionsschritt und startende Person.
 
-Schlägt eine Veröffentlichung fehl, gilt sie als getroffene Wahl: Eine andere
-Veröffentlichung desselben Laufs startet nicht mehr, weil die fehlgeschlagene schon
-Teile angelegt haben kann. Nur `no-release` (`claim-choice --after-failure`) darf
-danach noch laufen und beendet die wartenden Auswahl-Jobs. Für einen neuen Versuch
-derselben Auswahl danach **Re-run failed jobs** verwenden; die Veröffentlichung
-setzt beim Quellcommit fort und verschiebt keine Tags.
+Lesende GitHub-API-Aufrufe von `tools/release.py` werden nach vorübergehenden
+Fehlern (5xx, Rate-Limit, Netzwerk) bis zu dreimal wiederholt; schreibende nie. Für
+einen neuen Versuch nach einem Fehler den Workflow erneut starten oder **Re-run
+failed jobs** verwenden; die Veröffentlichung setzt beim Quellcommit fort und
+verschiebt keine Tags.
 
-Ein neuer Push auf einen Arbeitsbranch kann einen älteren wartenden Lauf nach der
-bestehenden Concurrency-Regel abbrechen. Auf `main` erhält jeder Lauf eine eigene
-Concurrency-Gruppe: Ein Lauf, dessen Release-Auswahl auf Freigabe wartet, hält die
-Prüfungen späterer Merges nicht auf, und laufende Releases werden durch einen neuen
-Push nicht abgebrochen. Die Veröffentlichungen selbst ordnen die Gruppen je Auswahl.
+Die früheren Environments `release`, `release-candidate`, `release-dev` und
+`no-release` verwendet die Pipeline nicht mehr; ein Administrator kann sie unter
+**Settings → Environments** löschen. CI-Läufe von vor dieser Umstellung können noch
+wartende **Release choice**-Jobs zeigen; sie lassen sich mit **Cancel workflow**
+beenden. Das Environment `dependency-findings` bleibt unverändert in Gebrauch.
 
-### Geschützte Environments einrichten
-
-Ein Repository-Administrator richtet unter **Settings → Environments** für
-`release`, `release-candidate`, `release-dev` und `no-release` jeweils die folgenden
-Regeln ein. Die YAML-Zeile `environment: …` allein fordert keine Freigabe an: Wenn
-die Umgebung fehlt, legt GitHub sie ohne Schutzregeln an und startet den Job sofort.
-Die Auswahl-Jobs brechen in diesem Fall vor jeder Veröffentlichung ab. Die Regeln
-trotzdem vor dem ersten Push des geänderten Workflows prüfen und bei einer
-Neuerstellung wieder setzen.
-
-1. **Required reviewers** aktivieren und berechtigte Benutzer oder Teams eintragen;
-   aktuell ist `szech77` als Freigeber eingerichtet. GitHub erlaubt höchstens sechs
-   Benutzer oder Teams. Eine Repository-Berechtigung allein macht jemanden noch
-   nicht zum Freigeber; die Person muss auch hier eingetragen sein oder einem
-   eingetragenen Team angehören. Weitere Maintainer werden hier ergänzt, nicht im
-   Workflow. Organisationen können dafür ein gemeinsames Release-Team verwenden.
-2. **Prevent self-review** ausgeschaltet lassen, damit ein eingetragener Freigeber
-   auch seinen eigenen Push freigeben kann. Bei einem verpflichtenden Vier-Augen-
-   Verfahren erst einen weiteren Freigeber eintragen und dann diese Option aktivieren.
-3. **Allow administrators to bypass configured protection rules** ausschalten.
-   Auch Administratoren sollen regulär über **Approve and deploy** freigeben.
-4. Unter **Deployment branches and tags** „Selected branches and tags“ wählen:
-   `release` und `release-candidate` nur `main`; `release-dev` nur `feature/**`,
-   `bug/**` und `bugfix/**`; `no-release` alle vier. Ein Job von einem anderen
-   Branch erhält dann gar keine Freigabeanfrage.
-5. Schutzregeln speichern. Die Workflow-Bedingung begrenzt Veröffentlichungen
-   weiterhin auf die erlaubten Push-Branches im Originalrepository; Release
-   Candidates und stabile Releases entstehen nur auf `main`, Entwicklungsstände
-   nur auf Arbeitsbranches (auch von `tools/release.py` geprüft).
-
-Wartende Environment-Jobs belegen noch keinen Runner. Die Veröffentlichungs-Jobs
-erhalten `contents: write` und zum Beenden der übrigen Auswahl `actions: write`;
-**no release** liest den Inhalt nur (`contents: read`, `actions: write`).
-Issue-Schreibrechte entfallen vollständig. Die zehn Minuten Job-Laufzeit gelten
-nach dem Start. GitHub lässt einen Job ohne Freigabe nach 30 Tagen fehlschlagen.
-**Reject** ist ebenfalls ein fehlgeschlagener Job; für ein erfolgreiches „Nein“
-`no-release` freigeben. **Cancel workflow** beendet den Lauf ebenfalls ohne Release.
-Pflichtprüfungen bleiben bei einer Ablehnung weiterhin separat sichtbar.
-Jede Auswahl hat ihre eigene Concurrency-Gruppe je Branch: Ein neuerer wartender
-Lauf ersetzt die gleiche Auswahl eines älteren wartenden Laufs, ohne die übrigen
-Auswahlmöglichkeiten desselben Laufs abzubrechen.
-
-Referenzen: [GitHub: Environments einrichten](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments),
-[GitHub: Review deployments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/review-deployments),
-[GitHub: Warteverhalten](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/control-deployments).
-
-Die Auswahl-Jobs prüfen ausdrücklich `!cancelled()`, ein erfolgreiches
-`needs.required.result` sowie Push-Ereignis, Originalrepository und erlaubte
-Quellbranches. Danach setzt GitHub die Environment-Freigabe durch. Vorher wird kein
-Schritt eines Auswahl-Jobs ausgeführt; echte Veröffentlichungsfehler bleiben rot.
-Das ist auch nach einem grünen Sammelstatus nötig:
-GitHubs implizites `success()` berücksichtigt übersprungene Vorgänger entlang
-der Abhängigkeitskette. Auf `main` ist die Branch-Changelog-Bereinigung absichtlich
-übersprungen; das darf die Environment-Freigabe und die anschließende stabile
-Veröffentlichung nicht überspringen. Die
-explizite Statusfunktion hebt nur diese implizite Sperre auf. Fehlgeschlagene,
-übersprungene oder abgebrochene Pflichtprüfungen geben keinen Release frei.
+Referenz: [GitHub: Workflow manuell ausführen](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
+(erfordert Schreibrecht).
 
 Entwicklungsstände (`devN`, Arbeitsbranches) und Release Candidates (`rcN`, `main`)
-werden je Zielversion und Art fortlaufend nummeriert: Der erste freigegebene
-Branchlauf für `0.20.0` wird `0.20.0dev1`, der nächste mit einem anderen Quellcommit
+werden je Zielversion und Art fortlaufend nummeriert: Der erste veröffentlichte
+Entwicklungsstand für `0.20.0` wird `0.20.0dev1`, der nächste mit einem anderen Quellcommit
 `0.20.0dev2`, auch wenn er von einem anderen Branch kommt. Release Candidates zählen
 unabhängig davon ab `0.20.0rc1`. Steigt die Zielversion, etwa nach einem stabilen
 Release oder durch einen neuen Feature-Eintrag, beginnt die Zählung wieder bei 1.
@@ -355,9 +302,10 @@ Administrationsrecht). Das Skript aktualisiert vorhandene Rulesets gleichen Name
   Korrektur ist ein neuer Release.
 
 Weil die Required checks nur über einen Pull Request erfüllt werden, gelten die
-Regeln für alle Collaborators gleichermaßen. Schreibrecht reicht aber weiterhin, um
-auf einem Arbeitsbranch den Workflow zu ändern und neue Tags anzulegen; die
-Environment-Freigaben schützen den Ablauf, nicht gegen Personen mit Schreibrecht.
+Regeln für alle Collaborators gleichermaßen. Schreibrecht reicht, um einen Release zu
+starten, und auch, um auf einem Arbeitsbranch einen Workflow zu ändern und neue Tags
+anzulegen. Der Release-Workflow sichert den Ablauf (nur geprüfte Commits, kein Build
+neben dem Schreibtoken), nicht gegen Personen mit Schreibrecht.
 
 ### Actions-Einstellungen des Repositorys
 
@@ -381,10 +329,10 @@ erreichbares öffentliches Repository; das ist vor Veröffentlichung zu prüfen.
 ## Gebautes Frontend im Release
 
 Das Vue-Bundle `custom_components/eos_energiezentrale/panel/web/vue/` ist nicht im
-Quellbaum versioniert. Der Frontend-Job desselben Push-Laufs baut es aus dem
-geprüften Quellcommit (`npm ci --ignore-scripts` gegen die Integritätswerte der
+Quellbaum versioniert. Der Job **Build the Vue bundle** des Release-Workflows baut es
+aus dem geprüften Quellcommit (`npm ci --ignore-scripts` gegen die Integritätswerte der
 Lockdatei, `npm run build`), ohne Schreibrechte, und legt es als Artefakt
-`release-bundle` für 31 Tage ab. Der freigegebene Auswahl-Job lädt nur dieses
+`release-bundle` für einen Tag ab. Der Job **Publish** lädt nur dieses
 Artefakt in ein temporäres Verzeichnis; npm, Node oder Build-Code laufen dort nicht
 neben dem Schreibtoken. `tools/release.py publish --bundle-dir` übernimmt nur
 reguläre `.js`/`.css`-Dateien (keine Symlinks) unter `panel/web/vue/` und legt sie zusammen mit
@@ -517,8 +465,8 @@ Der Job prüft vor der Annahme über die GitHub-API, dass `dependency-findings`
 mindestens einen Required reviewer hat und Administratoren die Regel nicht umgehen
 dürfen. Fehlt das Environment, legt GitHub es ohne Schutz an und startet den Job sofort;
 diese Prüfung lässt ihn dann fehlschlagen, statt die Advisories ungeprüft anzunehmen.
-Einrichtung unter **Settings → Environments → dependency-findings** wie bei `release`:
-**Required reviewers** mit `szech77`, **Prevent self-review** aus, **Allow
+Einrichtung unter **Settings → Environments → dependency-findings**:
+**Required reviewers** eintragen (GitHub erlaubt höchstens sechs Benutzer oder Teams), **Prevent self-review** aus, **Allow
 administrators to bypass configured protection rules** aus. Keine Secrets und keine
 Branch-Einschränkung hinterlegen. Coding-Agents geben diese Annahme nicht frei.
 

@@ -111,7 +111,7 @@ def racing(repository_class, reserved):
 
 def test_a_pre_release_taken_by_a_concurrent_run_is_published_with_the_next_number(project):
     github = racing(Repository, 1)
-    published = release.publish_planned(project, github, SOURCE, 'dev', '82', 'feature/releases', None)
+    published = release.publish_planned(project, github, SOURCE, 'dev', '82', 'feature/releases', None, 'minor')
     assert published['version'] == '0.20.0dev2'
     assert github.tags['v0.20.0dev2'] != SOURCE
     assert [data['tag_name'] for path, data in github.writes if path == '/releases'] == ['v0.20.0dev2']
