@@ -256,6 +256,18 @@ und Tests. Deutsch, Englisch und Spanisch (`es`) werden vollständig gepflegt; d
 verlangen für alle drei dieselben Schlüssel. Englisch bleibt der Rückfall.
 
 
+## EOS wird von außen geplant
+
+Die Option `eos_planning` (`own`, Vorgabe, oder `external`) legt fest, wer EOS versorgt.
+Bei `external` (`energy/sdk/planning.py`) schreibt die Energiezentrale nichts nach EOS und
+startet keine Planung: `EOS.writable()` in `energy/adapters/eos_api.py` lehnt jeden Schreibzugriff
+mit dem festen Grund `eos_external_planning` ab, die Aufrufer überspringen ihn vorher
+(`Controller.external_eos()`, `bridge/eos_sync.py`, `bridge/appliances.py`,
+`energy/eos/measurements.py`); die Einrichtung (`EOSSetup.preview`/`apply`) und `guided.run`
+lehnen ab. Der Profil-Editor (`energy/adapters/eos_profiles.py`) bleibt unverändert. Fahrzeug
+und Haushaltsgeräte folgen allein dem Plan (`vehicle_plan_ready`, `Appliances._follow_plan`);
+siehe [README](../README.md#eos-wird-von-außen-geplant).
+
 ## Probebetrieb
 
 Je Bereich (`battery`, `vehicle`) lässt sich neben Aus und Ein ein Probebetrieb wählen:

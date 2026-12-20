@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 from ..sdk.states import ENTITY
 from ..adapters.eos_api import EOS, EOS_TIMEOUT_S
 from ..adapters.influx import Influx
+from ..sdk.planning import external_planning
 from ..sdk.values import instant, number
 from .drivers import BATTERY_DRIVERS, WALLBOX_DRIVERS
 from ..sdk.failures import BackendError
@@ -208,7 +209,10 @@ class Configuration:
                                                        ('battery_discharge_w','discharge_w'))}}
             self.options = options
         self.wallbox = WALLBOX_DRIVERS[options["wallbox_type"]](self.area_adapter(ha,'vehicle'), json.loads(options["wallbox_parameters"]))
-        self.eos = EOS(options["eos_url"], options.get("eos_timeout_s", EOS_TIMEOUT_S))
+        self.eos = EOS(options["eos_url"], options.get("eos_timeout_s", EOS_TIMEOUT_S), external_planning(options))
+        # The mode is fixed for this load; changing the option reloads the entry.
+        self.external_planning = external_planning(options)
+        _LOGGER.info('EOS planning: %s', 'external (plan is only read)' if self.external_planning else 'own')
         self.influx = Influx(options["influx_url"], options["influx_database"],
                              options["influx_user"], influx_credential(options))
         self.directory = Path(directory)

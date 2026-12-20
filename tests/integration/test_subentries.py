@@ -382,7 +382,8 @@ class GlobalOptions(HomeAssistantCase):
         with patch('custom_components.eos_energiezentrale.config_flow.request', return_value=eos):
             form = await flow.async_step_connection()
         fields = {str(key): value for key, value in form['data_schema'].schema.items()}
-        self.assertEqual(set(fields), {'eos_url', 'battery_resource'})
+        self.assertEqual(set(fields), {'eos_url', 'eos_planning', 'battery_resource'})
+        self.assertEqual(fields['eos_planning'].config['options'], ['own', 'external'])
         self.assertEqual(fields['battery_resource'].config['options'], ['battery1', 'keller'])
         with patch('custom_components.eos_energiezentrale.config_flow.request', side_effect=OSError('offline')):
             form = await flow.async_step_connection()
