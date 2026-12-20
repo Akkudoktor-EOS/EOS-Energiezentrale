@@ -67,6 +67,9 @@ def schema_for(group, values, resources=None):
             # Which way the grid meter counts; the labels are translated (selector.grid_power_sign).
             field = selector.SelectSelector(selector.SelectSelectorConfig(
                 options=list(GRID_SIGNS), translation_key=GRID_SIGN_OPTION, mode=selector.SelectSelectorMode.DROPDOWN))
+        elif key == 'export_block_unknown_price':
+            field = selector.SelectSelector(selector.SelectSelectorConfig(
+                options=['allow', 'block'], translation_key=key, mode=selector.SelectSelectorMode.DROPDOWN))
         elif key in {"language", "heat_load_scale"}:
             choices = {"language": list(LANGUAGES), "heat_load_scale": ["percent","factor"]}[key]
             field = selector.SelectSelector(selector.SelectSelectorConfig(options=choices))

@@ -71,7 +71,9 @@ def battery_command(value):
     if ((value.min_soc is not None and minimum is None) or (value.max_soc is not None and maximum is None)
             or (value.net_demand_w is not None and demand is None) or required is None or required>discharge):
         raise PluginContractError('Invalid battery dispatch context')
-    return BatteryCommand(value.mode,charge,discharge,minimum,maximum,demand,required)
+    if type(value.export_allowed) is not bool:
+        raise PluginContractError('Invalid battery export permission')
+    return BatteryCommand(value.mode,charge,discharge,minimum,maximum,demand,required,value.export_allowed)
 
 
 def charging_current(value,state):

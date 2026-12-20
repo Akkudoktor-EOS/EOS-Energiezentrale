@@ -3003,9 +3003,11 @@
           "battery_charge_w": "Potencia base de carga de la batería (W)",
           "battery_discharge_w": "Potencia base de descarga de la batería (W)",
           "allow_battery_export": "Permitir inyección a red desde la batería",
+          "export_block_unknown_price": "Inyección con precio de inyección desconocido",
           "allow_backup_ev_charging": "Permitir carga manual del vehículo durante el respaldo (EOS sigue en pausa)"
         },
         "data_description": {
+          "export_block_unknown_price": "Con un precio de inyección negativo, la Energiezentrale bloquea la inyección a la red si el plugin del almacenamiento puede hacerlo. Elige qué ocurre mientras el precio de inyección es desconocido: seguir inyectando (por defecto) o bloquear la inyección.",
           "battery_charge_w": "Se aplica a una sola batería. Con varias baterías se usa la suma de las potencias de carga de los dispositivos.",
           "battery_discharge_w": "Se aplica a una sola batería. Con varias baterías se usa la suma de las potencias de descarga de los dispositivos."
         }
@@ -4253,6 +4255,12 @@
       "options": {
         "observe": "Solo mostrar (recomendado para empezar) – EOS planifica, pero todavía no controla nada",
         "control": "EOS puede controlar – después asignas los reguladores"
+      }
+    },
+    "export_block_unknown_price": {
+      "options": {
+        "allow": "Seguir inyectando (por defecto)",
+        "block": "Bloquear la inyección"
       }
     },
     "grid_power_sign": {

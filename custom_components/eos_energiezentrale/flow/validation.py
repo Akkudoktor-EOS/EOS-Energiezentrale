@@ -51,6 +51,8 @@ def validate_options(options):
     validate_resources(options)
     if type(options["allow_battery_export"]) is not bool:
         raise ValueError("Invalid export permission")
+    if options.get("export_block_unknown_price", "allow") not in ("allow", "block"):
+        raise ValueError("Invalid export block option")
     for key, low, high in (("display_transition_s",0,120),("sensor_alignment_s",1,60),("command_settle_s",5,300),("display_hold_s",60,86400),("capacity_wh", 1000, 300000), ("charging_efficiency", .1, 1),
                            ("grid_limit_w", 1380, 100000), ("max_current_a", 6, 32),
                            ("phase_wait_s", 10, 600), ("regulation_interval_s", 5, 120),

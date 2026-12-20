@@ -16,6 +16,9 @@ class BatteryCommand:
     max_soc: float | None = None
     net_demand_w: float | None = None
     required_discharge_w: float = 0
+    #: False while the feed-in price is negative: the plant must not feed into the grid (a plugin whose
+    #: ``features.export_control`` is True stops PV export too). The core never sends False otherwise.
+    export_allowed: bool = True
 
 
 @dataclass(frozen=True)
@@ -43,6 +46,8 @@ class BatteryFeatures:
     discharge_limit: bool = True
     grid_charge: bool = True
     grid_discharge: bool = False
+    #: The plugin can stop all grid export (PV export included) on ``BatteryCommand.export_allowed=False``.
+    export_control: bool = False
 
 
 @dataclass(frozen=True)
@@ -181,6 +186,8 @@ class BatteryDriver(ABC):
             raise UnsupportedFeature(command.mode)
         if command.mode in {"limits","block_discharge"} and (not self.features.charge_limit or not self.features.discharge_limit):
             raise UnsupportedFeature("battery limits")
+        if command.export_allowed is False and not getattr(self.features,"export_control",False):
+            raise UnsupportedFeature("export control")
         if self._apply(command,states) is not None:
             raise PluginContractError("Battery apply must return None")
 

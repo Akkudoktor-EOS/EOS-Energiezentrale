@@ -16,7 +16,7 @@ from ..energy.sdk.issues import failure_details
 
 _LOGGER = logging.getLogger(__name__)
 # Polling interval per EOS resource in seconds.
-POLL_INTERVALS_S = (('plan', 15), ('solution', 60), ('prices', 60))
+POLL_INTERVALS_S = (('plan', 15), ('solution', 60), ('prices', 60), ('feedin', 300))
 
 
 def desired_goal(app, now):
@@ -262,6 +262,8 @@ class EOSSync:
         for kind, interval in POLL_INTERVALS_S:
             if kind == 'prices' and not self.app.needs_eos_prices():
                 continue
+            if kind == 'feedin' and not self.app.needs_feedin():
+                continue
             task = self.poll_tasks.get(kind)
             if task and not task.done():
                 continue
@@ -291,7 +293,8 @@ class EOSSync:
                     await coordinator.publish_snapshot()
         started = datetime.now(timezone.utc)
         try:
-            call = partial(app.config.eos.electricity_prices, started) if kind == 'prices' else getattr(app.config.eos, kind)
+            call = (partial(app.config.eos.electricity_prices, started) if kind == 'prices' else
+                    partial(app.config.eos.feedin_accounting, started) if kind == 'feedin' else getattr(app.config.eos, kind))
             result = await hass.async_add_executor_job(call)
             error = None
         except Exception as caught:
@@ -310,6 +313,8 @@ class EOSSync:
                         app.apply_eos_plan(result, now, error)
                     elif kind == 'prices':
                         app.apply_eos_prices(result, now, error)
+                    elif kind == 'feedin':
+                        app.apply_feedin(result, now, error)
                     else:
                         app.apply_eos_forecast(result, now, error)
             await hass.async_add_executor_job(apply)

@@ -3003,9 +3003,11 @@
           "battery_charge_w": "Battery charging basis (W)",
           "battery_discharge_w": "Battery discharging basis (W)",
           "allow_battery_export": "Allow battery export",
+          "export_block_unknown_price": "Unknown feed-in price: grid export",
           "allow_backup_ev_charging": "Allow manual EV charging during backup (EOS remains paused)"
         },
         "data_description": {
+          "export_block_unknown_price": "While the feed-in price is negative, the Energiezentrale stops grid export if the storage plugin can do it. Choose what happens while the feed-in price is unknown: keep feeding in (default) or block grid export.",
           "battery_charge_w": "Applies to a single battery. With several batteries, the sum of the devices' charging power is used.",
           "battery_discharge_w": "Applies to a single battery. With several batteries, the sum of the devices' discharging power is used."
         }
@@ -4253,6 +4255,12 @@
       "options": {
         "observe": "Show only (recommended to begin with) – EOS plans but controls nothing yet",
         "control": "EOS may control – you then assign the controls"
+      }
+    },
+    "export_block_unknown_price": {
+      "options": {
+        "allow": "Keep feeding in (default)",
+        "block": "Block grid export"
       }
     },
     "grid_power_sign": {

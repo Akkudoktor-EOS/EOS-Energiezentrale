@@ -13,6 +13,7 @@ ERROR_MESSAGES = {key: 'notice.' + key for key in (
 HOUSE_MEASUREMENTS = frozenset(('grid', 'house_total', 'solar'))
 # The measurement keys of the panel texts for the readings the check names.
 CHECK_MEASUREMENTS = {'solar': 'solar', 'grid': 'grid', 'house': 'house_total', 'battery': 'battery_charge'}
+EXPORT_BLOCK_REASONS = ('negative_price', 'price_unknown', 'unsupported')
 CRITICAL = {'runtime', 'release', 'wallbox_stop', 'control_persistence'}
 CONTROL_STATUSES = ('waiting', 'read_only', 'backup', 'power_supply_waiting', 'cached_eos', 'syncing_vehicle', 'planning_vehicle', 'active')
 BATTERY_LIMIT_STATUSES = ('failed', 'confirmed', 'pending', 'unmanaged')
@@ -67,8 +68,10 @@ def view_state(data, now):
             elif area == 'plan_fallback':
                 message = ('notice.plan_fallback_wait' if details.get('reason') == 'wait' else
                            'notice.plan_fallback_charge' if details.get('prices') else 'notice.plan_fallback_no_prices')
+            elif area == 'export_block':
+                message = 'notice.export_block_' + (details.get('reason') if details.get('reason') in EXPORT_BLOCK_REASONS else 'negative_price')
             notices.append({'id': f'{scope}/{area}', 'code': code, 'message': message,
-                'severity': 'error' if area in CRITICAL else 'warning', 'scope': scope,
+                'severity': 'info' if area == 'export_block' else 'error' if area in CRITICAL else 'warning', 'scope': scope,
                 'vehicle_name': name, 'details': details})
         report = source.get('source_configuration') or {}
         for kind in ('missing', 'unavailable'):

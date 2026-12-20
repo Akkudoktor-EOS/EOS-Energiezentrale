@@ -37,7 +37,7 @@ def test_a_storage_with_state_of_charge_and_one_signed_power_is_read_and_never_w
     assert (reading.soc, reading.charge, reading.discharge) == (60, 1500, 0)
     # Nothing to control with: no limits, no forced charging, nothing to hand back.
     assert describe(battery)['features'] == {'charge_limit': False, 'discharge_limit': False, 'grid_charge': False,
-                                             'grid_discharge': False}
+                                             'grid_discharge': False, 'export_control': False}
     assert battery.power_limits(ha.rows) is None
     with pytest.raises(UnsupportedFeature):
         battery.apply(BatteryCommand('limits', 1000, 1000), ha.rows)
@@ -90,7 +90,7 @@ def test_only_the_mapped_modes_are_used_and_an_unmapped_block_uses_the_limits():
         'auto': 'Normal', 'limits': 'Manuell', 'grid_charge': 'Zwangsladen'})
     # The device has no mode for feeding the grid: asked for or not, EOS never uses it.
     assert describe(battery)['features'] == {'charge_limit': True, 'discharge_limit': True, 'grid_charge': True,
-                                             'grid_discharge': False}
+                                             'grid_discharge': False, 'export_control': False}
     with pytest.raises(UnsupportedFeature):
         battery.apply(BatteryCommand('grid_discharge', 0, 1000), ha.rows)
     assert ha.commands == []
