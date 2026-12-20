@@ -31,6 +31,7 @@ from ..vehicles.limits import (
     vehicle_phases,
 )
 from .late_charging import LateCharging, charge_power, latest_start
+from .failsafe import failsafe_inputs, failsafe_state
 from .plan_fallback import FALLBACK_AFTER_S, PlanFallback, charge_seconds
 from ..eos.measurements import MeasurementSync, device_samples
 from ..sdk.failures import (
@@ -243,6 +244,10 @@ class Controller:
         self.late_logged = 'off'
         self.plan_fallback = PlanFallback()
         self.fallback_logged = 'off'
+        # Battery failsafe state (see control/failsafe.py) and whether the last EOS plan request raised.
+        self.battery_failsafe = 'off'
+        self.battery_failsafe_logged = 'off'
+        self.plan_request_failed = False
         # The wallbox reading of this cycle as the plugin reported it (see reported_box).
         self.wallbox_reading = None
         # Last logged cause of a control-initiated wallbox pause (see note_car_pause).
@@ -1058,6 +1063,9 @@ class Controller:
         if self.plan_fallback.state != 'off':
             # Display only: the fallback itself is regular control without an EOS plan.
             errors['plan_fallback'] = 'PlanFallback'
+        if self.battery_failsafe != 'off':
+            # Display only: the failsafe itself is regular control without a plan or SoC.
+            errors['battery_failsafe'] = 'BatteryFailsafe'
         present = [area for area in EOS_ISSUE_AREAS if area in errors]
         self.eos_grace.retain(present)
         for area in present:
@@ -1078,6 +1086,7 @@ class Controller:
 
     def apply_eos_plan(self, candidate, now, error=None):
         resources = self.eos_resources()
+        self.plan_request_failed = error is not None
         try:
             if error is not None:
                 raise error
@@ -1122,6 +1131,30 @@ class Controller:
                 self.eos_failure_since.setdefault(resource,now)
             self.plan_failure_since = (self.plan_failure_since or now) if not resources else None
             self.record_failure("eos", error)
+
+    def update_failsafe(self, order, soc, *, held=False, active=True):
+        """Battery failsafe state of this cycle; logged once per change. ``held``: a held battery reading
+        keeps the last command and the last state; ``active``: the battery area is controlled."""
+        if not active:
+            state = 'off'
+        elif held:
+            state = self.battery_failsafe
+        else:
+            state = failsafe_state(order, soc, self.plan_request_failed)
+        self.battery_failsafe = state
+        if state == 'off':
+            self.error_details.pop('battery_failsafe', None)
+        else:
+            self.error_details['battery_failsafe'] = {'reason': state}
+        if state != self.battery_failsafe_logged:
+            log = _LOGGER.warning if state != 'off' and self.battery_failsafe_logged == 'off' else _LOGGER.info
+            log('Battery failsafe: state=%s', state)
+            self.battery_failsafe_logged = state
+        return state
+
+    def failsafe_active(self):
+        return ('battery' in self.control_domains() and self.armed and not self.restore_pending
+                and not self.backup_paused)
 
     def apply_eos_forecast(self, solution, now, error=None):
         # ``now`` may be the time of the request, before the calculation was reported.
@@ -1718,7 +1751,8 @@ class Controller:
                 for key, source, kind, age in (("solar", "pv", "solar", 45), ("grid", "grid", "power", 45),
                                                ("house_total", "house", "power", 120), ("heat", "heat", "power", 120),
                                                ("price", "price", "price", 3600), ("co2_intensity", "co2", "co2", 7200))}
-        live.update(time=now.isoformat(), car=box.watts, battery_soc=battery.soc, car_soc=self.soc,
+        live.update(time=now.isoformat(), car=box.watts, battery_soc=battery.soc,
+                    battery_soc_source=battery.soc_source or ('none' if battery.soc is None else 'measured'), car_soc=self.soc,
                     soc_source="vehicle" if measured else "estimate" if self.soc is not None else None,
                     car_status=box.status, car_connected=self.vehicle_connected,
                     car_available=box.status not in ('unknown', 'unavailable', ''),
@@ -1750,6 +1784,9 @@ class Controller:
         battery_order = self.order_for(opts["battery_resource"], now)
         car_order = self.order_for(opts["vehicle_resource"], now) if car_enabled else None
         live["battery_mode"] = battery_order.mode if battery_order else None
+        live["battery_failsafe"] = self.update_failsafe(
+            battery_order, battery.soc, active=self.failsafe_active(),
+            held='battery_read' in self.read_hold and self.battery_control_mode is not None)
         live["car_mode"] = car_order.mode if car_order else None
         live["car_actual_mode"] = ("NON_EXPORT" if box.charging and self.pv_session
                                    else "CHARGING" if box.charging
@@ -1860,7 +1897,8 @@ class Controller:
         if (reason := self.vehicle_idle.active()) is not None:
             self.error_details[VEHICLE_IDLE] = {'reason': reason}
         increase = self.vehicle_increase(box, now) if car_enabled else 0
-        command = battery_command(battery_order, battery.soc,
+        command_order, command_soc = failsafe_inputs(battery_order, battery.soc, daily["battery_min_soc"])
+        command = battery_command(command_order, command_soc,
                                   {**opts, **self.planned_powers(),
                                    "import_reserve_w": self.import_reserve(increase),
                                    "battery_min_soc": daily["battery_min_soc"],

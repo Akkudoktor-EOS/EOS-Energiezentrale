@@ -1323,7 +1323,7 @@ class ApplianceFlow(Detected, ConfigSubentryFlow):
     def defaults():
         return {'name': '', 'kind': 'dishwasher', 'entity': '', 'power_entity': '', 'energy_wh': 1000,
                 'duration_min': 120, 'window_start': '00:00', 'window_end': '00:00', 'repeat': 'request', 'auto': False,
-                'program': '', 'release_entity': '', 'state_entity': '', 'state_ready': [], 'state_running': [],
+                'shadow': False, 'program': '', 'release_entity': '', 'state_entity': '', 'state_ready': [], 'state_running': [],
                 'power_switch': '', 'plan_resource': ''}
 
     async def async_step_user(self, user_input=None):
@@ -1432,7 +1432,7 @@ class ApplianceFlow(Detected, ConfigSubentryFlow):
             # What belongs to a program start is asked again for another selection and dropped without one.
             reset = {'program': '', 'release_entity': '', 'state_entity': '', 'state_ready': [], 'state_running': [],
                      'power_switch': ''}
-            config.update(entity=entity, auto=user_input.get('auto') is True,
+            config.update(entity=entity, auto=user_input.get('auto') is True, shadow=user_input.get('shadow') is True,
                           **({'plan_resource': str(user_input.get('plan_resource') or '').strip()}
                              if 'plan_resource' in user_input else {}),
                           **({} if entity == config.get('entity') and entity.startswith('select.') else reset))
@@ -1486,6 +1486,7 @@ class ApplianceFlow(Detected, ConfigSubentryFlow):
         else:
             fields[optional('entity', c.get('entity'))] = entity(APPLIANCE_CONTROLS)
             fields[vol.Required('auto', default=c['auto'])] = selector.BooleanSelector()
+            fields[vol.Required('shadow', default=c.get('shadow', False))] = selector.BooleanSelector()
             if external_planning(global_options(self._get_entry())):
                 # The id of this appliance in the plan of the other tool that plans EOS.
                 fields[optional('plan_resource', c.get('plan_resource'))] = text()

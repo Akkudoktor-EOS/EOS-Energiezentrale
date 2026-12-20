@@ -197,3 +197,16 @@ def test_own_mode_still_registers_runs_in_eos(tmp_path):
     appliances.configure({**CONFIG, 'window_start': '00:00', 'window_end': '00:00'}, NOW)
     appliances.schedule('dishwasher', NOW)
     assert run(appliances)['id'].startswith('dishwasher_') and len(appliances.devices()) == 1
+
+
+def test_a_shadow_start_of_a_planned_run_is_recorded_once(setup):
+    appliances, home = setup
+    appliances.configure({**CONFIG, 'id': appliances.rows[0]['config']['id'], 'auto': False, 'shadow': True}, NOW)
+    start = NOW + minutes(10)
+    current = plan(NOW, start)
+    # Within the grace time after the start the same plan must not order the recorded run again.
+    for offset in range(0, 16):
+        cycle(appliances, home, current, start + minutes(offset) - minutes(1))
+    assert home.commands == []
+    assert appliances.recorded[appliances.rows[0]['config']['id']]['at'] == start.isoformat()
+    assert run(appliances) is None

@@ -70,6 +70,8 @@ class ApplianceService:
                 self.readable = False
                 self.coordinator.report_failure('appliances', error, 'appliances_unreadable')
             else:
+                # Starts of appliances in shadow mode are recorded next to the commands of the control areas.
+                appliances.shadow = getattr(self.app, 'shadow', None)
                 self.appliances = appliances
         return self.appliances
 

@@ -67,6 +67,9 @@ def view_state(data, now):
                 message = 'notice.forecast_' + details['reason']
             elif area == 'eos' and code == 'eos' and details.get('reason') in ('plan_stale', 'plan_incomplete'):
                 message = 'notice.eos_' + details['reason']
+            elif area == 'battery_failsafe':
+                message = 'notice.battery_failsafe_' + (details.get('reason') if details.get('reason') in
+                                                        ('eos_unreachable', 'plan_expired', 'soc_unknown') else 'plan_expired')
             elif area == 'plan_fallback':
                 message = ('notice.plan_fallback_wait' if details.get('reason') == 'wait' else
                            'notice.plan_fallback_charge' if details.get('prices') else 'notice.plan_fallback_no_prices')

@@ -8,6 +8,9 @@ Appliances are independent of storage and wallbox control. Commands are only que
 outside the control cycle (bridge/appliances.py), so a device that does not answer delays nothing.
 The reported state of a switch, not the answer to a command, decides whether a run started or ended.
 
+Probebetrieb (shadow mode, ``shadow``): an appliance whose automatic start is off can still be planned and
+evaluated like an automatic one; at the moment the start would be sent it is only recorded, see ``_record_start``.
+
 A start can also choose a program: the assigned entity is then a ``select`` and the start selects the
 configured program on it. An optional release entity says whether the device may be started from afar
 (Home Connect: "remote start"), an optional state entity says whether it is ready and whether the program
@@ -48,7 +51,7 @@ IDENTITY = re.compile(r'[a-z][a-z0-9_]{0,31}\Z')
 # The id of an appliance in a plan another tool makes (``plan_resource``).
 PLAN_RESOURCE = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\Z')
 FIELDS = frozenset({'id', 'name', 'kind', 'entity', 'power_entity', 'energy_wh', 'duration_min',
-                    'window_start', 'window_end', 'repeat', 'auto',
+                    'window_start', 'window_end', 'repeat', 'auto', 'shadow',
                     'program', 'release_entity', 'state_entity', 'state_ready', 'state_running', 'power_switch', 'plan_resource'})
 # Longest name of a program and states that count as ready or running, and how many of them there may be.
 TEXT_MAX = 120
@@ -108,7 +111,7 @@ def validate(row):
     if not isinstance(row, dict) or row.keys() - FIELDS:
         rejected('unknown_fields')
     value = {'kind': 'other', 'entity': '', 'power_entity': '', 'window_start': '00:00', 'window_end': '00:00',
-             'repeat': 'request', 'auto': False, 'program': '', 'release_entity': '', 'state_entity': '',
+             'repeat': 'request', 'auto': False, 'shadow': False, 'program': '', 'release_entity': '', 'state_entity': '',
              'state_ready': [], 'state_running': [], 'power_switch': '', 'plan_resource': '', **row}
     name = value.get('name')
     if not isinstance(name, str) or not 1 <= len(name.strip()) <= 40 or not name.isprintable():
@@ -120,13 +123,15 @@ def validate(row):
         rejected('invalid_appliance', 'repeat')
     if type(value['auto']) is not bool:
         rejected('invalid_type', 'auto')
+    if type(value['shadow']) is not bool:
+        rejected('invalid_type', 'shadow')
     entity = value['entity']
     if not isinstance(entity, str) or entity and (not ENTITY.fullmatch(entity) or domain(entity) not in SWITCHES | ONE_SHOT):
         rejected('invalid_entity', 'entity')
     power = value['power_entity']
     if not isinstance(power, str) or power and (not ENTITY.fullmatch(power) or domain(power) != 'sensor'):
         rejected('invalid_entity', 'power_entity')
-    if value['auto'] and not entity:
+    if (value['auto'] or value['shadow']) and not entity:
         rejected('entity_required', 'entity')
     resource = value['plan_resource']
     if not isinstance(resource, str) or resource and not PLAN_RESOURCE.fullmatch(resource):
@@ -260,6 +265,10 @@ class Appliances:
         self.advice = {}
         # Another tool plans EOS: runs follow the RUN instructions of ``plan_resource``; set by the caller.
         self.external = False
+        # Shadow mode (Probebetrieb): the shared record of the shadow commands (set by the caller) and the
+        # last start recorded per appliance, in memory only.
+        self.shadow = None
+        self.recorded = {}
 
     # Storage -----------------------------------------------------------------------------------
     def load(self):
@@ -362,6 +371,8 @@ class Appliances:
                 self._plan_run(target, now)
         self.change(edit)
         self._forget(config['id'])
+        if not self._shadowed(config):
+            self.recorded.pop(config['id'], None)
         return config['id']
 
     def remove(self, identity):
@@ -371,6 +382,7 @@ class Appliances:
             rejected('appliance_running')
         self.change(lambda: self.rows.remove(row))
         self._forget(identity)
+        self.recorded.pop(identity, None)
 
     def schedule(self, identity, now):
         if self.external:
@@ -532,8 +544,18 @@ class Appliances:
         """EOS plans the run for now and starting it on its own is allowed."""
         run = row['run']
         order = current_instruction(plan, run['id'], now)
-        return (row['config']['auto'] and not self.paused and order is not None and order.mode == 'RUN'
+        return (self._planned_start(row['config']) and not self.paused and order is not None and order.mode == 'RUN'
                 and now >= instant(run['earliest']) and self._late(row, now) <= START_GRACE_S)
+
+    @staticmethod
+    def _shadowed(config):
+        """The start is only recorded: shadow mode of the appliance, unless its automatic start is on."""
+        return config['shadow'] and not config['auto']
+
+    @classmethod
+    def _planned_start(cls, config):
+        """The appliance is planned and started when EOS says so, for real or in shadow mode."""
+        return config['auto'] or cls._shadowed(config)
 
     @staticmethod
     def _late(row, now):
@@ -573,12 +595,21 @@ class Appliances:
             problem = self._require_ready(row, ha, wait=True)
             self.failures.pop(config['id'], None)
             if self._ordered(row, plan, now):
+                # In shadow mode a device that is only switched off counts as startable: the real start
+                # would switch it on first, which is recorded with the start, not done.
+                if (problem and self._shadowed(config) and problem[0] == 'appliance_not_ready'
+                        and self._switched_off(config, ha)):
+                    problem = None
                 if problem:
                     # No error: the device is not ready yet, e.g. its remote start is not allowed. Looked at again next cycle.
-                    reason = self._power_on(row, ha, now) if problem[0] == 'appliance_not_ready' else problem[0]
+                    reason = (self._power_on(row, ha, now) if problem[0] == 'appliance_not_ready'
+                              and not self._shadowed(config) else problem[0])
                     self.held[config['id']] = self.hints[config['id']] = reason
                 elif self._fits(row, now):
-                    self._start(row, ha, now, automatic=True)
+                    if self._shadowed(config):
+                        self._record_start(row, ha, now)
+                    else:
+                        self._start(row, ha, now, automatic=True)
                 else:
                     self.waiting.add(config['id'])
 
@@ -718,6 +749,26 @@ class Appliances:
         if entity:
             self._send(row, now, True)
         _LOGGER.info('Appliance run started: appliance=%s switched=%s', identity, bool(entity))
+
+    def _record_start(self, row, ha, now):
+        """Shadow mode: record the start that would be sent now and close the run as done, so it is not repeated.
+
+        Nothing is sent, the power switch stays as it is and EOS hears nothing of the start. A daily appliance
+        goes on with its next window, like after a finished run.
+        """
+        config, run = row['config'], row['run']
+        entity, selected = config['entity'], domain(config['entity']) in SELECTS
+        record = {'at': now.isoformat(), 'program': config['program'] if selected else '',
+                  'power_on': selected and self._switched_off(config, ha)}
+        # Externally planned: only a later plan orders the next run, as after a finished one.
+        self.change(lambda: row.update(run=None, after=run['after'], missed=None, ext_after=self._ended(row, now)))
+        self._forget(config['id'])
+        self.recorded[config['id']] = record
+        if self.shadow is not None:
+            # What the start would have written: the entity and, for a program, the program; else on.
+            self.shadow.record('appliances', entity, record['program'] or True)
+            self.shadow.close('appliances', now)
+        _LOGGER.info('Appliance start recorded in shadow mode: appliance=%s', config['id'])
 
     def _confirm(self, row, now):
         """The device runs; its time counts from here, not from the first command.
@@ -921,6 +972,7 @@ class Appliances:
                 'error': config['id'] in self.failures,
                 'hint': self.hints.get(config['id']) or ('plan_resource_missing' if self.external and not config['plan_resource'] else None),
                 'advice': self.advice.get(config['id']),
+                'shadow_start': self.recorded.get(config['id']) if self._shadowed(config) else None,
                 'mode_timeline': run_timeline(bars, now, unplanned=run is not None and start is None)}
 
 
