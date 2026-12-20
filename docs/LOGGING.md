@@ -81,7 +81,13 @@ Regelung läuft weiter) und `appliances_eos`, wenn EOS die Läufe nicht übernim
 Enden und verpasste Zeitfenster erscheinen als `Appliance run started/finished/missed its window:
 appliance=<kennung>`. Ein fehlgeschlagener oder unbestätigter Schaltbefehl erscheint als `appliance_command`
 mit der Kennung `appliance/<kennung>` und dem Grund (`entity_unavailable`, `settings_unconfirmed`,
-`entity_in_use`), solange er besteht, und danach als behoben. `appliances_unsaved` steht an,
+`entity_in_use`), solange er besteht, und danach als behoben. Ein Start über eine Programmauswahl, der auf das
+Gerät wartet, erscheint nicht als Fehler, sondern einmal je Änderung als Hinweis `appliances_waiting` (Kennung
+`appliance_waiting`, Grund `release_missing` Fernstart nicht freigegeben, `appliance_not_ready` Gerät nicht
+bereit, `program_missing` Programm nicht mehr angeboten oder `power_on_unanswered` Gerät eingeschaltet, aber nicht
+bereit; die beiden Letzten als Warnung) und danach als behoben. Das Einschalten selbst steht einmal je Start als
+`Appliance switched on for its start: appliance=<kennung>` im Protokoll.
+`appliances_unsaved` steht an,
 solange eine bereits geltende Entscheidung (Ausschalten, Entzug des automatischen Starts) nicht gespeichert
 werden konnte. Befehle an Geräte laufen außerhalb des
 Regeltakts; ein hängendes Gerät verzögert Speicher und Wallbox nicht.

@@ -4,7 +4,9 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from homeassistant import loader
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 
 from custom_components.eos_energiezentrale.bridge.adapter import HomeAssistantAdapter
 from custom_components.eos_energiezentrale.const import DEFAULTS
@@ -64,7 +66,9 @@ class ApplianceTests(ApplianceCase):
 
     async def test_the_panel_offers_switches_and_power_sensors_to_assign(self):
         choices = (await self.send())['result']['choices']
-        self.assertEqual(choices, {'control': [{'entity': PLUG, 'name': 'Kitchen plug'}], 'power': [{'entity': 'sensor.plug', 'name': 'plug'}]})
+        self.assertEqual(choices, {'control': [{'entity': PLUG, 'name': 'Kitchen plug'}], 'power': [{'entity': 'sensor.plug', 'name': 'plug'}],
+                                   'release': [{'entity': PLUG, 'name': 'Kitchen plug'}], 'state': [],
+                                   'switch': [{'entity': PLUG, 'name': 'Kitchen plug'}], 'programs': {}, 'chosen': {}, 'labels': {}})
 
     async def test_a_created_appliance_is_planned_started_and_reported_to_eos(self):
         created = (await self.send(save=DISHWASHER))['result']['appliances'][0]
@@ -229,3 +233,197 @@ class ApplianceTests(ApplianceCase):
         self.assertTrue(any('appliances_unreadable' in line for line in logs.output))
         self.assertEqual((await self.send(save=DISHWASHER))['error']['translation_placeholders']['reason'], 'appliances_unreadable')
         self.assertEqual((self.directory / 'appliances.json').read_text(encoding='utf-8'), '{')
+
+
+SELECT, RELEASE, OPERATION = 'select.dishwasher_active_program', 'binary_sensor.dishwasher_remote_start', 'sensor.dishwasher_operation_state'
+MAIN = 'input_boolean.dishwasher_power'
+PROGRAM = 'dishcare_dishwasher_program_eco_50'
+OPTIONS = [PROGRAM, 'dishcare_dishwasher_program_auto_1']
+PROGRAM_DISHWASHER = {**DISHWASHER, 'entity': SELECT, 'program': PROGRAM, 'release_entity': RELEASE, 'state_entity': OPERATION,
+                      'state_ready': ['ready'], 'state_running': ['run', 'delayedstart']}
+
+
+class ProgramStartTests(ApplianceCase):
+    """A dishwasher whose program selection starts the program, as Home Connect offers it."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.selected = []
+
+        async def select_option(call):
+            self.selected.append((call.data['entity_id'], call.data['option']))
+            if self.refuse:
+                raise HomeAssistantError('private address 10.0.0.1')
+            self.hass.states.async_set(SELECT, call.data['option'], {'options': OPTIONS})
+            self.hass.states.async_set(OPERATION, 'run', {'device_class': 'enum'})
+        self.hass.services.async_register('select', 'select_option', select_option)
+        self.hass.states.async_set(SELECT, 'unknown', {'options': OPTIONS, 'friendly_name': 'Active program'})
+        self.hass.states.async_set(RELEASE, 'on', {'friendly_name': 'Remote start'})
+        self.hass.states.async_set(OPERATION, 'ready', {'device_class': 'enum', 'friendly_name': 'Operation state'})
+
+    async def due(self, **values):
+        await self.send(save={**PROGRAM_DISHWASHER, **values})
+        await self.send(schedule='dishwasher')
+        await self.settle()
+        self.app.plan = self.plan(next(iter(self.written()[1])))
+
+    async def test_the_panel_offers_programs_releases_and_states_to_assign(self):
+        choices = (await self.send())['result']['choices']
+        self.assertEqual(choices['programs'], {SELECT: OPTIONS})
+        self.assertIn({'entity': SELECT, 'name': 'Active program'}, choices['control'])
+        self.assertIn({'entity': RELEASE, 'name': 'Remote start'}, choices['release'])
+        self.assertEqual(choices['state'], [{'entity': OPERATION, 'name': 'Operation state'}])
+
+    async def test_a_switched_off_device_is_switched_on_once_and_its_program_starts_when_it_is_ready(self):
+        self.hass.states.async_set(MAIN, 'off', {'friendly_name': 'Power'})
+        self.hass.states.async_set(OPERATION, 'inactive', {'device_class': 'enum'})
+
+        async def power_on(call):
+            self.calls.append((call.service, call.data['entity_id']))
+            self.hass.states.async_set(MAIN, 'on')
+        for service in ('turn_on', 'turn_off'):
+            self.hass.services.async_register('input_boolean', service, power_on)
+        await self.due(power_switch=MAIN)
+        with self.assertNoLogs('custom_components.eos_energiezentrale', 'WARNING'):
+            for _ in range(3):
+                data = await self.poll(self.coordinator)
+                await self.settle()
+        row = data['appliances'][0]
+        self.assertEqual((self.calls, self.selected, row['error'], row['hint']), ([('turn_on', MAIN)], [], False, 'appliance_not_ready'))
+        self.hass.states.async_set(OPERATION, 'ready', {'device_class': 'enum'})
+        await self.poll(self.coordinator)
+        await self.settle()
+        self.assertEqual((self.calls, self.selected, self.coordinator.data['appliances'][0]['state']),
+                         ([('turn_on', MAIN)], [(SELECT, PROGRAM)], 'running'))
+
+    async def test_a_device_without_a_release_is_not_switched_on(self):
+        self.hass.states.async_set(MAIN, 'off')
+        self.hass.states.async_set(RELEASE, 'off')
+        self.hass.states.async_set(OPERATION, 'inactive', {'device_class': 'enum'})
+        await self.due(power_switch=MAIN)
+        for _ in range(3):
+            data = await self.poll(self.coordinator)
+            await self.settle()
+        self.assertEqual((self.calls, self.selected, data['appliances'][0]['hint']), ([], [], 'release_missing'))
+
+    def register(self, key='active_program', platform='home_connect'):
+        """The selection as the integration of the device registers it, with the translation key of its states."""
+        loader.async_setup(self.hass)  # Home Assistant finds the integrations and their translations
+        # The registry avoids an id the state machine already uses.
+        self.hass.states.async_remove(SELECT)
+        entry = er.async_get(self.hass).async_get_or_create('select', platform, 'dw-active',
+                                                            suggested_object_id='dishwasher_active_program', translation_key=key)
+        self.assertEqual(entry.entity_id, SELECT)
+        self.hass.states.async_set(SELECT, 'unknown', {'options': OPTIONS, 'friendly_name': 'Active program'})
+
+    async def names(self, **message):
+        answer = await self.client.request('appliances', {}, **message)
+        self.assertIn('result', answer, answer)
+        return answer['result']['choices']['labels']
+
+    async def test_the_programs_are_named_as_home_assistant_names_the_options_of_the_selection(self):
+        self.register()
+        german, english = await self.names(language='de'), await self.names(language='en')
+        # Home Assistant's own texts, one per language; the option itself is what is stored and sent.
+        for labels in (german, english):
+            self.assertEqual(set(labels), {SELECT}, labels)
+            self.assertTrue(all(text and text != option for option, text in labels[SELECT].items()), labels)
+        self.assertNotEqual(german[SELECT][PROGRAM], english[SELECT][PROGRAM])
+        choices = (await self.send())['result']['choices']
+        self.assertEqual(choices['programs'], {SELECT: OPTIONS})
+
+    async def test_a_selection_without_translation_key_or_option_text_has_no_names(self):
+        self.assertEqual(await self.names(language='de'), {})
+        self.register(key='no_such_program_selection')
+        self.assertEqual(await self.names(language='de'), {})
+
+    async def test_only_a_plain_language_code_is_used_and_a_failing_translation_gives_no_names(self):
+        self.register()
+        asked = []
+
+        async def translations(hass, language, category, integrations):
+            asked.append((language, category, set(integrations)))
+            return {f'component.home_connect.entity.select.active_program.state.{PROGRAM}': 'Eco 50 °C'}
+        with patch('custom_components.eos_energiezentrale.bridge.appliances.translation.async_get_translations', translations):
+            labels = await self.names(language='../../secrets')
+            self.assertEqual((labels, asked), ({SELECT: {PROGRAM: 'Eco 50 °C'}}, [(self.hass.config.language, 'entity', {'home_connect'})]))
+            await self.names(language='es-419')
+            self.assertEqual(asked[-1][0], 'es-419')
+        with patch('custom_components.eos_energiezentrale.bridge.appliances.translation.async_get_translations',
+                   side_effect=HomeAssistantError('broken')):
+            self.assertEqual(await self.names(language='de'), {})
+            self.assertEqual((await self.send())['result']['choices']['programs'], {SELECT: OPTIONS})
+
+    async def test_a_program_is_started_through_the_selection_and_confirmed_by_the_operation_state(self):
+        await self.due()
+        row = (await self.poll(self.coordinator))['appliances'][0]
+        self.assertEqual(row['state'], 'starting')
+        await self.settle()
+        self.assertEqual((self.coordinator.data['appliances'][0]['state'], self.selected), ('running', [(SELECT, PROGRAM)]))
+
+    async def test_a_missing_remote_start_release_is_shown_without_a_warning_and_the_start_follows_the_release(self):
+        self.hass.states.async_set(RELEASE, 'off')
+        await self.due()
+        with self.assertNoLogs('custom_components.eos_energiezentrale', 'WARNING'):
+            for _ in range(2):
+                data = await self.poll(self.coordinator)
+                await self.settle()
+        row = data['appliances'][0]
+        self.assertEqual((row['hint'], row['error'], self.selected), ('release_missing', False, []))
+        self.hass.states.async_set(RELEASE, 'on')
+        await self.poll(self.coordinator)
+        await self.settle()
+        self.assertEqual((self.coordinator.data['appliances'][0]['state'], self.coordinator.data['appliances'][0]['hint']),
+                         ('running', None))
+
+    async def test_a_start_that_waits_is_logged_once_and_shown_as_resolved_afterwards(self):
+        self.hass.states.async_set(OPERATION, 'inactive', {'device_class': 'enum'})
+        await self.due()
+        with self.assertLogs('custom_components.eos_energiezentrale', 'INFO') as logs:
+            for _ in range(3):
+                await self.poll(self.coordinator)
+            self.hass.states.async_set(OPERATION, 'ready', {'device_class': 'enum'})
+            await self.poll(self.coordinator)
+            await self.settle()
+        waiting = [line for line in logs.output if 'appliance_waiting' in line]
+        self.assertEqual([('active' in line, 'resolved' in line) for line in waiting], [(True, False), (False, True)])
+        self.assertTrue(all('appliance_not_ready' in line or 'resolved' in line for line in waiting))
+
+    async def test_a_refused_program_start_is_reported_without_the_message_and_not_repeated(self):
+        await self.due()
+        self.refuse = True
+        with self.assertLogs('custom_components.eos_energiezentrale', 'WARNING') as logs:
+            for _ in range(3):
+                await self.poll(self.coordinator)
+                await self.settle()
+        row = self.coordinator.data['appliances'][0]
+        self.assertEqual((row['state'], row['error'], self.selected), ('failed', True, [(SELECT, PROGRAM)]))
+        self.assertTrue(any('appliance_command' in line for line in logs.output))
+        self.assertNotIn('10.0.0.1', str(logs.output))
+
+    async def test_a_program_start_without_program_is_refused_with_field_and_reason(self):
+        answer = await self.send(save={**PROGRAM_DISHWASHER, 'program': ''})
+        self.assertEqual(answer['error']['translation_placeholders'], {'reason': 'program_required', 'fields': 'program'})
+
+    async def test_a_power_switch_of_a_device_that_starts_programs_gets_a_hint_and_is_left_as_it_is(self):
+        from homeassistant.config_entries import ConfigEntry
+        from homeassistant.helpers import device_registry as dr, entity_registry as er
+        from types import MappingProxyType
+        entry = ConfigEntry(domain='home_connect', data={}, options={}, version=1, minor_version=1, source='user', title='HC',
+                            unique_id='hc', discovery_keys=MappingProxyType({}), subentries_data=[])
+        self.hass.config_entries._entries[entry.entry_id] = entry
+        device = dr.async_get(self.hass).async_get_or_create(config_entry_id=entry.entry_id, identifiers={('home_connect', 'dw')})
+        registry = er.async_get(self.hass)
+        power = registry.async_get_or_create('switch', 'home_connect', 'dw-power', device_id=device.id, translation_key='power',
+                                             suggested_object_id='dishwasher_power').entity_id
+        registry.async_get_or_create('select', 'home_connect', 'dw-active', device_id=device.id, translation_key='active_program',
+                                     suggested_object_id='dishwasher_active_program')
+        self.hass.states.async_set(power, 'on')
+        await self.send(save={**DISHWASHER, 'entity': power})
+        await self.send(save={**DISHWASHER, 'name': 'Plug', 'entity': PLUG, 'auto': False})
+        await self.poll(self.coordinator)
+        await self.settle()
+        rows = {row['id']: row for row in (await self.poll(self.coordinator))['appliances']}
+        self.assertEqual((rows['dishwasher']['advice'], rows['dishwasher']['entity'], rows['dishwasher']['program']),
+                         ('program_start', power, ''))
+        self.assertIsNone(rows['plug']['advice'])

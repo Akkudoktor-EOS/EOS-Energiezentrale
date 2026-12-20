@@ -575,7 +575,7 @@ Integrationsseite und unter **Neu konfigurieren**.
 | Speicher | **Von welchem Hersteller ist dein Speicher?** (Deye, Fronius, Huawei, Victron, **Anderer Hersteller (über Home Assistant)**; vorgewählt nach der Integration des Akkus, den Home Assistant kennt, nicht nach einer PV-Integration) → **Wie ist er angebunden?** nur, wenn mehrere Plugins des Herstellers passen und die installierten Integrationen es nicht entscheiden → **Ein Gerät oder zwei?** (hängt der Speicher am Wechselrichter der Solarmodule; nur wenn das Gerät es nicht selbst beantwortet: Huawei und Deye sind Hybrid, Victron getrennt; gespeichert als `topology`, änderbar unter **Eckdaten**) → **Eckdaten** (Name, Größe, größte Lade-/Entladeleistung) → **Messwerte** (Ladestand; Leistung als ein Sensor mit Vorzeichen oder je ein Sensor für Laden und Entladen; ein Gerät mit eigener Netzwerkadresse fragt diese Adresse und prüft beim Absenden, ob dort etwas antwortet) → **Darf EOS den Speicher steuern?** (**Nur anzeigen** zuerst und ohne weitere Seite, sonst die Steuerarten des Plugins). |
 | PV-Wechselrichter | **Welcher Wechselrichter?** → **Eckdaten** (Name) → **Messwerte**. Er steuert nichts. |
 | Fahrzeug | **Eckdaten** (Name, Akkugröße; keine Größe ist vorbelegt) → **Datenquelle** (Ladestand, Reichweite, eingesteckt; vorgeschlagen aus einer Auto-Integration, nie der Hausakku) → **Wallbox** (vorgewählt aus einer vorhandenen Integration; „Keine eigene Wallbox / später – EOS zeigt das Auto dann nur an“ steht zuletzt) → **Wallbox** (Felder der Wallbox, Ladestrom, Phasen). Die EOS-Ressource vergibt die Einrichtung selbst; sie wird nur gefragt, wenn EOS mehrere Fahrzeuge kennt. Bei einer Wallbox über Home Assistant stehen Freigabe, Ladestrom und Phasen unter **Erweitert** und bleiben leer, bis EOS steuern soll: Ohne sie wird die Wallbox nur gemessen und angezeigt. |
-| Haushaltsgerät | **Gerät** (Art; ohne Namen heißt es wie die Art) → **Verbrauch** (Leistungssensor nach der Art vorgeschlagen, Energie, Dauer) → **Zeitfenster** → **Schalten** (Schalter desselben Geräts wie der Leistungssensor vorgeschlagen, Automatik). |
+| Haushaltsgerät | **Gerät** (Art; ohne Namen heißt es wie die Art) → **Verbrauch** (Leistungssensor nach der Art vorgeschlagen, Energie, Dauer) → **Zeitfenster** → **Schalten** (Schalter desselben Geräts wie der Leistungssensor vorgeschlagen, Automatik; bei einem Home-Connect-Gerät stattdessen die Programmauswahl, danach die Seite **Programm**, siehe [Geräte mit Programmauswahl](#geräte-mit-programmauswahl-home-connect)). |
 
 Steuerarten der Speicher, wie die Plugins sie brauchen:
 
@@ -593,7 +593,7 @@ erklärt; liegt er unter **Erweitert** oder auf einer anderen Seite, nennt die M
 diesen Ort. **Neu konfigurieren** öffnet die Seiten einzeln: Speicher **Eckdaten /
 Messwerte / Steuerung** (bei einem PV-Wechselrichter ohne Steuerung), Fahrzeug
 **Eckdaten / Datenquelle / Wallbox / Steuerung der Wallbox**, Haushaltsgerät **Gerät /
-Verbrauch / Zeitfenster / Schalten**; jede Seite speichert für sich, ein anderes Gerät
+Verbrauch / Zeitfenster / Schalten** (bei einer Programmauswahl zusätzlich **Programm**); jede Seite speichert für sich, ein anderes Gerät
 führt durch seine Messwerte und Steuerung. Gespeicherte Geräte behalten ihr Format,
 ihre IDs und Entitäten.
 
@@ -1799,7 +1799,7 @@ neuer; in EOS selbst ist nichts einzurichten.
 | Verbrauch je Lauf, Laufzeit | Energie eines Programms und seine Dauer in Schritten von 15 Minuten, höchstens 23 Stunden |
 | Darf laufen ab / Fertig bis | Erlaubtes Zeitfenster, auch über Mitternacht; gleiche Zeiten bedeuten ganztägig |
 | Wann einplanen? | **nur auf Wunsch**: ein Lauf je Klick auf **Einplanen**; **jeden Tag**: ein Lauf je Zeitfenster |
-| Schalter oder Start-Taste | Zugeordnete Entität: `switch`/`input_boolean` (z. B. Steckdose) oder `button`/`input_button`. Leer: EOS plant nur, gestartet wird von Hand |
+| Schalter, Start-Taste oder Programmauswahl | Zugeordnete Entität: `switch`/`input_boolean` (z. B. Steckdose), `button`/`input_button` oder `select` (Programmauswahl, siehe [Geräte mit Programmauswahl](#geräte-mit-programmauswahl-home-connect)). Leer: EOS plant nur, gestartet wird von Hand |
 | Leistungssensor | Optional: Eine Steckdose wird nach Ablauf der Laufzeit erst abgeschaltet, wenn das Gerät fünf Minuten lang unter 5 W braucht |
 | Zur geplanten Zeit automatisch starten | Ausdrückliche Freigabe je Gerät, anfangs aus |
 
@@ -1846,6 +1846,81 @@ dieselben gespeicherten Angaben wie das Panel:
 - **Nicht wählbar** sind Schalter der Energiezentrale selbst und Schalter einer eingerichteten Wallbox.
 - **Steckdose:** Das Gerät muss nach dem Einschalten des Stroms von selbst weiterlaufen. Am besten das
   Programm starten und die Steckdose danach ausschalten.
+
+#### Geräte mit Programmauswahl (Home Connect)
+
+Geschirrspüler, Waschmaschinen und Trockner von Home Connect lassen sich nicht über ihren Netzschalter
+starten: Der **Einschalter** (`switch`, Schlüssel `power`) schaltet das Gerät nur ein, ein Programm startet er nicht. Stattdessen
+wählt und startet EOS das Programm über die Auswahl **Aktives Programm** (`select`, Schlüssel
+`active_program`). Das ist allgemein gehalten: Jede Programmauswahl lässt sich so zuordnen, Home Connect
+ist die erste Vorgabe der Erkennung.
+
+1. **Am Gerät den Fernstart erlauben** (Home Connect: Taste **Fernstart** am Gerät). Home Assistant zeigt
+   die Freigabe als Binärsensor **Fernstart**; ob sie nach einem Lauf, beim Öffnen der Tür oder nach einer
+   Zeit erlischt, bestimmt Home Connect. EOS startet nur, solange der Sensor „an“ ist.
+2. **Gerät anlegen:** Unter **Haushaltsgerät hinzufügen** (oder im Panel unter **Geräte**) erkennt die
+   Einrichtung ein Home-Connect-Gerät an den Schlüsseln seiner Entitäten, nicht an den Namen, also auch in
+   anderer Sprache. Die Seite **Haushaltsgerät: Programm** fragt dann:
+
+   | Angabe | Bedeutung |
+   |---|---|
+   | Programm | Eine Option der Programmauswahl, z. B. `dishcare_dishwasher_program_eco_50`. Vorgeschlagen wird das am Gerät gewählte Programm; ist keines gewählt, bleibt das Feld leer und ist Pflicht |
+   | Fernstart erlaubt (optional) | Binärsensor, Schalter oder `input_boolean`, der „an“ ist, solange der Fernstart erlaubt ist (Home Connect: Fernstart). Leer: EOS startet ohne diese Prüfung |
+   | Betriebszustand (optional) | Sensor mit dem Zustand des Geräts (Home Connect: Betriebszustand) |
+   | Gerät einschalten (optional) | Schalter, mit dem EOS das Gerät vor dem Start einschaltet (Home Connect: Einschalter, `switch`, Schlüssel `power`). Die Erkennung schlägt ihn vor. Leer: EOS schaltet nichts ein |
+   | Zustände für „bereit“ / „gestartet“ | Mit Komma getrennt, wie der Sensor sie meldet, bei Home Connect `ready` bzw. `run, delayedstart`. Nur mit Betriebszustand |
+
+3. **Automatik erlauben** wie bei jedem Haushaltsgerät; ohne diese Freigabe startet EOS nichts.
+
+Verhalten:
+
+- **Start:** EOS startet erst, wenn das Gerät freigegeben **und** bereit ist, sonst nicht. Die Programmwahl
+  ist der Start: EOS schickt `select.select_option` mit dem Programm. Ist der Fernstart nicht freigegeben,
+  zeigt das Panel „Fernstart an der Maschine freigeben“; EOS prüft im offenen Zeitfenster bei jedem
+  Zyklus erneut und startet, sobald das Gerät bereit ist. Das ist kein Fehler und erscheint nur einmal je
+  Änderung im Protokoll (Hinweis `appliance_waiting`, siehe [LOGGING.md](docs/LOGGING.md)). Ist das
+  Zeitfenster vorbei, bevor das Gerät bereit war, gilt der Lauf als verpasst.
+- **Programmnamen:** Das Panel zeigt Programme so, wie Home Assistant die Optionen der Auswahl benennt
+  (bei Home Connect z. B. „Eco 50 °C“ statt `dishcare_dishwasher_program_eco_50`), in der Sprache des
+  Panels: auf der Gerätekarte, in der Vorschlagsliste und unter dem Feld **Programm**. Gespeichert und an
+  Home Assistant gesendet wird immer die Option selbst; hat eine Option keinen Namen, zeigt das Panel sie
+  unverändert. Die Namen stammen aus den Übersetzungen der Integration des Geräts in Home Assistant
+  (`component.<integration>.entity.select.<Schlüssel>.state.<Option>`); eine Auswahl ohne Übersetzungsschlüssel
+  hat keine Namen.
+- **Einschalten vor dem Start (optional):** Ist ein Schalter für „Gerät einschalten“ eingetragen, schaltet EOS
+  ein ausgeschaltetes Gerät ein, bevor es das Programm startet. Das geschieht nur, wenn der Fernstart
+  freigegeben ist (ohne Freigabe schaltet EOS nie ein), der Schalter „aus“ meldet und das Gerät nicht bereit
+  ist, und höchstens **einmal je Start**. Danach wartet EOS im offenen Zeitfenster bei jedem Zyklus, ohne
+  zu blockieren, bis der Betriebszustand „bereit“ zeigt (ohne Betriebszustand: bis der Schalter „an“
+  meldet), und startet dann das Programm. Bleibt „bereit“ aus oder lehnt Home Assistant das Einschalten ab,
+  wiederholt EOS den Befehl nicht; das Panel sagt „Das Gerät wurde eingeschaltet, meldet sich aber nicht
+  bereit“ und das Protokoll warnt einmal (`appliances_waiting`, Grund `power_on_unanswered`). Ein Fehler ist
+  das nicht, und EOS startet weiterhin, sobald das Gerät bereit wird. Vor der geplanten Startzeit schaltet
+  EOS nichts ein. Ohne den Schalter bleibt alles wie oben beschrieben. Der Schalter darf nicht zugleich der
+  Start oder der Schalter eines anderen Haushaltsgeräts sein.
+- **Programm weg:** Bietet die Auswahl das Programm nicht mehr an (andere Optionen, Gerät ohne Verbindung),
+  startet EOS nicht; das Panel nennt den Grund, das Protokoll warnt einmal (`program_missing`). Eine
+  nicht verfügbare Auswahl, ein nicht verfügbarer Sensor oder ein nicht verfügbarer Schalter (bei Home
+  Connect ein Gerät ohne Verbindung) gelten wie bei Schaltern als Fehler `entity_unavailable`.
+- **Bestätigung:** Mit Betriebszustand gilt der Lauf als gestartet, sobald der Zustand einen der Werte für
+  „gestartet“ zeigt; ohne Betriebszustand, sobald Home Assistant den Befehl angenommen hat. Zeigt der
+  Betriebszustand innerhalb von zwei Minuten keinen dieser Werte, ist der Start nicht bestätigt: Der Lauf
+  gilt als gescheitert und das Panel bittet um Prüfung am Gerät. Wie bei einer Taste wird der Befehl nie
+  von selbst ein zweites Mal gesendet, weil ein zweiter Start ein laufendes Gerät stören würde. Lehnt
+  Home Assistant den Befehl ab (z. B. weil das Gerät keinen Fernstart erlaubt), gilt der Start sofort
+  als gescheitert.
+- **Ende:** Der Lauf endet nach der eingestellten Laufzeit, wie bei einer Taste. Es wird nichts
+  ausgeschaltet.
+- **Bestehende Geräte:** Ein Haushaltsgerät, das schon mit dem Netzschalter eines Home-Connect-Geräts
+  eingerichtet ist, wird nicht umgeschrieben. Das Panel weist an seiner Karte darauf hin, dass das Gerät
+  sein Programm selbst starten kann; wer umstellen will, wählt unter **Bearbeiten** die Programmauswahl.
+- **Nicht geprüft:** Wie die Home-Connect-Cloud antwortet, wenn der Fernstart nicht erlaubt oder das Gerät
+  ausgeschaltet ist, steht nicht im Quelltext von Home Assistant und wurde an keinem Gerät getestet. EOS
+  schaltet ein ausgeschaltetes Gerät deshalb nur mit eingetragenem Einschalter ein und nur bei erlaubtem
+  Fernstart, sonst wartet es auf „bereit“ (Betriebszustand); ohne Betriebszustand und Fernstart-Sensor fehlt
+  diese Prüfung. Ebenfalls nicht geprüft: ob der Fernstart-Sensor bei einem ausgeschalteten Gerät „an“ ist.
+  Meldet er dann „aus“, wartet EOS auf die Freigabe und schaltet nicht ein; das Gerät muss dann einmal
+  von Hand eingeschaltet oder die Freigabe auf andere Weise angezeigt werden.
 
 Die Integration legt in EOS je Lauf ein eigenes Gerät an (`<gerät>_<zeitstempel>`) und entfernt es
 danach wieder. In EOS von Hand angelegte Haushaltsgeräte bleiben unverändert. Reicht

@@ -2298,6 +2298,14 @@
           }
         }
       },
+      "vehicle_control_unreadable": {
+        "title": "EOS no responde",
+        "description": "Para añadir este coche, Home Assistant necesita saber qué vehículos tiene ya EOS. EOS no respondió a tiempo, por lo que no se guardó nada y no se creó ningún vehículo nuevo en EOS.\n\nSi EOS solo está ocupado planificando, inténtalo de nuevo. Un EOS lento puede necesitar más tiempo de espera: se puede aumentar en las opciones de EOS Energiezentrale, en **Idioma y espera (experto)**.",
+        "menu_options": {
+          "vehicle_control_retry": "Intentarlo de nuevo",
+          "vehicle_control_cancel": "Cancelar"
+        }
+      },
       "appliance_user": {
         "title": "Electrodoméstico",
         "description": "¿Qué tipo de aparato es? EOS busca la hora más barata para un ciclo.",
@@ -2343,7 +2351,7 @@
         "title": "Electrodoméstico: conmutar",
         "description": "¿Con qué arranca EOS el aparato? Sin interruptor EOS solo muestra la mejor hora de inicio.",
         "data": {
-          "entity": "Interruptor o botón (opcional)",
+          "entity": "Interruptor, botón o selección de programa (opcional)",
           "auto": "Arrancar solo"
         },
         "data_description": {
@@ -2366,11 +2374,11 @@
         "data": {
           "kind": "Tipo",
           "name": "Nombre (opcional)",
-          "entity": "Interruptor o botón (opcional)"
+          "entity": "Interruptor, botón o selección de programa (opcional)"
         },
         "data_description": {
           "name": "Déjalo vacío y se llamará como su tipo.",
-          "entity": "Un interruptor de Home Assistant, p. ej. un enchufe conmutable. Sin él, EOS solo muestra la mejor hora de inicio."
+          "entity": "Un interruptor de Home Assistant, p. ej. un enchufe conmutable, o la selección que inicia un programa (Home Connect: «Programa activo»). Sin él, EOS solo muestra la mejor hora de inicio."
         },
         "sections": {
           "advanced": {
@@ -2393,12 +2401,23 @@
           }
         }
       },
-      "vehicle_control_unreadable": {
-        "title": "EOS no responde",
-        "description": "Para añadir este coche, Home Assistant necesita saber qué vehículos tiene ya EOS. EOS no respondió a tiempo, por lo que no se guardó nada y no se creó ningún vehículo nuevo en EOS.\n\nSi EOS solo está ocupado planificando, inténtalo de nuevo. Un EOS lento puede necesitar más tiempo de espera: se puede aumentar en las opciones de EOS Energiezentrale, en **Idioma y espera (experto)**.",
-        "menu_options": {
-          "vehicle_control_retry": "Intentarlo de nuevo",
-          "vehicle_control_cancel": "Cancelar"
+      "appliance_program": {
+        "title": "Electrodoméstico: programa",
+        "description": "¿Qué programa debe iniciar EOS? El aparato debe permitir el inicio remoto (Home Connect: pulsar en él el botón de inicio remoto). EOS solo arranca cuando el aparato está liberado y listo.",
+        "data": {
+          "program": "Programa",
+          "release_entity": "Inicio remoto permitido (opcional)",
+          "state_entity": "Estado de funcionamiento (opcional)",
+          "power_switch": "Encender el aparato (opcional)",
+          "state_ready": "Estados que significan «listo»",
+          "state_running": "Estados que significan «iniciado»"
+        },
+        "data_description": {
+          "release_entity": "Un sensor o interruptor que está activado mientras el aparato puede iniciarse a distancia. Sin él, EOS arranca a la hora prevista sin comprobar nada.",
+          "state_entity": "Un sensor con el estado del aparato. Muestra si el programa ha arrancado de verdad.",
+          "power_switch": "Un interruptor con el que EOS enciende el aparato antes del inicio cuando está apagado (Home Connect: «Encendido»). Solo ocurre con el inicio remoto permitido y una vez por inicio. Vacío: EOS no enciende nada.",
+          "state_ready": "Separados por comas, p. ej. ready.",
+          "state_running": "Separados por comas, p. ej. run, delayedstart."
         }
       }
     },
@@ -2490,7 +2509,9 @@
       "feedin_price_needed": "Introduce la compensación por kWh, p. ej. 8,03. Si no recibes nada, elige «Sin compensación».",
       "capacity_missing": "Introduce el tamaño en kWh. Está en la ficha técnica o en la app del fabricante.",
       "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez.",
-      "st_needed": "Introduce la tarifa normal (ST). Figura en la hoja de precios de tu operador de red."
+      "st_needed": "Introduce la tarifa normal (ST). Figura en la hoja de precios de tu operador de red.",
+      "state_values_needed": "Con un estado de funcionamiento se necesitan ambas listas de estados; sin él, ambas quedan vacías.",
+      "program_required": "Elige un programa."
     },
     "abort": {
       "already_configured": "Ya configurado",
@@ -6153,7 +6174,7 @@
           "title": "Electrodoméstico: conmutar",
           "description": "¿Con qué arranca EOS el aparato? Sin interruptor EOS solo muestra la mejor hora de inicio.",
           "data": {
-            "entity": "Interruptor o botón (opcional)",
+            "entity": "Interruptor, botón o selección de programa (opcional)",
             "auto": "Arrancar solo"
           },
           "data_description": {
@@ -6176,11 +6197,11 @@
           "data": {
             "kind": "Tipo",
             "name": "Nombre (opcional)",
-            "entity": "Interruptor o botón (opcional)"
+            "entity": "Interruptor, botón o selección de programa (opcional)"
           },
           "data_description": {
             "name": "Déjalo vacío y se llamará como su tipo.",
-            "entity": "Un interruptor de Home Assistant, p. ej. un enchufe conmutable. Sin él, EOS solo muestra la mejor hora de inicio."
+            "entity": "Un interruptor de Home Assistant, p. ej. un enchufe conmutable, o la selección que inicia un programa (Home Connect: «Programa activo»). Sin él, EOS solo muestra la mejor hora de inicio."
           },
           "sections": {
             "advanced": {
@@ -6202,6 +6223,25 @@
               }
             }
           }
+        },
+        "program": {
+          "title": "Electrodoméstico: programa",
+          "description": "¿Qué programa debe iniciar EOS? El aparato debe permitir el inicio remoto (Home Connect: pulsar en él el botón de inicio remoto). EOS solo arranca cuando el aparato está liberado y listo.",
+          "data": {
+            "program": "Programa",
+            "release_entity": "Inicio remoto permitido (opcional)",
+            "state_entity": "Estado de funcionamiento (opcional)",
+            "power_switch": "Encender el aparato (opcional)",
+            "state_ready": "Estados que significan «listo»",
+            "state_running": "Estados que significan «iniciado»"
+          },
+          "data_description": {
+            "release_entity": "Un sensor o interruptor que está activado mientras el aparato puede iniciarse a distancia. Sin él, EOS arranca a la hora prevista sin comprobar nada.",
+            "state_entity": "Un sensor con el estado del aparato. Muestra si el programa ha arrancado de verdad.",
+            "power_switch": "Un interruptor con el que EOS enciende el aparato antes del inicio cuando está apagado (Home Connect: «Encendido»). Solo ocurre con el inicio remoto permitido y una vez por inicio. Vacío: EOS no enciende nada.",
+            "state_ready": "Separados por comas, p. ej. ready.",
+            "state_running": "Separados por comas, p. ej. run, delayedstart."
+          }
         }
       },
       "error": {
@@ -6218,7 +6258,9 @@
         "appliance_running": "El electrodoméstico está funcionando. Cámbialo después.",
         "appliances_unreadable": "No se pudieron leer los electrodomésticos guardados.",
         "other_page_invalid": "Falta un valor en otra página (mediciones o control). Añádelo allí.",
-        "pick_choice": "Elige una entrada de la lista."
+        "pick_choice": "Elige una entrada de la lista.",
+        "state_values_needed": "Con un estado de funcionamiento se necesitan ambas listas de estados; sin él, ambas quedan vacías.",
+        "program_required": "Elige un programa."
       },
       "abort": {
         "reconfigure_successful": "Guardado.",
