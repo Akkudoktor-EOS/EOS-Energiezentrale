@@ -10,9 +10,11 @@ on:
   workflow_dispatch:
     inputs:
       kind:
-        description: "main: stable (vX.Y.Z) or rc (vX.Y.ZrcN); feature/, bug/, bugfix/: dev (vX.Y.ZdevN)"
+        description: "main: rc (default, vX.Y.ZrcN) or stable (vX.Y.Z); feature/, bug/, bugfix/: dev (vX.Y.ZdevN)"
         type: choice
         options: [stable, rc, dev]
+        # A release candidate first; a stable release must be chosen explicitly.
+        default: rc
         required: true
       bump:
         description: "Version step: patch (default, also for features), minor or major; Breaking Changes always raise major"

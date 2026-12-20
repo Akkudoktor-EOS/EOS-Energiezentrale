@@ -165,8 +165,9 @@ lässt diesen manuellen Start (`workflow_dispatch`) nur Personen mit Schreibrech
 (Write, Maintain oder Admin) am Repository zu; damit darf jeder mit Schreibrecht einen
 Release freigeben, ohne in einem Environment eingetragen zu sein.
 
-Beim Start **Use workflow from** den Branch wählen, unter **kind** die Art und unter
-**bump** den Versionsschritt (`patch`, `minor`, `major`; siehe oben):
+Beim Start **Use workflow from** den Branch wählen, unter **kind** die Art (Vorgabe
+`rc`; ein stabiler Release muss ausdrücklich `stable` wählen, ein Arbeitsbranch `dev`)
+und unter **bump** den Versionsschritt (`patch`, `minor`, `major`; siehe oben):
 
 | Branch („Use workflow from“) | kind | Ergebnis |
 | --- | --- | --- |

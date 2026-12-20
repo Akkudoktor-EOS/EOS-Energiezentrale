@@ -97,6 +97,8 @@ def test_only_a_manual_start_with_write_access_releases():
     assert set(triggers) == {'workflow_dispatch'}
     kind = triggers['workflow_dispatch']['inputs']['kind']
     assert kind['type'] == 'choice' and kind['options'] == list(release.CHANNELS) and kind['required'] is True
+    # Without a choice a release candidate is published; stable must be chosen explicitly.
+    assert kind['default'] == 'rc'
     # Without a choice only the patch number rises, also for features.
     bump = triggers['workflow_dispatch']['inputs']['bump']
     assert bump['type'] == 'choice' and bump['options'] == list(release.BUMPS) and bump['default'] == 'patch'
