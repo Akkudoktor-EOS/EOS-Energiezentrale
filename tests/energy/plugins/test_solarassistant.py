@@ -889,3 +889,14 @@ def test_shadow_mode_records_a_block_and_remembers_nothing():
     rig.ha.shadow = True
     rig.apply(BLOCKED)
     assert rig.driver._export_memory is None
+
+
+def test_a_block_that_starts_on_a_select_value_outside_its_options_restores_nothing_afterwards():
+    rig = Rig()
+    rig.ha.rows[entity(SELECT)]['state'] = 'Partly'
+    rig.apply(BLOCKED)
+    assert rig.driver._export_memory is None
+    rig.writes()
+    rig.ha.rows[entity(SELECT)]['state'] = 'Disabled'
+    rig.apply(FREE)
+    assert SELECT not in rig.wrote()

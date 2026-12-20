@@ -343,7 +343,9 @@ class SolarAssistant(BatteryDriver):
             return []
         flag, row = self.values['solar_export_when_full'], rows[key]
         if blocked:
-            if self._export_memory is None and not self._shadow():
+            options = [str(option) for option in row.get('attributes', {}).get('options', [])]
+            # Only a real option comes back later; an unavailable select leaves nothing to restore.
+            if self._export_memory is None and not self._shadow() and str(row.get('state')) in options:
                 self._export_memory = str(row.get('state'))
             return [(key, self._option(key, row, False))]
         memory, self._export_memory = self._export_memory, None
