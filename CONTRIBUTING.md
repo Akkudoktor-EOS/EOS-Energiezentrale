@@ -19,12 +19,11 @@ einschließlich der Nachbearbeitung von Dependabot-PRs.
 4. Im Changelog nur `## New Version` um Features, Bugfixes, Breaking Changes
    und Security ergänzen. Leere Kategorien mit `- Keine.` kennzeichnen.
    Die Manifest-Version bleibt im Quellbranch `0.0.0`; die CI vergibt Version
-   und Datum. Nach allen Pflichtprüfungen warten die Release-Auswahlen an je einem
-   geschützten GitHub-Environment. Ein dort eingetragener Required reviewer wählt
-   unter **Review deployments → Approve and deploy** genau eines: auf `main`
-   `release` (stabil), `release-candidate` (`rcN`) oder `no-release`, auf
-   Arbeitsbranches `release-dev` (`devN`) oder `no-release`. Ohne Freigabe startet
-   kein Release; die gewählte Auswahl beendet die übrigen. Siehe `docs/CI.md`.
+   und Datum. Einen Release startet jede Person mit Schreibrecht unter
+   **Actions → Release → Run workflow**: auf `main` `stable` oder `rc` (`rcN`),
+   auf Arbeitsbranches `dev` (`devN`). Veröffentlicht wird nur ein Kopf-Commit,
+   dessen CI **Required checks** bestanden hat. Ohne Start kein Release.
+   Siehe `docs/CI.md`.
 5. Pull Request nach `main`; alle Pflichtprüfungen müssen erfolgreich sein.
 
 Die CI erhöht bei neuen Breaking Changes Major, bei Features Minor, sonst Patch.

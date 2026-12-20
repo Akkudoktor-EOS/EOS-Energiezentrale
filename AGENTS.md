@@ -42,20 +42,15 @@ Abhängigkeitsupdates, ergänzt `CHANGELOG.md`:
    Ein normales Versionsupdate nicht ohne Beleg als behobene Sicherheitslücke
    darstellen. Dokumentation gehört ebenfalls zum Änderungsumfang.
 
-Nach erfolgreichen Pflichtprüfungen warten die Release-Auswahlen des
-Push-/Merge-Laufs an je einem geschützten GitHub-Environment. Ein dort
-eingetragener Required reviewer gibt unter **Review deployments → Approve and
-deploy** genau eine frei: auf `main` `release` (stabiles HACS-Release `vX.Y.Z`),
-`release-candidate` (`vX.Y.ZrcN`) oder `no-release`; auf `feature/`, `bug/` oder
-`bugfix/` `release-dev` (`vX.Y.ZdevN`) oder `no-release`. Die gewählte Auswahl
-bricht danach den Lauf ab, damit die übrigen nicht warten. Ohne Freigabe startet
-kein Veröffentlichungsjob; GitHubs **Reject** lässt nur diese Auswahl fehlschlagen.
-Required reviewers müssen in allen vier Environments gesetzt sein; ein fehlendes
-Environment legt GitHub ungeschützt an, die Auswahl bricht dann vor jeder
-Veröffentlichung ab.
-Bot-Folgeprüfungen fragen keine Freigabe an. Agents dürfen eine
-Freigabe nur im ausdrücklich beauftragten Rahmen erteilen; ein Auftrag zur Änderung
-der CI ist keine Release-Freigabe. Details stehen in `docs/CI.md`.
+CI-Läufe veröffentlichen nichts. Einen Release startet jede Person mit Schreibrecht
+am Repository über **Actions → Release → Run workflow**: unter **Use workflow from**
+den Branch, unter **kind** die Art wählen; auf `main` `stable` (stabiles
+HACS-Release `vX.Y.Z`) oder `rc` (`vX.Y.ZrcN`), auf `feature/`, `bug/` oder
+`bugfix/` `dev` (`vX.Y.ZdevN`). Veröffentlicht wird der Kopf-Commit des Branches,
+und nur wenn ein CI-Lauf genau dieses Commits auf diesem Branch **Required checks**
+bestanden hat; sonst bricht der Workflow ohne Release ab. Ohne Start kein Release.
+Agents starten den Release-Workflow nur im ausdrücklich beauftragten Rahmen; ein
+Auftrag zur Änderung der CI ist keine Release-Freigabe. Details stehen in `docs/CI.md`.
 Die Pipeline erzeugt einen Metadatencommit mit dem geprüften Quellcommit als
 direktem Elterncommit. Zusätzlich bereinigt sie `New Version` auf Arbeitsbranches
 nach erfolgreichen Tests, Sicherheits- und Integrationsprüfungen durch einen

@@ -1,0 +1,119 @@
+name: Release
+
+# Started under Actions → Release → Run workflow. GitHub lets only users with write
+# access to this repository start it. "Use workflow from" selects the branch: its head
+# commit at the start is published, and only after a CI run of exactly that commit on
+# that branch passed the required checks. main publishes a stable release or a release
+# candidate; feature/, bug/ and bugfix/ branches a development build. Not starting it
+# means no release.
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: "main: stable (vX.Y.Z) or rc (vX.Y.ZrcN); feature/, bug/, bugfix/: dev (vX.Y.ZdevN)"
+        type: choice
+        options: [stable, rc, dev]
+        required: true
+
+permissions:
+  contents: read
+
+# One publication at a time; a release is never cancelled halfway.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Check branch, kind and CI result
+    if: github.repository == 'Akkudoktor-EOS/EOS-Energiezentrale'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Require a release branch and a CI run of this commit with passed required checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          COMMIT: ${{ github.sha }}
+          BRANCH: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          CHANNEL: ${{ inputs.kind }}
+        run: |
+          test "$REF_TYPE" = branch
+          python tools/release.py verify-source --repository "$REPOSITORY" --commit "$COMMIT" --branch "$BRANCH" --channel "$CHANNEL"
+
+  # Dependency code runs only here, without write permissions.
+  bundle:
+    name: Build the Vue bundle
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      # Lifecycle scripts stay disabled; the lockfile pins the whole dependency tree.
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci --ignore-scripts
+      - name: Build the Vue bundle
+        working-directory: frontend
+        run: npm run build
+      - name: Keep the bundle for the publication
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-bundle
+          path: custom_components/eos_energiezentrale/panel/web/vue/
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish
+    needs: [verify, bundle]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      # HACS installs the release tag; release.py adds this build to the release commit.
+      - name: Download the Vue bundle built without write permissions
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-bundle
+          path: ${{ runner.temp }}/release-bundle
+      - name: Publish generated version and immutable release snapshot
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          COMMIT: ${{ github.sha }}
+          CHANNEL: ${{ inputs.kind }}
+          BUILD: ${{ github.run_id }}
+          BRANCH: ${{ github.ref_name }}
+        run: >-
+          python tools/release.py publish --repository "$REPOSITORY" --commit "$COMMIT"
+          --channel "$CHANNEL" --build "$BUILD" --branch "$BRANCH"
+          --bundle-dir "$RUNNER_TEMP/release-bundle"
+      - name: Name the published release
+        env:
+          TAG: ${{ steps.publish.outputs.tag }}
+          ACTOR: ${{ github.triggering_actor }}
+        run: echo "Published $TAG, started by $ACTOR." >> "$GITHUB_STEP_SUMMARY"

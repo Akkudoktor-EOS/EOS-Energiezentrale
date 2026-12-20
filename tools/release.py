@@ -26,8 +26,9 @@ BUILD_VERSION = re.compile(r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-
 PRERELEASES = {'rc': 'rc', 'dev': 'dev'}
 CHANNELS = ('stable', *PRERELEASES)
 PUBLISH_ATTEMPTS = 3
-# Every release choice of a push run is a job that waits in its own protected environment.
-CHOICE_PREFIX = 'Release choice: '
+# The release workflow publishes the head of main or of a working branch after its CI passed.
+RELEASE_BRANCH = re.compile(r'(?:main|(?:feature|bug|bugfix)/[A-Za-z0-9._/-]+)\Z')
+REQUIRED_JOB = 'Required checks'
 MANIFEST = 'custom_components/eos_energiezentrale/manifest.json'
 ORIGIN = '.release-source.json'
 # The original repository; its stable releases define which draft bullets are released.
@@ -701,30 +702,33 @@ def check_local_tag(root, version, commit):
         raise ValueError("Could not inspect local release tags")
 
 
-def started_choice(github, run_id, own, *, after_failure=False):
-    """Name of another release choice of this run that already started, if any.
+def checked_source(github, commit, branch, channel):
+    """ID of a CI run whose required checks passed for ``commit`` on ``branch``.
 
-    Waiting choices have no steps; a rejected choice completes without any. Two choices
-    approved at the same time see each other running and both stop without publishing.
-    With ``after_failure`` (no release), a choice that failed does not count: choosing
-    to publish nothing after a failed publication ends the run instead of failing too.
+    The release workflow publishes only such a commit: the head of the branch it was
+    started from, on a branch that may release the chosen kind. A pull request, fork,
+    failed or still running check never counts. Raises ValueError otherwise.
     """
-    if not str(run_id or '').isdigit() or not own.startswith(CHOICE_PREFIX):
-        raise ValueError('Release choice needs the numeric run ID and its own job name')
-    listed = github.request('/actions/runs/'+str(int(run_id))+'/jobs?per_page=100') or {}
-    jobs = listed.get('jobs')
-    if not isinstance(jobs, list) or own not in [job.get('name') for job in jobs]:
-        raise ValueError('The jobs of this run could not be read')
-    for job in jobs:
-        name = job.get('name') or ''
-        if not name.startswith(CHOICE_PREFIX) or name == own:
+    if not re.fullmatch(r'[0-9a-f]{40}', commit or ''):
+        raise ValueError('Release needs a full source SHA')
+    if not isinstance(branch, str) or not RELEASE_BRANCH.fullmatch(branch) or '..' in branch:
+        raise ValueError('Releases start only from main or a feature/, bug/ or bugfix/ branch')
+    if channel not in CHANNELS:
+        raise ValueError('Release kind must be stable, rc or dev')
+    if (channel == 'dev') == (branch == 'main'):
+        raise ValueError('main releases stable or rc; feature/, bug/ and bugfix/ branches release dev')
+    runs = github.request('/actions/workflows/ci.yml/runs?head_sha='+commit+'&per_page=100') or {}
+    for run in runs.get('workflow_runs') or []:
+        if (not isinstance(run, dict) or run.get('head_sha') != commit or run.get('head_branch') != branch
+                or run.get('event') not in ('push', 'workflow_dispatch')
+                or run.get('path') != WORKFLOWS+'/ci.yml' or type(run.get('id')) is not int):
             continue
-        if job.get('status') == 'in_progress':
-            return name
-        if job.get('status') == 'completed' and job.get('steps'):
-            if not after_failure or job.get('conclusion') == 'success':
-                return name
-    return None
+        listed = github.request('/actions/runs/'+str(run['id'])+'/jobs?per_page=100') or {}
+        if any(isinstance(job, dict) and job.get('name') == REQUIRED_JOB and job.get('conclusion') == 'success'
+               for job in listed.get('jobs') or []):
+            return run['id']
+    raise ValueError(f'No CI run of {commit} on {branch} passed the required checks; '
+                     'wait for CI to finish or fix it, then start the release again')
 
 
 def publish_release(github, version, notes, commit, *, prerelease=False, title=None):
@@ -745,7 +749,7 @@ def publish_release(github, version, notes, commit, *, prerelease=False, title=N
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("validate", "prepare", "publish", "plan", "clean-branch",
-                                            "clean-draft", "reuse-checks", "claim-choice"))
+                                            "clean-draft", "reuse-checks", "verify-source"))
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--notes", type=Path)
     parser.add_argument("--repository")
@@ -756,22 +760,16 @@ def main():
     parser.add_argument('--build', '--beta-number', dest='build')
     parser.add_argument('--branch', default='main')
     parser.add_argument('--job', action='append', default=[],
-                        help='reuse-checks: name of a job that must have succeeded for the parent; '
-                             'claim-choice: the name of the running choice job')
-    parser.add_argument('--run', help='claim-choice: ID of the workflow run')
-    parser.add_argument('--after-failure', action='store_true',
-                        help='claim-choice: a failed other choice does not block (no release only)')
+                        help='reuse-checks: name of a job that must have succeeded for the parent')
     parser.add_argument('--bundle-dir', type=Path,
                         help='publish: folder with the built frontend bundle (default: the checkout build)')
     args = parser.parse_args()
     try:
-        if args.command == 'claim-choice':
-            # Read-only: only one release choice of a run may proceed.
+        if args.command == 'verify-source':
+            # Read-only: only a commit whose required CI checks passed may be released.
             github = GitHub(args.repository or '', os.environ.get('GH_TOKEN', ''), read_only=True)
-            other = started_choice(github, args.run, (args.job or [''])[-1], after_failure=args.after_failure)
-            if other:
-                raise ValueError(f'"{other}" was already chosen for this run; nothing is done twice')
-            print('Release choice claimed:', args.job[-1])
+            run = checked_source(github, args.commit, args.branch, args.channel)
+            print(f'Release source checked: {args.commit} on {args.branch}, CI run {run}')
             return
         if args.command == 'reuse-checks':
             # Read-only: decide whether a dispatch run may reuse its parent's results.
