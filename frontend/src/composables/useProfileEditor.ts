@@ -11,8 +11,8 @@ import type {
 } from '@/types/profiles'
 import type { Curve, Grid } from '@/utils/profileCurves'
 import {
-  COP_GRID, copGrid, curveDefs, documentIssues, editGridValues, editLimitGrid, newHeatPumpProfile, singleKey, startGrid, withStandbyPower,
-  writeCop, writeCurve, type CurveDef, type DocumentIssues, type GridDef, type GridEdit,
+  COP_GRID, copGrid, curveDefs, documentIssues, editGridValues, editLimitGrid, efficiencyMapKey, newHeatPumpProfile, singleKey, startGrid, withStandbyPower,
+  writeCop, writeCurve, writeEfficiencyGrid, type CurveDef, type DocumentIssues, type GridDef, type GridEdit,
 } from '@/utils/profileDocs'
 import { writeModel } from '@/utils/profileModel'
 
@@ -135,6 +135,7 @@ export interface ProfileEditor {
   confirmSwitch(): Promise<void>
   cancelSwitch(): void
   setCurve(def: CurveDef, curve: Curve): void
+  setEfficiencyGrid(key: SingleKey, grid: Grid | null): void
   editGrid(def: GridDef, edit: GridEdit): number | null
   clearOverride(key: OverrideKey, clear: boolean): void
   /** Fit the curve of one direction to the moved handles, to typed values, or (no input) show what EOS uses for it now. */
@@ -149,8 +150,9 @@ export interface ProfileEditor {
   measured(key: SingleKey): boolean
   /** Set a known efficiency (fraction), or null to remove it so the curve of the profile applies again. */
   setValue(key: SingleKey, fraction: number | null): void
-  /** The standby power of an inverter profile (W). */
+  /** The standby power of a battery or inverter profile (W). */
   setStandby(watt: number): void
+  setSelfDischarge(fraction: number): void
   /** Look at another profile of the store; saving assigns it to the device. */
   choose(profile: string): Promise<void>
   /** Remove the user file that replaces a packaged profile; asks for the confirmation first. */
@@ -224,7 +226,12 @@ export function useProfileEditor(host: Host): ProfileEditor {
     const base = baseDoc.value
     const doc = draft.value
     if (!base || !doc || standard.value || !type.value) return []
-    return curveDefs(type.value).map(singleKey).filter((key): key is SingleKey => key !== null && canonical(doc[key]) !== canonical(base[key]))
+    return curveDefs(type.value).map(singleKey).filter((key): key is SingleKey => {
+      if (key === null) return false
+      const map = efficiencyMapKey(key)
+      return canonical(doc[key]) !== canonical(base[key])
+        || (map !== undefined && doc[map] != null && canonical(doc[map]) !== canonical(base[map]))
+    })
   })
   const docDirty = computed(() => answer.value !== null && (json(draft.value) !== original.doc || json(heatGrid.value) !== original.grid))
   const dirty = computed(() => (answer.value !== null
@@ -352,6 +359,8 @@ export function useProfileEditor(host: Host): ProfileEditor {
     const document = draft.value
     if (!device || device.type === 'heat_pump' || !document) return
     const token = (curveTokens[key] = (curveTokens[key] ?? 0) + 1)
+    const map = efficiencyMapKey(key)
+    if (map && document[map] != null) return
     const fitting = input.points !== undefined || input.shown !== undefined
     const request: Record<string, unknown> = {
       op: 'curve', device_type: device.type, device_id: device.id, key, document: clone(document),
@@ -686,6 +695,21 @@ export function useProfileEditor(host: Host): ProfileEditor {
       const stale = Object.keys(setting.value).filter(key => measured(key as SingleKey))
       if (stale.length) setting.value = Object.fromEntries(Object.entries(setting.value).filter(([key]) => !stale.includes(key))) as SingleValues
     },
+    setEfficiencyGrid(key, grid) {
+      const map = efficiencyMapKey(key)
+      if (!draft.value || !map) return
+      curveTokens[key] = (curveTokens[key] ?? 0) + 1
+      edited(writeEfficiencyGrid(draft.value, map, grid))
+      if (key in setting.value && measured(key)) {
+        const { [key]: _removed, ...rest } = setting.value
+        setting.value = rest
+      }
+      if (!grid) {
+        const { [key]: _removed, ...rest } = views.value
+        views.value = rest
+        scheduleRefresh(key, true)
+      }
+    },
     editGrid(def, edit) {
       const current = draft.value
       if (!current) return null
@@ -738,6 +762,9 @@ export function useProfileEditor(host: Host): ProfileEditor {
     },
     setStandby(watt) {
       if (draft.value) edited(withStandbyPower(draft.value, watt))
+    },
+    setSelfDischarge(fraction) {
+      if (draft.value) edited({ ...draft.value, self_discharge_per_day: fraction })
     },
     async choose(profile) {
       const device = selected.value

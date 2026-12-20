@@ -11,6 +11,7 @@ import json
 import re
 
 from ..sdk.values import number
+from .profile_estimate import EFFICIENCY_MAPS
 
 # Device types of the editor: (EOS collection of devices.*, profile kind of the store or None, key naming the profile).
 DEVICE_TYPES = {
@@ -227,6 +228,37 @@ def save_target(device, current, entries, users, name, overwrite):
 
 def _is_number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and number(value) is not None
+
+
+def battery_efficiency_problems(document):
+    """Validate battery efficiency axes, matrix shape and values before writing to EOS."""
+    problems = []
+    for key in EFFICIENCY_MAPS.values():
+        grid = document.get(key)
+        if grid is None:
+            continue
+        if not isinstance(grid, dict):
+            problems.append({'path': key, 'code': 'type'})
+            continue
+        for axis in ('temperature_degC', 'c_rate'):
+            points = grid.get(axis)
+            path = f'{key}.{axis}'
+            if not isinstance(points, list) or not points:
+                problems.append({'path': path, 'code': 'length'})
+            elif any(not _is_number(point) for point in points):
+                problems.append({'path': path, 'code': 'type'})
+            elif axis == 'c_rate' and any(point < 0 for point in points):
+                problems.append({'path': path, 'code': 'range'})
+            elif any(right <= left for left, right in zip(points, points[1:])):
+                problems.append({'path': path, 'code': 'axis_order'})
+        rows, cols, values = (grid.get(axis) for axis in ('temperature_degC', 'c_rate', 'values'))
+        if not all(isinstance(item, list) for item in (rows, cols, values)):
+            problems.append({'path': f'{key}.values', 'code': 'type'})
+        elif len(values) != len(rows) or any(not isinstance(row, list) or len(row) != len(cols) for row in values):
+            problems.append({'path': f'{key}.values', 'code': 'length'})
+        elif any(not _is_number(cell) or not 0 < cell <= 1 for row in values for cell in row):
+            problems.append({'path': f'{key}.values', 'code': 'range'})
+    return problems
 
 
 def schema_problems(schema, document, limit=20):

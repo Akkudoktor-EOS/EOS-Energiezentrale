@@ -6,15 +6,16 @@ The browser never talks to EOS. This service reads and writes through the integr
 work lock like every other EOS request. Reading never changes anything. Saving changes only the device it was
 asked for: a profile that another device uses, or that EOS ships, is copied under a new name that only this device
 gets; saving under the name of a profile that other devices use needs the explicit confirmation of the person.
-An efficiency curve that was edited applies exactly as drawn: the known efficiency of the device for that direction is
-removed (``removed`` in the answer), because EOS would scale the measured points by it, or replace them with a constant.
+An edited efficiency curve or temperature map applies as entered: the known efficiency of the device for that direction
+is removed (``removed`` in the answer), because EOS would scale the measured points by it, or replace them with a constant.
 EOS decides per direction, so the other direction and the document (``scale_efficiency_curves`` included) stay as they are.
 Like the storage limits, a map can be saved in the read mode too; ``WRITE_NEEDS_CONTROL`` makes saving depend on the
 integration controlling devices, in which case the page lets people try changes but does not store them.
 
-The efficiency curves are one physical model per direction (``energy/eos/profile_loss``): the ``curve`` operation fits it to
+The one-dimensional curves are one physical model per direction (``energy/eos/profile_loss``): the ``curve`` operation fits it to
 what EOS uses for the device, to the five handles a person moved or to the three values a person typed, and answers with the
-curve, the handles and the facts; the page only draws and sends. ``check`` finds what contradicts physics in the limit maps
+curve, the handles and the facts; the page only draws and sends. Temperature maps use the grid in the profile.
+``check`` finds what contradicts physics in the limit maps
 and the COP of a heat pump; it changes nothing by itself.
 """
 import asyncio
@@ -26,9 +27,9 @@ from urllib.error import HTTPError
 
 from ..energy.adapters.eos_profiles import ProfileAccess, eos_message
 from ..energy.eos.profile_checks import check_cop, fix_limit_maps, limit_map_issues
-from ..energy.eos.profile_estimate import SINGLE_VALUES, edited_efficiencies, keeps_value, valid_value
+from ..energy.eos.profile_estimate import BATTERY_EFFICIENCY_FIELDS, SINGLE_VALUES, edited_efficiencies, keeps_value, valid_value
 from ..energy.eos.profile_maps import (
-    DEFAULT_PROFILES, DEVICE_ID, DEVICE_TYPES, NAME, OVERRIDES, Rejected, default_profile, device_rows, heat_pump_problems, operating_point_view,
+    DEFAULT_PROFILES, DEVICE_ID, DEVICE_TYPES, NAME, OVERRIDES, Rejected, battery_efficiency_problems, default_profile, device_rows, heat_pump_problems, operating_point_view,
     profile_entries, profile_peers, profile_users, revision, save_target, schema_problems, vehicle_standard)
 from ..energy.eos.profile_view import curve_view, curve_views, standard_curves
 from ..energy.sdk.issues import failure_details
@@ -193,6 +194,17 @@ def _device(access, device_type, identity):
     return devices, row
 
 
+def _battery_efficiency_fields(access):
+    try:
+        properties = access.schema('battery').get('properties', {})
+    except HTTPError as error:
+        if error.code not in (404, 405):
+            raise
+        # Older profile stores may serve documents without a schema endpoint.
+        return []
+    return [key for key in BATTERY_EFFICIENCY_FIELDS if isinstance(properties, dict) and key in properties]
+
+
 def read_document(access, values):
     """The profile a device uses (or, with ``profile``, another one of the store to look at) with its origin, and
     the packaged profile to compare it with."""
@@ -224,7 +236,8 @@ def read_document(access, values):
         reference = {'name': reference_name, 'document': template, 'curves': curve_views(row['type'], template, row, peers=peers),
                      'standard': standard_curves(row['type'], template, row, peers=peers)}
     return {'status': 'available', 'device': row, 'profile': name, 'entry': {**entry, 'users': users},
-            'document': document, 'revision': revision(document), 'reference': reference, 'curves': curve_views(row['type'], document, row, peers=peers)}
+            'document': document, 'revision': revision(document), 'reference': reference, 'curves': curve_views(row['type'], document, row, peers=peers),
+            **({'battery_efficiency_fields': _battery_efficiency_fields(access)} if kind == 'battery' else {})}
 
 
 def read_curve(access, values):
@@ -314,10 +327,9 @@ def _save_profile(access, devices, row, values):
         if target not in entries:
             raise Rejected('profile_unknown')
     else:
-        # A curve that was edited applies exactly as drawn: EOS scales a direction only where the device has a known
-        # efficiency for it (or replaces the curve by it where the profile does not scale), so that value goes. The other
-        # direction and the document stay as they are.
-        for field in edited_efficiencies(device_type, access.document(kind, row['profile']), document):
+        # An edited efficiency curve or map applies as entered. A known device efficiency would scale it or take precedence.
+        base_document = access.document(kind, row['profile'])
+        for field in edited_efficiencies(device_type, base_document, document):
             if keeps_value(field, known.get(field, row['overrides'].get(field))):
                 continue
             known.pop(field, None)
@@ -325,8 +337,13 @@ def _save_profile(access, devices, row, values):
                 clear.append(field)
                 removed.append(field)
         problems = schema_problems(access.schema(kind), document)
+        if kind == 'battery':
+            problems.extend(battery_efficiency_problems(document))
+            # Removing a field of an existing profile needs an explicit value (null for a map, zero for a loss).
+            problems.extend({'path': key, 'code': 'required'} for key in BATTERY_EFFICIENCY_FIELDS
+                            if base_document.get(key) and key not in document)
         if problems:
-            raise Rejected('invalid_document', problems=problems)
+            raise Rejected('invalid_document', problems=problems[:20])
         target, created = save_target({'type': device_type, 'id': identity}, row['profile'], entries, users, values['name'], values['overwrite'])
         if not created and values['base']['revision'] != revision(access.document(kind, target)):
             raise Rejected('profile_changed')
@@ -338,6 +355,8 @@ def _save_profile(access, devices, row, values):
             raise
         if access.document(kind, target) != stored:
             raise ValueError('EOS did not confirm the profile')
+        if kind == 'battery' and any(stored.get(key) != document[key] for key in BATTERY_EFFICIENCY_FIELDS if key in document):
+            raise ValueError('EOS did not confirm the battery efficiency fields')
     problem = _adjust_device(access, device_type, identity, profile_key, target, row['profile'], clear, known)
     gone = {'removed': removed} if removed else {}
     if problem is not None:

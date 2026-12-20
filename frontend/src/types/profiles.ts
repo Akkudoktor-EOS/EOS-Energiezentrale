@@ -26,6 +26,8 @@ export type OverrideKey = keyof Overrides
 export const SINGLE_KEYS = ['charge_efficiency', 'discharge_efficiency', 'dc_to_ac_efficiency', 'ac_to_dc_efficiency'] as const
 export type SingleKey = (typeof SINGLE_KEYS)[number]
 export type SingleValues = Readonly<Partial<Record<SingleKey, number>>>
+export type EfficiencyMapKey = 'charge_efficiency_map' | 'discharge_efficiency_map'
+export type BatteryEfficiencyField = EfficiencyMapKey | 'standby_power_w' | 'self_discharge_per_day'
 
 export interface DeviceRow extends DeviceRef {
   /** Name of the battery or inverter profile; absent for a heat pump. */
@@ -100,7 +102,7 @@ export interface FactPoint {
  */
 export interface CurveView {
   readonly key: SingleKey
-  readonly mode: 'fitted' | 'few' | 'lossless' | 'off' | 'unused' | 'invalid'
+  readonly mode: 'fitted' | 'few' | 'lossless' | 'off' | 'unused' | 'invalid' | 'temperature_map'
   /** Where the curve comes from: the stored curve, scaled to the known efficiency, that value alone, an own curve of the device, the handles or the three values. */
   readonly source?: 'stored' | 'scaled' | 'constant' | 'device' | 'handles' | 'typed'
   /** How a known efficiency of the device applies to the curve; null while none is in force. */
@@ -206,6 +208,8 @@ export interface DocumentAnswer {
   readonly curves?: CurveViews
   /** The paired operating points of a custom heat pump map; null without a usable one. */
   readonly operating_view?: OperatingView | null
+  /** Optional battery profile fields this EOS supports, as declared by its schema. */
+  readonly battery_efficiency_fields?: readonly BatteryEfficiencyField[]
 }
 
 export interface Problem {

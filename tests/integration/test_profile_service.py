@@ -14,6 +14,8 @@ from custom_components.eos_energiezentrale.bridge import profiles as module
 from custom_components.eos_energiezentrale.bridge.profiles import ProfileService, validated
 
 CURVE = {'c_rate': [0.1, 0.5, 1.0], 'efficiency': [0.97, 0.96, 0.94]}
+EFFICIENCY_GRID = {'temperature_degC': [-5.0, 25.0], 'c_rate': [0.0, 0.5], 'values': [[0.88, 0.9], [0.95, 0.97]]}
+BATTERY_EFFICIENCY_FIELDS = ['charge_efficiency_map', 'discharge_efficiency_map', 'standby_power_w', 'self_discharge_per_day']
 LFP = {'battery_model': 'Generic LFP', 'charge_efficiency': {**CURVE, 'description': 'kept'}, 'discharge_efficiency': CURVE,
        'axes': {'temperature_degC': [0, 25], 'soc_percent': [0, 100]}, 'hard_cutoffs': {'charge_allowed_below_degC': 0.0}}
 HYBRID = {'inverter_model': 'Generic hybrid', 'dc_to_ac_efficiency': {'load_fraction': [0.1, 1], 'efficiency': [0.9, 0.95]},
@@ -78,6 +80,18 @@ class FakeEOS:
         self.schemas['battery']['properties']['efficiency_reference_capacity_wh'] = {
             'anyOf': [{'type': 'integer', 'exclusiveMinimum': 0}, {'type': 'null'}]}
         self.devices['electric_vehicles']['ev1'] = {'device_id': 'ev1', 'battery_profile': 'generic-ev', 'profile_adjustment': {}}
+
+    def support_temperature_maps(self):
+        properties = self.schemas['battery']['properties']
+        for key in BATTERY_EFFICIENCY_FIELDS[:2]:
+            properties[key] = {'anyOf': [{'$ref': '#/$defs/EfficiencyMap'}, {'type': 'null'}]}
+        properties['standby_power_w'] = {'type': 'number', 'minimum': 0}
+        properties['self_discharge_per_day'] = {'type': 'number', 'minimum': 0, 'exclusiveMaximum': 1}
+        axis = {'type': 'array', 'minItems': 1, 'items': {'type': 'number'}}
+        self.schemas['battery']['$defs'] = {'EfficiencyMap': {
+            'type': 'object', 'required': ['temperature_degC', 'c_rate', 'values'],
+            'properties': {'temperature_degC': axis, 'c_rate': axis, 'values': {'type': 'array', 'items': axis}},
+        }}
 
     def writes(self):
         return [call for call in self.calls if call[0] == 'PUT']
@@ -261,6 +275,69 @@ class SavingTests(ProfileServiceCase):
         document = deepcopy(LFP)
         document['charge_efficiency']['efficiency'] = [0.9, 0.9, 0.9]
         return document
+
+    async def test_temperature_fields_are_advertised_only_when_eos_supports_them(self):
+        legacy = await self.document('battery', 'bat_a')
+        self.assertEqual(legacy['battery_efficiency_fields'], [])
+        self.assertEqual(legacy['curves']['charge_efficiency']['mode'], 'fitted')
+        legacy['document']['charge_efficiency_map'] = deepcopy(EFFICIENCY_GRID)
+        refused = await self.save(legacy['document'], name='bat_a-lfp')
+        self.assertEqual(refused['reason'], 'invalid_document')
+        self.assertEqual(self.eos.writes(), [])
+        self.eos.support_temperature_maps()
+        modern = await self.document('battery', 'bat_a')
+        self.assertEqual(modern['battery_efficiency_fields'], BATTERY_EFFICIENCY_FIELDS)
+        self.assertEqual(modern['curves']['charge_efficiency']['mode'], 'fitted')
+
+    async def test_temperature_map_round_trip_preserves_fallback_curves_and_losses(self):
+        self.eos.support_temperature_maps()
+        base = {**deepcopy(LFP), 'charge_efficiency_map': deepcopy(EFFICIENCY_GRID),
+                'discharge_efficiency_map': {'temperature_degC': [25], 'c_rate': [0], 'values': [[1.0]]},
+                'standby_power_w': 9.5, 'self_discharge_per_day': 0.002}
+        self.eos.profiles['battery']['generic-lfp'] = (deepcopy(base), 'package')
+        answer = await self.document('battery', 'bat_b')
+        for key in ('charge_efficiency', 'discharge_efficiency'):
+            self.assertEqual(answer['curves'][key], {'key': key, 'mode': 'temperature_map'})
+            preview = await self.ask(op='curve', device_type='battery', device_id='bat_b', key=key, document=answer['document'],
+                                     shown={'idle': 0, 'proportional': 8, 'full': 10})
+            self.assertEqual(preview, {'key': key, 'status': 'available', 'mode': 'temperature_map'})
+        draft = answer['document']
+        draft['charge_efficiency_map']['values'][0][1] = 0.91
+        saved = await self.save(draft, device_id='bat_b', name='bat_b-lfp')
+        self.assertEqual(saved, {'status': 'saved', 'profile': 'bat_b-lfp', 'created': True, 'removed': ['charge_efficiency']})
+        current = await self.document('battery', 'bat_b')
+        self.assertEqual(current['document'], draft)
+        self.assertEqual(current['device']['overrides'], {'discharge_efficiency': 0.9})
+        self.assertEqual(self.eos.profiles['battery']['generic-lfp'], (base, 'package'))
+
+        removal = deepcopy(draft)
+        del removal['charge_efficiency_map']
+        self.eos.calls.clear()
+        refused = await self.save(removal, device_id='bat_b', base={'profile': 'bat_b-lfp', 'revision': current['revision']})
+        self.assertIn({'path': 'charge_efficiency_map', 'code': 'required'}, refused['problems'])
+        self.assertEqual(self.eos.writes(), [])
+        removal['charge_efficiency_map'] = None
+        saved = await self.save(removal, device_id='bat_b', base={'profile': 'bat_b-lfp', 'revision': current['revision']})
+        self.assertEqual(saved['status'], 'saved')
+        after = await self.document('battery', 'bat_b')
+        self.assertEqual(after['curves']['charge_efficiency']['mode'], 'fitted')
+        self.assertEqual(after['document'], removal)
+
+    async def test_invalid_temperature_map_or_losses_refuse_the_write(self):
+        self.eos.support_temperature_maps()
+        for field, value, path, code in (
+            ('charge_efficiency_map', {**EFFICIENCY_GRID, 'temperature_degC': [25, 25]}, 'charge_efficiency_map.temperature_degC', 'axis_order'),
+            ('charge_efficiency_map', {**EFFICIENCY_GRID, 'c_rate': [-1, 0.5]}, 'charge_efficiency_map.c_rate', 'range'),
+            ('discharge_efficiency_map', {**EFFICIENCY_GRID, 'values': [[0.9]]}, 'discharge_efficiency_map.values', 'length'),
+            ('discharge_efficiency_map', {**EFFICIENCY_GRID, 'values': [[0.9, 0.0], [1.01, 0.9]]}, 'discharge_efficiency_map.values', 'range'),
+            ('standby_power_w', -1, 'standby_power_w', 'range'),
+            ('self_discharge_per_day', 1, 'self_discharge_per_day', 'range'),
+        ):
+            with self.subTest(field=field, path=path, code=code):
+                refused = await self.save({**deepcopy(LFP), field: deepcopy(value)}, name='bat_a-lfp')
+                self.assertEqual(refused['reason'], 'invalid_document')
+                self.assertIn({'path': path, 'code': code}, refused['problems'])
+                self.assertEqual(self.eos.writes(), [])
 
     async def test_the_read_mode_saves_like_the_storage_limits(self):
         self.coordinator.app.armed = False

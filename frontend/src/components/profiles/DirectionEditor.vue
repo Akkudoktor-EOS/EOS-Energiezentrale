@@ -206,5 +206,6 @@ const knownHint = computed(() => (props.scales ? t('profiles.single_hint_scaled'
       <p v-if="knownBad" class="field-error" role="alert" data-single-bad>{{ t(switchable ? 'profiles.single_invalid_ac' : 'profiles.single_invalid') }}</p>
       <p v-if="doubleScaling" class="footnote" data-single-double>{{ t('profiles.single_double') }}</p>
     </div>
+    <slot />
   </section>
 </template>

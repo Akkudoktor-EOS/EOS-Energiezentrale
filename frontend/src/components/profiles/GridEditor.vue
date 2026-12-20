@@ -19,6 +19,7 @@ const props = defineProps<{
   rowUnit: string
   colLabel: string
   colUnit: string
+  colFactor?: number
   valueLabel: string
   valueUnit: string
   /** The shown number is the stored number times this. */
@@ -27,11 +28,15 @@ const props = defineProps<{
   /** The packaged map to compare with, and its name. */
   reference?: Grid | null
   referenceLabel?: string
-  tone: 'limit' | 'cop'
+  tone: 'limit' | 'cop' | 'efficiency'
 }>()
 const emit = defineEmits<{ edit: [edit: GridEdit] }>()
 const { host } = useSettingsStore()
 const { t } = host
+const column = (value: number | undefined) => {
+  if (value === undefined) return ''
+  return String(props.colFactor && props.colFactor !== 1 ? Number((value * props.colFactor).toPrecision(12)) : value)
+}
 
 const range = computed(() => gridRange(props.grid))
 const problems = computed<readonly GridProblem[]>(() => gridProblems(props.grid, props.rules))
@@ -40,7 +45,11 @@ const level = (value: number | null) => {
   if (value === null || !bounds) return 0
   return bounds[1] === bounds[0] ? 0.5 : (value - bounds[0]) / (bounds[1] - bounds[0])
 }
-const shown = (value: number | null) => (value === null ? '' : String(roundTo(value * props.factor, props.digits + 2)))
+const shown = (value: number | null) => {
+  if (value === null) return ''
+  const scaled = value * props.factor
+  return String(props.tone === 'efficiency' ? Number(scaled.toPrecision(12)) : roundTo(scaled, props.digits + 2))
+}
 const flagged = (row: number, col: number) => problems.value.some(item => item.row === row && item.col === col)
 const axisFlagged = (axis: 'row' | 'col', index: number) => problems.value.some(item => item.axis === axis && (axis === 'row' ? item.row : item.col) === index)
 const standard = (row: number, col: number): number | null => {
@@ -72,22 +81,23 @@ function cellChange(row: number, col: number, event: Event) {
     else (event.target as HTMLInputElement).value = shown(cell(props.grid, row, col))
     return
   }
-  emit('edit', { kind: 'cell', row, col, value: roundTo(value / props.factor, props.rules.valueDigits + 1) })
+  const stored = value / props.factor
+  emit('edit', { kind: 'cell', row, col, value: props.tone === 'efficiency' ? stored : roundTo(stored, props.rules.valueDigits + 1) })
 }
 function axisChange(axis: 'row' | 'col', index: number, event: Event) {
   const value = number(event)
   if (value === null) {
-    ;(event.target as HTMLInputElement).value = String((axis === 'row' ? props.grid.rows : props.grid.cols)[index] ?? '')
+    ;(event.target as HTMLInputElement).value = axis === 'row' ? String(props.grid.rows[index] ?? '') : column(props.grid.cols[index])
     return
   }
-  emit('edit', { kind: 'breakpoint', axis, index, value })
+  emit('edit', { kind: 'breakpoint', axis, index, value: axis === 'col' ? value / (props.colFactor ?? 1) : value })
 }
 const canRemove = (axis: 'row' | 'col') => (axis === 'row' ? props.grid.rows.length : props.grid.cols.length) > props.rules.minAxis
 </script>
 
 <template>
   <section class="pe-grid" :class="tone" :data-grid="id">
-    <h3>{{ title }}</h3>
+    <h3 v-if="title">{{ title }}</h3>
     <p class="footnote">{{ t('profiles.grid_axes', { rows: rowLabel, cols: colLabel, value: valueLabel, unit: valueUnit }) }}</p>
     <div class="series-legend">
       <span v-if="range"><i class="swatch low" />{{ host.decimal(range[0] * factor, digits) }} {{ valueUnit }}</span>
@@ -100,8 +110,8 @@ const canRemove = (axis: 'row' | 'col') => (axis === 'row' ? props.grid.rows.len
           <tr>
             <th scope="col" class="corner">{{ rowLabel }} ↓ · {{ colLabel }} →</th>
             <th v-for="(col, c) in grid.cols" :key="c" scope="col">
-              <input type="number" step="any" class="axis" :class="{ bad: axisFlagged('col', c) }" :value="col" :aria-label="`${colLabel} ${c + 1} (${colUnit})`" :data-col="c" @change="axisChange('col', c, $event)">
-              <button v-if="canRemove('col')" type="button" class="btn ghost pe-remove" :aria-label="t('profiles.remove_col', { value: `${col} ${colUnit}` })" :data-remove-col="c" @click="emit('edit', { kind: 'remove', axis: 'col', index: c })">×</button>
+              <input type="number" step="any" class="axis" :class="{ bad: axisFlagged('col', c) }" :value="column(col)" :aria-label="`${colLabel} ${c + 1} (${colUnit})`" :data-col="c" @change="axisChange('col', c, $event)">
+              <button v-if="canRemove('col')" type="button" class="btn ghost pe-remove" :aria-label="t('profiles.remove_col', { value: `${column(col)} ${colUnit}` })" :data-remove-col="c" @click="emit('edit', { kind: 'remove', axis: 'col', index: c })">×</button>
             </th>
             <th scope="col"><button type="button" class="btn ghost" :data-add-col="id" @click="emit('edit', { kind: 'add', axis: 'col' })">{{ t('profiles.add_col') }}</button></th>
           </tr>
@@ -117,7 +127,7 @@ const canRemove = (axis: 'row' | 'col') => (axis === 'row' ? props.grid.rows.len
                 step="any"
                 :class="{ bad: flagged(r, c) }"
                 :value="shown(cell(grid, r, c))"
-                :aria-label="t('profiles.cell_aria', { row: `${row} ${rowUnit}`, col: `${col} ${colUnit}` })"
+                :aria-label="t('profiles.cell_aria', { row: `${row} ${rowUnit}`, col: `${column(col)} ${colUnit}` })"
                 :data-cell="`${r}-${c}`"
                 @change="cellChange(r, c, $event)"
               >
@@ -128,6 +138,6 @@ const canRemove = (axis: 'row' | 'col') => (axis === 'row' ? props.grid.rows.len
       </table>
     </div>
     <p class="pe-tools"><button type="button" class="btn ghost" :data-add-row="id" @click="emit('edit', { kind: 'add', axis: 'row' })">{{ t('profiles.add_row') }}</button></p>
-    <p v-for="code in [...new Set(problems.map(item => item.code))]" :key="code" class="field-error" role="alert">{{ t(`profiles.problem_grid_${code}`) }}</p>
+    <p v-for="code in [...new Set(problems.map(item => item.code))]" :key="code" class="field-error" role="alert">{{ t(tone === 'efficiency' && ['axis_range', 'value_range', 'too_few'].includes(code) ? `profiles.problem_efficiency_grid_${code}` : `profiles.problem_grid_${code}`) }}</p>
   </section>
 </template>
