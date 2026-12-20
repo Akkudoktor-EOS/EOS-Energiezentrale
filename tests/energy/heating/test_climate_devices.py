@@ -23,7 +23,7 @@ def rejection(row):
     ({**BASE, 'entity': 'climate.Living'}, ('invalid_type', ('entity',))),
     ({'entity': 'climate.living'}, ('invalid_type', ('room_entity',))),
     ({**BASE, 'room_entity': 'binary_sensor.room'}, ('invalid_type', ('room_entity',))),
-    ({**BASE, 'occupancy_entity': 'sensor.couch'}, ('invalid_type', ('occupancy_entity',))),
+    ({**BASE, 'occupancy_entity': 'sensor.occupancy'}, ('invalid_type', ('occupancy_entity',))),
     ({**BASE, 'nominal_w': 100}, ('out_of_range', ('nominal_w',))),
     ({**BASE, 'nominal_w': True}, ('out_of_range', ('nominal_w',))),
     ({**BASE, 'nominal_w': 'big'}, ('out_of_range', ('nominal_w',))),
@@ -96,7 +96,7 @@ def test_discovery_offers_climate_entities_with_a_heating_mode_only():
         'climate.broken': {'state': 'heat', 'attributes': {'hvac_modes': 'heat'}},
         'sensor.room': {'state': '20', 'attributes': {'device_class': 'temperature', 'unit_of_measurement': '°C'}},
         'sensor.power': {'state': '5', 'attributes': {'device_class': 'power'}},
-        'binary_sensor.couch': {'state': 'on', 'attributes': {'device_class': 'occupancy', 'friendly_name': 'Couch'}},
+        'binary_sensor.occupancy': {'state': 'on', 'attributes': {'device_class': 'occupancy', 'friendly_name': 'Occupancy'}},
         'binary_sensor.door': {'state': 'off', 'attributes': {'device_class': 'door'}},
         'input_boolean.home': {'state': 'on', 'attributes': {}},
     }
@@ -106,7 +106,7 @@ def test_discovery_offers_climate_entities_with_a_heating_mode_only():
     assert (split['configured'], split['assumed_state'], split['setpoint'], split['minimum_c'], split['step']) == (True, True, True, 16.0, 1.0)
     assert (split['suggested_fan_high'], split['suggested_fan_quiet']) == ('Max', '')
     assert [row['entity'] for row in found['temperature']] == ['sensor.room']
-    assert [row['entity'] for row in found['occupancy']] == ['binary_sensor.couch', 'input_boolean.home']
+    assert [row['entity'] for row in found['occupancy']] == ['binary_sensor.occupancy', 'input_boolean.home']
 
 
 def test_a_unit_that_only_sets_a_temperature_range_is_marked_as_not_controllable():

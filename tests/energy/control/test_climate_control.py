@@ -13,7 +13,7 @@ from custom_components.eos_energiezentrale.energy.sdk.failures import BackendErr
 from helpers.climate import FAN_MODES, FakeHA, climate, plan, sensor
 from helpers.common import NOW
 
-LIVING, ROOM, COUCH = 'climate.living', 'sensor.room', 'binary_sensor.couch'
+LIVING, ROOM, OCCUPANCY = 'climate.living', 'sensor.room', 'binary_sensor.occupancy'
 BEDROOM, BEDROOM_ROOM = 'climate.bedroom', 'sensor.bedroom'
 DEVICE = {'entity': LIVING, 'room_entity': ROOM, 'fan_high': 'Max'}
 
@@ -379,9 +379,9 @@ def test_the_off_mode_reads_no_device_and_writes_nothing(tmp_path):
 
 
 def test_the_off_mode_still_reports_the_occupancy_for_eos(tmp_path):
-    plant = Plant(tmp_path, mode='off', devices=[{**DEVICE, 'occupancy_entity': COUCH}], rows={COUCH: {'state': 'on'}})
+    plant = Plant(tmp_path, mode='off', devices=[{**DEVICE, 'occupancy_entity': OCCUPANCY}], rows={OCCUPANCY: {'state': 'on'}})
     plant.cycle(power=1500.0)
-    assert (plant.control.occupied, plant.ha.reads, plant.ha.calls) == (True, [[COUCH]], [])
+    assert (plant.control.occupied, plant.ha.reads, plant.ha.calls) == (True, [[OCCUPANCY]], [])
 
 
 def test_the_set_point_follows_the_thresholds_and_a_planned_heat_switches_an_off_unit_on(tmp_path):
@@ -446,28 +446,28 @@ def test_a_rising_set_point_is_written_at_once_but_two_writes_keep_their_distanc
 
 
 def test_the_fan_is_quiet_while_the_room_is_occupied(tmp_path):
-    plant = Plant(tmp_path, devices=[{**DEVICE, 'fan_quiet': 'Min', 'occupancy_entity': COUCH}],
-                  rows={COUCH: {'state': 'on'}})
+    plant = Plant(tmp_path, devices=[{**DEVICE, 'fan_quiet': 'Min', 'occupancy_entity': OCCUPANCY}],
+                  rows={OCCUPANCY: {'state': 'on'}})
     plant.cycle(power=1500.0)
     assert ('set_fan_mode', {'fan_mode': 'Min'}) in plant.services()
-    plant.ha.rows[COUCH] = {'state': 'off'}
+    plant.ha.rows[OCCUPANCY] = {'state': 'off'}
     plant.cycle(1, power=1500.0)
     assert plant.services()[-1] == ('set_fan_mode', {'fan_mode': 'Max'})
     assert plant.control.occupied is False
 
 
 def test_an_unreadable_occupancy_sensor_keeps_the_fan_high_and_reports_no_presence(tmp_path):
-    plant = Plant(tmp_path, devices=[{**DEVICE, 'fan_quiet': 'Min', 'occupancy_entity': COUCH}],
-                  rows={COUCH: {'state': 'unavailable'}})
+    plant = Plant(tmp_path, devices=[{**DEVICE, 'fan_quiet': 'Min', 'occupancy_entity': OCCUPANCY}],
+                  rows={OCCUPANCY: {'state': 'unavailable'}})
     plant.cycle(power=1500.0)
     assert plant.device()['wanted']['fan_mode'] == 'Max'
     assert plant.control.occupied is None
 
 
 def test_presence_is_true_when_any_sensor_reports_someone(tmp_path):
-    rows = {COUCH: {'state': 'off'}, 'binary_sensor.bed': {'state': 'on'}, BEDROOM: climate(), BEDROOM_ROOM: sensor(19.0)}
+    rows = {OCCUPANCY: {'state': 'off'}, 'binary_sensor.bed': {'state': 'on'}, BEDROOM: climate(), BEDROOM_ROOM: sensor(19.0)}
     plant = Plant(tmp_path, rows=rows, devices=[
-        {**DEVICE, 'occupancy_entity': COUCH}, {'entity': BEDROOM, 'room_entity': BEDROOM_ROOM, 'occupancy_entity': 'binary_sensor.bed'}])
+        {**DEVICE, 'occupancy_entity': OCCUPANCY}, {'entity': BEDROOM, 'room_entity': BEDROOM_ROOM, 'occupancy_entity': 'binary_sensor.bed'}])
     plant.cycle(power=1500.0)
     assert plant.control.occupied is True
 
