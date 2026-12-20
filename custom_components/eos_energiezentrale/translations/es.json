@@ -2352,10 +2352,12 @@
         "description": "¿Con qué arranca EOS el aparato? Sin interruptor EOS solo muestra la mejor hora de inicio.",
         "data": {
           "entity": "Interruptor, botón o selección de programa (opcional)",
-          "auto": "Arrancar solo"
+          "auto": "Arrancar solo",
+          "shadow": "Prueba: solo registrar el inicio"
         },
         "data_description": {
-          "auto": "Apagado: EOS solo sugiere. Encendido: EOS lo enciende a la mejor hora."
+          "auto": "Apagado: EOS solo sugiere. Encendido: EOS lo enciende a la mejor hora.",
+          "shadow": "Solo con «Arrancar solo» apagado: el inicio se planifica y comprueba como siempre, pero solo se registra y no se conmuta nada. «Arrancar solo» tiene prioridad."
         }
       },
       "appliance_found": {
@@ -6175,10 +6177,12 @@
           "description": "¿Con qué arranca EOS el aparato? Sin interruptor EOS solo muestra la mejor hora de inicio.",
           "data": {
             "entity": "Interruptor, botón o selección de programa (opcional)",
-            "auto": "Arrancar solo"
+            "auto": "Arrancar solo",
+            "shadow": "Prueba: solo registrar el inicio"
           },
           "data_description": {
-            "auto": "Apagado: EOS solo sugiere. Encendido: EOS lo enciende a la mejor hora."
+            "auto": "Apagado: EOS solo sugiere. Encendido: EOS lo enciende a la mejor hora.",
+            "shadow": "Solo con «Arrancar solo» apagado: el inicio se planifica y comprueba como siempre, pero solo se registra y no se conmuta nada. «Arrancar solo» tiene prioridad."
           }
         },
         "found": {
