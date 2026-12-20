@@ -2352,10 +2352,12 @@
         "description": "How does EOS start the appliance? Without a switch EOS only shows the best start time.",
         "data": {
           "entity": "Switch, button or program selection (optional)",
-          "auto": "Start by itself"
+          "auto": "Start by itself",
+          "shadow": "Trial run: only record the start"
         },
         "data_description": {
-          "auto": "Off: EOS only suggests. On: EOS switches on at the best time."
+          "auto": "Off: EOS only suggests. On: EOS switches on at the best time.",
+          "shadow": "Only with \"Start by itself\" off: the start is planned and checked as usual, but only recorded and nothing is switched. \"Start by itself\" wins."
         }
       },
       "appliance_found": {
@@ -6177,10 +6179,12 @@
           "description": "How does EOS start the appliance? Without a switch EOS only shows the best start time.",
           "data": {
             "entity": "Switch, button or program selection (optional)",
-            "auto": "Start by itself"
+            "auto": "Start by itself",
+            "shadow": "Trial run: only record the start"
           },
           "data_description": {
-            "auto": "Off: EOS only suggests. On: EOS switches on at the best time."
+            "auto": "Off: EOS only suggests. On: EOS switches on at the best time.",
+            "shadow": "Only with \"Start by itself\" off: the start is planned and checked as usual, but only recorded and nothing is switched. \"Start by itself\" wins."
           }
         },
         "found": {

@@ -1427,13 +1427,32 @@ begrenzt die Steuerung eines anderen, gesteuerten Bereichs nicht.
   liefert die Panel-Aktion `shadow`; die Diagnose enthält sie ohne Entitätsnamen.
 
 **Wo er nicht angeboten wird:** Plugins mit eigener Verbindung (Modbus, HTTP, OCPP:
-Fronius direkt, Deye, Huawei, go-e, NRGkick lokal, OCPP, Victron Modbus) schreiben nicht
+Fronius direkt, Deye, Huawei, NRGkick lokal, OCPP, Victron Modbus) schreiben nicht
 über Home Assistant; ihre Befehle ließen sich nicht zurückhalten. Für sie ist der
 Probebetrieb gesperrt, das Panel nennt den Grund, und die API lehnt die Anforderung
 ab. Bei einer Speichergruppe gilt er nur, wenn alle Speicher über Home Assistant
-schreiben. Haushaltsgeräte haben keinen Probebetrieb: Ihr automatischer Start bleibt
-je Gerät eine eigene Freigabe, und der Start läuft über Dienstaufrufe mit Rückmeldung,
-die sich nicht ohne Weiteres nachbilden lässt.
+schreiben. Eine Ausnahme ist die **go-e Wallbox (lokale HTTP-API v2)**: Das Plugin fragt vor
+jedem eigenen Schreibzugriff den Probebetrieb und hält ihn zurück. Es hält dann den
+gewünschten Zustand als `goe.frc` (Freigabe: 1 aus, 2 an), `goe.amp` (Strom) und
+`goe.psm` (Phasen) fest, sendet nichts, wartet auf keine Rückmeldung (die Wallbox
+gehorcht der anderen Steuerung, ihre Rückmeldung weicht ab) und startet keine
+Wiederherstellung (Pause erzwingen, Abstecken simulieren). Die Phasenumschaltung gilt als
+gesendet. Gelesen wird wie immer; beim Wechsel auf Ein beginnt das Plugin mit dem echten
+Zustand der Wallbox.
+
+**Haushaltsgeräte** haben einen eigenen Probebetrieb je Gerät: das Feld **Probebetrieb: Start
+nur protokollieren** (Panel und Einrichtung, neben „Selbst starten“). Ist der automatische
+Start an, gilt er und das Gerät startet wirklich. Ist er aus und der Probebetrieb an, wird der
+Lauf genau wie ein automatischer geplant und geprüft (EOS-Plan, Importgrenze, Freigabe und
+Bereitschaft; fehlt etwas, erscheint derselbe Hinweis wie sonst), aber zum Startzeitpunkt wird
+der Start nur festgehalten: Entität, Programm und Zeit. Es wird nichts gesendet, ein
+Einschalter wird nicht geschaltet, EOS bekommt keinen Startzeitpunkt gemeldet, und im Protokoll
+steht einmal `Appliance start recorded in shadow mode`. Der Lauf gilt danach als erledigt und
+wird nicht wiederholt; ein tägliches Gerät geht mit seinem nächsten Zeitfenster weiter. Das
+Panel zeigt auf der Gerätekarte den letzten festgehaltenen Start („Probebetrieb: Start 02:00
+protokolliert“), die Diagnose die Liste unter `appliances` ohne Entitätsnamen. Die Liste liegt
+nur im Arbeitsspeicher. Ist ein Gerät nur ausgeschaltet, zählt es im Probebetrieb als startbereit;
+der echte Start würde es zuerst einschalten.
 
 **Speicherung:** Der Probebetrieb steht getrennt in
 `.storage/eos_energiezentrale/<config-entry-id>/control_shadow.json`. In

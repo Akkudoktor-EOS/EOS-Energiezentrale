@@ -1149,6 +1149,13 @@ Transport (Modbus, HTTP, OCPP) lässt das Attribut auf `False`; auch ein einzeln
 vorbei würde den Probebetrieb unterlaufen. Bestätigungen laufen über `confirmed_state`; im Probebetrieb
 kehrt es sofort mit dem gelesenen Zustand zurück.
 
+Ein Plugin mit eigenem Transport kann den Probebetrieb trotzdem anbieten, wenn es `shadow_capable = True`
+setzt (Klassenattribut von `WallboxDriver`). Es übergibt dann **jeden** Schreibzugriff zuerst an
+`self.ha.hold(schlüssel, wert)` (der Schlüssel ist der eigene Name der Einstellung, etwa `goe.amp`) und
+sendet nichts, solange der Aufruf `True` liefert. Im Probebetrieb darf es außerdem auf keine Rückmeldung
+warten und keine Wiederherstellung starten; es rechnet den gewünschten Zustand und hält ihn fest. Ohne
+Adapter (`self.ha` ist `None`) liefert `hold` nie `True`. Das go-e-Plugin (`goe_http_v2`) macht es so.
+
 ### Ladestand halten (`soc_source`)
 
 `BatteryReading` hat das nachgestellte, optionale Feld `soc_source`. `BatteryDriver.read` setzt es

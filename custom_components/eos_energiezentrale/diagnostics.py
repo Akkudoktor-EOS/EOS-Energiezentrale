@@ -2,6 +2,7 @@
 
 
 from .energy.control.drivers import PLUGIN_ERRORS
+from .energy.control.shadow import ShadowState
 from .energy.sdk.issues import IssueLog
 from .const import DOMAIN
 
@@ -36,6 +37,10 @@ def shadow_diagnostics(coordinator):
         areas = view(commands=True)
     if not isinstance(areas, dict):
         return {}
+    shadow = getattr(coordinator.app, 'shadow', None)
+    if isinstance(shadow, ShadowState) and (recorded := shadow.view('appliances'))['version']:
+        # Starts of appliances in shadow mode are not a control area: recorded, but never switched.
+        areas = {**areas, 'appliances': {**recorded, 'available': True, 'direct': False, 'active': True}}
     return {area: {**{key: value for key, value in state.items() if key not in ('commands', 'last')},
                    'commands': [{**{key: value for key, value in command.items() if key != 'writes'},
                                  'writes': [{'domain': entity.split('.', 1)[0], 'value': value}

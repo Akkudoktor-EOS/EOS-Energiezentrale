@@ -232,7 +232,10 @@ Technisch hält der Adapter je Bereich Schreibzugriffe zurück
 (`energy/control/shadow.py`); Treiber, Bestätigungen und Wiederholungen bleiben
 unverändert und warten im Probebetrieb nicht. Plugins mit eigener Verbindung
 (`writes_via_home_assistant` nicht gesetzt, siehe [PLUGINS.md](PLUGINS.md)) bieten
-ihn nicht an.
+ihn nicht an. Ausnahme: ein Plugin mit `shadow_capable = True` fragt vor jedem eigenen
+Schreibzugriff `self.ha.hold(schlüssel, wert)` und sendet nichts, solange es `True` liefert
+(go-e). Haushaltsgeräte haben ein eigenes Feld `shadow` (`energy/control/appliances.py`):
+bei `auto` aus wird der Start nur festgehalten (`ShadowState`, Bereich `appliances`).
 
 ## Persistente Steuerfreigabe
 

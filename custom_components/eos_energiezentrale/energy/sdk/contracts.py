@@ -219,6 +219,10 @@ class WallboxDriver(ABC):
     #: Shadow mode (control area computes, writes nothing) needs it: a plugin with a transport of
     #: its own would still write, so shadow mode is refused for it.
     writes_via_home_assistant: ClassVar[bool] = False
+    #: True if a plugin with a transport of its own holds every write back in shadow mode:
+    #: it passes each setting to ``self.ha.hold(key, value)`` and sends nothing while that
+    #: returns True (``self.ha`` is None outside the controller).
+    shadow_capable: ClassVar[bool] = False
     device_key: ClassVar[str | None] = None
     measurement_keys: ClassVar[tuple[str, ...]] = ("car",)
     info: ClassVar[PluginInfo]
