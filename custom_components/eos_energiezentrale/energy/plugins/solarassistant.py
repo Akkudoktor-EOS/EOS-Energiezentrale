@@ -277,11 +277,12 @@ class SolarAssistant(BatteryDriver):
         Within a step (the larger of ``current_step_a`` and ``current_step_percent`` of the wanted value) a
         reported current is left alone, but never above the highest one (an own cap of the user). Exact, so
         written at once: the lowest value (0 A), the highest (also the release) and, below the step, a
-        current that is less than ``needed`` (a support discharge)."""
+        current that is less than ``needed`` (a support discharge). The lowest value never stands for a higher
+        one: 0 A blocks, so it is left only when 0 A is wanted."""
         if wanted <= low or wanted >= high:
             return wanted - .5, wanted + .5
         step = max(self.values['current_step_a'], wanted * self.values['current_step_percent'] / 100)
-        return max(wanted - step, needed - .5), min(wanted + step, high + .5)
+        return max(wanted - step, needed - .5, low + .5), min(wanted + step, high + .5)
 
     def _steps(self, command, rows, states, now):
         """The wanted settings in the order they are sent, and the band of each current; ``command`` None is

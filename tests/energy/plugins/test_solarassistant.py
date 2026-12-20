@@ -561,6 +561,20 @@ def test_zero_ampere_and_the_maximum_are_written_at_once_even_when_close_to_the_
     assert 'max_charge_current' not in rig.wrote()
 
 
+def test_a_reported_zero_never_stands_for_a_small_wanted_current():
+    # 75 W at 50 V: 1 A. Within the step of 2 A, but 0 A blocks discharging, so it is written.
+    rig = Rig()
+    set_voltage(rig, 50.0)
+    rig.ha.rows[entity('max_discharge_current')]['state'] = '0'
+    rig.apply(BatteryCommand('limits', 3000, 75))
+    assert rig.wrote()['max_discharge_current'] == 1
+    # A reported 1 A stands for a wanted 2 A (100 W): no write.
+    rig = Rig()
+    set_voltage(rig, 50.0)
+    rig.ha.rows[entity('max_discharge_current')]['state'] = '1'
+    rig.apply(BatteryCommand('limits', 3000, 100))
+    assert 'max_discharge_current' not in rig.wrote()
+
 def test_a_release_writes_the_maximum_and_zero_grid_current_whatever_the_reported_values_are():
     rig = Rig()
     rig.ha.rows[entity('max_charge_current')]['state'] = '149'
