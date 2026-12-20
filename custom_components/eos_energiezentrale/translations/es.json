@@ -2589,7 +2589,7 @@
           "vehicle_match_window_s": "Ventana de detección del vehículo (s)"
         },
         "data_description": {
-          "battery_soc_hold_h": "Cuánto tiempo sigue siendo válido un nivel de carga que solo se informa al cambiar. Sin plan o con nivel de carga desconocido, el almacenamiento funciona en autoconsumo y no se descarga por debajo del mínimo.",
+          "battery_soc_hold_h": "Cuánto tiempo sigue siendo válido un nivel de carga que solo se informa al cambiar. Sin plan, el almacenamiento funciona en autoconsumo hasta el mínimo; con nivel de carga desconocido no se descarga.",
           "vehicle_match_window_s": "Tiempo máximo entre \"enchufado\" en el wallbox y en el vehículo para una asignación automática."
         }
       },

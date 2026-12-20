@@ -2589,7 +2589,7 @@
           "vehicle_match_window_s": "Zeitfenster Fahrzeugerkennung (s)"
         },
         "data_description": {
-          "battery_soc_hold_h": "Wie lange ein Ladestand gilt, der nur bei Änderung gemeldet wird. Ohne Plan oder bei unbekanntem Ladestand arbeitet der Speicher im Eigenverbrauch und entlädt nicht unter das Minimum.",
+          "battery_soc_hold_h": "Wie lange ein Ladestand gilt, der nur bei Änderung gemeldet wird. Ohne Plan arbeitet der Speicher im Eigenverbrauch bis zum Mindestladestand; bei unbekanntem Ladestand entlädt er nicht.",
           "vehicle_match_window_s": "Höchster Abstand zwischen „eingesteckt“ an Wallbox und Fahrzeug für eine automatische Zuordnung."
         }
       },
