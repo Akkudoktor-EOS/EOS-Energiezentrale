@@ -182,3 +182,30 @@ def normal_day(cycle_s=20, **extra):
         rig.read()
         writes.update(rig.wrote().keys())
     return rig, writes
+
+
+def reporting_on_change_day(cycle_s=20, **extra):
+    """24 h at a constant limit with a voltage sensor that reports only when its value changes.
+
+    The voltage swings slowly by +-0.4 V around 53 V (period 6 h) and the sensor reports it at 0.1 V steps, so
+    that its updates are minutes apart and sometimes more than half an hour. It is also ``unavailable``
+    for 20 min at 03:00 into the run, 40 min at 09:00 and 5 min at 15:00. The state of charge and the
+    power are reported every cycle. Returns (Rig, Counter of the writes, Counter of the sources of the voltage)."""
+    rig = Rig(**extra)
+    voltage = rig.ha.rows['sensor.test_battery_voltage']
+    writes, sources, shown, reported = Counter(), Counter(), None, rig.now
+    outages = ((3 * 3600, 20 * 60), (9 * 3600, 40 * 60), (15 * 3600, 5 * 60))
+    for cycle in range(24 * 3600 // cycle_s):
+        seconds = cycle * cycle_s
+        rig.at(seconds=seconds)
+        value = round(53 + .4 * sin(2 * pi * seconds / (6 * 3600)), 1)
+        if any(start <= seconds < start + length for start, length in outages):
+            voltage['state'], shown, reported = 'unavailable', None, rig.now
+        elif value != shown:
+            voltage['state'], shown, reported = str(value), value, rig.now
+        voltage['last_reported'] = reported.isoformat()      # the sensor says nothing while its value stays
+        rig.apply(BatteryCommand('limits', 3000, 3000))
+        rig.read()
+        writes.update(rig.wrote().keys())
+        sources[rig.driver.read_diagnostics['voltage_source']] += 1
+    return rig, writes, sources

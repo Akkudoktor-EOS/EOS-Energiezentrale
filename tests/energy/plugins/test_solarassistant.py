@@ -16,7 +16,8 @@ from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryCo
 from custom_components.eos_energiezentrale.energy.sdk.device_io import ScopedHardwareAdapter
 from custom_components.eos_energiezentrale.energy.sdk.failures import DeviceReadError, PluginParameterError
 from helpers.common import NOW
-from helpers.solarassistant import CHARGE_V, IDLE_V, Rig, SolarAssistantHA, entity, normal_day, parameters
+from helpers.solarassistant import (CHARGE_V, IDLE_V, Rig, SolarAssistantHA, entity, normal_day, parameters,
+                                    reporting_on_change_day)
 
 GRID = BatteryCommand('grid_charge', 5000, 0)
 AUTO_STATE = {'grid_charge': 'Disabled', 'max_grid_charge_current': '0', 'voltage_point_3': str(IDLE_V),
@@ -212,6 +213,7 @@ def test_shadow_mode_records_what_would_be_written_remembers_nothing_and_does_no
     assert ha.writes == []
     assert driver._sent == {} and driver.unconfirmed == ()
     assert driver.read_diagnostics['writes'] == {}, 'nothing is written, so nothing is counted'
+    assert driver.read_diagnostics['voltage_source'] == 'measured', 'the same voltage as live, computed the same way'
     last = state.last('battery')
     assert last['writes'][entity('grid_charge')] == 'Enabled' and last['writes'][entity('grid_charge_point_3')] == 'on'
     assert last['count'] == 3, 'the same command each cycle, counted once'
@@ -272,9 +274,9 @@ def test_watt_is_divided_by_the_battery_voltage_rounded_down_to_whole_ampere_and
 
 def test_the_nominal_voltage_replaces_a_stale_or_implausible_measurement_and_an_own_maximum_caps_the_current():
     rig = Rig(battery_nominal_voltage=40)
-    rig.ha.rows['sensor.test_battery_voltage']['last_reported'] = (NOW - timedelta(minutes=10)).isoformat()
+    rig.ha.rows['sensor.test_battery_voltage']['last_reported'] = (NOW - timedelta(minutes=40)).isoformat()   # older than 30 min
     rig.apply(BatteryCommand('limits', 2000, 0))
-    assert rig.state('max_charge_current') == '50'
+    assert rig.state('max_charge_current') == '50' and rig.driver.read_diagnostics['voltage_source'] == 'nominal'
     rig = Rig(battery_nominal_voltage=40)
     rig.ha.rows['sensor.test_battery_voltage']['state'] = '5'          # not plausible
     rig.apply(BatteryCommand('limits', 2000, 0))
@@ -471,7 +473,7 @@ def test_the_window_switches_come_all_six_or_none_and_grid_charging_needs_one_wa
     {'charge_target': 47}, {'idle_target': 56}, {'charge_target': 5000}, {'target_control': 'capacity', 'charge_target': 101},
     {'window_margin_min': 31}, {'grid_to_battery_efficiency': .2}, {'grid_to_battery_efficiency': 1.1},
     {'battery_nominal_voltage': 3}, {'readback_timeout_s': 5}, {'current_step_a': 0},
-    {'current_step_percent': 51}, {'current_step_percent': -1}, {'max_current_a': 0}, {'normal_work_mode': 'Bad\nMode'}])
+    {'current_step_percent': 51}, {'current_step_percent': -1}, {'voltage_max_age_s': 59}, {'voltage_max_age_s': 21601}, {'max_current_a': 0}, {'normal_work_mode': 'Bad\nMode'}])
 def test_invalid_numbers_times_and_targets_are_refused_with_their_field(change):
     with pytest.raises(PluginParameterError) as error:
         build(**change)
@@ -707,3 +709,89 @@ def test_a_normal_day_costs_a_few_dozen_writes_not_hundreds():
     assert sum(writes.values()) <= 60
     assert max(writes.values()) <= 24, 'a current is written about once an hour, as the plan changes'
     assert not any(count > 48 for day in rig.driver.read_diagnostics['writes'].values() for count in day.values())
+
+
+# The battery voltage of a sensor that reports only when its value changes -------------------------------
+def silence(rig, seconds):
+    """The voltage sensor last reported ``seconds`` ago (its value stays what it was)."""
+    rig.ha.rows['sensor.test_battery_voltage']['last_reported'] = (rig.now - timedelta(seconds=seconds)).isoformat()
+
+
+def test_a_voltage_that_has_not_been_reported_for_ten_minutes_still_converts_the_limit():
+    # 6500 W at 53.2 V are 122 A, at the nominal 48 V they would be 135 A, which is 11 % too much.
+    rig = Rig()
+    set_voltage(rig, 53.2)
+    silence(rig, 600)
+    rig.apply(BatteryCommand('limits', 6500, 6500))
+    assert rig.wrote()['max_charge_current'] == 122
+    assert rig.driver.read_diagnostics['voltage_source'] == 'measured'
+    # Older than the age that is set, the nominal voltage applies as long as nothing was measured before.
+    rig = Rig(voltage_max_age_s=300)
+    set_voltage(rig, 53.2)
+    silence(rig, 600)
+    rig.apply(BatteryCommand('limits', 6500, 6500))
+    assert rig.wrote()['max_charge_current'] == 135
+    assert rig.driver.read_diagnostics['voltage_source'] == 'nominal'
+
+
+def test_the_last_measured_voltage_goes_on_when_the_sensor_is_stale_unavailable_unknown_or_implausible():
+    rig = Rig()
+    command = BatteryCommand('limits', 6500, 6500)
+    set_voltage(rig, 53.2)
+    rig.apply(command)
+    assert rig.wrote()['max_charge_current'] == 122
+    for number, (state, unit) in enumerate((('53.2', 'V'), ('unavailable', 'V'), ('unknown', 'V'), ('5', 'V'),
+                                             ('1200', 'V'), ('53.2', 'mV'), ('', 'V')), 1):
+        rig.at(minutes=60 * number)
+        row = rig.ha.rows['sensor.test_battery_voltage']
+        row['state'], row['attributes']['unit_of_measurement'] = state, unit
+        if state == '53.2' and unit == 'V':
+            silence(rig, 3600)                                   # reported an hour ago, not changed since
+        rig.apply(command)
+        assert rig.writes() == [], f'{state} {unit}'
+        assert rig.driver.read_diagnostics['voltage_source'] == 'held'
+    # The sensor reports again: another voltage is a real change, not a switch of the source.
+    rig.at(minutes=600)
+    row = rig.ha.rows['sensor.test_battery_voltage']
+    row['state'], row['attributes']['unit_of_measurement'] = '48.0', 'V'
+    rig.apply(command)
+    assert rig.wrote()['max_charge_current'] == 135 and rig.driver.read_diagnostics['voltage_source'] == 'measured'
+
+
+def test_the_nominal_voltage_applies_before_the_first_measurement_and_after_a_week_without_one():
+    rig = Rig(battery_nominal_voltage=48)
+    set_voltage(rig, 'unavailable')
+    rig.apply(BatteryCommand('limits', 6000, 0))
+    assert rig.wrote()['max_charge_current'] == 125 and rig.driver.read_diagnostics['voltage_source'] == 'nominal'
+    set_voltage(rig, 53.2)
+    rig.at(minutes=1)
+    rig.apply(BatteryCommand('limits', 6000, 0))
+    assert rig.wrote()['max_charge_current'] == 112 and rig.driver.read_diagnostics['voltage_source'] == 'measured'
+    set_voltage(rig, 'unavailable')
+    rig.at(days=6)
+    rig.apply(BatteryCommand('limits', 6000, 0))
+    assert rig.writes() == [] and rig.driver.read_diagnostics['voltage_source'] == 'held'
+    rig.at(days=8)
+    rig.apply(BatteryCommand('limits', 6000, 0))
+    assert rig.wrote()['max_charge_current'] == 125 and rig.driver.read_diagnostics['voltage_source'] == 'nominal'
+
+
+def test_a_voltage_sensor_that_reports_only_on_change_causes_no_flutter_in_24_hours():
+    # Updates minutes apart, plateaus of more than half an hour and three periods of "unavailable".
+    rig, writes, sources = reporting_on_change_day()
+    # Before the voltage was held, the same day cost 257 writes (128 charge current, 128 discharge current, 1 grid
+    # charge current): the source changed with every update between the measured and the nominal voltage.
+    assert sum(writes.values()) == 3, 'only the first write of the currents and the grid current to 0 A'
+    assert sources['nominal'] == 0 and sources['held'] > 0 and sources['measured'] > 0
+
+
+def test_the_switch_to_the_held_voltage_alone_writes_nothing():
+    rig = Rig()
+    command = BatteryCommand('limits', 6500, 6500)
+    set_voltage(rig, 53.2)
+    rig.apply(command)
+    rig.writes()
+    rig.at(minutes=31)
+    silence(rig, 31 * 60)
+    rig.apply(command)
+    assert rig.driver.read_diagnostics['voltage_source'] == 'held' and rig.writes() == []

@@ -29,6 +29,8 @@ The inverter keeps every written setting in flash memory, which wears out, so wr
   and at least the current that a ``required_discharge_w`` needs.
 - The writes are counted per setting and day (``read_diagnostics['writes']``, without entity ids); one
   setting written more than ``WRITES_WARNING`` times in a day is logged once.
+- The battery voltage of the conversion stays the last measured one while its sensor is silent (a sensor that
+  reports only on change), stale or unavailable; the source is ``read_diagnostics['voltage_source']``.
 """
 from datetime import datetime, timedelta, timezone
 import logging
@@ -69,6 +71,12 @@ RETRY_AFTER_S = 6 * 3600
 WRITES_WARNING = 48
 # Days of the write counter kept in the diagnostics.
 WRITES_DAYS = 7
+# The last measured battery voltage stands in for a sensor that is stale, unavailable or unknown for this long
+# (a sensor that reports only on change is silent while its value stays). A value that jumped between the
+# measured and the nominal voltage would move the currents by about 10 % and be written each time. A week is
+# longer than any plateau of the voltage, and a sensor that has been gone for that long no longer steers
+# the currents: the nominal voltage applies again.
+VOLTAGE_HOLD_S = 7 * 24 * 3600
 TIME = re.compile(r'([01]?\d|2[0-3]):([0-5]\d)\Z')
 
 
@@ -103,6 +111,7 @@ class SolarAssistant(BatteryDriver):
         PluginField('battery_power_sign', 'Sign of the battery power', 'choice', default='charging_positive',
                     choices=('charging_positive', 'discharging_positive')),
         PluginField('battery_voltage', 'Battery voltage (optional)', required=False, default='', domains=('sensor',)),
+        PluginField('voltage_max_age_s', 'Seconds a battery voltage counts as current', 'number', default=1800),
         PluginField('solar', 'PV power (optional)', required=False, default='', domains=('sensor',)),
         PluginField('inverter_ac', 'Signed inverter AC power (optional)', required=False, default='', domains=('sensor',)),
         PluginField('grid', 'Signed grid power (optional)', required=False, default='', domains=('sensor',)),
@@ -138,7 +147,8 @@ class SolarAssistant(BatteryDriver):
         #: Writes per day and setting (names of the settings, no entity ids), the last WRITES_DAYS days.
         self._written = {}
         self._warned = {}
-        self.read_diagnostics = {'writes': self._written}
+        self.read_diagnostics = {'writes': self._written, 'voltage_source': 'nominal'}
+        self._held_voltage = None
         #: Settings that did not match their wanted value after the last command, and those not confirmed in time.
         self.unconfirmed = ()
         self.failing = ()
@@ -158,7 +168,8 @@ class SolarAssistant(BatteryDriver):
             key for key in ('solar', 'inverter_ac', 'grid') if self.ids[key])
         for key, low, high in (('window_margin_min', 0, 30), ('battery_nominal_voltage', 10, 1000),
                                ('grid_to_battery_efficiency', .5, 1), ('readback_timeout_s', 30, 3600),
-                               ('current_step_a', 1, 50), ('current_step_percent', 0, 50)):
+                               ('current_step_a', 1, 50), ('current_step_percent', 0, 50),
+                               ('voltage_max_age_s', 60, 21600)):
             if not low <= values[key] <= high:
                 raise PluginParameterError('Invalid SolarAssistant value', key)
         if values['max_current_a'] is not None and not 1 <= values['max_current_a'] <= 1000:
@@ -239,14 +250,28 @@ class SolarAssistant(BatteryDriver):
         return {key: self._row(states, key) for key in (self.entities if keys is None else keys)}
 
     def _voltage(self, states, now):
-        """The measured battery voltage while it is fresh and plausible, else the nominal one."""
+        """The battery voltage for the conversion of watt to ampere.
+
+        The measured one while it is fresh (``voltage_max_age_s``) and plausible; otherwise the last such
+        measurement (``VOLTAGE_HOLD_S``), so that a sensor reporting only on change, or one that is briefly
+        unavailable, does not switch the source and with it the currents. The nominal voltage applies only
+        until a first measurement and after the hold."""
         entity = self.ids['battery_voltage']
+        value = None
         if entity:
-            value = reading(states, entity, now, 'voltage', 120)
+            value = reading(states, entity, now, 'voltage', self.values['voltage_max_age_s'])
             unit = states.get(entity, {}).get('attributes', {}).get('unit_of_measurement')
-            if unit == 'V' and value is not None and 10 <= value <= 1000:
-                return value
-        return self.values['battery_nominal_voltage']
+            if unit != 'V' or value is None or not 10 <= value <= 1000:
+                value = None
+        held = self._held_voltage
+        if value is not None:
+            self._held_voltage, source = (value, now), 'measured'
+        elif held is not None and (now - held[1]).total_seconds() < VOLTAGE_HOLD_S:
+            value, source = held[0], 'held'
+        else:
+            value, source = self.values['battery_nominal_voltage'], 'nominal'
+        self.read_diagnostics['voltage_source'] = source
+        return value
 
     def _maximum(self, key, row):
         self._operation_context = {'stage': 'control_bounds', 'parameter': key}

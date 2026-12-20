@@ -35,7 +35,7 @@ CONTROL_KEYS = frozenset({
     'charge_efficiency', 'discharge_efficiency', 'minimum_soc', 'maximum_soc',
     'setting_entities', 'target_control', 'charge_target', 'idle_target', 'window_times', 'window_margin_min',
     'battery_nominal_voltage', 'grid_to_battery_efficiency', 'max_current_a', 'normal_work_mode', 'export_work_mode',
-    'solar_export_when_full', 'readback_timeout_s', 'current_step_a', 'current_step_percent',
+    'solar_export_when_full', 'readback_timeout_s', 'current_step_a', 'current_step_percent', 'voltage_max_age_s',
 })
 # Fields with valid defaults that are rarely changed: collapsed under "Erweitert".
 ADVANCED_KEYS = frozenset({
@@ -46,7 +46,7 @@ ADVANCED_KEYS = frozenset({
     'minimum_soc', 'maximum_soc', 'nominal_voltage', 'tls_cert', 'tls_key', 'connector', 'configure_meter_values',
     'id_tag', 'phase_feedback', 'bind_address', 'password_env', 'simulate_unplugging', 'status_map', 'phases',
     'battery_power_sign', 'window_margin_min', 'battery_nominal_voltage', 'grid_to_battery_efficiency', 'max_current_a',
-    'normal_work_mode', 'export_work_mode', 'solar_export_when_full', 'readback_timeout_s', 'current_step_a', 'current_step_percent',
+    'normal_work_mode', 'export_work_mode', 'solar_export_when_full', 'readback_timeout_s', 'current_step_a', 'current_step_percent', 'voltage_max_age_s',
 })
 # The generic storage reads its power from one signed sensor or from one sensor per direction; the page shows the
 # way the device has and collapses the other (``power_layout``).

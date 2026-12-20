@@ -413,7 +413,8 @@
           "solar_export_when_full": "PV-Einspeisung bei vollem Akku",
           "readback_timeout_s": "Sekunden bis zum erneuten Schreiben",
           "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
-          "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
+          "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)",
+          "voltage_max_age_s": "Sekunden, die eine Batteriespannung als aktuell gilt"
         },
         "data_description": {
           "grid_source": "Nur einschalten, wenn dieses Gerät den Zähler am Hausanschluss ausliest.",
@@ -483,7 +484,8 @@
           "solar_export_when_full": "Ob der Wechselrichter PV-Überschuss ins Netz einspeisen darf, wenn der Akku voll ist: so lassen, immer ein oder immer aus. EOS entscheidet das nicht nach dem Preis; der Wert wird mit jedem Befehl und beim Freigeben gesetzt.",
           "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal; derselbe Wert wird dann erst nach sechs Stunden wieder geschrieben, ein geänderter Wert sofort.",
           "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
-          "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
+          "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben.",
+          "voltage_max_age_s": "Wie alt die Messung der Batteriespannung höchstens sein darf, um aus einer Leistung einen Strom zu rechnen. Ein Sensor, der nur bei Änderung meldet, schweigt lange. Dann oder bei „nicht verfügbar“ rechnet EOS mit der zuletzt gemessenen Spannung weiter, damit die Ströme nicht springen. Die Nennspannung gilt nur bis zur ersten Messung."
         },
         "sections": {
           "advanced": {
@@ -561,7 +563,8 @@
               "window_margin_min": "Minuten um eine Fenstergrenze",
               "window_times": "Beginn der sechs Zeitfenster",
               "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
-              "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
+              "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)",
+              "voltage_max_age_s": "Sekunden, die eine Batteriespannung als aktuell gilt"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -635,7 +638,8 @@
               "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
               "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
               "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
-              "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
+              "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben.",
+              "voltage_max_age_s": "Wie alt die Messung der Batteriespannung höchstens sein darf, um aus einer Leistung einen Strom zu rechnen. Ein Sensor, der nur bei Änderung meldet, schweigt lange. Dann oder bei „nicht verfügbar“ rechnet EOS mit der zuletzt gemessenen Spannung weiter, damit die Ströme nicht springen. Die Nennspannung gilt nur bis zur ersten Messung."
             }
           },
           "inverter_values": {
@@ -743,7 +747,8 @@
           "window_margin_min": "Minuten um eine Fenstergrenze",
           "window_times": "Beginn der sechs Zeitfenster",
           "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
-          "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
+          "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)",
+          "voltage_max_age_s": "Sekunden, die eine Batteriespannung als aktuell gilt"
         },
         "data_description": {
           "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -812,7 +817,8 @@
           "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
           "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
           "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
-          "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
+          "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben.",
+          "voltage_max_age_s": "Wie alt die Messung der Batteriespannung höchstens sein darf, um aus einer Leistung einen Strom zu rechnen. Ein Sensor, der nur bei Änderung meldet, schweigt lange. Dann oder bei „nicht verfügbar“ rechnet EOS mit der zuletzt gemessenen Spannung weiter, damit die Ströme nicht springen. Die Nennspannung gilt nur bis zur ersten Messung."
         },
         "sections": {
           "advanced": {
@@ -890,7 +896,8 @@
               "window_margin_min": "Minuten um eine Fenstergrenze",
               "window_times": "Beginn der sechs Zeitfenster",
               "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
-              "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
+              "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)",
+              "voltage_max_age_s": "Sekunden, die eine Batteriespannung als aktuell gilt"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -964,7 +971,8 @@
               "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
               "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
               "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
-              "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
+              "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben.",
+              "voltage_max_age_s": "Wie alt die Messung der Batteriespannung höchstens sein darf, um aus einer Leistung einen Strom zu rechnen. Ein Sensor, der nur bei Änderung meldet, schweigt lange. Dann oder bei „nicht verfügbar“ rechnet EOS mit der zuletzt gemessenen Spannung weiter, damit die Ströme nicht springen. Die Nennspannung gilt nur bis zur ersten Messung."
             }
           }
         }
@@ -1039,7 +1047,8 @@
           "window_margin_min": "Minuten um eine Fenstergrenze",
           "window_times": "Beginn der sechs Zeitfenster",
           "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
-          "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
+          "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)",
+          "voltage_max_age_s": "Sekunden, die eine Batteriespannung als aktuell gilt"
         },
         "data_description": {
           "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -1108,7 +1117,8 @@
           "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
           "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
           "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
-          "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
+          "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben.",
+          "voltage_max_age_s": "Wie alt die Messung der Batteriespannung höchstens sein darf, um aus einer Leistung einen Strom zu rechnen. Ein Sensor, der nur bei Änderung meldet, schweigt lange. Dann oder bei „nicht verfügbar“ rechnet EOS mit der zuletzt gemessenen Spannung weiter, damit die Ströme nicht springen. Die Nennspannung gilt nur bis zur ersten Messung."
         },
         "sections": {
           "advanced": {
@@ -1186,7 +1196,8 @@
               "window_margin_min": "Minuten um eine Fenstergrenze",
               "window_times": "Beginn der sechs Zeitfenster",
               "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
-              "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
+              "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)",
+              "voltage_max_age_s": "Sekunden, die eine Batteriespannung als aktuell gilt"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -1260,7 +1271,8 @@
               "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
               "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
               "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
-              "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
+              "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben.",
+              "voltage_max_age_s": "Wie alt die Messung der Batteriespannung höchstens sein darf, um aus einer Leistung einen Strom zu rechnen. Ein Sensor, der nur bei Änderung meldet, schweigt lange. Dann oder bei „nicht verfügbar“ rechnet EOS mit der zuletzt gemessenen Spannung weiter, damit die Ströme nicht springen. Die Nennspannung gilt nur bis zur ersten Messung."
             }
           }
         }
@@ -1335,7 +1347,8 @@
           "window_margin_min": "Minuten um eine Fenstergrenze",
           "window_times": "Beginn der sechs Zeitfenster",
           "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
-          "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
+          "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)",
+          "voltage_max_age_s": "Sekunden, die eine Batteriespannung als aktuell gilt"
         },
         "data_description": {
           "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -1404,7 +1417,8 @@
           "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
           "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
           "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
-          "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
+          "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben.",
+          "voltage_max_age_s": "Wie alt die Messung der Batteriespannung höchstens sein darf, um aus einer Leistung einen Strom zu rechnen. Ein Sensor, der nur bei Änderung meldet, schweigt lange. Dann oder bei „nicht verfügbar“ rechnet EOS mit der zuletzt gemessenen Spannung weiter, damit die Ströme nicht springen. Die Nennspannung gilt nur bis zur ersten Messung."
         },
         "sections": {
           "advanced": {
@@ -1482,7 +1496,8 @@
               "window_margin_min": "Minuten um eine Fenstergrenze",
               "window_times": "Beginn der sechs Zeitfenster",
               "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
-              "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
+              "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)",
+              "voltage_max_age_s": "Sekunden, die eine Batteriespannung als aktuell gilt"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -1556,7 +1571,8 @@
               "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
               "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
               "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
-              "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
+              "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben.",
+              "voltage_max_age_s": "Wie alt die Messung der Batteriespannung höchstens sein darf, um aus einer Leistung einen Strom zu rechnen. Ein Sensor, der nur bei Änderung meldet, schweigt lange. Dann oder bei „nicht verfügbar“ rechnet EOS mit der zuletzt gemessenen Spannung weiter, damit die Ströme nicht springen. Die Nennspannung gilt nur bis zur ersten Messung."
             }
           }
         }
@@ -1631,7 +1647,8 @@
           "window_margin_min": "Minuten um eine Fenstergrenze",
           "window_times": "Beginn der sechs Zeitfenster",
           "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
-          "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
+          "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)",
+          "voltage_max_age_s": "Sekunden, die eine Batteriespannung als aktuell gilt"
         },
         "data_description": {
           "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -1700,7 +1717,8 @@
           "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
           "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
           "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
-          "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
+          "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben.",
+          "voltage_max_age_s": "Wie alt die Messung der Batteriespannung höchstens sein darf, um aus einer Leistung einen Strom zu rechnen. Ein Sensor, der nur bei Änderung meldet, schweigt lange. Dann oder bei „nicht verfügbar“ rechnet EOS mit der zuletzt gemessenen Spannung weiter, damit die Ströme nicht springen. Die Nennspannung gilt nur bis zur ersten Messung."
         },
         "sections": {
           "advanced": {
@@ -1778,7 +1796,8 @@
               "window_margin_min": "Minuten um eine Fenstergrenze",
               "window_times": "Beginn der sechs Zeitfenster",
               "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
-              "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
+              "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)",
+              "voltage_max_age_s": "Sekunden, die eine Batteriespannung als aktuell gilt"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -1852,7 +1871,8 @@
               "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
               "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
               "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
-              "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
+              "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben.",
+              "voltage_max_age_s": "Wie alt die Messung der Batteriespannung höchstens sein darf, um aus einer Leistung einen Strom zu rechnen. Ein Sensor, der nur bei Änderung meldet, schweigt lange. Dann oder bei „nicht verfügbar“ rechnet EOS mit der zuletzt gemessenen Spannung weiter, damit die Ströme nicht springen. Die Nennspannung gilt nur bis zur ersten Messung."
             }
           }
         }
@@ -1927,7 +1947,8 @@
           "window_margin_min": "Minuten um eine Fenstergrenze",
           "window_times": "Beginn der sechs Zeitfenster",
           "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
-          "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
+          "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)",
+          "voltage_max_age_s": "Sekunden, die eine Batteriespannung als aktuell gilt"
         },
         "data_description": {
           "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -1996,7 +2017,8 @@
           "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
           "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
           "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
-          "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
+          "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben.",
+          "voltage_max_age_s": "Wie alt die Messung der Batteriespannung höchstens sein darf, um aus einer Leistung einen Strom zu rechnen. Ein Sensor, der nur bei Änderung meldet, schweigt lange. Dann oder bei „nicht verfügbar“ rechnet EOS mit der zuletzt gemessenen Spannung weiter, damit die Ströme nicht springen. Die Nennspannung gilt nur bis zur ersten Messung."
         },
         "sections": {
           "advanced": {
@@ -2074,7 +2096,8 @@
               "window_margin_min": "Minuten um eine Fenstergrenze",
               "window_times": "Beginn der sechs Zeitfenster",
               "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
-              "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
+              "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)",
+              "voltage_max_age_s": "Sekunden, die eine Batteriespannung als aktuell gilt"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -2148,7 +2171,8 @@
               "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
               "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
               "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
-              "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
+              "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben.",
+              "voltage_max_age_s": "Wie alt die Messung der Batteriespannung höchstens sein darf, um aus einer Leistung einen Strom zu rechnen. Ein Sensor, der nur bei Änderung meldet, schweigt lange. Dann oder bei „nicht verfügbar“ rechnet EOS mit der zuletzt gemessenen Spannung weiter, damit die Ströme nicht springen. Die Nennspannung gilt nur bis zur ersten Messung."
             }
           }
         }
@@ -2269,7 +2293,8 @@
           "window_margin_min": "Minuten um eine Fenstergrenze",
           "window_times": "Beginn der sechs Zeitfenster",
           "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
-          "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
+          "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)",
+          "voltage_max_age_s": "Sekunden, die eine Batteriespannung als aktuell gilt"
         },
         "data_description": {
           "capacity_kwh": "Z. B. 10. Nimm die nutzbare Größe, wenn beide angegeben sind.",
@@ -2340,7 +2365,8 @@
           "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
           "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
           "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
-          "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
+          "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben.",
+          "voltage_max_age_s": "Wie alt die Messung der Batteriespannung höchstens sein darf, um aus einer Leistung einen Strom zu rechnen. Ein Sensor, der nur bei Änderung meldet, schweigt lange. Dann oder bei „nicht verfügbar“ rechnet EOS mit der zuletzt gemessenen Spannung weiter, damit die Ströme nicht springen. Die Nennspannung gilt nur bis zur ersten Messung."
         },
         "sections": {
           "advanced": {
@@ -2418,7 +2444,8 @@
               "window_margin_min": "Minuten um eine Fenstergrenze",
               "window_times": "Beginn der sechs Zeitfenster",
               "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
-              "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
+              "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)",
+              "voltage_max_age_s": "Sekunden, die eine Batteriespannung als aktuell gilt"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -2492,7 +2519,8 @@
               "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
               "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
               "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
-              "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
+              "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben.",
+              "voltage_max_age_s": "Wie alt die Messung der Batteriespannung höchstens sein darf, um aus einer Leistung einen Strom zu rechnen. Ein Sensor, der nur bei Änderung meldet, schweigt lange. Dann oder bei „nicht verfügbar“ rechnet EOS mit der zuletzt gemessenen Spannung weiter, damit die Ströme nicht springen. Die Nennspannung gilt nur bis zur ersten Messung."
             }
           }
         }
@@ -4381,7 +4409,8 @@
             "solar_export_when_full": "PV-Einspeisung bei vollem Akku",
             "readback_timeout_s": "Sekunden bis zum erneuten Schreiben",
             "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
-            "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
+            "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)",
+            "voltage_max_age_s": "Sekunden, die eine Batteriespannung als aktuell gilt"
           },
           "data_description": {
             "grid_source": "Nur einschalten, wenn dieses Gerät den Zähler am Hausanschluss ausliest.",
@@ -4451,7 +4480,8 @@
             "solar_export_when_full": "Ob der Wechselrichter PV-Überschuss ins Netz einspeisen darf, wenn der Akku voll ist: so lassen, immer ein oder immer aus. EOS entscheidet das nicht nach dem Preis; der Wert wird mit jedem Befehl und beim Freigeben gesetzt.",
             "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal; derselbe Wert wird dann erst nach sechs Stunden wieder geschrieben, ein geänderter Wert sofort.",
             "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
-            "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
+            "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben.",
+            "voltage_max_age_s": "Wie alt die Messung der Batteriespannung höchstens sein darf, um aus einer Leistung einen Strom zu rechnen. Ein Sensor, der nur bei Änderung meldet, schweigt lange. Dann oder bei „nicht verfügbar“ rechnet EOS mit der zuletzt gemessenen Spannung weiter, damit die Ströme nicht springen. Die Nennspannung gilt nur bis zur ersten Messung."
           },
           "sections": {
             "advanced": {
@@ -4529,7 +4559,8 @@
                 "window_margin_min": "Minuten um eine Fenstergrenze",
                 "window_times": "Beginn der sechs Zeitfenster",
                 "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
-                "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
+                "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)",
+                "voltage_max_age_s": "Sekunden, die eine Batteriespannung als aktuell gilt"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -4603,7 +4634,8 @@
                 "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
                 "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
                 "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
-                "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
+                "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben.",
+                "voltage_max_age_s": "Wie alt die Messung der Batteriespannung höchstens sein darf, um aus einer Leistung einen Strom zu rechnen. Ein Sensor, der nur bei Änderung meldet, schweigt lange. Dann oder bei „nicht verfügbar“ rechnet EOS mit der zuletzt gemessenen Spannung weiter, damit die Ströme nicht springen. Die Nennspannung gilt nur bis zur ersten Messung."
               }
             },
             "inverter_values": {
@@ -4711,7 +4743,8 @@
             "window_margin_min": "Minuten um eine Fenstergrenze",
             "window_times": "Beginn der sechs Zeitfenster",
             "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
-            "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
+            "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)",
+            "voltage_max_age_s": "Sekunden, die eine Batteriespannung als aktuell gilt"
           },
           "data_description": {
             "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -4780,7 +4813,8 @@
             "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
             "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
             "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
-            "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
+            "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben.",
+            "voltage_max_age_s": "Wie alt die Messung der Batteriespannung höchstens sein darf, um aus einer Leistung einen Strom zu rechnen. Ein Sensor, der nur bei Änderung meldet, schweigt lange. Dann oder bei „nicht verfügbar“ rechnet EOS mit der zuletzt gemessenen Spannung weiter, damit die Ströme nicht springen. Die Nennspannung gilt nur bis zur ersten Messung."
           },
           "sections": {
             "advanced": {
@@ -4858,7 +4892,8 @@
                 "window_margin_min": "Minuten um eine Fenstergrenze",
                 "window_times": "Beginn der sechs Zeitfenster",
                 "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
-                "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
+                "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)",
+                "voltage_max_age_s": "Sekunden, die eine Batteriespannung als aktuell gilt"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -4932,7 +4967,8 @@
                 "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
                 "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
                 "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
-                "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
+                "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben.",
+                "voltage_max_age_s": "Wie alt die Messung der Batteriespannung höchstens sein darf, um aus einer Leistung einen Strom zu rechnen. Ein Sensor, der nur bei Änderung meldet, schweigt lange. Dann oder bei „nicht verfügbar“ rechnet EOS mit der zuletzt gemessenen Spannung weiter, damit die Ströme nicht springen. Die Nennspannung gilt nur bis zur ersten Messung."
               }
             }
           }
@@ -5007,7 +5043,8 @@
             "window_margin_min": "Minuten um eine Fenstergrenze",
             "window_times": "Beginn der sechs Zeitfenster",
             "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
-            "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
+            "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)",
+            "voltage_max_age_s": "Sekunden, die eine Batteriespannung als aktuell gilt"
           },
           "data_description": {
             "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -5076,7 +5113,8 @@
             "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
             "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
             "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
-            "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
+            "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben.",
+            "voltage_max_age_s": "Wie alt die Messung der Batteriespannung höchstens sein darf, um aus einer Leistung einen Strom zu rechnen. Ein Sensor, der nur bei Änderung meldet, schweigt lange. Dann oder bei „nicht verfügbar“ rechnet EOS mit der zuletzt gemessenen Spannung weiter, damit die Ströme nicht springen. Die Nennspannung gilt nur bis zur ersten Messung."
           },
           "sections": {
             "advanced": {
@@ -5154,7 +5192,8 @@
                 "window_margin_min": "Minuten um eine Fenstergrenze",
                 "window_times": "Beginn der sechs Zeitfenster",
                 "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
-                "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
+                "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)",
+                "voltage_max_age_s": "Sekunden, die eine Batteriespannung als aktuell gilt"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -5228,7 +5267,8 @@
                 "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
                 "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
                 "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
-                "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
+                "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben.",
+                "voltage_max_age_s": "Wie alt die Messung der Batteriespannung höchstens sein darf, um aus einer Leistung einen Strom zu rechnen. Ein Sensor, der nur bei Änderung meldet, schweigt lange. Dann oder bei „nicht verfügbar“ rechnet EOS mit der zuletzt gemessenen Spannung weiter, damit die Ströme nicht springen. Die Nennspannung gilt nur bis zur ersten Messung."
               }
             }
           }
@@ -5303,7 +5343,8 @@
             "window_margin_min": "Minuten um eine Fenstergrenze",
             "window_times": "Beginn der sechs Zeitfenster",
             "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
-            "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
+            "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)",
+            "voltage_max_age_s": "Sekunden, die eine Batteriespannung als aktuell gilt"
           },
           "data_description": {
             "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -5372,7 +5413,8 @@
             "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
             "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
             "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
-            "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
+            "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben.",
+            "voltage_max_age_s": "Wie alt die Messung der Batteriespannung höchstens sein darf, um aus einer Leistung einen Strom zu rechnen. Ein Sensor, der nur bei Änderung meldet, schweigt lange. Dann oder bei „nicht verfügbar“ rechnet EOS mit der zuletzt gemessenen Spannung weiter, damit die Ströme nicht springen. Die Nennspannung gilt nur bis zur ersten Messung."
           },
           "sections": {
             "advanced": {
@@ -5450,7 +5492,8 @@
                 "window_margin_min": "Minuten um eine Fenstergrenze",
                 "window_times": "Beginn der sechs Zeitfenster",
                 "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
-                "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
+                "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)",
+                "voltage_max_age_s": "Sekunden, die eine Batteriespannung als aktuell gilt"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -5524,7 +5567,8 @@
                 "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
                 "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
                 "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
-                "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
+                "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben.",
+                "voltage_max_age_s": "Wie alt die Messung der Batteriespannung höchstens sein darf, um aus einer Leistung einen Strom zu rechnen. Ein Sensor, der nur bei Änderung meldet, schweigt lange. Dann oder bei „nicht verfügbar“ rechnet EOS mit der zuletzt gemessenen Spannung weiter, damit die Ströme nicht springen. Die Nennspannung gilt nur bis zur ersten Messung."
               }
             }
           }
@@ -5599,7 +5643,8 @@
             "window_margin_min": "Minuten um eine Fenstergrenze",
             "window_times": "Beginn der sechs Zeitfenster",
             "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
-            "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
+            "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)",
+            "voltage_max_age_s": "Sekunden, die eine Batteriespannung als aktuell gilt"
           },
           "data_description": {
             "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -5668,7 +5713,8 @@
             "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
             "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
             "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
-            "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
+            "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben.",
+            "voltage_max_age_s": "Wie alt die Messung der Batteriespannung höchstens sein darf, um aus einer Leistung einen Strom zu rechnen. Ein Sensor, der nur bei Änderung meldet, schweigt lange. Dann oder bei „nicht verfügbar“ rechnet EOS mit der zuletzt gemessenen Spannung weiter, damit die Ströme nicht springen. Die Nennspannung gilt nur bis zur ersten Messung."
           },
           "sections": {
             "advanced": {
@@ -5746,7 +5792,8 @@
                 "window_margin_min": "Minuten um eine Fenstergrenze",
                 "window_times": "Beginn der sechs Zeitfenster",
                 "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
-                "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
+                "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)",
+                "voltage_max_age_s": "Sekunden, die eine Batteriespannung als aktuell gilt"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -5820,7 +5867,8 @@
                 "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
                 "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
                 "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
-                "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
+                "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben.",
+                "voltage_max_age_s": "Wie alt die Messung der Batteriespannung höchstens sein darf, um aus einer Leistung einen Strom zu rechnen. Ein Sensor, der nur bei Änderung meldet, schweigt lange. Dann oder bei „nicht verfügbar“ rechnet EOS mit der zuletzt gemessenen Spannung weiter, damit die Ströme nicht springen. Die Nennspannung gilt nur bis zur ersten Messung."
               }
             }
           }
@@ -5895,7 +5943,8 @@
             "window_margin_min": "Minuten um eine Fenstergrenze",
             "window_times": "Beginn der sechs Zeitfenster",
             "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
-            "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
+            "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)",
+            "voltage_max_age_s": "Sekunden, die eine Batteriespannung als aktuell gilt"
           },
           "data_description": {
             "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -5964,7 +6013,8 @@
             "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
             "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
             "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
-            "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
+            "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben.",
+            "voltage_max_age_s": "Wie alt die Messung der Batteriespannung höchstens sein darf, um aus einer Leistung einen Strom zu rechnen. Ein Sensor, der nur bei Änderung meldet, schweigt lange. Dann oder bei „nicht verfügbar“ rechnet EOS mit der zuletzt gemessenen Spannung weiter, damit die Ströme nicht springen. Die Nennspannung gilt nur bis zur ersten Messung."
           },
           "sections": {
             "advanced": {
@@ -6042,7 +6092,8 @@
                 "window_margin_min": "Minuten um eine Fenstergrenze",
                 "window_times": "Beginn der sechs Zeitfenster",
                 "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
-                "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
+                "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)",
+                "voltage_max_age_s": "Sekunden, die eine Batteriespannung als aktuell gilt"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -6116,7 +6167,8 @@
                 "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
                 "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
                 "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
-                "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
+                "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben.",
+                "voltage_max_age_s": "Wie alt die Messung der Batteriespannung höchstens sein darf, um aus einer Leistung einen Strom zu rechnen. Ein Sensor, der nur bei Änderung meldet, schweigt lange. Dann oder bei „nicht verfügbar“ rechnet EOS mit der zuletzt gemessenen Spannung weiter, damit die Ströme nicht springen. Die Nennspannung gilt nur bis zur ersten Messung."
               }
             }
           }
@@ -6237,7 +6289,8 @@
             "window_margin_min": "Minuten um eine Fenstergrenze",
             "window_times": "Beginn der sechs Zeitfenster",
             "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
-            "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
+            "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)",
+            "voltage_max_age_s": "Sekunden, die eine Batteriespannung als aktuell gilt"
           },
           "data_description": {
             "capacity_kwh": "Z. B. 10. Nimm die nutzbare Größe, wenn beide angegeben sind.",
@@ -6308,7 +6361,8 @@
             "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
             "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
             "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
-            "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
+            "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben.",
+            "voltage_max_age_s": "Wie alt die Messung der Batteriespannung höchstens sein darf, um aus einer Leistung einen Strom zu rechnen. Ein Sensor, der nur bei Änderung meldet, schweigt lange. Dann oder bei „nicht verfügbar“ rechnet EOS mit der zuletzt gemessenen Spannung weiter, damit die Ströme nicht springen. Die Nennspannung gilt nur bis zur ersten Messung."
           },
           "sections": {
             "advanced": {
@@ -6386,7 +6440,8 @@
                 "window_margin_min": "Minuten um eine Fenstergrenze",
                 "window_times": "Beginn der sechs Zeitfenster",
                 "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
-                "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)"
+                "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)",
+                "voltage_max_age_s": "Sekunden, die eine Batteriespannung als aktuell gilt"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -6460,7 +6515,8 @@
                 "window_margin_min": "Kurz vor und nach dem Beginn eines Zeitfensters wird auch das Nachbarfenster geschaltet, weil die Uhr des Wechselrichters etwas abweichen kann. Standard 5.",
                 "window_times": "Sechs Startzeiten (hh:mm), durch Komma getrennt, wie in der Zeittabelle des Wechselrichters. SolarAssistant bietet dafür keine Entität an, deshalb trägst du sie hier ein.",
                 "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
-                "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben."
+                "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben.",
+                "voltage_max_age_s": "Wie alt die Messung der Batteriespannung höchstens sein darf, um aus einer Leistung einen Strom zu rechnen. Ein Sensor, der nur bei Änderung meldet, schweigt lange. Dann oder bei „nicht verfügbar“ rechnet EOS mit der zuletzt gemessenen Spannung weiter, damit die Ströme nicht springen. Die Nennspannung gilt nur bis zur ersten Messung."
               }
             }
           }

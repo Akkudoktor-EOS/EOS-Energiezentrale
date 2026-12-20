@@ -413,7 +413,8 @@
           "solar_export_when_full": "PV export when the battery is full",
           "readback_timeout_s": "Seconds until a setting is written again",
           "current_step_a": "Smallest current change that is written (A)",
-          "current_step_percent": "Smallest current change that is written (% of the value)"
+          "current_step_percent": "Smallest current change that is written (% of the value)",
+          "voltage_max_age_s": "Seconds a battery voltage counts as current"
         },
         "data_description": {
           "grid_source": "Only turn on if this device reads the meter at the house connection.",
@@ -483,7 +484,8 @@
           "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
           "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
           "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
-          "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere."
+          "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+          "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
         },
         "sections": {
           "advanced": {
@@ -561,7 +563,8 @@
               "window_margin_min": "Minutes around a window border",
               "window_times": "Start of the six time windows",
               "current_step_a": "Smallest current change that is written (A)",
-              "current_step_percent": "Smallest current change that is written (% of the value)"
+              "current_step_percent": "Smallest current change that is written (% of the value)",
+              "voltage_max_age_s": "Seconds a battery voltage counts as current"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -635,7 +638,8 @@
               "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
               "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
               "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
-              "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere."
+              "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+              "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
             }
           },
           "inverter_values": {
@@ -743,7 +747,8 @@
           "window_margin_min": "Minutes around a window border",
           "window_times": "Start of the six time windows",
           "current_step_a": "Smallest current change that is written (A)",
-          "current_step_percent": "Smallest current change that is written (% of the value)"
+          "current_step_percent": "Smallest current change that is written (% of the value)",
+          "voltage_max_age_s": "Seconds a battery voltage counts as current"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -812,7 +817,8 @@
           "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
           "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
           "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
-          "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere."
+          "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+          "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
         },
         "sections": {
           "advanced": {
@@ -890,7 +896,8 @@
               "window_margin_min": "Minutes around a window border",
               "window_times": "Start of the six time windows",
               "current_step_a": "Smallest current change that is written (A)",
-              "current_step_percent": "Smallest current change that is written (% of the value)"
+              "current_step_percent": "Smallest current change that is written (% of the value)",
+              "voltage_max_age_s": "Seconds a battery voltage counts as current"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -964,7 +971,8 @@
               "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
               "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
               "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
-              "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere."
+              "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+              "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
             }
           }
         }
@@ -1039,7 +1047,8 @@
           "window_margin_min": "Minutes around a window border",
           "window_times": "Start of the six time windows",
           "current_step_a": "Smallest current change that is written (A)",
-          "current_step_percent": "Smallest current change that is written (% of the value)"
+          "current_step_percent": "Smallest current change that is written (% of the value)",
+          "voltage_max_age_s": "Seconds a battery voltage counts as current"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -1108,7 +1117,8 @@
           "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
           "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
           "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
-          "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere."
+          "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+          "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
         },
         "sections": {
           "advanced": {
@@ -1186,7 +1196,8 @@
               "window_margin_min": "Minutes around a window border",
               "window_times": "Start of the six time windows",
               "current_step_a": "Smallest current change that is written (A)",
-              "current_step_percent": "Smallest current change that is written (% of the value)"
+              "current_step_percent": "Smallest current change that is written (% of the value)",
+              "voltage_max_age_s": "Seconds a battery voltage counts as current"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -1260,7 +1271,8 @@
               "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
               "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
               "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
-              "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere."
+              "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+              "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
             }
           }
         }
@@ -1335,7 +1347,8 @@
           "window_margin_min": "Minutes around a window border",
           "window_times": "Start of the six time windows",
           "current_step_a": "Smallest current change that is written (A)",
-          "current_step_percent": "Smallest current change that is written (% of the value)"
+          "current_step_percent": "Smallest current change that is written (% of the value)",
+          "voltage_max_age_s": "Seconds a battery voltage counts as current"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -1404,7 +1417,8 @@
           "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
           "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
           "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
-          "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere."
+          "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+          "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
         },
         "sections": {
           "advanced": {
@@ -1482,7 +1496,8 @@
               "window_margin_min": "Minutes around a window border",
               "window_times": "Start of the six time windows",
               "current_step_a": "Smallest current change that is written (A)",
-              "current_step_percent": "Smallest current change that is written (% of the value)"
+              "current_step_percent": "Smallest current change that is written (% of the value)",
+              "voltage_max_age_s": "Seconds a battery voltage counts as current"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -1556,7 +1571,8 @@
               "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
               "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
               "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
-              "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere."
+              "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+              "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
             }
           }
         }
@@ -1631,7 +1647,8 @@
           "window_margin_min": "Minutes around a window border",
           "window_times": "Start of the six time windows",
           "current_step_a": "Smallest current change that is written (A)",
-          "current_step_percent": "Smallest current change that is written (% of the value)"
+          "current_step_percent": "Smallest current change that is written (% of the value)",
+          "voltage_max_age_s": "Seconds a battery voltage counts as current"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -1700,7 +1717,8 @@
           "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
           "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
           "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
-          "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere."
+          "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+          "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
         },
         "sections": {
           "advanced": {
@@ -1778,7 +1796,8 @@
               "window_margin_min": "Minutes around a window border",
               "window_times": "Start of the six time windows",
               "current_step_a": "Smallest current change that is written (A)",
-              "current_step_percent": "Smallest current change that is written (% of the value)"
+              "current_step_percent": "Smallest current change that is written (% of the value)",
+              "voltage_max_age_s": "Seconds a battery voltage counts as current"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -1852,7 +1871,8 @@
               "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
               "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
               "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
-              "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere."
+              "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+              "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
             }
           }
         }
@@ -1927,7 +1947,8 @@
           "window_margin_min": "Minutes around a window border",
           "window_times": "Start of the six time windows",
           "current_step_a": "Smallest current change that is written (A)",
-          "current_step_percent": "Smallest current change that is written (% of the value)"
+          "current_step_percent": "Smallest current change that is written (% of the value)",
+          "voltage_max_age_s": "Seconds a battery voltage counts as current"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -1996,7 +2017,8 @@
           "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
           "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
           "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
-          "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere."
+          "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+          "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
         },
         "sections": {
           "advanced": {
@@ -2074,7 +2096,8 @@
               "window_margin_min": "Minutes around a window border",
               "window_times": "Start of the six time windows",
               "current_step_a": "Smallest current change that is written (A)",
-              "current_step_percent": "Smallest current change that is written (% of the value)"
+              "current_step_percent": "Smallest current change that is written (% of the value)",
+              "voltage_max_age_s": "Seconds a battery voltage counts as current"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -2148,7 +2171,8 @@
               "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
               "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
               "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
-              "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere."
+              "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+              "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
             }
           }
         }
@@ -2269,7 +2293,8 @@
           "window_margin_min": "Minutes around a window border",
           "window_times": "Start of the six time windows",
           "current_step_a": "Smallest current change that is written (A)",
-          "current_step_percent": "Smallest current change that is written (% of the value)"
+          "current_step_percent": "Smallest current change that is written (% of the value)",
+          "voltage_max_age_s": "Seconds a battery voltage counts as current"
         },
         "data_description": {
           "capacity_kwh": "E.g. 10. Take the usable size if both are given.",
@@ -2340,7 +2365,8 @@
           "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
           "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
           "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
-          "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere."
+          "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+          "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
         },
         "sections": {
           "advanced": {
@@ -2418,7 +2444,8 @@
               "window_margin_min": "Minutes around a window border",
               "window_times": "Start of the six time windows",
               "current_step_a": "Smallest current change that is written (A)",
-              "current_step_percent": "Smallest current change that is written (% of the value)"
+              "current_step_percent": "Smallest current change that is written (% of the value)",
+              "voltage_max_age_s": "Seconds a battery voltage counts as current"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -2492,7 +2519,8 @@
               "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
               "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
               "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
-              "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere."
+              "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+              "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
             }
           }
         }
@@ -4381,7 +4409,8 @@
             "solar_export_when_full": "PV export when the battery is full",
             "readback_timeout_s": "Seconds until a setting is written again",
             "current_step_a": "Smallest current change that is written (A)",
-            "current_step_percent": "Smallest current change that is written (% of the value)"
+            "current_step_percent": "Smallest current change that is written (% of the value)",
+            "voltage_max_age_s": "Seconds a battery voltage counts as current"
           },
           "data_description": {
             "grid_source": "Only turn on if this device reads the meter at the house connection.",
@@ -4451,7 +4480,8 @@
             "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
             "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
             "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
-            "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere."
+            "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+            "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
           },
           "sections": {
             "advanced": {
@@ -4529,7 +4559,8 @@
                 "window_margin_min": "Minutes around a window border",
                 "window_times": "Start of the six time windows",
                 "current_step_a": "Smallest current change that is written (A)",
-                "current_step_percent": "Smallest current change that is written (% of the value)"
+                "current_step_percent": "Smallest current change that is written (% of the value)",
+                "voltage_max_age_s": "Seconds a battery voltage counts as current"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -4603,7 +4634,8 @@
                 "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
                 "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
                 "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
-                "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere."
+                "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+                "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
               }
             },
             "inverter_values": {
@@ -4711,7 +4743,8 @@
             "window_margin_min": "Minutes around a window border",
             "window_times": "Start of the six time windows",
             "current_step_a": "Smallest current change that is written (A)",
-            "current_step_percent": "Smallest current change that is written (% of the value)"
+            "current_step_percent": "Smallest current change that is written (% of the value)",
+            "voltage_max_age_s": "Seconds a battery voltage counts as current"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -4780,7 +4813,8 @@
             "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
             "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
             "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
-            "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere."
+            "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+            "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
           },
           "sections": {
             "advanced": {
@@ -4858,7 +4892,8 @@
                 "window_margin_min": "Minutes around a window border",
                 "window_times": "Start of the six time windows",
                 "current_step_a": "Smallest current change that is written (A)",
-                "current_step_percent": "Smallest current change that is written (% of the value)"
+                "current_step_percent": "Smallest current change that is written (% of the value)",
+                "voltage_max_age_s": "Seconds a battery voltage counts as current"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -4932,7 +4967,8 @@
                 "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
                 "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
                 "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
-                "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere."
+                "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+                "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
               }
             }
           }
@@ -5007,7 +5043,8 @@
             "window_margin_min": "Minutes around a window border",
             "window_times": "Start of the six time windows",
             "current_step_a": "Smallest current change that is written (A)",
-            "current_step_percent": "Smallest current change that is written (% of the value)"
+            "current_step_percent": "Smallest current change that is written (% of the value)",
+            "voltage_max_age_s": "Seconds a battery voltage counts as current"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -5076,7 +5113,8 @@
             "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
             "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
             "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
-            "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere."
+            "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+            "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
           },
           "sections": {
             "advanced": {
@@ -5154,7 +5192,8 @@
                 "window_margin_min": "Minutes around a window border",
                 "window_times": "Start of the six time windows",
                 "current_step_a": "Smallest current change that is written (A)",
-                "current_step_percent": "Smallest current change that is written (% of the value)"
+                "current_step_percent": "Smallest current change that is written (% of the value)",
+                "voltage_max_age_s": "Seconds a battery voltage counts as current"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -5228,7 +5267,8 @@
                 "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
                 "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
                 "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
-                "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere."
+                "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+                "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
               }
             }
           }
@@ -5303,7 +5343,8 @@
             "window_margin_min": "Minutes around a window border",
             "window_times": "Start of the six time windows",
             "current_step_a": "Smallest current change that is written (A)",
-            "current_step_percent": "Smallest current change that is written (% of the value)"
+            "current_step_percent": "Smallest current change that is written (% of the value)",
+            "voltage_max_age_s": "Seconds a battery voltage counts as current"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -5372,7 +5413,8 @@
             "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
             "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
             "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
-            "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere."
+            "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+            "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
           },
           "sections": {
             "advanced": {
@@ -5450,7 +5492,8 @@
                 "window_margin_min": "Minutes around a window border",
                 "window_times": "Start of the six time windows",
                 "current_step_a": "Smallest current change that is written (A)",
-                "current_step_percent": "Smallest current change that is written (% of the value)"
+                "current_step_percent": "Smallest current change that is written (% of the value)",
+                "voltage_max_age_s": "Seconds a battery voltage counts as current"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -5524,7 +5567,8 @@
                 "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
                 "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
                 "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
-                "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere."
+                "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+                "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
               }
             }
           }
@@ -5599,7 +5643,8 @@
             "window_margin_min": "Minutes around a window border",
             "window_times": "Start of the six time windows",
             "current_step_a": "Smallest current change that is written (A)",
-            "current_step_percent": "Smallest current change that is written (% of the value)"
+            "current_step_percent": "Smallest current change that is written (% of the value)",
+            "voltage_max_age_s": "Seconds a battery voltage counts as current"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -5668,7 +5713,8 @@
             "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
             "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
             "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
-            "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere."
+            "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+            "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
           },
           "sections": {
             "advanced": {
@@ -5746,7 +5792,8 @@
                 "window_margin_min": "Minutes around a window border",
                 "window_times": "Start of the six time windows",
                 "current_step_a": "Smallest current change that is written (A)",
-                "current_step_percent": "Smallest current change that is written (% of the value)"
+                "current_step_percent": "Smallest current change that is written (% of the value)",
+                "voltage_max_age_s": "Seconds a battery voltage counts as current"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -5820,7 +5867,8 @@
                 "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
                 "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
                 "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
-                "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere."
+                "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+                "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
               }
             }
           }
@@ -5895,7 +5943,8 @@
             "window_margin_min": "Minutes around a window border",
             "window_times": "Start of the six time windows",
             "current_step_a": "Smallest current change that is written (A)",
-            "current_step_percent": "Smallest current change that is written (% of the value)"
+            "current_step_percent": "Smallest current change that is written (% of the value)",
+            "voltage_max_age_s": "Seconds a battery voltage counts as current"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -5964,7 +6013,8 @@
             "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
             "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
             "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
-            "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere."
+            "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+            "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
           },
           "sections": {
             "advanced": {
@@ -6042,7 +6092,8 @@
                 "window_margin_min": "Minutes around a window border",
                 "window_times": "Start of the six time windows",
                 "current_step_a": "Smallest current change that is written (A)",
-                "current_step_percent": "Smallest current change that is written (% of the value)"
+                "current_step_percent": "Smallest current change that is written (% of the value)",
+                "voltage_max_age_s": "Seconds a battery voltage counts as current"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -6116,7 +6167,8 @@
                 "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
                 "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
                 "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
-                "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere."
+                "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+                "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
               }
             }
           }
@@ -6237,7 +6289,8 @@
             "window_margin_min": "Minutes around a window border",
             "window_times": "Start of the six time windows",
             "current_step_a": "Smallest current change that is written (A)",
-            "current_step_percent": "Smallest current change that is written (% of the value)"
+            "current_step_percent": "Smallest current change that is written (% of the value)",
+            "voltage_max_age_s": "Seconds a battery voltage counts as current"
           },
           "data_description": {
             "capacity_kwh": "E.g. 10. Take the usable size if both are given.",
@@ -6308,7 +6361,8 @@
             "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
             "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
             "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
-            "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere."
+            "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+            "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
           },
           "sections": {
             "advanced": {
@@ -6386,7 +6440,8 @@
                 "window_margin_min": "Minutes around a window border",
                 "window_times": "Start of the six time windows",
                 "current_step_a": "Smallest current change that is written (A)",
-                "current_step_percent": "Smallest current change that is written (% of the value)"
+                "current_step_percent": "Smallest current change that is written (% of the value)",
+                "voltage_max_age_s": "Seconds a battery voltage counts as current"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -6460,7 +6515,8 @@
                 "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
                 "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
                 "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
-                "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere."
+                "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
+                "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
               }
             }
           }

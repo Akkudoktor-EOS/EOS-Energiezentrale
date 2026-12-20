@@ -28,7 +28,7 @@ def device_diagnostics(data):
             **({'telemetry_status':device['telemetry_status']} if 'telemetry_status' in device else {}),
             'available':device.get('available'),'read_error':device.get('read_error'),
             'configuration':{key:details[key] for key in ('phases','control_enabled','legacy_control_enabled','grid_meter_enabled',
-                'read_consumption','dc_pv_enabled','ac_pv_input_enabled','ac_pv_output_enabled') if key in details},
+                'read_consumption','dc_pv_enabled','ac_pv_input_enabled','ac_pv_output_enabled','voltage_source') if key in details},
             **({'writes':_writes(details['writes'])} if _writes(details.get('writes')) else {}),
             **({'firmware':{key:details['firmware'][key] for key in (
                 'version','source','detected','configured','register_status','raw_words') if key in details['firmware']}}

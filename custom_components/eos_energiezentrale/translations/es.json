@@ -413,7 +413,8 @@
           "solar_export_when_full": "Inyección FV con la batería llena",
           "readback_timeout_s": "Segundos hasta volver a escribir un ajuste",
           "current_step_a": "Menor cambio de corriente que se escribe (A)",
-          "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
+          "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)",
+          "voltage_max_age_s": "Segundos que una tensión de batería cuenta como actual"
         },
         "data_description": {
           "grid_source": "Actívalo solo si este equipo lee el contador de la acometida.",
@@ -483,7 +484,8 @@
           "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
           "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces; el mismo valor se escribe de nuevo solo pasadas seis horas, y un valor distinto de inmediato.",
           "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
-          "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
+          "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio.",
+          "voltage_max_age_s": "Qué antigüedad puede tener la lectura de la tensión de la batería para convertir una potencia en una corriente. Un sensor que solo notifica cuando cambia su valor calla durante mucho tiempo. Entonces, o si no está disponible, EOS sigue con la última tensión medida para que las corrientes no salten. La tensión nominal solo se usa hasta la primera medición."
         },
         "sections": {
           "advanced": {
@@ -561,7 +563,8 @@
               "window_margin_min": "Minutos alrededor del límite de una franja",
               "window_times": "Inicio de las seis franjas horarias",
               "current_step_a": "Menor cambio de corriente que se escribe (A)",
-              "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
+              "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)",
+              "voltage_max_age_s": "Segundos que una tensión de batería cuenta como actual"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -635,7 +638,8 @@
               "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
               "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
               "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
-              "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
+              "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio.",
+              "voltage_max_age_s": "Qué antigüedad puede tener la lectura de la tensión de la batería para convertir una potencia en una corriente. Un sensor que solo notifica cuando cambia su valor calla durante mucho tiempo. Entonces, o si no está disponible, EOS sigue con la última tensión medida para que las corrientes no salten. La tensión nominal solo se usa hasta la primera medición."
             }
           },
           "inverter_values": {
@@ -743,7 +747,8 @@
           "window_margin_min": "Minutos alrededor del límite de una franja",
           "window_times": "Inicio de las seis franjas horarias",
           "current_step_a": "Menor cambio de corriente que se escribe (A)",
-          "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
+          "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)",
+          "voltage_max_age_s": "Segundos que una tensión de batería cuenta como actual"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -812,7 +817,8 @@
           "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
           "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
           "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
-          "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
+          "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio.",
+          "voltage_max_age_s": "Qué antigüedad puede tener la lectura de la tensión de la batería para convertir una potencia en una corriente. Un sensor que solo notifica cuando cambia su valor calla durante mucho tiempo. Entonces, o si no está disponible, EOS sigue con la última tensión medida para que las corrientes no salten. La tensión nominal solo se usa hasta la primera medición."
         },
         "sections": {
           "advanced": {
@@ -890,7 +896,8 @@
               "window_margin_min": "Minutos alrededor del límite de una franja",
               "window_times": "Inicio de las seis franjas horarias",
               "current_step_a": "Menor cambio de corriente que se escribe (A)",
-              "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
+              "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)",
+              "voltage_max_age_s": "Segundos que una tensión de batería cuenta como actual"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -964,7 +971,8 @@
               "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
               "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
               "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
-              "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
+              "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio.",
+              "voltage_max_age_s": "Qué antigüedad puede tener la lectura de la tensión de la batería para convertir una potencia en una corriente. Un sensor que solo notifica cuando cambia su valor calla durante mucho tiempo. Entonces, o si no está disponible, EOS sigue con la última tensión medida para que las corrientes no salten. La tensión nominal solo se usa hasta la primera medición."
             }
           }
         }
@@ -1039,7 +1047,8 @@
           "window_margin_min": "Minutos alrededor del límite de una franja",
           "window_times": "Inicio de las seis franjas horarias",
           "current_step_a": "Menor cambio de corriente que se escribe (A)",
-          "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
+          "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)",
+          "voltage_max_age_s": "Segundos que una tensión de batería cuenta como actual"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -1108,7 +1117,8 @@
           "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
           "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
           "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
-          "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
+          "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio.",
+          "voltage_max_age_s": "Qué antigüedad puede tener la lectura de la tensión de la batería para convertir una potencia en una corriente. Un sensor que solo notifica cuando cambia su valor calla durante mucho tiempo. Entonces, o si no está disponible, EOS sigue con la última tensión medida para que las corrientes no salten. La tensión nominal solo se usa hasta la primera medición."
         },
         "sections": {
           "advanced": {
@@ -1186,7 +1196,8 @@
               "window_margin_min": "Minutos alrededor del límite de una franja",
               "window_times": "Inicio de las seis franjas horarias",
               "current_step_a": "Menor cambio de corriente que se escribe (A)",
-              "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
+              "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)",
+              "voltage_max_age_s": "Segundos que una tensión de batería cuenta como actual"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -1260,7 +1271,8 @@
               "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
               "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
               "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
-              "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
+              "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio.",
+              "voltage_max_age_s": "Qué antigüedad puede tener la lectura de la tensión de la batería para convertir una potencia en una corriente. Un sensor que solo notifica cuando cambia su valor calla durante mucho tiempo. Entonces, o si no está disponible, EOS sigue con la última tensión medida para que las corrientes no salten. La tensión nominal solo se usa hasta la primera medición."
             }
           }
         }
@@ -1335,7 +1347,8 @@
           "window_margin_min": "Minutos alrededor del límite de una franja",
           "window_times": "Inicio de las seis franjas horarias",
           "current_step_a": "Menor cambio de corriente que se escribe (A)",
-          "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
+          "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)",
+          "voltage_max_age_s": "Segundos que una tensión de batería cuenta como actual"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -1404,7 +1417,8 @@
           "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
           "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
           "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
-          "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
+          "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio.",
+          "voltage_max_age_s": "Qué antigüedad puede tener la lectura de la tensión de la batería para convertir una potencia en una corriente. Un sensor que solo notifica cuando cambia su valor calla durante mucho tiempo. Entonces, o si no está disponible, EOS sigue con la última tensión medida para que las corrientes no salten. La tensión nominal solo se usa hasta la primera medición."
         },
         "sections": {
           "advanced": {
@@ -1482,7 +1496,8 @@
               "window_margin_min": "Minutos alrededor del límite de una franja",
               "window_times": "Inicio de las seis franjas horarias",
               "current_step_a": "Menor cambio de corriente que se escribe (A)",
-              "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
+              "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)",
+              "voltage_max_age_s": "Segundos que una tensión de batería cuenta como actual"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -1556,7 +1571,8 @@
               "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
               "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
               "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
-              "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
+              "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio.",
+              "voltage_max_age_s": "Qué antigüedad puede tener la lectura de la tensión de la batería para convertir una potencia en una corriente. Un sensor que solo notifica cuando cambia su valor calla durante mucho tiempo. Entonces, o si no está disponible, EOS sigue con la última tensión medida para que las corrientes no salten. La tensión nominal solo se usa hasta la primera medición."
             }
           }
         }
@@ -1631,7 +1647,8 @@
           "window_margin_min": "Minutos alrededor del límite de una franja",
           "window_times": "Inicio de las seis franjas horarias",
           "current_step_a": "Menor cambio de corriente que se escribe (A)",
-          "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
+          "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)",
+          "voltage_max_age_s": "Segundos que una tensión de batería cuenta como actual"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -1700,7 +1717,8 @@
           "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
           "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
           "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
-          "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
+          "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio.",
+          "voltage_max_age_s": "Qué antigüedad puede tener la lectura de la tensión de la batería para convertir una potencia en una corriente. Un sensor que solo notifica cuando cambia su valor calla durante mucho tiempo. Entonces, o si no está disponible, EOS sigue con la última tensión medida para que las corrientes no salten. La tensión nominal solo se usa hasta la primera medición."
         },
         "sections": {
           "advanced": {
@@ -1778,7 +1796,8 @@
               "window_margin_min": "Minutos alrededor del límite de una franja",
               "window_times": "Inicio de las seis franjas horarias",
               "current_step_a": "Menor cambio de corriente que se escribe (A)",
-              "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
+              "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)",
+              "voltage_max_age_s": "Segundos que una tensión de batería cuenta como actual"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -1852,7 +1871,8 @@
               "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
               "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
               "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
-              "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
+              "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio.",
+              "voltage_max_age_s": "Qué antigüedad puede tener la lectura de la tensión de la batería para convertir una potencia en una corriente. Un sensor que solo notifica cuando cambia su valor calla durante mucho tiempo. Entonces, o si no está disponible, EOS sigue con la última tensión medida para que las corrientes no salten. La tensión nominal solo se usa hasta la primera medición."
             }
           }
         }
@@ -1927,7 +1947,8 @@
           "window_margin_min": "Minutos alrededor del límite de una franja",
           "window_times": "Inicio de las seis franjas horarias",
           "current_step_a": "Menor cambio de corriente que se escribe (A)",
-          "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
+          "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)",
+          "voltage_max_age_s": "Segundos que una tensión de batería cuenta como actual"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -1996,7 +2017,8 @@
           "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
           "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
           "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
-          "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
+          "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio.",
+          "voltage_max_age_s": "Qué antigüedad puede tener la lectura de la tensión de la batería para convertir una potencia en una corriente. Un sensor que solo notifica cuando cambia su valor calla durante mucho tiempo. Entonces, o si no está disponible, EOS sigue con la última tensión medida para que las corrientes no salten. La tensión nominal solo se usa hasta la primera medición."
         },
         "sections": {
           "advanced": {
@@ -2074,7 +2096,8 @@
               "window_margin_min": "Minutos alrededor del límite de una franja",
               "window_times": "Inicio de las seis franjas horarias",
               "current_step_a": "Menor cambio de corriente que se escribe (A)",
-              "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
+              "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)",
+              "voltage_max_age_s": "Segundos que una tensión de batería cuenta como actual"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -2148,7 +2171,8 @@
               "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
               "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
               "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
-              "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
+              "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio.",
+              "voltage_max_age_s": "Qué antigüedad puede tener la lectura de la tensión de la batería para convertir una potencia en una corriente. Un sensor que solo notifica cuando cambia su valor calla durante mucho tiempo. Entonces, o si no está disponible, EOS sigue con la última tensión medida para que las corrientes no salten. La tensión nominal solo se usa hasta la primera medición."
             }
           }
         }
@@ -2269,7 +2293,8 @@
           "window_margin_min": "Minutos alrededor del límite de una franja",
           "window_times": "Inicio de las seis franjas horarias",
           "current_step_a": "Menor cambio de corriente que se escribe (A)",
-          "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
+          "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)",
+          "voltage_max_age_s": "Segundos que una tensión de batería cuenta como actual"
         },
         "data_description": {
           "capacity_kwh": "P. ej. 10. Toma el tamaño útil si se indican ambos.",
@@ -2340,7 +2365,8 @@
           "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
           "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
           "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
-          "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
+          "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio.",
+          "voltage_max_age_s": "Qué antigüedad puede tener la lectura de la tensión de la batería para convertir una potencia en una corriente. Un sensor que solo notifica cuando cambia su valor calla durante mucho tiempo. Entonces, o si no está disponible, EOS sigue con la última tensión medida para que las corrientes no salten. La tensión nominal solo se usa hasta la primera medición."
         },
         "sections": {
           "advanced": {
@@ -2418,7 +2444,8 @@
               "window_margin_min": "Minutos alrededor del límite de una franja",
               "window_times": "Inicio de las seis franjas horarias",
               "current_step_a": "Menor cambio de corriente que se escribe (A)",
-              "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
+              "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)",
+              "voltage_max_age_s": "Segundos que una tensión de batería cuenta como actual"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -2492,7 +2519,8 @@
               "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
               "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
               "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
-              "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
+              "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio.",
+              "voltage_max_age_s": "Qué antigüedad puede tener la lectura de la tensión de la batería para convertir una potencia en una corriente. Un sensor que solo notifica cuando cambia su valor calla durante mucho tiempo. Entonces, o si no está disponible, EOS sigue con la última tensión medida para que las corrientes no salten. La tensión nominal solo se usa hasta la primera medición."
             }
           }
         }
@@ -4381,7 +4409,8 @@
             "solar_export_when_full": "Inyección FV con la batería llena",
             "readback_timeout_s": "Segundos hasta volver a escribir un ajuste",
             "current_step_a": "Menor cambio de corriente que se escribe (A)",
-            "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
+            "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)",
+            "voltage_max_age_s": "Segundos que una tensión de batería cuenta como actual"
           },
           "data_description": {
             "grid_source": "Actívalo solo si este equipo lee el contador de la acometida.",
@@ -4451,7 +4480,8 @@
             "solar_export_when_full": "Si el inversor puede inyectar el excedente FV a la red cuando la batería está llena: dejarlo como está, siempre activado o siempre desactivado. EOS no lo decide según el precio; el valor se fija con cada orden y al liberar.",
             "readback_timeout_s": "Cuánto espera EOS a que el inversor notifique un ajuste escrito. El inversor procesa las escrituras una a una y puede tardar hasta un minuto. Después EOS vuelve a escribir el valor, como máximo tres veces; el mismo valor se escribe de nuevo solo pasadas seis horas, y un valor distinto de inmediato.",
             "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
-            "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
+            "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio.",
+            "voltage_max_age_s": "Qué antigüedad puede tener la lectura de la tensión de la batería para convertir una potencia en una corriente. Un sensor que solo notifica cuando cambia su valor calla durante mucho tiempo. Entonces, o si no está disponible, EOS sigue con la última tensión medida para que las corrientes no salten. La tensión nominal solo se usa hasta la primera medición."
           },
           "sections": {
             "advanced": {
@@ -4529,7 +4559,8 @@
                 "window_margin_min": "Minutos alrededor del límite de una franja",
                 "window_times": "Inicio de las seis franjas horarias",
                 "current_step_a": "Menor cambio de corriente que se escribe (A)",
-                "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
+                "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)",
+                "voltage_max_age_s": "Segundos que una tensión de batería cuenta como actual"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -4603,7 +4634,8 @@
                 "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
                 "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
                 "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
-                "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
+                "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio.",
+                "voltage_max_age_s": "Qué antigüedad puede tener la lectura de la tensión de la batería para convertir una potencia en una corriente. Un sensor que solo notifica cuando cambia su valor calla durante mucho tiempo. Entonces, o si no está disponible, EOS sigue con la última tensión medida para que las corrientes no salten. La tensión nominal solo se usa hasta la primera medición."
               }
             },
             "inverter_values": {
@@ -4711,7 +4743,8 @@
             "window_margin_min": "Minutos alrededor del límite de una franja",
             "window_times": "Inicio de las seis franjas horarias",
             "current_step_a": "Menor cambio de corriente que se escribe (A)",
-            "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
+            "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)",
+            "voltage_max_age_s": "Segundos que una tensión de batería cuenta como actual"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -4780,7 +4813,8 @@
             "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
             "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
             "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
-            "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
+            "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio.",
+            "voltage_max_age_s": "Qué antigüedad puede tener la lectura de la tensión de la batería para convertir una potencia en una corriente. Un sensor que solo notifica cuando cambia su valor calla durante mucho tiempo. Entonces, o si no está disponible, EOS sigue con la última tensión medida para que las corrientes no salten. La tensión nominal solo se usa hasta la primera medición."
           },
           "sections": {
             "advanced": {
@@ -4858,7 +4892,8 @@
                 "window_margin_min": "Minutos alrededor del límite de una franja",
                 "window_times": "Inicio de las seis franjas horarias",
                 "current_step_a": "Menor cambio de corriente que se escribe (A)",
-                "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
+                "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)",
+                "voltage_max_age_s": "Segundos que una tensión de batería cuenta como actual"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -4932,7 +4967,8 @@
                 "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
                 "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
                 "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
-                "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
+                "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio.",
+                "voltage_max_age_s": "Qué antigüedad puede tener la lectura de la tensión de la batería para convertir una potencia en una corriente. Un sensor que solo notifica cuando cambia su valor calla durante mucho tiempo. Entonces, o si no está disponible, EOS sigue con la última tensión medida para que las corrientes no salten. La tensión nominal solo se usa hasta la primera medición."
               }
             }
           }
@@ -5007,7 +5043,8 @@
             "window_margin_min": "Minutos alrededor del límite de una franja",
             "window_times": "Inicio de las seis franjas horarias",
             "current_step_a": "Menor cambio de corriente que se escribe (A)",
-            "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
+            "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)",
+            "voltage_max_age_s": "Segundos que una tensión de batería cuenta como actual"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -5076,7 +5113,8 @@
             "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
             "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
             "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
-            "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
+            "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio.",
+            "voltage_max_age_s": "Qué antigüedad puede tener la lectura de la tensión de la batería para convertir una potencia en una corriente. Un sensor que solo notifica cuando cambia su valor calla durante mucho tiempo. Entonces, o si no está disponible, EOS sigue con la última tensión medida para que las corrientes no salten. La tensión nominal solo se usa hasta la primera medición."
           },
           "sections": {
             "advanced": {
@@ -5154,7 +5192,8 @@
                 "window_margin_min": "Minutos alrededor del límite de una franja",
                 "window_times": "Inicio de las seis franjas horarias",
                 "current_step_a": "Menor cambio de corriente que se escribe (A)",
-                "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
+                "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)",
+                "voltage_max_age_s": "Segundos que una tensión de batería cuenta como actual"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -5228,7 +5267,8 @@
                 "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
                 "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
                 "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
-                "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
+                "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio.",
+                "voltage_max_age_s": "Qué antigüedad puede tener la lectura de la tensión de la batería para convertir una potencia en una corriente. Un sensor que solo notifica cuando cambia su valor calla durante mucho tiempo. Entonces, o si no está disponible, EOS sigue con la última tensión medida para que las corrientes no salten. La tensión nominal solo se usa hasta la primera medición."
               }
             }
           }
@@ -5303,7 +5343,8 @@
             "window_margin_min": "Minutos alrededor del límite de una franja",
             "window_times": "Inicio de las seis franjas horarias",
             "current_step_a": "Menor cambio de corriente que se escribe (A)",
-            "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
+            "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)",
+            "voltage_max_age_s": "Segundos que una tensión de batería cuenta como actual"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -5372,7 +5413,8 @@
             "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
             "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
             "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
-            "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
+            "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio.",
+            "voltage_max_age_s": "Qué antigüedad puede tener la lectura de la tensión de la batería para convertir una potencia en una corriente. Un sensor que solo notifica cuando cambia su valor calla durante mucho tiempo. Entonces, o si no está disponible, EOS sigue con la última tensión medida para que las corrientes no salten. La tensión nominal solo se usa hasta la primera medición."
           },
           "sections": {
             "advanced": {
@@ -5450,7 +5492,8 @@
                 "window_margin_min": "Minutos alrededor del límite de una franja",
                 "window_times": "Inicio de las seis franjas horarias",
                 "current_step_a": "Menor cambio de corriente que se escribe (A)",
-                "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
+                "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)",
+                "voltage_max_age_s": "Segundos que una tensión de batería cuenta como actual"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -5524,7 +5567,8 @@
                 "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
                 "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
                 "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
-                "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
+                "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio.",
+                "voltage_max_age_s": "Qué antigüedad puede tener la lectura de la tensión de la batería para convertir una potencia en una corriente. Un sensor que solo notifica cuando cambia su valor calla durante mucho tiempo. Entonces, o si no está disponible, EOS sigue con la última tensión medida para que las corrientes no salten. La tensión nominal solo se usa hasta la primera medición."
               }
             }
           }
@@ -5599,7 +5643,8 @@
             "window_margin_min": "Minutos alrededor del límite de una franja",
             "window_times": "Inicio de las seis franjas horarias",
             "current_step_a": "Menor cambio de corriente que se escribe (A)",
-            "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
+            "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)",
+            "voltage_max_age_s": "Segundos que una tensión de batería cuenta como actual"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -5668,7 +5713,8 @@
             "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
             "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
             "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
-            "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
+            "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio.",
+            "voltage_max_age_s": "Qué antigüedad puede tener la lectura de la tensión de la batería para convertir una potencia en una corriente. Un sensor que solo notifica cuando cambia su valor calla durante mucho tiempo. Entonces, o si no está disponible, EOS sigue con la última tensión medida para que las corrientes no salten. La tensión nominal solo se usa hasta la primera medición."
           },
           "sections": {
             "advanced": {
@@ -5746,7 +5792,8 @@
                 "window_margin_min": "Minutos alrededor del límite de una franja",
                 "window_times": "Inicio de las seis franjas horarias",
                 "current_step_a": "Menor cambio de corriente que se escribe (A)",
-                "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
+                "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)",
+                "voltage_max_age_s": "Segundos que una tensión de batería cuenta como actual"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -5820,7 +5867,8 @@
                 "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
                 "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
                 "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
-                "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
+                "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio.",
+                "voltage_max_age_s": "Qué antigüedad puede tener la lectura de la tensión de la batería para convertir una potencia en una corriente. Un sensor que solo notifica cuando cambia su valor calla durante mucho tiempo. Entonces, o si no está disponible, EOS sigue con la última tensión medida para que las corrientes no salten. La tensión nominal solo se usa hasta la primera medición."
               }
             }
           }
@@ -5895,7 +5943,8 @@
             "window_margin_min": "Minutos alrededor del límite de una franja",
             "window_times": "Inicio de las seis franjas horarias",
             "current_step_a": "Menor cambio de corriente que se escribe (A)",
-            "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
+            "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)",
+            "voltage_max_age_s": "Segundos que una tensión de batería cuenta como actual"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -5964,7 +6013,8 @@
             "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
             "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
             "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
-            "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
+            "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio.",
+            "voltage_max_age_s": "Qué antigüedad puede tener la lectura de la tensión de la batería para convertir una potencia en una corriente. Un sensor que solo notifica cuando cambia su valor calla durante mucho tiempo. Entonces, o si no está disponible, EOS sigue con la última tensión medida para que las corrientes no salten. La tensión nominal solo se usa hasta la primera medición."
           },
           "sections": {
             "advanced": {
@@ -6042,7 +6092,8 @@
                 "window_margin_min": "Minutos alrededor del límite de una franja",
                 "window_times": "Inicio de las seis franjas horarias",
                 "current_step_a": "Menor cambio de corriente que se escribe (A)",
-                "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
+                "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)",
+                "voltage_max_age_s": "Segundos que una tensión de batería cuenta como actual"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -6116,7 +6167,8 @@
                 "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
                 "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
                 "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
-                "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
+                "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio.",
+                "voltage_max_age_s": "Qué antigüedad puede tener la lectura de la tensión de la batería para convertir una potencia en una corriente. Un sensor que solo notifica cuando cambia su valor calla durante mucho tiempo. Entonces, o si no está disponible, EOS sigue con la última tensión medida para que las corrientes no salten. La tensión nominal solo se usa hasta la primera medición."
               }
             }
           }
@@ -6237,7 +6289,8 @@
             "window_margin_min": "Minutos alrededor del límite de una franja",
             "window_times": "Inicio de las seis franjas horarias",
             "current_step_a": "Menor cambio de corriente que se escribe (A)",
-            "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
+            "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)",
+            "voltage_max_age_s": "Segundos que una tensión de batería cuenta como actual"
           },
           "data_description": {
             "capacity_kwh": "P. ej. 10. Toma el tamaño útil si se indican ambos.",
@@ -6308,7 +6361,8 @@
             "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
             "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
             "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
-            "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
+            "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio.",
+            "voltage_max_age_s": "Qué antigüedad puede tener la lectura de la tensión de la batería para convertir una potencia en una corriente. Un sensor que solo notifica cuando cambia su valor calla durante mucho tiempo. Entonces, o si no está disponible, EOS sigue con la última tensión medida para que las corrientes no salten. La tensión nominal solo se usa hasta la primera medición."
           },
           "sections": {
             "advanced": {
@@ -6386,7 +6440,8 @@
                 "window_margin_min": "Minutos alrededor del límite de una franja",
                 "window_times": "Inicio de las seis franjas horarias",
                 "current_step_a": "Menor cambio de corriente que se escribe (A)",
-                "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)"
+                "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)",
+                "voltage_max_age_s": "Segundos que una tensión de batería cuenta como actual"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -6460,7 +6515,8 @@
                 "window_margin_min": "Poco antes y después del inicio de una franja también se conmuta la franja vecina, porque el reloj del inversor puede diferir un poco. Por defecto 5.",
                 "window_times": "Seis horas de inicio (hh:mm) separadas por comas, como en la tabla horaria del inversor. SolarAssistant no ofrece ninguna entidad para ellas, por eso las introduces aquí.",
                 "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
-                "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio."
+                "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio.",
+                "voltage_max_age_s": "Qué antigüedad puede tener la lectura de la tensión de la batería para convertir una potencia en una corriente. Un sensor que solo notifica cuando cambia su valor calla durante mucho tiempo. Entonces, o si no está disponible, EOS sigue con la última tensión medida para que las corrientes no salten. La tensión nominal solo se usa hasta la primera medición."
               }
             }
           }
