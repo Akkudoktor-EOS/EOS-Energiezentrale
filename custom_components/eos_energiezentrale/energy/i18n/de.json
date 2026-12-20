@@ -58,6 +58,7 @@
     "wizard.success_note": "EOS hat die Werte und die Speicherung bestätigt. Messwerte werden erneut übertragen; Prognosen und ein neuer Plan können einige Minuten benötigen. Die Energiezentrale bleibt im Lesemodus, bis du die Steuerung selbst freigibst. Pläne von vor der Konfigurationsänderung werden nicht verwendet.",
     "wizard.error_request": "Die EOS-Anfrage konnte nicht abgeschlossen werden. Verbindung und Hinweise prüfen und die Konfiguration erneut laden.",
     "wizard.error_setup_unsupported": "Diese EOS-Version bietet nicht alle benötigten Konfigurationsfunktionen. EOS mit Profil-API und dauerhafter Konfigurationsspeicherung verwenden.",
+    "wizard.error_eos_external_planning": "EOS wird von außen geplant. Die Energiezentrale ändert die Konfiguration nicht und startet keine Planung. Stelle für die Einrichtung die Option „Planung in EOS“ auf die Vorgabe.",
     "wizard.error_setup_control_active": "Die Steuerung ist noch aktiv oder eine Gerätefreigabe ist unbestätigt. Steuerung zuerst zurückgeben.",
     "wizard.error_setup_conflict": "EOS wurde seit der Vorschau geändert. Konfiguration neu laden und Änderungen erneut prüfen.",
     "wizard.error_setup_preview_expired": "Die Vorschau ist abgelaufen oder passt nicht mehr zur Hardware. Änderungen erneut prüfen.",
@@ -1947,6 +1948,9 @@
     "appliances.error_program_required": "Bitte ein Programm wählen.",
     "appliances.error_program_missing": "Das Gerät bietet dieses Programm nicht (mehr) an.",
     "appliances.error_release_missing": "Fernstart an der Maschine freigeben und dann erneut starten.",
-    "appliances.error_appliance_not_ready": "Das Gerät ist nicht bereit. Bitte am Gerät prüfen."
+    "appliances.error_appliance_not_ready": "Das Gerät ist nicht bereit. Bitte am Gerät prüfen.",
+    "appliances.hint_plan_resource_missing": "Dieses Gerät hat keine Kennung im Plan. Bei externer Planung startet es nur mit einer von allein.",
+    "appliances.error_eos_external_planning": "Geräteläufe entstehen aus dem Plan des anderen Werkzeugs. Hier wird keine Planung gestartet.",
+    "notice.eos_external_planning": "EOS wird von außen geplant: Die Energiezentrale liest nur den Plan und schreibt nichts nach EOS."
   }
 }

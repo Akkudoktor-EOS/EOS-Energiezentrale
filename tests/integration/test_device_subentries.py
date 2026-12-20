@@ -952,6 +952,25 @@ class Vehicles(SubentryCase):
         with patch(EOS_CONFIG, side_effect=TimeoutError('timed out')):
             self.assertIs(await flow.creates_new_resource(), False)
 
+    async def test_an_externally_planned_eos_offers_the_vehicles_it_has_and_never_a_new_one(self):
+        self.hass.config_entries.async_update_entry(self.entry, options={'eos_planning': 'external'})
+        params, _ = generic_wallbox()
+        for eos in ({'devices': {'electric_vehicles': {'ev1': {}, 'e-auto': {}}}},
+                    # EOS before 0.4 lists the vehicles with their device id.
+                    {'devices': {'electric_vehicles': [{'device_id': 'ev1'}, {'device_id': 'e-auto'}]}}):
+            with self.subTest(eos=eos):
+                flow, form = await self.vehicle_control(eos)
+                self.assertEqual(fields(form, 'resource').config['options'], ['e-auto'])
+                with patch(EOS_CONFIG, return_value=eos):
+                    self.assertIs(await flow.creates_new_resource(), False)
+                    result = await flow.async_step_control({**params, 'max_current_a': 16, 'max_phases': '3',
+                                                            'resource': 'e-auto'})
+                self.assertEqual(self.saved('vehicle', result).data['resource'], 'e-auto')
+                for subentry in [item for item in self.entry.subentries.values() if item.data.get('resource') == 'e-auto']:
+                    self.hass.config_entries.async_remove_subentry(self.entry, subentry.subentry_id)
+                for subentry in [item for item in self.entry.subentries.values() if item.data.get('id') == 'home']:
+                    self.hass.config_entries.async_remove_subentry(self.entry, subentry.subentry_id)
+
     async def test_a_vehicle_without_own_wallbox_has_no_eos_resource(self):
         self.add('vehicle', {'id': 'home', 'name': 'Home', 'resource': 'ev1', 'wallbox_type': 'nrgkick', 'wallbox_parameters': {}})
         flow = self.flow('vehicle')

@@ -2353,11 +2353,13 @@
         "data": {
           "entity": "Schalter, Taste oder Programmauswahl (optional)",
           "auto": "Selbst starten",
-          "shadow": "Probebetrieb: Start nur protokollieren"
+          "shadow": "Probebetrieb: Start nur protokollieren",
+          "plan_resource": "Kennung im Plan des externen Werkzeugs (optional)"
         },
         "data_description": {
           "auto": "Aus: EOS schlägt nur vor. An: EOS schaltet zur besten Zeit ein.",
-          "shadow": "Nur bei ausgeschaltetem „Selbst starten“: Der Start wird wie gewohnt geplant und geprüft, aber nur protokolliert, es wird nichts geschaltet. „Selbst starten“ hat Vorrang."
+          "shadow": "Nur bei ausgeschaltetem „Selbst starten“: Der Start wird wie gewohnt geplant und geprüft, aber nur protokolliert, es wird nichts geschaltet. „Selbst starten“ hat Vorrang.",
+          "plan_resource": "Die Kennung dieses Geräts im Plan des Werkzeugs, das EOS plant. Ohne sie startet nichts von allein."
         }
       },
       "appliance_found": {
@@ -2464,6 +2466,7 @@
       "reason_setup_save_failed": "EOS konnte die Einstellungen nicht dauerhaft speichern.",
       "reason_settings_unconfirmed": "EOS hat die Einstellungen nicht bestätigt. Bitte noch einmal versuchen.",
       "reason_setup_conflict": "Die Einstellungen in EOS wurden gerade anders geändert. Bitte noch einmal versuchen.",
+      "reason_eos_external_planning": "Dieses EOS wird von außen geplant. Die Energiezentrale schreibt nicht hinein. Stelle dafür die Option „Planung in EOS“ auf die Vorgabe.",
       "reason_setup_control_active": "Die Steuerung ist an. Bitte im Panel ausschalten und noch einmal versuchen.",
       "reason_planning_failed": "EOS konnte nicht planen.",
       "reason_no_plan": "EOS hat keinen Plan erstellt. Ist die Optimierung in EOS eingeschaltet?",
@@ -2534,9 +2537,11 @@
         "description": "Wo EOS läuft und welcher Speicher in EOS zu dieser Anlage gehört.",
         "data": {
           "eos_url": "EOS-API-Basisadresse",
+          "eos_planning": "Planung in EOS",
           "battery_resource": "Speicher in EOS"
         },
         "data_description": {
+          "eos_planning": "Wer EOS versorgt und die Planung startet. Wähle „EOS wird von außen versorgt und geplant“, wenn das ein anderes Werkzeug übernimmt: Die Energiezentrale liest dann nur den Plan, schreibt nichts nach EOS und legt dort weder Einrichtung noch Läufe an.",
           "battery_resource": "Die Liste zeigt die Speicher, die EOS kennt."
         }
       },
@@ -2925,6 +2930,7 @@
       "reason_setup_save_failed": "EOS konnte die Einstellungen nicht dauerhaft speichern.",
       "reason_settings_unconfirmed": "EOS hat die Einstellungen nicht bestätigt. Bitte noch einmal versuchen.",
       "reason_setup_conflict": "Die Einstellungen in EOS wurden gerade anders geändert. Bitte noch einmal versuchen.",
+      "reason_eos_external_planning": "Dieses EOS wird von außen geplant. Die Energiezentrale schreibt nicht hinein. Stelle dafür die Option „Planung in EOS“ auf die Vorgabe.",
       "reason_setup_control_active": "Die Steuerung ist an. Bitte im Panel ausschalten und noch einmal versuchen.",
       "reason_planning_failed": "EOS konnte nicht planen.",
       "reason_no_plan": "EOS hat keinen Plan erstellt. Ist die Optimierung in EOS eingeschaltet?",
@@ -3819,6 +3825,12 @@
       "options": {
         "observe": "Nur anzeigen (empfohlen für den Anfang) – EOS plant, steuert aber noch nichts",
         "control": "EOS darf steuern – du ordnest danach die Regler zu"
+      }
+    },
+    "eos_planning": {
+      "options": {
+        "own": "Energiezentrale versorgt EOS und startet die Planung (Vorgabe)",
+        "external": "EOS wird von außen versorgt und geplant (nur Plan lesen)"
       }
     },
     "grid_power_sign": {
@@ -6180,11 +6192,13 @@
           "data": {
             "entity": "Schalter, Taste oder Programmauswahl (optional)",
             "auto": "Selbst starten",
-            "shadow": "Probebetrieb: Start nur protokollieren"
+            "shadow": "Probebetrieb: Start nur protokollieren",
+            "plan_resource": "Kennung im Plan des externen Werkzeugs (optional)"
           },
           "data_description": {
             "auto": "Aus: EOS schlägt nur vor. An: EOS schaltet zur besten Zeit ein.",
-            "shadow": "Nur bei ausgeschaltetem „Selbst starten“: Der Start wird wie gewohnt geplant und geprüft, aber nur protokolliert, es wird nichts geschaltet. „Selbst starten“ hat Vorrang."
+            "shadow": "Nur bei ausgeschaltetem „Selbst starten“: Der Start wird wie gewohnt geplant und geprüft, aber nur protokolliert, es wird nichts geschaltet. „Selbst starten“ hat Vorrang.",
+            "plan_resource": "Die Kennung dieses Geräts im Plan des Werkzeugs, das EOS plant. Ohne sie startet nichts von allein."
           }
         },
         "found": {

@@ -25,7 +25,7 @@ import re
 import unicodedata
 
 from ..adapters.storage import save_json
-from ..model.domain import current_instruction, plan_series
+from ..model.domain import current_instruction, plan_series, plan_valid
 from ..sdk.failures import BackendError
 from ..sdk.issues import failure_details
 from ..sdk.states import ENTITY, reading
@@ -48,9 +48,11 @@ STEP_MIN = 15
 MAX_DURATION_MIN = 1380
 TIME = re.compile(r'(?:[01]\d|2[0-3]):[0-5]\d\Z')
 IDENTITY = re.compile(r'[a-z][a-z0-9_]{0,31}\Z')
+# The id of an appliance in a plan another tool makes (``plan_resource``).
+PLAN_RESOURCE = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\Z')
 FIELDS = frozenset({'id', 'name', 'kind', 'entity', 'power_entity', 'energy_wh', 'duration_min',
                     'window_start', 'window_end', 'repeat', 'auto', 'shadow',
-                    'program', 'release_entity', 'state_entity', 'state_ready', 'state_running', 'power_switch'})
+                    'program', 'release_entity', 'state_entity', 'state_ready', 'state_running', 'power_switch', 'plan_resource'})
 # Longest name of a program and states that count as ready or running, and how many of them there may be.
 TEXT_MAX = 120
 STATE_MAX = 8
@@ -110,7 +112,7 @@ def validate(row):
         rejected('unknown_fields')
     value = {'kind': 'other', 'entity': '', 'power_entity': '', 'window_start': '00:00', 'window_end': '00:00',
              'repeat': 'request', 'auto': False, 'shadow': False, 'program': '', 'release_entity': '', 'state_entity': '',
-             'state_ready': [], 'state_running': [], 'power_switch': '', **row}
+             'state_ready': [], 'state_running': [], 'power_switch': '', 'plan_resource': '', **row}
     name = value.get('name')
     if not isinstance(name, str) or not 1 <= len(name.strip()) <= 40 or not name.isprintable():
         rejected('invalid_appliance', 'name')
@@ -131,6 +133,9 @@ def validate(row):
         rejected('invalid_entity', 'power_entity')
     if (value['auto'] or value['shadow']) and not entity:
         rejected('entity_required', 'entity')
+    resource = value['plan_resource']
+    if not isinstance(resource, str) or resource and not PLAN_RESOURCE.fullmatch(resource):
+        rejected('invalid_appliance', 'plan_resource')
     _validate_program(value)
     if type(value.get('energy_wh')) is not int or not 1 <= value['energy_wh'] <= 50000:
         rejected('out_of_range', 'energy_wh')
@@ -258,6 +263,8 @@ class Appliances:
         self.powered = {}
         # Appliances a switch starts although their device could start a program; set by the caller.
         self.advice = {}
+        # Another tool plans EOS: runs follow the RUN instructions of ``plan_resource``; set by the caller.
+        self.external = False
         # Shadow mode (Probebetrieb): the shared record of the shadow commands (set by the caller) and the
         # last start recorded per appliance, in memory only.
         self.shadow = None
@@ -291,7 +298,7 @@ class Appliances:
                 self._failed(config['id'], BackendError('Start interrupted', reason='settings_unconfirmed'))
             recent = [item for item in row.get('recent', []) if instant(item['start']) and instant(item['end'])]
             rows.append({'config': config, 'run': run, 'recent': recent, 'after': row.get('after'),
-                         'missed': row.get('missed')})
+                         'missed': row.get('missed'), 'ext_after': row.get('ext_after')})
         self.published = [item for item in data.get('published', []) if isinstance(item, str)]
         self.rows = rows
 
@@ -323,8 +330,15 @@ class Appliances:
     # Requests of the panel ---------------------------------------------------------------------
     def configure(self, values, now):
         """Create or edit an appliance."""
+        if 'plan_resource' not in values and 'id' in values:
+            # A client that does not know the field (the panel form) must not clear it.
+            stored = next((row['config'] for row in self.rows if row['config']['id'] == values['id']), None)
+            if stored:
+                values = {**values, 'plan_resource': stored['plan_resource']}
         config = validate(values)
         others = [row['config'] for row in self.rows if row['config']['id'] != config.get('id')]
+        if config['plan_resource'] and config['plan_resource'] in {item['plan_resource'] for item in others}:
+            rejected('entity_in_use', 'plan_resource')
         used = {item[key] for item in others for key in ('entity', 'power_switch')}
         for key in ('entity', 'power_switch'):
             if config[key] and (config[key] in self.reserved or config[key] in used):
@@ -346,7 +360,7 @@ class Appliances:
                 self.rows.append(target)
             # After an unconfirmed start the device may be running: only the user plans another run.
             unsure = phase(target) == FAILED
-            scheduled = (target['run'] is not None and not unsure
+            scheduled = (target['run'] is not None and not unsure and not self.external
                          and target['config']['repeat'] == config['repeat'] == 'request')
             # A daily run already done keeps its window closed when only other values change.
             daily = target['config']['repeat'] == config['repeat'] == 'daily'
@@ -371,6 +385,8 @@ class Appliances:
         self.recorded.pop(identity, None)
 
     def schedule(self, identity, now):
+        if self.external:
+            rejected('eos_external_planning')
         row = self.row(identity)
         if row['run'] is None:
             self.change(lambda: self._plan_run(row, now))
@@ -474,10 +490,46 @@ class Appliances:
         for row in self.rows or []:
             identity = row['config']['id']
             try:
+                if self.external:
+                    self._follow_plan(row, plan, now)
                 self._advance(row, ha, plan, now)
             except Exception as error:
                 # One device that cannot be reached must not stop the others or storage control.
                 self._failed(identity, error)
+
+    def _ended(self, row, now):
+        """Time after which a plan may order the next run of an externally planned appliance."""
+        return now.isoformat() if self.external else row.get('ext_after')
+
+    def _follow_plan(self, row, plan, now):
+        """Externally planned: the run is what the current plan orders for ``plan_resource``.
+
+        Nothing is registered in EOS. A run that has not started moves with the plan and is dropped when
+        the plan no longer orders it; after its end only a plan made later orders the next run, so one
+        planned start never starts twice. A started run is supervised by the device alone.
+        """
+        config, run = row['config'], row['run']
+        resource = config['plan_resource']
+        if not resource or phase(row) in ACTIVE or phase(row) == FAILED or not plan_valid(plan, now):
+            return
+        start = ordered_start(plan, resource, now)
+        if run is not None:
+            if start is None:
+                self.change(lambda: row.update(run=None, missed=None))
+                _LOGGER.info('Appliance run withdrawn by the plan: appliance=%s', config['id'])
+            elif start.isoformat() != run['earliest']:
+                self.change(lambda: run.update(earliest=start.isoformat(),
+                                               deadline=(start + timedelta(minutes=config['duration_min'])).isoformat()))
+            return
+        ended = instant(row.get('ext_after'))
+        if start is None or ended is not None and not instant(plan.get('generated_at')) > ended:
+            return
+        if (now - start).total_seconds() > START_GRACE_S:
+            return  # Already running per plan for too long to start it now.
+        planned = {**new_run(config, now, (start, start + timedelta(minutes=config['duration_min'])), None),
+                   'id': resource, 'external': True}
+        self.change(lambda: row.update(run=planned, missed=None))
+        _LOGGER.info('Appliance run ordered by the plan: appliance=%s', config['id'])
 
     def _failed(self, identity, error):
         self.failures[identity] = failure_details(error)
@@ -515,7 +567,7 @@ class Appliances:
         self.hints.pop(config['id'], None)
         self.held.pop(config['id'], None)
         if run is None:
-            if config['repeat'] == 'daily' and occurrence(config, now, self.zone, instant(row['after'])) is not None:
+            if not self.external and config['repeat'] == 'daily' and occurrence(config, now, self.zone, instant(row['after'])) is not None:
                 self.change(lambda: self._plan_run(row, now))
             return
         if phase(row) in ACTIVE:
@@ -530,7 +582,8 @@ class Appliances:
                 return
         if self._late(row, now) > START_GRACE_S:
             _LOGGER.info('Appliance run missed its window: appliance=%s', config['id'])
-            self.change(lambda: row.update(run=None, after=run['after'], missed=run['deadline']))
+            self.change(lambda: row.update(run=None, after=run['after'], missed=run['deadline'],
+                                           ext_after=self._ended(row, now)))
             self._forget(config['id'])
             return
         if phase(row) is None and domain(config['entity']) in SELECTS:
@@ -707,7 +760,8 @@ class Appliances:
         entity, selected = config['entity'], domain(config['entity']) in SELECTS
         record = {'at': now.isoformat(), 'program': config['program'] if selected else '',
                   'power_on': selected and self._switched_off(config, ha)}
-        self.change(lambda: row.update(run=None, after=run['after'], missed=None))
+        # Externally planned: only a later plan orders the next run, as after a finished one.
+        self.change(lambda: row.update(run=None, after=run['after'], missed=None, ext_after=self._ended(row, now)))
         self._forget(config['id'])
         self.recorded[config['id']] = record
         if self.shadow is not None:
@@ -848,7 +902,8 @@ class Appliances:
         recent = [item for item in row['recent'] if instant(item['end']) > now - timedelta(hours=RECENT_H)]
         if not run['aborted'] and phase(row) != STARTING:
             recent.append({'start': run['started'], 'end': now.isoformat()})
-        self.change(lambda: row.update(run=None, after=run['after'], missed=None, recent=recent))
+        self.change(lambda: row.update(run=None, after=run['after'], missed=None, recent=recent,
+                                       ext_after=self._ended(row, now)))
         self._forget(identity)
         _LOGGER.info('Appliance run finished: appliance=%s', identity)
 
@@ -898,6 +953,11 @@ class Appliances:
         elif planned:
             start, end = planned
             state = 'due' if start <= now else 'planned'
+        elif run and run.get('external'):
+            # The plan is read before its first instruction is due: the run is known from its planned start.
+            start = instant(run['earliest'])
+            end = start + length
+            state = 'due' if start <= now else 'planned'
         elif run:
             state = 'waiting'
         else:
@@ -909,10 +969,19 @@ class Appliances:
             bars = [*history, (start if phase(row) in ACTIVE else max(start, now), end)]
         return {**config, 'state': state, 'start': start and start.isoformat(), 'end': end and end.isoformat(),
                 'earliest': run and run['earliest'], 'deadline': run and run['deadline'],
-                'error': config['id'] in self.failures, 'hint': self.hints.get(config['id']),
+                'error': config['id'] in self.failures,
+                'hint': self.hints.get(config['id']) or ('plan_resource_missing' if self.external and not config['plan_resource'] else None),
                 'advice': self.advice.get(config['id']),
                 'shadow_start': self.recorded.get(config['id']) if self._shadowed(config) else None,
                 'mode_timeline': run_timeline(bars, now, unplanned=run is not None and start is None)}
+
+
+def ordered_start(plan, resource, now):
+    """Start of the RUN the plan orders for ``resource``: the one in force now or the next; None without."""
+    current = current_instruction(plan, resource, now)
+    if current is not None and current.mode == 'RUN':
+        return current.when
+    return next((row.when for row in plan_series(plan, resource) if row.when > now and row.mode == 'RUN'), None)
 
 
 def planned_run(plan, resource, now):
