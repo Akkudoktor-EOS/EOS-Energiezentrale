@@ -166,18 +166,96 @@ def test_unchanged_limits_are_not_written_again():
         assert not server.writes
 
 
-def test_grid_charge_uses_a_renewed_forcible_period_and_starts_last():
+def later(seconds):
+    """Patch the plugin clock ``seconds`` ahead of now."""
+    return patch.object(huawei_modbus,'monotonic',return_value=huawei_modbus.monotonic()+seconds)
+
+
+def test_grid_charge_uses_a_forcible_period_and_starts_last():
     with huawei() as (driver,server,_):
         command=BatteryCommand('grid_charge',2500)
         driver.apply(command,{})
         assert server.registers[47100]==1 and server.registers[47083]==5 and server.registers[47246]==0
         assert get32(server,47247)==2500 and get32(server,47077)==0
-        assert server.writes[-1]==(47100,[1])
-        server.writes.clear()
-        driver.apply(command,{})
-        assert server.writes==[(47083,[5]),(47100,[1])]
+        assert server.writes[-2:]==[(47083,[5]),(47100,[1])]
         driver.apply(BatteryCommand('limits',3000,3000),{})
         assert server.registers[47100]==0 and not driver.owns_forcible
+
+
+def test_a_running_forcible_charge_is_renewed_only_when_due():
+    with huawei() as (driver,server,_):
+        command=BatteryCommand('grid_charge',2500)
+        driver.apply(command,{})
+        server.writes.clear()
+        # Control cycles every few seconds write nothing while the period still runs.
+        for _ in range(5):
+            driver.apply(command,{})
+        with later(huawei_modbus.FORCIBLE_RENEW_S-1):
+            driver.apply(command,{})
+        assert not server.writes and driver.owns_forcible
+        # The renewal leaves reserve before the device ends the period by itself.
+        assert huawei_modbus.FORCIBLE_RENEW_S<=huawei_modbus.FORCIBLE_PERIOD_MIN*60/2
+        with later(huawei_modbus.FORCIBLE_RENEW_S):
+            driver.apply(command,{})
+            assert server.writes==[(47083,[5]),(47100,[1])]
+            server.writes.clear()
+            driver.apply(command,{})
+        assert not server.writes and server.registers[47100]==1
+
+
+def test_a_changed_forcible_power_is_started_again_at_once():
+    with huawei() as (driver,server,_):
+        driver.apply(BatteryCommand('grid_charge',2500),{})
+        server.writes.clear()
+        driver.apply(BatteryCommand('grid_charge',1800),{})
+        assert server.writes[-3:]==[(47247,[0,1800]),(47083,[5]),(47100,[1])]
+
+
+def test_a_forcible_charge_the_device_ended_is_started_again_at_once():
+    with huawei() as (driver,server,_):
+        command=BatteryCommand('grid_charge',2500)
+        driver.apply(command,{})
+        server.registers[47100]=0  # Ended on the device, e.g. after a missed renewal.
+        server.writes.clear()
+        driver.apply(command,{})
+        assert server.writes==[(47083,[5]),(47100,[1])] and server.registers[47100]==1
+
+
+def test_switching_between_forcible_charge_and_discharge_stops_first_and_starts_at_once():
+    with huawei(export=True) as (driver,server,_):
+        driver.apply(BatteryCommand('grid_charge',2500),{})
+        server.writes.clear()
+        driver.apply(BatteryCommand('grid_discharge',discharge_w=2000),{})
+        assert server.writes[0]==(47100,[0]) and server.writes[-2:]==[(47083,[5]),(47100,[2])]
+        assert server.registers[47100]==2 and driver.owns_forcible
+
+
+def test_a_failed_renewal_is_repeated_with_the_next_command():
+    with huawei() as (driver,server,_):
+        command=BatteryCommand('grid_charge',2500)
+        driver.apply(command,{})
+        write=driver.client.write
+        def rejected(address,values):
+            if address==47083: raise ModbusError('Slave device failure',exception_code=4)
+            write(address,values)
+        with later(huawei_modbus.FORCIBLE_RENEW_S),patch.object(driver.client,'write',side_effect=rejected):
+            with pytest.raises(ModbusError):
+                driver.apply(command,{})
+        # The failure stops the own command; the next command starts it again.
+        assert server.registers[47100]==0 and not driver.owns_forcible
+        server.writes.clear()
+        driver.apply(command,{})
+        assert server.writes==[(47083,[5]),(47100,[1])] and server.registers[47100]==1
+
+
+def test_a_charge_after_release_starts_at_once():
+    with huawei() as (driver,server,_):
+        command=BatteryCommand('grid_charge',2500)
+        driver.apply(command,{})
+        driver.release({})
+        server.writes.clear()
+        driver.apply(command,{})
+        assert (47083,[5]) in server.writes and server.writes[-1]==(47100,[1]) and server.registers[47100]==1
 
 
 def test_grid_charge_requires_the_inverter_grid_charge_function():
