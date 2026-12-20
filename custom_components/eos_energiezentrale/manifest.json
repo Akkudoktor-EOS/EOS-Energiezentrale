@@ -27,7 +27,7 @@
     "ocpp>=2.1.0,<3"
   ],
   "single_config_entry": true,
-  "version": "0.0.0",
+  "version": "1.4.0rc1",
   "zeroconf": [
     "_akkudoktor-eos._tcp.local."
   ]
