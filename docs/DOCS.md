@@ -113,9 +113,28 @@ Strom werden aus der Wallbox-Entität berücksichtigt; 0,1 A sind bei passender
 Geräte-Schrittweite möglich.
 
 `NON_EXPORT` sperrt hier die Speicherentladung; es setzt keine anlagenweite
-dynamische Null-Einspeisung um. Fehlender oder abgelaufener Plan gibt den Speicher
-zurück. Fehler bei Gerätebefehlen deaktivieren die Regelung. Eine unbestätigte
+dynamische Null-Einspeisung um. Fehler bei Gerätebefehlen deaktivieren die Regelung. Eine unbestätigte
 Rückgabe bleibt als Störung sichtbar und kann mit Ausschalten erneut versucht werden.
+
+### Ladestand halten und Ausfallschutz des Speichers
+
+Ein Ladestandssensor, der nur bei Änderung meldet (Home Assistant erneuert den Meldezeitpunkt
+eines unveränderten MQTT-Werts nicht), gilt weiter, auch wenn er länger als die übliche Frist
+schweigt: standardmäßig 12 Stunden, einstellbar mit **Letzten Batterie-Ladestand halten für
+(Stunden)** unter **Regelung (Experte)** (`battery_soc_hold_h`, 0–48, `0` schaltet das Halten aus).
+Das gilt nur für Speicher, die ihren Ladestand über Home-Assistant-Entitäten lesen (Generischer
+HA-Speicher, Fronius über HA, Victron über HA); Plugins mit eigener Verbindung bleiben unverändert.
+Ist die Entität kurz nicht verfügbar, gilt der letzte Wert noch 30 Sekunden. Ein gehaltener Wert
+löst keine Quellenwarnung aus; die Messung heißt im Plugin-Ergebnis `soc_source = 'held'`.
+
+Ohne gültigen Plan oder bei unbekanntem Ladestand gibt die Regelung den Speicher nicht mehr an
+den Wechselrichter zurück, sondern arbeitet im **Ausfallschutz**: Eigenverbrauch zwischen
+Mindest- und Höchstladestand mit den eingestellten Leistungen, kein Netzladen, keine Einspeisung
+aus dem Speicher. Bei unbekanntem Ladestand zählt dieser als Mindestladestand: der Speicher
+entlädt nicht, das Laden aus PV und ein geplantes Netzladen bleiben möglich. Das Panel nennt den
+Grund (EOS nicht erreichbar, kein gültiger Plan, Ladestand unbekannt), das Protokoll einmal je
+Änderung. Der Ausfallschutz wechselt nur mit seiner Ursache; solange sie besteht, bleibt der
+Befehl gleich. Ausschalten der Speicherregelung gibt den Speicher weiterhin ganz zurück.
 
 ## Netzbezugsgrenze
 
@@ -251,7 +270,10 @@ Technisch hält der Adapter je Bereich Schreibzugriffe zurück
 (`energy/control/shadow.py`); Treiber, Bestätigungen und Wiederholungen bleiben
 unverändert und warten im Probebetrieb nicht. Plugins mit eigener Verbindung
 (`writes_via_home_assistant` nicht gesetzt, siehe [PLUGINS.md](PLUGINS.md)) bieten
-ihn nicht an.
+ihn nicht an. Ausnahme: ein Plugin mit `shadow_capable = True` fragt vor jedem eigenen
+Schreibzugriff `self.ha.hold(schlüssel, wert)` und sendet nichts, solange es `True` liefert
+(go-e). Haushaltsgeräte haben ein eigenes Feld `shadow` (`energy/control/appliances.py`):
+bei `auto` aus wird der Start nur festgehalten (`ShadowState`, Bereich `appliances`).
 
 ## Persistente Steuerfreigabe
 

@@ -2786,10 +2786,12 @@
         "description": "¿Con qué arranca EOS el aparato? Sin interruptor EOS solo muestra la mejor hora de inicio.",
         "data": {
           "entity": "Interruptor, botón o selección de programa (opcional)",
-          "auto": "Arrancar solo"
+          "auto": "Arrancar solo",
+          "shadow": "Prueba: solo registrar el inicio"
         },
         "data_description": {
-          "auto": "Apagado: EOS solo sugiere. Encendido: EOS lo enciende a la mejor hora."
+          "auto": "Apagado: EOS solo sugiere. Encendido: EOS lo enciende a la mejor hora.",
+          "shadow": "Solo con «Arrancar solo» apagado: el inicio se planifica y comprueba como siempre, pero solo se registra y no se conmuta nada. «Arrancar solo» tiene prioridad."
         }
       },
       "appliance_found": {
@@ -3018,10 +3020,12 @@
           "display_transition_s": "Retener saltos en la visualización mientras la potencia del vehículo llega con retraso (segundos)",
           "command_settle_s": "Tiempo de espera de mediciones tras una orden de carga (segundos)",
           "display_hold_s": "Mantener las últimas lecturas durante (segundos; solo visualización)",
+          "battery_soc_hold_h": "Mantener el último nivel de carga de la batería durante (horas; 0 = desactivado)",
           "phase_wait_s": "Espera de estabilidad tras cambio de fases (s)",
           "vehicle_match_window_s": "Ventana de detección del vehículo (s)"
         },
         "data_description": {
+          "battery_soc_hold_h": "Cuánto tiempo sigue siendo válido un nivel de carga que solo se informa al cambiar. Sin plan, el almacenamiento funciona en autoconsumo hasta el mínimo; con nivel de carga desconocido no se descarga.",
           "vehicle_match_window_s": "Tiempo máximo entre \"enchufado\" en el wallbox y en el vehículo para una asignación automática."
         }
       },
@@ -7066,10 +7070,12 @@
           "description": "¿Con qué arranca EOS el aparato? Sin interruptor EOS solo muestra la mejor hora de inicio.",
           "data": {
             "entity": "Interruptor, botón o selección de programa (opcional)",
-            "auto": "Arrancar solo"
+            "auto": "Arrancar solo",
+            "shadow": "Prueba: solo registrar el inicio"
           },
           "data_description": {
-            "auto": "Apagado: EOS solo sugiere. Encendido: EOS lo enciende a la mejor hora."
+            "auto": "Apagado: EOS solo sugiere. Encendido: EOS lo enciende a la mejor hora.",
+            "shadow": "Solo con «Arrancar solo» apagado: el inicio se planifica y comprueba como siempre, pero solo se registra y no se conmuta nada. «Arrancar solo» tiene prioridad."
           }
         },
         "found": {

@@ -1318,7 +1318,7 @@ class ApplianceFlow(Detected, ConfigSubentryFlow):
     def defaults():
         return {'name': '', 'kind': 'dishwasher', 'entity': '', 'power_entity': '', 'energy_wh': 1000,
                 'duration_min': 120, 'window_start': '00:00', 'window_end': '00:00', 'repeat': 'request', 'auto': False,
-                'program': '', 'release_entity': '', 'state_entity': '', 'state_ready': [], 'state_running': [],
+                'shadow': False, 'program': '', 'release_entity': '', 'state_entity': '', 'state_ready': [], 'state_running': [],
                 'power_switch': ''}
 
     async def async_step_user(self, user_input=None):
@@ -1427,7 +1427,7 @@ class ApplianceFlow(Detected, ConfigSubentryFlow):
             # What belongs to a program start is asked again for another selection and dropped without one.
             reset = {'program': '', 'release_entity': '', 'state_entity': '', 'state_ready': [], 'state_running': [],
                      'power_switch': ''}
-            config.update(entity=entity, auto=user_input.get('auto') is True,
+            config.update(entity=entity, auto=user_input.get('auto') is True, shadow=user_input.get('shadow') is True,
                           **({} if entity == config.get('entity') and entity.startswith('select.') else reset))
         return config
 
@@ -1476,6 +1476,7 @@ class ApplianceFlow(Detected, ConfigSubentryFlow):
         else:
             fields[optional('entity', c.get('entity'))] = entity(APPLIANCE_CONTROLS)
             fields[vol.Required('auto', default=c['auto'])] = selector.BooleanSelector()
+            fields[vol.Required('shadow', default=c.get('shadow', False))] = selector.BooleanSelector()
         return self.async_show_form(step_id=step, data_schema=FoldedSchema(fields), errors=errors,
                                     last_step=not self.sequence or part == APPLIANCE_PAGES[-1])
 

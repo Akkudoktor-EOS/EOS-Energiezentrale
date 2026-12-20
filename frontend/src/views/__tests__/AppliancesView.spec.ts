@@ -77,9 +77,37 @@ describe('household appliances', () => {
     await fill('auto', true)
     await submit()
     expect(sent).toEqual([{ save: { name: 'Geschirrspüler', kind: 'dishwasher', entity: PLUG, power_entity: '', energy_wh: 1200, duration_min: 195,
-      window_start: '00:00', window_end: '00:00', repeat: 'request', auto: true } }])
+      window_start: '00:00', window_end: '00:00', repeat: 'request', auto: true, shadow: false } }])
     expect(root.querySelector('form')).toBeNull()
     expect(toast).toHaveBeenCalledWith('Gerät gespeichert')
+  })
+
+  it('offers the trial run only with an assigned entity and without the automatic start, and sends it', async () => {
+    const { sent, click, fill, submit } = open([])
+    await click('add')
+    const shadow = root.querySelector<HTMLInputElement>('[name="shadow"]')!
+    expect(shadow.disabled).toBe(true)
+    await fill('name', 'Geschirrspüler')
+    await fill('entity', PLUG)
+    expect(shadow.disabled).toBe(false)
+    await fill('shadow', true)
+    await fill('auto', true)
+    expect(shadow.disabled).toBe(true)
+    await fill('auto', false)
+    await submit()
+    expect(sent[0]!['save']).toMatchObject({ entity: PLUG, auto: false, shadow: true })
+  })
+
+  it('shows the last start that the trial run recorded', async () => {
+    const at = new Date(NOW - 10 * 3600_000).toISOString()
+    const { text } = open([{ config: { ...MACHINE, auto: false, shadow: true }, action: 'schedule' }],
+      { patch: { shadow_start: { at, program: 'eco_50' } } })
+    expect(text('[data-shadow-start]')).toMatch(/^Probebetrieb: Start \d{2}:\d{2} protokolliert, Programm /)
+  })
+
+  it('shows no recorded start for an appliance without one', async () => {
+    const { text } = open([{ config: { ...MACHINE, auto: false, shadow: true } }])
+    expect(text('[data-shadow-start]')).toBe('')
   })
 
   it('marks the rejected field, keeps the entries and focuses it', async () => {
@@ -98,7 +126,7 @@ describe('household appliances', () => {
     const { sent, click, submit } = open([{ config: { ...DISHWASHER, entity: PLUG, auto: true, window_start: '08:00', window_end: '18:00' } }])
     await click('edit')
     await submit()
-    expect(sent).toEqual([{ save: { ...DISHWASHER, id: 'geschirrspuler', entity: PLUG, power_entity: '', window_start: '08:00', window_end: '18:00', repeat: 'request', auto: true } }])
+    expect(sent).toEqual([{ save: { ...DISHWASHER, id: 'geschirrspuler', entity: PLUG, power_entity: '', window_start: '08:00', window_end: '18:00', repeat: 'request', auto: true, shadow: false } }])
   })
 
   it.each([
@@ -139,7 +167,7 @@ describe('household appliances', () => {
     await fill('state_running', 'run, delayedstart,')
     await submit()
     expect(sent).toEqual([{ save: { name: 'Geschirrspüler', kind: 'dishwasher', entity: PROGRAM, power_entity: '', energy_wh: 1200, duration_min: 180,
-      window_start: '00:00', window_end: '00:00', repeat: 'request', auto: false, program: 'eco_50', release_entity: MACHINE.release_entity,
+      window_start: '00:00', window_end: '00:00', repeat: 'request', auto: false, shadow: false, program: 'eco_50', release_entity: MACHINE.release_entity,
       state_entity: MACHINE.state_entity, state_ready: ['ready'], state_running: ['run', 'delayedstart'], power_switch: MACHINE.power_switch } }])
   })
 
@@ -151,7 +179,7 @@ describe('household appliances', () => {
     expect(root.querySelector<HTMLInputElement>('[name="state_running"]')!.value).toBe('run, delayedstart')
     expect(root.querySelector<HTMLInputElement>('[name="power_switch"]')!.value).toBe(MACHINE.power_switch)
     await submit()
-    expect(sent).toEqual([{ save: { ...DISHWASHER, id: 'geschirrspuler', entity: PROGRAM, power_entity: '', window_start: '00:00', window_end: '00:00', repeat: 'request', auto: false,
+    expect(sent).toEqual([{ save: { ...DISHWASHER, id: 'geschirrspuler', entity: PROGRAM, power_entity: '', window_start: '00:00', window_end: '00:00', repeat: 'request', auto: false, shadow: false,
       program: 'eco_50', release_entity: MACHINE.release_entity, state_entity: MACHINE.state_entity, state_ready: ['ready'], state_running: ['run', 'delayedstart'],
       power_switch: MACHINE.power_switch } }])
   })

@@ -2786,10 +2786,12 @@
         "description": "Womit startet EOS das Gerät? Ohne Schalter zeigt EOS nur die beste Startzeit an.",
         "data": {
           "entity": "Schalter, Taste oder Programmauswahl (optional)",
-          "auto": "Selbst starten"
+          "auto": "Selbst starten",
+          "shadow": "Probebetrieb: Start nur protokollieren"
         },
         "data_description": {
-          "auto": "Aus: EOS schlägt nur vor. An: EOS schaltet zur besten Zeit ein."
+          "auto": "Aus: EOS schlägt nur vor. An: EOS schaltet zur besten Zeit ein.",
+          "shadow": "Nur bei ausgeschaltetem „Selbst starten“: Der Start wird wie gewohnt geplant und geprüft, aber nur protokolliert, es wird nichts geschaltet. „Selbst starten“ hat Vorrang."
         }
       },
       "appliance_found": {
@@ -3018,10 +3020,12 @@
           "display_transition_s": "Anzeigesprung bei verzögerter Autoleistung zurückhalten (Sekunden)",
           "command_settle_s": "Wartefrist auf Messungen nach Ladebefehl (Sekunden)",
           "display_hold_s": "Letzte Messwerte anzeigen für (Sekunden; nur Anzeige)",
+          "battery_soc_hold_h": "Letzten Batterie-Ladestand halten für (Stunden; 0 = aus)",
           "phase_wait_s": "Stabilitätswartezeit Phasenwechsel (s)",
           "vehicle_match_window_s": "Zeitfenster Fahrzeugerkennung (s)"
         },
         "data_description": {
+          "battery_soc_hold_h": "Wie lange ein Ladestand gilt, der nur bei Änderung gemeldet wird. Ohne Plan arbeitet der Speicher im Eigenverbrauch bis zum Mindestladestand; bei unbekanntem Ladestand entlädt er nicht.",
           "vehicle_match_window_s": "Höchster Abstand zwischen „eingesteckt“ an Wallbox und Fahrzeug für eine automatische Zuordnung."
         }
       },
@@ -7066,10 +7070,12 @@
           "description": "Womit startet EOS das Gerät? Ohne Schalter zeigt EOS nur die beste Startzeit an.",
           "data": {
             "entity": "Schalter, Taste oder Programmauswahl (optional)",
-            "auto": "Selbst starten"
+            "auto": "Selbst starten",
+            "shadow": "Probebetrieb: Start nur protokollieren"
           },
           "data_description": {
-            "auto": "Aus: EOS schlägt nur vor. An: EOS schaltet zur besten Zeit ein."
+            "auto": "Aus: EOS schlägt nur vor. An: EOS schaltet zur besten Zeit ein.",
+            "shadow": "Nur bei ausgeschaltetem „Selbst starten“: Der Start wird wie gewohnt geplant und geprüft, aber nur protokolliert, es wird nichts geschaltet. „Selbst starten“ hat Vorrang."
           }
         },
         "found": {
