@@ -14,6 +14,12 @@ on:
         type: choice
         options: [stable, rc, dev]
         required: true
+      bump:
+        description: "Version step: patch (default, also for features), minor or major; Breaking Changes always raise major"
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+        required: true
 
 permissions:
   contents: read
@@ -108,12 +114,14 @@ jobs:
           CHANNEL: ${{ inputs.kind }}
           BUILD: ${{ github.run_id }}
           BRANCH: ${{ github.ref_name }}
+          BUMP: ${{ inputs.bump }}
         run: >-
           python tools/release.py publish --repository "$REPOSITORY" --commit "$COMMIT"
-          --channel "$CHANNEL" --build "$BUILD" --branch "$BRANCH"
+          --channel "$CHANNEL" --build "$BUILD" --branch "$BRANCH" --bump "$BUMP"
           --bundle-dir "$RUNNER_TEMP/release-bundle"
       - name: Name the published release
         env:
           TAG: ${{ steps.publish.outputs.tag }}
           ACTOR: ${{ github.triggering_actor }}
-        run: echo "Published $TAG, started by $ACTOR." >> "$GITHUB_STEP_SUMMARY"
+          BUMP: ${{ inputs.bump }}
+        run: echo "Published $TAG (version step $BUMP), started by $ACTOR." >> "$GITHUB_STEP_SUMMARY"

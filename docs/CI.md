@@ -48,10 +48,14 @@ Im Quellbranch wird ausschließlich der oberste Changelog-Abschnitt gepflegt:
 ```
 
 Die CI ermittelt die nächste Version aus dem letzten stabilen Release und den
-bereits belegten stabilen Tags. Neue Einträge unter `Breaking Changes` erhöhen
-Major (auch von 0.x auf 1.0.0), `Features` Minor, sonst `Bugfixes`/`Security` Patch.
-Die höchste betroffene Kategorie entscheidet. Aus 0.19.0 wird beispielsweise
-0.20.0 für ein Feature oder 0.19.1 für einen Fehlerfix.
+bereits belegten stabilen Tags. Ohne Auswahl erhöht sie nur Patch, auch für neue
+`Features`. Minor oder Major wählt, wer den Release startet, unter **bump**
+(`patch`, `minor`, `major`; Vorgabe `patch`). Neue Einträge unter `Breaking Changes`
+erhöhen immer Major (auch von 0.x auf 1.0.0), auch wenn `patch` oder `minor`
+gewählt ist. Aus 0.19.0 wird beispielsweise 0.19.1 für ein Feature oder einen
+Fehlerfix, 0.20.0 mit `minor` und 1.0.0 mit `major`. Release Candidates und
+Entwicklungsbuilds folgen demselben Schritt (`minor` auf `main` mit `rc` ergibt
+`0.20.0rc1`).
 
 Die Stichpunkte werden mit `New Version` des zuletzt stabil veröffentlichten
 Quellcommits und der nummerierten stabilen Release-Historie verglichen. Bereits
@@ -161,7 +165,8 @@ lässt diesen manuellen Start (`workflow_dispatch`) nur Personen mit Schreibrech
 (Write, Maintain oder Admin) am Repository zu; damit darf jeder mit Schreibrecht einen
 Release freigeben, ohne in einem Environment eingetragen zu sein.
 
-Beim Start **Use workflow from** den Branch wählen und unter **kind** die Art:
+Beim Start **Use workflow from** den Branch wählen, unter **kind** die Art und unter
+**bump** den Versionsschritt (`patch`, `minor`, `major`; siehe oben):
 
 | Branch („Use workflow from“) | kind | Ergebnis |
 | --- | --- | --- |
@@ -178,7 +183,7 @@ abgelehnt werden.
 | CI des Kopf-Commits auf diesem Branch hat **Required checks** bestanden | Release wird veröffentlicht |
 | CI läuft noch, ist fehlgeschlagen oder fehlt | Abbruch vor dem Build, kein Release; nach erfolgreicher CI erneut starten |
 | Falsche Art für den Branch (`dev` auf `main`, `stable`/`rc` auf Arbeitsbranch) oder anderer Branch/Tag | Abbruch, kein Release |
-| Gleicher Commit und gleiche Art erneut gestartet | Setzt die vorhandene Veröffentlichung fort; kein zweiter Tag |
+| Gleicher Commit und gleiche Art erneut gestartet | Setzt die vorhandene Veröffentlichung fort; kein zweiter Tag (ein stabiler Release auch bei anderem **bump**) |
 | Zwei Starts gleichzeitig | Laufen nacheinander (Concurrency-Gruppe `release`); ein noch wartender Start wird durch einen neueren ersetzt |
 | Fork, Pull Request, Merge Queue, Zeitplan | Kein Release; der Workflow läuft nur im Originalrepository und nur manuell |
 
@@ -193,7 +198,7 @@ Der Workflow hat drei Jobs:
    legt es für einen Tag als Artefakt ab.
 3. **Publish** (`contents: write`): lädt nur dieses Artefakt und veröffentlicht mit
    `tools/release.py publish`. npm, Node oder Build-Code laufen nicht neben dem
-   Schreibtoken. Die Zusammenfassung nennt Tag und startende Person.
+   Schreibtoken. Die Zusammenfassung nennt Tag, Versionsschritt und startende Person.
 
 Lesende GitHub-API-Aufrufe von `tools/release.py` werden nach vorübergehenden
 Fehlern (5xx, Rate-Limit, Netzwerk) bis zu dreimal wiederholt; schreibende nie. Für

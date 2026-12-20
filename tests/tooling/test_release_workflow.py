@@ -97,6 +97,9 @@ def test_only_a_manual_start_with_write_access_releases():
     assert set(triggers) == {'workflow_dispatch'}
     kind = triggers['workflow_dispatch']['inputs']['kind']
     assert kind['type'] == 'choice' and kind['options'] == list(release.CHANNELS) and kind['required'] is True
+    # Without a choice only the patch number rises, also for features.
+    bump = triggers['workflow_dispatch']['inputs']['bump']
+    assert bump['type'] == 'choice' and bump['options'] == list(release.BUMPS) and bump['default'] == 'patch'
     assert data['permissions'] == {'contents': 'read'}
     assert data['concurrency'] == {'group': 'release', 'cancel-in-progress': False}
     # No environment approval: the start itself is the decision.
@@ -127,7 +130,8 @@ def test_the_write_token_job_publishes_the_build_of_the_read_only_bundle_job():
     download = next(step for step in publish['steps'] if step.get('uses', '').startswith('actions/download-artifact@'))
     assert download['with'] == {'name': 'release-bundle', 'path': '${{ runner.temp }}/release-bundle'}
     step = next(step for step in publish['steps'] if step.get('id') == 'publish')
-    assert '--channel "$CHANNEL" --build "$BUILD" --branch "$BRANCH"' in step['run']
+    assert '--channel "$CHANNEL" --build "$BUILD" --branch "$BRANCH" --bump "$BUMP"' in step['run']
+    assert step['env']['BUMP'] == '${{ inputs.bump }}'
     assert '--bundle-dir "$RUNNER_TEMP/release-bundle"' in step['run']
     assert step['env']['COMMIT'] == '${{ github.sha }}' and step['env']['BUILD'] == '${{ github.run_id }}'
     for job in jobs.values():

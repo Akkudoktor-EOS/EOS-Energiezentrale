@@ -25,6 +25,8 @@ BUILD_VERSION = re.compile(r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-
 # Channel -> version suffix; only stable and rc are released from main, dev only from branches.
 PRERELEASES = {'rc': 'rc', 'dev': 'dev'}
 CHANNELS = ('stable', *PRERELEASES)
+# Version step chosen when the release is started; Breaking Changes always raise major.
+BUMPS = ('patch', 'minor', 'major')
 PUBLISH_ATTEMPTS = 3
 # The release workflow publishes the head of main or of a working branch after its CI passed.
 RELEASE_BRANCH = re.compile(r'(?:main|(?:feature|bug|bugfix)/[A-Za-z0-9._/-]+)\Z')
@@ -72,7 +74,7 @@ def render_notes(sections):
 
 
 def added_notes(current, previous):
-    """Already released draft bullets must not cause another feature bump."""
+    """Already released draft bullets must not count as new changes again."""
     result = {}
     for key in SECTIONS:
         old = Counter((previous or {}).get(key, []))
@@ -187,11 +189,14 @@ def dependency_files(read):
     return {path: content for path, content in files.items() if content is not None}
 
 
-def next_version(base, sections):
+def next_version(base, sections, bump='patch'):
+    """Patch by default, also for features; minor or major only when chosen at the start."""
+    if bump not in BUMPS:
+        raise ValueError('Version step must be patch, minor or major')
     major, minor, patch = map(int, base.split('.'))
-    if sections['Breaking Changes']:
+    if sections['Breaking Changes'] or bump == 'major':
         return f'{major+1}.0.0'
-    if sections['Features']:
+    if bump == 'minor':
         return f'{major}.{minor+1}.0'
     return f'{major}.{minor}.{patch+1}'
 
@@ -425,9 +430,11 @@ def resume_release(github, version, source, channel):
     return {'version':version, 'notes':notes, 'origin':origin, 'target':target}
 
 
-def build_plan(root, github, source, channel, build=None, branch='main', today=None):
+def build_plan(root, github, source, channel, build=None, branch='main', today=None, bump='patch'):
     if not re.fullmatch(r'[0-9a-f]{40}', source or '') or channel not in CHANNELS:
         raise ValueError('Release needs a full source SHA and a stable, rc or dev channel')
+    if bump not in BUMPS:
+        raise ValueError('Version step must be patch, minor or major')
     if not isinstance(branch, str) or not branch or len(branch) > 255 or any(ord(char) < 32 for char in branch):
         raise ValueError('Invalid branch label')
     if channel in ('stable', 'rc') and branch != 'main':
@@ -478,7 +485,7 @@ def build_plan(root, github, source, channel, build=None, branch='main', today=N
     archived = re.findall(r'^## (\d+\.\d+\.\d+) - \d{4}-\d{2}-\d{2}\s*$', history, re.MULTILINE)
     floor = max([tuple(map(int, value.split('.'))) for value in [base, *archived]] +
                 [tuple(map(int, value.split('.'))) for value in versions if VERSION.fullmatch(value)])
-    version = next_version('.'.join(map(str, floor)), sections)
+    version = next_version('.'.join(map(str, floor)), sections, bump)
     if channel in PRERELEASES:
         # Pre-releases are numbered per version and kind. A source that already has one,
         # e.g. a retried run, keeps it; any other source gets the next number.
@@ -565,10 +572,10 @@ def publish_build(github, plan, bundle=None):
                            title=tag+' ('+origin['branch']+')' if prerelease else tag)
 
 
-def publish_planned(root, github, source, channel, build, branch, bundle):
+def publish_planned(root, github, source, channel, build, branch, bundle, bump='patch'):
     """Plan and publish; a pre-release whose number a concurrent run took gets the next."""
     for attempt in range(PUBLISH_ATTEMPTS):
-        plan = build_plan(root, github, source, channel, build, branch)
+        plan = build_plan(root, github, source, channel, build, branch, bump=bump)
         try:
             publish_build(github, plan, bundle)
             return plan
@@ -759,6 +766,8 @@ def main():
     # Run ID of the publishing run; --beta-number is the earlier name.
     parser.add_argument('--build', '--beta-number', dest='build')
     parser.add_argument('--branch', default='main')
+    parser.add_argument('--bump', choices=BUMPS, default='patch',
+                        help='plan/publish: version step; Breaking Changes always raise major')
     parser.add_argument('--job', action='append', default=[],
                         help='reuse-checks: name of a job that must have succeeded for the parent')
     parser.add_argument('--bundle-dir', type=Path,
@@ -800,9 +809,10 @@ def main():
             github = GitHub(args.repository or '', os.environ.get('GH_TOKEN',''), read_only=args.command == 'plan')
             if args.command == 'publish':
                 plan = publish_planned(args.root,github,args.commit,args.channel,args.build,args.branch,
-                                       bundle_files(args.root, args.bundle_dir))
+                                       bundle_files(args.root, args.bundle_dir), args.bump)
             else:
-                plan = build_plan(args.root,github,args.commit,args.channel or 'stable',args.build,args.branch)
+                plan = build_plan(args.root,github,args.commit,args.channel or 'stable',args.build,args.branch,
+                                  bump=args.bump)
             version, notes = plan['version'], plan['notes']
         elif args.command in {"prepare", "publish"}:
             if version is None:

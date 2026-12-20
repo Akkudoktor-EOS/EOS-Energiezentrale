@@ -29,8 +29,9 @@ Abhängigkeitsupdates, ergänzt `CHANGELOG.md`:
    ausschließlich von der CI im veröffentlichten Tag gesetzt. Keine manuellen
    Versionsbumps oder datierten Abschnitte für neue Änderungen anlegen.
 3. Die CI berücksichtigt nur neue/geänderte Stichpunkte gegenüber dem letzten
-   stabil veröffentlichten Quellstand: Breaking Changes erhöht Major, Features
-   Minor, sonst Bugfixes/Security Patch. Die stabile Release-Historie verhindert
+   stabil veröffentlichten Quellstand. Erhöht wird Patch, auch bei Features;
+   Minor oder Major nur über den Input **bump** beim Start des Release-Workflows,
+   Breaking Changes erhöhen immer Major. Die stabile Release-Historie verhindert
    Wiederholungen auch nach der Bereinigung des Entwurfs. Bereits veröffentlichte
    Stichpunkte entfernt die CI bei erfolgreichen Push-Läufen auf Arbeitsbranches
    durch einen Bot-Commit und übernimmt dabei die nummerierte Historie des letzten

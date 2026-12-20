@@ -26,7 +26,8 @@ einschließlich der Nachbearbeitung von Dependabot-PRs.
    Siehe `docs/CI.md`.
 5. Pull Request nach `main`; alle Pflichtprüfungen müssen erfolgreich sein.
 
-Die CI erhöht bei neuen Breaking Changes Major, bei Features Minor, sonst Patch.
+Die CI erhöht Patch, auch bei Features. Minor oder Major wählt, wer den Release startet
+(Input **bump**); neue Breaking Changes erhöhen immer Major.
 Bereits veröffentlichte Stichpunkte unter `New Version` entfernt die CI nach
 erfolgreichen Tests, Sicherheits- und Integrationsprüfungen beim Push auf einen
 Arbeitsbranch durch einen Bot-Commit und übernimmt dabei die nummerierte Historie
