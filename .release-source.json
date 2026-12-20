@@ -1,0 +1,11 @@
+{
+  "branch": "feature/solarassistant-storage",
+  "build": "50616920889",
+  "bundle_sha256": "4d822acc684eda24d8b2ba39255b5abf786dc3267180a52c4946ac1a4032e1de",
+  "channel": "dev",
+  "date": "2026-12-20",
+  "notes_sha256": "d94d77bfe0751d5b94c6195c75591f27ded1dcd56b0d66cbb751af6f6f0ef0ca",
+  "source_changelog_sha256": "5aa361c0c3367ec044e7a0f3d35d2f4f56ae72585ad10e2cf73b2885730c15e0",
+  "source_commit": "523ce8755f6014156151f25a3ea87174551b13d3",
+  "version": "1.4.0dev2"
+}
