@@ -1102,6 +1102,8 @@ die Fahrzeugdatenquelle konfigurieren.
    Anschluss geregelt. Jede weitere Wallbox benötigt einen eigenen Port; identische
    Listener werden in derselben Fahrzeugliste zurückgewiesen. Den gleichen Port
    nicht parallel mit einem anderen OCPP-Server verwenden.
+   Ist der Port belegt oder die Adresse beim Start noch nicht vorhanden, versucht es
+   das Plugin alle 30 Sekunden erneut.
 
 Für **WSS/TLS** beide optionalen Felder `tls_cert` und `tls_key` auf im
 HA-Prozess lesbare Zertifikat-/Schlüsseldateien setzen; die Wallbox muss der
@@ -1164,7 +1166,8 @@ die Steuerung wieder übernehmen.
 
 Das Alter von Messwerten bemisst das Plugin an der eigenen Empfangszeit, nicht an der
 Uhr der Wallbox; ab 120 Sekunden sind Leistungswerte ungültig. Den Zeitstempel der
-Wallbox nutzt es nur zur Reihenfolge, Momentaufnahmen zu Beginn und Ende eines
+Wallbox nutzt es nur zur Reihenfolge; kommen 45 Sekunden lang nur ältere Zeitstempel,
+wurde die Uhr der Wallbox zurückgestellt und ihre neue Zeit gilt. Momentaufnahmen zu Beginn und Ende eines
 Ladevorgangs werden für die Leistung ignoriert. Eine Gesamtleistung hat Vorrang vor
 Phasenwerten; Phasenwerte werden nur als vollständiger Satz für die konfigurierte
 Phasenzahl summiert. Ohne Ladevorgang meldet ein freier oder wartender Anschluss
