@@ -12,6 +12,8 @@ ALGORITHM = 'OHMRAKEL42'
 # A plan is used for an hour after its generation (see model.domain.current_instruction).
 MAX_AGE = timedelta(hours=1)
 FORECAST_HOURS = 72
+# A planned SoC [%] from here on counts as full, also while it is only held.
+FULL_SOC = 99
 # Raw prediction points hold until the next one, the last one for its usual distance, and no
 # point longer than this; a longer gap stays unknown.
 OUTLOOK_HOLD = timedelta(hours=1)
@@ -60,6 +62,24 @@ def planned_charge_w(solution, resource):
     """Charging power behind the planned share of a storage or vehicle; None when unknown."""
     power = number(storage_limits(solution, resource).get('max_charge_power_w'))
     return power if power is not None and power > 0 else None
+
+
+def full_charge_slots(solution, resource):
+    """(start, end, SoC in % at the end) of the slots that charge the storage, or keep it full.
+
+    EOS lifts the maximum SoC only for a periodic full charge that is due; a planned SoC above
+    the configured maximum is therefore such a charge.
+    """
+    native = solution.get('native') if is_native(solution) else None
+    seconds = number(native.get('interval_seconds')) if isinstance(native, dict) else None
+    if seconds is None or not 60 <= seconds <= 3600:
+        return []
+    planned, step, slots = frame(solution, 'solution'), timedelta(seconds=seconds), []
+    for start in sorted(planned):
+        before, after = (percent(planned.get(when, {}).get(f'{resource}_soc_factor')) for when in (start, start + step))
+        if before is not None and after is not None and (after > before + .1 or after >= FULL_SOC):
+            slots.append((start, start + step, after))
+    return slots
 
 
 def planned_powers(solution, resource):

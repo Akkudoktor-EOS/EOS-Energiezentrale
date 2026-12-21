@@ -19,7 +19,7 @@ from ..sdk.planning import external_planning
 from ..sdk.values import instant
 from .charge_plans import next_departure
 from ..adapters.history import History, forecast_rows, forecast_vehicle_resource, other_vehicles, vehicle_forecast
-from ..adapters.native_forecast import planned_powers
+from ..adapters.native_forecast import full_charge_slots, planned_powers
 from ..views.display import DisplayValues
 from ..views.presentation import daily_pv_forecast, heat_utilization, power_references, weather_display
 from .plugin_registry import describe
@@ -102,6 +102,8 @@ WALLBOX_READ_HOLD_S = VEHICLE_POWER_GAP_S
 PLUGGED_STATUSES = frozenset({'connected', 'charging'})
 # Warning while the storage refuses a planned grid charge by its own setting; control holds the charge.
 GRID_CHARGE = 'battery_grid_charge'
+# A planned SoC this far [%] above the maximum is a periodic full charge, not rounding.
+FULL_CHARGE_MARGIN = 1
 # Daily settings of the site, shared by all vehicles of a fleet and saved together in the panel.
 SHARED_BATTERY_SETTINGS = {'battery_min_soc','battery_max_soc','battery_pv_support',
                            'battery_pv_start','battery_pv_min_soc','battery_pv_wait_s','battery_pv_surplus_w',
@@ -190,6 +192,10 @@ class Controller:
         self.cycle_at = self.cycle_started = None
         # Powers behind the factors of the native plan, see planned_powers.
         self.eos_powers = {}
+        # Slots of the same plan that charge the storage, see storage_maximum.
+        self.eos_charge_slots = {'plan': None, 'slots': []}
+        # The maximum SoC EOS has confirmed and since when.
+        self.confirmed_maximum = (None, None)
         # A new plan arrived: its solution holds the powers its factors refer to, see forecast_due.
         self.forecast_refresh = False
         self.forecast_vehicle_resource = None
@@ -933,6 +939,26 @@ class Controller:
                     ('eos_charge_w', 'battery_charge_w'), ('eos_discharge_w', 'battery_discharge_w'))
                    if powers.get(key) is not None}}
 
+    def storage_maximum(self, order, now):
+        """Maximum SoC of this cycle: the setting, or more while EOS runs a periodic full charge.
+
+        Only a plan EOS made after it confirmed the setting can tell: any other plan may exceed
+        the setting simply because EOS did not know it.
+        """
+        maximum = self.config.daily['battery_max_soc']
+        if self.confirmed_maximum[0] != maximum:
+            known = self.battery_limits_confirmed == self.battery_limits_request()
+            self.confirmed_maximum = (maximum, now) if known else (None, None)
+        plan = self.plan_for(self.config.options['battery_resource'], now)
+        if (order is None or not order.native or self.confirmed_maximum[1] is None or not isinstance(plan, dict)
+                or plan.get('id') is None or plan['id'] != self.eos_charge_slots['plan']
+                or instant(plan.get('generated_at')) < self.confirmed_maximum[1]):
+            return maximum
+        slots = self.eos_charge_slots['slots']
+        if not any(start <= now < end and soc > maximum + FULL_CHARGE_MARGIN for start, end, soc in slots):
+            return maximum
+        return max(soc for _, end, soc in slots if end > now)
+
     def planned_vehicle_w(self, maximum_w):
         """Charging power EOS planned this vehicle with; None when unknown.
 
@@ -1235,6 +1261,8 @@ class Controller:
             self.forecast_vehicle_resource = forecast_vehicle_resource(solution)
             # Kept while the solution cannot be read: the plan and its shares stay in force.
             self.eos_powers = planned_powers(solution, self.config.options.get("battery_resource"))
+            self.eos_charge_slots = {'plan': self.eos_powers.get('plan'), 'slots': full_charge_slots(
+                solution, self.config.options.get("battery_resource"))}
             self.forecast_failure_since = None
             self.forecast_failure = None
             self.errors.pop("forecast", None)
@@ -1959,12 +1987,13 @@ class Controller:
         if (reason := self.vehicle_idle.active()) is not None:
             self.error_details[VEHICLE_IDLE] = {'reason': reason}
         increase = self.vehicle_increase(box, now) if car_enabled else 0
+        maximum_soc = self.storage_maximum(battery_order, now)
         command_order, command_soc = failsafe_inputs(battery_order, battery.soc, daily["battery_min_soc"])
         command = battery_command(command_order, command_soc,
                                   {**opts, **self.planned_powers(),
                                    "import_reserve_w": self.import_reserve(increase),
                                    "battery_min_soc": daily["battery_min_soc"],
-                                   "battery_max_soc": daily["battery_max_soc"]},
+                                   "battery_max_soc": maximum_soc},
                                   daily["battery_pv_support"] and box.charging and self.pv_session,
                                   live["grid"], *self.metered_storage(battery.discharge, battery.charge, live["grid"]))
         command = self.limit_import(command, live["grid"], battery.discharge, battery.charge, increase, now)
@@ -1992,7 +2021,7 @@ class Controller:
             self.grid_charge_refused(None)
         else:
             minimum=max(daily['battery_min_soc'],daily['battery_pv_min_soc']) if self.pv_support.active else None
-            command = self.battery_dispatch(command, live, minimum)
+            command = self.battery_dispatch(command, live, minimum, maximum_soc)
             command = self.battery_call(self.apply_battery, self.config.battery, command, states)
         live["battery_control"] = self.battery_control_mode = command.mode if command else "auto"
 
@@ -2291,7 +2320,7 @@ class Controller:
             self.shadow.note('vehicle', 'phase_unconfirmed', self.command_time(self.cycle_at))
             return False
 
-    def battery_dispatch(self, command, live, minimum=None):
+    def battery_dispatch(self, command, live, minimum=None, maximum=None):
         # Single-device plugins can ignore this optional context; grouped storage
         # needs individual SoC guards and one common charge/discharge direction.
         driver=getattr(self.config.battery,'driver',self.config.battery)
@@ -2302,7 +2331,8 @@ class Controller:
         demand = values[0]+values[1]-values[2] if all(value is not None for value in values) else None
         required=self.pv_support.required_w if self.pv_support.active else 0
         return replace(command, min_soc=self.config.daily['battery_min_soc'] if minimum is None else minimum,
-                       max_soc=self.config.daily['battery_max_soc'], net_demand_w=demand,
+                       max_soc=self.config.daily['battery_max_soc'] if maximum is None else maximum,
+                       net_demand_w=demand,
                        required_discharge_w=required)
 
     def pause_for_connection(self, error, clock):
