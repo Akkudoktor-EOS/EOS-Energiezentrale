@@ -13,7 +13,7 @@ from ..measurements.consumption import ConsumptionBalance, apply_balance
 from ..sdk.contracts import BatteryCommand
 from ..model.domain import (
     battery_command, current_for_power, current_instruction, estimate_soc, house_only, plan_series,
-    plan_valid, pv_budget, within_import_limit,
+    plan_valid, pv_budget, vehicle_within_import_limit, within_import_limit,
 )
 from ..sdk.planning import external_planning
 from ..sdk.values import instant
@@ -221,6 +221,8 @@ class Controller:
         self.last_soc_publish = None
         self.last_write = None
         self.commanded_car_w = None
+        # Monotonic time of the last change of the charging power by the import limit, None without one.
+        self.car_limited_at = None
         # Display, history and accounting only; never a control input.
         self.consumption = ConsumptionBalance()
         self.candidate = None
@@ -1654,7 +1656,7 @@ class Controller:
             _LOGGER.info('Vehicle charging released by control after pause: reason=%s', self.car_pause_reason)
             self.car_pause_reason = None
 
-    def guard_held_wallbox(self, box, live, wanted):
+    def guard_held_wallbox(self, box, live, wanted, clock):
         """Stop a held, released wallbox when fresh values of other devices require it.
 
         The held reading may be older than the last start, so a commanded power counts as
@@ -1672,6 +1674,8 @@ class Controller:
         if reason is None:
             return
         self.held_stop = reason
+        if reason == 'grid_limit_during_wallbox_hold':
+            self.car_limited_at = clock
         self.pv_support.reset()
         self.pv_session = False
         self.note_car_pause(reason, box)
@@ -1737,8 +1741,19 @@ class Controller:
                 self.errors.pop('wallbox_stop', None)
 
     def begin_cycle(self, now):
+        self.storage_power.begin_cycle(now)
         if self.cycle_at != now:
+            if self.cycle_at is not None and now < self.cycle_at:
+                self.clock_set_back(self.cycle_at - now)
             self.cycle_at, self.cycle_started = now, monotonic()
+
+    def clock_set_back(self, by):
+        """The system clock went back: earlier commands keep their age instead of lying in the future."""
+        if self.last_write is not None:
+            self.last_write -= by
+        if self.car_reduced_at is not None:
+            self.car_reduced_at -= by
+        self.car_trace = PowerTrace()
 
     def command_time(self, now):
         """Time of a command in this cycle, at least ``now``: slow devices may have answered before it."""
@@ -1955,7 +1970,7 @@ class Controller:
             self.vehicle_idle.update(box, planned > 0 or pv, clock, self.config.wallbox)
         elif car_enabled:
             self.vehicle_idle.keep()
-            self.guard_held_wallbox(box, live, planned > 0 or pv)
+            self.guard_held_wallbox(box, live, planned > 0 or pv, clock)
         if (reason := self.vehicle_idle.active()) is not None:
             self.error_details[VEHICLE_IDLE] = {'reason': reason}
         increase = self.vehicle_increase(box, now) if car_enabled else 0
@@ -2150,6 +2165,8 @@ class Controller:
                                 'battery_discharge_missing' if live['battery_discharge'] is None else
                                 'solar_missing' if pv and live['solar'] is None else 'no_charge_demand', box)
             self.stop_idle_wallbox(box)
+            if not box.plugged or not pv and planned <= 0:
+                self.car_limited_at = None
             self.pv_session = False
             self.candidate = self.phase_target = None
             return
@@ -2190,11 +2207,23 @@ class Controller:
         surplus = (pv_budget(max(0, live["solar"]), grid, box.watts if box.enabled else 0,
                              discharge, daily["reserve_w"], box.phases if relative else None,
                              box.amps if relative else None, voltage) if pv else 0)
+        maximum = min(opts["max_current_a"], box.maximum)
+        restricted = False
+        if not solar_only and not supported:
+            switching = daily['phase_auto'] and driver.features.phase_switching and box.max_phases != 1
+            phases = 1 if vehicle_phases(opts) == 1 else 3 if switching else fixed or box.phases
+            wanted = min(limit, max(planned, surplus), maximum * phases * voltage)
+            # While the relay switches the phases the wallbox is off, but its charge goes on.
+            current = (self.commanded_car_w or 0) if box.enabled or self.phase_target is not None else 0
+            hard = vehicle_within_import_limit(
+                hard, current, None if self.car_limited_at is None else clock - self.car_limited_at)
+            restricted = hard < wanted
+            if not restricted:
+                self.car_limited_at = None
         desired = min(hard, max(planned, surplus))
         if supported:
             desired = min(hard, max(desired, support_minimum))
         nearest = pv and surplus > planned and box.charging and daily["reserve_w"] == 0 and box.step <= 0.1
-        maximum = min(opts["max_current_a"], box.maximum)
         phase = box.phases
         if not getattr(getattr(driver,"features",None),"phase_switching",True):
             self.phase_target = None
@@ -2216,10 +2245,12 @@ class Controller:
         if vehicle_phases(opts) == 1:
             # A single-phase vehicle never gains from three phases; keep the wallbox on one.
             phase = 1
+        lowest = 6  # A
         if getattr(getattr(driver, "features", None), "fixed_current", False) is True:
             # On/off charger (e.g. a switched socket): only its full power or nothing. Surplus
             # charging needs the whole power; a planned grid charge at least half of it. The
             # charger ignores any lower limit, so a configured maximum below it keeps it off.
+            lowest = box.maximum
             full = box.maximum * phase * voltage
             wanted = desired >= full if solar_only else max(planned, desired) >= full / 2
             amps = box.maximum if wanted and hard >= full and opts["max_current_a"] >= box.maximum else None
@@ -2231,14 +2262,26 @@ class Controller:
             amps = None
             transition = (phase, False)
         if self.phase_target is None and (phase != box.phases or amps is None or (not box.enabled and solar_only)):
+            # Too little for the phases in use: whether one phase or a stop follows is decided when
+            # the wait ends. A surplus varying between both must not start the wait again.
+            lowering = box.enabled and (amps is None or phase < box.phases)
+            if lowering:
+                transition = 'lowering'
             if self.candidate is None or self.candidate[0] != transition:
                 self.candidate = (transition, clock)
-            if not supported and clock - self.candidate[1] < opts["phase_wait_s"] and pv and hard >= minimum_power * box.phases:
-                return
+            starting = not box.enabled and amps is not None
+            if (not supported and clock - self.candidate[1] < opts["phase_wait_s"] and pv
+                    and (starting or hard >= lowest * voltage * box.phases)):
+                if not lowering or box.amps <= lowest:
+                    return
+                # Only the stop or the phase switch waits, the current goes down at once.
+                phase, amps = box.phases, lowest
         else:
             self.candidate = None
         if amps is None:
             self.note_car_pause('below_minimum_power', box)
+            if restricted and box.enabled:
+                self.car_limited_at = clock
             driver.pause(box)
             self.release_car(0)
             self.pv_session = False
@@ -2266,6 +2309,8 @@ class Controller:
                 raise
             self.note_car_release()
             self.release_car(released, before, self.command_time(now))
+            if restricted:
+                self.car_limited_at = clock
         elif callable(getattr(driver, "hold", None)):
             # The release stays unchanged; a driver may restart a vehicle that stopped by itself.
             restarts = driver.restarts
