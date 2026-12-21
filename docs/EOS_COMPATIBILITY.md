@@ -131,6 +131,13 @@ nach einem neuen Plan sofort gelesen.
 Während der ausdrücklich erlaubten PV-Unterstützung des Fahrzeugs gilt weiter die
 eingestellte Entladeleistung.
 
+**Periodische Vollladung:** EOS hebt den Höchstladestand an, wenn eine Vollladung fällig ist
+(`full_charge_interval_days`, `full_charge_soc_percentage`). Plant die Lösung im laufenden Zeitabschnitt
+einen Ladestand über `battery_max_soc`, gilt so lange der geplante Höchstwert, auch für die Plugins.
+Voraussetzung ist, dass EOS die Einstellung kennt: Sie ist bestätigt, der Plan danach berechnet, und
+Plan und Lösung gehören zusammen. Sonst, ohne Plan und bei älteren Optimierern bleibt
+`battery_max_soc` die Grenze. Eigene Grenzen eines Plugins oder Geräts gelten immer.
+
 **Spitzenlast:** Ist für den Speicher in EOS `adapter_supports_peak_shaving` gesetzt, nennt jede
 Anweisung die Bezugsgrenze `peak_shaving_threshold_w`. Die Energiezentrale verringert dann das
 Netzladen bis zu dieser Grenze und deckt Bezug darüber in jedem Modus aus dem Speicher, soweit

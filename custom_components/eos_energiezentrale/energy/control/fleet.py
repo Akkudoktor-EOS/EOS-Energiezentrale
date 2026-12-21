@@ -451,10 +451,11 @@ class FleetController(Controller):
             return
         order=self.order_for(opts["battery_resource"],now)
         self.live['battery_failsafe']=self.update_failsafe(order,battery.soc)
+        maximum_soc=self.storage_maximum(order,now)
         order,soc=failsafe_inputs(order,battery.soc,self.config.daily["battery_min_soc"])
         pending=sum(app.vehicle_increase(boxes[key],now) for key,app,_ in self.controllers)
         command=battery_command(order,soc,{**opts,**self.planned_powers(),"import_reserve_w":self.import_reserve(pending),"battery_min_soc":self.config.daily["battery_min_soc"],
-            "battery_max_soc":self.config.daily["battery_max_soc"]},self.config.daily["battery_pv_support"] and
+            "battery_max_soc":maximum_soc},self.config.daily["battery_pv_support"] and
             any(app.pv_session and app.read_control_input(app.config.wallbox,rows,now,'wallbox_read').charging
                 for _,app,_ in self.controllers),
             grid,*self.metered_storage(battery.discharge,battery.charge,grid))
@@ -474,7 +475,7 @@ class FleetController(Controller):
         else:
             minimum=max((app.config.daily['battery_pv_min_soc'] for _,app,_ in self.controllers
                          if app.pv_support.active),default=self.config.daily['battery_min_soc'])
-            command=self.battery_dispatch(command,self.live,max(self.config.daily['battery_min_soc'],minimum))
+            command=self.battery_dispatch(command,self.live,max(self.config.daily['battery_min_soc'],minimum),maximum_soc)
             required=max((app.pv_support.required_w for _,app,_ in self.controllers if app.pv_support.active),default=0)
             if command.net_demand_w is not None and required:
                 command=replace(command,required_discharge_w=required)
