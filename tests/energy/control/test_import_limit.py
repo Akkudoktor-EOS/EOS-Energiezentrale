@@ -564,8 +564,8 @@ class TestPeakShaving:
                                   {**SETTINGS, 'import_reserve_w': 3680}, False, 1000, 0, 0)
         assert command == BatteryCommand('grid_charge', 300)
 
-    def test_a_planned_discharge_into_the_grid_covers_at_least_the_peak(self):
-        assert self.command('GRID_SUPPORT_EXPORT', 7000, factor=.1) == BatteryCommand('grid_discharge', 0, 4000)
+    def test_a_planned_discharge_into_the_grid_covers_the_peak(self):
+        assert self.command('GRID_SUPPORT_EXPORT', 7000, factor=.1) == BatteryCommand('grid_discharge', 0, 4760)
 
     def test_the_lowest_charge_level_is_kept(self):
         assert self.command('NON_EXPORT', 4900, soc=10).discharge_w == 0

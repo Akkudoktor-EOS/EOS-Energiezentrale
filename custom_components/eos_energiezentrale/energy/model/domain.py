@@ -1,7 +1,7 @@
 """Device-independent decisions. Positive grid power means import."""
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
-from math import floor
+from math import ceil, floor
 
 from ..sdk.contracts import BatteryCommand
 from ..sdk.values import instant, number
@@ -114,6 +114,8 @@ GRID_CHARGE_STEP_W = 500
 # A cut lands just below the limit; if the next drop of the house load allowed a rise at once,
 # the next load peak would cut again. A rise, also a start, waits this long after the last change.
 GRID_CHARGE_HOLD_S = 300
+# House load covered on top of a planned export, rounded up to this step.
+EXPORT_HOUSE_STEP_W = 100
 
 
 def within_import_limit(command, limit, grid, discharge, charge, reserved=0, current=0, changed_s=None):
@@ -208,6 +210,11 @@ def mode_command(order, soc, settings, pv_car, grid, discharge, charge):
         if not settings["allow_battery_export"]:
             return BatteryCommand("limits")
         power = share(discharging, "eos_discharge_w")
+        if power > 0 and order.native and not any(value is None for value in (grid, discharge, charge)):
+            # OHMRAKEL42 plans the export on top of the house load, together at most the rated power.
+            # Whole steps keep a slightly varying house load from being a new command every cycle.
+            house = ceil(max(0, grid + discharge - charge) / EXPORT_HOUSE_STEP_W) * EXPORT_HOUSE_STEP_W
+            power = min(discharging, settings.get("eos_discharge_w") or discharging, power + house)
         return BatteryCommand("grid_discharge", discharge_w=power) if power > 0 else BatteryCommand("limits")
     return None
 
