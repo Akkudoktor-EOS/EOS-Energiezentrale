@@ -409,9 +409,9 @@ Steuerung für ein Gerät eingeschaltet wird.
 | Seite | Fragt | Hinweis |
 |---|---|---|
 | Mit EOS verbinden | Adresse von EOS | Die Seite sagt, was EOS ist. Hat Home Assistant EOS schon im Netz gefunden (siehe [EOS automatisch finden](#eos-automatisch-finden)), steht dessen Adresse im Feld. Sonst sucht die Einrichtung EOS unter `http://homeassistant.local:8503`, `http://localhost:8503` und `http://eos:8503` und trägt nur eine Adresse ein, unter der EOS antwortet; findet sie keins, verweist sie auf die Installationsanleitungen von EOS. |
-| Messwerte des Hauses | Solarleistung, Netzleistung, Hausverbrauch | Nur wenn das Energie-Dashboard keine Leistungssensoren nennt und Home Assistant passende Messwerte kennt; sonst entfällt die Seite. Die Werte des Dashboards werden ohne Frage übernommen und in der Zusammenfassung genannt. Ohne Messwerte rechnet EOS mit dem Jahresverbrauch. |
+| Messwerte des Hauses | Solarleistung, Netzleistung, Hausverbrauch | Nur wenn das Energie-Dashboard keine Leistungssensoren nennt und Home Assistant passende Messwerte kennt; sonst entfällt die Seite. Nennt das Dashboard mehrere Solaranlagen, fragt die Seite nach einem Sensor mit ihrer gesamten Leistung. Die übrigen Werte des Dashboards werden ohne Frage übernommen und in der Zusammenfassung genannt. Ohne Messwerte rechnet EOS mit dem Jahresverbrauch. |
 | Dein Zuhause | Standort, Stromverbrauch im Jahr | Standort aus Home Assistant vorbelegt. |
-| Deine Solaranlage | Größe in kWp, Himmelsrichtung, Dachneigung, „noch eine Dachfläche“ | Keine Solaranlage: Feld leer lassen. Dann gibt es keine PV-Vorhersage und keine Frage nach der Einspeisung. „Ja“ mit 0 kWp gibt es nicht. |
+| Deine Solaranlage | Größe in kWp, Himmelsrichtung, Dachneigung, „noch eine Dachfläche“ | Keine Solaranlage: Feld leer lassen. Dann gibt es keine PV-Vorhersage und keine Frage nach der Einspeisung. „Ja“ mit 0 kWp gibt es nicht. Flächen, die EOS schon hat, bleiben mit allen Angaben (Verluste, Horizont, Leistungsgrenze) erhalten; **Bisherige Flächen ersetzen** korrigiert eine Eingabe, statt eine weitere Fläche anzulegen. |
 | Deine Geräte | Eine Liste zum Anhaken | Was Home Assistant schon kennt (siehe [Gefundene Geräte](#gefundene-geräte)), mit dem Namen aus Home Assistant und Hersteller und Modell in Klammern, dazu **Speicher / E-Auto / Haushaltsgerät von Hand eintragen**. Nichts angehakt heißt: keine Geräte. |
 | je angehaktem Gerät eine Seite | nur, was Home Assistant nicht weiß | Speicher: Name, Größe, bei einem Gerät mit eigener Netzwerkadresse diese Adresse, „Darf EOS den Speicher steuern?“ (Vorgabe: nur anzeigen). E-Auto: Name, Akkugröße, Ladestand, Wallbox. Haushaltsgerät: Art, Name, Schalter. Siehe [Geräte Seite für Seite](#geräte-seite-für-seite). |
 | Wie bezahlst du deinen Strom? | Festpreis (mit Preis), Börsenpreis, Tibber oder feste Preise je nach Uhrzeit | Siehe [Strompreis und Einspeisung](#strompreis-und-einspeisung). Preiszone und Mehrwertsteuer kommen aus dem Land von Home Assistant und stehen unter **Erweitert**. Kein Preis ist vorbelegt. |
@@ -667,7 +667,9 @@ meldet sich EOS im Netz als `_akkudoktor-eos._tcp`. Home Assistant zeigt dann un
 - Der Eintrag merkt sich die Kennung von EOS. Solange er läuft, achtet die Integration selbst auf
   die Ankündigung: Bekommt EOS eine neue IP-Adresse, übernimmt der Eintrag sie und lädt neu;
   antwortet EOS dort nicht, bleibt die alte. Eine Adresse mit Namen (etwa
-  `http://homeassistant.local:8503`) bleibt unverändert, weil sie weiter funktioniert. Dafür muss
+  `http://homeassistant.local:8503`) bleibt unverändert, weil sie weiter funktioniert. Trägst du
+  selbst eine andere Adresse ein (Konfigurieren → Verbindung), folgt der Eintrag dem bisherigen EOS
+  nicht mehr; die Kennung des neuen übernimmt er, sobald es sich unter dieser Adresse meldet. Dafür muss
   die Zeroconf-Integration von Home Assistant laufen (Teil der Standardkonfiguration).
 - Ein von Hand eingerichteter Eintrag mit derselben Adresse erhält die Kennung beim ersten
   Fund; es entsteht kein zweiter Eintrag.

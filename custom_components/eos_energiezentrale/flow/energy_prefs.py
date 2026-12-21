@@ -62,9 +62,10 @@ def _source_sensors(hass, source):
 
 def suggestions(hass, preferences):
     """Entity suggestions: ``pv_entity``, ``grid_entity``, ``house_entity``, ``battery_soc``,
-    ``battery_power``, ``battery_capacity_kwh`` and ``feedin_ct``; ``house_entities`` lists every sensor
+    ``battery_power``, ``battery_capacity_kwh`` and ``feedin_ct``; ``pv_entities`` takes the place of
+    ``pv_entity`` with several solar systems, ``house_entities`` lists every sensor
     of the dashboard's sources (house battery, grid, PV), which no vehicle or appliance is offered."""
-    found = {}
+    found, solar = {}, []
     house = set()
     for source in (preferences or {}).get('energy_sources', []) or []:
         if not isinstance(source, dict):
@@ -86,7 +87,7 @@ def suggestions(hass, preferences):
             if isinstance(price, (int, float)) and 0 <= price < 10:
                 found.setdefault('feedin_ct', round(price * 100, 2))
         elif kind == 'solar' and rate:
-            found.setdefault('pv_entity', rate)
+            solar.append(rate)
         elif kind == 'home' and rate:
             found.setdefault('house_entity', rate)
         elif kind == 'battery':
@@ -96,6 +97,11 @@ def suggestions(hass, preferences):
                 found.setdefault('battery_soc', soc)
             if (capacity := _capacity(hass, source)) is not None:
                 found.setdefault('battery_capacity_kwh', capacity)
+    if len(set(solar)) == 1:
+        found['pv_entity'] = solar[0]
+    elif solar:
+        # No single one of them is the PV power of the house.
+        found['pv_entities'] = sorted(set(solar))
     if house:
         found['house_entities'] = sorted(house)
     # Devices whose consumption the dashboard lists: candidates for household appliances (``flow/detect.py``).

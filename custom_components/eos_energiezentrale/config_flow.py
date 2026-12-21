@@ -47,6 +47,10 @@ class OptionalWeatherSelector(selector.EntitySelector):
         return "" if value == "" else super().__call__(value)
 
 
+# Optional fields besides the sensors: a cleared one is missing in the answer of the form and means empty.
+CLEARABLE = ('weather_entity', 'backup_mode_entity', 'influx_url', 'influx_user', 'influx_password_env')
+
+
 def schema_for(group, values, resources=None):
     """Form of one topic; ``resources`` lists the EOS storages for ``battery_resource``."""
     fields = {}
@@ -84,16 +88,15 @@ def schema_for(group, values, resources=None):
             field = selector.TextSelector(selector.TextSelectorConfig(
                 type=selector.TextSelectorType.PASSWORD if key == "influx_password"
                 else selector.TextSelectorType.TEXT))
-        optional_source = key in SENSOR_OPTIONS or key in ('weather_entity', 'backup_mode_entity')
-        marker = vol.Optional if optional_source or key in {"influx_url", "influx_user", "influx_password", "influx_password_env"} else vol.Required
-        # Password fields must not send the saved credential back as a form default.
-        omit_default = key == "influx_password" or (optional_source and not default)
-        if key in SENSOR_OPTIONS or key == 'backup_mode_entity':
-            # Suggested values remain visible, but clearing an optional picker
-            # must not reinsert the old entity through schema defaults.
+        if key == "influx_password":
+            # Password fields must not send the saved credential back.
+            fields[vol.Optional(key)] = field
+        elif key in SENSOR_OPTIONS or key in CLEARABLE:
+            # Suggested values remain visible, but clearing an optional field
+            # must not reinsert the old value through schema defaults.
             fields[vol.Optional(key, description={"suggested_value": default} if default else {})] = field
         else:
-            fields[marker(key, **({} if omit_default else {"default": default}))] = field
+            fields[vol.Required(key, default=default)] = field
     return vol.Schema(fields)
 
 
@@ -379,6 +382,10 @@ class ConfigFlow(HouseCheckMixin, FirstSetupDevicesMixin, GuidedSetupMixin, conf
         Assistant has sensors that look like them; else none (EOS then plans with the yearly consumption)."""
         self.suggestions = await async_suggestions(self.hass)
         found = {key: self.suggestions[key] for key in HOUSE_FIELDS if self.suggestions.get(key)}
+        if self.suggestions.get('pv_entities'):
+            # One sensor of several solar systems is not the PV power of the house: the page asks for their sum.
+            self.values = {**self.values, **found}
+            return await self.async_step_house()
         if found:
             values = {**self.values, **found}
             if not await check(self.hass, options_from(without_devices(values), self.pending), stage='house_sensors'):
@@ -416,6 +423,9 @@ class ConfigFlow(HouseCheckMixin, FirstSetupDevicesMixin, GuidedSetupMixin, conf
                 self.house_source = 'page' if any(values[key] for key in HOUSE_FIELDS) else None
                 return await self.start_site()
         guesses = self.house_guesses() if user_input is None else {}
+        if user_input is None and self.suggestions.get('pv_entities'):
+            guesses.pop('pv_entity', None)
+            errors = {'pv_entity': 'several_pv'}
         shown = {key: (user_input or {}).get(key) or self.values.get(key) or guesses.get(key) for key in HOUSE_FIELDS}
         power = selector.EntitySelector(selector.EntitySelectorConfig(domain='sensor', device_class='power'))
         return self.async_show_form(step_id='house', errors=errors, last_step=False, data_schema=vol.Schema({
@@ -573,8 +583,10 @@ class OptionsFlow(HouseCheckMixin, GuidedSetupMixin, config_entries.OptionsFlow)
     async def _step(self, group, user_input):
         if group == "house_sensors" and user_input is not None:
             user_input = {**dict.fromkeys((*SENSOR_OPTIONS,'backup_mode_entity'), ""), "weather_entity":"", **user_input}
-        if group == "history" and user_input and user_input.get("influx_password_env") and not user_input.get("influx_password"):
-            user_input = {**user_input, "influx_password": ""}
+        if group == "history" and user_input is not None:
+            user_input = {"influx_url": "", "influx_user": "", "influx_password_env": "", **user_input}
+            if user_input["influx_password_env"] and not user_input.get("influx_password"):
+                user_input["influx_password"] = ""
         from .bridge.configuration import entry_options
         base = entry_options(self.config_entry)
         values = {**base, **(user_input or {})}
@@ -588,6 +600,9 @@ class OptionsFlow(HouseCheckMixin, GuidedSetupMixin, config_entries.OptionsFlow)
                 await self.run_house_check()
                 return await self.house_check_form(last_step=True)
             if not errors:
+                if group == 'connection' and not same_url(base.get('eos_url'), values['eos_url']):
+                    # Another address may be another EOS: until it announces itself there, the entry follows none.
+                    self.hass.config_entries.async_update_entry(self.config_entry, unique_id=DOMAIN)
                 return self.async_create_entry(title="", data=without_devices(
                     {**global_options(self.config_entry), **user_input}))
         resources = await self.hass.async_add_executor_job(eos_batteries, values) if group == 'connection' else None

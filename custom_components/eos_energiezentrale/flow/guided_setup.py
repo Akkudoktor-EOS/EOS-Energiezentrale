@@ -119,7 +119,7 @@ def answers_from(loaded, location, stored=None):
     answers = {**DEFAULT_ANSWERS, 'latitude': location['latitude'], 'longitude': location['longitude']}
     if draft.get('latitude') is not None and draft.get('longitude') is not None:
         answers.update(latitude=draft['latitude'], longitude=draft['longitude'])
-    answers['planes'] = [guided.plane(row.get('name') or f'PV {index}', row['peakpower'], row['surface_azimuth'], row['surface_tilt'])
+    answers['planes'] = [guided.stored_plane(row, index)
                          for index, row in enumerate(draft.get('planes') or (), 1)
                          if all(isinstance(row.get(key), (int, float)) for key in ('peakpower', 'surface_azimuth', 'surface_tilt'))]
     # Without a price source in EOS the draft only holds what the setup of EOS would start with
@@ -233,7 +233,7 @@ class GuidedSetupMixin:
         return {'latitude': self.hass.config.latitude, 'longitude': self.hass.config.longitude,
                 'timezone': self.hass.config.time_zone}
 
-    # "Einrichtung erneut ausführen": what is set is shown ("Zurzeit: …"), planes can be replaced.
+    # "Einrichtung erneut ausführen": what is set is shown ("Zurzeit: …").
     rerun = False
 
     async def async_step_site(self, user_input=None):
@@ -295,7 +295,7 @@ class GuidedSetupMixin:
             fields[vol.Optional('inverter_kw', **suggest(given.get('inverter_kw') or self.answers.get('inverter_kw')))] = (
                 number(0.1, 1000, 0.1, 'kW'))
         fields[vol.Required('more', default=False)] = selector.BooleanSelector()
-        if planes and self.rerun and not getattr(self, 'adding_plane', False):
+        if planes and not getattr(self, 'adding_plane', False):
             fields[vol.Required('replace', default=False)] = selector.BooleanSelector()
         language = flow_language(self)
         so_far = await self.hass.async_add_executor_job(planes_text, language, planes) if planes else ''

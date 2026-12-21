@@ -50,7 +50,8 @@ from .energy_prefs import async_suggestions
 from .menus import show_menu
 from .plugin_choice import async_default_plugin, async_plugin_choices, maker_of, maker_plugins, makers
 from .plugin_forms import (
-    ADVANCED, FoldedSchema, configured, needed, page_errors, plugin_configuration_error, plugin_field_errors, plugin_fields, plugin_input,
+    ADVANCED, FoldedSchema, configured, keep_secrets, needed, page_errors, plugin_configuration_error, plugin_field_errors, plugin_fields,
+    plugin_input,
 )
 from .translations import _translations, flow_language
 from .validation import validate_options
@@ -1181,7 +1182,8 @@ class VehicleFlow(DeviceFlow):
         submitted = None
         if user_input is not None:
             data = dict(self.data)
-            submitted = plugin_input(factory, user_input, None, hidden)
+            submitted = keep_secrets(factory, plugin_input(factory, user_input, None, hidden),
+                                     data.get('wallbox_parameters'))
             try:
                 resource = user_input.get('resource', data.get('resource') or resources[0])
                 if resource not in resources:
