@@ -132,7 +132,8 @@ realer Hardware bestätigt.
 | Verbindung steht, aber Timeout | Deye-Port, Unit-ID, 9600/8N1, A/B-Zuordnung und DE-/RE-Steuerung prüfen. Eine falsche Verkabelung lässt sich nicht mit größeren Timeouts beheben. |
 | Kurze Antworten funktionieren, Messblock nicht | UART-Puffer 512 Byte, WLAN-Stabilität und RTU-Antwortfrist prüfen; kein paralleler UART-Zugriff. |
 | Lesen geht, Schreiben nicht | HA-Quell-IP muss in `trusted_networks` liegen; außerdem Deye-Remote-Firmware und Steuerfreigabe prüfen. |
-| „Expected Deye 12 kW ... profile“ | Gerätetyp und Registerprofil passen nicht; nicht mit einem anderen Profil weiterschreiben. |
+| „Expected Deye 12 kW ... profile“ | Gerätetyp und Registerprofil passen nicht; nicht mit einem anderen Profil weiterschreiben. Register 0, 2, 20–24 lesend prüfen (siehe [Deye-Plugin](PLUGINS.md#deye-sun-12k-sg04lp3-eu-direkt-über-modbus)). |
+| „Firmware has no remote-control block 1100“ | Register 1100 liefert `0xFFFF`; die Firmware hat keine Fernsteuerung. `remote_control` ausschalten, die Messwerte bleiben nutzbar. |
 | Fremde aktive Remote-Regelung | Anderen Regler beenden oder den Deye-Watchdog ablaufen lassen; das Plugin übernimmt keine fremde Steuerung. |
 
 ## Quellen und Prüfumfang

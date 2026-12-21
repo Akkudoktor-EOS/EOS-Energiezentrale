@@ -15,7 +15,7 @@ def put32(server,low,high,value):
 def deye(enabled=True,export=False,grid=True):
     with inverter() as (_,server):
         server.registers={address:0 for address in range(0,1122)}
-        server.registers.update({0:0x0500,1:1,20:120000 & 65535,21:120000>>16,22:0x0203,
+        server.registers.update({0:0x0500,1:1,2:0x0105,20:120000 & 65535,21:120000>>16,22:0x0203,
             98:1,108:240,109:240,212:100,213:100,587:5200,588:60,590:600,
             672:2000,673:3000})
         put32(server,625,690,1200)
