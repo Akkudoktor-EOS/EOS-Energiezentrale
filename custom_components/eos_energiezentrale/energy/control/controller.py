@@ -5,7 +5,7 @@ from dataclasses import replace
 from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
 from math import isclose
-from threading import Event, RLock
+from threading import RLock
 from time import monotonic
 
 from ..sdk.states import reading
@@ -130,7 +130,6 @@ class Controller:
             ((getattr(config, "battery", None), None), (getattr(config, "wallbox", None), None)), datetime.now(timezone.utc))
         self.history = History(config.directory / "history.sqlite3")
         self.lock = RLock()
-        self.stop_event = Event()
         self.holding = set()
         # Areas in shadow mode (Probebetrieb) live in the configuration; the controllers of a
         # fleet share them, and the drivers' adapters read them at every write.
@@ -755,37 +754,6 @@ class Controller:
         if area in self.logged_holds:
             self.logged_holds.discard(area)
             _LOGGER.debug('Device reading hold ended: area=%s reason=%s', area, reason)
-
-    def run(self):
-        while not self.stop_event.is_set():
-            started = monotonic()
-            with self.lock:
-                self.resume_after_connection(started)
-                try:
-                    self.tick(datetime.now(timezone.utc), started)
-                    self.errors.pop("runtime", None)
-                    if self.connection_restored():
-                        self.errors.pop("control_resume", None)
-                except Exception as error:
-                    if self.retry_command(error, started):
-                        self.stop_event.wait(max(0.1, 5 - (monotonic() - started)))
-                        continue
-                    paused = self.pause_for_connection(error, started)
-                    self.errors.pop("control_resume" if not paused else "runtime", None)
-                    self.record_failure("control_resume" if paused else "runtime", error)
-                    if self.armed and self.owned:
-                        try:
-                            self.release(self.ha.states(), datetime.now(timezone.utc))
-                        except Exception:
-                            self.errors["release"] = "Gerätefreigabe nicht bestätigt"
-                    self.armed = False
-                    self.restore_pending = False
-                    if not paused:
-                        try:
-                            self.remember_control(False)
-                        except Exception:
-                            pass  # Persistence failure is exposed in errors.
-            self.stop_event.wait(max(0.1, 5 - (monotonic() - started)))
 
     def battery_group_capacity(self):
         driver=getattr(self.config.battery,'driver',self.config.battery)
