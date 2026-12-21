@@ -1000,6 +1000,7 @@
     "usage.costs_total": "Kosten",
     "usage.incl_base": "inkl. Grundpreis",
     "usage.net": "Netto",
+    "usage.net_correction": "PV-Kostenansatz verrechnet",
     "usage.net_note": "nach {value} Vergütung",
     "usage.grid_price": "Netzstrom Ø {price}",
     "usage.grid_import": "Netzbezug {energy}",

@@ -134,15 +134,18 @@ def balance_values(report, consumers=('house', 'heat', 'car')):
 
     Consumer costs already contain battery energy at its book price, which includes
     grid-charged energy; storage charging therefore adds import kWh but no extra cost.
+    The net cost is grid import less feed-in credit (``savings.net_cost``).
     """
-    from .ledger import EXPORT, STORAGE
+    from .ledger import EXPORT, EXPORTED_STOCK, STORAGE
+    from .savings import net_cost
     entries = report.get('consumers', {})
     totals = {key: complete_sources(entries[key]['total']) if key in entries else empty()
-              for key in (*consumers, EXPORT, STORAGE)}
+              for key in (*consumers, EXPORT, STORAGE, EXPORTED_STOCK)}
     used = empty()
     for key in consumers:
         add(used, totals[key])
-    export, storage = totals[EXPORT], totals[STORAGE]
+    export, storage, exported_stock = totals[EXPORT], totals[STORAGE], totals[EXPORTED_STOCK]
+    net_energy = net_cost(used, export, storage, exported_stock)
     source = used['sources']
     grid_known = source['grid']['kwh'] - source['grid']['cost_unknown_kwh']
     self_kwh = source['pv']['kwh'] + source['battery']['kwh']
@@ -183,7 +186,8 @@ def balance_values(report, consumers=('house', 'heat', 'car')):
             target[use] += pv
             target['pv_kwh'] += pv
             add_pv_flow(target['pv_flow'], target['pv_gap'], key, row)
-    unknown = used['cost_unknown_kwh'] + export['cost_unknown_kwh']
+    unknown = (used['cost_unknown_kwh'] + export['cost_unknown_kwh'] + exported_stock['cost_unknown_kwh']
+               + storage['sources']['pv']['cost_unknown_kwh'])
     storage_grid = storage['sources']['grid']
     import_cost = source['grid']['cost_eur'] + storage_grid['cost_eur']
     import_kwh = source['grid']['kwh'] + storage_grid['kwh']
@@ -211,7 +215,9 @@ def balance_values(report, consumers=('house', 'heat', 'car')):
         'grid_import_price_ct': _ratio(import_cost, import_known),
         'grid_balance_eur': import_cost + base - export['cost_eur'] if import_available else None, 'total_cost_eur': used['cost_eur'] + base,
         'base_days': base_days, 'base_price_eur_month': base_month, **base_values,
-        'cost_eur': used['cost_eur'], 'savings_eur': savings, 'net_eur': used['cost_eur'] + base - export['cost_eur'],
+        'cost_eur': used['cost_eur'], 'savings_eur': savings, 'net_eur': net_energy + base,
+        # What the net counts besides consumer costs and credit: PV value taken out, cost of exported battery energy.
+        'net_correction_eur': net_energy - used['cost_eur'] + export['cost_eur'],
         'cost_partial': unknown > .0001, 'estimated': used.get('estimated_kwh', 0) + export.get('estimated_kwh', 0) > 0,
         'bins': [bins[key] for key in sorted(bins)],
     }
@@ -343,12 +349,12 @@ def grid_facts(balance, period):
 
 def view_values(result, consumers):
     """Everything a report page shows, per consumer plus the totals and the grid exchange."""
-    from .ledger import EXPORT, STORAGE
+    from .ledger import FLOW_ROWS
     balance, period = result['balance'], result.get('period', 'day')
     days = balance['base_days']
     views = {}
     for key, entry in result.get('consumers', {}).items():
-        if key not in (EXPORT, STORAGE):
+        if key not in FLOW_ROWS:
             views[key] = consumer_view(entry, balance, period, days, car=key == 'car' or key.startswith('car/'))
     total = consumer_view(result['total'], balance, period, days)
     total['facts'] = [{'id': 'consumer', 'key': key, 'kwh': views[key]['kwh'], 'self_percent': views[key]['self_percent'],

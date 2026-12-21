@@ -315,6 +315,22 @@ class EnergyAccountingRequirements(TestCase):
                                  "curves":None,"curves_reason":"no_battery_profile"})
         request.assert_called_once_with('http://eos:8503/v1/config')
 
+    def test_a_feed_in_fee_is_deducted_from_the_fixed_tariff_as_eos_plans_with_it(self):
+        from unittest.mock import patch
+        windows = lambda value: {"windows":[{"start_time":"00:00:00.000000","duration":"1 day","value":value}]}
+        series = {"data":{(NOW+timedelta(hours=offset)).isoformat():.000062 for offset in (-1,0,1)}}
+        for fees,expected in (({"feedin_amt_kwh":windows(.02)},6.2),({"feedin_percent_amt":windows(24.4)},6.2),
+                              ({"feedin_amt_kwh":windows(0),"feedin_percent_amt":windows(0)},None),({},None)):
+            configuration = {"feedintariff":{"provider":"FeedInTariffFixed","feedintarifffixed":{"feed_in_tariff_amt_kwh":windows(.082)}},
+                             "elecfee":{"provider":"ElecFeeFixed","elecfeefixed":fees}}
+            with self.subTest(fees=fees), patch('custom_components.eos_energiezentrale.energy.adapters.eos_api.request',
+                    side_effect=lambda url,**_: configuration if url.endswith('/v1/config') else series):
+                values=EOS('http://eos:8503').feedin_accounting(NOW)
+                if expected is None:
+                    self.assertAlmostEqual(values["constant_ct"],8.2)
+                else:
+                    self.assertEqual({round(row["price_ct"],3) for row in values["series"]},{expected})
+
 
     def test_influx_reconstruction_clips_at_live_recording_without_double_counting(self):
         from types import SimpleNamespace

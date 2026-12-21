@@ -25,8 +25,8 @@ def test_the_virtual_battery_stores_pv_surplus_within_its_limits_and_losses():
     assert (result['import_kwh'], result['export_kwh']) == pytest.approx((0, 1.))
     # The stored 3 kWh would have earned the feed-in tariff.
     assert result['battery'] == pytest.approx((1. + 2.7, 3 * .08))
-    # PV used directly at the feed-in tariff, less the feed-in credit.
-    assert result['cost_eur'] == pytest.approx(1 * .08 - 1 * .08)
+    # 1 kWh exported; the stored 3 kWh count like export until they are withdrawn.
+    assert result['cost_eur'] == pytest.approx(-4 * .08)
     # Full at 90 %: the rest is exported.
     result = savings.step((8.5, 0.), 5000, 1000, 1, WINDOW, 30, 8)
     assert result['battery'][0] == pytest.approx(9.) and result['export_kwh'] == pytest.approx(4 - .5 / .9)
@@ -71,7 +71,8 @@ def test_without_battery_limits_the_comparison_home_has_no_battery():
     assert savings.battery_window(EFFECTIVE, {**LIMITS, 'min_soc': 95}) is None
     result = savings.step(None, 500, 1500, 1, None, 30, 8)
     assert (result['import_kwh'], result['export_kwh'], result['battery']) == pytest.approx((1., 0, None))
-    assert result['cost_eur'] == pytest.approx(.3 + .5 * .08)
+    # The PV used directly costs nothing besides the export it replaces.
+    assert result['cost_eur'] == pytest.approx(.3)
 
 
 def test_the_virtual_battery_starts_at_its_minimum_and_never_charges_from_the_grid():
@@ -461,3 +462,106 @@ def test_a_session_correction_lowers_the_shown_and_the_repriced_import_alike():
     old = {key: value for key, value in amount.items() if key not in savings.IMPORTS}
     savings.correct(old, {'vehicle': 'car', 'kwh': -1., 'eur': -.3})
     assert old['sim_import_kwh'] == pytest.approx(1.)
+
+
+def booked_hours(directory, hours, settings=None):
+    """Ledger of whole hours; a price change needs its own reading, so every minute is booked."""
+    ledger = Accounting(directory, ZoneInfo('Europe/Berlin'))
+    ledger.configure({'pv_price_source': 'manual', 'pv_price_ct': 8, 'efficiency_source': 'manual', 'capacity_wh': 10000,
+                      'charge_efficiency': 1., 'discharge_efficiency': 1., **(settings or {})})
+    start = NOW.replace(minute=0, second=0, microsecond=0)
+    money = 0.
+    for hour, (values, context) in enumerate(hours):
+        for minute in range(60):
+            ledger.observe(sample(start + timedelta(hours=hour, minutes=minute), **values), (), context)
+        money += max(0, values['grid']) / 1000 * values['price'] / 100 - max(0, -values['grid']) / 1000 * .08
+    end = start + timedelta(hours=len(hours))
+    ledger.observe(sample(end, **hours[-1][0]), (), hours[-1][1])
+    return ledger, report_values(ledger.report({'period': 'day'}, end)), money
+
+
+def vehicle_later(price):
+    """10 kWh PV exported at 8 ct while the vehicle waits, then charged from the grid."""
+    vehicle = {'connected': True, 'soc': 50, 'target_soc': 75, 'goal_active': True, 'capacity_wh': 40000,
+               'efficiency': 1., 'max_power_w': 10000}
+    context = {'battery': None, 'vehicle': vehicle}
+    idle = {'house': 0, 'heat': 0, 'price': price}
+    return [({**idle, 'solar': 10000, 'grid': -10000, 'house_total': 0, 'car': 0}, context),
+            ({**idle, 'solar': 0, 'grid': 10000, 'house_total': 10000, 'car': 10000}, context)]
+
+
+@pytest.mark.parametrize('price, saving', [(12, -.4), (20, -1.2)])
+def test_the_saving_is_the_difference_in_money(price, saving):
+    with temporary_project_directory() as directory:
+        _, report, money = booked_hours(directory, vehicle_later(price))
+    result = report['savings']
+    # The comparison vehicle charges the PV at once: no import, no export, no cost.
+    assert result['comparison_eur'] == pytest.approx(0, abs=1e-6)
+    assert result['actual_eur'] == pytest.approx(money, rel=1e-3)
+    assert result['saving_eur'] == pytest.approx(saving, rel=1e-3)
+    assert result['saving_eur'] == pytest.approx(result['car_eur'] + result['other_eur'])
+    assert report['balance']['net_eur'] == pytest.approx(money, rel=1e-3)
+
+
+def test_grid_energy_charged_and_fed_in_again_costs_its_charge():
+    idle = {'solar': 0, 'house': 0, 'heat': 0, 'car': 0, 'house_total': 0}
+    context = {'battery': {'min_soc': 10, 'max_soc': 100, 'charge_w': 5000, 'discharge_w': 5000}}
+    with temporary_project_directory() as directory:
+        ledger, report, money = booked_hours(directory, [
+            ({**idle, 'grid': 5000, 'battery_charge': 5000, 'price': 10}, context),
+            ({**idle, 'grid': -5000, 'battery_discharge': 5000, 'price': 30}, context)])
+        assert money == pytest.approx(.1)
+        assert report['savings']['actual_eur'] == pytest.approx(.1, rel=1e-3)
+        assert report['savings']['saving_eur'] == pytest.approx(-.1, rel=1e-3)
+        assert report['balance']['net_eur'] == pytest.approx(.1, rel=1e-3)
+        # The fed-in energy is no consumption, and a tariff entered later reprices its charge.
+        assert report['balance']['consumption_kwh'] == 0 and 'exported_stock' not in report['views']
+        ledger.configure(fixed_tariff(20))
+        later = report_values(ledger.report({'period': 'day'}, NOW + timedelta(hours=2)))
+    assert later['balance']['net_eur'] == pytest.approx(5 * .20 - 5 * .08, rel=1e-3)
+
+
+def test_a_battery_cycle_of_pv_costs_the_missing_export_and_its_losses():
+    idle = {'heat': 0, 'car': 0, 'price': 30}
+    context = {'battery': {'min_soc': 0, 'max_soc': 100, 'charge_w': 5000, 'discharge_w': 5000}}
+    with temporary_project_directory() as directory:
+        _, report, money = booked_hours(directory, [
+            ({**idle, 'solar': 5000, 'grid': 0, 'battery_charge': 4000, 'house': 1000, 'house_total': 1000}, context),
+            ({**idle, 'solar': 0, 'grid': 0, 'battery_discharge': 3600, 'house': 3600, 'house_total': 3600}, context)],
+            {'charge_efficiency': .9})
+    # Neither home buys or sells anything.
+    assert money == 0
+    assert report['balance']['net_eur'] == pytest.approx(0, abs=1e-3)
+    assert report['savings']['comparison_eur'] == pytest.approx(0, abs=1e-3)
+
+
+def test_hours_of_the_version_that_counted_the_export_twice_are_converted_once():
+    with temporary_project_directory() as directory:
+        ledger, report, _ = booked_hours(directory, vehicle_later(12))
+        expected = report['savings']
+        with closing(ledger.connect()) as db, db:
+            for hour, day, payload in db.execute('SELECT hour,day,payload FROM savings').fetchall():
+                # The former values: PV kept at home was charged besides the lost credit.
+                old = json.loads(payload)
+                kept = (old['sim_direct_kwh'] + old['sim_charge_kwh']) * .08
+                old['full_eur'] += kept
+                for value in old['vehicles'].values():
+                    value['eur'] += (value['kwh'] - value['import_kwh']) * .08
+                db.execute('UPDATE savings SET payload=? WHERE hour=? AND day=?', (json.dumps(old), hour, day))
+            db.execute("INSERT OR REPLACE INTO meta VALUES ('savings',?)",
+                       (json.dumps({**ledger.savings.state(), 'version': savings.PV_TWICE_VERSION}),))
+        for _ in range(2):
+            restarted = Accounting(directory, ZoneInfo('Europe/Berlin'))
+            result = restarted.report({'period': 'day'}, NOW + timedelta(hours=2))['savings']
+            assert result['saving_eur'] == pytest.approx(expected['saving_eur'])
+            assert result['car_eur'] == pytest.approx(expected['car_eur'])
+            assert result['estimated'] and restarted.savings.state()['version'] == savings.VERSION
+
+
+def test_an_open_session_of_that_version_is_corrected_with_converted_costs():
+    model = savings.SavingsModel({'sessions': {'car': {**savings.SavingsModel.new_session(20), 'marginal_eur': 1.,
+                                                       'slots': {'1|d': [4., 1., 4., 1., .3], '2|d': [2., .6]}}}})
+    model.convert_sessions({'1|d': .08, '2|d': .08})
+    session = model.sessions['car']
+    assert session['slots']['1|d'].eur == pytest.approx(1. - 3 * .08) and session['slots']['2|d'].eur == .6
+    assert session['marginal_eur'] == pytest.approx(1. - 3 * .08)

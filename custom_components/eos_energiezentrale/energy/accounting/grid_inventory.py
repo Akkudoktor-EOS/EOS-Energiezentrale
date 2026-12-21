@@ -72,7 +72,7 @@ def legacy_lots(rows, effective, traced=None):
         available = sum(lot['kwh'] for lot in lots.values())
         if traced is not None:
             for hour, day, consumer, amount in group:
-                if consumer not in ('storage', 'export'):
+                if consumer not in ('storage', 'export', 'exported_stock'):
                     entry = legacy_withdrawal(amount['sources']['battery'], lots, effective, discharged)
                     if entry is not None:
                         traced[(hour, day, consumer)] = entry

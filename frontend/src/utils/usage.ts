@@ -316,7 +316,13 @@ export function createUsageText(host: Host, zone: () => string | undefined, vehi
       }
     } else rows.push(row(t('usage.self_power', { energy: energy(view.self_kwh ?? 0) }), price(view.self_price_ct), moneyOr(view.self_cost_eur, view.cost_partial)))
     if ((view.unknown_kwh ?? 0) > 0.0001) rows.push(row(t('usage.unknown_origin', { energy: energy(view.unknown_kwh ?? 0) }), '', '—'))
-    if (key === 'total' && balance) rows.push(feed(balance), row(t('usage.net'), '', moneyOr(balance.net_eur, balance.cost_partial), true))
+    if (key === 'total' && balance) {
+      rows.push(feed(balance))
+      // The rows above value PV at its lost feed-in revenue; the net counts that money once.
+      const correction = balance.net_correction_eur ?? 0
+      if (Math.abs(correction) >= 0.005) rows.push(row(t('usage.net_correction'), '', money(correction)))
+      rows.push(row(t('usage.net'), '', moneyOr(balance.net_eur, balance.cost_partial), true))
+    }
     else rows.push(row(t('billing.costs'), '', view.cost_available ? moneyOr(view.cost_eur, view.cost_partial) : '—', true))
     return { heading: averageCostLabel(entryOf(report, key)?.total), rows, note: t('usage.price_note') + (key === 'total' ? '' : ` ${t('usage.base_note')}`) }
   }
