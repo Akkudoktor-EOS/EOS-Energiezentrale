@@ -600,8 +600,11 @@ Plugin Befehle ab und ändert den Modus nicht.
   (47075/47077). Die Regelung auf null Netzbezug übernimmt weiterhin der
   Wechselrichter. Unveränderte Werte werden nicht erneut geschrieben.
 - **Netzladung** startet eine erzwungene Ladung (47100 = 1) mit der gewünschten
-  Leistung (47247) für 5 Minuten (47083). Jeder Befehl erneuert die Dauer; ohne
-  Erneuerung endet die Ladung von selbst. Dafür muss in der App **Laden aus dem
+  Leistung (47247) für 5 Minuten (47083). Läuft die eigene Ladung bereits mit
+  derselben Leistung, schreibt das Plugin nichts; es erneuert die Dauer (47083 und
+  47100) spätestens nach 2 Minuten, sofort bei geänderter Leistung oder wenn das
+  Gerät die Ladung nicht mehr meldet. So entlastet es den SDongle, statt in jedem
+  Regelzyklus zu schreiben. Ohne Erneuerung endet die Ladung von selbst. Dafür muss in der App **Laden aus dem
   Netz** eingeschaltet sein (47087). Ist es aus, schreibt das Plugin nichts und löst
   `GridChargeUnavailable` aus; die Steuerung läuft weiter, hält den Ladestand
   (Entladesperre, PV-Laden bleibt möglich) und zeigt die Warnung
