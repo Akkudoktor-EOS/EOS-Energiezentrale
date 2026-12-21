@@ -37,6 +37,10 @@ FORCIBLE_PERIOD_MIN = 5
 # command of this plugin after the plugin no longer counts it as its own. Until its
 # period could have run out (plus the confirmation time), it is still taken as own.
 FORCIBLE_OWN_S = FORCIBLE_PERIOD_MIN*60+CONFIRM_TIMEOUT_S+30
+# A running forcible command of this plugin is renewed after this time, not on every
+# command: each renewal writes two registers on the SDongle. The period leaves three
+# minutes of reserve for missed control cycles before the battery stops by itself.
+FORCIBLE_RENEW_S = 120
 SELF_CONSUMPTION = 2
 LUNA2000 = 2
 # Storage running status: standby, running, sleep. Offline (0) and fault (3) are not valid.
@@ -117,9 +121,13 @@ class HuaweiConnection:
             raise
 
     def update(self,address,values,stage):
-        """Write a persistent setting only when it differs, to spare the device memory."""
-        if self.registers(address,len(values),stage)!=list(values):
-            self.write(address,values,stage)
+        """Write a persistent setting only when it differs, to spare the device memory.
+
+        Returns True when the setting was written."""
+        if self.registers(address,len(values),stage)==list(values):
+            return False
+        self.write(address,values,stage)
+        return True
 
     @property
     def device_key(self):
@@ -270,6 +278,8 @@ class HuaweiModbus(BatteryDriver):
         self.owns_forcible=False
         # Monotonic time until which an active forcible command may still be this plugin's.
         self.forcible_own_until=None
+        # Monotonic time of the last start or renewal of the own forcible command.
+        self.forcible_renewed_at=None
         self.limited=False
 
     @property
@@ -320,19 +330,27 @@ class HuaweiModbus(BatteryDriver):
             if forcible and forcible!=target:
                 connection.write(47100,[0],'forcible_stop')
                 self.owns_forcible=False
+                self.forcible_renewed_at=None
             self.limited=True
             connection.update(47075,words32(charge),'maximum_charge_power')
             connection.update(47077,words32(discharge),'maximum_discharge_power')
             if target:
-                connection.update(47246,[0],'forcible_setting_mode')  # By duration, not target SoC.
-                connection.update(47247 if target==1 else 47249,words32(charge if target==1 else discharge),
-                                  'forcible_power')
+                changed=connection.update(47246,[0],'forcible_setting_mode')  # By duration, not target SoC.
+                changed|=connection.update(47247 if target==1 else 47249,words32(charge if target==1 else discharge),
+                                           'forcible_power')
                 self.owns_forcible=True
-                self.forcible_own_until=monotonic()+FORCIBLE_OWN_S
-                # Renew the period on every command; the battery stops by itself if HA does not.
-                connection.write(47083,[FORCIBLE_PERIOD_MIN],'forcible_period')
-                connection.write(47100,[target],'forcible_start')
+                # Start or renew the period only when the device does not run exactly this
+                # command, its setting changed or the renewal is due; the battery stops by
+                # itself if HA does not renew it.
+                if (changed or forcible!=target or self.forcible_renewed_at is None
+                        or monotonic()-self.forcible_renewed_at>=FORCIBLE_RENEW_S):
+                    self.forcible_renewed_at=None
+                    self.forcible_own_until=monotonic()+FORCIBLE_OWN_S
+                    connection.write(47083,[FORCIBLE_PERIOD_MIN],'forcible_period')
+                    connection.write(47100,[target],'forcible_start')
+                    self.forcible_renewed_at=monotonic()
         except Exception:
+            self.forcible_renewed_at=None
             if self.owns_forcible:
                 try: self._stop_forcible()
                 except (OSError,ValueError): pass
@@ -346,6 +364,7 @@ class HuaweiModbus(BatteryDriver):
         if self.connection.registers(47100,1,'forcible_state')[0]!=0:
             self.connection.write(47100,[0],'forcible_stop')
         self.owns_forcible=False
+        self.forcible_renewed_at=None
 
     @plugin_operation('release')
     def _release(self,states):
