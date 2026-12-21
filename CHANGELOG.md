@@ -7,6 +7,24 @@ die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Rele
 
 ### Features
 
+- Keine.
+
+### Bugfixes
+
+- Victron GX direkt über Modbus TCP (`victron_modbus`) mit Wechselrichtern der RS-Serie (z. B. Multi RS): Die Steuerung schrieb zuerst Lade- und Entladegrenzen (2705, 2704) und scheiterte dann am Netz-Sollwert (2716/2717), weil der GX ohne VE.Bus-Gerät keine ESS-Regelung (`hub4`) hat; der Hinweis nannte nur einen allgemeinen Plugin-Fehler (#170). Jetzt prüft das Plugin vor jedem Steuerbefehl, ob der GX den Netz-Sollwert anbietet (Modbus-Ausnahme 10 = Dienst fehlt). Fehlt er, wird nichts geschrieben, die Steuerung schaltet sich mit dem Grund `ess_service_missing` und einem eigenen Hinweis ab. Lesen funktioniert weiter. Eine Steuerung der RS-Serie ist damit nicht möglich. Siehe `docs/VICTRON_MODBUS.md`.
+
+### Breaking Changes
+
+- Keine.
+
+### Security
+
+- Keine.
+
+## 1.3.0 - 2026-12-19
+
+### Features
+
 - Logo: Die Energiezentrale trägt jetzt das offizielle Akkudoktor-Symbol (mit Zustimmung von Andreas Schmitz, siehe `docs/BRANDING.md`) im Panelkopf, im Energiefluss, als Favicon, als Seitenleisten-Symbol in Home Assistant und als Integrations-Icon (`brand/icon.png`, `icon@2x.png`). Das Icon ist für helle und dunkle Oberflächen gleich; `dark_icon.png` entfällt. Die README zeigt die Akkudoktor-Wortmarke, im dunklen Farbschema in der hellen Variante.
 - Dokumentation: Alle Screenshots sind neu, im dunklen Farbschema und mit synthetischen, aber realistischen Daten eines Modellhaushalts statt Daten einer echten Anlage. Das echte Backend der Integration berechnet sie: Home Assistant mit Koordinator und Regelung, ein lokaler EOS-Ersatz und 24 Stunden echter Regelbetrieb (`tools/screenshots/`, Ablauf in `docs/screenshots/README.md`). `tests/tooling/test_screenshot_model.py` prüft Energiebilanz, SoC-Grenzen und das EOS-Antwortformat. Das bisherige Beispieldatenmodell `tools/demo-data.cjs` und sein Test entfallen. Der Link auf den mobilen Assistenten-Screenshot in `docs/EOS_SETUP.md` funktioniert wieder.
 - Haushaltsgeräte und Netzbezugsgrenze (`grid_limit_w`): Ein automatischer Start wartet, bis die mittlere Leistung des Geräts (Energie geteilt durch Laufzeit) noch in die Grenze passt; ohne frischen Netzmesswert wartet er ebenfalls, ohne Netzzähler wird nicht geprüft. Speicher und Fahrzeuge lassen die Leistung eines wartenden oder gerade gestarteten, am Zähler noch nicht sichtbaren Geräts frei. Ein Start von Hand bleibt immer möglich. Ließ sich der bestätigte Start nicht speichern, lief das Gerät ohne Ende weiter; die Laufzeit wird jetzt unabhängig vom Speichern überwacht. Ein Start im Notstrombetrieb zwischen zwei Regelzyklen ist ausgeschlossen, und eine Taste gilt erst mit einem neuen Druckzeitpunkt aus der Zeit dieses Starts als gedrückt (`unknown` zählt nicht). Siehe `README.md` und `docs/DOCS.md`.

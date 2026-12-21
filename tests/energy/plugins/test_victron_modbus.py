@@ -269,6 +269,43 @@ def test_connection_errors_do_not_reuse_a_cached_reading_and_recovery_needs_no_r
         assert driver.read({},NOW).soc==65
 
 
+def without_ess_service(driver,code=10):
+    """A GX without the ESS service (hub4), as with a Multi RS: it answers 2716 with exception 10."""
+    original_read=driver.client.read
+    def read(address,count):
+        if address==2716:raise ModbusError('private response',exception_code=code)
+        return original_read(address,count)
+    return patch.object(driver.client,'read',side_effect=read)
+
+
+@pytest.mark.parametrize('call',[lambda driver:driver.apply(command('grid_charge',2000,0),{}),lambda driver:driver.release({})])
+def test_a_gx_without_ess_service_names_the_cause_before_any_limit_is_written(call,immediate_notices):
+    with gx() as (driver,server,_):
+        with without_ess_service(driver):
+            with pytest.raises(ModbusError) as failure:call(driver)
+        assert failure.value.reason=='ess_service_missing'
+        assert not server.writes
+        details=driver.telemetry_status[0]['details']
+        assert (details['stage'],details['address'],details['reason'])==('ess_service',2716,'ess_service_missing')
+
+
+def test_other_answers_of_the_ess_setpoint_register_keep_their_own_cause():
+    with gx() as (driver,server,_):
+        with without_ess_service(driver,code=11):
+            with pytest.raises(ModbusError) as failure:driver.release({})
+        assert failure.value.reason!='ess_service_missing'
+        assert not server.writes
+
+
+def test_legacy_firmware_uses_the_settings_register_and_needs_no_ess_service(caplog):
+    with gx(legacy_control_enabled=True,release_setpoint=-50) as (_,server,params):
+        server.registers.update({834:0x0349,2700:2000})
+        restarted=BATTERY_DRIVERS['victron_modbus'](None,params)
+        with without_ess_service(restarted):restarted.release({})
+        assert server.writes[0]==(2700,[(-50)&65535])
+        assert not any(address==2716 for _,_,address,_ in server.requests)
+
+
 def test_forced_export_requires_separate_permission_before_any_io():
     with gx() as (driver,server,_):
         with pytest.raises(UnsupportedFeature):driver.apply(command('grid_discharge',0,2000),{})

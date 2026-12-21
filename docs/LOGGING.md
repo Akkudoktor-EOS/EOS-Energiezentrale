@@ -223,7 +223,8 @@ Verbietet der Zustand eines Speichers einen Befehl, wird nichts geschrieben und 
 wiederholt; `runtime` nennt die Ursache unter `details.reason` mit eigenem Hinweistext:
 `storage_mode` (Huawei: nicht „Eigenverbrauch maximieren“), `forcible_foreign` (fremde
 erzwungene Ladung/Entladung), `telemetry_missing` (kein gültiger Akkuzustand),
-`device_identity` (anderes Gerät am Anschluss) oder `power_limits_invalid`. Lehnt der
+`device_identity` (anderes Gerät am Anschluss), `power_limits_invalid` oder
+`ess_service_missing` (Victron GX ohne ESS-Regelung `hub4`, z. B. mit Multi RS). Lehnt der
 Speicher ein von EOS geplantes Netzladen ab, weil „Laden aus dem Netz“ im Wechselrichter
 ausgeschaltet ist (`reason` `grid_charge_disabled`), läuft die Steuerung dagegen weiter:
 Sie hält den Ladestand (Entladesperre, PV-Laden bleibt möglich), und die Warnung
@@ -603,7 +604,8 @@ If the state of a storage forbids a command, nothing is written and nothing is r
 `runtime` names the cause under `details.reason` with its own notice text: `storage_mode`
 (Huawei: not "Maximise self-consumption"), `forcible_foreign` (a forced charge/discharge
 from elsewhere), `telemetry_missing` (no valid battery state), `device_identity` (another
-device at the connection) or `power_limits_invalid`. If the storage refuses a grid charge
+device at the connection), `power_limits_invalid` or `ess_service_missing` (Victron GX
+without the ESS service `hub4`, e.g. with a Multi RS). If the storage refuses a grid charge
 planned by EOS because "Charge from grid" is off in the inverter (`reason`
 `grid_charge_disabled`), control keeps running instead: it holds the state of charge (no
 discharge, PV charging stays possible), and the warning `battery_grid_charge` (ID

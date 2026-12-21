@@ -332,6 +332,23 @@ class VictronModbus(BatteryDriver):
                 self._legacy_guard_warning=True
         else:
             if dynamic_ess!=0: raise ModbusError('Dynamic ESS must be disabled')
+        if self._firmware>=0x0350:
+            self._ess_service()
+
+    def _ess_service(self):
+        """The volatile grid setpoint (2716/2717) belongs to the GX ESS service (hub4).
+
+        Inverter/chargers of the RS series (e.g. Multi RS) run ESS in the device; the GX then has
+        no hub4 service and answers its registers with exception 10 (gateway path unavailable,
+        dbus-modbustcp ServiceError). Checked before any limit is written.
+        """
+        try:
+            self._registers(2716,2,'ess_service')
+        except ModbusError as error:
+            if error.exception_code!=10:raise
+            self._operation_context['reason']='ess_service_missing'
+            raise ModbusError('GX has no ESS service for the grid setpoint',exception_code=10,
+                              reason='ess_service_missing') from None
 
     def _write(self,address,words):
         if self._registers(address,len(words),'control_readback')!=words:
