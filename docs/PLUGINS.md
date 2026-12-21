@@ -635,11 +635,14 @@ zurückgesetzt. Das geschieht auch, wenn nach einem Neustart noch eine Grenze vo
 0 W stehen geblieben ist. Andere Werte, die nicht vom Plugin stammen, bleiben
 unverändert. Die Leistungsgrenzen sind dauerhafte Einstellungen ohne Watchdog:
 Bricht Home Assistant ab, bleiben sie bis zur nächsten Rückgabe oder bis zur
-Änderung in der App bestehen. Arbeitsmodus, Time-of-Use-Zeitpläne,
+Änderung in der App bestehen. Nach einem Neustart erkennt das Plugin nur die Grenze 0 W als
+eigene; eine Teilgrenze, etwa 1500 W, bleibt stehen, wenn vor der Rückgabe kein neuer
+Befehl kam. Nach einem Absturz deshalb die Lade- und Entladeleistung in der App prüfen
+oder die Steuerung einmal ein- und wieder ausschalten. Arbeitsmodus, Time-of-Use-Zeitpläne,
 Backup-SoC und Netzparameter ändert das Plugin nicht.
 
-Die Implementierung ist mit einem lokalen Modbus-TCP-Geräteemulator geprüft. Ein
-Test an einem echten SUN2000 mit LUNA2000 steht aus. Vor dem Einschalten der
+Die Implementierung ist mit einem lokalen Modbus-TCP-Geräteemulator geprüft und an einem
+SUN2000 mit LUNA2000 im Praxistest (siehe Tabelle oben). Vor dem Einschalten der
 Steuerung sind Vorzeichen, erzwungene Ladung und deren Dauer sowie die Rückgabe
 am Gerät zu bestätigen.
 
@@ -952,8 +955,12 @@ Regler. Das Plugin protokolliert jede Änderung dieser Werte als INFO-Eintrag
 `go-e charger status` und legt den letzten Stand in den Diagnosedaten unter
 `wallbox_status` ab (siehe [LOGGING.md](LOGGING.md)).
 
-Getestet mit lokalem HTTP-Geräteemulator und den nativen HA-Konfigurationsformularen.
-Ein Test mit realem go-e Charger und konkreter Firmware steht aus.
+Das Plugin nutzt keinen Lade-Watchdog: Fällt Home Assistant oder das Netzwerk während
+einer Freigabe aus, lädt das Fahrzeug mit dem letzten Strom weiter, bis es voll ist oder
+die Energiezentrale die Wallbox wieder erreicht. Die Netzbezugsgrenze gilt so lange nicht.
+
+Getestet mit lokalem HTTP-Geräteemulator und den nativen HA-Konfigurationsformularen;
+an echten go-e Chargern läuft der Praxistest (siehe Tabelle oben).
 
 Quellen: [Hersteller: lokale HTTP-API v2](https://github.com/goecharger/go-eCharger-API-v2/blob/main/http-en.md),
 [API-Felder](https://github.com/goecharger/go-eCharger-API-v2/blob/main/API_KEYS_FIRMWARE/apikeys-en.md),
@@ -1317,6 +1324,9 @@ from ..sdk import (
 )
 from ._transport.modbus_tcp import ModbusTCP
 ```
+
+Hält ein Plugin eine Verbindung offen, schließt es sie in `close()`; die Energiezentrale ruft
+die Methode nach der Rückgabe der Geräte auf (Standard: nichts zu tun).
 
 `energy/sdk/__init__.py` listet alle öffentlichen Namen. Andere Module unter `energy/`
 sind intern; `tests/tooling/test_architecture.py` weist Importe daraus in Plugins ab.

@@ -14,6 +14,7 @@ import time
 from time import monotonic
 
 from ._transport.modbus_tcp import ModbusTCP, ModbusError, checked_host
+from ._transport.steady_current import SteadyCurrent
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryReading, Measurement, PluginField, PluginInfo,
     PluginParameterError, parameters, plugin_operation,
@@ -83,6 +84,7 @@ class VictronModbus(BatteryDriver):
         if v['port']!=int(v['port']) or not 1<=v['port']<=65535: raise PluginParameterError('Invalid Modbus port','port')
         self.client=ModbusTCP(host,int(v['port']),100)
         self.phases=int(v['phases']);self.enabled=v['control_enabled']
+        self._current=SteadyCurrent()
         self._firmware=None;self._legacy_warning=False;self._legacy_guard_warning=False
         self._identity_at=None;self._guard_at=None;self._system_block=True;self._source=None
         self._identity_connection=self._guard_connection=None
@@ -359,6 +361,9 @@ class VictronModbus(BatteryDriver):
             self._legacy_warning=True
         self._write(address,words)
 
+    def close(self):
+        self.client.close()
+
     @plugin_operation('apply')
     def _apply(self,command,states):
         voltage,sample=self._telemetry(datetime.now(timezone.utc),control=True)
@@ -369,7 +374,9 @@ class VictronModbus(BatteryDriver):
         discharge=command.discharge_w if sample.soc>command.min_soc else 0
         if command.mode in {'grid_charge','block_discharge'}: discharge=0
         if command.mode=='grid_discharge': charge=0
-        amps=floor(min(self.values['max_charge_current'],charge*self.values['charge_efficiency']/voltage)+1e-9)
+        amps=self._current.steady(
+            floor(min(self.values['max_charge_current'],charge*self.values['charge_efficiency']/voltage)+1e-9),
+            charge,int(self.values['max_charge_current']))
         outgoing=floor(min(self.values['max_discharge_power'],discharge)/10+1e-9)*10
         incoming=amps*voltage/self.values['charge_efficiency']
         if outgoing+1e-6<command.required_discharge_w: raise ValueError('Victron discharge support unavailable')
@@ -387,6 +394,7 @@ class VictronModbus(BatteryDriver):
     @plugin_operation('release')
     def _release(self,states):
         if not self.enabled: return
+        self._current=SteadyCurrent()
         self._identity(control=True);self._guard()
         # Explicit finite native power avoids the ambiguous -1 / 0.1 scaling
         # of legacy register 2704; no volatile process ownership is required.

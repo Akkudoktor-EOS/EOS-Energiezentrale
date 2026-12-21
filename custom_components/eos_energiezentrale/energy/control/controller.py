@@ -365,10 +365,11 @@ class Controller:
             self.shadow.close(domain, now, modes[domain])
 
     def close_resources(self):
-        """After confirmed device release, stop listeners owned by this controller."""
-        close = getattr(self.config.wallbox, 'close', None)
-        if close is not None:
-            close()
+        """After confirmed device release, end the connections and listeners of the devices."""
+        for driver in (self.config.wallbox, getattr(self.config, 'battery', None)):
+            close = getattr(driver, 'close', None)
+            if close is not None:
+                close()
 
     def remember_control(self, enabled, shadow=None):
         """Persist the intent. ``enabled`` is a bool for all areas or a dict per area; ``shadow`` the

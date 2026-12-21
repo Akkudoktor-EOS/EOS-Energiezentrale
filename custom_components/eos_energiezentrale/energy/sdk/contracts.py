@@ -85,6 +85,9 @@ class InverterDriver(ABC):
     configuration: ClassVar[tuple[PluginField, ...]]
     ids: Mapping[str, str]
 
+    def close(self) -> None:
+        """Close connections of the plugin once control has ended; by default there are none."""
+
     def read(self, states: dict, now: datetime) -> InverterReading:
         from .measurements import checked_measurements
         from .diagnostics import checked_plugin_read
@@ -177,6 +180,9 @@ class BatteryDriver(ABC):
         """Optional current hardware caps (charge W, discharge W), without writes."""
         return None
 
+    def close(self) -> None:
+        """Close connections of the plugin once control has ended; by default there are none."""
+
     def read(self, states: dict, now: datetime) -> BatteryReading:
         from .sanitiser import battery_reading
         from .measurements import checked_measurements
@@ -236,6 +242,9 @@ class WallboxDriver(ABC):
     configuration: ClassVar[tuple[PluginField, ...]]
     features: WallboxFeatures
     ids: Mapping[str, str]
+
+    def close(self) -> None:
+        """Close connections of the plugin once control has ended; by default there are none."""
 
     def read(self, states: dict, now: datetime) -> WallboxReading:
         from .sanitiser import wallbox_reading

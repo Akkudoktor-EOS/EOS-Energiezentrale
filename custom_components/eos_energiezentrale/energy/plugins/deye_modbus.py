@@ -168,6 +168,9 @@ class DeyeModbus(BatteryDriver):
     def device_key(self):
         return self.connection.device_key
 
+    def close(self):
+        self.connection.client.close()
+
     def _read(self,states,now):
         soc,power,measurements=self.connection.read(now)
         charge=max(0,-power) if power is not None else None
@@ -264,6 +267,9 @@ class DeyeInverter(InverterDriver):
     @property
     def device_key(self):
         return self.connection.device_key
+
+    def close(self):
+        self.connection.client.close()
 
     def _read(self,states,now):
         return InverterReading(self.connection.read(now)[2])

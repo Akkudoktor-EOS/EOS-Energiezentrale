@@ -244,8 +244,8 @@ class FleetController(Controller):
         self.store_assignments()
 
     def close_resources(self):
-        for _, app, _ in self.controllers:
-            close = getattr(app.config.wallbox, 'close', None)
+        for driver in [app.config.wallbox for _, app, _ in self.controllers] + [self.battery_driver]:
+            close = getattr(driver, 'close', None)
             if close is not None:
                 close()
 

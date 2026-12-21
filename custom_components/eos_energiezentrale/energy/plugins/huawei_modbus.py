@@ -13,8 +13,8 @@ from time import monotonic
 from ._transport.modbus_tcp import ModbusTCP, ModbusError, checked_host
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryReading, GridChargeUnavailable, InverterDriver, InverterReading, Measurement,
-    PluginField, PluginInfo, PluginParameterError, bounded, parameters, partial_read_failure,
-    plugin_operation,
+    PluginField, PluginInfo, PluginParameterError, bounded, house_consumption, parameters,
+    partial_read_failure, plugin_operation,
 )
 
 # The inverter ignores requests during the first second of a new connection.
@@ -45,9 +45,6 @@ SELF_CONSUMPTION = 2
 LUNA2000 = 2
 # Storage running status: standby, running, sleep. Offline (0) and fault (3) are not valid.
 STORAGE_VALID = (1, 2, 4)
-# House consumption is inverter AC plus the grid meter, read one after the other. A
-# power change between both reads can make the sum slightly negative; that is no load.
-HOUSE_SKEW_W = 200
 
 CONNECTION = (
     PluginField('host','SDongle host / IP','text'),
@@ -227,9 +224,7 @@ class HuaweiConnection:
                 if self.owner is not None: partial_read_failure(self.owner,error,'grid')
                 grid=None
             if grid is None: self.problem('grid',37100,15,45)
-            house=ac+grid if ac is not None and grid is not None else None
-            if house is not None and -HOUSE_SKEW_W<=house<0: house=0
-            house=bounded(house,0,1000000) if house is not None else None
+            house=house_consumption(ac,grid)
             if house is None:
                 # Inputs missing are reported themselves; a sum below the skew is implausible.
                 self.problem('house_total',32080,2,reason='out_of_range' if ac is not None and grid is not None
@@ -285,6 +280,9 @@ class HuaweiModbus(BatteryDriver):
     @property
     def device_key(self):
         return self.connection.device_key
+
+    def close(self):
+        self.connection.client.close()
 
     def _read(self,states,now):
         soc,power,measurements=self.connection.read(now,True)
@@ -398,6 +396,9 @@ class HuaweiInverter(InverterDriver):
     @property
     def device_key(self):
         return self.connection.device_key
+
+    def close(self):
+        self.connection.client.close()
 
     def _read(self,states,now):
         return InverterReading(self.connection.read(now,False)[2])

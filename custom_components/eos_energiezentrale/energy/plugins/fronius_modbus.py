@@ -85,6 +85,11 @@ class FroniusModbus(BatteryDriver):
         host,port,unit=endpoint(self)
         return f'modbus:{host}:{port}:{unit}'
 
+    def close(self):
+        for driver in [self] + ([device.driver for device in self.site.devices[1:]] if self.site else []):
+            driver.client.close()
+            driver.grid_client.close()
+
     @property
     def requires_dispatch_context(self):
         return self.site is not None and len(self.site.batteries)>1

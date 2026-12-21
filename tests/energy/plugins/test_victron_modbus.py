@@ -435,3 +435,20 @@ def test_a_value_the_gx_never_reports_stops_control_with_the_reason(immediate_no
         details=driver.telemetry_status[0]['details']
         assert (details['stage'],details['address'],details['reason'])==('write_confirmation',2705,'readback_mismatch')
         assert 'exception_code' not in details or details['exception_code'] is None
+
+
+def test_a_battery_voltage_at_a_rounding_edge_does_not_rewrite_the_charge_current():
+    with gx(max_charge_current=200) as (driver,server,_):
+        sent=[]
+        write=driver.client.write
+        driver.client.write=lambda address,values:(sent.append((address,values)),write(address,values))
+        def apply(voltage,charge=4700):
+            server.registers[840]=voltage*10
+            driver.apply(command(charge=charge),{})
+        for cycle in range(20): apply(50 if cycle%2 else 51)
+        # 92 A at 51 V, 94 A at 50 V: the lower current stays.
+        assert [values for address,values in sent if address==2705]==[[92]]
+        # A smaller and a larger budget, and a lasting change of the voltage, are followed at once.
+        sent.clear()
+        apply(51,charge=4590);apply(51,charge=4700);apply(47)
+        assert [values for address,values in sent if address==2705]==[[90],[92],[100]]
