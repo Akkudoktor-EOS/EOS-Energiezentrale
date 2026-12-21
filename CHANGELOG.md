@@ -11,7 +11,7 @@ die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Rele
 
 ### Bugfixes
 
-- Victron GX direkt über Modbus TCP (`victron_modbus`) mit Wechselrichtern der RS-Serie (z. B. Multi RS): Die Steuerung schrieb zuerst Lade- und Entladegrenzen (2705, 2704) und scheiterte dann am Netz-Sollwert (2716/2717), weil der GX ohne VE.Bus-Gerät keine ESS-Regelung (`hub4`) hat; der Hinweis nannte nur einen allgemeinen Plugin-Fehler (#170). Jetzt prüft das Plugin vor jedem Steuerbefehl, ob der GX den Netz-Sollwert anbietet (Modbus-Ausnahme 10 = Dienst fehlt). Fehlt er, wird nichts geschrieben, die Steuerung schaltet sich mit dem Grund `ess_service_missing` und einem eigenen Hinweis ab. Lesen funktioniert weiter. Eine Steuerung der RS-Serie ist damit nicht möglich. Siehe `docs/VICTRON_MODBUS.md`.
+- Victron GX direkt über Modbus TCP (`victron_modbus`) mit Wechselrichtern der RS-Serie (z. B. Multi RS): Die Steuerung schrieb zuerst Lade- und Entladegrenzen (2705, 2704) und scheiterte dann am Netz-Sollwert (2716/2717), weil der GX ohne VE.Bus-Gerät keine ESS-Regelung (`hub4`) hat; der Hinweis nannte nur einen allgemeinen Plugin-Fehler (#170). Jetzt prüft das Plugin einmal je Verbindung vor dem ersten Steuerbefehl, ob der GX den Netz-Sollwert anbietet (Modbus-Ausnahme 10 = Dienst fehlt); antwortet der GX später beim Sollwert mit Ausnahme 10, gilt derselbe Grund und der nächste Steuerversuch prüft erneut. Fehlt er, wird nichts geschrieben, die Steuerung schaltet sich mit dem Grund `ess_service_missing` und einem eigenen Hinweis ab. Lesen funktioniert weiter. Eine Steuerung der RS-Serie ist damit nicht möglich. Siehe `docs/VICTRON_MODBUS.md`.
 
 ### Breaking Changes
 

@@ -68,9 +68,13 @@ Ab Venus OS **3.50** verwendet die Steuerung den flüchtigen Sollwert 2716/2717.
 Er gehört zur ESS-Regelung des GX (Dienst `hub4`), die es nur mit MultiPlus- und
 Quattro-Geräten (VE.Bus) gibt. Wechselrichter der **RS-Serie (z. B. Multi RS)**
 regeln ESS im Gerät; der GX hat dann keinen `hub4`-Dienst und antwortet auf
-2716/2717 mit Modbus-Ausnahme 10. Die Energiezentrale prüft das vor jedem
-Steuerbefehl, schreibt dann nichts und schaltet die Steuerung mit dem Grund
-`ess_service_missing` ab. Lesen funktioniert mit der RS-Serie weiterhin.
+2716/2717 mit Modbus-Ausnahme 10. Die Energiezentrale prüft das einmal je
+Verbindung vor dem ersten Steuerbefehl, schreibt dann nichts und schaltet die
+Steuerung mit dem Grund `ess_service_missing` ab. Antwortet der GX später beim
+Sollwert mit Ausnahme 10, gilt derselbe Grund, und der nächste Steuerversuch
+prüft erneut. Eine fehlende ESS-Regelung wird nicht gespeichert; eine geänderte
+Anlage erkennt der nächste Steuerversuch. Lesen funktioniert mit der RS-Serie
+weiterhin.
 Für ältere Versionen zusätzlich **„ESS-Steuerung vor Venus OS 3.50 erlauben“**
 aktivieren und damit bestätigen, dass **Dynamic ESS am GX ausgeschaltet** ist.
 Die Freigabe ist standardmäßig aus; ohne sie bleibt Lesen möglich, Steuerung und
@@ -289,9 +293,12 @@ newer continue to use volatile 32-bit registers 2716/2717. They belong to the GX
 ESS service (`hub4`), which exists only with MultiPlus and Quattro (VE.Bus)
 units. Inverter/chargers of the **RS series (e.g. Multi RS)** run ESS in the
 device; the GX then has no `hub4` service and answers 2716/2717 with Modbus
-exception 10. The Energiezentrale checks this before every control command,
-writes nothing and switches control off with the reason `ess_service_missing`.
-Reading still works with the RS series.
+exception 10. The Energiezentrale checks this once per connection before the
+first control command, writes nothing and switches control off with the reason
+`ess_service_missing`. If the GX later answers the setpoint with exception 10,
+the same reason applies and the next control attempt checks again. A missing ESS
+service is not remembered, so the next control attempt recognises a changed
+installation. Reading still works with the RS series.
 Only an explicit illegal-register response (code 2) for Dynamic ESS register
 5423 on older firmware may use the legacy opt-in's manual confirmation instead;
 the backend logs `legacy_dynamic_ess_manual`. Active Dynamic ESS, transport
