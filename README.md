@@ -928,7 +928,7 @@ Akkugröße, Ladewirkungsgrad, Ladestrom und Ladephasen eines Fahrzeugs stehen b
 | `grid_limit_w` | `17250` | 1380–100000 W; Begrenzung der gesamten Netzbezugsleistung. Sie gilt für das Laden der Fahrzeuge, das Netzladen des Speichers und den automatischen Start von Haushaltsgeräten gemeinsam; EOS kennt sie nicht und plant weiter mit voller Leistung. Ohne frischen Netzmesswert wird der Speicher nicht aus dem Netz geladen. Ablauf und Hysterese siehe [docs/DOCS.md](docs/DOCS.md#netzbezugsgrenze). |
 | `battery_charge_w` | `4760` | 0–50000 W; Ladebasis des Speichers. Bei mehreren Speichern gilt stattdessen die Summe der Ladeleistungen der Geräte. |
 | `battery_discharge_w` | `4760` | 0–50000 W; Entladebasis des Speichers. Bei mehreren Speichern gilt stattdessen die Summe der Entladeleistungen der Geräte. |
-| `allow_battery_export` | `false` | Erlaubnis für erzwungene Speicherentladung ins Netz; benötigt eine passende `grid_discharge`-Entität. |
+| `allow_battery_export` | `false` | Erlaubnis für erzwungene Speicherentladung ins Netz; benötigt eine passende `grid_discharge`-Entität. Ist sie aus und plant EOS trotzdem eine Einspeisung aus dem Speicher, deckt der Speicher nur den Hausverbrauch; PV lädt ihn dann nicht. |
 | `max_current_a` | `16` | 6–32 A; zusätzliche Obergrenze für den Wallbox-Ladestrom. |
 | `max_phases` | `3` | 1 oder 3; Ladephasen des Fahrzeugs. `1` für ein Auto mit einphasigem Ladegerät, auch je Fahrzeug in der Fahrzeugliste. |
 | `phase_wait_s` | `60` | 10–600 s; Stabilitätswartezeit für die PV-Phasenumschaltung. |

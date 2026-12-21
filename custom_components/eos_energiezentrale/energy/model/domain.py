@@ -206,7 +206,9 @@ def mode_command(order, soc, settings, pv_car, grid, discharge, charge):
         return BatteryCommand("grid_charge", power) if power > 0 else BatteryCommand("limits")
     if mode in {"FORCED_DISCHARGE", "GRID_SUPPORT_EXPORT"}:
         if not settings["allow_battery_export"]:
-            return BatteryCommand("limits")
+            # Without the export the storage still covers the house, as in the plan. PV is not
+            # stored: the plan feeds it into the grid.
+            return BatteryCommand("limits", 0, discharging)
         power = share(discharging, "eos_discharge_w")
         return BatteryCommand("grid_discharge", discharge_w=power) if power > 0 else BatteryCommand("limits")
     return None
