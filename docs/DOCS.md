@@ -145,7 +145,8 @@ Befehl gleich. Ausschalten der Speicherregelung gibt den Speicher weiterhin ganz
 `grid_limit_w` begrenzt den gesamten Netzbezug. Fahrzeuge und das Netzladen des Speichers
 teilen sich die Grenze. EOS kennt sie nicht und plant das Netzladen weiter mit voller
 Leistung; die Energiezentrale kürzt den Befehl auf das, was die übrigen Lasten übrig lassen.
-Ohne frischen Netzmesswert wird der Speicher nicht aus dem Netz geladen.
+Ohne frischen Netzmesswert wird der Speicher nicht aus dem Netz geladen. Bleibt für das Netzladen
+nichts übrig, hält der Speicher: Er entlädt nicht, PV darf ihn aber weiter laden, wie EOS es plant.
 
 Geräte und Netzzähler melden zu verschiedenen Zeiten. Kurz nach einem Befehl kann das Gerät
 schon die neue Leistung zeigen und der Zähler noch die alte, oder umgekehrt. Damit dieselbe

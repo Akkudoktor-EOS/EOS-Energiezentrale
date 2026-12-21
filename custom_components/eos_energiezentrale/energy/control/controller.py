@@ -854,7 +854,8 @@ class Controller:
         return within_import_limit(command, self.import_limit(), grid,
                                    *self.metered_storage(discharge, charge, grid), reserved,
                                    current=self.storage_power.charge_w,
-                                   changed_s=self.storage_power.changed_seconds(now))
+                                   changed_s=self.storage_power.changed_seconds(now),
+                                   pv_charge_w=self.config.options['battery_charge_w'])
 
     def metered_storage(self, discharge, charge, grid):
         """Discharge and charge of the storage as the current grid reading ``grid`` contains them."""

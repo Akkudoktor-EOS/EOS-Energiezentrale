@@ -460,7 +460,7 @@ class FleetController(Controller):
             grid,*self.metered_storage(battery.discharge,battery.charge,grid))
         if grid is None or not (complete or portable_only):
             # Without a usable common grid reading nothing is charged from the grid.
-            command=within_import_limit(command,0,None,None,None)
+            command=within_import_limit(command,0,None,None,None,pv_charge_w=opts['battery_charge_w'])
         else:
             command=self.limit_import(command,grid,battery.discharge,battery.charge,pending,now)
         if any(app.pv_support.active for _,app,_ in self.controllers):
