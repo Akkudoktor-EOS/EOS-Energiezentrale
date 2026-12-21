@@ -2,6 +2,7 @@
 import type { Host } from '@/types/host'
 import type { ControlArea, ControlKey, Notice, ResolvedNotice, Severity, StatusSnapshot } from '@/types/status'
 import type { Format } from '@/utils/format'
+import { createMeasurementCheck } from '@/utils/measurementCheck'
 import type { StateLabels } from '@/utils/modes'
 
 export type Tone = 'ok' | 'info' | 'warn' | 'off' | 'crit'
@@ -65,6 +66,7 @@ export function controlAreas(snapshot: StatusSnapshot, car: boolean) {
 
 export function createStatusTexts(host: Host, format: Format, states: StateLabels) {
   const { t } = host
+  const check = createMeasurementCheck(host)
   const noticeText = (notice: Pick<Notice, 'message' | 'measurements' | 'vehicle_name'>) => {
     const values = (notice.measurements ?? []).map(key => t(`measurement.${key}`)).join(', ')
     return (notice.vehicle_name ? `${notice.vehicle_name}: ` : '') + t(notice.message, { values })
@@ -90,6 +92,8 @@ export function createStatusTexts(host: Host, format: Format, states: StateLabel
       const run = snapshot.eos_run
       if (run?.state === 'calculating' || run?.state === 'updating') text += ` ${t(`eos.run_${run.state}`, { seconds: run.elapsed_s ?? 0 })}.`
       const take = areas.available.length > 1 ? 'control.take_devices' : `control.take_${areas.available[0] ?? 'battery'}`
+      // A clear finding of the check of the measurements is named once, when the control is taken over.
+      const found = confirming === 'take' ? check.unconfirmed(snapshot.measurement_check) : []
       return {
         ...info,
         title: t(`control.${shown}`),
@@ -103,6 +107,7 @@ export function createStatusTexts(host: Host, format: Format, states: StateLabel
             : [take, 'control.take_start', 'control.take_persist']).map(key => t(key)),
           label: t(`control.${confirming}_confirm`),
           danger: confirming === 'release',
+          check: found.length ? { title: t('control.take_check'), lines: found, hint: t('control.take_check_hint') } : null,
         },
       }
     },

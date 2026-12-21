@@ -840,7 +840,8 @@ class Vehicles(SubentryCase):
         with patch(EOS_CONFIG, return_value=EOS_WITHOUT_VEHICLES):
             flow = await self.wallbox_form()
             for change, errors in (({'status': 'select.wallbox_mode'}, {'status': 'pick_select_sensor'}),
-                                   ({'plugged': '', 'status': ''}, {'status': 'pick_select_sensor'}),
+                                   # Both left empty: the error says that one of the two is needed.
+                                   ({'plugged': '', 'status': ''}, {'status': 'status_or_plug'}),
                                    # A field of the collapsed section cannot show an error of its own.
                                    ({'enable': 'sensor.not_a_switch'}, {'base': 'advanced_invalid'})):
                 with self.subTest(change=change):
@@ -853,6 +854,8 @@ class Vehicles(SubentryCase):
         german = json.loads((ROOT / 'custom_components' / DOMAIN / 'translations/de.json').read_text(encoding='utf-8'))
         self.assertEqual(german['config_subentries']['vehicle']['error']['pick_select_sensor'],
                          'Bitte einen Sensor oder eine Auswahlliste wählen.')
+        self.assertTrue(german['config_subentries']['vehicle']['error']['status_or_plug'].startswith(
+            'Bitte den Status der Wallbox oder darunter „Stecker verbunden“ wählen.'))
 
     async def test_mappings_are_prefilled_in_a_collapsed_section_and_checked(self):
         params, _ = generic_wallbox()
@@ -948,6 +951,25 @@ class Vehicles(SubentryCase):
                 self.assertIs(await flow.creates_new_resource(), expected)
         with patch(EOS_CONFIG, side_effect=TimeoutError('timed out')):
             self.assertIs(await flow.creates_new_resource(), False)
+
+    async def test_an_externally_planned_eos_offers_the_vehicles_it_has_and_never_a_new_one(self):
+        self.hass.config_entries.async_update_entry(self.entry, options={'eos_planning': 'external'})
+        params, _ = generic_wallbox()
+        for eos in ({'devices': {'electric_vehicles': {'ev1': {}, 'e-auto': {}}}},
+                    # EOS before 0.4 lists the vehicles with their device id.
+                    {'devices': {'electric_vehicles': [{'device_id': 'ev1'}, {'device_id': 'e-auto'}]}}):
+            with self.subTest(eos=eos):
+                flow, form = await self.vehicle_control(eos)
+                self.assertEqual(fields(form, 'resource').config['options'], ['e-auto'])
+                with patch(EOS_CONFIG, return_value=eos):
+                    self.assertIs(await flow.creates_new_resource(), False)
+                    result = await flow.async_step_control({**params, 'max_current_a': 16, 'max_phases': '3',
+                                                            'resource': 'e-auto'})
+                self.assertEqual(self.saved('vehicle', result).data['resource'], 'e-auto')
+                for subentry in [item for item in self.entry.subentries.values() if item.data.get('resource') == 'e-auto']:
+                    self.hass.config_entries.async_remove_subentry(self.entry, subentry.subentry_id)
+                for subentry in [item for item in self.entry.subentries.values() if item.data.get('id') == 'home']:
+                    self.hass.config_entries.async_remove_subentry(self.entry, subentry.subentry_id)
 
     async def test_a_vehicle_without_own_wallbox_has_no_eos_resource(self):
         self.add('vehicle', {'id': 'home', 'name': 'Home', 'resource': 'ev1', 'wallbox_type': 'nrgkick', 'wallbox_parameters': {}})
@@ -1157,6 +1179,45 @@ class FoundDevices(SubentryCase):
                              'parameters': {'soc': 'sensor.luna_soc'}})
         result = await self.flow('storage').async_step_user()
         self.assertEqual(result['step_id'], 'user')
+
+
+class FoundHomeConnect(SubentryCase):
+    """A Home Connect dishwasher is offered with the selection that starts its program, not with its power switch."""
+
+    async def test_a_found_dishwasher_brings_its_program_release_state_and_its_power_switch_to_switch_it_on(self):
+        from homeassistant.helpers import device_registry as dr, entity_registry as er
+        from homeassistant.config_entries import ConfigEntry
+        entry = ConfigEntry(domain='home_connect', data={}, options={}, version=1, minor_version=1, source='user',
+                            title='Home Connect', unique_id='hc', discovery_keys=MappingProxyType({}), subentries_data=[])
+        self.hass.config_entries._entries[entry.entry_id] = entry
+        device = dr.async_get(self.hass).async_get_or_create(
+            config_entry_id=entry.entry_id, identifiers={('home_connect', 'dw')}, manufacturer='Example', model='DW-100',
+            name='Geschirrspüler')
+        registry = er.async_get(self.hass)
+        programs = ['dishcare_dishwasher_program_eco_50', 'dishcare_dishwasher_program_auto_1']
+        for domain, key, state, attributes in (
+                ('switch', 'power', 'on', {}),
+                ('select', 'active_program', 'unknown', {'options': programs}),
+                ('select', 'selected_program', programs[1], {'options': [*programs, 'dishcare_dishwasher_program_pre_rinse']}),
+                ('binary_sensor', 'remote_start', 'off', {}),
+                ('sensor', 'operation_state', 'inactive', {'device_class': 'enum'})):
+            entity = registry.async_get_or_create(domain, 'home_connect', f'dw-{key}', device_id=device.id, translation_key=key,
+                                                  suggested_object_id=f'geschirrspuler_{key}')
+            self.hass.states.async_set(entity.entity_id, state, attributes)
+        self.entry.runtime_data = Mock(appliance_entries=Mock(), data={'appliances': []},
+                                       appliances=SimpleNamespace(chosen_program=lambda entity: ''))
+        flow = self.flow('appliance')
+        form = await flow.async_step_user()
+        self.assertEqual(form['step_id'], 'found')
+        await flow.async_step_found({'device': f"appliance:{device.id}"})
+        self.assertEqual({key: flow.config[key] for key in ('kind', 'entity', 'program', 'release_entity', 'state_entity',
+                                                            'state_ready', 'state_running', 'power_switch')}, {
+            'kind': 'dishwasher', 'entity': 'select.geschirrspuler_active_program', 'program': programs[1],
+            'release_entity': 'binary_sensor.geschirrspuler_remote_start',
+            'state_entity': 'sensor.geschirrspuler_operation_state', 'state_ready': ['ready'],
+            'state_running': ['run', 'delayedstart'], 'power_switch': 'switch.geschirrspuler_power'})
+        # The power switch is not what starts the appliance.
+        self.assertEqual(flow.config['entity'], 'select.geschirrspuler_active_program')
 
 
 class FoundCharger(SubentryCase):

@@ -417,6 +417,7 @@ Steuerung für ein Gerät eingeschaltet wird.
 | Wie bezahlst du deinen Strom? | Festpreis (mit Preis), Börsenpreis, Tibber oder feste Preise je nach Uhrzeit | Siehe [Strompreis und Einspeisung](#strompreis-und-einspeisung). Preiszone und Mehrwertsteuer kommen aus dem Land von Home Assistant und stehen unter **Erweitert**. Kein Preis ist vorbelegt. |
 | Günstigeres Netzentgelt? | nein / weiß nicht, Modul 1, 2 oder 3 | Nur mit Speicher oder E-Auto (beim erneuten Ausführen auch mit Wärmepumpe). Siehe [§14a EnWG](#14a-enwg). |
 | Einspeisung | feste Vergütung, Direktvermarktung, keine Vergütung | Nur mit Solaranlage. Die feste Vergütung ist aus dem Energie-Dashboard vorbelegt, wenn dort eine steht. |
+| Messwerte geprüft | – | Nur wenn Sensoren für PV, Netz oder Hausverbrauch gesetzt sind. Die Seite steht zuletzt, weil erst dann die Größe der Anlage und der Jahresverbrauch bekannt sind, und sagt in ein bis drei Sätzen, was die Prüfung der letzten Tage fand oder dass sie nach 24 Stunden folgt. Sie ändert nichts und hält die Einrichtung nie auf. Siehe [Prüfung der Messwerte](#prüfung-der-messwerte). |
 | Zusammenfassung | – | Zeigt in ganzen Sätzen, was in EOS eingetragen wird. |
 | Ergebnis | – | Die Einrichtung schreibt die Einstellungen über den [EOS-Einrichtungsassistenten](docs/EOS_SETUP.md) in EOS und lässt EOS einmal planen. Die Seite nennt je Gerät, ob es im Plan ist oder warum nicht (etwa „wird nur angezeigt“ bei einem E-Auto ohne Wallbox), sagt, dass der letzte Knopf den Eintrag anlegt, wo der Plan zu sehen ist (Seitenleiste **EOS Energiezentrale**) und dass noch nichts geschaltet wird. Hat EOS keinen Plan, nennt sie den Grund und bietet **Noch einmal versuchen**, **Angaben ändern** (Zuhause, Solaranlage, Geräte hinzufügen oder entfernen, Strompreis) und **Trotzdem fertigstellen**. |
 
@@ -526,6 +527,7 @@ kein Test am Gerät. **nur Name** heißt nach dem Namen der Integration erkannt 
 | Art | Integration (Domain) | Plugin | Stand |
 |---|---|---|---|
 | Speicher | `victron_gx`, `fronius`, `solaredge`, `sma`, `solarman`, `growatt_server`, `goodwe` | Victron GX, Fronius Modbus, sonst Speicher über Home Assistant | HA core |
+| Speicher | beliebige Integration (meist `mqtt`) mit Entitäten, deren `unique_id` auf `_inverter_<Nummer>_<Einstellung>` endet (SolarAssistant: Deye, Sunsynk, Sol-Ark) | SolarAssistant über Home Assistant, `solarassistant`; nennt fehlende oder ausgeschaltete Steuer-Entitäten. Erkannt an der Kennung, nicht am Namen | Kennung aus einer Deye-Anlage, nicht öffentlich belegt |
 | Speicher | `victron` (HACS, Victron über Modbus TCP) | Victron GX (Modbus), `victron_modbus`; fragt nur die Adresse des GX. Nie vorgewählt | echtes Register |
 | Speicher | `huawei_solar`, `victron_mqtt`, `fronius_modbus`, `sungrow`, `deye` | Huawei Modbus, Victron über HA, Fronius, sonst Speicher über Home Assistant | nur Name (HACS) |
 | Akkupack | `bms_ble` | – (nur Messwerte) | echtes Register (HACS) |
@@ -574,7 +576,7 @@ Integrationsseite und unter **Neu konfigurieren**.
 | Speicher | **Von welchem Hersteller ist dein Speicher?** (Deye, Fronius, Huawei, Victron, **Anderer Hersteller (über Home Assistant)**; vorgewählt nach der Integration des Akkus, den Home Assistant kennt, nicht nach einer PV-Integration) → **Wie ist er angebunden?** nur, wenn mehrere Plugins des Herstellers passen und die installierten Integrationen es nicht entscheiden → **Ein Gerät oder zwei?** (hängt der Speicher am Wechselrichter der Solarmodule; nur wenn das Gerät es nicht selbst beantwortet: Huawei und Deye sind Hybrid, Victron getrennt; gespeichert als `topology`, änderbar unter **Eckdaten**) → **Eckdaten** (Name, Größe, größte Lade-/Entladeleistung) → **Messwerte** (Ladestand; Leistung als ein Sensor mit Vorzeichen oder je ein Sensor für Laden und Entladen; ein Gerät mit eigener Netzwerkadresse fragt diese Adresse und prüft beim Absenden, ob dort etwas antwortet) → **Darf EOS den Speicher steuern?** (**Nur anzeigen** zuerst und ohne weitere Seite, sonst die Steuerarten des Plugins). |
 | PV-Wechselrichter | **Welcher Wechselrichter?** → **Eckdaten** (Name) → **Messwerte**. Er steuert nichts. |
 | Fahrzeug | **Eckdaten** (Name, Akkugröße; keine Größe ist vorbelegt) → **Datenquelle** (Ladestand, Reichweite, eingesteckt; vorgeschlagen aus einer Auto-Integration, nie der Hausakku) → **Wallbox** (vorgewählt aus einer vorhandenen Integration; „Keine eigene Wallbox / später – EOS zeigt das Auto dann nur an“ steht zuletzt) → **Wallbox** (Felder der Wallbox, Ladestrom, Phasen). Die EOS-Ressource vergibt die Einrichtung selbst; sie wird nur gefragt, wenn EOS mehrere Fahrzeuge kennt. Bei einer Wallbox über Home Assistant stehen Freigabe, Ladestrom und Phasen unter **Erweitert** und bleiben leer, bis EOS steuern soll: Ohne sie wird die Wallbox nur gemessen und angezeigt. |
-| Haushaltsgerät | **Gerät** (Art; ohne Namen heißt es wie die Art) → **Verbrauch** (Leistungssensor nach der Art vorgeschlagen, Energie, Dauer) → **Zeitfenster** → **Schalten** (Schalter desselben Geräts wie der Leistungssensor vorgeschlagen, Automatik). |
+| Haushaltsgerät | **Gerät** (Art; ohne Namen heißt es wie die Art) → **Verbrauch** (Leistungssensor nach der Art vorgeschlagen, Energie, Dauer) → **Zeitfenster** → **Schalten** (Schalter desselben Geräts wie der Leistungssensor vorgeschlagen, Automatik; bei einem Home-Connect-Gerät stattdessen die Programmauswahl, danach die Seite **Programm**, siehe [Geräte mit Programmauswahl](#geräte-mit-programmauswahl-home-connect)). |
 
 Steuerarten der Speicher, wie die Plugins sie brauchen:
 
@@ -584,6 +586,7 @@ Steuerarten der Speicher, wie die Plugins sie brauchen:
 | Fronius GEN24 mit BYD (über Home Assistant) | **Über Betriebsmodus und Lade-/Entladegrenzen**. |
 | Victron GX (Integration, Venus MQTT, Modbus) | **Nur anzeigen** oder **Über den Netz-Sollwert (ESS)**; die Werte bei Rückgabe sind mit dem heutigen Wert der Grenze vorbelegt. |
 | Huawei, Deye (Modbus) | **Nur anzeigen** oder **Speicher steuern**. |
+| Deye, Sunsynk, Sol-Ark über SolarAssistant | **Nur anzeigen** oder **Speicher steuern** (Art des Ziels der Zeitfenster, Ladeziel, Ruhewert, Beginn der sechs Zeitfenster; alles Weitere eingeklappt unter **Erweitert**). |
 | Fronius GEN24 (Modbus) | **Speicher steuern**. |
 
 Selten geänderte Felder mit gültigem Standard (Port, Modbus-Adresse, Wirkungsgrade,
@@ -592,9 +595,58 @@ erklärt; liegt er unter **Erweitert** oder auf einer anderen Seite, nennt die M
 diesen Ort. **Neu konfigurieren** öffnet die Seiten einzeln: Speicher **Eckdaten /
 Messwerte / Steuerung** (bei einem PV-Wechselrichter ohne Steuerung), Fahrzeug
 **Eckdaten / Datenquelle / Wallbox / Steuerung der Wallbox**, Haushaltsgerät **Gerät /
-Verbrauch / Zeitfenster / Schalten**; jede Seite speichert für sich, ein anderes Gerät
+Verbrauch / Zeitfenster / Schalten** (bei einer Programmauswahl zusätzlich **Programm**); jede Seite speichert für sich, ein anderes Gerät
 führt durch seine Messwerte und Steuerung. Gespeicherte Geräte behalten ihr Format,
 ihre IDs und Entitäten.
+
+#### Prüfung der Messwerte
+
+Falsch zugeordnete Sensoren sind der häufigste Grund, warum EOS still falsch rechnet.
+Die Prüfung liest Stundenmittel der letzten sieben Tage aus der Statistik von Home
+Assistant (der Recorder ist optional; fehlt er, dient der lokale Verlauf) und sucht:
+
+| Befund | Woran er erkannt wird |
+|---|---|
+| Vorzeichen der Netzleistung oder des Speichers umgekehrt | Mit viel PV steigt der Bezug, statt zu sinken; die Bilanz geht nur mit umgekehrtem Vorzeichen auf. |
+| Einheit um den Faktor 1000 daneben | Der Sensor liegt um den Faktor 1000 neben der Größe der Anlage oder der Anschlussgrenze, die Bilanz geht mit dem Faktor auf. |
+| PV-Leistung nachts nicht null | Mittelwert in den Nachtstunden über 20 W: vermutlich ein Verbrauchs- oder Tageszähler. |
+| Netz und Hausverbrauch vertauscht | Die Bilanz geht nur mit getauschten Sensoren auf. |
+| Hausverbrauch oft negativ, Netz über der Anschlussgrenze | Ein Vorzeichen oder die Einheit stimmt nicht. |
+| Bilanz geht nicht auf, PV über oder weit unter der Anlagengröße, Hausverbrauch passt nicht zum Jahresverbrauch | Ruhige Hinweise ohne feste Ursache. Eine PV-Leistung weit unter der Anlagengröße ist im Winter normal. |
+
+Eine Ursache nennt die Prüfung nur, wenn genau eine Erklärung die Bilanz zum Passen
+bringt; sonst nennt sie den Befund ohne Vorschlag. Mit zu wenig Verlauf (weniger als 24
+Stunden) sagt sie nur, dass sie später prüft, und verwendet bei fehlendem Hausverbrauch
+den aus PV, Netz und Speicher errechneten Wert.
+
+- **Einrichtung:** Die Seite **Messwerte geprüft** steht zuletzt vor der Zusammenfassung.
+  Sie nennt das Ergebnis in ein bis drei Sätzen und ändert nichts.
+- **Konfigurieren → Messwerte des Hauses:** Wer einen der Sensoren PV, Netz oder
+  Hausverbrauch ändert, sieht die Seite vor dem Speichern; das Speichern bleibt immer möglich.
+- **Danach** prüft die Integration zwei Minuten nach dem Start und dann täglich im
+  Hintergrund (stündlich, solange noch kein Verlauf da ist). Ein Befund erscheint im Panel als
+  ruhiger Hinweis; Einzelheiten stehen in den Einstellungen unter **Diagnose · Messquellen**.
+- **Steuerung einschalten:** Bei einem klaren Befund (alle Zeilen der
+  Tabelle außer der letzten) nennt das Panel ihn deutlich und verlangt einmal eine Bestätigung. Die Steuerung
+  wird nie gesperrt, dieselben Befunde werden nicht noch einmal gefragt, ein anderer Befund
+  schon. Der Schalter in Home Assistant kann nicht fragen: Er meldet, dass die Bestätigung
+  im Panel erfolgt. Der Probebetrieb (siehe unten) steuert nichts und fragt nicht; beim Wechsel
+  von dort auf **Ein** kommt die Frage wie bei jedem Einschalten.
+
+Gespeichert wird nur, welche Befunde bestätigt wurden (`measurement_check.json` im
+Konfigurationsordner der Integration), keine Messwerte.
+
+**Vorzeichen der Netzleistung.** Die Energiezentrale rechnet mit Bezug positiv und
+Einspeisung negativ. Zählt der Zähler andersherum, wird das nicht im Sensor geändert:
+Unter **Konfigurieren → Messwerte des Hauses** steht die Option **Vorzeichen der
+Netzleistung** (Vorgabe: Bezug positiv; bestehende Einrichtungen ändern sich nicht). Mit
+„Einspeisung positiv“ dreht die Energiezentrale den Wert dort um, wo sie den Sensor liest
+(Regelung, Importgrenze, PV-Unterstützung, Anzeige, Abrechnung und der Verlauf aus InfluxDB
+sehen danach dasselbe wie bei einem Zähler mit Bezug positiv). Findet die Prüfung genau ein
+umgekehrtes Vorzeichen, bietet die Seite **Messwerte geprüft** den Haken **Vorschlag
+übernehmen** an; die Option wird nur gesetzt, wenn er angehakt und abgesendet wird. Der
+Haken ist immer aus. Ein bereits gespeicherter lokaler Verlauf behält das Vorzeichen, mit dem
+er aufgezeichnet wurde.
 
 #### EOS automatisch finden
 
@@ -647,6 +699,7 @@ Add-on-Build `0.3.0.dev2611122196862169`.
 | EOS-API-Basisadresse / `eos_url` | `http://homeassistant.local:8503` | Erreichbare Adresse des separat laufenden EOS-Servers, einschließlich Port. |
 | Wartezeit auf EOS-Antworten / `eos_timeout_s` | `10` | 3–60 Sekunden ohne Daten von EOS, bevor ein Abruf als Zeitüberschreitung gilt. Während der Optimierung antwortet EOS auf einem ausgelasteten Host verzögert; dann den Wert erhöhen. Eine Messwertübertragung an EOS kann einen Regelzyklus höchstens so lange aufhalten. |
 | Panel-Sprache / `language` | `auto` | Übernimmt die Sprache des HA-Frontends. Alternativen: `de`, `en`, `es`; Rückfall ist Englisch. |
+| Planung in EOS / `eos_planning` | `own` | `own`: Die Energiezentrale versorgt EOS und startet die Planung (Vorgabe). `external`: EOS wird von einem anderen Werkzeug versorgt und geplant, die Energiezentrale liest nur den Plan, siehe [EOS wird von außen geplant](#eos-wird-von-außen-geplant). |
 | Speicher in EOS / `battery_resource` | `battery1` | Ressourcen-ID des Hausspeichers im EOS-Plan; in den Optionen aus der Liste der Speicher gewählt, die EOS kennt. |
 
 Die EOS-Ressource eines Fahrzeugs gehört zum Fahrzeug: **Fahrzeug hinzufügen** bzw.
@@ -682,7 +735,7 @@ Lücken, fehlende Preise und abgelaufene Intervalle bleiben unbewertet:
 |---|---|---|
 | PV-Leistung / `pv_entity` | `sensor.pv_power` | Positive Leistung in W oder kW. |
 | Gesamter Hausverbrauch / `house_entity` | `sensor.house_power` | Positive Leistung in W oder kW, einschließlich Auto und Wärmepumpe. |
-| Netzleistung / `grid_entity` | `sensor.grid_power` | W oder kW; positiv = Bezug, negativ = Einspeisung. |
+| Netzleistung / `grid_entity` | `sensor.grid_power` | W oder kW; positiv = Bezug, negativ = Einspeisung. Zählt der Zähler andersherum, stellt **Vorzeichen der Netzleistung** (`grid_power_sign`, siehe [Prüfung der Messwerte](#prüfung-der-messwerte)) auf „Einspeisung positiv“ um. |
 | Wärmepumpenleistung / `heat_entity` | `sensor.heat_pump_power` | Positive Leistung in W oder kW, einschließlich Standby-Verbrauch. |
 | Bezugspreis / `price_entity` | `sensor.electricity_price` | Optional. `EUR/kWh`, `€/kWh`, `ct/kWh` oder `c/kWh`. Ohne Sensor oder Plugin-Preis automatisch aus EOS. |
 | CO₂-Intensität Netzstrom / `co2_entity` | `sensor.electricity_maps_co2_intensity` | Optional, nur für die CO₂-Einsparung, z. B. aus der HA-Integration Electricity Maps. `gCO2eq/kWh`, `g/kWh` oder `kg/kWh`; Werte älter als zwei Stunden gelten als fehlend. Ohne Sensor oder Messwert gilt der feste CO₂-Faktor aus den Kosteneinstellungen. |
@@ -880,6 +933,20 @@ Akkugröße, Ladewirkungsgrad, Ladestrom und Ladephasen eines Fahrzeugs stehen b
 | `max_phases` | `3` | 1 oder 3; Ladephasen des Fahrzeugs. `1` für ein Auto mit einphasigem Ladegerät, auch je Fahrzeug in der Fahrzeugliste. |
 | `phase_wait_s` | `60` | 10–600 s; Stabilitätswartezeit für die PV-Phasenumschaltung. |
 | `regulation_interval_s` | `20` | 5–120 s; Startvorgabe für das Regelintervall, im Alltag separat einstellbar. |
+| `battery_soc_hold_h` | `12` | 0–48 h; so lange gilt der Ladestand eines Speichers, dessen Sensor nur bei Änderung meldet (`0`: aus). Siehe unten. |
+
+#### Ladestand halten und Ausfallschutz
+
+Meldet der Ladestandssensor eines Speichers nur bei Änderung, bleibt der letzte Wert bis zu
+`battery_soc_hold_h` Stunden gültig; eine kurze Lücke („nicht verfügbar“) überbrückt die
+Regelung 30 Sekunden. Das gilt nur für Speicher, die den Ladestand aus Home-Assistant-Entitäten
+lesen; Plugins mit eigener Verbindung (Modbus u. a.) bleiben unverändert.
+Fehlt ein gültiger Plan (EOS nicht erreichbar, Plan abgelaufen) oder ist der Ladestand
+unbekannt, gibt die Regelung den Speicher nicht mehr an den Wechselrichter zurück, sondern
+arbeitet im Ausfallschutz: Eigenverbrauch zwischen Mindest- und Höchstladestand, kein Netzladen,
+keine Einspeisung; bei unbekanntem Ladestand entlädt der Speicher nicht. Das Panel zeigt den
+Grund. Das Ausschalten der Speicherregelung gibt den Speicher weiterhin ganz zurück.
+Einzelheiten stehen in [docs/DOCS.md](docs/DOCS.md#ladestand-halten-und-ausfallschutz-des-speichers).
 
 Die tatsächlichen Geräteobergrenzen gelten zusätzlich. Das gesamte Netzlimit
 bildet keine individuelle Überwachung oder Absicherung jeder einzelnen Phase ab.
@@ -988,6 +1055,17 @@ gemeinsamen Speichergrenzen und konservativer Netzleistungsreservierung.
 Das Panel übernimmt die vollständige Termin- und Wochentagsauswahl. Für eine
 einmalige Planung muss vor der Wahl von `once` über native Entitäten ein gültiger
 Abfahrtszeitpunkt gesetzt sein. Im Panel werden die Angaben gemeinsam gespeichert.
+
+### Einspeisesperre bei negativem Preis
+
+Ist der Einspeisepreis negativ, speist die Anlage nicht ins Netz ein: Der Speicherbefehl trägt
+dann `export_allowed=False`, und ein Speicher-Baustein, der das kann (derzeit SolarAssistant),
+sperrt die PV-Einspeisung. Der Preis stammt aus dem Einspeisetarif von EOS (nicht aus dem
+Bezugspreis) und wird alle 5 Minuten gelesen; die Sperre beginnt höchstens 120 Sekunden vor einem
+negativen Zeitabschnitt und endet am ersten nicht negativen. Mit einer festen, nicht negativen
+Vergütung sperrt sie nie. Die Option **Einspeisung bei unbekanntem Einspeisepreis** (Konfigurieren →
+Netzgrenzen, Vorgabe `allow`) legt fest, ob auch ohne bekannten Preis gesperrt wird (`block`).
+Einzelheiten: [docs/DOCS.md](docs/DOCS.md#einspeisesperre-bei-negativem-preis).
 
 ### Speichergrenzen an EOS übergeben
 
@@ -1308,6 +1386,148 @@ Plant EOS ab 0.4.0rc4 (OHMRAKEL42) im Eigenverbrauch nur einen Teil der
 Entladeleistung, entlädt der Speicher höchstens mit diesem Teil. Einzelheiten stehen in
 [`docs/EOS_COMPATIBILITY.md`](docs/EOS_COMPATIBILITY.md).
 
+## EOS wird von außen geplant
+
+Manche Anlagen lassen ein anderes Werkzeug (etwa Node-RED) EOS versorgen und alle paar
+Minuten die Planung starten; dieses Werkzeug setzt dabei auch die EOS-Konfiguration zurück.
+Dafür gibt es unter **Konfigurieren → Verbindung** die Option **Planung in EOS**
+(`eos_planning`). Mit **EOS wird von außen versorgt und geplant (nur Plan lesen)** liest die
+Energiezentrale nur den Plan und schaltet die Geräte danach. Sie schreibt dann nichts mehr
+nach EOS und startet keine Planung: keine Messwerte (SoC, Leistung), keine Speichergrenzen,
+keine Ladegrenzen und kein Ziel des Fahrzeugs, keine Haushaltsgeräte-Läufe. Abgerufen werden
+weiter Plan, Lösung, Preise, Einspeisevergütung, Konfiguration und Zustand von EOS. Die
+Einrichtung (Konfigurieren → Einrichtung erneut ausführen) schreibt die EOS-Konfiguration und
+startet eine Planung; sie wird in diesem Modus mit „EOS wird von außen geplant“ abgelehnt.
+Der Profil-Editor ist eine ausdrückliche Handlung mit eigenem Speicher und bleibt
+unverändert. Das Panel zeigt einen Hinweis, die Diagnose nennt den Modus (`eos_planning`),
+und das Protokoll nennt ihn einmal beim Start.
+
+**Zuordnung Plan → Gerät.** Gerätekennungen sind die des anderen Werkzeugs; die
+Energiezentrale legt nichts in EOS an und ändert nichts an vorhandenen Geräten.
+
+- **Speicher:** In den Optionen unter **Speicher in EOS** einen vorhandenen Speicher wählen,
+  etwa `pv_akku`. Die Steuerung folgt wie bisher dem Plan; die Speichergrenzen gelten in EOS
+  nicht als verwaltet (`battery_limits_status`: `unmanaged`), ein Problem ist das nie.
+- **Fahrzeug:** Beim Hinzufügen oder unter **Steuerung der Wallbox** ein vorhandenes
+  EOS-Fahrzeug wählen, etwa `e-auto`; eine neue Kennung wird in diesem Modus nicht angeboten.
+  Maßgeblich ist die Anweisung des Plans für diese Ressource. Ziel-SoC, Abfahrt und
+  „heute Spülmaschine“ bleiben im anderen Werkzeug: Ein gültiger Plan genügt, ein eigenes Ziel
+  oder Fahrzeug-SoC braucht es nicht, und es wird nichts bestätigt (kein „Ziel wird gesendet“,
+  keine 120-Sekunden-Regel). `FORCED_CHARGE` und `GRID_SUPPORT_IMPORT` laden mit dem geplanten
+  Anteil der Planleistung, `NON_EXPORT` mit PV-Überschuss, jeweils ohne Zielgrenze. Spätes
+  Laden und der Planersatz sind aus, weil sie Abfahrt und Ziel der Energiezentrale brauchen; die
+  lokalen Betriebsarten **Schnell** und **PV** funktionieren wie bisher.
+- **Haushaltsgeräte:** Je Gerät gibt es das Feld **Kennung im Plan des externen Werkzeugs**
+  (`plan_resource`, optional, Buchstaben, Ziffern, `_`, `.`, `-`, bis 64 Zeichen; im Panel
+  bleibt ein im Dialog der Integration gesetzter Wert beim Speichern erhalten, gesetzt wird er
+  in Home Assistant über das Haushaltsgerät der Integration → **Neu konfigurieren → Schaltung**). Ein Lauf entsteht, solange der aktuelle Plan eine
+  `RUN`-Anweisung für diese Kennung hat, die jetzt läuft oder in der Zukunft beginnt: Frühester
+  Start ist der geplante Start, Ende der geplante Start plus die eingestellte Laufzeit. Ein
+  neuerer Plan verschiebt den Lauf, solange er nicht begonnen hat; fehlt die Kennung im Plan
+  vor dem Start, wird der Lauf zurückgenommen (Protokoll „withdrawn“, nicht „verpasst“). Nach
+  dem Start überwacht das Gerät den Lauf wie bisher. Ein neuer Lauf braucht eine `RUN`-Anweisung
+  aus einem Plan, der nach dem Ende des letzten Laufs entstand, so startet derselbe geplante
+  Termin nie zweimal. Der automatische Start braucht weiter die Freigabe; Freigabe, Programm
+  und Zustand des Geräts werden unverändert geprüft. Einplanen, Zeitfenster und „jeden Tag“
+  sind in diesem Modus ohne Wirkung (Einplanen wird mit „EOS wird von außen geplant“
+  abgelehnt); ohne Kennung bekommt ein Gerät keine automatischen Läufe, das Panel weist
+  darauf hin.
+
+## Probebetrieb: mitrechnen, ohne zu schreiben
+
+Der Probebetrieb ist ein dritter Zustand je Bereich (Speicher, E-Auto-Laden) neben
+Aus und Ein. Er ist für den Umstieg von einer anderen Steuerung gedacht, etwa
+Node-RED: Die Energiezentrale rechnet die Steuerung vollständig mit den echten
+Messwerten und dem EOS-Plan, schreibt aber nichts an die Geräte. Die Befehle, die sie
+gesendet hätte, werden festgehalten, sodass sich einige Tage lang vergleichen lässt,
+ob sie dasselbe getan hätte wie die laufende Steuerung. Danach wird bewusst
+umgeschaltet.
+
+Der Zustand wird unter **Einstellungen → System → Gerätesteuerung** je Bereich mit
+**Aus**, **Probebetrieb** und **Ein** gewählt; jeder Wechsel wird bestätigt. Wechselt ein
+gesteuerter Bereich in den Probebetrieb, gibt die Energiezentrale ihn zuerst zurück
+(Speicher in den Automatikbetrieb, Wallbox pausiert); der Probebetrieb beginnt erst nach
+bestätigter Freigabe. Der Schalter **Speichersteuerung** bzw. **E-Auto-Ladesteuerung**
+in Home Assistant zeigt nur die echte Steuerung; ein Bereich im Probebetrieb steht dort
+auf aus, und Einschalten übernimmt die Geräte. Auch das Statusband bleibt im Lesemodus,
+solange kein Bereich wirklich gesteuert wird. Vom Probebetrieb auf Ein wechselt die
+Energiezentrale nie von selbst.
+
+**Was im Probebetrieb nicht geschieht:** Es wird nichts geschrieben, auf keinem Pfad:
+weder Regelbefehle noch Freigabe-, Pause- und Stoppbefehle, Netzbezugsgrenze,
+Notstrom-Pause, Rückfall auf die Speichergrenzen oder auf den Plan. Es wird auch auf
+keine Bestätigung gewartet, und Wiederholungen, Fehlerzähler und Sperrzeiten der echten
+Steuerung bleiben ruhig. Gelesen wird wie immer.
+
+**Was das für die Regelung bedeutet:** Die Geräte folgen den Befehlen nicht, die echte
+Steuerung bestimmt weiter ihren Zustand, und die Energiezentrale rechnet mit dem, was
+gemessen wird. Wie im echten Betrieb erscheint ein Befehl nur, wenn der gemessene
+Zustand vom Wunsch abweicht; ändert die andere Steuerung ein Gerät, folgt der Wunsch
+der Energiezentrale dem neuen Messwert. Abläufe über mehrere Zyklen mit Rückmeldung
+kommen nicht voran: Die Phasenumschaltung der Wallbox bleibt zum Beispiel beim ersten
+Schritt stehen und erscheint nach einer Wartezeit als Hinweis in der Befehlsliste. Kurze Befehlsfolgen
+ähneln dem echten Betrieb daher nur, solange sich der Zustand der Geräte nicht
+entscheidend ändert. Die Leistung, die der Probebetrieb eines Bereichs anfordern würde,
+begrenzt die Steuerung eines anderen, gesteuerten Bereichs nicht.
+
+**Anzeige und Vergleich:**
+
+- Je Bereich im Probebetrieb gibt es einen Diagnosesensor **Probebetrieb: letzter Befehl**.
+  Sein Zustand nennt den gewünschten Befehl in Kurzform (Betriebsart, Entität=Wert), die
+  Attribute `mode`, `since` und `writes` (Entität → Wert, höchstens 12). Zustand und
+  Attribute ändern sich nur, wenn sich der gewünschte Befehl ändert, nicht mit jedem
+  Zyklus; der Recorder von Home Assistant speichert damit nur Änderungen. Außerhalb des
+  Probebetriebs ist der Sensor nicht verfügbar.
+- Zum Vergleich den Verlauf des Sensors neben den Verlauf der Entitäten legen, die die
+  andere Steuerung wirklich setzt (etwa Sollleistung und Betriebsart des Speichers).
+  Ändert sich der Wunsch laufend, etwa eine Sollleistung in jedem Zyklus, ändert sich auch
+  der Sensor entsprechend oft.
+- Das Panel listet unter dem Bereich die letzten Befehle, neueste zuerst; bis zu 100 je
+  Bereich liegen im Arbeitsspeicher und sind nach einem Neustart leer. Wiederholt sich ein
+  Befehl, zählt die Liste ihn mit Zeitpunkt der letzten Wiederholung. Dieselbe Liste
+  liefert die Panel-Aktion `shadow`; die Diagnose enthält sie ohne Entitätsnamen.
+
+**Wo er nicht angeboten wird:** Plugins mit eigener Verbindung (Modbus, HTTP, OCPP:
+Fronius direkt, Deye über Modbus, Huawei, NRGkick lokal, OCPP, Victron Modbus) schreiben nicht
+über Home Assistant; ihre Befehle ließen sich nicht zurückhalten. Für sie ist der
+Probebetrieb gesperrt, das Panel nennt den Grund, und die API lehnt die Anforderung
+ab. Bei einer Speichergruppe gilt er nur, wenn alle Speicher über Home Assistant
+schreiben. Eine Ausnahme ist die **go-e Wallbox (lokale HTTP-API v2)**: Das Plugin fragt vor
+jedem eigenen Schreibzugriff den Probebetrieb und hält ihn zurück. Es hält dann den
+gewünschten Zustand als `goe.frc` (Freigabe: 1 aus, 2 an), `goe.amp` (Strom) und
+`goe.psm` (Phasen) fest, sendet nichts, wartet auf keine Rückmeldung (die Wallbox
+gehorcht der anderen Steuerung, ihre Rückmeldung weicht ab) und startet keine
+Wiederherstellung (Pause erzwingen, Abstecken simulieren). Die Phasenumschaltung gilt als
+gesendet. Gelesen wird wie immer; beim Wechsel auf Ein beginnt das Plugin mit dem echten
+Zustand der Wallbox.
+
+**Haushaltsgeräte** haben einen eigenen Probebetrieb je Gerät: das Feld **Probebetrieb: Start
+nur protokollieren** (Panel und Einrichtung, neben „Selbst starten“). Ist der automatische
+Start an, gilt er und das Gerät startet wirklich. Ist er aus und der Probebetrieb an, wird der
+Lauf genau wie ein automatischer geplant und geprüft (EOS-Plan, Importgrenze, Freigabe und
+Bereitschaft; fehlt etwas, erscheint derselbe Hinweis wie sonst), aber zum Startzeitpunkt wird
+der Start nur festgehalten: Entität, Programm und Zeit. Es wird nichts gesendet, ein
+Einschalter wird nicht geschaltet, EOS bekommt keinen Startzeitpunkt gemeldet, und im Protokoll
+steht einmal `Appliance start recorded in shadow mode`. Der Lauf gilt danach als erledigt und
+wird nicht wiederholt; ein tägliches Gerät geht mit seinem nächsten Zeitfenster weiter. Das
+Panel zeigt auf der Gerätekarte den letzten festgehaltenen Start („Probebetrieb: Start 02:00
+protokolliert“), die Diagnose die Liste unter `appliances` ohne Entitätsnamen. Die Liste liegt
+nur im Arbeitsspeicher. Ist ein Gerät nur ausgeschaltet, zählt es im Probebetrieb als startbereit;
+der echte Start würde es zuerst einschalten.
+
+**Speicherung:** Der Probebetrieb steht getrennt in
+`.storage/eos_energiezentrale/<config-entry-id>/control_shadow.json`. In
+`control_scope.json` steht ein Bereich im Probebetrieb als `false`, in `control.json`
+zählt er nicht als freigegeben; eine ältere Version übernimmt daher nach einem Downgrade
+nie ein Gerät. Ein und Probebetrieb schließen sich aus; steht ein Bereich in beiden
+Dateien, gilt Ein. Eine fehlende oder unlesbare Datei bedeutet Probebetrieb aus (bei
+Beschädigung mit Warnung im Log).
+
+**Umstieg:** Die andere Steuerung läuft während des Probebetriebs weiter und bleibt allein
+zuständig. Passt der Vergleich, die andere Steuerung für diesen Bereich abschalten und
+den Bereich bewusst auf **Ein** stellen (Panel oder Schalter); beide Steuerungen
+gleichzeitig würden gegeneinander arbeiten. Zurück geht es jederzeit mit **Aus**.
+
 ## Steuerfreigabe über Neustarts erhalten
 
 Im Panel steht der Steuerzustand auf jeder Seite im Statusband oben, zusammen
@@ -1626,16 +1846,13 @@ cd frontend && npm ci && npm run typecheck && npm test && npm run build
 
 Details zu Prüfungen, Releases und Branchschutz: [CI.md](docs/CI.md).
 
-Versionen vergibt die CI automatisch. Nach den erfolgreichen Prüfungen warten die
-Release-Auswahlen an je einem geschützten GitHub-Environment. Im betreffenden
-Actions-Lauf unter **Review deployments** genau ein Environment auswählen und mit
-**Approve and deploy** freigeben: auf `main` `release` (stabil, `vX.Y.Z`),
-`release-candidate` (`vX.Y.ZrcN`) oder `no-release`; auf Arbeitsbranches
-`release-dev` (`vX.Y.ZdevN`) oder `no-release`. `N` zählt je Version fortlaufend.
-Die gewählte Auswahl beendet danach den Lauf, die übrigen enden als abgebrochen.
-Freigeben können die dort eingetragenen Required reviewers; aktuell ist `szech77`
-eingerichtet. Ohne Freigabe startet kein Release-Build.
-Einrichtung und weitere Freigeber: [CI.md](docs/CI.md).
+Versionen vergibt die CI automatisch. Einen Release startet jede Person mit
+Schreibrecht am Repository unter **Actions → Release → Run workflow**: unter
+**Use workflow from** den Branch und unter **kind** die Art wählen, auf `main`
+`stable` (`vX.Y.Z`) oder `rc` (`vX.Y.ZrcN`), auf Arbeitsbranches `dev`
+(`vX.Y.ZdevN`). `N` zählt je Version fortlaufend. Veröffentlicht wird der
+Kopf-Commit des Branches, und nur wenn dessen CI **Required checks** bestanden hat.
+Ohne Start kein Release. Details: [CI.md](docs/CI.md).
 Für Release Candidates und Entwicklungsstände im Marketplace auf der Seite der
 Integration im Menü **Vorabversionen einschließen** aktivieren; der Release-Titel nennt den Branch.
 Für Beiträge genügt der Abschnitt **New Version** im [Changelog](CHANGELOG.md).
@@ -1673,7 +1890,7 @@ neuer; in EOS selbst ist nichts einzurichten.
 | Verbrauch je Lauf, Laufzeit | Energie eines Programms und seine Dauer in Schritten von 15 Minuten, höchstens 23 Stunden |
 | Darf laufen ab / Fertig bis | Erlaubtes Zeitfenster, auch über Mitternacht; gleiche Zeiten bedeuten ganztägig |
 | Wann einplanen? | **nur auf Wunsch**: ein Lauf je Klick auf **Einplanen**; **jeden Tag**: ein Lauf je Zeitfenster |
-| Schalter oder Start-Taste | Zugeordnete Entität: `switch`/`input_boolean` (z. B. Steckdose) oder `button`/`input_button`. Leer: EOS plant nur, gestartet wird von Hand |
+| Schalter, Start-Taste oder Programmauswahl | Zugeordnete Entität: `switch`/`input_boolean` (z. B. Steckdose), `button`/`input_button` oder `select` (Programmauswahl, siehe [Geräte mit Programmauswahl](#geräte-mit-programmauswahl-home-connect)). Leer: EOS plant nur, gestartet wird von Hand |
 | Leistungssensor | Optional: Eine Steckdose wird nach Ablauf der Laufzeit erst abgeschaltet, wenn das Gerät fünf Minuten lang unter 5 W braucht |
 | Zur geplanten Zeit automatisch starten | Ausdrückliche Freigabe je Gerät, anfangs aus |
 
@@ -1720,6 +1937,81 @@ dieselben gespeicherten Angaben wie das Panel:
 - **Nicht wählbar** sind Schalter der Energiezentrale selbst und Schalter einer eingerichteten Wallbox.
 - **Steckdose:** Das Gerät muss nach dem Einschalten des Stroms von selbst weiterlaufen. Am besten das
   Programm starten und die Steckdose danach ausschalten.
+
+#### Geräte mit Programmauswahl (Home Connect)
+
+Geschirrspüler, Waschmaschinen und Trockner von Home Connect lassen sich nicht über ihren Netzschalter
+starten: Der **Einschalter** (`switch`, Schlüssel `power`) schaltet das Gerät nur ein, ein Programm startet er nicht. Stattdessen
+wählt und startet EOS das Programm über die Auswahl **Aktives Programm** (`select`, Schlüssel
+`active_program`). Das ist allgemein gehalten: Jede Programmauswahl lässt sich so zuordnen, Home Connect
+ist die erste Vorgabe der Erkennung.
+
+1. **Am Gerät den Fernstart erlauben** (Home Connect: Taste **Fernstart** am Gerät). Home Assistant zeigt
+   die Freigabe als Binärsensor **Fernstart**; ob sie nach einem Lauf, beim Öffnen der Tür oder nach einer
+   Zeit erlischt, bestimmt Home Connect. EOS startet nur, solange der Sensor „an“ ist.
+2. **Gerät anlegen:** Unter **Haushaltsgerät hinzufügen** (oder im Panel unter **Geräte**) erkennt die
+   Einrichtung ein Home-Connect-Gerät an den Schlüsseln seiner Entitäten, nicht an den Namen, also auch in
+   anderer Sprache. Die Seite **Haushaltsgerät: Programm** fragt dann:
+
+   | Angabe | Bedeutung |
+   |---|---|
+   | Programm | Eine Option der Programmauswahl, z. B. `dishcare_dishwasher_program_eco_50`. Vorgeschlagen wird das am Gerät gewählte Programm; ist keines gewählt, bleibt das Feld leer und ist Pflicht |
+   | Fernstart erlaubt (optional) | Binärsensor, Schalter oder `input_boolean`, der „an“ ist, solange der Fernstart erlaubt ist (Home Connect: Fernstart). Leer: EOS startet ohne diese Prüfung |
+   | Betriebszustand (optional) | Sensor mit dem Zustand des Geräts (Home Connect: Betriebszustand) |
+   | Gerät einschalten (optional) | Schalter, mit dem EOS das Gerät vor dem Start einschaltet (Home Connect: Einschalter, `switch`, Schlüssel `power`). Die Erkennung schlägt ihn vor. Leer: EOS schaltet nichts ein |
+   | Zustände für „bereit“ / „gestartet“ | Mit Komma getrennt, wie der Sensor sie meldet, bei Home Connect `ready` bzw. `run, delayedstart`. Nur mit Betriebszustand |
+
+3. **Automatik erlauben** wie bei jedem Haushaltsgerät; ohne diese Freigabe startet EOS nichts.
+
+Verhalten:
+
+- **Start:** EOS startet erst, wenn das Gerät freigegeben **und** bereit ist, sonst nicht. Die Programmwahl
+  ist der Start: EOS schickt `select.select_option` mit dem Programm. Ist der Fernstart nicht freigegeben,
+  zeigt das Panel „Fernstart an der Maschine freigeben“; EOS prüft im offenen Zeitfenster bei jedem
+  Zyklus erneut und startet, sobald das Gerät bereit ist. Das ist kein Fehler und erscheint nur einmal je
+  Änderung im Protokoll (Hinweis `appliance_waiting`, siehe [LOGGING.md](docs/LOGGING.md)). Ist das
+  Zeitfenster vorbei, bevor das Gerät bereit war, gilt der Lauf als verpasst.
+- **Programmnamen:** Das Panel zeigt Programme so, wie Home Assistant die Optionen der Auswahl benennt
+  (bei Home Connect z. B. „Eco 50 °C“ statt `dishcare_dishwasher_program_eco_50`), in der Sprache des
+  Panels: auf der Gerätekarte, in der Vorschlagsliste und unter dem Feld **Programm**. Gespeichert und an
+  Home Assistant gesendet wird immer die Option selbst; hat eine Option keinen Namen, zeigt das Panel sie
+  unverändert. Die Namen stammen aus den Übersetzungen der Integration des Geräts in Home Assistant
+  (`component.<integration>.entity.select.<Schlüssel>.state.<Option>`); eine Auswahl ohne Übersetzungsschlüssel
+  hat keine Namen.
+- **Einschalten vor dem Start (optional):** Ist ein Schalter für „Gerät einschalten“ eingetragen, schaltet EOS
+  ein ausgeschaltetes Gerät ein, bevor es das Programm startet. Das geschieht nur, wenn der Fernstart
+  freigegeben ist (ohne Freigabe schaltet EOS nie ein), der Schalter „aus“ meldet und das Gerät nicht bereit
+  ist, und höchstens **einmal je Start**. Danach wartet EOS im offenen Zeitfenster bei jedem Zyklus, ohne
+  zu blockieren, bis der Betriebszustand „bereit“ zeigt (ohne Betriebszustand: bis der Schalter „an“
+  meldet), und startet dann das Programm. Bleibt „bereit“ aus oder lehnt Home Assistant das Einschalten ab,
+  wiederholt EOS den Befehl nicht; das Panel sagt „Das Gerät wurde eingeschaltet, meldet sich aber nicht
+  bereit“ und das Protokoll warnt einmal (`appliances_waiting`, Grund `power_on_unanswered`). Ein Fehler ist
+  das nicht, und EOS startet weiterhin, sobald das Gerät bereit wird. Vor der geplanten Startzeit schaltet
+  EOS nichts ein. Ohne den Schalter bleibt alles wie oben beschrieben. Der Schalter darf nicht zugleich der
+  Start oder der Schalter eines anderen Haushaltsgeräts sein.
+- **Programm weg:** Bietet die Auswahl das Programm nicht mehr an (andere Optionen, Gerät ohne Verbindung),
+  startet EOS nicht; das Panel nennt den Grund, das Protokoll warnt einmal (`program_missing`). Eine
+  nicht verfügbare Auswahl, ein nicht verfügbarer Sensor oder ein nicht verfügbarer Schalter (bei Home
+  Connect ein Gerät ohne Verbindung) gelten wie bei Schaltern als Fehler `entity_unavailable`.
+- **Bestätigung:** Mit Betriebszustand gilt der Lauf als gestartet, sobald der Zustand einen der Werte für
+  „gestartet“ zeigt; ohne Betriebszustand, sobald Home Assistant den Befehl angenommen hat. Zeigt der
+  Betriebszustand innerhalb von zwei Minuten keinen dieser Werte, ist der Start nicht bestätigt: Der Lauf
+  gilt als gescheitert und das Panel bittet um Prüfung am Gerät. Wie bei einer Taste wird der Befehl nie
+  von selbst ein zweites Mal gesendet, weil ein zweiter Start ein laufendes Gerät stören würde. Lehnt
+  Home Assistant den Befehl ab (z. B. weil das Gerät keinen Fernstart erlaubt), gilt der Start sofort
+  als gescheitert.
+- **Ende:** Der Lauf endet nach der eingestellten Laufzeit, wie bei einer Taste. Es wird nichts
+  ausgeschaltet.
+- **Bestehende Geräte:** Ein Haushaltsgerät, das schon mit dem Netzschalter eines Home-Connect-Geräts
+  eingerichtet ist, wird nicht umgeschrieben. Das Panel weist an seiner Karte darauf hin, dass das Gerät
+  sein Programm selbst starten kann; wer umstellen will, wählt unter **Bearbeiten** die Programmauswahl.
+- **Nicht geprüft:** Wie die Home-Connect-Cloud antwortet, wenn der Fernstart nicht erlaubt oder das Gerät
+  ausgeschaltet ist, steht nicht im Quelltext von Home Assistant und wurde an keinem Gerät getestet. EOS
+  schaltet ein ausgeschaltetes Gerät deshalb nur mit eingetragenem Einschalter ein und nur bei erlaubtem
+  Fernstart, sonst wartet es auf „bereit“ (Betriebszustand); ohne Betriebszustand und Fernstart-Sensor fehlt
+  diese Prüfung. Ebenfalls nicht geprüft: ob der Fernstart-Sensor bei einem ausgeschalteten Gerät „an“ ist.
+  Meldet er dann „aus“, wartet EOS auf die Freigabe und schaltet nicht ein; das Gerät muss dann einmal
+  von Hand eingeschaltet oder die Freigabe auf andere Weise angezeigt werden.
 
 Die Integration legt in EOS je Lauf ein eigenes Gerät an (`<gerät>_<zeitstempel>`) und entfernt es
 danach wieder. In EOS von Hand angelegte Haushaltsgeräte bleiben unverändert. Reicht
@@ -2302,6 +2594,16 @@ mit Watchdog gesteuert werden. Der Monitoring-Anschluss muss zur Hardwareversion
 passen. [Anschluss, Einrichtung und Grenzen](docs/PLUGINS.md#deye-sun-12k-sg04lp3-eu-direkt-über-modbus).
 Für ein Gateway auf Basis von ESPHome gibt es eine
 [Anleitung mit Beispielkonfiguration](docs/deye-esphome-gateway.md).
+
+Für **Deye, Sunsynk und Sol-Ark mit SolarAssistant** steuert die Energiezentrale den Speicher
+über die Entitäten, die SolarAssistant in Home Assistant anlegt (Lade-, Entlade- und
+Netzladestrom, Ziel der sechs Zeitfenster): ohne eigene Verbindung zum Wechselrichter und mit
+[Probebetrieb](#probebetrieb-mitrechnen-ohne-zu-schreiben). Die Erkennung nennt, welche nötige
+Entität fehlt oder in Home Assistant ausgeschaltet ist. Weil der Wechselrichter jeden geschriebenen
+Wert im Flash-Speicher ablegt, schreibt das Plugin einen Strom nur ab einem Schritt (Vorgabe 2 A
+oder 5 %), wiederholt nicht bestätigte Werte nicht endlos, und die Diagnose zählt die
+Schreibvorgänge je Einstellung und Tag.
+[Verbindung, Einstellungen und Grenzen](docs/PLUGINS.md#solarassistant-deye-sunsynk-sol-ark-über-home-assistant).
 
 Für **Huawei SUN2000 mit LUNA2000** gibt es eine lokale Anbindung über den SDongle
 per Modbus TCP. Messwerte von Wechselrichter, Akku und Huawei-Netzzähler brauchen

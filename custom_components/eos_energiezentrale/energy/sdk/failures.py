@@ -12,7 +12,8 @@ REASONS = frozenset({'unknown_fields', 'invalid_type', 'out_of_range', 'battery_
     'ocpp_unsafe_state', 'ocpp_listener_failed', 'invalid_layout', 'grid_charge_disabled',
     'invalid_appliance', 'invalid_entity', 'entity_unavailable', 'entity_required', 'entity_in_use', 'window_too_short', 'appliance_running',
     'appliance_missing', 'too_many_appliances', 'appliances_unsupported', 'appliances_unreadable',
-    'planning_failed', 'no_plan', 'run_timeout'})
+    'program_required', 'program_missing', 'release_missing', 'appliance_not_ready', 'power_on_unanswered',
+    'planning_failed', 'no_plan', 'run_timeout', 'measurement_check_unconfirmed', 'eos_external_planning'})
 # Fixed causes of a failed Modbus request (_modbus_tcp.ModbusError.reason).
 TRANSPORT_REASONS = frozenset({'rejected', 'not_acknowledged', 'readback_mismatch', 'invalid_response', 'connection_closed'})
 # Fixed causes of a device state that forbids a command, found before anything is written
@@ -32,8 +33,8 @@ FIELDS = frozenset({'target_soc', 'pv_target_soc', 'reserve_w', 'regulation_inte
     'price_provider', 'load_provider', 'price_ct', 'price_zones', 'fee_ct', 'vat_percent', 'bidding_zone',
     'feedin_ct', 'feedin_provider', 'feedin_bidding_zone', 'feedin_fee_ct', 'direct_marketing', 'tibber_token',
     'tibber_home_id', 'fee_zones', 'annual_kwh', 'inverter_power_w', 'horizon_hours', 'prediction_hours', 'interval_seconds',
-    'layout', 'name', 'kind', 'repeat', 'auto', 'entity', 'power_entity', 'energy_wh', 'duration_min',
-    'window_start', 'window_end'})
+    'layout', 'name', 'kind', 'repeat', 'auto', 'shadow', 'entity', 'power_entity', 'energy_wh', 'duration_min',
+    'window_start', 'window_end', 'program', 'release_entity', 'state_entity', 'state_ready', 'state_running', 'power_switch', 'plan_resource'})
 
 
 class BatteryMissing(ValueError):

@@ -9,6 +9,7 @@ from ..sdk import (
 
 class Fronius(BatteryDriver):
     info = PluginInfo("fronius","Fronius GEN24 / BYD","battery")
+    writes_via_home_assistant = True
     prefix = "number.byd_battery_box_premium_hv_"
     defaults = {"mode": "select.byd_battery_box_premium_hv_storage_control_mode",
                 "soc": "sensor.byd_battery_box_premium_hv_ladezustand",

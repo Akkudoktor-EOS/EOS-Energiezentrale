@@ -21,6 +21,7 @@ from .bridge.eos_sync import EOSSync, desired_goal, sync_failure
 from .bridge.forecast_overview import ForecastOverview
 from .bridge.profiles import ProfileService
 from .bridge.history import HistoryService
+from .bridge.measurement_check import MeasurementCheck
 from .bridge.overview import OverviewService
 from .bridge.weather_forecast import WeatherForecast
 from .energy.accounting.report_values import current_day_values
@@ -61,6 +62,7 @@ class EnergyCoordinator(DataUpdateCoordinator):
         self.accounting = AccountingService(self)
         self.overview = OverviewService(self)
         self.history = HistoryService(self)
+        self.measurement_check = MeasurementCheck(self)
         self.appliances = ApplianceService(self)
         self.appliance_entries = ApplianceEntries(self)
         self.eos_sync.take_over()
@@ -149,7 +151,7 @@ class EnergyCoordinator(DataUpdateCoordinator):
     def _present(self, data):
         now = datetime.now(timezone.utc)
         retained = {key:self.data[key] for key in ('accounting', 'pv_today_kwh', 'pv_price_ct') if self.data and key in self.data}
-        result = view_state({**retained, **data}, now)
+        result = view_state({**retained, **data, 'measurement_check': self.measurement_check.view()}, now)
         measured = result.get('pv_today_kwh')
         result['pv_forecast_totals'] = [{**row, 'total_kwh':row['kwh'] + measured if index == 0
             and row.get('kwh') is not None and measured is not None else row.get('kwh'),
@@ -221,6 +223,7 @@ class EnergyCoordinator(DataUpdateCoordinator):
             self.overview.schedule_tile_refresh()
             self.eos_sync.schedule()
             self.appliances.schedule()
+            self.measurement_check.schedule()
             return result
 
     def vehicle_controllers(self):
@@ -247,9 +250,18 @@ class EnergyCoordinator(DataUpdateCoordinator):
             if others:
                 _LOGGER.info('Charging settings changed: keys=%s scope=%s source=%s', ','.join(others), scope, source)
 
-    async def async_change(self, *, enabled=None, settings=None, control=None, source='panel'):
+    async def async_change(self, *, enabled=None, settings=None, control=None, source='panel', confirm_measurement_check=False):
         if source not in CHANGE_SOURCES:
             raise ValueError('Unknown change source')
+        if enabled is True or (control and any(value is True for value in control.values())):
+            # A clear finding of the measurement check is named when the control starts and confirmed once;
+            # it never locks the control: with the confirmation (or without a finding) it starts as before.
+            # Shadow mode (``'shadow'``) starts no control: it writes nothing and confirms nothing.
+            if self.measurement_check.unconfirmed():
+                if not confirm_measurement_check:
+                    raise BackendError('The measurement check found something; confirm it first',
+                                       reason='measurement_check_unconfirmed')
+                await self.measurement_check.async_confirm()
         area = 'api/control' if enabled is not None or control is not None else 'api/settings'
         async with self.work_lock:
             if self.closing:
@@ -329,7 +341,8 @@ class EnergyCoordinator(DataUpdateCoordinator):
             if enabled is not None:
                 _LOGGER.info('Control changed: area=all state=%s source=%s', 'on' if enabled else 'off', source)
             for name, value in (control or {}).items():
-                _LOGGER.info('Control changed: area=%s state=%s source=%s', name, 'on' if value else 'off', source)
+                _LOGGER.info('Control changed: area=%s state=%s source=%s', name,
+                             'shadow' if value == 'shadow' else 'on' if value else 'off', source)
             self.eos_sync.schedule_battery()
             self.eos_sync.schedule_goals()
             self.report_success(area)
@@ -345,8 +358,15 @@ class EnergyCoordinator(DataUpdateCoordinator):
     async def async_overview(self, values):
         return await self.overview.async_request(values)
 
-    async def async_appliances(self, values):
-        return await self.appliances.async_request(values)
+    async def async_appliances(self, values, language=None):
+        return await self.appliances.async_request(values, language)
+
+    async def async_shadow(self):
+        """Shadow mode (Probebetrieb) per area with the recorded commands, newest first."""
+        def view():
+            with self.app.lock:
+                return self.app.shadow_view(commands=True)
+        return await self.hass.async_add_executor_job(view)
 
     async def async_appliance_change(self, identity, values, source):
         """A setting of one appliance changed through its entity; logged by name, never by value."""

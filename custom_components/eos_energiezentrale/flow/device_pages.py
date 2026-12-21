@@ -33,6 +33,9 @@ CONTROL_KEYS = frozenset({
     'ess_mode_option', 'grid_setpoint', 'release_setpoint', 'release_charge_limit', 'release_discharge_limit',
     'release_charge_current', 'release_discharge_power', 'max_charge_current', 'max_discharge_power',
     'charge_efficiency', 'discharge_efficiency', 'minimum_soc', 'maximum_soc',
+    'setting_entities', 'target_control', 'charge_target', 'idle_target', 'window_times', 'window_margin_min',
+    'battery_nominal_voltage', 'grid_to_battery_efficiency', 'max_current_a', 'normal_work_mode', 'export_work_mode',
+    'solar_export_when_full', 'readback_timeout_s', 'current_step_a', 'current_step_percent', 'voltage_max_age_s',
 })
 # Fields with valid defaults that are rarely changed: collapsed under "Erweitert".
 ADVANCED_KEYS = frozenset({
@@ -42,7 +45,8 @@ ADVANCED_KEYS = frozenset({
     'charge_efficiency', 'discharge_efficiency', 'max_charge_current', 'max_discharge_power', 'legacy_control_enabled',
     'minimum_soc', 'maximum_soc', 'nominal_voltage', 'tls_cert', 'tls_key', 'connector', 'configure_meter_values',
     'id_tag', 'phase_feedback', 'bind_address', 'password_env', 'simulate_unplugging', 'status_map', 'phases',
-    'battery_power_sign',
+    'battery_power_sign', 'window_margin_min', 'battery_nominal_voltage', 'grid_to_battery_efficiency', 'max_current_a',
+    'normal_work_mode', 'export_work_mode', 'solar_export_when_full', 'readback_timeout_s', 'current_step_a', 'current_step_percent', 'voltage_max_age_s',
 })
 # The generic storage reads its power from one signed sensor or from one sensor per direction; the page shows the
 # way the device has and collapses the other (``power_layout``).
@@ -52,7 +56,7 @@ DIRECTED_POWER = ('charge_power', 'discharge_power')
 WALLBOX_CONTROLS = {'generic': ('enable', 'current', 'phases', 'phase_switching')}
 # What each storage plugin knows about "Hängen PV und Speicher an einem Gerät?"; others are asked.
 PLUGIN_TOPOLOGY = {'huawei_modbus': 'hybrid', 'deye_modbus': 'hybrid', 'fronius': 'hybrid', 'fronius_modbus': 'hybrid',
-                   'victron_ha': 'separate', 'victron_gx': 'separate', 'victron_modbus': 'separate'}
+                   'solarassistant': 'hybrid', 'victron_ha': 'separate', 'victron_gx': 'separate', 'victron_modbus': 'separate'}
 # Values a storage's own inverter may report instead of the house values (PV, AC output, grid); collapsed on the
 # measurements page of a storage and never suggested. A Victron following a grid setpoint needs its grid sensor.
 INVERTER_SECTION = 'inverter_values'
@@ -102,6 +106,10 @@ CONTROL_STYLES = {
     'deye_modbus': (ControlStyle('observe', (('remote_control', False),)),
                     ControlStyle('remote', (('remote_control', True),), ('grid_discharge_supported',))),
     'fronius_modbus': (ControlStyle('remote', (), ('grid_discharge_supported',)),),
+    'solarassistant': (ControlStyle('observe', (('control_enabled', False),)),
+                       ControlStyle('remote', (('control_enabled', True),),
+                                    ('target_control', 'charge_target', 'idle_target', 'window_times',
+                                     'grid_discharge_supported'))),
 }
 STYLE_KEYS = ('observe', 'modes', 'setpoint', 'remote', 'device')
 
@@ -451,7 +459,8 @@ def best_entity(hass, hint, domains, pool, taken=(), own=Affinity(), foreign=Aff
     ``taken`` is never suggested. Of the entities that fit domain, device class and unit, the one closest to
     ``own`` wins (``closeness``), then the one matching more words; an entity closer to ``foreign`` (what other
     devices use) than to ``own`` comes last. With the field ``key`` and the ``kind`` of the device a doubtful
-    entity is not suggested at all (``fits``); a storage never gets an entity of a car or a wallbox.
+    entity is not suggested at all (``fits``); a storage never gets an entity of a car or a wallbox, a wallbox no
+    status of something else.
     """
     if hint is None:
         return None
@@ -477,6 +486,10 @@ def best_entity(hass, hint, domains, pool, taken=(), own=Affinity(), foreign=Aff
         if score <= 0:
             continue
         mine = closeness(entity_id, entry, own)
+        if kind == 'wallbox' and key == 'status' and not (mine[0] or mine[1] or _named(_parts(text), KIND_WORDS['vehicle'])):
+            # Many things report a state (backups, updates, the sun): a wallbox status is on the wallbox's device,
+            # of its integration or named after a wallbox or a car.
+            continue
         rank = (mine >= closeness(entity_id, entry, foreign), *mine, score)
         if best_rank is None or rank > best_rank:
             best, best_rank = entity_id, rank

@@ -125,6 +125,61 @@ describe('status band', () => {
     expect(active.text('.status-confirm')).toContain(messages['control.release_appliances'])
   })
 
+  describe('with a finding of the check of the measurements', () => {
+    const found = { status: 'finding', clear: true, confirmed: false, hours: 168, source: 'recorder', time: '2026-11-08T11:00:00Z',
+      findings: [{ code: 'grid_sign', severity: 'warning', fields: ['grid'], numbers: {} }, { code: 'pv_peak_low', severity: 'info', fields: ['solar'], numbers: {} }] }
+    const start = (check: object | null) => {
+      const page = open({ control_status: 'read_only', armed: false, settings, features: { car: false }, measurement_check: check })
+      return page
+    }
+    const take = async (page: ReturnType<typeof open>) => {
+      await flush()
+      page.$<HTMLButtonElement>('#status-band .status-actions .btn')?.click()
+      await flush()
+    }
+
+    it('names a clear finding when the control is taken over and confirms it with the take-over', async () => {
+      const page = start(found)
+      await take(page)
+      expect(page.text('[data-check-confirm]')).toContain(page.messages['control.take_check'])
+      expect(page.text('[data-check-confirm]')).toContain(page.messages['check.finding.grid_sign'])
+      expect(page.text('[data-check-confirm]')).toContain(page.messages['control.take_check_hint'])
+      // Only a clear finding is named here, a calm note stays in the diagnostics.
+      expect(page.text('[data-check-confirm]')).not.toContain(page.messages['check.finding.pv_peak_low'])
+      page.$<HTMLButtonElement>('.status-confirm .btn.primary')?.click()
+      await flush()
+      expect(page.request).toHaveBeenCalledWith('control', { enabled: true, confirm_measurement_check: true })
+    })
+
+    it('does not ask again for a confirmed finding and never for a note or a result without findings', async () => {
+      for (const check of [{ ...found, confirmed: true }, { status: 'note', clear: false, confirmed: false, findings: [found.findings[1]] }, { status: 'ok', findings: [] }, null]) {
+        const page = start(check)
+        await take(page)
+        expect(page.$('[data-check-confirm]')).toBeNull()
+        page.$<HTMLButtonElement>('.status-confirm .btn.primary')?.click()
+        await flush()
+        expect(page.request).toHaveBeenCalledWith('control', { enabled: true })
+        reset()
+      }
+    })
+
+    it('does not name it when the control is released', async () => {
+      const areas = { battery: { available: true, enabled: true, release_pending: false }, vehicle: { available: false, enabled: false, release_pending: false } }
+      const page = open({ control_status: 'active', armed: true, settings, control: areas, measurement_check: found })
+      await take(page)
+      expect(page.$('[data-check-confirm]')).toBeNull()
+      page.$<HTMLButtonElement>('.status-confirm .btn.danger')?.click()
+      await flush()
+      expect(page.request).toHaveBeenCalledWith('control', { enabled: false })
+    })
+
+    it('words the notice of the check as a calm hint that names the readings', async () => {
+      const page = open(view({ measurement_check: found }))
+      await flush()
+      expect(page.text('.notices')).toContain('Die Prüfung der Messwerte hat etwas gefunden (Netzanschlussleistung, PV-Leistung)')
+    })
+  })
+
   it('names only the controlled devices on release and can be cancelled', async () => {
     const areas = (battery: object, vehicle: object) => ({ battery: { available: true, enabled: false, release_pending: false, ...battery }, vehicle: { available: true, enabled: false, release_pending: false, ...vehicle } })
     const { $, text, request, messages } = open({ control_status: 'active', armed: true, settings, control: areas({ enabled: true }, {}) })

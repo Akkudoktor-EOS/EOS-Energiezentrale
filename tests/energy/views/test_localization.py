@@ -37,7 +37,8 @@ class LanguageTests(unittest.TestCase):
         keys.update('notice.runtime_'+reason for reason in COMMAND_REASONS)
         keys.update(('notice.unknown', 'notice.eos_cached', 'notice.sources_missing', 'notice.sources_optional', 'notice.eos_plan_stale',
                      'notice.eos_plan_incomplete', 'notice.plan_fallback_charge', 'notice.plan_fallback_wait',
-                     'notice.plan_fallback_no_prices',
+                     'notice.plan_fallback_no_prices', 'notice.export_block_negative_price',
+                     'notice.export_block_price_unknown', 'notice.export_block_unsupported',
                      'notice.sources_unavailable', 'timeline.history', 'timeline.plan'))
         self.assertEqual(keys - pack["messages"].keys(), set())
         self.assertEqual(pack["locale"], "en-GB")

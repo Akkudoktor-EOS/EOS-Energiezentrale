@@ -7,6 +7,14 @@ a second run on the same day needs a new id, and an instruction of an old plan c
 Appliances are independent of storage and wallbox control. Commands are only queued here and sent
 outside the control cycle (bridge/appliances.py), so a device that does not answer delays nothing.
 The reported state of a switch, not the answer to a command, decides whether a run started or ended.
+
+Probebetrieb (shadow mode, ``shadow``): an appliance whose automatic start is off can still be planned and
+evaluated like an automatic one; at the moment the start would be sent it is only recorded, see ``_record_start``.
+
+A start can also choose a program: the assigned entity is then a ``select`` and the start selects the
+configured program on it. An optional release entity says whether the device may be started from afar
+(Home Connect: "remote start"), an optional state entity says whether it is ready and whether the program
+runs. Which states mean that comes from the configuration; nothing here knows a maker.
 """
 from copy import deepcopy
 from dataclasses import dataclass
@@ -17,7 +25,7 @@ import re
 import unicodedata
 
 from ..adapters.storage import save_json
-from ..model.domain import current_instruction, plan_series
+from ..model.domain import current_instruction, plan_series, plan_valid
 from ..sdk.failures import BackendError
 from ..sdk.issues import failure_details
 from ..sdk.states import ENTITY, reading
@@ -28,6 +36,10 @@ KINDS = ('dishwasher', 'washer', 'dryer', 'water_heater', 'pump', 'other')
 REPEATS = ('request', 'daily')
 SWITCHES = frozenset({'switch', 'input_boolean'})
 BUTTONS = frozenset({'button', 'input_button'})
+SELECTS = frozenset({'select'})
+# A press and a program start cannot be repeated safely or taken back.
+ONE_SHOT = BUTTONS | SELECTS
+RELEASES = frozenset({'binary_sensor', 'switch', 'input_boolean'})
 # EOS applies a stricter rule above ten appliances; some may be configured in EOS itself.
 MAX_APPLIANCES = 8
 # EOS takes a load profile in fixed steps; run times are multiples of it.
@@ -36,8 +48,14 @@ STEP_MIN = 15
 MAX_DURATION_MIN = 1380
 TIME = re.compile(r'(?:[01]\d|2[0-3]):[0-5]\d\Z')
 IDENTITY = re.compile(r'[a-z][a-z0-9_]{0,31}\Z')
+# The id of an appliance in a plan another tool makes (``plan_resource``).
+PLAN_RESOURCE = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\Z')
 FIELDS = frozenset({'id', 'name', 'kind', 'entity', 'power_entity', 'energy_wh', 'duration_min',
-                    'window_start', 'window_end', 'repeat', 'auto'})
+                    'window_start', 'window_end', 'repeat', 'auto', 'shadow',
+                    'program', 'release_entity', 'state_entity', 'state_ready', 'state_running', 'power_switch', 'plan_resource'})
+# Longest name of a program and states that count as ready or running, and how many of them there may be.
+TEXT_MAX = 120
+STATE_MAX = 8
 # Below this power an appliance counts as finished, once its run time is over.
 IDLE_W = 5
 IDLE_S = 300
@@ -48,6 +66,12 @@ RETRY_S = 30
 CONFIRM_S = 300
 # A button shows its last press at once; one that does not was not pressed.
 PRESS_CONFIRM_S = 60
+# A program start shows in the device state after this time at the latest; a maker's cloud may need a while.
+PROGRAM_CONFIRM_S = 120
+# A device switched on for a program start shows ready after this time at the latest.
+POWER_ON_S = 120
+# Reasons why a program start waits for the device; the next cycle looks again while the window is open.
+HOLDS = frozenset({'program_missing', 'release_missing', 'appliance_not_ready', 'power_on_unanswered'})
 # After a withdrawn start its command may still arrive; the device is watched this long.
 SETTLE_S = 60
 # EOS brings removed devices back when its whole configuration is written; own ids stay known this long.
@@ -66,11 +90,12 @@ ACTIVE = frozenset({STARTING, RUNNING, STOPPING})
 
 @dataclass(frozen=True)
 class Command:
-    """One switch or button command for a run, to be sent outside the control cycle."""
+    """One switch, button or program command for a run, to be sent outside the control cycle."""
     identity: str
     run: str
     entity: str
     on: bool
+    option: str = ''
 
 
 def rejected(reason, *fields):
@@ -86,7 +111,8 @@ def validate(row):
     if not isinstance(row, dict) or row.keys() - FIELDS:
         rejected('unknown_fields')
     value = {'kind': 'other', 'entity': '', 'power_entity': '', 'window_start': '00:00', 'window_end': '00:00',
-             'repeat': 'request', 'auto': False, **row}
+             'repeat': 'request', 'auto': False, 'shadow': False, 'program': '', 'release_entity': '', 'state_entity': '',
+             'state_ready': [], 'state_running': [], 'power_switch': '', 'plan_resource': '', **row}
     name = value.get('name')
     if not isinstance(name, str) or not 1 <= len(name.strip()) <= 40 or not name.isprintable():
         rejected('invalid_appliance', 'name')
@@ -97,14 +123,20 @@ def validate(row):
         rejected('invalid_appliance', 'repeat')
     if type(value['auto']) is not bool:
         rejected('invalid_type', 'auto')
+    if type(value['shadow']) is not bool:
+        rejected('invalid_type', 'shadow')
     entity = value['entity']
-    if not isinstance(entity, str) or entity and (not ENTITY.fullmatch(entity) or domain(entity) not in SWITCHES | BUTTONS):
+    if not isinstance(entity, str) or entity and (not ENTITY.fullmatch(entity) or domain(entity) not in SWITCHES | ONE_SHOT):
         rejected('invalid_entity', 'entity')
     power = value['power_entity']
     if not isinstance(power, str) or power and (not ENTITY.fullmatch(power) or domain(power) != 'sensor'):
         rejected('invalid_entity', 'power_entity')
-    if value['auto'] and not entity:
+    if (value['auto'] or value['shadow']) and not entity:
         rejected('entity_required', 'entity')
+    resource = value['plan_resource']
+    if not isinstance(resource, str) or resource and not PLAN_RESOURCE.fullmatch(resource):
+        rejected('invalid_appliance', 'plan_resource')
+    _validate_program(value)
     if type(value.get('energy_wh')) is not int or not 1 <= value['energy_wh'] <= 50000:
         rejected('out_of_range', 'energy_wh')
     duration = value.get('duration_min')
@@ -116,6 +148,30 @@ def validate(row):
     if window_minutes(value) < duration:
         rejected('window_too_short', 'window_start', 'window_end')
     return value
+
+
+def _validate_program(value):
+    """Program, release, state and power switch belong to a ``select`` start and are empty otherwise."""
+    selected = domain(value['entity']) in SELECTS
+    program = value['program']
+    if not isinstance(program, str) or not selected and program:
+        rejected('invalid_appliance', 'program')
+    value['program'] = program.strip()
+    if selected and not (1 <= len(value['program']) <= TEXT_MAX and value['program'].isprintable()):
+        rejected('program_required', 'program')
+    for key, domains in (('release_entity', RELEASES), ('state_entity', {'sensor'}), ('power_switch', SWITCHES)):
+        entity = value[key]
+        if not isinstance(entity, str) or entity and (not selected or not ENTITY.fullmatch(entity) or domain(entity) not in domains):
+            rejected('invalid_entity', key)
+    for key in ('state_ready', 'state_running'):
+        items = value[key]
+        if not isinstance(items, (list, tuple)) or len(items) > STATE_MAX or any(
+                not isinstance(item, str) or not 1 <= len(item.strip()) <= 64 or not item.isprintable() for item in items):
+            rejected('invalid_appliance', key)
+        # States are compared without case and spaces, as Home Assistant spells them in lower case.
+        value[key] = list(dict.fromkeys(item.strip().casefold() for item in items))
+        if bool(value[key]) != bool(value['state_entity']):
+            rejected('invalid_appliance', key)
 
 
 def window_minutes(config):
@@ -199,6 +255,20 @@ class Appliances:
         self.low_since = {}
         self.off_since = {}
         self.failures = {}
+        # A program start that waits for the device, per appliance: shown in the panel from the planning on,
+        # reported (``held``) only while the start is due.
+        self.hints = {}
+        self.held = {}
+        # The one command that switched a device on for the start of this run, per appliance (not stored).
+        self.powered = {}
+        # Appliances a switch starts although their device could start a program; set by the caller.
+        self.advice = {}
+        # Another tool plans EOS: runs follow the RUN instructions of ``plan_resource``; set by the caller.
+        self.external = False
+        # Shadow mode (Probebetrieb): the shared record of the shadow commands (set by the caller) and the
+        # last start recorded per appliance, in memory only.
+        self.shadow = None
+        self.recorded = {}
 
     # Storage -----------------------------------------------------------------------------------
     def load(self):
@@ -222,13 +292,13 @@ class Appliances:
                                     or run['phase'] not in {None, FAILED, *ACTIVE}
                                     or run['phase'] is not None and instant(run['started']) is None):
                 raise ValueError('Invalid stored appliance run')
-            if run is not None and run['phase'] == STARTING and domain(config['entity']) in BUTTONS:
-                # Home Assistant stopped during the press; whether it arrived is unknown.
+            if run is not None and run['phase'] == STARTING and domain(config['entity']) in ONE_SHOT:
+                # Home Assistant stopped during the press or the program start; whether it arrived is unknown.
                 run['phase'] = FAILED
-                self._failed(config['id'], BackendError('Button press interrupted', reason='settings_unconfirmed'))
+                self._failed(config['id'], BackendError('Start interrupted', reason='settings_unconfirmed'))
             recent = [item for item in row.get('recent', []) if instant(item['start']) and instant(item['end'])]
             rows.append({'config': config, 'run': run, 'recent': recent, 'after': row.get('after'),
-                         'missed': row.get('missed')})
+                         'missed': row.get('missed'), 'ext_after': row.get('ext_after')})
         self.published = [item for item in data.get('published', []) if isinstance(item, str)]
         self.rows = rows
 
@@ -260,10 +330,19 @@ class Appliances:
     # Requests of the panel ---------------------------------------------------------------------
     def configure(self, values, now):
         """Create or edit an appliance."""
+        if 'plan_resource' not in values and 'id' in values:
+            # A client that does not know the field (the panel form) must not clear it.
+            stored = next((row['config'] for row in self.rows if row['config']['id'] == values['id']), None)
+            if stored:
+                values = {**values, 'plan_resource': stored['plan_resource']}
         config = validate(values)
         others = [row['config'] for row in self.rows if row['config']['id'] != config.get('id')]
-        if config['entity'] and (config['entity'] in self.reserved or config['entity'] in {item['entity'] for item in others}):
-            rejected('entity_in_use', 'entity')
+        if config['plan_resource'] and config['plan_resource'] in {item['plan_resource'] for item in others}:
+            rejected('entity_in_use', 'plan_resource')
+        used = {item[key] for item in others for key in ('entity', 'power_switch')}
+        for key in ('entity', 'power_switch'):
+            if config[key] and (config[key] in self.reserved or config[key] in used):
+                rejected('entity_in_use', key)
         if 'id' in config:
             row = self.row(config['id'])
             if phase(row) in ACTIVE:
@@ -281,7 +360,7 @@ class Appliances:
                 self.rows.append(target)
             # After an unconfirmed start the device may be running: only the user plans another run.
             unsure = phase(target) == FAILED
-            scheduled = (target['run'] is not None and not unsure
+            scheduled = (target['run'] is not None and not unsure and not self.external
                          and target['config']['repeat'] == config['repeat'] == 'request')
             # A daily run already done keeps its window closed when only other values change.
             daily = target['config']['repeat'] == config['repeat'] == 'daily'
@@ -292,6 +371,8 @@ class Appliances:
                 self._plan_run(target, now)
         self.change(edit)
         self._forget(config['id'])
+        if not self._shadowed(config):
+            self.recorded.pop(config['id'], None)
         return config['id']
 
     def remove(self, identity):
@@ -301,8 +382,11 @@ class Appliances:
             rejected('appliance_running')
         self.change(lambda: self.rows.remove(row))
         self._forget(identity)
+        self.recorded.pop(identity, None)
 
     def schedule(self, identity, now):
+        if self.external:
+            rejected('eos_external_planning')
         row = self.row(identity)
         if row['run'] is None:
             self.change(lambda: self._plan_run(row, now))
@@ -406,16 +490,53 @@ class Appliances:
         for row in self.rows or []:
             identity = row['config']['id']
             try:
+                if self.external:
+                    self._follow_plan(row, plan, now)
                 self._advance(row, ha, plan, now)
             except Exception as error:
                 # One device that cannot be reached must not stop the others or storage control.
                 self._failed(identity, error)
 
+    def _ended(self, row, now):
+        """Time after which a plan may order the next run of an externally planned appliance."""
+        return now.isoformat() if self.external else row.get('ext_after')
+
+    def _follow_plan(self, row, plan, now):
+        """Externally planned: the run is what the current plan orders for ``plan_resource``.
+
+        Nothing is registered in EOS. A run that has not started moves with the plan and is dropped when
+        the plan no longer orders it; after its end only a plan made later orders the next run, so one
+        planned start never starts twice. A started run is supervised by the device alone.
+        """
+        config, run = row['config'], row['run']
+        resource = config['plan_resource']
+        if not resource or phase(row) in ACTIVE or phase(row) == FAILED or not plan_valid(plan, now):
+            return
+        start = ordered_start(plan, resource, now)
+        if run is not None:
+            if start is None:
+                self.change(lambda: row.update(run=None, missed=None))
+                _LOGGER.info('Appliance run withdrawn by the plan: appliance=%s', config['id'])
+            elif start.isoformat() != run['earliest']:
+                self.change(lambda: run.update(earliest=start.isoformat(),
+                                               deadline=(start + timedelta(minutes=config['duration_min'])).isoformat()))
+            return
+        ended = instant(row.get('ext_after'))
+        if start is None or ended is not None and not instant(plan.get('generated_at')) > ended:
+            return
+        if (now - start).total_seconds() > START_GRACE_S:
+            return  # Already running per plan for too long to start it now.
+        planned = {**new_run(config, now, (start, start + timedelta(minutes=config['duration_min'])), None),
+                   'id': resource, 'external': True}
+        self.change(lambda: row.update(run=planned, missed=None))
+        _LOGGER.info('Appliance run ordered by the plan: appliance=%s', config['id'])
+
     def _failed(self, identity, error):
         self.failures[identity] = failure_details(error)
 
     def _forget(self, identity):
-        for store in (self.low_since, self.off_since, self.stop_since, self.failures, self.retry_at):
+        for store in (self.low_since, self.off_since, self.stop_since, self.failures, self.retry_at, self.hints,
+                      self.held, self.powered):
             store.pop(identity, None)
         self.pressed.discard(identity)
 
@@ -423,8 +544,18 @@ class Appliances:
         """EOS plans the run for now and starting it on its own is allowed."""
         run = row['run']
         order = current_instruction(plan, run['id'], now)
-        return (row['config']['auto'] and not self.paused and order is not None and order.mode == 'RUN'
+        return (self._planned_start(row['config']) and not self.paused and order is not None and order.mode == 'RUN'
                 and now >= instant(run['earliest']) and self._late(row, now) <= START_GRACE_S)
+
+    @staticmethod
+    def _shadowed(config):
+        """The start is only recorded: shadow mode of the appliance, unless its automatic start is on."""
+        return config['shadow'] and not config['auto']
+
+    @classmethod
+    def _planned_start(cls, config):
+        """The appliance is planned and started when EOS says so, for real or in shadow mode."""
+        return config['auto'] or cls._shadowed(config)
 
     @staticmethod
     def _late(row, now):
@@ -433,8 +564,10 @@ class Appliances:
 
     def _advance(self, row, ha, plan, now):
         config, run = row['config'], row['run']
+        self.hints.pop(config['id'], None)
+        self.held.pop(config['id'], None)
         if run is None:
-            if config['repeat'] == 'daily' and occurrence(config, now, self.zone, instant(row['after'])) is not None:
+            if not self.external and config['repeat'] == 'daily' and occurrence(config, now, self.zone, instant(row['after'])) is not None:
                 self.change(lambda: self._plan_run(row, now))
             return
         if phase(row) in ACTIVE:
@@ -449,17 +582,61 @@ class Appliances:
                 return
         if self._late(row, now) > START_GRACE_S:
             _LOGGER.info('Appliance run missed its window: appliance=%s', config['id'])
-            self.change(lambda: row.update(run=None, after=run['after'], missed=run['deadline']))
+            self.change(lambda: row.update(run=None, after=run['after'], missed=run['deadline'],
+                                           ext_after=self._ended(row, now)))
             self._forget(config['id'])
             return
+        if phase(row) is None and domain(config['entity']) in SELECTS:
+            problem = self._problem(row, ha)
+            # A device that is only switched off is switched on when its start is due: nothing to tell before.
+            if problem and problem[0] in HOLDS and not (problem[0] == 'appliance_not_ready' and self._switched_off(config, ha)):
+                self.hints[config['id']] = problem[0]
         if phase(row) is None and (self._ordered(row, plan, now) or config['id'] in self.failures):
-            self._require_ready(row, ha)
+            problem = self._require_ready(row, ha, wait=True)
             self.failures.pop(config['id'], None)
             if self._ordered(row, plan, now):
-                if self._fits(row, now):
-                    self._start(row, ha, now, automatic=True)
+                # In shadow mode a device that is only switched off counts as startable: the real start
+                # would switch it on first, which is recorded with the start, not done.
+                if (problem and self._shadowed(config) and problem[0] == 'appliance_not_ready'
+                        and self._switched_off(config, ha)):
+                    problem = None
+                if problem:
+                    # No error: the device is not ready yet, e.g. its remote start is not allowed. Looked at again next cycle.
+                    reason = (self._power_on(row, ha, now) if problem[0] == 'appliance_not_ready'
+                              and not self._shadowed(config) else problem[0])
+                    self.held[config['id']] = self.hints[config['id']] = reason
+                elif self._fits(row, now):
+                    if self._shadowed(config):
+                        self._record_start(row, ha, now)
+                    else:
+                        self._start(row, ha, now, automatic=True)
                 else:
                     self.waiting.add(config['id'])
+
+    @staticmethod
+    def _switched_off(config, ha):
+        return bool(config['power_switch']) and ha.state(config['power_switch']).get('state') == 'off'
+
+    def _power_on(self, row, ha, now):
+        """Switch a device on that waits only for that, once for this run; the reason to go on waiting.
+
+        Only reached with the device released (the release is checked first) and its program on offer.
+        The next cycles wait for it to be ready, none sends the command again. A device that does not
+        show ready within ``POWER_ON_S`` (or whose switch refused) is reported, still without an error.
+        """
+        config, run = row['config'], row['run']
+        attempt = self.powered.get(config['id'])
+        if attempt is not None and attempt['run'] != run['id']:
+            attempt = None
+        if attempt is None:
+            if self._switched_off(config, ha):
+                command = Command(config['id'], run['id'], config['power_switch'], True)
+                self.powered[config['id']] = {'run': run['id'], 'at': now, 'failed': False, 'command': command}
+                self.commands.append(command)
+                _LOGGER.info('Appliance switched on for its start: appliance=%s', config['id'])
+            return 'appliance_not_ready'
+        late = (now - attempt['at']).total_seconds() > POWER_ON_S
+        return 'power_on_unanswered' if attempt['failed'] or late else 'appliance_not_ready'
 
     def _fits(self, row, now):
         """The average power of the run still fits into the grid import limit."""
@@ -499,7 +676,8 @@ class Appliances:
             rejected('entity_in_use', 'entity')
         if on:
             self.unmeasured[config['id']] = (average_w(config), now)
-        command = Command(config['id'], row['run']['id'], config['entity'], on)
+        command = Command(config['id'], row['run']['id'], config['entity'], on,
+                          config['program'] if domain(config['entity']) in SELECTS else '')
         self.in_flight[config['id']] = command
         self.commands.append(command)
 
@@ -507,16 +685,54 @@ class Appliances:
         commands, self.commands = self.commands, []
         return commands
 
-    def _require_ready(self, row, ha):
-        """Home Assistant silently drops commands to an unavailable entity, so none is sent to one."""
-        entity = row['config']['entity']
+    def _problem(self, row, ha):
+        """(reason, field) why the assigned entity cannot start the run now, or None.
+
+        Home Assistant silently drops commands to an unavailable entity, so none is sent to one. A program
+        start also needs its program among the options, the release and the ready state of the device.
+        """
+        config = row['config']
+        entity = config['entity']
         if not entity:
-            return
+            return None
         if entity in self.reserved:
-            rejected('entity_in_use', 'entity')
+            return 'entity_in_use', 'entity'
         state = ha.state(entity).get('state')
         if state not in ('on', 'off') if domain(entity) in SWITCHES else state in (None, 'unavailable'):
-            rejected('entity_unavailable', 'entity')
+            return 'entity_unavailable', 'entity'
+        if domain(entity) not in SELECTS:
+            return None
+        if config['power_switch'] in self.reserved:
+            return 'entity_in_use', 'power_switch'
+        for field in ('release_entity', 'state_entity', 'power_switch'):
+            if config[field] and ha.state(config[field]).get('state') in (None, 'unavailable'):
+                return 'entity_unavailable', field
+        attributes = ha.state(entity).get('attributes')
+        options = attributes.get('options') if isinstance(attributes, dict) else None
+        if not isinstance(options, (list, tuple)) or config['program'] not in options:
+            return 'program_missing', 'program'
+        if config['release_entity'] and ha.state(config['release_entity']).get('state') != 'on':
+            return 'release_missing', 'release_entity'
+        if self._unready(config, ha):
+            return 'appliance_not_ready', 'state_entity'
+        return None
+
+    def _unready(self, config, ha):
+        """The device is not ready to start: by its state, without one by its power switch not being on."""
+        if config['state_entity']:
+            return self._device_state(config, ha) not in config['state_ready']
+        return bool(config['power_switch']) and ha.state(config['power_switch']).get('state') != 'on'
+
+    def _require_ready(self, row, ha, *, wait=False):
+        """Refuse a start that cannot be sent; with ``wait`` a start that only has to wait is returned instead."""
+        problem = self._problem(row, ha)
+        if problem and not (wait and problem[0] in HOLDS):
+            rejected(*problem)
+        return problem
+
+    @staticmethod
+    def _device_state(config, ha):
+        return str(ha.state(config['state_entity']).get('state')).strip().casefold()
 
     @staticmethod
     def _switch_state(row, ha):
@@ -533,6 +749,26 @@ class Appliances:
         if entity:
             self._send(row, now, True)
         _LOGGER.info('Appliance run started: appliance=%s switched=%s', identity, bool(entity))
+
+    def _record_start(self, row, ha, now):
+        """Shadow mode: record the start that would be sent now and close the run as done, so it is not repeated.
+
+        Nothing is sent, the power switch stays as it is and EOS hears nothing of the start. A daily appliance
+        goes on with its next window, like after a finished run.
+        """
+        config, run = row['config'], row['run']
+        entity, selected = config['entity'], domain(config['entity']) in SELECTS
+        record = {'at': now.isoformat(), 'program': config['program'] if selected else '',
+                  'power_on': selected and self._switched_off(config, ha)}
+        # Externally planned: only a later plan orders the next run, as after a finished one.
+        self.change(lambda: row.update(run=None, after=run['after'], missed=None, ext_after=self._ended(row, now)))
+        self._forget(config['id'])
+        self.recorded[config['id']] = record
+        if self.shadow is not None:
+            # What the start would have written: the entity and, for a program, the program; else on.
+            self.shadow.record('appliances', entity, record['program'] or True)
+            self.shadow.close('appliances', now)
+        _LOGGER.info('Appliance start recorded in shadow mode: appliance=%s', config['id'])
 
     def _confirm(self, row, now):
         """The device runs; its time counts from here, not from the first command.
@@ -554,6 +790,11 @@ class Appliances:
 
     def command_done(self, command, error):
         """Result of a sent command; whether a switch followed it is read from its state in the next cycle."""
+        attempt = self.powered.get(command.identity)
+        if attempt is not None and attempt['command'] is command:
+            # Switching on is no start: a refusal only ends the wait for the device, as late as ready would.
+            attempt['failed'] = error is not None
+            return
         if self.in_flight.get(command.identity) is command:
             del self.in_flight[command.identity]
         row = next((row for row in self.rows or [] if row['run'] and row['run']['id'] == command.run), None)
@@ -561,7 +802,7 @@ class Appliances:
             return
         if error is not None:
             self._failed(command.identity, error)
-        elif domain(command.entity) in BUTTONS:
+        elif domain(command.entity) in ONE_SHOT:
             self.pressed.add(command.identity)
 
     def _observe_start(self, row, ha, plan, now):
@@ -581,6 +822,17 @@ class Appliances:
                 self.change(lambda: run.update(phase=FAILED))
                 if identity not in self.failures:
                     raise BackendError('Button press not confirmed', reason='settings_unconfirmed')
+        elif domain(entity) in SELECTS:
+            config = row['config']
+            # The state of the device proves a start; without a state entity only the accepted command does.
+            started = self._device_state(config, ha) in config['state_running'] if config['state_entity'] else identity in self.pressed
+            if started:
+                self._confirm(row, now)
+            elif elapsed > PROGRAM_CONFIRM_S or identity not in self.in_flight and identity not in self.pressed:
+                # A refused command or a device that never reports the run: whether it started is unknown. The user decides.
+                self.change(lambda: run.update(phase=FAILED))
+                if identity not in self.failures:
+                    raise BackendError('Program start not confirmed', reason='settings_unconfirmed')
         elif state == 'on':
             self._confirm(row, now)
         elif elapsed > CONFIRM_S:
@@ -650,7 +902,8 @@ class Appliances:
         recent = [item for item in row['recent'] if instant(item['end']) > now - timedelta(hours=RECENT_H)]
         if not run['aborted'] and phase(row) != STARTING:
             recent.append({'start': run['started'], 'end': now.isoformat()})
-        self.change(lambda: row.update(run=None, after=run['after'], missed=None, recent=recent))
+        self.change(lambda: row.update(run=None, after=run['after'], missed=None, recent=recent,
+                                       ext_after=self._ended(row, now)))
         self._forget(identity)
         _LOGGER.info('Appliance run finished: appliance=%s', identity)
 
@@ -700,6 +953,11 @@ class Appliances:
         elif planned:
             start, end = planned
             state = 'due' if start <= now else 'planned'
+        elif run and run.get('external'):
+            # The plan is read before its first instruction is due: the run is known from its planned start.
+            start = instant(run['earliest'])
+            end = start + length
+            state = 'due' if start <= now else 'planned'
         elif run:
             state = 'waiting'
         else:
@@ -712,7 +970,18 @@ class Appliances:
         return {**config, 'state': state, 'start': start and start.isoformat(), 'end': end and end.isoformat(),
                 'earliest': run and run['earliest'], 'deadline': run and run['deadline'],
                 'error': config['id'] in self.failures,
+                'hint': self.hints.get(config['id']) or ('plan_resource_missing' if self.external and not config['plan_resource'] else None),
+                'advice': self.advice.get(config['id']),
+                'shadow_start': self.recorded.get(config['id']) if self._shadowed(config) else None,
                 'mode_timeline': run_timeline(bars, now, unplanned=run is not None and start is None)}
+
+
+def ordered_start(plan, resource, now):
+    """Start of the RUN the plan orders for ``resource``: the one in force now or the next; None without."""
+    current = current_instruction(plan, resource, now)
+    if current is not None and current.mode == 'RUN':
+        return current.when
+    return next((row.when for row in plan_series(plan, resource) if row.when > now and row.mode == 'RUN'), None)
 
 
 def planned_run(plan, resource, now):

@@ -113,6 +113,12 @@ class DeviceSite(BatteryDriver):
         self.site_summary={'inverter_count':len(self.devices),'battery_count':len(self.batteries),
                            'capacity_wh':size,'devices':[],'approximate':self.requires_dispatch_context}
 
+    @property
+    def writes_via_home_assistant(self):
+        """Shadow mode holds the writes of the group back only if every storage writes through Home Assistant."""
+        return bool(self.batteries) and all(getattr(driver,'writes_via_home_assistant',False) is True
+                                            for _,driver in self.batteries)
+
     def _read(self,states,now):
         samples=[];snapshots=[]
         for row,driver in self.devices:
@@ -142,6 +148,9 @@ class DeviceSite(BatteryDriver):
         soc=socs[0] if len(socs)==1 else None
         if len(socs)>1 and all(value is not None for value in socs):
             soc=sum(row['capacity_wh']*value for (row,_),value in zip(batteries,socs))/self.site_summary['capacity_wh']
+        # A combined SoC made of held child values must not be dropped by the site's own age check.
+        self._soc_held=bool(batteries) and all(value is not None and value.soc is not None for _,value in batteries) and any(
+            value.soc_source=='held' for _,value in batteries)
         charge=total([value.charge if value else None for _,value in batteries])
         discharge=total([value.discharge if value else None for _,value in batteries])
         extra={}
@@ -255,3 +264,10 @@ def battery_driver(options,ha):
     raw=options.get('devices','null')
     rows=json.loads(raw) if isinstance(raw,str) else raw
     return DeviceSite(ha,rows) if rows is not None else BATTERY_DRIVERS[options['battery_type']](ha,json.loads(options['battery_parameters']))
+
+
+def set_soc_hold(driver,seconds):
+    """Apply the SoC hold limit (battery_soc_hold_h) to a driver and every child of a storage group."""
+    driver.soc_hold_s=seconds
+    for _,child in getattr(driver,'batteries',()):
+        child.soc_hold_s=seconds

@@ -15,6 +15,7 @@ wird die Tabelle angepasst.
 | Huawei SUN2000 with LUNA2000 / Modbus TCP | `huawei_modbus` | 🧪 Im Praxistest | SUN2000 mit LUNA2000 über SDongle; Steuerung stabil, vereinzelte Timeouts des SDongle ([#98](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/98)). Zweite Anlage im Aufbau: SUN2000 10 kWp mit 10-kWh-Akku |
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | 🧪 Im Praxistest | Lesefehler und Ladeabbrüche aus dem Praxistest in v0.36.0 behoben, Bestätigung ausstehend ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
+| SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | Simulierte Entitäten | Hardwaretest steht aus; Entitätsnamen und Optionstexte stammen aus einer Deye-Anlage und sind öffentlich nicht belegt |
 | OCPP 1.6J – direct connection | `ocpp` | Emulator | Kein Hardwaretest dokumentiert |
 | Victron GX (Home Assistant official) | `victron_gx` | Simulierte Entitäten | Hardwaretest steht aus |
 | Victron Venus MQTT / HACS | `victron_ha` | Simulierte Entitäten | Hardwaretest steht aus |
@@ -602,8 +603,11 @@ Plugin Befehle ab und ändert den Modus nicht.
   (47075/47077). Die Regelung auf null Netzbezug übernimmt weiterhin der
   Wechselrichter. Unveränderte Werte werden nicht erneut geschrieben.
 - **Netzladung** startet eine erzwungene Ladung (47100 = 1) mit der gewünschten
-  Leistung (47247) für 5 Minuten (47083). Jeder Befehl erneuert die Dauer; ohne
-  Erneuerung endet die Ladung von selbst. Dafür muss in der App **Laden aus dem
+  Leistung (47247) für 5 Minuten (47083). Läuft die eigene Ladung bereits mit
+  derselben Leistung, schreibt das Plugin nichts; es erneuert die Dauer (47083 und
+  47100) spätestens nach 2 Minuten, sofort bei geänderter Leistung oder wenn das
+  Gerät die Ladung nicht mehr meldet. So entlastet es den SDongle, statt in jedem
+  Regelzyklus zu schreiben. Ohne Erneuerung endet die Ladung von selbst. Dafür muss in der App **Laden aus dem
   Netz** eingeschaltet sein (47087). Ist es aus, schreibt das Plugin nichts und löst
   `GridChargeUnavailable` aus; die Steuerung läuft weiter, hält den Ladestand
   (Entladesperre, PV-Laden bleibt möglich) und zeigt die Warnung
@@ -643,6 +647,191 @@ Steuerung sind Vorzeichen, erzwungene Ladung und deren Dauer sowie die Rückgabe
 am Gerät zu bestätigen.
 
 Quelle: Huawei, „Solar Inverter Modbus Interface Definitions“ (SUN2000).
+
+## SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant
+
+Dieses Plugin steuert einen Speicher über die Entitäten, die **SolarAssistant** per MQTT in
+Home Assistant anlegt. Es braucht keine eigene Verbindung zum Wechselrichter: Alles, was die
+Energiezentrale liest und setzt, sind Home-Assistant-Entitäten. Deshalb funktioniert hier auch der
+[Probebetrieb](../README.md#probebetrieb-mitrechnen-ohne-zu-schreiben).
+
+### Wie die Verbindung gedacht ist
+
+1. SolarAssistant liest den Wechselrichter und legt dessen Messwerte und Einstellungen in Home
+   Assistant an. Wie man das in SolarAssistant einschaltet (Home-Assistant-Anbindung, Änderungen
+   an Einstellungen erlauben), steht in der Dokumentation von SolarAssistant.
+2. Die Energiezentrale erkennt das Gerät an der Kennung seiner Entitäten (`unique_id` endet auf
+   `_inverter_<Nummer>_<Einstellung>`), nicht am Namen des Geräts. Beim Hinzufügen eines Speichers
+   steht es in der Liste der gefundenen Geräte, alle Entitäten sind vorbelegt.
+3. Fehlt für die Steuerung eine nötige Einstellung oder ist ihre Entität in Home Assistant
+   ausgeschaltet, steht das hinter dem Gerät in der Liste („Steuerung unvollständig: nicht
+   gefunden: … / in Home Assistant ausgeschaltet: …“). Die Steuerung bleibt dann aus, und EOS
+   liest nur. Entität in Home Assistant einschalten (Einstellungen → Geräte & Dienste → Entitäten)
+   und das Gerät erneut hinzufügen.
+4. Erst **Nur anzeigen**, dann im **Probebetrieb** mitrechnen lassen und die Befehle mit dem
+   vergleichen, was die bisherige Steuerung tut. Erst dann auf **Ein** stellen.
+
+Voraussetzung im Wechselrichter: Die Zeitsteuerung (Time of Use) mit den sechs Zeitfenstern muss
+eingeschaltet sein (in der Entwicklungsanlage ist es der Schalter `use_timer`; das Plugin
+schaltet ihn nicht), sonst wirken die Ziele der Zeitfenster nach den Erfahrungen der
+Entwicklungsanlage nicht. Das Plugin schreibt nur die Werte der Einstellungen; ob der
+Wechselrichter sie ausführt, entscheidet seine Firmware. Gibt es mehrere Wechselrichter in einem
+Gerät (`_inverter_1_`, `_inverter_2_` …), nimmt die Erkennung den mit der kleinsten Nummer.
+
+### Welche Entitäten gebraucht werden
+
+| Einstellung (Ende der `unique_id`) | Pflicht | Wofür |
+| --- | --- | --- |
+| `max_charge_current`, `max_discharge_current`, `max_grid_charge_current` | ja | Lade-, Entlade- und Netzladestrom in A |
+| `voltage_point_1` … `voltage_point_6` **oder** `capacity_point_1` … `capacity_point_6` | ja, je nach Akkuart | Ladeziel der sechs Zeitfenster in V (Bleiakku, AGM, viele 48-V-Akkus) oder in % (Lithium mit BMS) |
+| `grid_charge_point_1` … `grid_charge_point_6` | optional, aber alle sechs oder keiner | Netzladen je Zeitfenster ein/aus |
+| `grid_charge` | optional | Netzladen insgesamt (Auswahl Enabled/Disabled) |
+| `work_mode` | optional | Arbeitsmodus, nur für das Entladen ins Netz und die Rückgabe |
+| `solar_export_when_battery_full` | optional | Einspeisung von PV-Überschuss bei vollem Akku |
+
+Ohne die sechs Schalter und ohne `grid_charge` kann das Plugin laden und entladen begrenzen, aber
+nicht aus dem Netz laden. Die Optionstexte von `work_mode`, `grid_charge` und
+`solar_export_when_battery_full` (zum Beispiel `Zero export to CT`, `Selling first`, `Enabled`)
+sind in der öffentlichen Dokumentation von SolarAssistant nicht beschrieben; sie stammen aus der
+Entwicklungsanlage. Das Plugin gleicht sie zur Laufzeit mit den Optionen der Entität ab und setzt
+nichts, was die Entität nicht anbietet.
+
+### Einstellungen des Plugins
+
+| Feld | Bedeutung | Beispiel |
+| --- | --- | --- |
+| `soc` | Ladestand in %. Vorgabe: der Sensor der SolarAssistant-Entitäten; ein eigener Zähler lässt sich einsetzen. | – |
+| `battery_power` / `battery_power_sign` | Optional: Akkuleistung mit Vorzeichen. SolarAssistant meldet Laden positiv (`charging_positive`). | – |
+| `battery_voltage` / `voltage_max_age_s` | Optional: gemessene Akkuspannung für die Umrechnung von Watt in Ampere und die Zeit, die eine Messung als aktuell gilt (Vorgabe 1800 s, 60 bis 21600). Ist der Sensor älter, `unavailable` oder `unknown`, gilt die zuletzt gemessene Spannung; die Nennspannung nur, solange noch keine gemessen wurde (siehe [Schreibvorgänge sparen](#schreibvorgänge-sparen)). | – / 1800 |
+| `target_control` | Ziel der Zeitfenster: `voltage` oder `capacity`. | `voltage` |
+| `charge_target` / `idle_target` | Ladeziel im aktiven Zeitfenster und Ruhewert der anderen. Leer: 55,2 V / 48,0 V bzw. 100 % / 10 %. Der Ruhewert muss kleiner als das Ladeziel sein. | 55,2 / 48,0 (AGM) |
+| `window_times` | Beginn der sechs Zeitfenster (hh:mm, Komma getrennt). SolarAssistant bietet dafür keine Entität an. | `01:00,05:00,09:00,13:00,17:00,21:00` |
+| `window_margin_min` | Nähe zur Fenstergrenze in Minuten, in der auch das Nachbarfenster geschaltet wird (Uhr des Wechselrichters kann abweichen). | 5 |
+| `battery_nominal_voltage` | Nennspannung für die Umrechnung ohne frische Messung. | 48 |
+| `grid_to_battery_efficiency` | Anteil der Netzenergie, der im Akku ankommt. Netzladestrom = Akkustrom ÷ Wirkungsgrad. | 0,93 |
+| `max_current_a` | Optional: Obergrenze für alle Ströme, wenn sie unter der Grenze des Wechselrichters liegen soll. Sonst gilt das Maximum der Entität. | 150 |
+| `normal_work_mode` / `export_work_mode` | Arbeitsmodus im Normalbetrieb und beim gewollten Entladen ins Netz. | `Zero export to CT` / `Selling first` |
+| `solar_export_when_full` | `unchanged` (Vorgabe), `enabled` oder `disabled`: wird mit jedem Befehl und bei der Rückgabe gesetzt. Während einer Einspeisesperre (siehe [Einspeisesperre](#einspeisesperre)) gilt immer `disabled`; danach bringt `unchanged` den Wert zurück, den das Plugin kurz vor der Sperre gesehen hat. | `unchanged` |
+| `grid_discharge_supported` | Entladen ins Netz erlauben (nur mit `work_mode`). Die globale Exportfreigabe bleibt zusätzlich nötig. | aus |
+| `readback_timeout_s` | Sekunden, bis ein nicht gemeldeter Wert erneut geschrieben wird. | 120 |
+| `current_step_a` / `current_step_percent` | Kleinste Stromänderung, die geschrieben wird: der größere Wert aus diesen Ampere und diesem Prozentsatz des Sollstroms (siehe [Schreibvorgänge sparen](#schreibvorgänge-sparen)). | 2 / 5 |
+
+### Was ein Befehl setzt
+
+| Befehl von EOS | Einstellungen im Wechselrichter |
+| --- | --- |
+| Automatik (Eigenverbrauch, auch die Rückgabe) | Netzladen in allen Zeitfenstern aus, Ziele auf den Ruhewert, Netzladestrom 0, Lade- und Entladestrom auf das Maximum, Arbeitsmodus normal, PV-Einspeisung wie eingestellt |
+| Grenzen (`limits`) | Lade- und Entladestrom = Leistung ÷ Spannung, ganze Ampere (abgerundet), zwischen 0 und dem Maximum; Netzladen aus |
+| Entladen sperren (`block_discharge`) | Entladestrom 0 |
+| Netzladen (`grid_charge`) | Netzladen nur im gerade gültigen Zeitfenster (Schalter und Ladeziel im selben Fenster); Netzladestrom = Ladeleistung ÷ Wirkungsgrad ÷ Spannung; Entladestrom 0. Nahe einer Fenstergrenze wird auch das Nachbarfenster geschaltet |
+| Entladen ins Netz (`grid_discharge`) | nur wenn erlaubt: Arbeitsmodus `export_work_mode` und Entladestrom nach der Leistung, Ladestrom 0; sonst nicht unterstützt |
+
+`max_grid_charge_current` begrenzt im Zeitfenster mit Netzladen den **gesamten** Ladestrom, nicht
+nur den Anteil aus dem Netz. Der PV-Anteil am Laden ist dann nicht mehr frei. Außerhalb des
+Netzladens steht er auf 0, wie es die bisherige Node-RED-Regel in der Entwicklungsanlage tut; das
+überschreibt einen eigenen Zeitplan des Wechselrichters für das Netzladen.
+
+### Einspeisesperre
+
+Das Plugin meldet `features.export_control`, wenn es die Entität `solar_export_when_battery_full`
+kennt und die Steuerung erlaubt ist. Trägt ein Befehl `export_allowed=False` (die Energiezentrale
+sendet das, solange der Einspeisepreis negativ ist, siehe [DOCS.md](DOCS.md#einspeisesperre-bei-negativem-preis)),
+setzt das Plugin zusätzlich zum Befehl:
+
+| Einstellung | Während der Sperre |
+| --- | --- |
+| `solar_export_when_battery_full` | `Disabled`, unabhängig von `solar_export_when_full` |
+| `work_mode` (falls zugeordnet) | `normal_work_mode`, wenn das ein Zero-Export-Modus ist (beginnt mit `Zero export`); sonst die erste Option der Auswahl, die mit `Zero export to CT` beginnt, sonst `Zero export to Load`; gibt es keine, wird der Befehl abgelehnt |
+
+Ein geplantes `grid_discharge` wird vom Kern in dieser Zeit zu `limits`. Die Ziele sind während der
+Sperre konstant, das Plugin schreibt also einmal zu Beginn und einmal am Ende (Schreibersparnis wie
+sonst). Mit `solar_export_when_full = unchanged` merkt sich das Plugin den Wert der Auswahl, den es
+kurz vor der Sperre gesehen hat, und stellt ihn am Ende zurück; er wird vergessen, sobald die
+Auswahl ihn meldet. Startet Home Assistant mitten in einer Sperre neu, ist dieser Wert weg: Die
+Auswahl bleibt dann auf `Disabled`. Mit `solar_export_when_full = enabled` endet die Sperre immer
+zuverlässig. Die Rückgabe an die Automatik stellt den gemerkten Wert ebenfalls zurück.
+
+### Schreiben und Rückmeldung
+
+SolarAssistant arbeitet Schreibaufträge nacheinander ab; ein geänderter Wert erscheint erst nach
+einigen Sekunden bis zu knapp einer Minute als Zustand in Home Assistant. Die Regelung wartet
+deshalb nie auf eine Antwort:
+
+- In jedem Zyklus vergleicht das Plugin den gewünschten mit dem gemeldeten Wert und schreibt nur,
+  was abweicht, in sinnvoller Reihenfolge (beim Netzladen zuerst Ziel und Strom, dann der Schalter;
+  beim Zurücknehmen zuerst sperren, dann lockern). Ein noch unterwegs befindlicher, anderer Wert
+  wird überschrieben, auch wenn der gemeldete Zustand zufällig dem neuen Ziel entspricht.
+- Meldet der Wechselrichter einen Wert nicht innerhalb von `readback_timeout_s`, wird er erneut
+  geschrieben, höchstens dreimal. Danach wird derselbe Wert erst nach sechs Stunden wieder
+  geschrieben (höchstens viermal am Tag), ein geänderter Sollwert sofort. Dazu gibt es eine Meldung
+  in der Diagnose („Einstellung nicht bestätigt“, ohne Entität und Wert); das Log läuft nicht voll.
+- Ist eine nötige Entität `unavailable` oder `unknown`, wird nichts geschrieben. Die Regelung
+  versucht es im nächsten Zyklus erneut; hält es an, erscheint eine Meldung.
+- Die Rückgabe wird ebenso zurückgelesen: Erst wenn alle Einstellungen den Ausgangszustand zeigen,
+  gilt sie als erledigt; fehlende Werte werden erneut geschrieben.
+- Im Probebetrieb wird nichts geschrieben und nicht gewartet; die Befehle erscheinen in der
+  Befehlsliste.
+
+### Schreibvorgänge sparen
+
+Der Wechselrichter speichert jede per Modbus geschriebene Einstellung im Flash-Speicher (EEPROM),
+der nur eine begrenzte Zahl von Schreibzyklen verträgt
+([Akkudoktor-EOS/EOS#1735](https://github.com/Akkudoktor-EOS/EOS/issues/1735)). Das Plugin
+schreibt deshalb nur, was sich wirklich ändert:
+
+- **Ströme mit Schritt.** Ein Lade-, Entlade- oder Netzladestrom wird nur geschrieben, wenn er vom
+  gemeldeten Wert um mindestens einen Schritt abweicht: den größeren Wert aus `current_step_a`
+  (Vorgabe 2 A) und `current_step_percent` (Vorgabe 5 %) des Sollstroms, bei 60 A also 3 A. Der
+  Sollstrom ist Leistung ÷ Spannung und ändert sich mit der Spannung. Ohne Schritt würde eine
+  Spannung, die über eine Rundungsgrenze wandert, ihn jeden Zyklus um 1 A ändern. Ein noch
+  unterwegs befindlicher Wert zählt wie ein gemeldeter. Mit 1 A und 0 % schreibt das Plugin jede
+  Änderung um ein Ampere.
+- **Immer sofort und genau:** 0 A (Entladen sperren, Entladen ins Netz mit Ladestrom 0, Netzladestrom
+  außerhalb des Netzladens), das Maximum (auch bei der Rückgabe in die Automatik) und mindestens
+  der Strom, den `required_discharge_w` einer Stützentladung braucht. Ein gemeldeter Strom über dem
+  eigenen Deckel `max_current_a` wird ebenfalls zurückgesetzt.
+- **Spannung halten.** Ströme sind Leistung ÷ Spannung. Ein Spannungssensor, der nur bei Änderung
+  meldet (SolarAssistant über MQTT), schweigt Minuten bis Stunden, auch wenn der Wert stimmt.
+  Eine Messung gilt `voltage_max_age_s` lang als aktuell. Ist sie älter, ist der Sensor
+  `unavailable` oder `unknown`, hat er nicht die Einheit V oder liegt der Wert außerhalb von 10 bis
+  1000 V, rechnet das Plugin mit der zuletzt gemessenen Spannung weiter (im Speicher gehalten, bis
+  zu sieben Tage). Die Nennspannung gilt nur bis zur ersten Messung nach dem Start und nach diesen
+  sieben Tagen. Sonst würde jeder Wechsel der Quelle den Strom um etwa 10 % verschieben (53 V
+  gegen 48 V), mehr als der Schritt, und ihn schreiben. Der Wechsel zwischen gemessener und
+  gehaltener Spannung schreibt für sich nichts. Nach einem Neustart von Home Assistant ist nichts
+  gemerkt, bis zur ersten Messung gilt die Nennspannung. Die Diagnose zeigt die Quelle
+  (`voltage_source`: `measured`, `held` oder `nominal`).
+- **Wiederholungen enden.** Ein nicht bestätigter Wert wird höchstens dreimal wiederholt; derselbe
+  Wert wird danach erst nach sechs Stunden wieder geschrieben, sodass ein Wechselrichter, der
+  zwischendurch aus war, trotzdem noch nachzieht (höchstens vier Schreibvorgänge am Tag und
+  Einstellung statt 144). Ändert sich der Sollwert, wird er sofort geschrieben.
+- **Schreibzähler.** Die Diagnose der Integration führt je Gerät `writes`: je Tag und Einstellung
+  die Zahl der Schreibvorgänge (die letzten sieben Tage, nach Name der Einstellung, ohne Entitäten;
+  nach einem Neustart beginnt der Zähler neu). Ein vorhandener Diagnosesensor eignet sich nicht
+  dafür: Die Sensoren für Plan, Freigabe und bestätigte Grenzen sind je ein Schalter für die ganze
+  Regelung, der Probebetriebssensor zeigt nur den letzten Befehl und nur im Probebetrieb. Schreibt
+  das Plugin eine Einstellung an einem Tag öfter als 48 Mal, steht einmal je Einstellung und Tag
+  eine Warnung im Log (`SolarAssistant setting written … times today`). 48 ist das Doppelte des
+  Takts, den ein stündlicher Planwechsel erzeugt (24 am Tag), und kommt nur bei flatternden Werten
+  oder einem Wert vor, der nicht ankommt.
+- Der Probebetrieb schreibt nichts und zählt nichts.
+
+Ein normaler Tag (Spannung schwankt um ±0,5 V, einmal Netzladen in der Nacht, einige Stunden
+Automatik und ein gesperrter Entladestrom, sonst stündlich wechselnde Grenzen) kostet damit etwa 47
+statt 388 Schreibvorgänge.
+
+### Grenzen
+
+- Ein Preis- oder Einspeisemodell hat das Plugin nicht: Es setzt nur die eingestellten
+  Arbeitsmodi und die Einstellung für die PV-Einspeisung. Ein Abregeln bei negativen Preisen
+  ist damit nicht abgedeckt.
+- Die Uhr des Wechselrichters kann abweichen. Das Plugin gleicht das nur durch den Abstand
+  `window_margin_min` an der Fenstergrenze aus.
+- Die offizielle SolarAssistant-Integration (mit anderer Kennung der Entitäten) wird nicht
+  erkannt; Entitäten lassen sich von Hand im Feld „Einstellungen aus SolarAssistant“ zuordnen.
+- Ohne Plan oder bei veraltetem Ladestand gibt der Kern den Speicher zurück (Automatik). Eine
+  Regel „nur mit frischem Ladestand über dem Minimum entladen“ gibt es im Kern nicht; mit
+  Automatik entlädt der Wechselrichter bis zu seiner eigenen Grenze.
 
 ## go-e Charger direkt über die lokale HTTP-API v2
 
@@ -1144,6 +1333,36 @@ Wallboxen reserviert die Flottenregelung bestätigte Stromvorgaben unabhängig v
 HA-Serviceaufrufen. Die erforderlichen `ids`-Schlüssel bleiben vorhanden, dürfen
 bei direktem Zugriff aber leere Werte enthalten.
 
+Ein Plugin, dessen Schreibzugriffe alle über den von der Energiezentrale übergebenen
+Home-Assistant-Adapter (`self.ha.set`) laufen, setzt `writes_via_home_assistant = True` (Klassenattribut
+von `BatteryDriver` und `WallboxDriver`, Standard `False`). Nur dann bietet die Energiezentrale den
+Probebetrieb an, der Schreibzugriffe zurückhält und festhält (siehe `README.md`). Ein Plugin mit eigenem
+Transport (Modbus, HTTP, OCPP) lässt das Attribut auf `False`; auch ein einzelner Schreibzugriff daran
+vorbei würde den Probebetrieb unterlaufen. Bestätigungen laufen über `confirmed_state`; im Probebetrieb
+kehrt es sofort mit dem gelesenen Zustand zurück.
+
+Ein Plugin mit eigenem Transport kann den Probebetrieb trotzdem anbieten, wenn es `shadow_capable = True`
+setzt (Klassenattribut von `WallboxDriver`). Es übergibt dann **jeden** Schreibzugriff zuerst an
+`self.ha.hold(schlüssel, wert)` (der Schlüssel ist der eigene Name der Einstellung, etwa `goe.amp`) und
+sendet nichts, solange der Aufruf `True` liefert. Im Probebetrieb darf es außerdem auf keine Rückmeldung
+warten und keine Wiederherstellung starten; es rechnet den gewünschten Zustand und hält ihn fest. Ohne
+Adapter (`self.ha` ist `None`) liefert `hold` nie `True`. Das go-e-Plugin (`goe_http_v2`) macht es so.
+
+### Ladestand halten (`soc_source`)
+
+`BatteryReading` hat das nachgestellte, optionale Feld `soc_source`. `BatteryDriver.read` setzt es
+bei jedem Ergebnis und überschreibt dabei einen Wert des Plugins: `'measured'`, `'held'` oder
+`'none'` (kein Ladestand). Gehalten wird nur ein Ladestand, den das Plugin mit
+`entity_reading(..., ('battery_soc',))` aus einer Home-Assistant-Entität liest (Generischer HA-Speicher,
+Fronius über HA, Victron über HA): Meldet die Entität nur bei Änderung und ist der Meldezeitpunkt älter
+als die Altersgrenze, aber jünger als `soc_hold_s` (Standard `SOC_HOLD_S`, 12 Stunden, Option
+`battery_soc_hold_h`; `0` schaltet das ab), gilt der Wert weiter und es entsteht kein Quellenproblem
+`stale`. Ist die Entität nicht verfügbar, unbekannt, fehlt oder ist ungültig, liefert
+`entity_reading` den zuletzt gelesenen Wert noch `DEVICE_READ_GRACE_S` (30 s). Plugins skalieren den
+Wert wie bisher selbst (der gehaltene Wert ist der Rückgabewert von `entity_reading`). Plugins mit eigener
+Verbindung (Modbus, HTTP, OCPP) und eigenen Messzeitpunkten sind nicht betroffen: ihr Ladestand gilt
+nur innerhalb von `soc_max_age`, `soc_source` ist dort `'measured'` oder `'none'`.
+
 ### Zusätzliche Messwerte als Sensoralternative
 
 Die Plugin-API 2 erhält eine additive, optionale Erweiterung. Vorhandene Plugins
@@ -1284,6 +1503,15 @@ Hardwaregrenzen als Tupel `(max_charge_w, max_discharge_w)` melden. `None` verwe
 die je Gerät konfigurierten Grenzen. Das Lesen darf keine Steuerbefehle auslösen;
 ungültige Grenzen verhindern neue Gruppenbefehle. Fronius-Modbus und der generische
 HA-Speicher melden ihre Register- beziehungsweise Leistungsentitätsgrenzen.
+
+`BatteryFeatures.export_control` (Standard `False`) meldet, dass das Plugin jede Netzeinspeisung
+stoppen kann, auch die der PV-Anlage. Dann gilt `BatteryCommand.export_allowed` (Standard `True`,
+nur ein echter Wahrheitswert ist erlaubt): Bei `False` darf die Anlage nicht ins Netz einspeisen.
+Die Energiezentrale sendet das nur, solange der Einspeisepreis negativ ist (oder unbekannt, wenn
+die Option es verlangt), und nie an ein Plugin ohne `export_control`; `BatteryDriver.apply`
+lehnt `export_allowed=False` dort mit `UnsupportedFeature('export control')` ab. Ein Plugin muss
+dann PV-Export und Entladen ins Netz sperren und beim nächsten Befehl mit `True` den früheren
+Zustand wiederherstellen (siehe SolarAssistant, [Einspeisesperre](#einspeisesperre)).
 
 `BatteryCommand` enthält zusätzlich optionale Angaben für Speicherpools:
 `min_soc`, `max_soc`, `net_demand_w` und `required_discharge_w` (Standard 0).

@@ -61,9 +61,12 @@ TIMEZONE_MAX_AGE_S = 3600
 PROFILE_NAME = re.compile(r'[A-Za-z0-9_.-]{1,64}\Z')
 
 class EOS:
-    def __init__(self, url, timeout=None):
-        """``timeout`` applies to every request to this EOS peer; validation passes none."""
+    def __init__(self, url, timeout=None, external=False):
+        """``timeout`` applies to every request to this EOS peer; validation passes none.
+
+        ``external``: another tool feeds and plans this EOS, so the writes below are refused."""
         self.url = base_url(url)
+        self.external = external
         self._configuration_lock = configuration_lock(self.url)
         if timeout is not None:
             set_backend_timeout(self.url, eos_timeout(timeout))
@@ -72,6 +75,11 @@ class EOS:
         # The last native answer and whether its outlook is final; a new run has another id.
         self._native = None
         self._outlook_final = False
+
+    def writable(self):
+        """Refuse a write to an EOS that another tool feeds (callers skip before; this is the safety net)."""
+        if self.external:
+            raise BackendError('EOS is planned externally', reason='eos_external_planning')
 
     def plan(self):
         return request(self.url + "/v1/energy-management/plan")
@@ -325,12 +333,14 @@ class EOS:
 
     def put_measurement(self, key, value, when, timeout=None):
         """Store one measured value at its time (EOS: PUT /v1/measurement/value)."""
+        self.writable()
         if not isinstance(key, str) or number(value) is None or when.utcoffset() is None:
             raise ValueError('Invalid EOS measurement')
         query = urlencode({'datetime': when.isoformat(), 'key': key, 'value': repr(float(value))})
         request(self.url + '/v1/measurement/value?' + query, method='PUT', timeout=timeout)
 
     def set_battery_limits(self, resource, minimum, maximum, capacity_wh=None, charge_w=None, discharge_w=None):
+        self.writable()
         if (type(minimum) is not int or type(maximum) is not int
                 or not 0 <= minimum < maximum <= 100):
             raise ValueError("Invalid stationary battery SoC limits")
@@ -371,6 +381,7 @@ class EOS:
         vehicles share wallboxes; otherwise the configured EOS capacity stays.
         Schema: devices/settings/batterysettings.py in Akkudoktor-EOS/EOS.
         """
+        self.writable()
         if capacity_wh is not None and (isinstance(capacity_wh, bool) or number(capacity_wh) is None
                                         or not 100 <= capacity_wh <= 1000000):
             raise ValueError('Invalid vehicle capacity')
@@ -414,6 +425,7 @@ class EOS:
         ``owned`` are the device ids this integration created; appliances configured in EOS by
         others stay untouched. Schema: devices/settings/homeappliancesettings.py in Akkudoktor-EOS/EOS.
         """
+        self.writable()
         with self._configuration_lock:
             devices = request(self.url + '/v1/config').get('devices')
             if not isinstance(devices, dict) or 'home_appliances' not in devices:
@@ -438,6 +450,7 @@ class EOS:
                 raise BackendError('EOS did not confirm the appliances', reason='settings_unconfirmed')
 
     def set_vehicle_goal(self, resource, target, departure):
+        self.writable()
         with self._configuration_lock:
             self._set_vehicle_goal(resource, target, departure)
 

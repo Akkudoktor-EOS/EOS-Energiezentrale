@@ -4,14 +4,18 @@ from collections.abc import Mapping
 from datetime import datetime, timezone
 import json
 import logging
+import re
 from time import monotonic
 
-from homeassistant.helpers import entity_registry as er
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er, translation
 
-from ..energy.control.appliances import BUTTONS, SWITCHES, Appliances, domain
+from ..energy.control.appliances import BUTTONS, RELEASES, SELECTS, SWITCHES, Appliances, domain
 from ..energy.control.controller import Controller
 from ..energy.sdk.failures import BackendError
+from ..energy.sdk.planning import external_planning
 from ..energy.sdk.power_supply import PowerSupplyReading, configured_supply, requires_pause
+from ..flow.detect import PROGRAM_STARTS
 
 _LOGGER = logging.getLogger(__name__)
 # EOS gets the runs at once after a change; otherwise they are checked at this interval.
@@ -24,6 +28,16 @@ COMMAND_TIMEOUT_S = 15
 # An older grid reading is no basis for an automatic start.
 GRID_MAX_AGE_S = 45
 OPERATIONS = ('save', 'remove', 'schedule', 'cancel', 'start', 'finish')
+# Most options of a selection offered as programs.
+MAX_PROGRAMS = 100
+# The field a start that waits for its device names.
+HOLD_FIELDS = {'program_missing': 'program', 'release_missing': 'release_entity', 'appliance_not_ready': 'state_entity',
+               'power_on_unanswered': 'power_switch'}
+# Waits that call for a look at the device; the others are only information.
+HOLD_WARNINGS = frozenset({'program_missing', 'power_on_unanswered'})
+# The language the panel got from Home Assistant; it names a translation file, so nothing else is passed on.
+LANGUAGE = re.compile(r'[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})?')
+MAX_LABEL = 120
 # Settings the Home Assistant entities of an appliance change.
 ENTITY_FIELDS = frozenset({'auto', 'energy_wh', 'duration_min'})
 
@@ -49,12 +63,15 @@ class ApplianceService:
         """Stored appliances (executor only); a damaged file is reported and left as it is."""
         if self.appliances is None and self.readable:
             appliances = Appliances(self.app.config.directory, self.app.config.zone)
+            appliances.external = external_planning(self.app.config.options)
             try:
                 appliances.load()
             except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
                 self.readable = False
                 self.coordinator.report_failure('appliances', error, 'appliances_unreadable')
             else:
+                # Starts of appliances in shadow mode are recorded next to the commands of the control areas.
+                appliances.shadow = getattr(self.app, 'shadow', None)
                 self.appliances = appliances
         return self.appliances
 
@@ -83,6 +100,11 @@ class ApplianceService:
             self.coordinator.issue_log.update('appliances_command', [
                 {'id': f'appliance/{identity}', 'code': 'appliance_command', 'scope': f'appliance/{identity}',
                  'severity': 'warning', 'details': details} for identity, details in appliances.failures.items()])
+            # A start that waits for the device is no failure: it is reported once and resolved when it goes on.
+            self.coordinator.issue_log.update('appliances_waiting', [
+                {'id': f'appliance/{identity}', 'code': 'appliance_waiting', 'scope': f'appliance/{identity}',
+                 'severity': 'warning' if reason in HOLD_WARNINGS else 'info',
+                 'details': {'reason': reason, 'fields': [HOLD_FIELDS[reason]]}} for identity, reason in appliances.held.items()])
             self.coordinator.issue_log.update('appliances_storage', [
                 {'id': 'appliances/storage', 'code': 'appliances_unsaved', 'scope': 'appliances', 'severity': 'warning'}]
                 if appliances.unsaved else [])
@@ -135,17 +157,90 @@ class ApplianceService:
 
     # Panel requests ----------------------------------------------------------------------------
     def choices(self):
-        """Entities that can be assigned; reads HA's state machine in the event loop."""
-        result = {'control': [], 'power': []}
+        """Entities that can be assigned; reads HA's state machine in the event loop.
+
+        ``programs`` lists the options of every selection that may start a program. Release and state
+        entities are only read, so entities controlled elsewhere stay on offer for them.
+        """
+        result = {'control': [], 'power': [], 'release': [], 'state': [], 'switch': [], 'programs': {}, 'chosen': {}}
         taken = self.reserved() | self.own_entities()
         for state in self.coordinator.hass.states.async_all():
+            row = {'entity': state.entity_id, 'name': state.name}
+            if state.domain in RELEASES:
+                result['release'].append(row)
+            elif state.domain == 'sensor' and state.attributes.get('device_class') == 'enum':
+                result['state'].append(row)
             if state.entity_id in taken:
                 continue
-            kind = ('control' if state.domain in SWITCHES | BUTTONS else 'power' if state.domain == 'sensor'
+            kind = ('control' if state.domain in SWITCHES | BUTTONS | SELECTS else 'power' if state.domain == 'sensor'
                     and state.attributes.get('unit_of_measurement') in ('W', 'kW') else None)
             if kind:
-                result[kind].append({'entity': state.entity_id, 'name': state.name})
-        return {kind: sorted(rows, key=lambda row: (row['name'].casefold(), row['entity'])) for kind, rows in result.items()}
+                result[kind].append(row)
+            if state.domain in SWITCHES:
+                # Switches that switch the device on before its program starts; never one controlled elsewhere.
+                result['switch'].append(row)
+            options = state.attributes.get('options') if state.domain in SELECTS else None
+            if isinstance(options, (list, tuple)):
+                result['programs'][state.entity_id] = [item for item in options if isinstance(item, str)][:MAX_PROGRAMS]
+                if chosen := self.chosen_program(state.entity_id):
+                    result['chosen'][state.entity_id] = chosen
+        return {**{kind: sorted(rows, key=lambda row: (row['name'].casefold(), row['entity']))
+                   for kind, rows in result.items() if isinstance(rows, list)},
+                'programs': result['programs'], 'chosen': result['chosen']}
+
+    async def program_labels(self, programs, language):
+        """The names Home Assistant shows for the options of selections, as {entity: {option: text}} (event loop).
+
+        These are Home Assistant's own translations of the states of a selection
+        (``component.<platform>.entity.select.<translation key>.state.<option>``), in the language of the
+        panel's user. The option itself stays what is stored and sent; an option without a translation, a
+        selection without a translation key or a translation that cannot be loaded simply has no name.
+        """
+        hass = self.coordinator.hass
+        registry = er.async_get(hass)
+        prefixes, platforms = {}, set()
+        for entity_id in programs:
+            entry = registry.async_get(entity_id)
+            if entry is not None and entry.translation_key and entry.platform:
+                prefixes[entity_id] = f'component.{entry.platform}.entity.select.{entry.translation_key}.state.'
+                platforms.add(entry.platform)
+        if not prefixes:
+            return {}
+        language = language if isinstance(language, str) and LANGUAGE.fullmatch(language) else hass.config.language
+        try:
+            texts = await translation.async_get_translations(hass, language, 'entity', platforms)
+        except (HomeAssistantError, OSError, ValueError):
+            return {}
+        labels = {}
+        for entity_id, prefix in prefixes.items():
+            found = {option: text[:MAX_LABEL] for option in programs[entity_id]
+                     if isinstance(text := texts.get(prefix + option), str) and text.strip()}
+            if found:
+                labels[entity_id] = found
+        return labels
+
+    def chosen_program(self, entity_id):
+        """The program an appliance shows as chosen, or ''; read in the event loop.
+
+        That is the state of the selection itself when it is one of its options. A selection that starts
+        programs shows none while idle; then the only other selection of the same device whose state is one of
+        these options holds it (Home Connect: "selected program").
+        """
+        hass = self.coordinator.hass
+        state = hass.states.get(entity_id)
+        options = state.attributes.get('options') if state is not None else None
+        if not isinstance(options, (list, tuple)):
+            return ''
+        if state.state in options:
+            return state.state
+        registry = er.async_get(hass)
+        entry = registry.async_get(entity_id)
+        if entry is None or not entry.device_id:
+            return ''
+        found = {other.state for item in er.async_entries_for_device(registry, entry.device_id)
+                 if item.domain == 'select' and item.entity_id != entity_id
+                 and (other := hass.states.get(item.entity_id)) is not None and other.state in options}
+        return found.pop() if len(found) == 1 else ''
 
     def reserved(self):
         """Every entity controlled elsewhere in the integration, e.g. the switch of any wallbox."""
@@ -184,14 +279,36 @@ class ApplianceService:
                                  er.async_entries_for_config_entry(registry, self.coordinator.entry.entry_id))
         return self.own
 
-    async def async_request(self, values):
-        """List the appliances, or apply exactly one operation first."""
+    def program_advice(self, appliances):
+        """Appliances started by a switch although their device has a selection that starts programs (event loop).
+
+        Home Connect: the power switch only turns the device on, the program starts with the "active program".
+        Nothing is changed; the panel only says so.
+        """
+        registry = er.async_get(self.coordinator.hass)
+        found = {}
+        for row in appliances.rows or []:
+            entity = row['config']['entity']
+            entry = registry.async_get(entity) if domain(entity) in SWITCHES else None
+            spec = PROGRAM_STARTS.get(getattr(entry, 'platform', None))
+            if spec is not None and entry.device_id and any(
+                    item.domain == 'select' and item.translation_key == spec.select
+                    for item in er.async_entries_for_device(registry, entry.device_id)):
+                found[row['config']['id']] = 'program_start'
+        return found
+
+    async def async_request(self, values, language=None):
+        """List the appliances, or apply exactly one operation first.
+
+        ``language`` is the one of the panel's user; it only decides the names shown for programs.
+        """
         coordinator = self.coordinator
         if coordinator.closing:
             raise ValueError('Integration is stopping')
         if len(values) > 1 or values.keys() - set(OPERATIONS):
             raise BackendError('Unknown appliance request', reason='unknown_fields')
         choices = self.choices()
+        choices['labels'] = await self.program_labels(choices['programs'], language)
         async with coordinator.work_lock:
             def run():
                 with self.app.lock:
@@ -270,6 +387,7 @@ class ApplianceService:
         if appliances is None or self.coordinator.closing:
             return
         self.own_entities()
+        appliances.advice = self.program_advice(appliances)
         for command in appliances.take_commands():
             # A newer command replaces one Home Assistant has not finished yet.
             previous = self.command_tasks.get(command.identity)
@@ -282,10 +400,11 @@ class ApplianceService:
     async def _command(self, appliances, command):
         coordinator, error = self.coordinator, None
         kind = domain(command.entity)
-        service = 'press' if kind in BUTTONS else 'turn_on' if command.on else 'turn_off'
+        service = 'select_option' if kind in SELECTS else 'press' if kind in BUTTONS else 'turn_on' if command.on else 'turn_off'
+        data = {'entity_id': command.entity, **({'option': command.option} if kind in SELECTS else {})}
         try:
             async with asyncio.timeout(COMMAND_TIMEOUT_S):
-                await coordinator.hass.services.async_call(kind, service, {'entity_id': command.entity}, blocking=True)
+                await coordinator.hass.services.async_call(kind, service, data, blocking=True)
         except Exception as caught:
             error = caught
         async with coordinator.work_lock:
@@ -302,6 +421,8 @@ class ApplianceService:
         """Send changed runs and starts to EOS in the background; without appliances EOS is not asked."""
         if self.task and not self.task.done():
             return
+        if appliances.external:
+            return  # Another tool plans EOS: nothing is registered there, the plan is only read.
         desired, started = appliances.devices(), appliances.started()
         if not desired and not appliances.published:
             return

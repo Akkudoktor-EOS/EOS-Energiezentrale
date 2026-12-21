@@ -81,7 +81,13 @@ Regelung läuft weiter) und `appliances_eos`, wenn EOS die Läufe nicht übernim
 Enden und verpasste Zeitfenster erscheinen als `Appliance run started/finished/missed its window:
 appliance=<kennung>`. Ein fehlgeschlagener oder unbestätigter Schaltbefehl erscheint als `appliance_command`
 mit der Kennung `appliance/<kennung>` und dem Grund (`entity_unavailable`, `settings_unconfirmed`,
-`entity_in_use`), solange er besteht, und danach als behoben. `appliances_unsaved` steht an,
+`entity_in_use`), solange er besteht, und danach als behoben. Ein Start über eine Programmauswahl, der auf das
+Gerät wartet, erscheint nicht als Fehler, sondern einmal je Änderung als Hinweis `appliances_waiting` (Kennung
+`appliance_waiting`, Grund `release_missing` Fernstart nicht freigegeben, `appliance_not_ready` Gerät nicht
+bereit, `program_missing` Programm nicht mehr angeboten oder `power_on_unanswered` Gerät eingeschaltet, aber nicht
+bereit; die beiden Letzten als Warnung) und danach als behoben. Das Einschalten selbst steht einmal je Start als
+`Appliance switched on for its start: appliance=<kennung>` im Protokoll.
+`appliances_unsaved` steht an,
 solange eine bereits geltende Entscheidung (Ausschalten, Entzug des automatischen Starts) nicht gespeichert
 werden konnte. Befehle an Geräte laufen außerhalb des
 Regeltakts; ein hängendes Gerät verzögert Speicher und Wallbox nicht.
@@ -352,6 +358,19 @@ Ein Ursachenwechsel wird als Änderung, Laden oder das Ende der Freigabe als Beh
 protokolliert. Der Hinweis beeinflusst die Regelung nicht. Ohne Fahrzeug-SoC (Gastfahrzeug
 oder Fahrzeug ohne SoC-Sensor) erscheint er auch, wenn das Fahrzeug voll ist.
 
+Die Prüfung der Messwerte des Hauses (PV, Netz, Hausverbrauch) liest Stundenmittel von sieben
+Tagen aus der Statistik von Home Assistant und dem lokalen Verlauf, zwei Minuten nach dem
+Start und danach täglich (stündlich, solange der Verlauf fehlt). Findet sie etwas, erscheint
+der Hinweis `measurement_check` (Kennung `system/measurement_check`, Stufe Info) mit den
+betroffenen Messgrößen; die Einzelheiten stehen in der Diagnose der Messquellen. Ein
+Prüffehler erscheint nur als WARNING `Measurement check failed (<Ausnahmetyp>)` (in der
+Einrichtung: `Measurement check could not run (<Ausnahmetyp>)`) und beeinflusst die Regelung
+nie. Beim Einschalten der Steuerung muss ein klarer Befund einmal bestätigt werden
+(INFO `Measurement check: findings confirmed when the control was switched on: <Befundcodes>`);
+die Steuerung wird nie gesperrt. Gespeichert wird nur, welche Befunde bestätigt wurden
+(`measurement_check.json`). Zahlen der Prüfung, Sensornamen und Messwerte stehen weder im
+Log noch im Hinweis.
+
 Kann die EOS-Prognose nicht gelesen werden, erscheint `forecast` (Kennung
 `system/forecast`) mit der festen Ursache unter `details.reason`: `timeout` (EOS antwortet
 nicht rechtzeitig), `unreachable` (keine Verbindung), `http_error` (EOS meldet einen
@@ -370,6 +389,12 @@ Energiezentrale deshalb ein Ladeziel ersatzweise selbst, erscheint `plan_fallbac
 `details.reason` `charge` oder `wait` und `details.prices`. Das Log enthält nur
 `Vehicle plan fallback: state=…`, ohne Ladestand, Ziel oder Preise; fehlen die Preise, zusätzlich
 den Ausnahmetyp. Mit einem gültigen Plan wird der Hinweis als behoben protokolliert.
+
+Die Einspeisesperre bei negativem Preis erscheint als `export_block` (Kennung `system/export_block`,
+Stufe info) mit `details.reason` `negative_price`, `price_unknown` oder `unsupported` (der
+Speicher-Baustein kann die Einspeisung nicht sperren). Das Log enthält je Wechsel eine Zeile
+`Export block: state=…`, ohne Preise; ein nicht lesbarer Einspeisetarif steht als Warnung mit dem
+Ausnahmetyp im Log, die Regelung läuft mit der zuletzt gelesenen Reihe weiter.
 
 Kann die Zuordnung von Fahrzeugen zu Wallboxen nicht in `assignment.json` gespeichert
 werden, erscheint `assignment_save` (Kennung `system/assignment_save`) mit dem
@@ -642,6 +667,19 @@ as a change; charging or the end of the release as resolved. The notice never af
 control. Without a vehicle SoC (guest vehicle or vehicle without SoC sensor) it also
 appears when the vehicle is full.
 
+The check of the house measurements (PV, grid, house consumption) reads hourly means of
+seven days from the Home Assistant statistics and the local history, two minutes after
+the start and then daily (hourly while there is no history). If it finds something, the
+notice `measurement_check` (ID `system/measurement_check`, level info) appears with the
+measurements concerned; the details are in the diagnostics of the measurement sources. A
+failing check only appears as the WARNING `Measurement check failed (<exception type>)` (in
+the setup: `Measurement check could not run (<exception type>)`) and never affects control.
+A clear finding must be confirmed once when the control is switched on (INFO
+`Measurement check: findings confirmed when the control was switched on: <finding codes>`);
+the control is never locked. Only which findings were confirmed is stored
+(`measurement_check.json`). Numbers of the check, sensor names and measured values appear
+neither in the log nor in the notice.
+
 If the EOS forecast cannot be read, `forecast` (ID `system/forecast`) appears with the
 fixed cause in `details.reason`: `timeout` (EOS did not answer in time), `unreachable`
 (no connection), `http_error` (EOS returned an HTTP error), `start_unknown` (the
@@ -658,6 +696,12 @@ own, `plan_fallback` (ID `system/plan_fallback` or `vehicle/<n>/plan_fallback`) 
 warning with `details.reason` `charge` or `wait` and `details.prices`. The log only contains
 `Vehicle plan fallback: state=…` without SoC, goal or prices; without prices also the exception
 type. A valid plan logs the notice as resolved.
+
+The grid export block at a negative price appears as `export_block` (ID `system/export_block`,
+severity info) with `details.reason` `negative_price`, `price_unknown` or `unsupported` (the
+storage plugin cannot block grid export). The log has one `Export block: state=…` line per change,
+without prices; an unreadable feed-in tariff is logged as a warning with the exception type, and
+control goes on with the last series read.
 
 If the assignment of vehicles to wallboxes cannot be saved to `assignment.json`,
 `assignment_save` (ID `system/assignment_save`) appears with the exception type.

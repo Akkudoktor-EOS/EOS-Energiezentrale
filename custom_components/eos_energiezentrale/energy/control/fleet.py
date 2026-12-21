@@ -5,6 +5,7 @@ import json
 import re
 
 from ..sdk.states import reading
+from .failsafe import failsafe_inputs
 from .controller import SHARED_BATTERY_SETTINGS, Controller
 from ..eos.measurements import device_samples
 from ..measurements.consumption import ConsumptionBalance, apply_balance, split_vehicles
@@ -172,11 +173,14 @@ class FleetController(Controller):
         self.fleet_display_values=DisplayValues(options.get("display_hold_s",900))
         self.fleet_consumption=ConsumptionBalance()
         self.fleet_alignment=ChargeTransitionDisplay(options.get("display_hold_s",900),options.get("display_transition_s",30))
+        shadow=None
         for index,(identity,values) in enumerate(vehicles):
             child_dir=directory if index==0 else directory/"vehicles"/identity
             child_dir.mkdir(parents=True,exist_ok=True)
             proxy=MeteredAdapter(ha,values,identity,self.targets)
-            config=Configuration(values,proxy,child_dir)
+            # One shadow mode state for the site: loaded with the primary configuration, shared by the others.
+            config=Configuration(values,proxy,child_dir,shadow=shadow)
+            shadow=config.shadow
             config.wallbox.diagnostic_scope = f'vehicle/{index+1}/wallbox'
             if index==0:
                 self.battery_driver=config.battery
@@ -202,6 +206,7 @@ class FleetController(Controller):
             # assumption that devices may still hold commands after a crash.
             controller.scope = dict(self.scope)
             controller.eos_prices = self.eos_prices
+            controller.export_block = self.export_block
             controller.owned = self.armed
             self.controllers.append((identity,controller,proxy))
         self.fleet_resources={self.config.options["battery_resource"],*(app.config.options["vehicle_resource"] for _,app,_ in self.controllers)}
@@ -288,6 +293,7 @@ class FleetController(Controller):
             # The snapshot only holds for this cycle: a release afterwards needs current states.
             for _,_,proxy in self.controllers:
                 proxy.rows=None
+            self.close_shadow_cycle(now)
         for _,app,_ in self.controllers:
             app.send_measurements()
 
@@ -377,7 +383,7 @@ class FleetController(Controller):
         self.live["house_total"]=self.live.get("house_total_measured")
         commanded=[app.commanded_car_w for _,app,_ in self.controllers]
         balance=self.fleet_consumption.update(self.live,now,car_enabled=True,heat_enabled=bool(opts["heat_entity"]),
-            commanded_car_w=sum(commanded) if self.armed and all(value is not None for value in commanded) else None,
+            commanded_car_w=sum(commanded) if self.real_domains() and all(value is not None for value in commanded) else None,
             island=supply_view(self.power_supply,now)['state']=='backup')
         balance["consumers"].update({"car/"+identity:value for identity,value in
             split_vehicles(balance["consumers"]["car"],actual,self.targets).items()})
@@ -415,7 +421,7 @@ class FleetController(Controller):
         car_times=[instant(rows.get(proxy.ids["power"],{}).get("last_reported") or rows.get(proxy.ids["power"],{}).get("last_updated")) for _,_,proxy in self.controllers]
         times["car"]=min(car_times) if all(car_times) else None
         commands=[app.last_write for _,app,_ in self.controllers if app.last_write is not None]
-        expected=sum(max(self.targets.get(identity,0),actual[identity] or 0) for identity,_,_ in self.controllers) if 'vehicle' in self.control_domains() else None
+        expected=sum(max(self.targets.get(identity,0),actual[identity] or 0) for identity,_,_ in self.controllers) if 'vehicle' in self.real_domains() else None
         self.flow_display=self.fleet_alignment.update(self.live,times,now,True,bool(opts["heat_entity"]),self.display,
             expected_car_w=expected,command_at=max(commands) if commands else None)
         for payload in snapshots:
@@ -429,19 +435,25 @@ class FleetController(Controller):
                 report[status]=sorted((set(report[status])-set(shared_keys))|set(shared_sources[status]))
         self.history.write(now,self.live)
         if ('battery' not in self.control_domains() or any(app.backup_paused for _,app,_ in self.controllers)
-                or not any(app.owned for _,app,_ in self.controllers)):
+                or not any(app.control_started for _,app,_ in self.controllers)):
             self.grid_charge_refused(None)
+            self.export_block_ended()
+            self.update_failsafe(None,None,active=False)
+            self.live['battery_failsafe']='off'
             return
         self.control_step="battery_control"
         battery=self.read_control_input(self.battery_driver,rows,now,'battery_read')
+        self.live['battery_soc_source']=battery.soc_source or ('none' if battery.soc is None else 'measured')
         if 'battery_read' in self.read_hold:
             # A held storage reading keeps the last confirmed storage command, within the import limit.
             if self.held_charge_unsafe(grid):
-                self.battery_call(self.battery_driver.apply,self.battery_dispatch(BatteryCommand('limits'),self.live),rows,grid=grid)
+                self.battery_call(self.battery_driver.apply,self.battery_dispatch(self.export_guard(BatteryCommand('limits'),now),self.live),rows,grid=grid)
             return
         order=self.order_for(opts["battery_resource"],now)
+        self.live['battery_failsafe']=self.update_failsafe(order,battery.soc)
+        order,soc=failsafe_inputs(order,battery.soc,self.config.daily["battery_min_soc"])
         pending=sum(app.vehicle_increase(boxes[key],now) for key,app,_ in self.controllers)
-        command=battery_command(order,battery.soc,{**opts,**self.planned_powers(),"import_reserve_w":self.import_reserve(pending),"battery_min_soc":self.config.daily["battery_min_soc"],
+        command=battery_command(order,soc,{**opts,**self.planned_powers(),"import_reserve_w":self.import_reserve(pending),"battery_min_soc":self.config.daily["battery_min_soc"],
             "battery_max_soc":self.config.daily["battery_max_soc"]},self.config.daily["battery_pv_support"] and
             any(app.pv_session and app.read_control_input(app.config.wallbox,rows,now,'wallbox_read').charging
                 for _,app,_ in self.controllers),
@@ -453,6 +465,9 @@ class FleetController(Controller):
             command=self.limit_import(command,grid,battery.discharge,battery.charge,pending,now)
         if any(app.pv_support.active for _,app,_ in self.controllers):
             command=BatteryCommand('limits',0,opts['battery_discharge_w'])
+        # After the import limit and the PV support: the last word before the command is sent.
+        command=self.export_guard(command,now)
+        self.live['export_block']=self.export_block.state
         if command is None:
             self.battery_call(self.battery_driver.release,rows,grid=grid)
             self.grid_charge_refused(None)

@@ -629,7 +629,13 @@ class EOSSetup:
             fees = patch.setdefault('elecfee', {'provider': 'ElecFeeFixed', 'elecfeefixed': {}})['elecfeefixed']
             fees.update(feedin_amt_kwh=window(amount), feedin_percent_amt=window(0))
 
+    def refuse_external(self):
+        """The setup writes the EOS configuration and starts planning: not for an EOS another tool plans."""
+        if getattr(self.eos, 'external', False):
+            rejected('eos_external_planning')
+
     def preview(self, draft, hardware):
+        self.refuse_external()
         with self.eos._configuration_lock:
             current = self.configuration()
             api, schema = self.schema()
@@ -669,6 +675,7 @@ class EOSSetup:
             return {'token': token, 'changes': changes, 'expires_seconds': TTL}
 
     def apply(self, token, hardware, before_write=lambda: None):
+        self.refuse_external()
         with self.eos._configuration_lock:
             pending = self.pending
             if (not isinstance(token, str) or not pending or not secrets.compare_digest(token, pending['token'])

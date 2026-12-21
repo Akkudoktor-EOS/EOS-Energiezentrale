@@ -18,13 +18,45 @@ def test_draft_has_no_manual_release_version(project):
 
 
 @pytest.mark.parametrize('sections,expected',[
-    ({**EMPTY,'Features':['- New feature.']},'0.20.0'),
+    ({**EMPTY,'Features':['- New feature.']},'0.19.1'),
     ({**EMPTY,'Bugfixes':['- Correction.']},'0.19.1'),
     ({**EMPTY,'Security':['- Security fix.']},'0.19.1'),
     ({**NOTES,'Breaking Changes':['- Incompatible API.']},'1.0.0'),
 ])
-def test_version_increment_uses_only_new_category_entries(sections, expected):
+def test_without_a_chosen_step_only_the_patch_number_rises_also_for_features(sections, expected):
     assert release.next_version('0.19.0',sections)==expected
+
+
+@pytest.mark.parametrize('bump,sections,expected',[
+    ('minor',{**EMPTY,'Bugfixes':['- Correction.']},'0.20.0'),
+    ('minor',NOTES,'0.20.0'),
+    ('major',{**EMPTY,'Bugfixes':['- Correction.']},'1.0.0'),
+    # Breaking Changes never ship as patch or minor, whatever step was chosen.
+    ('patch',{**EMPTY,'Breaking Changes':['- Incompatible API.']},'1.0.0'),
+    ('minor',{**EMPTY,'Breaking Changes':['- Incompatible API.']},'1.0.0'),
+])
+def test_the_step_chosen_at_the_start_raises_minor_or_major(bump, sections, expected):
+    assert release.next_version('0.19.4',sections,bump)==expected
+
+
+@pytest.mark.parametrize('bump',['', 'Minor', 'feature', None])
+def test_an_unknown_step_stops_the_release_before_any_lookup(project, bump):
+    with pytest.raises(ValueError,match='patch, minor or major'):
+        release.next_version('0.19.0',NOTES,bump)
+    github=Repository()
+    with pytest.raises(ValueError,match='patch, minor or major'):
+        plan(project,github,'stable',bump=bump)
+    assert github.writes==[]
+
+
+@pytest.mark.parametrize('channel,expected',[('stable','0.19.1'),('rc','0.19.1rc1'),('dev','0.19.1dev1')])
+def test_a_feature_release_without_a_chosen_step_is_a_patch_release(project, channel, expected):
+    assert plan(project,Repository(),channel,bump='patch')['version']==expected
+
+
+@pytest.mark.parametrize('bump,expected',[('minor','0.20.0rc1'),('major','1.0.0rc1')])
+def test_release_candidates_follow_the_chosen_step(project, bump, expected):
+    assert plan(project,Repository(),'rc',bump=bump)['version']==expected
 
 
 def other_source(github, sha):
@@ -96,7 +128,8 @@ def test_retry_reuses_version_release_and_metadata_commit_even_on_a_different_da
     github=Repository();first=plan(project,github,channel)
     release.publish_build(github,first)
     count=len(github.writes)
-    second=release.build_plan(project,github,SOURCE,channel,'123',first['origin']['branch'],today='2026-11-18')
+    second=release.build_plan(project,github,SOURCE,channel,'123',first['origin']['branch'],today='2026-11-18',
+                              bump='minor')
     assert second['version']==first['version']
     assert second['origin']['date']=='2026-11-17'
     release.publish_build(github,second)
@@ -111,7 +144,7 @@ def test_next_release_does_not_repeat_old_draft_bullets_or_feature_increment(pro
     (project/'CHANGELOG.md').write_text(text,encoding='utf-8')
     github.files[following,'CHANGELOG.md']=text
     github.commits[following]={'sha':following,'tree':{'sha':'1'*40},'parents':[{'sha':SOURCE}]}
-    build_plan=plan(project,github,'stable',source=following)
+    build_plan=plan(project,github,'stable',source=following,bump='patch')
     assert build_plan['version']=='0.20.1'
     assert 'automatic releases' not in build_plan['notes']
     assert 'Fix the next problem' in build_plan['notes']
@@ -171,7 +204,7 @@ def test_squash_merged_stable_snapshot_allows_following_branch_release(project):
         {'sha':'c'*40, 'commit':{'tree':github.commits[SOURCE]['tree']}},
         {'sha':following, 'commit':{'tree':github.commits[following]['tree']}},
     ]
-    build_plan = plan(project, github, source=following)
+    build_plan = plan(project, github, source=following, bump='patch')
     assert build_plan['version'] == '0.20.1dev1'
     assert 'automatic releases' not in build_plan['notes']
     assert 'Fix the next problem' in build_plan['notes']
@@ -265,7 +298,7 @@ def test_dependency_patch_update_without_entry_gets_an_automatic_bugfix_note(pro
         plan(project, github)
     # The Dependabot case: only the pin changes, nobody wrote a changelog entry.
     dependencies(project, github, 'homeassistant==2026.11.1\npytest==9.2.0\n', 'homeassistant==2026.11.2\npytest==9.2.0\n')
-    result = plan(project, github, 'stable')
+    result = plan(project, github, 'stable', bump='patch')
     assert result['version'] == '0.19.1'
     assert ('- Abhängigkeit `homeassistant` von 2026.11.1 auf 2026.11.2 aktualisiert '
             '(`requirements-test.txt`); automatisch erfasst.') in result['notes']
@@ -299,7 +332,7 @@ def test_sha_only_dependabot_action_update_gets_a_patch_without_a_written_entry(
         dependencies(project, github, f'steps:\n  - uses: home-assistant/actions/hassfest@{old}\n',
                      f'steps:\n  - uses: home-assistant/actions/hassfest@{new}\n',
                      f'.github/workflows/{name}.{suffix}')
-    result = plan(project, github, 'stable')
+    result = plan(project, github, 'stable', bump='patch')
     assert result['version'] == '0.19.1'
     entry = f'- GitHub Action `home-assistant/actions/hassfest` von Commit `{old}` auf Commit `{new}` aktualisiert (CI); automatisch erfasst.'
     assert result['notes'].count(entry) == 1
@@ -449,7 +482,7 @@ def test_exact_npm_alias_updates_get_automatic_release_notes(project, name, targ
                  json.dumps({'devDependencies': {name: f'npm:{target}@{old}'}}),
                  json.dumps({'devDependencies': {name: f'npm:{target}@{new}'}}),
                  release.FRONTEND_PACKAGE)
-    result = plan(project, github, 'stable')
+    result = plan(project, github, 'stable', bump='patch')
     assert result['version'] == '0.19.1'
     assert f'`{name}` von {old} auf {new} aktualisiert (`frontend/package.json`)' in result['notes']
 

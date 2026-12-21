@@ -15,9 +15,20 @@ from custom_components.eos_energiezentrale.energy.model.domain import (
 from custom_components.eos_energiezentrale.energy.sdk import BatteryReading
 from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryCommand, WallboxDriver
 from helpers.common import NOW, instruction
-from helpers.controller import case, reading  # noqa: F401 (fixture)
+from helpers.controller import case as plain_case, export_positive_meter, reading  # noqa: F401 (fixture)
 
 MONOTONIC = 'custom_components.eos_energiezentrale.energy.control.controller.monotonic'
+
+
+@pytest.fixture(params=[False, True], ids=['import positive', 'export positive'])
+def case(plain_case, request):
+    """Every test of the controller runs for a grid sensor that counts import as positive and for one that counts
+    export as positive (option ``grid_power_sign``): the control must not tell them apart."""
+    if request.param:
+        export_positive_meter(plain_case)
+    return plain_case
+
+
 # Without the hold time between changes only the meter readings decide on a rise.
 NO_HOLD = patch('custom_components.eos_energiezentrale.energy.model.domain.GRID_CHARGE_HOLD_S', 0)
 
@@ -174,6 +185,12 @@ def test_after_a_cut_grid_charging_rises_only_after_the_hold_time(case):
         340: 1000,
         380: 3200,  # Once the hold time has passed it rises.
     }
+
+
+def test_the_grid_the_control_reads_has_import_positive_whatever_the_sensor_shows(case):
+    case.app.set_armed(True)
+    storage_cycle(case, 0, 18500)
+    assert case.app.live['grid'] == 18500
 
 
 def test_a_vehicle_leaves_room_for_storage_charging_under_way(case):

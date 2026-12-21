@@ -15,6 +15,7 @@ from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 from homeassistant.util import dt as dt_util
 
 from .bridge.configuration import DEVICE_OPTIONS, ENTRY_VERSION, GUIDED_TARIFF, global_options, options_from
+from .bridge.measurement_check import Sensors, options_frame
 from .bridge.discovery import PROBE_TIMEOUT_S, discovered_url, eos_health, eos_probe, instance_id, same_url
 from .const import DEFAULTS, DOMAIN, GROUPS, LANGUAGES
 from .energy.adapters.eos_api import EOS_TIMEOUT_S, eos_timeout
@@ -22,7 +23,8 @@ from .energy.sdk.http import request
 from .flow.validation import validate_options
 from .flow.config_logging import configuration_failure, configuration_success
 from .flow.plugin_forms import plugin_configuration_error
-from .energy.sdk.measurements import SENSOR_OPTIONS
+from .energy.sdk.planning import EOS_PLANNING_OPTION, EOS_PLANNINGS
+from .energy.sdk.measurements import GRID_SIGN_OPTION, GRID_SIGNS, SENSOR_OPTIONS, grid_factor
 from .flow.menus import show_menu
 from .flow.subentry_flows import SUBENTRY_FLOWS
 from .bridge.first_setup import eos_setup, setup_hardware
@@ -32,6 +34,7 @@ from .energy.sdk.failures import BackendError
 from .flow.energy_prefs import async_suggestions
 from .flow.device_pages import HINTS, best_entity, candidates
 from .flow.guided_setup import FirstSetupDevicesMixin, GuidedSetupMixin
+from .flow.house_check import HouseCheckMixin, battery_sensor
 from .flow.translations import flow_language
 
 _LOGGER = logging.getLogger(__name__)
@@ -61,6 +64,17 @@ def schema_for(group, values, resources=None):
                      if key == 'backup_mode_entity' else OptionalWeatherSelector(selector.EntitySelectorConfig(domain="sensor")))
         elif isinstance(default, bool):
             field = selector.BooleanSelector()
+        elif key == GRID_SIGN_OPTION:
+            # Which way the grid meter counts; the labels are translated (selector.grid_power_sign).
+            field = selector.SelectSelector(selector.SelectSelectorConfig(
+                options=list(GRID_SIGNS), translation_key=GRID_SIGN_OPTION, mode=selector.SelectSelectorMode.DROPDOWN))
+        elif key == 'export_block_unknown_price':
+            field = selector.SelectSelector(selector.SelectSelectorConfig(
+                options=['allow', 'block'], translation_key=key, mode=selector.SelectSelectorMode.DROPDOWN))
+        elif key == EOS_PLANNING_OPTION:
+            # Who plans in EOS; the labels are translated (selector.eos_planning).
+            field = selector.SelectSelector(selector.SelectSelectorConfig(
+                options=list(EOS_PLANNINGS), translation_key=EOS_PLANNING_OPTION, mode=selector.SelectSelectorMode.DROPDOWN))
         elif key in {"language", "heat_load_scale"}:
             choices = {"language": list(LANGUAGES), "heat_load_scale": ["percent","factor"]}[key]
             field = selector.SelectSelector(selector.SelectSelectorConfig(options=choices))
@@ -202,7 +216,7 @@ def announced_version(properties):
     return version if VERSION_TEXT.fullmatch(version) else '?'
 
 
-class ConfigFlow(FirstSetupDevicesMixin, GuidedSetupMixin, config_entries.ConfigFlow, domain=DOMAIN):
+class ConfigFlow(HouseCheckMixin, FirstSetupDevicesMixin, GuidedSetupMixin, config_entries.ConfigFlow, domain=DOMAIN):
     """Guided first setup: EOS address, site, solar system, devices, tariff, check of the plan.
 
     The measurements of the house come from the energy dashboard without a page; the page is shown only when
@@ -235,6 +249,13 @@ class ConfigFlow(FirstSetupDevicesMixin, GuidedSetupMixin, config_entries.Config
         return values
 
     async def async_step_user(self, user_input=None):
+        if user_input is None:
+            # A setup by hand left open (page reloaded or closed, e.g. while EOS plans) stays in Home Assistant
+            # until a restart and would turn every new start away as "already in progress": the new start replaces it.
+            # Discoveries stay; the address step offers them.
+            for flow in self._async_in_progress(include_uninitialized=True,
+                                                match_context={'source': config_entries.SOURCE_USER}):
+                self.hass.config_entries.flow.async_abort(flow['flow_id'])
         await self.async_set_unique_id(DOMAIN)
         self._abort_if_unique_id_configured()
         # One entry only; an entry set up from a discovery has the id of its EOS instead.
@@ -410,8 +431,11 @@ class ConfigFlow(FirstSetupDevicesMixin, GuidedSetupMixin, config_entries.Config
                 names.append(texts['house_' + key].format(name=state.name if state is not None else entity_id))
         if not names:
             return [texts['line_house_none']]
-        return [texts['line_house_dashboard' if self.house_source == 'dashboard' else 'line_house'].format(
+        lines = [texts['line_house_dashboard' if self.house_source == 'dashboard' else 'line_house'].format(
             values=', '.join(names))]
+        if grid_factor(self.values) < 0:
+            lines.append(texts['line_grid_sign'])
+        return lines
 
     def loaded_draft(self):
         """What EOS already has, to prefill the answers; nothing when it cannot be read (executor)."""
@@ -422,7 +446,37 @@ class ConfigFlow(FirstSetupDevicesMixin, GuidedSetupMixin, config_entries.Config
             return None
 
     async def after_tariff(self):
+        """The check of the house measurements comes last: only now the size of the PV system and the yearly
+        consumption are known, and the storage that carries a battery sensor."""
+        if any(self.values.get(key) for key in HOUSE_FIELDS):
+            return await self.async_step_house_check()
         return await self.async_step_summary()
+
+    def check_options(self):
+        return self.values
+
+    def check_sensors(self):
+        from .bridge.configuration import STORAGE
+        battery, factor = battery_sensor([subentry.data for subentry in self.of_kind(STORAGE)])
+        if not battery and self.suggestions.get('battery_power'):
+            # The energy dashboard counts discharging as positive.
+            battery, factor = self.suggestions['battery_power'], -1
+        return Sensors(solar=self.values.get('pv_entity', ''), grid=self.values.get('grid_entity', ''),
+                       house=self.values.get('house_entity', ''), battery=battery, battery_factor=factor,
+                       grid_factor=grid_factor(self.values))
+
+    def check_frame(self):
+        planes = [row.get('peakpower') for row in self.answers['planes'] if isinstance(row.get('peakpower'), (int, float))]
+        return options_frame(self.values, pv_peak_w=sum(planes) * 1000 if planes else None,
+                             annual_kwh=self.answers.get('annual_kwh'), battery=bool(self.check_sensors().battery))
+
+    async def async_step_house_check(self, user_input=None):
+        """What the check of the measurements found; shown only, nothing is changed by it."""
+        if user_input is not None:
+            self.values = {**self.values, **self.house_check_changes(user_input)}
+            return await self.async_step_summary()
+        await self.run_house_check()
+        return await self.house_check_form(last_step=False)
 
     async def setup_job(self):
         options = self.site_options()
@@ -448,10 +502,11 @@ class ConfigFlow(FirstSetupDevicesMixin, GuidedSetupMixin, config_entries.Config
         return OptionsFlow()
 
 
-class OptionsFlow(GuidedSetupMixin, config_entries.OptionsFlow):
+class OptionsFlow(HouseCheckMixin, GuidedSetupMixin, config_entries.OptionsFlow):
     """Global settings; devices are changed on the integration page (subentries)."""
     translation_section = 'options'
     rerun = True
+    pending_input = None
 
     def asks_grid_fee(self):
         """With a storage, a vehicle or a heat pump of the entry."""
@@ -526,12 +581,44 @@ class OptionsFlow(GuidedSetupMixin, config_entries.OptionsFlow):
         errors = {}
         if user_input is not None:
             errors = await check(self.hass, values, group == "connection", stage=group)
+            if not errors and group == 'house_sensors' and any(
+                    user_input.get(key) and user_input.get(key) != base.get(key) for key in (*HOUSE_FIELDS, GRID_SIGN_OPTION)):
+                # New sensors are checked before they are saved; the page only shows the result.
+                self.pending_input = user_input
+                await self.run_house_check()
+                return await self.house_check_form(last_step=True)
             if not errors:
                 return self.async_create_entry(title="", data=without_devices(
                     {**global_options(self.config_entry), **user_input}))
         resources = await self.hass.async_add_executor_job(eos_batteries, values) if group == 'connection' else None
         return self.async_show_form(step_id=group, data_schema=schema_for(group, values, resources), errors=errors,
                                     last_step=True)
+
+    def check_options(self):
+        return {**global_options(self.config_entry), **self.pending_input}
+
+    def check_sensors(self):
+        from .bridge.configuration import STORAGE, subentry_rows
+        values = self.check_options()
+        battery, factor = battery_sensor(subentry_rows(self.config_entry.subentries, STORAGE))
+        return Sensors(solar=values.get('pv_entity', ''), grid=values.get('grid_entity', ''),
+                       house=values.get('house_entity', ''), battery=battery, battery_factor=factor,
+                       grid_factor=grid_factor(values))
+
+    def check_frame(self):
+        from .bridge.configuration import entry_options
+        return options_frame(entry_options(self.config_entry), battery=bool(self.check_sensors().battery))
+
+    def check_history(self):
+        coordinator = getattr(self.config_entry, 'runtime_data', None)
+        return getattr(getattr(getattr(coordinator, 'app', None), 'history', None), 'read_range', None)
+
+    async def async_step_house_check(self, user_input=None):
+        """The result page of the new sensors; Submit saves them as they were entered."""
+        if self.pending_input is None:
+            return await self.async_step_init()
+        return self.async_create_entry(title="", data=without_devices(
+            {**global_options(self.config_entry), **self.pending_input, **self.house_check_changes(user_input)}))
 
     async def async_step_connection(self, user_input=None):
         return await self._step("connection", user_input)
