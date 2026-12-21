@@ -114,6 +114,8 @@ GRID_CHARGE_STEP_W = 500
 # A cut lands just below the limit; if the next drop of the house load allowed a rise at once,
 # the next load peak would cut again. A rise, also a start, waits this long after the last change.
 GRID_CHARGE_HOLD_S = 300
+# PV surplus charged on top of the planned grid charge, rounded down to this step.
+PV_CHARGE_STEP_W = 100
 
 
 def within_import_limit(command, limit, grid, discharge, charge, reserved=0, current=0, changed_s=None):
@@ -198,11 +200,21 @@ def mode_command(order, soc, settings, pv_car, grid, discharge, charge):
         # A native factor refers to the power EOS planned with; the local setting stays the maximum.
         return min(local, (settings.get(rating) or local) * order.factor) if order.native else local * order.factor
     if mode in {"FORCED_CHARGE", "GRID_SUPPORT_IMPORT"}:
+        pv = 0
+        if order.native and not any(value is None for value in (grid, discharge, charge)):
+            # OHMRAKEL42 keeps charging from PV and plans the factor as a share of the power left.
+            # Whole steps keep a slightly varying surplus from being a new command every cycle.
+            surplus = floor(max(0, charge - discharge - grid) / PV_CHARGE_STEP_W) * PV_CHARGE_STEP_W
+            pv = min(charging, settings.get("eos_charge_w") or charging, surplus)
         power = share(charging, "eos_charge_w")
+        if pv:
+            power = min(charging - pv, ((settings.get("eos_charge_w") or charging) - pv) * order.factor)
         ceiling = settings.get("eos_grid_charge_w") if order.native else None
         if ceiling is not None:
             # Grid power EOS lets the inverter convert for this storage; 0 means none.
             power = min(power, ceiling)
+        if order.factor > 0 and ceiling != 0:
+            power += pv
         return BatteryCommand("grid_charge", power) if power > 0 else BatteryCommand("limits")
     if mode in {"FORCED_DISCHARGE", "GRID_SUPPORT_EXPORT"}:
         if not settings["allow_battery_export"]:

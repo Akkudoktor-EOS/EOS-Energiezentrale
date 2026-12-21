@@ -125,7 +125,9 @@ beim Netzladen (`FORCED_CHARGE`, `GRID_SUPPORT_IMPORT`), bei der Entladung ins N
 Laden eines Fahrzeugs bezieht sich auf die Leistung, mit der EOS geplant hat
 (`max_charge_power_w`, `max_discharge_power_w`), höchstens auf die lokale Einstellung.
 Netzladen bleibt außerdem unter der Leistung, die EOS dem Wechselrichter dafür zugrunde legt
-(`max_grid_charge_power_dc_w`). Solange die Lösung zu einem neuen Plan noch nicht gelesen ist,
+(`max_grid_charge_power_dc_w`). PV lädt während einer geplanten Netzladung weiter, wie EOS es plant:
+Ladung = PV-Überschuss (auf 100 W abgerundet) + Faktor × verbleibende Ladeleistung; die Grenze des
+Wechselrichters gilt nur für den Teil aus dem Netz. Solange die Lösung zu einem neuen Plan noch nicht gelesen ist,
 gilt als Bezug der kleinere Wert aus bisheriger Angabe und lokaler Einstellung; die Lösung wird
 nach einem neuen Plan sofort gelesen.
 Während der ausdrücklich erlaubten PV-Unterstützung des Fahrzeugs gilt weiter die
@@ -368,7 +370,9 @@ read, the share applies to `battery_discharge_w`. Earlier optimizers used
 that factor for charging from PV; there it never limits the discharge.
 The shares of grid charging, of discharging into the grid and of vehicle charging also refer to the
 power EOS planned with (`max_charge_power_w`, `max_discharge_power_w`), at most the local setting;
-grid charging also stays below `max_grid_charge_power_dc_w`. Until the solution of a new plan has
+grid charging also stays below `max_grid_charge_power_dc_w`. PV goes on charging meanwhile: PV
+surplus (rounded down to 100 W) plus the share of the charging power left; the inverter limit
+applies to the grid part only. Until the solution of a new plan has
 been read, the smaller one of the former figure and the local setting is the base; the solution is
 read at once after a new plan. If EOS names `peak_shaving_threshold_w` in an instruction
 (`adapter_supports_peak_shaving`), grid charging stays below it and import above it is covered from
