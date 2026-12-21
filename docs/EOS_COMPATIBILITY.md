@@ -135,7 +135,9 @@ eingestellte Entladeleistung.
 Anweisung die Bezugsgrenze `peak_shaving_threshold_w`. Die Energiezentrale verringert dann das
 Netzladen bis zu dieser Grenze und deckt Bezug darüber in jedem Modus aus dem Speicher, soweit
 Ladestand und `battery_discharge_w` es zulassen. Gerade gestartete, am Zähler noch nicht sichtbare
-Fahrzeuge und Haushaltsgeräte zählen dabei mit. `grid_limit_w` gilt unabhängig davon weiter.
+Fahrzeuge und Haushaltsgeräte zählen dabei mit. Entlädt der Speicher schon für das Haus
+(`SELF_CONSUMPTION`) und plant EOS dafür nur einen Anteil der Leistung, bleibt dieser Anteil die
+Obergrenze; nur Bezug über `grid_limit_w` deckt der Speicher darüber hinaus. `grid_limit_w` gilt unabhängig davon weiter.
 
 Anonymisierte Antworten eines echten Laufs mit zwei Speichern und zwei Fahrzeugen liegen
 in `tests/fixtures/eos/` (`solution_OHMRAKEL42.json`, `solution.json`,
@@ -372,7 +374,8 @@ grid charging also stays below `max_grid_charge_power_dc_w`. Until the solution 
 been read, the smaller one of the former figure and the local setting is the base; the solution is
 read at once after a new plan. If EOS names `peak_shaving_threshold_w` in an instruction
 (`adapter_supports_peak_shaving`), grid charging stays below it and import above it is covered from
-the storage in every mode, within its SoC and `battery_discharge_w`.
+the storage in every mode, within its SoC and `battery_discharge_w`. A planned share of the discharge
+power (`SELF_CONSUMPTION`) stays the upper bound; only import above `grid_limit_w` is covered beyond it.
 
 ### Chart forecast from the GENETIC solution
 
