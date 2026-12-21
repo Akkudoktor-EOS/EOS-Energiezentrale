@@ -4,6 +4,7 @@ import logging
 from dataclasses import replace
 from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
+from functools import partial
 from math import isclose
 from threading import Event, RLock
 from time import monotonic
@@ -42,7 +43,7 @@ from ..sdk.issues import DEVICE_READ_GRACE_S, TransientGrace, failure_details
 from .held_wallbox import stop_reason, support_floor_reached
 from .pv_support import PVSupport
 from .shadow import SHADOW, ShadowState, writes_through_home_assistant
-from .storage_power import PowerTrace, StoragePower, metered_power, reflects
+from .storage_power import PeakShavingHold, PowerTrace, StoragePower, metered_power, reflects
 from ..vehicles.projection import RANGE_MIN_SOC, RangeFactors, car_range_view, projected_vehicle_soc
 from ..eos.status import RUN_GRACE_S, EOSRunStatus
 from ..eos.prices import EOSPrices
@@ -186,6 +187,7 @@ class Controller:
         self.car_reduced_at = self.car_reduced_w = None
         # Vehicle power the wallbox reported recently, see PowerTrace.
         self.car_trace = PowerTrace()
+        self.peak_shaving = PeakShavingHold()
         # Time of the running cycle and the monotonic clock at its start, see command_time.
         self.cycle_at = self.cycle_started = None
         # Powers behind the factors of the native plan, see planned_powers.
@@ -859,7 +861,7 @@ class Controller:
     def metered_storage(self, discharge, charge, grid):
         """Discharge and charge of the storage as the current grid reading ``grid`` contains them."""
         sample = self.grid_sample()
-        return (self.storage_power.metered_discharge(discharge, sample),
+        return (self.storage_power.metered_discharge(discharge, sample, charge, grid),
                 self.storage_power.metered_charge(charge, sample, grid))
 
     def held_charge_unsafe(self, grid):
@@ -1966,7 +1968,10 @@ class Controller:
                                    "battery_min_soc": daily["battery_min_soc"],
                                    "battery_max_soc": daily["battery_max_soc"]},
                                   daily["battery_pv_support"] and box.charging and self.pv_session,
-                                  live["grid"], *self.metered_storage(battery.discharge, battery.charge, live["grid"]))
+                                  live["grid"], *self.metered_storage(battery.discharge, battery.charge, live["grid"]),
+                                  # In a fleet only the common command holds, on the common meter.
+                                  None if getattr(self.config.battery, 'meter_only', False) is True
+                                  else partial(self.peak_shaving.permit, clock=clock))
         command = self.limit_import(command, live["grid"], battery.discharge, battery.charge, increase, now)
         if self.pv_support.active:
             command = BatteryCommand('limits', 0, opts['battery_discharge_w'])

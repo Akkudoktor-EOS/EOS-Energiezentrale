@@ -6,6 +6,9 @@ same import twice. Every estimate here errs towards less free import. No device 
 access here; docs/DOCS.md shows the time line.
 """
 from collections import deque
+from math import ceil
+
+from ..model.domain import GRID_CHARGE_HOLD_S
 
 # A reading contains a new power this long after the command.
 GRID_FEEDBACK_S = 10
@@ -73,8 +76,10 @@ class StoragePower:
         self.reduced_at = self.reduced_w = self.measured_at = None
         # Charging power the storage reported recently, see PowerTrace.
         self.trace = PowerTrace()
-        # Permitted discharge (None: the storage decides), time of its last cut, power before it.
+        # Permitted discharge (None: the storage decides), time of its last cut, discharge, charge
+        # and grid reading before it.
         self.allowed_w, self.discharge_since, self.discharge_before_w = None, None, 0
+        self.discharge_charge_w, self.discharge_grid_w = 0, None
         # A rise or cut that was sent but not confirmed yet; its command may be repeated.
         self.charge_pending = self.discharge_pending = False
         # Time of the last change of the grid charging power, see changed_seconds.
@@ -111,8 +116,9 @@ class StoragePower:
             # Repeated: the power may have changed since the first attempt.
             self.charge_before_w = min(self.charge_before_w, charge or 0)
         if allowed is not None and (self.allowed_w is None or allowed < self.allowed_w):
-            before = self.metered_discharge(discharge, sample) or 0
+            before = self.metered_discharge(discharge, sample, charge, grid) or 0
             self.allowed_w, self.discharge_since, self.discharge_before_w = allowed, now, before
+            self.discharge_charge_w, self.discharge_grid_w = charge or 0, grid
             self.discharge_pending = True
         elif self.discharge_pending:
             self.discharge_before_w = max(self.discharge_before_w, discharge or 0)
@@ -154,7 +160,41 @@ class StoragePower:
         """Discharge in the grid reading that the last command no longer allows."""
         return 0 if self.allowed_w is None else max(0, (self.metered_discharge(discharge, sample) or 0) - self.allowed_w)
 
-    def metered_discharge(self, discharge, sample):
-        """Discharge that lowers the grid reading, even if the storage has stopped it by now."""
-        return (discharge if discharge is None or reflects(sample, self.discharge_since)
-                else max(discharge, self.discharge_before_w))
+    def metered_discharge(self, discharge, sample, charge=None, grid=None):
+        """Discharge that lowers the grid reading, even if the storage has stopped it by now.
+
+        A reading ``grid`` that rose since the cut by the former discharge, and by the charging
+        power that followed it, no longer contains the discharge (fast meters)."""
+        if discharge is None or reflects(sample, self.discharge_since):
+            return discharge
+        if (grid is not None and self.discharge_grid_w is not None and sample is not None
+                and sample >= self.discharge_since):
+            change = (self.discharge_before_w - discharge
+                      + max(0, max(charge or 0, self.charge_w) - self.discharge_charge_w))
+            if grid - self.discharge_grid_w >= change - GRID_RISE_MARGIN_W:
+                return discharge
+        return max(discharge, self.discharge_before_w)
+
+
+# The discharge permitted for peak shaving is a multiple of this.
+PEAK_SHAVING_STEP_W = 100
+
+
+class PeakShavingHold:
+    """Discharge permitted to keep the import below a threshold, without following every reading.
+
+    More import is covered at once. Less discharge, also the end of peak shaving, only follows
+    ``GRID_CHARGE_HOLD_S`` after the last change: every new limit is a device command, and near
+    the threshold the storage would switch its mode all the time.
+    """
+
+    def __init__(self):
+        self.watts, self.changed_at = 0, None
+
+    def permit(self, required, clock):
+        """Permitted discharge for ``required`` W above the threshold at the monotonic time ``clock``."""
+        target = max(0, ceil(required / PEAK_SHAVING_STEP_W) * PEAK_SHAVING_STEP_W)
+        held = self.changed_at is not None and clock - self.changed_at < GRID_CHARGE_HOLD_S
+        if target > self.watts or target < self.watts and not held:
+            self.watts, self.changed_at = target, clock
+        return self.watts

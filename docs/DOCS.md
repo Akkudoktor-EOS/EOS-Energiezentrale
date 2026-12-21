@@ -76,8 +76,8 @@ schaltet das Plugin die PV-Einspeisung bei vollem Akku aus und wählt einen Zero
 Einzelheiten in [PLUGINS.md](PLUGINS.md#einspeisesperre).
 
 Nicht abgedeckt: ein Preis- oder Einspeisemodell (nur die eingestellten Arbeitsmodi), eine Regel
-„nur mit frischem Ladestand über dem Minimum entladen“ (ohne Plan oder bei veraltetem Ladestand
-gibt der Kern den Speicher an die Automatik zurück) und eine Korrektur der Uhr des Wechselrichters
+„nur mit frischem Ladestand über dem Minimum entladen“ (ohne Plan oder bei unbekanntem
+Ladestand arbeitet der Speicher im [Ausfallschutz](#ladestand-halten-und-ausfallschutz-des-speichers)) und eine Korrektur der Uhr des Wechselrichters
 (nur der Abstand `window_margin_min` an der Fenstergrenze).
 
 ## Regelung
@@ -189,9 +189,10 @@ mehrere Schreibzugriffe. Deshalb gilt eine Hysterese (`energy/model/domain.py`):
 - Außerdem muss die Erhöhung mindestens 500 W betragen, oder danach müssen noch mindestens
   500 W bis zur Grenze frei bleiben (`GRID_CHARGE_STEP_W`).
 
-Bei 20 s Regelintervall, 5 kW geplantem Netzladen knapp über der freien Leistung und einer
+Der Speicher wird in jedem Zyklus (alle 5 s) geregelt, das Regelintervall bremst nur die Wallbox.
+Bei 5 kW geplantem Netzladen knapp über der freien Leistung und einer
 gleichverteilt um ±300 W (±800 W) schwankenden Hauslast ändert sich die Ladeleistung so etwa
-23-mal (26-mal) pro Stunde statt etwa 45-mal (110-mal) ohne Haltezeit. Dafür bleibt nach
+33-mal (37-mal) pro Stunde statt etwa 195-mal (450-mal) ohne Haltezeit. Dafür bleibt nach
 einer Kürzung bis zu 5 Minuten Ladeleistung ungenutzt.
 
 ## Einspeisesperre bei negativem Preis
