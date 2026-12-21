@@ -13,6 +13,10 @@ CAR_SOC_MAX_AGE_S = 36 * 3600
 # still current for hours. EOS needs room samples without a 30-minute gap, so a valid reading
 # holds this long (as in the recorder history sent to EOS); an invalid state ends it at once.
 TEMPERATURE_MAX_AGE_S = 3 * 3600
+# Heat pump bridges (e.g. over MQTT) report heat output and utilization only on change, often
+# minutes apart; they hold like the temperatures. Not the electric input: it is part of the house
+# balance and keeps its short limit.
+HEAT_PUMP_MAX_AGE_S = TEMPERATURE_MAX_AGE_S
 
 SOURCES = {
     "solar": ("pv_entity", "solar", "W", 45),
@@ -21,7 +25,7 @@ SOURCES = {
     "heat": ("heat_entity", "power", "W", 120),
     "price": ("price_entity", "price", "ct/kWh", 3600),
     "car_soc": ("car_soc_entity", "soc", "%", CAR_SOC_MAX_AGE_S),
-    "heat_load": ("heat_load_entity", "soc", "%", 120),
+    "heat_load": ("heat_load_entity", "soc", "%", HEAT_PUMP_MAX_AGE_S),
     # Vehicle range in km (mi sensors are converted); optional, display only.
     "car_range": ("car_range_entity", "range", "km", CAR_SOC_MAX_AGE_S),
     # CO2 intensity of grid electricity, e.g. Electricity Maps; optional, only for the avoided CO2.
@@ -30,7 +34,7 @@ SOURCES = {
     "room_temperature": ("room_temperature_entity", "temperature", "°C", TEMPERATURE_MAX_AGE_S),
     "outdoor_temperature": ("outdoor_temperature_entity", "temperature", "°C", TEMPERATURE_MAX_AGE_S),
     # Delivered heat of the heat pump (heat meter); EOS then reads the heat instead of inferring it.
-    "heat_thermal": ("heat_thermal_entity", "power", "W", 120),
+    "heat_thermal": ("heat_thermal_entity", "power", "W", HEAT_PUMP_MAX_AGE_S),
 }
 TEMPERATURES = {"room_temperature": (-20, 50), "outdoor_temperature": (-60, 60)}
 MEASUREMENT_KEYS = frozenset(SOURCES) | {"battery_soc", "battery_charge", "battery_discharge", "car", "inverter_ac"}

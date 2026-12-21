@@ -1,4 +1,5 @@
 """Display-only power references and optional normalized heat-pump utilization."""
+from ..sdk.measurements import HEAT_PUMP_MAX_AGE_S
 from ..sdk.states import reading
 from ..sdk.contracts import WallboxFeatures
 from ..sdk.values import number, instant
@@ -10,7 +11,8 @@ def heat_utilization(states,options,now):
     entity = options.get("heat_load_entity","")
     if not entity:
         return None
-    value = reading(states,entity,now,"soc",options.get("display_hold_s",900))
+    # Reported only on change by many heat pumps: holds like the diagnostics (HEAT_PUMP_MAX_AGE_S).
+    value = reading(states,entity,now,"soc",HEAT_PUMP_MAX_AGE_S)
     scale = options.get("heat_load_scale","percent")
     unit = states.get(entity,{}).get("attributes",{}).get("unit_of_measurement")
     if unit not in ({None,"1"} if scale=="factor" else {None,"%"}):

@@ -130,11 +130,13 @@ geschätzt werden.
 Wärme jede Minute als `heatpump1-thermal-power-w` an EOS. Der Assistent bindet ihn
 als `thermal_power_measurement_key`; EOS liest die Wärme dann direkt, statt sie aus
 Stromaufnahme, COP und Standby-Leistung abzuleiten. Negative Werte beim Abtauen
-werden übernommen (bis −50 kW, darunter gilt der Wert als Sensorfehler). Werte älter
-als 2 Minuten werden nicht gesendet; EOS verlangt einen Wert, der höchstens
-`thermal.measurement_max_age_seconds` (180 s) alt ist, und plant sonst nicht. Ein
-Modbus-Zähler mit 20–40 s Takt reicht, wenn Home Assistant den Zustand bei jeder
-Abfrage meldet (`last_reported`). Wird der Sensor wieder entfernt, löst der
+werden übernommen (bis −50 kW, darunter gilt der Wert als Sensorfehler). Viele
+Anbindungen von Wärmepumpen (etwa über MQTT) melden die Wärmeleistung nur bei
+Änderung, oft mehrere Minuten auseinander. Ein unveränderter Wert gilt deshalb wie
+eine Temperatur bis zu 3 Stunden als aktuell und wird weiter jede Minute gesendet;
+EOS verlangt einen Wert, der höchstens `thermal.measurement_max_age_seconds`
+(180 s) alt ist, und plant sonst nicht. Ein ungültiger Zustand (`unavailable`)
+beendet den Wert sofort. Wird der Sensor wieder entfernt, löst der
 Assistent beim nächsten Übernehmen die Bindung (er schreibt dafür die Wärmequellen
 als Ganzes) und setzt Anlaufverluste auf 0.
 
@@ -154,11 +156,11 @@ Standard `on`, Groß-/Kleinschreibung egal) gilt deshalb:
 
 Ein unveränderter Zustand gilt wie eine Temperatur bis zu 3 Stunden. Ein
 ungültiger (`unavailable`, `unknown`) oder älterer Zustand ist kein Nachweis einer
-Ladung; dann zählen die Messwerte wie ohne die Entität. Für die Wolf CHA über
-wolflink eignet sich das 3-Wege-Umschaltventil
-(`sensor.3_wege_umschaltventil_hz_ww`, Zustand `warmwasser`). Die Werte kommen dort
-aus der Cloud und erreichen Home Assistant mit einigen Minuten Verzug; Beginn und
-Ende einer Ladung werden entsprechend verspätet erkannt.
+Ladung; dann zählen die Messwerte wie ohne die Entität. Geeignet ist zum Beispiel
+die Betriebsart der Wärmepumpe (Zustand `Warmwasser`) oder die Stellung des
+3-Wege-Umschaltventils. Kommen die Werte über eine Cloud, erreichen sie Home
+Assistant mit einigen Minuten Verzug; Beginn und Ende einer Ladung werden dann
+entsprechend verspätet erkannt.
 
 **Gerätedaten:** Für folgende Modelle sind Werte aus Herstellerdokumenten
 hinterlegt und werden als eigenes EOS-Profil (`custom_profile`) übertragen: COP
@@ -339,8 +341,9 @@ melden nur bei Änderung. Ein unveränderter Temperaturwert gilt deshalb wie bei
 Minute gesendet; ein ungültiger Zustand (z. B. `unavailable`) beendet ihn sofort.
 Bei einer kürzeren Grenze entstünde in einem gleichmäßig warmen Raum nach einer
 Stunde eine Lücke: EOS meldet nach 180 s einen veralteten Messwert und braucht
-nach mehr als 30 Minuten Lücke erneut 12 Stunden Raumtemperaturverlauf. Leistung
-und Wärmeleistung gelten weiterhin nur 2 Minuten. Wird die Wärmepumpe im Assistenten
+nach mehr als 30 Minuten Lücke erneut 12 Stunden Raumtemperaturverlauf. Die
+Wärmeleistung gilt ebenso bis zu 3 Stunden, die elektrische Leistung nur 2 Minuten,
+weil sie in die Hausbilanz und damit in die Regelung eingeht. Wird die Wärmepumpe im Assistenten
 abgeschaltet, setzt er nur `enabled = false`; Zone und Profil bleiben erhalten.
 
 **Wärmeplan im Panel:** Sind Raum- und Außentemperatur eingerichtet, liest die
@@ -409,13 +412,13 @@ zum Beispiel eine Kachelofensteuerung, die bisher den EVU-Eingang geschaltet hat
 Nur Warmwasser unter seiner Mindesttemperatur hat Vorrang. Solche Sperren zählen
 nicht gegen Dauer, Pause und Tageszahl; nach ihrem Ende wirkt der Plan sofort.
 
-**Wolf CHA-07/CHA-10:** SG-Ready nutzt die Eingänge X1 9/10 (SG_0, bisher EVU) und
-X1 11/12 (SG_1) mit WP025 = SG; beide Kontakte offen ist Zustand 2. Für die
-spätere Steuerung empfohlen: WP026 (Anhebung Heizung) etwa +3 K, WP027 (Anhebung
-Warmwasser) etwa +5 K, WP028 = WP (nur Verdichter, kein Heizstab während der
-Anhebung). Die Zuordnung der Zustände vor der Inbetriebnahme am Gerät unter
-„Status SmartGrid“ prüfen; den Anschluss macht eine Elektrofachkraft. Die
-Warmwassertemperatur liefert wolflink als `sensor.warmwassertemperatur`.
+**An der Wärmepumpe:** SG-Ready nutzt zwei Eingänge, SG_0 (oft der bisherige
+EVU-Eingang) und SG_1; beide Kontakte offen ist Zustand 2. Welche Klemmen das
+sind, wie SG-Ready freigeschaltet wird und wie stark die Anhebung von Heizung und
+Warmwasser ausfällt, steht in der Anleitung der Wärmepumpe. Empfohlen sind etwa
++3 K für die Heizung und +5 K für Warmwasser, während der Anhebung nur mit dem
+Verdichter, ohne Heizstab. Die Zuordnung der Zustände vor der Inbetriebnahme am
+Gerät prüfen; den Anschluss macht eine Elektrofachkraft.
 
 Die Empfehlung beginnt nach jedem Neustart der Integration ohne Sperrhistorie.
 Unter **Einstellungen → Diagnose · Messquellen** zeigt der Abschnitt
@@ -426,8 +429,8 @@ jetzt geplanten und der mittleren geplanten Wärme, an der sie sich ausrichtet.
 ### Relais schalten
 
 Für den Betrieb **Steuerung** werden zwei Relais als `switch` oder
-`input_boolean` eingetragen: **SG_0** am EVU-Eingang (Wolf X1 9/10) und **SG_1**
-am PV-Eingang (Wolf X1 11/12). Beide müssen Schließer sein, die stromlos offen
+`input_boolean` eingetragen: **SG_0** am EVU-Eingang und **SG_1** am PV-Eingang
+der Wärmepumpe. Beide müssen Schließer sein, die stromlos offen
 sind; beide offen ist Zustand 2.
 
 | SG_0 | SG_1 | Zustand |
@@ -461,34 +464,35 @@ sind; beide offen ist Zustand 2.
   reboot_timeout` (Vorgabe 15 min) neu und öffnet damit die Kontakte; den Wert
   nicht auf 0 setzen.
 - Die Wärmepumpenseite und die Diagnose zeigen die Kontakte mit ihrem bestätigten
-  Zustand. Wolflink-Werte (Kesselsoll, Verdichterstatus) dienen noch nicht als
-  Bestätigung.
+  Zustand. Werte der Wärmepumpe selbst (Kesselsoll, Verdichterstatus) dienen noch
+  nicht als Bestätigung.
 
-### EEBus statt Relais (Wolf CHA)
+### EEBus statt Relais
 
-Wärmepumpen mit EEBus wie die Wolf CHA (mit Link home, ab der EEBus-Firmware)
-bieten die **Verdichter-Flexibilität** (EEBus OHPCF) an: Die Wärmepumpe meldet,
+Manche Wärmepumpen mit EEBus (oft erst ab einem Firmware-Stand des
+Kommunikationsmoduls) bieten die **Verdichter-Flexibilität** (EEBus OHPCF) an: Die Wärmepumpe meldet,
 dass sie jetzt einen Verdichterlauf mit etwa X W machen könnte, und ein
 Energiemanager darf ihn starten, pausieren oder fortsetzen. Die Leistung und
-was geheizt wird, wählt die Wärmepumpe selbst. Sollwerte lassen sich über EEBus
-bei der Wolf nicht anheben; eine echte Anhebung bleibt den SG-Ready-Kontakten
-vorbehalten.
+was geheizt wird, wählt die Wärmepumpe selbst. Viele Wärmepumpen erlauben über
+EEBus keine Anhebung der Sollwerte; eine echte Anhebung bleibt dann den
+SG-Ready-Kontakten vorbehalten.
 
 Die EEBus-Verbindung stellt eine EEBus-Bridge in Home Assistant her, z. B. das
 Add-on und die Integration [EEBUS von CoreTex](https://github.com/CoreTex/homeassistant-eebus):
 
-1. Firmware des Link home auf den EEBus-Stand bringen lassen (Wolf-Service,
-   auch aus der Ferne), EEBus in der Smartset-App einschalten.
+1. EEBus an der Wärmepumpe einschalten; je nach Hersteller braucht das
+   Kommunikationsmodul dafür einen neueren Firmware-Stand (Kundendienst).
 2. Add-on-Repository `https://github.com/CoreTex/homeassistant-eebus`
    hinzufügen, **EEBUS Bridge** installieren und starten. Die „Local SKI“ aus dem
-   Add-on-Log in Smartset als Energiemanager eintragen bzw. ihr vertrauen.
+   Add-on-Log in der App der Wärmepumpe als Energiemanager eintragen bzw. ihr
+   vertrauen.
 3. Die SKI der Wärmepumpe in der Add-on-Option `trusted_skis` eintragen (oder in
    Home Assistant den Schalter „Trusted“ nutzen) und `enable_eg_control`
    einschalten; ohne diese Option nimmt die Bridge keine Befehle an.
 4. Die Integration **EEBUS** über HACS installieren und mit Port 7050
    einrichten.
-5. Die **Verbrauchsbegrenzung** (LPC) der Bridge ausgeschaltet lassen: Eine Wolf
-   CHA bietet keine Flexibilität an, solange irgendein Limit aktiv ist. Auch
+5. Die **Verbrauchsbegrenzung** (LPC) der Bridge ausgeschaltet lassen: Manche
+   Wärmepumpen bieten keine Flexibilität an, solange irgendein Limit aktiv ist. Auch
    „Use PV surplus“ der Bridge ausgeschaltet lassen, sonst steuern zwei
    Energiemanager denselben Lauf.
 

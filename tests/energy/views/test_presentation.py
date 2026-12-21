@@ -18,13 +18,13 @@ class PowerRingRequirements(unittest.TestCase):
 
     def test_missing_invalid_stale_or_wrong_unit_heat_utilization_stays_unknown(self):
         self.assertIsNone(heat_utilization({}, {}, NOW))
-        for value,unit,age in (('unavailable','%',0),(101,'%',0),(-1,'%',0),(25,'W',0),(25,'%',901)):
+        for value,unit,age in (('unavailable','%',0),(101,'%',0),(-1,'%',0),(25,'W',0),(25,'%',3*3600+1)):
             with self.subTest(value=value,unit=unit,age=age):
                 states={'sensor.wp':{'state':str(value),'attributes':{'unit_of_measurement':unit},'last_reported':(NOW-timedelta(seconds=age)).isoformat()}}
                 self.assertIsNone(heat_utilization(states,{'heat_load_entity':'sensor.wp'},NOW))
 
-    def test_display_only_heat_load_uses_the_existing_longer_display_hold(self):
-        states={'sensor.wp':{'state':'50','attributes':{'unit_of_measurement':'%'},'last_reported':(NOW-timedelta(minutes=5)).isoformat()}}
+    def test_a_utilization_that_reports_only_on_change_holds_like_the_other_heat_pump_values(self):
+        states={'sensor.wp':{'state':'50','attributes':{'unit_of_measurement':'%'},'last_reported':(NOW-timedelta(minutes=57)).isoformat()}}
         self.assertEqual(heat_utilization(states,{'heat_load_entity':'sensor.wp','display_hold_s':900},NOW),.5)
 
     def test_references_use_device_limits_and_fixed_phase_capability(self):

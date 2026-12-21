@@ -1,6 +1,6 @@
 """Compressor flexibility of an EEBus heat pump (OHPCF) following the SG-Ready recommendation.
 
-Heat pumps such as the Wolf CHA offer EEBus "Optimization of Heat Pump Compressor Function": the
+Some EEBus heat pumps offer "Optimization of Heat Pump Compressor Function" (OHPCF): the
 compressor announces an optional consumption ("I could run now, about X W") and an energy manager
 may start, pause or resume it. The heat pump chooses the power and what it heats; EEBus offers no
 set point raise. The EEBus connection itself is made by an EEBus bridge in Home Assistant (for

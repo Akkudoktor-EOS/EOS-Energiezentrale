@@ -291,6 +291,30 @@ def test_the_heat_meter_in_kw_is_sent_in_watts_with_the_heating_zone(control):
     assert written['heatpump1-thermal-power-w'] == -1250
 
 
+@pytest.mark.parametrize(('reported_s', 'sent'), [
+    (20 * 60, True),         # unchanged for minutes: a heat meter that reports only on change
+    (3 * 3600 + 60, False),  # beyond the hold no longer current
+])
+def test_an_unchanged_heat_meter_reading_holds_like_the_temperatures(control, reported_s, sent):
+    control.eos.keys |= {'heatpump1-room-temperature-c', 'heatpump1-outdoor-temperature-c', 'heatpump1-thermal-power-w'}
+    control.config.options.update(room_temperature_entity='sensor.room', outdoor_temperature_entity='sensor.outdoor',
+                                  heat_thermal_entity='sensor.heat_meter')
+    states = control.states
+
+    def with_meter(**values):
+        rows = states(**values)
+        when = values.get('when', NOW)
+        rows.update({'sensor.room': requirements.state(21.4, '°C', when), 'sensor.outdoor': requirements.state(3, '°C', when),
+                     'sensor.heat_meter': requirements.state(4.7, 'kW', when - timedelta(seconds=reported_s))})
+        return rows
+
+    control.states = with_meter
+    snapshot = tick(control, 0)
+    written = {key: value for key, value, _ in control.eos.writes}
+    assert (written.get('heatpump1-thermal-power-w') == 4700) is sent
+    assert (snapshot['live']['heat_thermal'] == 4700) is sent
+
+
 @pytest.mark.parametrize(('reported_s', 'state', 'sent'), [
     (2 * 3600, 21.9, True),            # unchanged for hours: a sensor that reports only on change
     (3 * 3600 + 60, 21.9, False),      # beyond the hold no longer current

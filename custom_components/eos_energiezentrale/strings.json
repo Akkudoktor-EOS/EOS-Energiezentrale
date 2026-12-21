@@ -3346,8 +3346,8 @@
         "description": "Recommends an SG-Ready state from the EOS heat plan. In shadow mode the recommendation is only shown on the heat pump page and logged. In control mode two relays switch the contacts SG_0 and SG_1; for now only normal (2) and raise (4), a recommended block keeps normal. Relays are only switched while control is enabled; otherwise, and in every other mode, configured relays are held open (normal).",
         "data": {
           "sg_mode": "Operation",
-          "sg_relay_sg0_entity": "Relay SG_0 (utility block input, Wolf X1 9/10)",
-          "sg_relay_sg1_entity": "Relay SG_1 (PV input, Wolf X1 11/12)",
+          "sg_relay_sg0_entity": "Relay SG_0 (utility block input of the heat pump)",
+          "sg_relay_sg1_entity": "Relay SG_1 (PV input of the heat pump)",
           "sg_flex_state_entity": "EEBus flexibility offer (sensor of the EEBus bridge)",
           "sg_flex_start_entity": "EEBus flexibility: start button",
           "sg_flex_pause_entity": "EEBus flexibility: pause button",
@@ -3372,7 +3372,7 @@
         "data_description": {
           "sg_relay_sg0_entity": "Normally open contact; closed together with SG_1 means raise (4). Required for control unless EEBus flexibility is used.",
           "sg_relay_sg1_entity": "Normally open contact; both open means normal (2). Required for control unless EEBus flexibility is used.",
-          "sg_flex_state_entity": "Instead of relays: the optional consumption (OHPCF) of an EEBus heat pump such as the Wolf CHA, for example the \"Optional consumption\" sensor of the EEBUS integration. Raise (4) starts an offered compressor run, otherwise it is paused.",
+          "sg_flex_state_entity": "Instead of relays: the optional consumption (OHPCF) of an EEBus heat pump, for example the \"Optional consumption\" sensor of the EEBUS integration. Raise (4) starts an offered compressor run, otherwise it is paused.",
           "sg_flex_start_entity": "Button that starts the offered compressor run.",
           "sg_flex_pause_entity": "Button that pauses it.",
           "sg_flex_resume_entity": "Button that resumes it.",

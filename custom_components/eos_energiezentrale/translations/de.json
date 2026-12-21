@@ -3346,8 +3346,8 @@
         "description": "Empfiehlt aus dem EOS-Wärmeplan einen SG-Ready-Zustand. Im Schattenbetrieb wird die Empfehlung nur auf der Wärmepumpenseite angezeigt und protokolliert. Im Betrieb Steuerung schalten zwei Relais die Kontakte SG_0 und SG_1; vorerst nur Normal (2) und Anhebung (4), eine empfohlene Sperre bleibt Normal. Die Relais schalten nur bei aktiver Steuerung; sonst und in jedem anderen Betrieb hält die Energiezentrale konfigurierte Relais offen (Normal).",
         "data": {
           "sg_mode": "Betrieb",
-          "sg_relay_sg0_entity": "Relais SG_0 (EVU-Eingang, Wolf X1 9/10)",
-          "sg_relay_sg1_entity": "Relais SG_1 (PV-Eingang, Wolf X1 11/12)",
+          "sg_relay_sg0_entity": "Relais SG_0 (EVU-Eingang der Wärmepumpe)",
+          "sg_relay_sg1_entity": "Relais SG_1 (PV-Eingang der Wärmepumpe)",
           "sg_flex_state_entity": "EEBus-Flexibilität: Angebot (Sensor der EEBus-Bridge)",
           "sg_flex_start_entity": "EEBus-Flexibilität: Taste Start",
           "sg_flex_pause_entity": "EEBus-Flexibilität: Taste Pause",
@@ -3372,7 +3372,7 @@
         "data_description": {
           "sg_relay_sg0_entity": "Schließer; zusammen mit SG_1 geschlossen bedeutet Anhebung (4). Für die Steuerung nötig, außer bei EEBus-Flexibilität.",
           "sg_relay_sg1_entity": "Schließer; beide offen bedeutet Normal (2). Für die Steuerung nötig, außer bei EEBus-Flexibilität.",
-          "sg_flex_state_entity": "Statt Relais: die Verdichter-Flexibilität (OHPCF) einer EEBus-Wärmepumpe wie der Wolf CHA, z. B. der Sensor „Optional consumption“ der EEBUS-Integration. Anhebung (4) startet einen angebotenen Verdichterlauf, sonst wird er pausiert.",
+          "sg_flex_state_entity": "Statt Relais: die Verdichter-Flexibilität (OHPCF) einer EEBus-Wärmepumpe, z. B. der Sensor „Optional consumption“ der EEBUS-Integration. Anhebung (4) startet einen angebotenen Verdichterlauf, sonst wird er pausiert.",
           "sg_flex_start_entity": "Taste, die den angebotenen Verdichterlauf startet.",
           "sg_flex_pause_entity": "Taste, die ihn pausiert.",
           "sg_flex_resume_entity": "Taste, die ihn fortsetzt.",

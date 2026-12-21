@@ -127,6 +127,18 @@ def test_virtual_fleet_reservations_are_not_overwritten_by_raw_plugin_values():
     assert next_rows[effective['grid_entity']]['state']==-3000
 
 
+def test_heat_pump_values_that_report_only_on_change_are_not_shown_as_stale_within_the_hold():
+    # Heat pump bridges (e.g. over MQTT) report a value only when it changes.
+    opts={**DEFAULTS,'heat_thermal_entity':'sensor.heat_meter','heat_load_entity':'sensor.load','heat_entity':'sensor.heat'}
+    for age,available in ((timedelta(minutes=20),True),(timedelta(hours=3,seconds=1),False)):
+        rows={'sensor.heat_meter':state(4.7,'kW',NOW-age),'sensor.load':state(45,'%',NOW-age),'sensor.heat':state(1200,'W',NOW-age)}
+        _,_,report=resolve_sources(opts,rows,(),NOW)
+        for key in ('heat_thermal','heat_load'):
+            assert (report['sources'][key]['available'],report['sources'][key]['reason'])==(available,None if available else 'stale'),(key,age)
+        # The electric input counts in the house balance and keeps its short limit.
+        assert report['sources']['heat']['reason']=='stale'
+
+
 def test_plugin_temperatures_may_be_below_zero_but_not_implausible():
     result=checked_measurements({'outdoor_temperature':Measurement(-12.5,NOW),'room_temperature':Measurement(80,NOW)},
                                 ('outdoor_temperature','room_temperature'),NOW)

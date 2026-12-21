@@ -741,8 +741,8 @@ Lücken, fehlende Preise und abgelaufene Intervalle bleiben unbewertet:
 | CO₂-Intensität Netzstrom / `co2_entity` | `sensor.electricity_maps_co2_intensity` | Optional, nur für die CO₂-Einsparung, z. B. aus der HA-Integration Electricity Maps. `gCO2eq/kWh`, `g/kWh` oder `kg/kWh`; Werte älter als zwei Stunden gelten als fehlend. Ohne Sensor oder Messwert gilt der feste CO₂-Faktor aus den Kosteneinstellungen. |
 | Raumtemperatur Heizzone / `room_temperature_entity` | `sensor.living_room_temperature` | Optional, nur für den Wärmeplan in EOS (siehe `docs/EOS_SETUP.md`). `°C`, `°F` oder `K`; ein unveränderter Wert gilt 3 Stunden, `unavailable` sofort als fehlend. |
 | Außentemperatur / `outdoor_temperature_entity` | `sensor.outdoor_temperature` | Optional, nur für den Wärmeplan in EOS. `°C`, `°F` oder `K`; ein unveränderter Wert gilt 3 Stunden, `unavailable` sofort als fehlend. |
-| Wärmeleistung / `heat_thermal_entity` | `sensor.heat_pump_heat_output` | Optional, Wärmemengenzähler für den Wärmeplan in EOS. `W` oder `kW`, beim Abtauen negativ; Werte älter als 2 Minuten gelten als fehlend. |
-| Warmwasserladung / `heat_dhw_entity`, `heat_dhw_state` | `sensor.3_wege_umschaltventil_hz_ww`, `warmwasser` | Optional, `sensor` oder `binary_sensor` (Standardzustand `on`). Solange die Entität den angegebenen Zustand meldet (Groß-/Kleinschreibung egal), lädt die Wärmepumpe Warmwasser; Leistung und Wärme gehen dann mit 0 W als Raumwärme an EOS. Ein unveränderter Zustand gilt 3 Stunden; `unavailable` oder ein veralteter Zustand gilt als unbekannt, dann zählen die Messwerte. Siehe `docs/EOS_SETUP.md`. |
+| Wärmeleistung / `heat_thermal_entity` | `sensor.heat_pump_heat_output` | Optional, Wärmemengenzähler für den Wärmeplan in EOS. `W` oder `kW`, beim Abtauen negativ; ein unveränderter Wert gilt 3 Stunden (viele Anbindungen melden nur bei Änderung), `unavailable` sofort als fehlend. |
+| Warmwasserladung / `heat_dhw_entity`, `heat_dhw_state` | `sensor.heat_pump_operating_mode`, `Warmwasser` | Optional, `sensor` oder `binary_sensor` (Standardzustand `on`). Solange die Entität den angegebenen Zustand meldet (Groß-/Kleinschreibung egal), lädt die Wärmepumpe Warmwasser; Leistung und Wärme gehen dann mit 0 W als Raumwärme an EOS. Ein unveränderter Zustand gilt 3 Stunden; `unavailable` oder ein veralteter Zustand gilt als unbekannt, dann zählen die Messwerte. Siehe `docs/EOS_SETUP.md`. |
 | Fahrzeug-SoC / `car_soc_entity` | `sensor.ev_soc` | Numerischer Ladezustand, passend zur folgenden Einheit. |
 | Fahrzeug-SoC-Einheit / `car_soc_scale` | `factor` (Vorgabe) | `factor`: 0–1, beispielsweise `0.33`; `percent`: 0–100, beispielsweise `33`. |
 | Fahrzeugreichweite / `car_range_entity` | `sensor.ev_range` | Optional. Reichweite in `km` oder `mi` (wird in km umgerechnet). Nur für die Anzeige. Mit Fahrzeugliste gilt der Sensor am Fahrzeug (`range_entity`); ist dort keiner eingetragen, wird dieser bei genau einem Fahrzeug verwendet. |
@@ -963,7 +963,7 @@ Nur in den Optionen, nicht im ersten Einrichtungsablauf. Die Energiezentrale
 empfiehlt aus dem EOS-Wärmeplan SG-Ready-Zustand 1 (Sperre), 2 (Normal) oder 4
 (Anhebung) und zeigt ihn mit Grund auf der Wärmepumpenseite. Im Betrieb
 `control` schalten zwei Relais die Kontakte, vorerst nur 2 und 4; eine empfohlene
-Sperre bleibt Normal. Regeln, Relais und Wolf-CHA-Hinweise stehen in
+Sperre bleibt Normal. Regeln, Relais und Hinweise zum Anschluss stehen in
 `docs/EOS_SETUP.md`.
 
 | Schlüssel | Standard | Bereich / Bedeutung |
@@ -2726,12 +2726,13 @@ In den Fahrzeugkarten gilt dieselbe Darstellung für jedes Auto einzeln.
   höchstens 11 kW. Bei fester Phasenanzahl wird diese berücksichtigt, bei einem
   einphasigen Fahrzeug (`max_phases` = 1) eine Phase; bei mehreren Fahrzeugen werden
   deren Bezugsleistungen addiert.
-- **Wärmepumpe:** optional unter **Konfigurieren → Sensoren** eine Entität für die
+- **Wärmepumpe:** optional unter **Konfigurieren → Messwerte des Hauses** eine Entität für die
   Leistungsauslastung (`heat_load_entity`) und die Skalierung (`heat_load_scale`:
   `percent` für 0–100, `factor` für 0–1) auswählen. Ohne Entität bleibt der bisherige
   Ring unverändert. Ungültige Werte werden nicht als 0 interpretiert; bei fehlenden
-  Daten bleibt der Leistungsring dunkel. Für diese reine Anzeige gilt der vorhandene
-  längere Anzeigepuffer, nicht die kürzere Regelungsfrist.
+  Daten bleibt der Leistungsring dunkel. Viele Wärmepumpen melden die Auslastung nur
+  bei Änderung; ein unveränderter Wert gilt deshalb wie in der Diagnose bis zu
+  3 Stunden.
 
 
 ### Fehler beim Öffnen der Oberfläche

@@ -3346,8 +3346,8 @@
         "description": "Recomienda un estado SG-Ready a partir del plan de calor de EOS. En modo sombra la recomendación solo se muestra en la página de la bomba de calor y se registra en el log. En modo control, dos relés conmutan los contactos SG_0 y SG_1; por ahora solo normal (2) y aumento (4), un bloqueo recomendado se queda en normal. Los relés solo se conmutan con el control activado; en otro caso, y en cualquier otro modo, los relés configurados se mantienen abiertos (normal).",
         "data": {
           "sg_mode": "Funcionamiento",
-          "sg_relay_sg0_entity": "Relé SG_0 (entrada de bloqueo de la distribuidora, Wolf X1 9/10)",
-          "sg_relay_sg1_entity": "Relé SG_1 (entrada PV, Wolf X1 11/12)",
+          "sg_relay_sg0_entity": "Relé SG_0 (entrada de bloqueo de la distribuidora de la bomba de calor)",
+          "sg_relay_sg1_entity": "Relé SG_1 (entrada PV de la bomba de calor)",
           "sg_flex_state_entity": "Oferta de flexibilidad EEBus (sensor del puente EEBus)",
           "sg_flex_start_entity": "Flexibilidad EEBus: botón de inicio",
           "sg_flex_pause_entity": "Flexibilidad EEBus: botón de pausa",
@@ -3372,7 +3372,7 @@
         "data_description": {
           "sg_relay_sg0_entity": "Contacto normalmente abierto; cerrado junto con SG_1 significa aumento (4). Obligatorio para el control, salvo que se use la flexibilidad EEBus.",
           "sg_relay_sg1_entity": "Contacto normalmente abierto; ambos abiertos significa normal (2). Obligatorio para el control, salvo que se use la flexibilidad EEBus.",
-          "sg_flex_state_entity": "En lugar de relés: el consumo opcional (OHPCF) de una bomba de calor EEBus como la Wolf CHA, por ejemplo el sensor \"Optional consumption\" de la integración EEBUS. El aumento (4) inicia un ciclo del compresor ofrecido; en otro caso se pausa.",
+          "sg_flex_state_entity": "En lugar de relés: el consumo opcional (OHPCF) de una bomba de calor EEBus, por ejemplo el sensor \"Optional consumption\" de la integración EEBUS. El aumento (4) inicia un ciclo del compresor ofrecido; en otro caso se pausa.",
           "sg_flex_start_entity": "Botón que inicia el ciclo del compresor ofrecido.",
           "sg_flex_pause_entity": "Botón que lo pausa.",
           "sg_flex_resume_entity": "Botón que lo reanuda.",
