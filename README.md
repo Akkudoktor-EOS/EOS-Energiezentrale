@@ -1276,7 +1276,8 @@ Die Energiezentrale überträgt deshalb automatisch, was sie selbst geprüft gem
 | `<Fahrzeugressource>-charge-power-w` | Ladeleistung der Wallbox in W |
 
 Gesendet wird über `PUT /v1/measurement/value` mindestens einmal pro Minute,
-eine SoC-Änderung ab einem Prozentpunkt sofort. Nur Schlüssel, die EOS unter
+eine SoC-Änderung ab einem Prozentpunkt sofort, neben der Regelung: Ein langsames EOS
+hält sie nicht auf. Lehnt EOS einen Schlüssel ab, folgen die übrigen trotzdem. Nur Schlüssel, die EOS unter
 `GET /v1/measurement/keys` anbietet, werden geschrieben; die Liste wird alle
 15 Minuten neu gelesen. Fehlt ein Messwert oder ist er ungültig, wird nichts
 gesendet, nie eine Null. Bei mehreren Fahrzeugen sendet jedes Fahrzeug seine eigenen
@@ -1831,7 +1832,7 @@ die Berechnung benötigt keinen externen Kalenderdienst.
 
 ## Entwicklung
 
-Python 3.14.2 oder neuer; Tests gegen Home Assistant 2026.12.0:
+Python 3.14.2 oder neuer; Tests gegen Home Assistant 2026.12.2:
 
 ```sh
 python -m venv .venv

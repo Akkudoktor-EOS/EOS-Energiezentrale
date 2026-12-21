@@ -295,7 +295,8 @@ class FleetController(Controller):
                 proxy.rows=None
             self.close_shadow_cycle(now)
         for _,app,_ in self.controllers:
-            app.send_measurements()
+            if not app.external_measurement_sync:
+                app.send_measurements()
 
     def fleet_tick(self,now,clock):
         rows=self.real_ha.states()
