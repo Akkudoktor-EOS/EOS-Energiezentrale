@@ -2,7 +2,9 @@
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.exceptions import HomeAssistantError
 
-from .entity import EnergyEntity
+from .const import DOMAIN
+from .energy.sdk.failures import BackendError
+from .entity import ApplianceEntity, EnergyEntity, add_entities, track_appliances
 
 
 # Separate control areas; a switch exists only with a matching controllable device.
@@ -13,8 +15,9 @@ async def async_setup_entry(hass, entry, async_add_entities):
     coordinator = entry.runtime_data
     controllable = getattr(coordinator.app, "controllable", None)
     areas = [key for key, area in AREAS.items() if callable(controllable) and controllable(area)]
-    async_add_entities(EnergySwitch(coordinator, key) for key in
-                       ("control", *areas, "pv", "fast", "battery_pv_support", "battery_pv_start", "phase_auto"))
+    add_entities(async_add_entities, [EnergySwitch(coordinator, key) for key in
+                                      ("control", *areas, "pv", "fast", "battery_pv_support", "battery_pv_start", "phase_auto")])
+    track_appliances(coordinator, entry, async_add_entities, lambda row: [ApplianceAutomatic(coordinator, row, "auto")])
 
 
 class EnergySwitch(EnergyEntity, SwitchEntity):
@@ -33,6 +36,11 @@ class EnergySwitch(EnergyEntity, SwitchEntity):
                 await self.coordinator.async_change(control={AREAS[self.key]: enabled}, source=self.change_source())
             else:
                 await self.coordinator.async_change(settings={self.key: enabled}, source=self.change_source())
+        except BackendError as error:
+            if error.reason == 'measurement_check_unconfirmed':
+                # A switch cannot ask: the panel names the finding and takes the one confirmation.
+                raise HomeAssistantError(translation_domain=DOMAIN, translation_key='measurement_check_unconfirmed') from error
+            raise HomeAssistantError("Control change was not confirmed") from error
         except (ValueError, OSError, TimeoutError) as error:
             raise HomeAssistantError("Control change was not confirmed") from error
 
@@ -41,3 +49,18 @@ class EnergySwitch(EnergyEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs):
         await self._set(False)
+
+
+class ApplianceAutomatic(ApplianceEntity, SwitchEntity):
+    """Allows the appliance to start on its own at the time EOS plans; switching off all control ends it."""
+
+    @property
+    def is_on(self):
+        row = self.row
+        return None if row is None else bool(row.get("auto"))
+
+    async def async_turn_on(self, **kwargs):
+        await self.change(auto=True)
+
+    async def async_turn_off(self, **kwargs):
+        await self.change(auto=False)

@@ -7,6 +7,17 @@ Er steht wie das übrige Panel nur Home-Assistant-Administratoren zur Verfügung
 
 ![EOS-Einrichtungsassistent mit Standortübernahme und Schrittfolge](screenshots/wizard.jpg)
 
+Die geführte Ersteinrichtung der Integration und **Einrichtung erneut ausführen** in
+den Optionen nutzen denselben Assistenten: Sie füllen Standort, Jahresverbrauch,
+PV-Flächen und Strompreis aus ihren eigenen Fragen, schreiben mit Vorschau und
+Übernahme und lassen EOS danach einmal planen (`POST /v1/energy-management/run`;
+ältere EOS-Versionen ohne diesen Aufruf: Warten auf den nächsten automatischen Plan,
+höchstens 3 Minuten). Der erste Plan einer frisch installierten EOS dauert bis zu drei
+Minuten, weil sie zuerst Preis- und Wetterdaten lädt; die Einrichtung wartet so lange und
+meldet erst danach, dass EOS noch rechnet. Ein Plan gilt als gültig, wenn EOS ohne Fehler plant und jeder
+Speicher und jedes Fahrzeug Anweisungen hat. Haushaltsgeräte prüft die Ersteinrichtung
+nicht: sie gelangen erst mit der laufenden Integration zu EOS.
+
 ## Voraussetzungen
 
 - EOS ist installiert, gestartet und über die in der Integration hinterlegte
@@ -63,7 +74,7 @@ Er steht wie das übrige Panel nur Home-Assistant-Administratoren zur Verfügung
    separat optimierte Fahrzeugladung ergänzen. Bestehende andere Anbieter können
    einschließlich ihrer Zugangsdaten beibehalten werden. Neu auswählbar sind
    Anbieter ohne zusätzliche Zugangsdaten: Akkudoktor/Forecast.Solar für PV sowie
-   Energy-Charts, Akkudoktor und SMARD für Netzpreise.
+   Energy-Charts, Akkudoktor, SMARD und die Preisprognose aus der Residuallast (`ElecPriceResidualLoad`) für Netzpreise.
 6. **Planung:** Planungshorizont, Prognosezeitraum und Neuberechnungsintervall
    prüfen. Der Prognosezeitraum muss auch einen bereits konfigurierten
    Nachlauf (`tail_horizon_hours`) abdecken. Bis EOS 0.4.0rc3 schreibt der

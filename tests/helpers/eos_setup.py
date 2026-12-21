@@ -1,9 +1,12 @@
 """EOS configuration API double for commissioning tests; no tests are defined here."""
 from copy import deepcopy
+from datetime import datetime, timezone
+from io import BytesIO
 import json
+from urllib.error import HTTPError
 from urllib.parse import urlsplit
 
-from custom_components.eos_energiezentrale.energy.eos.setup import duration_seconds
+from custom_components.eos_energiezentrale.energy.eos.setup import MASK, duration_seconds, secret
 from helpers.common import FIXTURES
 
 API = json.loads((FIXTURES/'eos_setup_api.json').read_text(encoding='utf-8'))
@@ -15,6 +18,8 @@ LOCATION = {'latitude': 0., 'longitude': 0., 'timezone': 'Europe/Berlin'}
 
 def merge(target, changes):
     for key, value in changes.items():
+        if secret(key) and value == MASK:
+            continue  # EOS keeps the stored secret when its mask comes back.
         if isinstance(value, dict):
             if not isinstance(target.get(key), dict):
                 target[key] = {}
@@ -39,10 +44,46 @@ class Backend:
         self.saved = False
         self.fail_save = False
         self.confirm_limits = True
+        # Planning: None plans every configured storage and vehicle; otherwise an HTTP status
+        # (with ``run_detail``) or 'skip:<resource>' to leave one device without instructions.
+        self.run_failure = None
+        self.run_detail = None
+        self.plan = None
+        self.hosts = None  # Hosts where EOS answers; None: every host.
+        self.started_at = None  # ``started_at`` of the health answer, when set.
 
-    def request(self, url, method='GET', payload=None):
-        path = urlsplit(url).path
+    def problem(self, url, status, detail):
+        return HTTPError(url, status, 'EOS problem', {}, BytesIO(json.dumps({'detail': detail}).encode()))
+
+    def planned(self):
+        """A plan with instructions for every configured storage and vehicle."""
+        devices = self.current['devices']
+        resources = [*(devices.get('batteries') or {}), *(devices.get('electric_vehicles') or {})]
+        if isinstance(self.run_failure, str) and self.run_failure.startswith('skip:'):
+            resources = [name for name in resources if name != self.run_failure[5:]]
+        now = datetime.now(timezone.utc).isoformat()
+        return {'id': 'plan', 'generated_at': now, 'valid_from': now, 'valid_until': None, 'comment': None,
+                'instructions': [{'id': name + '@1', 'resource_id': name, 'actuator_id': name, 'execution_time': now,
+                                  'type': 'FRBCInstruction', 'operation_mode_id': 'SELF_CONSUMPTION',
+                                  'operation_mode_factor': 1.0} for name in resources]}
+
+    def request(self, url, method='GET', payload=None, timeout=None, headers=None):
+        parts = urlsplit(url)
+        path = parts.path
         self.calls.append((method, path, deepcopy(payload)))
+        if self.hosts is not None and parts.hostname not in self.hosts:
+            raise OSError('connection refused')
+        if path == '/v1/health':
+            return {'status': 'alive', 'version': '0.4.0', **({'started_at': self.started_at} if self.started_at else {})}
+        if path == '/v1/energy-management/run' and method == 'POST':
+            if isinstance(self.run_failure, int):
+                raise self.problem(url, self.run_failure, self.run_detail or 'Planning failed')
+            self.plan = self.planned()
+            return self.plan
+        if path == '/v1/energy-management/plan':
+            if self.plan is None:
+                raise self.problem(url, 404, 'Can not get the optimization plan.')
+            return self.plan
         if path == '/openapi.json':
             return self.api
         if path == '/v1/profile/battery':
@@ -77,8 +118,17 @@ class Backend:
                     for value in node:
                         defaults(value)
             defaults(response)
-            return response
+            return masked(response)
         raise AssertionError((method, path))
+
+
+def masked(node):
+    """The configuration as the EOS REST API returns it: every secret masked."""
+    if isinstance(node, dict):
+        return {key: MASK if secret(key) and isinstance(value, str) and value else masked(value) for key, value in node.items()}
+    if isinstance(node, list):
+        return [masked(value) for value in node]
+    return node
 
 
 def eos_time(value):

@@ -1,7 +1,7 @@
 """Plugin read incidents, including partial/empty returns, without private data."""
 from datetime import datetime, timezone
 from functools import wraps
-from .contracts import BatteryReading, WallboxReading, PluginInfo
+from .contracts import BatteryReading, WallboxReading, PluginInfo, SOC_HOLD_S
 from .issues import (
     DEVICE_FAILURE_GAP_S, DEVICE_READ_GRACE_S, IssueLog, TransientGrace, failure_details,
     transient_failure,
@@ -21,15 +21,43 @@ def entity_reading(plugin, states, now, key, kind, age, measurements, units=None
     stamp=report_time(states,entity)
     if units is not None and row.get('attributes',{}).get('unit_of_measurement') not in units:
         value=None
-    if value is None:
-        reason=('entity_missing' if entity not in states else
-            'state_unavailable' if row.get('state') in (None,'unknown','unavailable') else
-            'invalid_value' if number(row.get('state')) is None else
-            'sample_missing' if stamp is None else 'future_sample' if stamp>now else
-            'stale' if (now-stamp).total_seconds()>=age else 'unit_invalid')
-        for measurement in measurements:
-            plugin._source_problems[measurement]={'reason':reason,'max_age_s':age}
-    return value
+    holdable = 'battery_soc' in measurements
+    if value is not None:
+        if holdable:
+            plugin.__dict__.setdefault('_soc_last',{})[entity]=(value,now)
+        return value
+    reason=('entity_missing' if entity not in states else
+        'state_unavailable' if row.get('state') in (None,'unknown','unavailable') else
+        'invalid_value' if number(row.get('state')) is None else
+        'sample_missing' if stamp is None else 'future_sample' if stamp>now else
+        'stale' if (now-stamp).total_seconds()>=age else 'unit_invalid')
+    if holdable:
+        held = _held_soc(plugin, states, now, key, kind, entity, row, stamp, reason, units)
+        if held is not None:
+            return held
+    for measurement in measurements:
+        plugin._source_problems[measurement]={'reason':reason,'max_age_s':age}
+    return None
+
+
+def _held_soc(plugin, states, now, key, kind, entity, row, stamp, reason, units):
+    """A SoC that stays valid beyond its age or across a brief gap, marked as held (BatteryDriver.read)."""
+    last = getattr(plugin,'_soc_last',{})
+    if reason == 'stale':
+        limit = getattr(plugin,'soc_hold_s',SOC_HOLD_S)
+        accepted = units is None or row.get('attributes',{}).get('unit_of_measurement') in units
+        if limit and accepted and (now-stamp).total_seconds() < limit:
+            value = reading(states,entity,now,kind,None)
+            if value is not None:
+                plugin.__dict__.setdefault('_soc_last',{})[entity]=(value,now)
+                plugin._soc_held, plugin._soc_held_sample = True, stamp
+                return value
+    elif reason in ('entity_missing','state_unavailable','invalid_value') and entity in last:
+        value, seen = last[entity]
+        if 0 <= (now-seen).total_seconds() <= DEVICE_READ_GRACE_S:
+            plugin._soc_held, plugin._soc_held_sample = True, seen
+            return value
+    return None
 
 
 def partial_read_failure(plugin, error, stage):
@@ -134,7 +162,8 @@ def checked_plugin_read(plugin, now, collect):
         core = {'battery_soc':result.soc, 'battery_charge':result.charge, 'battery_discharge':result.discharge}
     elif isinstance(result, WallboxReading):
         core, status = {'car':result.watts}, result.status
-        if result.plugged:
+        # A wallbox that is only measured has no current or phases to report.
+        if result.plugged and getattr(plugin.features, 'control', True) is not False:
             controls = [key for key in ('phases','amps','step','maximum') if getattr(result,key) is None]
             if getattr(plugin.features, 'optional_connection', False):
                 controls += [key for key in ('max_phases','nominal_voltage') if getattr(result,key) is None]

@@ -342,6 +342,29 @@ class EnergyAccountingRequirements(TestCase):
         self.assertAlmostEqual(sum(row['kwh'] for row in total['bins']), .18)
         self.assertAlmostEqual(total['total']['seconds'], 180)
 
+    def test_influx_reconstruction_of_a_meter_that_counts_export_as_positive_gives_the_same_report(self):
+        from copy import deepcopy
+        from types import SimpleNamespace
+        from custom_components.eos_energiezentrale.energy.accounting.history import reconstruct, merge_reconstruction
+        start=datetime(2026,11,9,0,0,tzinfo=ZoneInfo("Europe/Berlin"))
+        live_start=start+timedelta(minutes=2)
+        self.ledger.observe(sample(live_start))
+        self.ledger.observe(sample(live_start+timedelta(minutes=1)))
+        report=self.ledger.report({"period":"day","date":"2026-11-09"},live_start)
+
+        def rebuilt(sign,grid):
+            config=SimpleNamespace(options={**{key+"_entity":"sensor."+key for key in ("pv","house","grid","heat","price")},"grid_power_sign":sign},
+                zone=self.ledger.zone,
+                battery=SimpleNamespace(ids={"charge_power":"sensor.charge","discharge_power":"sensor.discharge","soc":"sensor.soc"}),
+                wallbox=SimpleNamespace(ids={"power":"sensor.car"}),influx=Mock(url='http://influx:8086'))
+            values={"pv":1800,"house":3600,"grid":grid,"heat":900,"price":30,"charge":0,"discharge":0,"soc":0,"car":900}
+            config.influx.history.side_effect=lambda entity,*args,**kwargs:[[start.isoformat(),values[entity.split('.')[1]]]]
+            return merge_reconstruction(deepcopy(report),reconstruct(config,deepcopy(report),live_start+timedelta(minutes=1)))
+
+        # 1.8 kW import as either meter recorded it: the report is the same.
+        self.assertEqual(rebuilt('export_positive',-1800),rebuilt('import_positive',1800))
+        self.assertAlmostEqual(rebuilt('export_positive',-1800)["consumers"]["house"]["total"]["kwh"],.09)
+
     def test_influx_range_is_validated_before_interpolating_query(self):
         from urllib.parse import parse_qs,urlsplit
         from unittest.mock import patch

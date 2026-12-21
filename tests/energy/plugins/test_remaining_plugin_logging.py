@@ -49,6 +49,7 @@ def entity_plugin(request):
     ('invalid','invalid_value'),('stale','stale'),('future','future_sample'),('stamp','sample_missing')])
 def test_entity_read_causes_are_precise_deduplicated_and_recover(entity_plugin,change,reason,caplog):
     driver,ha,key,measurement=entity_plugin
+    driver.soc_hold_s=0  # the hold beyond the age limit has its own tests (test_soc_hold)
     entity=driver.ids[key];original=ha.rows[entity];bad={**original}
     ha.rows[entity]=bad
     if change=='missing': del ha.rows[entity]
@@ -283,7 +284,7 @@ def test_deye_failed_activation_and_cleanup_preserve_both_causes(immediate_notic
 @pytest.mark.parametrize('kind,plugin,params,parameter',[
     ('battery','deye_modbus',{'host':'gx.test','unit_id':248},'unit_id'),
     ('battery','deye_modbus',{'host':'gx.test','maximum_soc':101},'maximum_soc'),
-    ('battery','generic',{'mode_map':{}},'mode_map'),
+    ('battery','generic',{'mode_map':{'unknown':'x'}},'mode_map'),
     ('battery','fronius',{'soc':'select.private'},'soc'),
     ('wallbox','generic',{'status_map':{'secret':'not-a-status'}},'status_map')])
 def test_configuration_failures_identify_parameter_without_values(kind,plugin,params,parameter,caplog):

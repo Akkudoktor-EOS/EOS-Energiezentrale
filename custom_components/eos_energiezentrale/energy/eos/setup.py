@@ -24,9 +24,23 @@ PROVIDERS = {
     'pvforecast': ('PVForecastAkkudoktor', 'PVForecastForecastSolar'),
     # EOS weather provider ids carry no 'Weather' prefix (provider_id() of the EOS classes).
     'weather': ('ClearOutside', 'BrightSky', 'OpenMeteo'),
-    'elecprice': ('ElecPriceEnergyCharts', 'ElecPriceAkkudoktor', 'ElecPriceSMARD', 'ElecPriceFixed'),
+    'elecprice': ('ElecPriceEnergyCharts', 'ElecPriceAkkudoktor', 'ElecPriceSMARD', 'ElecPriceResidualLoad', 'ElecPriceFixed',
+                  'ElecPriceTibber'),
     'load': ('LoadAkkudoktor',),
 }
+# Feed-in: a fixed tariff, or the exchange price for direct marketing.
+FEEDIN_PROVIDERS = ('FeedInTariffFixed', 'FeedInTariffEnergyCharts', 'FeedInTariffSMARD')
+BIDDING_ZONES = ('DE-LU', 'AT', 'CH', 'FR', 'NL', 'BE', 'DK1', 'DK2', 'PL', 'CZ')
+# The SMARD regions the residual-load price works with (it fills gaps of SMARD from Energy-Charts for DE-LU).
+SMARD_REGIONS = ('DE', 'DE-LU')
+# Draft fields an older panel does not send; build() writes them only when given.
+OPTIONAL_FIELDS = {'feedin_bidding_zone', 'feedin_fee_ct', 'direct_marketing', 'tibber_token', 'tibber_home_id', 'fee_zones'}
+# EOS masks secrets in every configuration response (server/rest/secrets.py).
+MASK = '***'
+SECRET_NAMES = {'token', 'access_token', 'api_key', 'apikey', 'password', 'passwd', 'secret'}
+SECRET_SUFFIXES = ('_token', '_password', '_secret', '_api_key', '_apikey')
+TIBBER_TOKEN = re.compile(r'[A-Za-z0-9_.:+/=-]{8,512}\Z')
+TIBBER_HOME = re.compile(r'[A-Za-z0-9-]{0,64}\Z')
 PLANE_FIELDS = ('name', 'peakpower', 'surface_tilt', 'surface_azimuth', 'inverter_paco', 'loss')
 MAX_PRICE_ZONES = 12
 DAY_S = 86400
@@ -36,6 +50,12 @@ CLOCK = re.compile(r'([0-9]{1,2}):([0-9]{2})(?::([0-9]{2})(?:\.[0-9]+)?)?\Z')
 ISO_DURATION = re.compile(r'P(?:([0-9]+)D)?(?:T(?:([0-9]+)H)?(?:([0-9]+)M)?(?:([0-9]+)S)?)?\Z')
 DURATION_UNITS = {'week': 604800, 'day': DAY_S, 'hour': 3600, 'minute': 60, 'second': 1}
 WINDOW_FILTERS = ('date', 'month', 'day_of_week', 'locale', 'end_time')
+
+
+def secret(key):
+    """True for a configuration key that holds a secret, as EOS decides it."""
+    key = str(key).lower()
+    return key in SECRET_NAMES or key.endswith(SECRET_SUFFIXES)
 
 
 def rejected(reason, *fields):
@@ -129,20 +149,21 @@ def price_zones(value):
     return [{'start': clock(start), 'price_ct': round(price * 100, 6)} for start, price in zones]
 
 
-def price_windows(zones):
-    """EOS time windows for daily price zones; windows never cross midnight."""
+def price_windows(zones, key='price_ct', field='price_zones'):
+    """EOS time windows for daily zones ``{start, <key>}`` in ct; windows never cross midnight."""
     if not isinstance(zones, list) or not 1 <= len(zones) <= MAX_PRICE_ZONES:
-        rejected('out_of_range', 'price_zones')
+        rejected('out_of_range', field)
     parsed = []
     for zone in zones:
-        if (not isinstance(zone, dict) or zone.keys() != {'start', 'price_ct'}
+        if (not isinstance(zone, dict) or zone.keys() != {'start', key}
                 or not isinstance(zone['start'], str) or not ZONE_START.fullmatch(zone['start'])):
-            rejected('invalid_type', 'price_zones')
+            rejected('invalid_type', field)
         hour, minute = zone['start'].split(':')
-        parsed.append((int(hour) * 3600 + int(minute) * 60, numeric(zone['price_ct'], 0, 1000, 'price_zones') / 100))
+        # EOS takes no negative window values (ValueTimeWindow.value >= 0).
+        parsed.append((int(hour) * 3600 + int(minute) * 60, numeric(zone[key], 0, 1000, field) / 100))
     parsed.sort()
     if len({start for start, _ in parsed}) != len(parsed):
-        rejected('out_of_range', 'price_zones')
+        rejected('out_of_range', field)
     if len(parsed) == 1:
         return window(parsed[0][1])
     spans = [(0, parsed[0][0], parsed[-1][1])] if parsed[0][0] else []
@@ -181,6 +202,30 @@ def resolve(schema, api):
     if '$ref' in schema:
         return api.get('components', {}).get('schemas', {}).get(schema['$ref'].rsplit('/', 1)[-1], {})
     return next((resolve(row, api) for row in schema.get('anyOf', []) if row.get('type') != 'null'), schema)
+
+
+# GeneralSettings.latitude/longitude of EOS when nobody set them (Berlin). Only the fallback of ``factory_location``:
+# the defaults are read from the schema of the running EOS first.
+FACTORY_LOCATION = (52.52, 13.405)
+
+
+def factory_location(general, schema=None, api=None):
+    """Whether ``general`` (the ``general`` section of ``GET /v1/config``) still holds EOS's factory location.
+
+    The configuration API returns effective values, so a fresh EOS reports Berlin although nobody chose it. The
+    default is read from the schema (``general.latitude.default`` of the openapi document); ``FACTORY_LOCATION`` is
+    used only when the schema names none. A user who really lives at the default cannot be told apart, and then
+    the location of Home Assistant is the better start anyway."""
+    properties = {}
+    if schema is not None and api is not None:
+        section = resolve(resolve(schema, api).get('properties', {}).get('general', {}), api)
+        properties = section.get('properties', {})
+    defaults = tuple(properties.get(key, {}).get('default', fallback)
+                     for key, fallback in zip(('latitude', 'longitude'), FACTORY_LOCATION))
+    general = general if isinstance(general, dict) else {}
+    values = (general.get('latitude'), general.get('longitude'))
+    return all(isinstance(value, (int, float)) and not isinstance(value, bool) and abs(value - default) < 1e-9
+               for value, default in zip(values, defaults))
 
 
 def checked_schema(patch, schema, api):
@@ -243,7 +288,9 @@ def contains(actual, expected):
     if isinstance(expected, dict):
         if not isinstance(actual, dict):
             return False
-        return all(contains(actual.get(key), value) for key, value in expected.items())
+        # A written secret comes back masked.
+        return all(contains(actual.get(key), value) or secret(key) and isinstance(value, str) and actual.get(key) == MASK
+                   for key, value in expected.items())
     if isinstance(expected, list):
         return isinstance(actual, list) and len(actual) == len(expected) and all(contains(a, b) for a, b in zip(actual, expected))
     if isinstance(expected, str) and CLOCK.fullmatch(expected):
@@ -326,6 +373,9 @@ class EOSSetup:
             feedprice = constant(feedin.get('feedintarifffixed', {}).get('feed_in_tariff_amt_kwh'))
             fees = current.get('elecfee', {}).get('elecfeefixed', {})
             fee, percent = constant(fees.get('consumption_amt_kwh')), constant(fees.get('consumption_percent_amt'))
+            feedin_fee = constant(fees.get('feedin_amt_kwh')) if current.get('elecfee', {}).get('provider') == 'ElecFeeFixed' else 0
+            # Consumption fees by time of day (e.g. a time-variable grid fee) are kept as zones.
+            fee_zones = price_zones(fees.get('consumption_amt_kwh')) if fee is None else None
             inverters = devices.get('inverters') or {}
             battery = next((row for row in rows if row['kind'] == 'batteries'), None)
             inverter_id = next((key for key, row in inverters.items() if row.get('battery_id') == (battery or {}).get('resource')), None)
@@ -339,9 +389,11 @@ class EOSSetup:
             fixed_tariff = (tariff.get('provider') == 'ElecPriceFixed' and zones is not None
                             and 'ElecPriceFixed' in options['elecprice']
                             and current.get('elecfee', {}).get('provider') == 'ElecFeeFixed' and fee == 0 and percent == 0)
+            # EOS's factory location (Berlin) is no choice: Home Assistant's home location is the better start.
+            own = {} if factory_location(general, schema, api) else general
             draft = {
-                'latitude': general.get('latitude') if general.get('latitude') is not None else location.get('latitude'),
-                'longitude': general.get('longitude') if general.get('longitude') is not None else location.get('longitude'),
+                'latitude': own.get('latitude') if own.get('latitude') is not None else location.get('latitude'),
+                'longitude': own.get('longitude') if own.get('longitude') is not None else location.get('longitude'),
                 'timezone': location['timezone'],
                 'pv_provider': 'keep',
                 'planes': planes,
@@ -354,6 +406,11 @@ class EOSSetup:
                 'bidding_zone': tariff.get('energycharts', {}).get('bidding_zone') or 'DE-LU',
                 'feedin_provider': 'keep' if feedin.get('provider') else 'FeedInTariffFixed',
                 'feedin_ct': feedprice * 100 if feedprice is not None else 8.2,
+                'feedin_bidding_zone': feedin.get('energycharts', {}).get('bidding_zone') or 'DE-LU',
+                'feedin_fee_ct': feedin_fee * 100 if feedin_fee is not None else 0,
+                'direct_marketing': feedin.get('direct_marketing_enabled') is True,
+                **({'fee_zones': [{'start': zone['start'], 'fee_ct': zone['price_ct']} for zone in fee_zones]}
+                   if fee_zones and len(fee_zones) > 1 else {}),
                 'load_provider': 'keep' if current.get('load', {}).get('provider') else 'LoadAkkudoktor',
                 'annual_kwh': current.get('load', {}).get('loadakkudoktor', {}).get('loadakkudoktor_year_energy_kwh') or 5000,
                 'devices': rows,
@@ -364,9 +421,14 @@ class EOSSetup:
                 'prediction_hours': max(72, current.get('prediction', {}).get('hours') or 0),
                 'interval_seconds': current.get('ems', {}).get('interval') or 300,
             }
-            return {'draft': draft, 'providers': options,
+            # Whether EOS holds a Tibber token; the token itself never leaves EOS.
+            stored_token = tariff.get('tibber', {}).get('access_token') if isinstance(tariff.get('tibber'), dict) else None
+            options['feedintariff'] = [name for name in FEEDIN_PROVIDERS if name in feedin.get('providers', FEEDIN_PROVIDERS)]
+            return {'draft': draft, 'providers': options, 'tibber_token_stored': bool(stored_token),
                     'profiles': {'battery': self.profiles('battery'), 'inverter': self.profiles('inverter')},
                     'current_providers': {key: current.get(key, {}).get('provider') for key in (*PROVIDERS, 'feedintariff')},
+                    # None without an inverter in EOS: the draft then only holds the starting value.
+                    'inverter_power_w': inverter.get('effective_nominal_power_w'),
                     'ha_location': location}
 
     def build(self, draft, current, hardware, layout='genetic'):
@@ -374,7 +436,7 @@ class EOSSetup:
                   'price_zones', 'fee_ct', 'vat_percent', 'bidding_zone', 'feedin_provider', 'feedin_ct',
                   'load_provider', 'annual_kwh', 'devices', 'inverter_id', 'inverter_profile', 'inverter_power_w',
                   'horizon_hours', 'prediction_hours', 'interval_seconds'}
-        if not isinstance(draft, dict) or draft.keys() != fields:
+        if not isinstance(draft, dict) or not fields <= draft.keys() or draft.keys() - fields - OPTIONAL_FIELDS:
             rejected('unknown_fields')
         d = draft
         try:
@@ -404,7 +466,9 @@ class EOSSetup:
                 if not current.get(kind, {}).get('provider') and not (kind == 'pvforecast' and not d['planes']):
                     rejected('provider_missing', field)
                 continue
-            if value not in PROVIDERS[kind] or value not in current.get(kind, {}).get('providers', PROVIDERS[kind]):
+            # The provider EOS has now is accepted although the setup does not offer it (e.g. the residual-load price).
+            known = value in PROVIDERS[kind] or value == current.get(kind, {}).get('provider')
+            if not known or value not in current.get(kind, {}).get('providers', PROVIDERS[kind]):
                 rejected('invalid_type', field)
             patch[kind] = {'provider': value}
         if not isinstance(d['planes'], list) or not len(d['planes']) <= 20:
@@ -439,17 +503,22 @@ class EOSSetup:
                 fee, vat = 0, 0  # The entered fixed price is already gross.
             else:
                 fee, vat = numeric(d['fee_ct'], 0, 1000, 'fee_ct') / 100, numeric(d['vat_percent'], 0, 100, 'vat_percent')
-                if d['price_provider'] == 'ElecPriceEnergyCharts':
-                    if d['bidding_zone'] not in ('DE-LU', 'AT', 'CH', 'FR', 'NL', 'BE', 'DK1', 'DK2', 'PL', 'CZ'):
+                if d['price_provider'] in ('ElecPriceEnergyCharts', 'ElecPriceResidualLoad'):
+                    if d['bidding_zone'] not in BIDDING_ZONES:
                         rejected('invalid_type', 'bidding_zone')
                     patch['elecprice']['energycharts'] = {'bidding_zone': d['bidding_zone']}
+                    region = (current.get('elecprice', {}).get('smard') or {}).get('region')
+                    if d['price_provider'] == 'ElecPriceResidualLoad' and isinstance(region, str) and region not in SMARD_REGIONS:
+                        # Only a region EOS already has set that does not fit; a default one stays untouched.
+                        patch['elecprice']['smard'] = {'region': 'DE'}
+                elif d['price_provider'] == 'ElecPriceTibber':
+                    patch['elecprice'].update(self.tibber(d, current))
+            # Zones of the consumption fee replace the single fee, e.g. for a time-variable grid fee.
+            consumption = (price_windows(d['fee_zones'], 'fee_ct', 'fee_zones') if d.get('fee_zones') is not None
+                           else window(fee))
             patch['elecfee'] = {'provider': 'ElecFeeFixed', 'elecfeefixed': {
-                'consumption_amt_kwh': window(fee), 'consumption_percent_amt': window(vat)}}
-        if d['feedin_provider'] == 'FeedInTariffFixed':
-            patch['feedintariff'] = {'provider': 'FeedInTariffFixed', 'feedintarifffixed': {
-                'feed_in_tariff_amt_kwh': window(numeric(d['feedin_ct'], 0, 1000, 'feedin_ct') / 100)}}
-        elif d['feedin_provider'] != 'keep' or not current.get('feedintariff', {}).get('provider'):
-            rejected('invalid_type', 'feedin_ct')
+                'consumption_amt_kwh': consumption, 'consumption_percent_amt': window(vat)}}
+        self.feedin(d, current, patch)
         if 'load' in patch:
             patch['load']['loadakkudoktor'] = {'loadakkudoktor_year_energy_kwh': numeric(d['annual_kwh'], 1, 1000000, 'annual_kwh')}
         if not isinstance(d['devices'], list) or len(d['devices']) != len(hardware):
@@ -492,7 +561,7 @@ class EOSSetup:
                     rejected('invalid_type', 'charge_rates')
                 desired['charge_rates'] = [float(rate) for rate in rates]
             patch.setdefault('devices', {}).setdefault(kind, {})[resource] = desired
-        # EOS plans nothing without an inverter, not even a vehicle.
+        # EOS plans nothing without an inverter, not even a vehicle or an appliance.
         if any(row['kind'] == 'batteries' for row in hardware) or d['planes'] or not current.get('devices', {}).get('inverters'):
             resource = identifier(d['inverter_id'])
             battery = next((row['resource'] for row in hardware if row['kind'] == 'batteries'), None)
@@ -509,7 +578,64 @@ class EOSSetup:
                     'nominal_power_w': numeric(d['inverter_power_w'], 1, 1000000, 'inverter_power_w')}}}
         return patch
 
+    @staticmethod
+    def tibber(d, current):
+        """Tibber settings: a new token, else the one EOS holds; never logged or shown."""
+        token, home = d.get('tibber_token') or '', d.get('tibber_home_id') or ''
+        if not isinstance(token, str) or token and not TIBBER_TOKEN.fullmatch(token):
+            rejected('invalid_type', 'tibber_token')
+        if not isinstance(home, str) or not TIBBER_HOME.fullmatch(home):
+            rejected('invalid_type', 'tibber_home_id')
+        stored = (current.get('elecprice', {}).get('tibber') or {}).get('access_token')
+        if not token and not stored:
+            rejected('provider_missing', 'tibber_token')
+        settings = {**({'access_token': token} if token else {}), **({'home_id': home} if home else {})}
+        return {'tibber': settings} if settings else {}
+
+    @staticmethod
+    def feedin(d, current, patch):
+        """Feed-in tariff, the deduction of a direct marketer and the direct marketing switch."""
+        provider = d['feedin_provider']
+        feedin = current.get('feedintariff', {})
+        if provider == 'FeedInTariffFixed':
+            patch['feedintariff'] = {'provider': provider, 'feedintarifffixed': {
+                'feed_in_tariff_amt_kwh': window(numeric(d['feedin_ct'], 0, 1000, 'feedin_ct') / 100)}}
+        elif provider in FEEDIN_PROVIDERS:
+            if provider not in feedin.get('providers', FEEDIN_PROVIDERS):
+                rejected('invalid_type', 'feedin_provider')
+            patch['feedintariff'] = {'provider': provider}
+            if provider == 'FeedInTariffEnergyCharts':
+                zone = d.get('feedin_bidding_zone', d['bidding_zone'])
+                if zone not in BIDDING_ZONES:
+                    rejected('invalid_type', 'feedin_bidding_zone')
+                patch['feedintariff']['energycharts'] = {'bidding_zone': zone}
+        elif provider != 'keep' or not feedin.get('provider'):
+            rejected('invalid_type', 'feedin_ct')
+        direct = d.get('direct_marketing')
+        if direct is not None:
+            if type(direct) is not bool:
+                rejected('invalid_type', 'direct_marketing')
+            # Older EOS has no switch; it is only written to turn it on or where EOS has it.
+            if direct or 'direct_marketing_enabled' in feedin:
+                patch.setdefault('feedintariff', {})['direct_marketing_enabled'] = direct
+        if d.get('feedin_fee_ct') is not None:
+            # The marketer deducts this per kWh, from every feed-in provider. EOS takes no negative
+            # window values (ValueTimeWindow.value >= 0), so a bonus cannot be expressed.
+            amount = numeric(d['feedin_fee_ct'], 0, 100, 'feedin_fee_ct') / 100
+            if 'elecfee' not in patch and current.get('elecfee', {}).get('provider') != 'ElecFeeFixed':
+                if amount:
+                    rejected('provider_missing', 'feedin_fee_ct')
+                return
+            fees = patch.setdefault('elecfee', {'provider': 'ElecFeeFixed', 'elecfeefixed': {}})['elecfeefixed']
+            fees.update(feedin_amt_kwh=window(amount), feedin_percent_amt=window(0))
+
+    def refuse_external(self):
+        """The setup writes the EOS configuration and starts planning: not for an EOS another tool plans."""
+        if getattr(self.eos, 'external', False):
+            rejected('eos_external_planning')
+
     def preview(self, draft, hardware):
+        self.refuse_external()
         with self.eos._configuration_lock:
             current = self.configuration()
             api, schema = self.schema()
@@ -533,7 +659,9 @@ class EOSSetup:
                     elif key == 'windows' and contains(before, desired):
                         continue
                     elif before != desired:
-                        if key == 'planes':
+                        if secret(key):
+                            before, desired = (MASK if before else before), MASK
+                        elif key == 'planes':
                             before = [{field: plane.get(field) for field in PLANE_FIELDS} for plane in before or []]
                             desired = [{field: plane.get(field) for field in PLANE_FIELDS} for plane in desired]
                         elif key == 'windows':
@@ -547,6 +675,7 @@ class EOSSetup:
             return {'token': token, 'changes': changes, 'expires_seconds': TTL}
 
     def apply(self, token, hardware, before_write=lambda: None):
+        self.refuse_external()
         with self.eos._configuration_lock:
             pending = self.pending
             if (not isinstance(token, str) or not pending or not secrets.compare_digest(token, pending['token'])

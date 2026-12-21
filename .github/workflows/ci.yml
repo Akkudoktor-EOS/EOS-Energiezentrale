@@ -16,8 +16,8 @@ permissions:
   contents: read
 
 # Working branches and PRs: a newer run replaces the older one. main: every run gets its
-# own group, so a run whose release choice waits for approval never holds back the checks
-# of later merges; the release choices are serialized by their own groups.
+# own group, so every merge is checked completely. Releases are published by the separate
+# release workflow (release.yml) from a commit whose required checks passed here.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -119,16 +119,6 @@ jobs:
       - name: Build the Vue bundle
         working-directory: frontend
         run: npm run build
-      # The release choices publish exactly this build. Dependency code runs only here,
-      # without write permissions; approval can take up to 30 days.
-      - name: Keep the bundle for the release choice
-        if: github.event_name == 'push'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-bundle
-          path: custom_components/eos_energiezentrale/panel/web/vue/
-          if-no-files-found: error
-          retention-days: 31
 
   security:
     name: Source security
@@ -352,7 +342,7 @@ jobs:
       (needs.dependency_findings.result == 'success' || needs.dependency_findings.result == 'skipped') &&
       needs.integration.result == 'success' &&
       github.event_name == 'push' &&
-      github.repository == 'szech77/HA_EOS_Akkodoktor_Energiezentrale' &&
+      github.repository == 'Akkudoktor-EOS/EOS-Energiezentrale' &&
       (startsWith(github.ref, 'refs/heads/feature/') ||
       startsWith(github.ref, 'refs/heads/bug/') || startsWith(github.ref, 'refs/heads/bugfix/'))
     runs-on: ubuntu-24.04
@@ -400,7 +390,7 @@ jobs:
           DISPATCH: ${{ github.event_name == 'workflow_dispatch' }}
           CLEANUP_EXPECTED: >-
             ${{ github.event_name == 'push' &&
-            github.repository == 'szech77/HA_EOS_Akkodoktor_Energiezentrale' &&
+            github.repository == 'Akkudoktor-EOS/EOS-Energiezentrale' &&
             (startsWith(github.ref, 'refs/heads/feature/') ||
             startsWith(github.ref, 'refs/heads/bug/') || startsWith(github.ref, 'refs/heads/bugfix/')) }}
         run: |
@@ -431,130 +421,3 @@ jobs:
           else
             test "$CLEANUP" = skipped
           fi
-
-  # Release choices of a push run: each one waits in its own protected environment and a
-  # required reviewer approves exactly one under "Review deployments". main offers a stable
-  # release, a release candidate or no release; working branches a development build or no
-  # release. The approved choice cancels the run afterwards, so the others stop waiting.
-  publish:
-    name: "Release choice: ${{ matrix.label }}"
-    needs: required
-    if: >-
-      !cancelled() && needs.required.result == 'success' &&
-      github.event_name == 'push' &&
-      github.repository == 'szech77/HA_EOS_Akkodoktor_Energiezentrale' &&
-      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/feature/') ||
-      startsWith(github.ref, 'refs/heads/bug/') || startsWith(github.ref, 'refs/heads/bugfix/'))
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        include: >-
-          ${{ fromJSON(github.ref == 'refs/heads/main' &&
-          '[{"channel":"stable","environment":"release","label":"stable release vX.Y.Z"},
-          {"channel":"rc","environment":"release-candidate","label":"release candidate vX.Y.ZrcN"}]' ||
-          '[{"channel":"dev","environment":"release-dev","label":"development build vX.Y.ZdevN"}]') }}
-    # GitHub waits before starting this job, including its build and write token.
-    environment: ${{ matrix.environment }}
-    permissions:
-      contents: write
-      actions: write
-    # One group per choice: a newer pending run replaces the older one without touching
-    # the sibling choices of the same run.
-    concurrency:
-      group: publish-${{ github.ref }}-${{ matrix.channel }}
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.14"
-      # GitHub creates a missing environment without rules and starts the job at once.
-      - name: Require a protected environment and a single choice
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
-          ENVIRONMENT: ${{ matrix.environment }}
-          RUN: ${{ github.run_id }}
-          JOB: "Release choice: ${{ matrix.label }}"
-        run: |
-          python tools/dependency_audit.py require-reviewers --repository "$REPOSITORY" --environment "$ENVIRONMENT"
-          python tools/release.py claim-choice --repository "$REPOSITORY" --run "$RUN" --job "$JOB"
-      # HACS installs the release tag; release.py adds this build to the release commit.
-      # The bundle comes from the read-only frontend job of this run: no dependency code
-      # runs in this job with its write token.
-      - name: Download the Vue bundle built by the frontend job
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: release-bundle
-          path: ${{ runner.temp }}/release-bundle
-      - name: Publish generated version and immutable release snapshot
-        id: publish
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPOSITORY: ${{ github.repository }}
-          COMMIT: ${{ github.sha }}
-          CHANNEL: ${{ matrix.channel }}
-          BUILD: ${{ github.run_id }}
-          BRANCH: ${{ github.ref_name }}
-        run: >-
-          python tools/release.py publish --repository "$REPOSITORY" --commit "$COMMIT"
-          --channel "$CHANNEL" --build "$BUILD" --branch "$BRANCH"
-          --bundle-dir "$RUNNER_TEMP/release-bundle"
-      # The release is published; the unchosen choices would otherwise wait for 30 days.
-      - name: End the remaining release choices
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
-          RUN: ${{ github.run_id }}
-          TAG: ${{ steps.publish.outputs.tag }}
-        # The cancellation may also mark this job as cancelled; the summary names the result.
-        run: |
-          echo "Published $TAG; the other release choices of this run end as cancelled." >> "$GITHUB_STEP_SUMMARY"
-          gh api -X POST "repos/$REPOSITORY/actions/runs/$RUN/cancel"
-
-  no_release:
-    name: "Release choice: no release"
-    needs: required
-    if: >-
-      !cancelled() && needs.required.result == 'success' &&
-      github.event_name == 'push' &&
-      github.repository == 'szech77/HA_EOS_Akkodoktor_Energiezentrale' &&
-      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/feature/') ||
-      startsWith(github.ref, 'refs/heads/bug/') || startsWith(github.ref, 'refs/heads/bugfix/'))
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    environment: no-release
-    permissions:
-      contents: read
-      actions: write
-    concurrency:
-      group: publish-${{ github.ref }}-none
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.14"
-      - name: Require a protected environment and a single choice
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
-          RUN: ${{ github.run_id }}
-        run: |
-          python tools/dependency_audit.py require-reviewers --repository "$REPOSITORY" --environment no-release
-          python tools/release.py claim-choice --repository "$REPOSITORY" --run "$RUN" --job "Release choice: no release" --after-failure
-      # Nothing is published; the release choices of this run stop waiting.
-      - name: End the remaining release choices
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
-          RUN: ${{ github.run_id }}
-        run: |
-          echo "No release for this run; the other release choices end as cancelled." >> "$GITHUB_STEP_SUMMARY"
-          gh api -X POST "repos/$REPOSITORY/actions/runs/$RUN/cancel"

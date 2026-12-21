@@ -10,13 +10,18 @@ from custom_components.eos_energiezentrale.energy.sdk.contracts import (
 )
 from custom_components.eos_energiezentrale.energy.control.settings import daily_settings
 from helpers.common import NOW
+from helpers.controller import export_positive_meter
 
 
-@pytest.fixture
-def control():
+@pytest.fixture(params=[False,True],ids=['import positive','export positive'])
+def control(request):
+    """Every test runs for a grid sensor that counts import as positive and for one that counts export as positive
+    (option ``grid_power_sign``): the control must not tell them apart."""
     from helpers.controller import ControllerCase
     fixture=ControllerCase()
     fixture.setUp()
+    if request.param:
+        export_positive_meter(fixture)
     fixture.config.daily=daily_settings({'pv':True,'phase_auto':False,'battery_pv_start':True,
                                          'battery_pv_min_soc':50,'battery_pv_wait_s':60},20)
     fixture.battery.features=BatteryFeatures()

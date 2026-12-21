@@ -1,9 +1,10 @@
 """Integration identity and commissioning defaults."""
 DOMAIN = "eos_energiezentrale"
-DEFAULTS = {'display_transition_s': 30, 'sensor_alignment_s': 10, 'command_settle_s': 60, 'display_hold_s': 900, 'vehicles': '[]', 'language': 'auto',
+DEFAULTS = {'display_transition_s': 30, 'sensor_alignment_s': 10, 'command_settle_s': 60, 'display_hold_s': 900, 'battery_soc_hold_h': 12, 'vehicles': '[]', 'language': 'auto',
  'eos_url': 'http://homeassistant.local:8503',
  'eos_timeout_s': 10,
  'timezone': 'Europe/Berlin',
+ 'eos_planning': 'own',
  'battery_resource': 'battery1',
  'vehicle_resource': 'ev1',
  'vehicle_name': 'E-Auto',
@@ -15,6 +16,7 @@ DEFAULTS = {'display_transition_s': 30, 'sensor_alignment_s': 10, 'command_settl
  'pv_entity': '',
  'house_entity': '',
  'grid_entity': '',
+ 'grid_power_sign': 'import_positive',
  'weather_entity': '',
  'backup_mode_entity': '',
  'backup_active_state': 'on',
@@ -36,6 +38,7 @@ DEFAULTS = {'display_transition_s': 30, 'sensor_alignment_s': 10, 'command_settl
  'battery_charge_w': 4760,
  'battery_discharge_w': 4760,
  'allow_battery_export': False,
+ 'export_block_unknown_price': 'allow',
  'allow_backup_ev_charging': False,
  'max_current_a': 16,
  'max_phases': 3,
@@ -49,34 +52,18 @@ DEFAULTS = {'display_transition_s': 30, 'sensor_alignment_s': 10, 'command_settl
  'influx_password_env': ''}
 # Panel languages offered in the options; HA dialogs use translations/<code>.json.
 LANGUAGES = ('auto', 'en', 'de', 'es')
-GROUPS = {'connection': ['eos_url', 'eos_timeout_s', 'language', 'battery_resource', 'vehicle_resource'],
- 'sensors': ['weather_entity', 'pv_entity',
-             'backup_mode_entity', 'backup_active_state', 'backup_inactive_state',
-             'house_entity',
-             'grid_entity',
-             'heat_entity',
-             'heat_load_entity',
-             'heat_load_scale',
-             'price_entity',
-             'co2_entity',
-             'car_soc_entity',
-             'car_soc_scale',
-             'car_range_entity'],
- 'hardware': ['vehicles', 'vehicle_name',
-              'battery_type',
-              'battery_parameters',
-              'wallbox_type',
-              'wallbox_parameters'],
- 'limits': ['pv_peak_w', 'display_transition_s', 'command_settle_s', 'display_hold_s', 'capacity_wh',
-            'charging_efficiency',
-            'grid_limit_w',
-            'battery_charge_w',
-            'battery_discharge_w',
-            'allow_battery_export',
-            'allow_backup_ev_charging',
-            'max_current_a',
-            'max_phases',
-            'phase_wait_s',
-            'vehicle_match_window_s',
-            'regulation_interval_s'],
- 'history': ['influx_url', 'influx_database', 'influx_user', 'influx_password', 'influx_password_env']}
+# Global settings, one short step per topic in the options. Devices are subentries
+# (``bridge/configuration.py``): their plugins, entities and EOS resources are not here.
+GROUPS = {'connection': ['eos_url', 'eos_planning', 'battery_resource'],
+ 'house_sensors': ['pv_entity', 'house_entity', 'grid_entity', 'grid_power_sign', 'price_entity', 'weather_entity',
+                   'heat_entity', 'heat_load_entity', 'heat_load_scale', 'co2_entity',
+                   'backup_mode_entity', 'backup_active_state', 'backup_inactive_state'],
+ 'grid_limits': ['grid_limit_w', 'pv_peak_w', 'battery_charge_w', 'battery_discharge_w',
+                 'allow_battery_export', 'export_block_unknown_price', 'allow_backup_ev_charging'],
+ 'regulation': ['regulation_interval_s', 'display_transition_s', 'command_settle_s', 'display_hold_s',
+                'battery_soc_hold_h',
+                'phase_wait_s', 'vehicle_match_window_s'],
+ 'history': ['influx_url', 'influx_database', 'influx_user', 'influx_password', 'influx_password_env'],
+ 'language_timeout': ['language', 'eos_timeout_s']}
+# Topics for experts: their defaults work, so the setup does not ask them.
+EXPERT_GROUPS = ('regulation', 'language_timeout')

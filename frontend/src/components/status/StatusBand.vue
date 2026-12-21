@@ -42,6 +42,11 @@ async function ask(action: ControlAction) {
     <div v-if="band.confirm" class="status-confirm">
       <b>{{ band.confirm.title }}</b>
       <ul><li v-for="item in band.confirm.items" :key="item">{{ item }}</li></ul>
+      <div v-if="band.confirm.check" class="check-confirm" data-check-confirm>
+        <b>{{ band.confirm.check.title }}</b>
+        <ul><li v-for="item in band.confirm.check.lines" :key="item">{{ item }}</li></ul>
+        <p class="footnote">{{ band.confirm.check.hint }}</p>
+      </div>
       <div class="status-actions">
         <button ref="confirmButton" type="button" class="btn" data-control="confirm" :class="band.confirm.danger ? 'danger' : 'primary'" :disabled="busy" @click="store.confirm()">{{ band.confirm.label }}</button>
         <button type="button" class="btn ghost" data-control="cancel" :disabled="busy" @click="store.cancel()">{{ store.host.t('control.cancel') }}</button>

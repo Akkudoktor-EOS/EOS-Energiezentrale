@@ -1,6 +1,8 @@
 """EOS REST API client."""
 from datetime import timedelta
 from math import ceil
+from http.client import HTTPException
+import logging
 from time import monotonic
 from urllib.error import HTTPError
 from urllib.parse import quote, urlencode
@@ -14,12 +16,29 @@ from ..eos.efficiency_curves import CurveError, battery_curves, inverter_curves
 from ..sdk.failures import BatteryMissing, BackendError, SolutionStartUnknown
 from ..sdk.http import base_url, configuration_lock, request, set_backend_timeout
 from ..sdk.values import instant, number
+from .native_forecast import ALGORITHM, FORECAST_HOURS, OUTLOOK, OUTLOOK_HOLD, frame
+from .native_forecast import plan_value as native_plan_value
+
+_LOGGER = logging.getLogger(__name__)
 
 
 def configured_vehicles(configuration):
     """The EOS vehicle mapping, or None for a configuration without one."""
     devices = configuration.get('devices') if isinstance(configuration, dict) else None
     return devices.get('electric_vehicles') if isinstance(devices, dict) else None
+
+
+# Computed by EOS in its answers, not accepted as configuration.
+APPLIANCE_OUTPUTS = frozenset({'measurement_keys', 'effective_num_cycles'})
+
+
+def appliances_match(current, owned, desired):
+    """EOS holds exactly the desired runs of this integration."""
+    def same(actual, wanted, key):
+        return instant(actual) == instant(wanted) if key.endswith('_datetime') else actual == wanted
+    return (not (set(owned) - desired.keys()) & current.keys()
+            and all(name in current and all(same(current[name].get(key), value, key) for key, value in row.items())
+                    for name, row in desired.items()))
 
 
 # EOS answers late while it optimizes, especially on a busy Home Assistant host.
@@ -42,19 +61,95 @@ TIMEZONE_MAX_AGE_S = 3600
 PROFILE_NAME = re.compile(r'[A-Za-z0-9_.-]{1,64}\Z')
 
 class EOS:
-    def __init__(self, url, timeout=None):
-        """``timeout`` applies to every request to this EOS peer; validation passes none."""
+    def __init__(self, url, timeout=None, external=False):
+        """``timeout`` applies to every request to this EOS peer; validation passes none.
+
+        ``external``: another tool feeds and plans this EOS, so the writes below are refused."""
         self.url = base_url(url)
+        self.external = external
         self._configuration_lock = configuration_lock(self.url)
         if timeout is not None:
             set_backend_timeout(self.url, eos_timeout(timeout))
         # (zone or None, monotonic time read) of general.timezone; see timezone().
         self._timezone = None
+        # The last native answer and whether its outlook is final; a new run has another id.
+        self._native = None
+        self._outlook_final = False
+
+    def writable(self):
+        """Refuse a write to an EOS that another tool feeds (callers skip before; this is the safety net)."""
+        if self.external:
+            raise BackendError('EOS is planned externally', reason='eos_external_planning')
 
     def plan(self):
         return request(self.url + "/v1/energy-management/plan")
 
     def solution(self):
+        """The latest optimization result: native from OHMRAKEL42, otherwise the GENETIC format."""
+        native = self._native_solution()
+        return native if native is not None else self._genetic_solution()
+
+    def _native_solution(self):
+        """Figures and curves of the latest OHMRAKEL42 run; None for an EOS without this optimizer.
+
+        EOS refuses the GENETIC format for several batteries or vehicles and for a partial
+        discharge limit (HTTP 409); the native answers have no such limits.
+        """
+        base = self.url + "/v1/energy-management/optimization/solution"
+        # A run that ends between the two requests leaves answers of different runs: read again once.
+        for _ in range(2):
+            try:
+                native = request(base + "/" + ALGORITHM)
+            except HTTPError as error:
+                # 422: unknown algorithm; 404: unknown path or no run yet, which GENETIC then reports.
+                if error.code in (404, 422):
+                    self._native = None
+                    return None
+                raise
+            if not isinstance(native, dict) or native.get("algorithm") != ALGORITHM:
+                raise ValueError("Invalid native EOS solution")
+            identity = native.get("optimization_solution_id")
+            if not identity:
+                raise ValueError("Native EOS solution has no run id")
+            if self._native is None or self._native["native"].get("optimization_solution_id") != identity:
+                general = request(base)
+                if not isinstance(general, dict) or general.get("id") != identity:
+                    continue
+                # Never keep an incomplete answer: it would hide the plan until the next run.
+                if instant(native.get("start_datetime")) not in frame(general, "solution"):
+                    raise ValueError("EOS solution does not cover its start")
+                self._native = {"algorithm": ALGORITHM, "native": native, "solution": general.get("solution"),
+                                "prediction": general.get("prediction"), "valid_until": general.get("valid_until"),
+                                "outlook": {}}
+                self._outlook_final = False
+            if not self._outlook_final:
+                outlook, self._outlook_final = self._outlook(instant(self._native["valid_until"]))
+                self._native = {**self._native, "outlook": outlook}
+            return self._native
+        raise SolutionStartUnknown("EOS solution and run do not match")
+
+    def _outlook(self, start):
+        """Raw predictions after the planned slots, and whether another attempt is pointless.
+
+        The resampled EOS frames repeat the last value without end; raw points show what is known.
+        """
+        if start is None:
+            return {}, True
+        outlook = {}
+        for key in OUTLOOK:
+            query = urlencode({'key': key, 'processing': 'raw', 'start_datetime': (start - OUTLOOK_HOLD).isoformat(),
+                               'end_datetime': (start + timedelta(hours=FORECAST_HOURS)).isoformat()})
+            try:
+                outlook[key] = request(self.url + '/v1/prediction/series?' + query)
+            except (OSError, ValueError, HTTPException) as error:
+                _LOGGER.debug('EOS prediction after the plan is unavailable: %s', type(error).__name__)
+                if isinstance(error, HTTPError) and error.code in (400, 404, 422):
+                    continue  # EOS does not have this prediction; asking again would not change that.
+                # The planned slots stay usable. EOS is busy or away: the next poll tries again.
+                return outlook, False
+        return outlook, True
+
+    def _genetic_solution(self):
         solution = request(self.url + "/v1/energy-management/optimization/solution/GENETIC")
         # EOS 0.4.0rc4 answers without a start; its energy management start is slot 0 of the run.
         if (isinstance(solution, dict) and solution.get("start_solution_datetime") is None
@@ -76,6 +171,31 @@ class EOS:
 
     def health(self):
         return request(self.url + '/v1/health')
+
+    def forecast_overview(self, past_days=7, future_days=3):
+        """The forecasts, measurements and plans EOS prepared for the forecast page; None for an EOS without it."""
+        query = urlencode({'past_days': past_days, 'future_days': future_days})
+        try:
+            return request(self.url + '/v1/prediction/overview?' + query)
+        except HTTPError as error:
+            # 404: an EOS that predates the endpoint; asking again would not change that.
+            if error.code in (404, 405):
+                return None
+            raise
+
+    def plan_value(self):
+        """The terminal value and the parts of the objective of the latest OHMRAKEL42 run; None without them.
+
+        An EOS without this optimizer (404, 422) or without a run yet has none, and neither has a plan without
+        a battery as far as the terminal value is concerned. Read errors are raised.
+        """
+        try:
+            native = request(self.url + '/v1/energy-management/optimization/solution/' + ALGORITHM)
+        except HTTPError as error:
+            if error.code in (404, 422):
+                return None
+            raise
+        return native_plan_value(native)
 
     def timezone(self):
         """The timezone configured in EOS (general.timezone), or None if missing or unknown.
@@ -213,12 +333,14 @@ class EOS:
 
     def put_measurement(self, key, value, when, timeout=None):
         """Store one measured value at its time (EOS: PUT /v1/measurement/value)."""
+        self.writable()
         if not isinstance(key, str) or number(value) is None or when.utcoffset() is None:
             raise ValueError('Invalid EOS measurement')
         query = urlencode({'datetime': when.isoformat(), 'key': key, 'value': repr(float(value))})
         request(self.url + '/v1/measurement/value?' + query, method='PUT', timeout=timeout)
 
     def set_battery_limits(self, resource, minimum, maximum, capacity_wh=None, charge_w=None, discharge_w=None):
+        self.writable()
         if (type(minimum) is not int or type(maximum) is not int
                 or not 0 <= minimum < maximum <= 100):
             raise ValueError("Invalid stationary battery SoC limits")
@@ -259,6 +381,7 @@ class EOS:
         vehicles share wallboxes; otherwise the configured EOS capacity stays.
         Schema: devices/settings/batterysettings.py in Akkudoktor-EOS/EOS.
         """
+        self.writable()
         if capacity_wh is not None and (isinstance(capacity_wh, bool) or number(capacity_wh) is None
                                         or not 100 <= capacity_wh <= 1000000):
             raise ValueError('Invalid vehicle capacity')
@@ -296,7 +419,38 @@ class EOS:
             returned = request(self.url + '/v1/config').get('devices',{}).get('electric_vehicles',{}).get(resource)
             confirmed(returned,desired)
 
+    def set_home_appliances(self, owned, desired):
+        """Write the appliance runs of this integration and remove its finished ones.
+
+        ``owned`` are the device ids this integration created; appliances configured in EOS by
+        others stay untouched. Schema: devices/settings/homeappliancesettings.py in Akkudoktor-EOS/EOS.
+        """
+        self.writable()
+        with self._configuration_lock:
+            devices = request(self.url + '/v1/config').get('devices')
+            if not isinstance(devices, dict) or 'home_appliances' not in devices:
+                raise BackendError('EOS without home appliances', reason='appliances_unsupported')
+            current = devices['home_appliances'] or {}
+            if not isinstance(current, dict) or not all(isinstance(row, dict) for row in current.values()):
+                raise ValueError('Invalid EOS appliance collection')
+            foreign = {name: {key: value for key, value in row.items() if key not in APPLIANCE_OUTPUTS}
+                       for name, row in current.items() if name not in owned and name not in desired}
+            updated, limit = {**foreign, **desired}, devices.get('max_home_appliances')
+            raise_limit = bool(desired) and type(limit) is int and limit < len(updated)
+            if appliances_match(current, owned, desired) and not raise_limit:
+                return
+            if raise_limit:
+                # With more appliances than this limit EOS refuses the whole plan, also for the storage.
+                request(self.url + '/v1/config/devices/max_home_appliances', method='PUT', payload=len(updated))
+            request(self.url + '/v1/config/devices/home_appliances', method='PUT', payload=updated)
+            returned = request(self.url + '/v1/config').get('devices', {})
+            limit = returned.get('max_home_appliances')
+            if (not appliances_match(returned.get('home_appliances') or {}, owned, desired)
+                    or desired and type(limit) is int and limit < len(updated)):
+                raise BackendError('EOS did not confirm the appliances', reason='settings_unconfirmed')
+
     def set_vehicle_goal(self, resource, target, departure):
+        self.writable()
         with self._configuration_lock:
             self._set_vehicle_goal(resource, target, departure)
 

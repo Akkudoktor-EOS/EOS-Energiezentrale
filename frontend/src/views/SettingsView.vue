@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import BasePriceHistory from '@/components/settings/BasePriceHistory.vue'
 import Connections from '@/components/settings/Connections.vue'
+import ProfileEditor from '@/components/profiles/ProfileEditor.vue'
 import ControlAreas from '@/components/settings/ControlAreas.vue'
 import SettingField from '@/components/settings/SettingField.vue'
 import SourceDiagnostics from '@/components/settings/SourceDiagnostics.vue'
@@ -19,7 +20,7 @@ type Snapshot = SettingsSnapshot & {
 }
 
 /**
- * Settings in six sections: battery, car, holiday calendar, costs, start page layout and system
+ * Settings in seven sections: battery, car, holiday calendar, costs, characteristic maps, start page layout and system
  * (control areas, connections and source diagnostics). Daily and cost settings share one save bar.
  */
 const props = defineProps<{ snapshot: Snapshot; historyStatus: string | undefined }>()
@@ -36,6 +37,7 @@ const sections = computed(() => [
   { key: 'car' as const, shown: car.value },
   { key: 'calendar' as const, shown: car.value },
   { key: 'costs' as const, shown: true },
+  { key: 'profiles' as const, shown: true },
   { key: 'overview' as const, shown: true },
   { key: 'system' as const, shown: true },
 ])
@@ -48,6 +50,10 @@ watch(() => props.snapshot, () => {
   if (!available(section.value)) show('battery')
 }, { immediate: true })
 if (section.value === 'costs') void store.ensureCost()
+const profilesOpened = ref(section.value === 'profiles')
+watch(section, value => {
+  if (value === 'profiles') profilesOpened.value = true
+})
 
 const limits = computed(() => t(`settings.battery_limits_${props.snapshot.battery_limits_status ?? 'unmanaged'}`, {
   minimum: String(props.snapshot.settings?.['battery_min_soc'] ?? ''),
@@ -186,6 +192,11 @@ const STATES = [['BW', 'Baden-Württemberg'], ['BY', 'Bayern'], ['BE', 'Berlin']
             <p class="footnote" role="status">{{ costMessage }}</p>
           </form>
         </section>
+        <!-- Opened once, then kept: switching to another section must not drop a draft. -->
+        <section v-if="profilesOpened" v-show="section === 'profiles'" data-settings-section="profiles">
+          <h2>{{ t('profiles.title') }}</h2>
+          <ProfileEditor />
+        </section>
         <section v-if="section === 'overview'" data-settings-section="overview">
           <h2>{{ t('overview.layout_title') }}</h2>
           <p class="footnote">{{ t('overview.settings_info') }}</p>
@@ -194,7 +205,7 @@ const STATES = [['BW', 'Baden-Württemberg'], ['BY', 'Bayern'], ['BE', 'Berlin']
         <section v-show="section === 'system'" data-settings-section="system">
           <h2>{{ t('control.title') }}</h2>
           <p class="footnote">{{ t('control.restart_info') }}</p>
-          <ControlAreas :control="snapshot.control" />
+          <ControlAreas :control="snapshot.control" :check="snapshot.measurement_check" :shadow="snapshot.shadow" :zone="snapshot.zone" />
           <h2>{{ t('settings.setup') }}</h2>
           <p class="footnote">{{ t('settings.setup_info') }}</p>
           <Connections :eos-status="snapshot.eos_status" :history-status="historyStatus" :plugins="snapshot.plugins" :group="snapshot.battery_group" :zone="snapshot.zone" />

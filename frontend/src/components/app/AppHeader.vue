@@ -26,8 +26,14 @@ onBeforeUnmount(() => observer?.disconnect())
       <a href="#overview" data-route="overview" :aria-current="section === 'overview' ? 'page' : undefined">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 11 12 4l9 7M5 10v10h14V10" /></svg><span>{{ t('nav.overview') }}</span>
       </a>
+      <a href="#forecasts" data-route="forecasts" :aria-current="section === 'forecasts' ? 'page' : undefined">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4v16h16M8 15l4-4 3 3 5-6" /></svg><span>{{ t('nav.forecasts') }}</span>
+      </a>
       <a v-if="car" href="#car" data-route="car" :aria-current="section === 'car' ? 'page' : undefined">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 17H2v-5l3-2 2.5-5h7L18 10l3 1.5V17h-2M8 17h8" /><circle cx="6" cy="17" r="2" /><circle cx="18" cy="17" r="2" /></svg><span>{{ t('nav.car') }}</span>
+      </a>
+      <a href="#appliances" data-route="appliances" :aria-current="section === 'appliances' ? 'page' : undefined">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0V8M12 17v4" /></svg><span>{{ t('nav.appliances') }}</span>
       </a>
       <a href="#notices" data-route="notices" :aria-current="section === 'notices' ? 'page' : undefined">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 16v-5a6 6 0 1 1 12 0v5l2 2H4l2-2M10 21h4" /></svg><span>{{ t('nav.notices') }}</span><NavBadge />

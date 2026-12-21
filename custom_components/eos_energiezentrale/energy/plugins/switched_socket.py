@@ -24,6 +24,7 @@ VOLTAGE = 230
 
 class SwitchedSocket(WallboxDriver):
     info = PluginInfo("switched_socket", "Switched socket (on/off, fixed current)", "wallbox")
+    writes_via_home_assistant = True
     configuration = (
         PluginField("switch", "Socket switch", domains=("switch", "input_boolean")),
         PluginField("power", "Charging power", domains=("sensor",)),

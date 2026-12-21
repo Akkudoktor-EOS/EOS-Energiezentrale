@@ -1,9 +1,21 @@
 """Diagnostics without credentials, network locations or household history."""
 
 
+import re
+
 from .energy.control.drivers import PLUGIN_ERRORS
+from .energy.control.shadow import ShadowState
 from .energy.sdk.issues import IssueLog
 from .const import DOMAIN
+
+
+def _writes(value):
+    """Writes of a device per day and setting (day -> name of the setting -> count): numbers under plain names."""
+    if not isinstance(value, dict):
+        return {}
+    return {day: {name: count for name, count in row.items()
+                  if re.fullmatch(r'[a-z0-9_]{1,40}', str(name)) and type(count) is int}
+            for day, row in value.items() if re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(day)) and isinstance(row, dict)}
 
 
 def device_diagnostics(data):
@@ -17,13 +29,36 @@ def device_diagnostics(data):
             **({'telemetry_status':device['telemetry_status']} if 'telemetry_status' in device else {}),
             'available':device.get('available'),'read_error':device.get('read_error'),
             'configuration':{key:details[key] for key in ('phases','control_enabled','legacy_control_enabled','grid_meter_enabled',
-                'read_consumption','dc_pv_enabled','ac_pv_input_enabled','ac_pv_output_enabled') if key in details},
+                'read_consumption','dc_pv_enabled','ac_pv_input_enabled','ac_pv_output_enabled','voltage_source') if key in details},
+            **({'writes':_writes(details['writes'])} if _writes(details.get('writes')) else {}),
             **({'firmware':{key:details['firmware'][key] for key in (
                 'version','source','detected','configured','register_status','raw_words') if key in details['firmware']}}
                 if isinstance(details.get('firmware'),dict) else {}),
             'failure':{key:failure[key] for key in ('type','stage','unit','address','count','exception_code')
                 if key in failure} if isinstance(failure,dict) else None})
     return result
+
+
+def shadow_diagnostics(coordinator):
+    """Shadow mode per area and its recorded commands, with the domain of each entity but not its name:
+    entity IDs are the user's own labels, the panel shows them in full."""
+    view = getattr(coordinator.app, 'shadow_view', None)
+    if not callable(view):
+        return {}
+    with coordinator.app.lock:
+        areas = view(commands=True)
+    if not isinstance(areas, dict):
+        return {}
+    shadow = getattr(coordinator.app, 'shadow', None)
+    if isinstance(shadow, ShadowState) and (recorded := shadow.view('appliances'))['version']:
+        # Starts of appliances in shadow mode are not a control area: recorded, but never switched.
+        areas = {**areas, 'appliances': {**recorded, 'available': True, 'direct': False, 'active': True}}
+    return {area: {**{key: value for key, value in state.items() if key not in ('commands', 'last')},
+                   'commands': [{**{key: value for key, value in command.items() if key != 'writes'},
+                                 'writes': [{'domain': entity.split('.', 1)[0], 'value': value}
+                                            for entity, value in command['writes'].items()]}
+                                for command in state.get('commands', ())]}
+            for area, state in areas.items()}
 
 
 def wallbox_diagnostics(coordinator):
@@ -50,7 +85,9 @@ async def async_get_config_entry_diagnostics(hass, entry):
             "plugin_read_issues": data.get('plugin_read_issues', {}),
             "eos_cache": data.get("eos_cache", {}),
             "eos_measurements": data.get("eos_measurements", {}),
+            "eos_planning": data.get("eos_planning"),
             "errors": data.get("errors", {}), "last_failure": data.get("last_failure"), "plan_available": bool(data.get("plan_end")),
             "wallbox_status": wallbox_diagnostics(coordinator),
+            "shadow": shadow_diagnostics(coordinator),
             "battery_type": coordinator.app.config.options["battery_type"],
             "wallbox_type": coordinator.app.config.options["wallbox_type"]}

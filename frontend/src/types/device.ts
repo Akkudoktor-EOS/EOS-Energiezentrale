@@ -36,6 +36,51 @@ export interface ModeInterval {
   readonly effect?: BatteryEffect
 }
 
+/** What an appliance run does at the moment (control/appliances.py). */
+export type ApplianceState = 'off' | 'waiting' | 'planned' | 'due' | 'starting' | 'running' | 'stopping' | 'failed' | 'missed'
+
+/** Configuration of a household appliance as the backend stores and validates it. */
+export interface ApplianceConfig {
+  readonly id: string
+  readonly name: string
+  readonly kind: string
+  readonly entity: string
+  readonly power_entity: string
+  readonly energy_wh: number
+  readonly duration_min: number
+  readonly window_start: string
+  readonly window_end: string
+  readonly repeat: 'request' | 'daily'
+  readonly auto: boolean
+  /** Trial run (Probebetrieb): with `auto` off the start is planned but only recorded. */
+  readonly shadow: boolean
+  /** Program start through a selection: the program, what releases the start and what the device state says. */
+  readonly program: string
+  readonly release_entity: string
+  readonly state_entity: string
+  readonly state_ready: readonly string[]
+  readonly state_running: readonly string[]
+  /** Switches the device on before its program starts, when it is off and released. */
+  readonly power_switch: string
+}
+
+export interface Appliance extends ApplianceConfig {
+  readonly state: ApplianceState
+  readonly start?: string | null
+  readonly end?: string | null
+  readonly earliest?: string | null
+  readonly deadline?: string | null
+  /** The last command to the assigned entity failed. */
+  readonly error?: boolean
+  /** Why a program start waits for the device (no error): the panel says what to do. */
+  readonly hint?: 'program_missing' | 'release_missing' | 'appliance_not_ready' | 'power_on_unanswered' | null
+  /** A switch starts this appliance although its device can start a program. */
+  readonly advice?: 'program_start' | null
+  /** The last start recorded in trial run: when, and which program (empty for a switch or a button). */
+  readonly shadow_start?: { readonly at: string; readonly program: string } | null
+  readonly mode_timeline?: readonly ModeInterval[]
+}
+
 export type BatteryEffect = 'charge_pv' | 'charge_grid' | 'discharge' | 'hold'
 
 export interface PvForecastTotal {
@@ -55,5 +100,9 @@ export interface DeviceSnapshot extends Omit<CarSnapshot, 'live' | 'display' | '
   readonly upcoming_plan?: Readonly<Partial<Record<'battery' | 'car', readonly { readonly time: string; readonly mode: string }[]>>>
   readonly pv_forecast_totals?: readonly PvForecastTotal[]
   readonly features?: Readonly<Record<string, boolean>>
+  /** Devices of the storage plugin's site; a count of 0 says that no storage is set up (backend `storage_absent`). */
+  readonly battery_group?: { readonly battery_count?: number } | null
   readonly vehicle_forecast_source?: string | null
+  readonly appliances?: readonly Appliance[]
+  readonly appliances_status?: 'unreadable' | 'unsupported' | 'unconfirmed' | null
 }

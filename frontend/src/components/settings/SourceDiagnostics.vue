@@ -109,6 +109,19 @@ function save() {
             </div>
           </template>
         </template>
+        <template v-if="model.check">
+          <h3>{{ t('diagnostics.check_title') }}</h3>
+          <div id="measurement-check">
+            <p v-if="model.check.state">{{ model.check.state }}</p>
+            <ul v-if="model.check.findings.length" class="check-findings">
+              <li v-for="item in model.check.findings" :key="item" class="warn"><strong>{{ t('diagnostics.check_finding') }}:</strong> {{ item }}</li>
+            </ul>
+            <ul v-if="model.check.notes.length" class="check-findings">
+              <li v-for="item in model.check.notes" :key="item"><strong>{{ t('diagnostics.check_note') }}:</strong> {{ item }}</li>
+            </ul>
+            <p v-for="item in model.check.info" :key="item" class="footnote">{{ item }}</p>
+          </div>
+        </template>
         <template v-if="model.vehicles.length">
           <h3>{{ t('diagnostics.vehicles') }}</h3>
           <div class="diagnostics-scroll">

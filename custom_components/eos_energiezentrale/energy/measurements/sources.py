@@ -11,7 +11,20 @@ from ..sdk.states import reading, measurement_max_age
 from ..sdk.sanitiser import bounded
 from ..sdk.values import instant, number
 from ..eos.prices import EOSPrices, PRICE_MAX_AGE_S
-from ..sdk.measurements import SOURCES
+from ..sdk.measurements import SOURCES, grid_factor
+
+def turned(row):
+    """The row of a sensor that counts export as positive, with import positive (the unit stays as it is).
+
+    A turned row carries ``turned``: the fleet hands the rows it has read to its vehicle controllers, which
+    resolve them again, and a row is never turned twice."""
+    if not isinstance(row, Mapping) or row.get('turned'):
+        return row
+    value = number(row.get('state'))
+    if value is None:
+        return row
+    return {**row, 'state': str(-value) if value else row.get('state'), 'turned': True}
+
 
 def resolve_sources(options, states, providers, now, keys=None, eos_prices=None):
     """Sensor first; then battery plugin, then wallbox plugin. Never fail over a
@@ -35,6 +48,9 @@ def resolve_sources(options, states, providers, now, keys=None, eos_prices=None)
             entity = ''
         opts.setdefault(option, entity)
         source = {"type": "sensor", "name": entity} if entity else None
+        if key == 'grid' and entity and grid_factor(options) < 0 and entity in rows:
+            # Everything below, and everything after this function, sees the grid with import positive.
+            rows[entity] = turned(rows[entity])
         if key == 'house_total' and backup:
             for driver, sample in providers:
                 declared = getattr(driver, 'measurement_keys', ())
@@ -90,6 +106,9 @@ def resolve_sources(options, states, providers, now, keys=None, eos_prices=None)
         if source and source['type'] == 'eos' and not available:
             if stamp and (now - stamp).total_seconds() >= age:
                 reason = 'stale'
+            elif isinstance(eos_prices, EOSPrices) and eos_prices.pending(now):
+                # The first poll after start comes before the first price fetch: no source problem yet.
+                reason = 'pending'
             rows[entity]['state'] = None  # Live/control/history also reject expired cached prices.
         sources[key] = {"source": source, "available": available, 'reason':reason, 'max_age_s':age,
                         'sample': stamp.isoformat() if source and stamp else None}
@@ -97,7 +116,13 @@ def resolve_sources(options, states, providers, now, keys=None, eos_prices=None)
     if options.get("wallbox_type") != "none": required.add("car_soc")
     if opts.get("heat_entity"): required.add("heat")
     required &= sources.keys()
+    if ('house_total' in required and sources['house_total']['source'] is None
+            and all(sources.get(key, {}).get('source') is not None for key in ('solar', 'grid'))):
+        # Without a sensor of its own the house consumption is the balance of PV, grid and storage
+        # (``consumption.py``); it is missing only when one of those is.
+        required.discard('house_total')
     report = {"sources": sources,
               "missing": sorted(key for key in required if sources[key]["source"] is None),
-              "unavailable": sorted(key for key in required if sources[key]["source"] is not None and not sources[key]["available"])}
+              "unavailable": sorted(key for key in required if sources[key]["source"] is not None and not sources[key]["available"]
+                                    and sources[key]['reason'] != 'pending')}
     return opts, rows, report

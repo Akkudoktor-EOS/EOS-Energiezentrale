@@ -52,12 +52,12 @@ class WeatherDisplayTests(unittest.TestCase):
         import probatio
         from homeassistant.helpers.config_validation import custom_serializer
         from custom_components.eos_energiezentrale.config_flow import schema_for
-        schema = schema_for("sensors", DEFAULTS)
+        schema = schema_for("house_sensors", DEFAULTS)
         fields = probatio.to_field_list(schema, custom_serializer=custom_serializer)
         field = next(item for item in fields if item["name"] == "weather_entity")
         self.assertIn("entity", field["selector"])
         self.assertEqual(schema({key: DEFAULTS[key] for key in ("pv_entity", "house_entity",
-            "grid_entity", "heat_load_scale", "price_entity", "car_soc_scale")})["pv_entity"], DEFAULTS["pv_entity"])
+            "grid_entity", "heat_load_scale", "price_entity")})["pv_entity"], DEFAULTS["pv_entity"])
         picker = next(value for key, value in schema.schema.items() if key.schema == "weather_entity")
         self.assertEqual(picker("weather.home"), "weather.home")
         self.assertEqual(picker(""), "")

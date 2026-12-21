@@ -79,6 +79,26 @@ def definitions():
             for i,key in enumerate(("first","second"),1)]
 
 
+def export_positive_meter(case):
+    """The grid sensor of the person counts export as positive and the option says so (``grid_power_sign``).
+
+    The scenario stays the same: the harness reports the grid with the sign its tests are written for, and the
+    sensor shows the opposite."""
+    case.config.options['grid_power_sign'] = 'export_positive'
+    original = case.states
+
+    def states(**values):
+        rows = original(**values)
+        grid = rows['sensor.grid']
+        try:
+            turned = str(0 - float(grid['state']))
+        except ValueError:
+            turned = grid['state']
+        rows['sensor.grid'] = {**grid, 'state': turned}
+        return rows
+    case.states = states
+
+
 class LocalHA:
     def __init__(self,options):
         self.rows={}
@@ -86,7 +106,9 @@ class LocalHA:
         def put(entity,value,unit=None,**attrs):
             self.rows[entity]={"state":str(value),"attributes":{**attrs,**({"unit_of_measurement":unit} if unit else {})},
                 "last_reported":NOW.isoformat(),"last_updated":NOW.isoformat()}
-        for entity,value in ((options["pv_entity"],7500),(options["grid_entity"],-6000),(options["house_entity"],1500)):
+        # The same situation for either sign of the grid sensor: 6 kW export.
+        sign=-1 if options.get("grid_power_sign")=="export_positive" else 1
+        for entity,value in ((options["pv_entity"],7500),(options["grid_entity"],-6000*sign),(options["house_entity"],1500)):
             put(entity,value,"W")
         for entity,value,unit in ((Fronius.defaults["soc"],60,"%"),(Fronius.defaults["charge_power"],0,"W"),
                                   (Fronius.defaults["discharge_power"],0,"W"),(Fronius.defaults["mode"],"Auto",None)):
@@ -109,9 +131,9 @@ class LocalHA:
 
 
 class FleetCase(unittest.TestCase):
-    def setup_fleet(self):
+    def setup_fleet(self,**changes):
         directory=self.enterContext(temporary_project_directory())
-        opts={**DEFAULTS,"vehicles":json.dumps(definitions()),"heat_entity":"","phase_wait_s":10}
+        opts={**DEFAULTS,"vehicles":json.dumps(definitions()),"heat_entity":"","phase_wait_s":10,**changes}
         ha=LocalHA(opts)
         app=create_controller(ha,opts,directory)
         app.config.eos=Mock()
