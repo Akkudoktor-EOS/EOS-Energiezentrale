@@ -60,7 +60,7 @@ jobs:
           test "$REF_TYPE" = branch
           python tools/release.py verify-source --repository "$REPOSITORY" --commit "$COMMIT" --branch "$BRANCH" --channel "$CHANNEL"
 
-  # The CI only warns about known advisories. A new audit covers what was published since.
+  # The CI only warns about advisories and failed audits. A new audit covers what was published since.
   # A scanner that fails, hangs or cannot be installed does not end the release: the
   # classification names the incomplete audit and a reviewer decides.
   audit:

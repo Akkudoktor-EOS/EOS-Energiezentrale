@@ -1,13 +1,12 @@
 """Classify dependency audit results and guard their manual acceptance.
 
-A failed pip-audit or npm audit stays a hard failure unless its report is complete and
-the failure is explained by known advisories only. Those advisories are reported as
-warnings and in the run summary. The CI does not wait for anyone; the release workflow
+Known advisories and an audit that failed for another reason are reported as warnings and
+in the run summary. The CI neither fails nor waits for them; the release workflow
 (``--repository``) waits for a required reviewer of the protected environment to accept
 them for this release. If a required reviewer already dismissed every one of them in Code
 scanning as mitigated or a false positive, the release needs no manual acceptance. A
-scanner error, an incomplete report or a dependency that could not be audited fails the
-CI; a release names it and always asks the reviewer, whatever was dismissed.
+scanner error, an incomplete report or a dependency that could not be audited is never
+reported as clean: a release always asks the reviewer then, whatever was dismissed.
 """
 import argparse
 import json
@@ -111,11 +110,12 @@ def unique(advisories):
 
 def summary(advisories, release, errors=()):
     if errors:
-        lines = ["## Incomplete dependency audit awaiting acceptance", "",
+        lines = ["## Incomplete dependency audit" + (" awaiting acceptance" if release else ""), "",
                  "Not every dependency could be checked, so advisories may be missing below. "
-                 "A required reviewer of the `dependency-findings` environment can still accept this "
-                 "for this release under **Review deployments**; **Reject** ends it without a publication. "
-                 "To repeat the audit, reject and start the release again.", ""]
+                 + ("A required reviewer of the `dependency-findings` environment can still accept this "
+                    "for this release under **Review deployments**; **Reject** ends it without a publication. "
+                    "To repeat the audit, reject and start the release again." if release else
+                    "This does not block this run; re-run the job to repeat the audit."), ""]
         lines += [f"- {error}" for error in errors]
         if not advisories:
             return "\n".join(lines) + "\n"
@@ -156,12 +156,8 @@ def command_classify(args):
         except ValueError as error:
             message = str(error)
             errors.append(message if message.startswith(name) else f"{name}: {message}")
-    # Only a release has a reviewer to ask; the CI fails.
-    level = "warning" if args.repository else "error"
     for error in errors:
-        print(f"::{level} title=Dependency audit::{error}")
-    if errors and not args.repository:
-        return 1
+        print(f"::warning title=Incomplete dependency audit::{error}")
     advisories = unique(advisories)
     for item in advisories:
         print(f"::warning title={item['audit']} advisory {item['id']}::"

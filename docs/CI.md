@@ -392,9 +392,10 @@ Branchfilter auswählen; die Standardansicht zeigt Ergebnisse des Default-Branch
 Damit neue Advisories bereits gepinnter Abhängigkeiten auch ohne Push dort erscheinen,
 scannt die CI `main` täglich um 04:23 UTC (`schedule`). Dieser Lauf führt nur
 **Source security** aus: keine Tests, keine Changelog-Bereinigung
-und kein Release. Bekannte Advisories lassen ihn nicht fehlschlagen; sie stehen als
-Warnung in der Zusammenfassung und als Alert unter Code scanning. Scannerfehler,
-unvollständige Berichte und Befunde der übrigen Scanner lassen ihn fehlschlagen, worüber
+und kein Release. Bekannte Advisories und ein Ausfall von `pip-audit` oder `npm audit`
+lassen ihn nicht fehlschlagen; sie stehen als Warnung in der Zusammenfassung, Advisories
+auch als Alert unter Code scanning. Fehler, unvollständige Berichte und Befunde der
+übrigen Scanner lassen ihn fehlschlagen, worüber
 GitHub wie bei jedem fehlgeschlagenen Lauf benachrichtigt.
 
 `tools/security_sarif.py` konvertiert die JSON-Reports, ordnet Fundstellen zu und
@@ -411,13 +412,17 @@ Scanner dürfen nach Findings zunächst weiterlaufen, damit alle Berichte hochge
 werden. Der abschließende Schritt prüft die ursprünglichen Scanner-Exitcodes und
 den Upload: Findings, unvollständige Scans, kaputte Reports oder Uploadfehler lassen
 **Source security** und damit **Required checks** weiterhin fehlschlagen. Einzige
-Ausnahme sind bekannte Advisories der Abhängigkeitsprüfungen: Sie sind in der CI nur
-Warnungen und müssen erst für einen Release angenommen werden (nächster Abschnitt).
+Ausnahme sind die Abhängigkeitsprüfungen `pip-audit` und `npm audit`: Bekannte Advisories
+und ein Ausfall des Audits sind in der CI nur Warnungen und müssen erst für einen Release
+angenommen werden (nächster Abschnitt). Fällt ein Audit aus, lädt die CI für ihn keinen
+SARIF-Report hoch, damit GitHub vorhandene Alerts nicht als behoben schließt. Verlangt ein
+Ruleset für `main` Code-Scanning-Ergebnisse von `pip-audit`, kann GitHub den Merge bis zu
+einem erneuten, vollständigen Lauf trotzdem sperren.
 
 ### Bekannte Advisories in Abhängigkeiten
 
-Melden `pip-audit` oder `npm audit` eine Lücke, blockiert das weder Pull Requests noch
-Merges. Wer einen PR prüft oder merged, achtet selbst auf die Warnungen: Sie stehen als
+Melden `pip-audit` oder `npm audit` eine Lücke oder fallen sie aus, lässt das die CI nicht
+fehlschlagen. Wer einen PR prüft oder merged, achtet selbst auf die Warnungen: Sie stehen als
 Annotation und Tabelle in der Zusammenfassung des CI-Laufs und unter Code scanning. Erst
 der Workflow **Release** verlangt eine Bestätigung. `tools/dependency_audit.py classify`
 wertet beide Berichte aus:
@@ -427,7 +432,7 @@ wertet beide Berichte aus:
 | Beide bestanden | Bestanden | Keine Freigabeanfrage |
 | Vollständiger Bericht, Fehlschlag nur durch bekannte Advisories (bei npm ab `moderate`) | Bestanden, mit Warnung je Advisory und Tabelle | Warnung und Tabelle; **Accept dependency findings** wartet am Environment `dependency-findings` |
 | Wie zuvor, jedes Advisory hat ein Freigeber in Code scanning geschlossen (siehe unten) | Bestanden, mit Warnung je Advisory und Tabelle | Tabelle mit Alert, Freigeber und Grund; keine Freigabeanfrage |
-| Kein oder kaputter Bericht, nicht prüfbare Abhängigkeit, Abbruch ohne Advisory, Audit nicht gelaufen | **Source security** schlägt fehl | Warnung mit Grund; **Accept dependency findings** wartet immer, auch wenn alle Alerts geschlossen sind |
+| Kein oder kaputter Bericht, nicht prüfbare Abhängigkeit, Abbruch ohne Advisory, Audit nicht gelaufen | Bestanden, mit Warnung und Grund in der Zusammenfassung; Advisories können fehlen | Warnung mit Grund; **Accept dependency findings** wartet immer, auch wenn alle Alerts geschlossen sind |
 
 GitHub benachrichtigt die eingetragenen Freigeber über den wartenden Release. Im Lauf
 unter **Review deployments** das Environment **dependency-findings** wählen, die

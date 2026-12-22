@@ -1,4 +1,4 @@
-"""Known dependency advisories only warn in the CI and await a reviewer in a release; scanner errors fail the CI and ask in a release."""
+"""Dependency advisories and failed audits only warn in the CI and await a reviewer in a release."""
 from contextlib import redirect_stdout
 from io import StringIO
 import json
@@ -88,17 +88,21 @@ INCOMPLETE = pytest.mark.parametrize("pip,npm", [
 
 
 @INCOMPLETE
-def test_scanner_errors_and_incomplete_reports_fail_the_ci(tmp_path, pip, npm):
+def test_scanner_errors_and_incomplete_reports_only_warn_in_the_ci(tmp_path, pip, npm):
     code, log, summary, output = run(tmp_path, pip=pip, npm=npm)
-    assert code == 1 and "::error title=Dependency audit::" in log
-    assert "accept=" not in output and summary == ""
+    assert code == 0 and "::error" not in log
+    # Never reported as clean: the reason is an annotation and stands in the summary.
+    assert "::warning title=Incomplete dependency audit::" in log
+    assert "## Incomplete dependency audit\n" in summary and "does not block this run" in summary
+    assert "accept=true\n" in output and "incomplete=true\n" in output
+    assert "set-output" not in log + summary + output
 
 
 @INCOMPLETE
 def test_scanner_errors_and_incomplete_reports_ask_the_reviewer_of_a_release(tmp_path, pip, npm):
     # The advisories found are all dismissed: the incomplete audit alone requires the acceptance.
     code, log, summary, output = checked(tmp_path, GitHub(), pip=pip, npm=npm)
-    assert code == 0 and "::error" not in log and "::warning title=Dependency audit::" in log
+    assert code == 0 and "::error" not in log and "::warning title=Incomplete dependency audit::" in log
     assert "accept=true\n" in output and "dismissed=false\n" in output and "incomplete=true\n" in output
     assert "Incomplete dependency audit awaiting acceptance" in summary
     assert "\n- pip-audit" in summary or "\n- npm audit" in summary
@@ -158,10 +162,10 @@ def test_the_ci_warns_about_known_advisories_but_waits_for_nobody():
     assert "dependency_audit.py classify" in classify["run"] and "--repository" not in classify["run"]
     assert '--summary "$GITHUB_STEP_SUMMARY"' in classify["run"]
     enforce = security["steps"][-1]["run"]
-    # Every other scanner stays mandatory; a failed audit passes only with known advisories.
+    # Every other scanner stays mandatory; a failed audit passes only once it was reported.
     for name in ("BANDIT", "SEMGREP_TOOLS", "SEMGREP_RULES", "SEMGREP", "SECRETS", "REPORTS", "UPLOAD", "FINDINGS"):
         assert f'test "${name}" = success' in enforce
-    assert ('if [ "$KNOWN" != true ]; then\n  test "$AUDIT" = success\n'
+    assert ('if [ "$REPORTED" != true ]; then\n  test "$AUDIT" = success\n'
             '  test "$NPM_AUDIT" = success\nfi') in enforce
     assert security["permissions"] == {"contents": "read", "actions": "read", "security-events": "write"}
     reports = steps["reports"]["run"]
@@ -182,6 +186,7 @@ def test_a_release_audits_again_and_waits_for_a_reviewer_before_the_build():
         assert steps[name]["continue-on-error"] and steps[name]["run"] == ci[name]["run"]
         # A hanging scanner ends before the job does, so the reviewer is still asked.
         assert steps[name]["timeout-minutes"] < audit["timeout-minutes"]
+        assert ci[name]["timeout-minutes"] == steps[name]["timeout-minutes"]
     install = next(step for step in audit["steps"] if step.get("name") == "Install security tools")
     assert install["continue-on-error"] is True
     # Only a failed classification itself, without a result to decide on, ends the release.

@@ -149,10 +149,12 @@ jobs:
       - name: Audit development and Home Assistant test dependencies
         id: audit
         continue-on-error: true
+        timeout-minutes: 4
         run: python -m pip_audit -r requirements-dev.txt -r requirements-test.txt --strict --format json --output "$RUNNER_TEMP/pip-audit.json"
       - name: Audit frontend dependencies
         id: npm_audit
         continue-on-error: true
+        timeout-minutes: 2
         working-directory: frontend
         run: npm audit --audit-level=moderate --json > "$RUNNER_TEMP/npm-audit.json"
       - name: Install verified native Semgrep engine
@@ -200,8 +202,8 @@ jobs:
           sarif_file: .security-results
           category: source-security
           wait-for-processing: true
-      # Known advisories of a complete audit are warnings here; the release workflow asks
-      # for their acceptance. A scanner error or an incomplete report fails here.
+      # Known advisories and a failed or incomplete dependency audit are warnings here; the
+      # release workflow audits again and asks for an acceptance.
       - name: Classify dependency audit results
         id: dependency_findings
         if: ${{ !cancelled() }}
@@ -221,7 +223,7 @@ jobs:
           AUDIT: ${{ steps.audit.outcome }}
           NPM_AUDIT: ${{ steps.npm_audit.outcome }}
           FINDINGS: ${{ steps.dependency_findings.outcome }}
-          KNOWN: ${{ steps.dependency_findings.outputs.accept }}
+          REPORTED: ${{ steps.dependency_findings.outputs.accept }}
           SEMGREP_TOOLS: ${{ steps.semgrep_tools.outcome }}
           SEMGREP_RULES: ${{ steps.semgrep_rules.outcome }}
           SEMGREP: ${{ steps.semgrep.outcome }}
@@ -231,7 +233,7 @@ jobs:
         run: |
           test "$BANDIT" = success
           test "$FINDINGS" = success
-          if [ "$KNOWN" != true ]; then
+          if [ "$REPORTED" != true ]; then
             test "$AUDIT" = success
             test "$NPM_AUDIT" = success
           fi
