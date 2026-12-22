@@ -1,9 +1,6 @@
 # Changelog
 
-Die CI erzeugt Version und Releasedatum. Neue Einträge stehen unter New Version;
-die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Release-Tag.
-
-## New Version
+## 1.4.0rc3 - 2026-12-22
 
 ### Features
 
@@ -29,6 +26,8 @@ die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Rele
 - Wallbox „Andere Wallbox (über Home Assistant)“: Die Einrichtung schlug als Status der Wallbox jeden Sensor vor, der einen Zustand meldet, in einem frischen Home Assistant etwa „Backup-Manager-Zustand“. Ein Status wird jetzt nur vorgeschlagen, wenn er zum Gerät oder zur Integration der Wallbox gehört oder nach einer Wallbox oder einem Auto benannt ist. Blieben Status und Stecker beide leer, hieß es nur „Bitte einen Sensor oder eine Auswahlliste wählen“; jetzt sagt die Meldung, dass einer von beiden nötig ist. Der Status ist nicht mehr als optional beschriftet.
 - Tests, Huawei: Die Prüfung, dass eine laufende Zwangsladung erst nach 120 s erneuert wird, schlägt nicht mehr zufällig fehl. Die angehaltene Testuhr beginnt jetzt bei einem festen, ganzzahligen Wert; bisher konnten durch Gleitkomma-Rundung knapp weniger als 120 s herauskommen. Das Verhalten der Integration ändert sich nicht.
 - Speicher, Netzladung bei Anlagen mit Fahrzeugliste: Meldete ein Sensor (Speicherleistung, Netzleistung oder Wallbox) genau zwischen dem Beginn eines Regelzyklus und dem Auslesen der Zustände, lag sein Meldezeitpunkt für diesen Zyklus in der Zukunft und der Wert galt als fehlend. Die Regelung stoppte dann eine laufende Netzladung des Speichers und nahm sie wegen der Wartezeit frühestens nach 300 Sekunden wieder auf. Der Zyklus rechnet jetzt auch hier mit dem Zeitpunkt, zu dem die Zustände gelesen waren, wie schon bei Anlagen ohne Fahrzeugliste.
+- Abhängigkeit `vue-tsc` von 3.3.14 auf 3.4.1 aktualisiert (`frontend/package.json`); automatisch erfasst.
+- Abhängigkeit `holidays` von 0.109 auf 0.111 aktualisiert (`requirements-test.txt`); automatisch erfasst.
 
 ### Breaking Changes
 
