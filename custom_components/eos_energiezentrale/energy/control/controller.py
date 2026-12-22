@@ -42,6 +42,7 @@ from ..sdk.issues import DEVICE_READ_GRACE_S, TransientGrace, failure_details
 from .held_wallbox import stop_reason, support_floor_reached
 from .pv_support import PVSupport
 from .shadow import SHADOW, ShadowState, writes_through_home_assistant
+from .storage_log import StorageLog, charge_cut, import_cut
 from .storage_power import PowerTrace, StoragePower, metered_power, reflects
 from ..vehicles.projection import RANGE_MIN_SOC, RangeFactors, car_range_view, projected_vehicle_soc
 from ..eos.status import RUN_GRACE_S, EOSRunStatus
@@ -180,6 +181,7 @@ class Controller:
         self.appliance_reserve_w = 0
         # Shared by all vehicles of a fleet, as they share the storage.
         self.storage_power = StoragePower()
+        self.storage_log, self.import_cut = StorageLog(), 'none'
         # Measured vehicle power before the last wallbox command.
         self.car_before_w = 0
         # Time and power of the last reduction of commanded_car_w, see release_car.
@@ -851,10 +853,25 @@ class Controller:
 
     def limit_import(self, command, grid, discharge, charge, reserved, now):
         """Keep grid charging of the storage within the import limit, see within_import_limit."""
-        return within_import_limit(command, self.import_limit(), grid,
-                                   *self.metered_storage(discharge, charge, grid), reserved,
-                                   current=self.storage_power.charge_w,
-                                   changed_s=self.storage_power.changed_seconds(now))
+        readings = (grid, *self.metered_storage(discharge, charge, grid))
+
+        def limited(changed_s):
+            return within_import_limit(command, self.import_limit(), *readings, reserved,
+                                       current=self.storage_power.charge_w, changed_s=changed_s)
+        result = limited(self.storage_power.changed_seconds(now))
+        self.import_cut = import_cut(command, result, limited(None), None not in readings)
+        return result
+
+    def log_storage(self, order, soc, planned, command, effective, clock):
+        """Log the storage command in effect and why a grid charge ordered by EOS is cut.
+
+        ``planned`` is the command before the import limit, ``command`` the one sent.
+        """
+        cut = charge_cut(order, soc, self.config.daily['battery_max_soc'], planned, self.import_cut)
+        if command is not None and command.mode == 'grid_charge' != effective.mode:
+            cut = 'refused_by_storage'
+        self.storage_log.note(order, effective, cut, appliance_reserve=self.appliance_reserve_w > 0,
+                              shadow='battery' in self.shadow_domains(), clock=clock)
 
     def metered_storage(self, discharge, charge, grid):
         """Discharge and charge of the storage as the current grid reading ``grid`` contains them."""
@@ -1967,6 +1984,7 @@ class Controller:
                                    "battery_max_soc": daily["battery_max_soc"]},
                                   daily["battery_pv_support"] and box.charging and self.pv_session,
                                   live["grid"], *self.metered_storage(battery.discharge, battery.charge, live["grid"]))
+        planned_command = command
         command = self.limit_import(command, live["grid"], battery.discharge, battery.charge, increase, now)
         if self.pv_support.active:
             command = BatteryCommand('limits', 0, opts['battery_discharge_w'])
@@ -1976,6 +1994,7 @@ class Controller:
             self.battery_control_mode = None
             self.grid_charge_refused(None)
             self.export_block_ended()
+            self.storage_log.reset()
             live['export_block'] = 'off'
             return
         if 'battery_read' in self.read_hold and self.battery_control_mode is not None:
@@ -1987,6 +2006,7 @@ class Controller:
         # After the import limit and the PV support: the last word before the command is sent.
         command = self.export_guard(command, now)
         live['export_block'] = self.export_block.state
+        sent = command
         if command is None:
             self.battery_call(self.config.battery.release, states)
             self.grid_charge_refused(None)
@@ -1994,6 +2014,9 @@ class Controller:
             minimum=max(daily['battery_min_soc'],daily['battery_pv_min_soc']) if self.pv_support.active else None
             command = self.battery_dispatch(command, live, minimum)
             command = self.battery_call(self.apply_battery, self.config.battery, command, states)
+        if getattr(self.config.battery, 'meter_only', False) is not True:
+            # One vehicle of a fleet commands no storage; the fleet logs the shared one.
+            self.log_storage(command_order, command_soc, planned_command, sent, command, clock)
         live["battery_control"] = self.battery_control_mode = command.mode if command else "auto"
 
     def apply_battery(self, driver, command, states):

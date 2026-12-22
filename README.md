@@ -162,7 +162,9 @@ Aufeinanderfolgende Netzlade-Intervalle bilden nur bei etwa gleicher Leistung (A
 höchstens 200 W bzw. 5 %) einen Abschnitt. Ändert EOS die Ladestufe, beginnt ein neuer
 Abschnitt. Leistung und Phasen in der Liste entsprechen so dem, was die Wallbox in diesem
 Abschnitt ausführt.
-Ist Schnellladen an, ist der Plan „überstimmt“; meldet die Wallbox einen Fehler,
+Ist Schnellladen an, ist der Plan „überstimmt“. Schnellladen endet beim eigenen
+Schnelllade-Ziel-SoC, nicht beim Ziel des Ladeplans; ist es erreicht, steht dort
+„Schnellladeziel erreicht“, und nur noch das Netzladen aus dem EOS-Plan gilt. Meldet die Wallbox einen Fehler,
 ist er „ausgesetzt“; im Lesemodus dient er „nur zur Anzeige“. Ohne EOS-Kurve für
 das Fahrzeug gibt es keine Abschnitte und keinen Kostenvergleich.
 

@@ -154,6 +154,22 @@ describe('a vehicle page', () => {
     expect($('#car-plan')?.classList.contains('overridden')).toBe(true)
   })
 
+  it('tells that fast charging ends at its own target below that of the plan', async () => {
+    const { text } = open('car/id4', fleet({ charge_plan: chargePlan({ settings: { fast: true, target_soc: 60 } }) }))
+    await flush()
+    expect(text('#car-plan .notice-card')).toContain('nur bis zum Schnellladeziel von 60 %')
+    expect(text('#car-plan .notice-card')).not.toContain('80 % um')
+  })
+
+  it('does not claim fast charging once its target is reached', async () => {
+    const { text } = open('car/id4', fleet({ charge_plan: chargePlan({
+      live: { car_soc: 60, car_connected: true }, settings: { fast: true, target_soc: 60 } }) }))
+    await flush()
+    expect(text('#car-plan .panel-heading .tag')).toBe('Schnellladeziel erreicht')
+    expect(text('#car-plan .notice-card')).toContain('Schnellladeziel von 60 % erreicht')
+    expect(text('#car-plan .notice-card')).not.toContain('voller Leistung')
+  })
+
   it('links a suspended plan to the diagnostics and only displays a read-only plan', async () => {
     const suspended = open('car/id4', fleet({ charge_plan: chargePlan({ errors: { wallbox: 'TimeoutError' } }) }))
     await flush()

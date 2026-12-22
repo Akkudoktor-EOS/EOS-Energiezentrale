@@ -68,6 +68,11 @@ def test_immediate_charging_uses_full_power_and_forecast_pv_surplus():
     ({'armed': False}, 'read_only'),
     ({'errors': {'wallbox': 'TimeoutError'}}, 'suspended'),
     ({'settings': {'fast': True}}, 'overridden'),
+    ({'settings': {'fast': True, 'target_soc': 41}}, 'overridden'),
+    # Fast charging has its own target; the plan's target of 80 % does not extend it.
+    ({'settings': {'fast': True, 'target_soc': 40}}, 'fast_reached'),
+    ({'settings': {'fast': False, 'target_soc': 40}}, 'active'),
+    ({'live': {'car_soc': None, 'car_connected': True}, 'settings': {'fast': True, 'target_soc': 40}}, 'overridden'),
     ({'live': {'car_soc': 40, 'car_connected': False}}, 'disconnected'),
     ({'live': {'car_soc': 80, 'car_connected': True}}, 'reached'),
     ({'vehicle_forecast_source': 'constant'}, 'no_plan'),
