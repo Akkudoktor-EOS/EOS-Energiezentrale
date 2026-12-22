@@ -492,8 +492,8 @@ class Storages(SubentryCase):
     async def test_a_storage_is_chosen_by_its_maker_and_an_inverter_by_plain_names(self):
         form = await self.flow('storage').async_step_user()
         self.assertEqual([(row['value'], row['label']) for row in fields(form, 'maker').config['options']], [
-            ('deye', 'Deye'), ('fronius', 'Fronius'), ('huawei', 'Huawei'), ('victron', 'Victron'),
-            ('other', 'Anderer Hersteller (über Home Assistant)')])
+            ('deye', 'Deye'), ('fronius', 'Fronius'), ('huawei', 'Huawei'), ('solaredge', 'SolarEdge'),
+            ('victron', 'Victron'), ('other', 'Anderer Hersteller (über Home Assistant)')])
         self.assertEqual(form_fields(form)['maker'][0].default(), 'other')
         form = await self.flow('inverter').async_step_user()
         self.assertEqual([row['label'] for row in fields(form, 'plugin').config['options']],
@@ -502,6 +502,26 @@ class Storages(SubentryCase):
         self.assertEqual(form_fields(form)['plugin'][0].default(), 'generic')
         options = fields(await self.flow('storage', language='en').async_step_user(), 'maker').config['options']
         self.assertIn({'value': 'other', 'label': 'Another maker (through Home Assistant)'}, options)
+
+    async def test_the_first_setup_asks_for_the_entities_a_solaredge_storage_is_controlled_with(self):
+        flow = self.flow('storage')
+        flow.quick = True
+        form = await flow.async_step_user({'maker': 'solaredge'})
+        self.assertEqual(form['step_id'], 'quick')
+        page = {'name': 'Akku', 'capacity_kwh': 10, 'soc': 'sensor.soc', 'battery_power': 'sensor.battery'}
+        form = await flow.async_step_quick({**page, 'control': 'control'})
+        self.assertEqual((form['step_id'], form['errors']), ('control_remote', {}))
+        self.assertLessEqual({'storage_control_mode', 'storage_default_mode', 'charge_limit', 'discharge_limit'},
+                             set(form_fields(form)))
+
+    async def test_the_help_of_the_grid_power_does_not_contradict_the_sign_of_a_solaredge_meter(self):
+        # The plugin counts export as positive unless told otherwise; "positive when importing" alone is wrong there.
+        for language in ('de', 'en', 'es'):
+            page = json.loads((ROOT / f'custom_components/eos_energiezentrale/translations/{language}.json').read_text(
+                encoding='utf-8'))['config_subentries']['storage']['step']['measurements']
+            for texts in (page, page['sections']['inverter_values']):
+                self.assertIn(page['data']['grid_power_sign'], texts['data_description']['grid'], language)
+            self.assertIn('330', page['data_description']['readback_timeout_s'], language)
 
     async def test_the_integration_of_the_battery_decides_which_storage_is_preselected(self):
         maker = lambda form: form_fields(form)['maker'][0].default()
