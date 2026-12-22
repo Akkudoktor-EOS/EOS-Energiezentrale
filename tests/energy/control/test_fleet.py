@@ -7,6 +7,8 @@ from unittest.mock import Mock
 
 import pytest
 
+from custom_components.eos_energiezentrale.bridge.adapter import StateSnapshot
+from custom_components.eos_energiezentrale.energy.plugins.fronius import Fronius
 from custom_components.eos_energiezentrale.energy.sdk.contracts import Measurement
 from custom_components.eos_energiezentrale.energy.control.fleet import (
     create_controller, reserved_grid, vehicle_options,
@@ -423,6 +425,48 @@ def test_fleet_vehicle_area_release_pauses_every_wallbox_and_keeps_the_storage()
         assert all(child.control_domains() == {'battery'} for _, child, _ in restored.controllers)
     finally:
         case.doCleanups()
+
+
+@pytest.mark.parametrize("late", ["storage", "grid", "wallbox"])
+def test_a_report_between_cycle_start_and_state_read_does_not_stop_grid_charging(late):
+    """HA stamps such a report later than the start of the cycle; it is current, not from the future."""
+    storage = [Fronius.defaults[key] for key in ("charge_power", "discharge_power")]
+    wallbox = [row["wallbox_parameters"]["power"] for row in definitions()]
+    entities = {"storage": storage, "grid": [DEFAULTS["grid_entity"]], "wallbox": wallbox}[late]
+
+    class ReportingHA(LocalHA):
+        reported = NOW
+
+        def states(self):
+            for row in self.rows.values():
+                row["last_reported"] = NOW.isoformat()
+            for entity in entities:
+                self.rows[entity]["last_reported"] = self.reported.isoformat()
+            snapshot = StateSnapshot(super().states())
+            snapshot.captured_at = self.reported + timedelta(milliseconds=1)
+            return snapshot
+
+    with temporary_project_directory() as directory:
+        opts = {**_fleet(definitions()), "heat_entity": "", "phase_wait_s": 10}
+        ha = ReportingHA(opts)
+        ha.rows[opts["grid_entity"]]["state"] = "1000"
+        ha.rows[opts["pv_entity"]]["state"] = "0"
+        app = create_controller(ha, opts, directory)
+        app.config.eos = Mock()
+        app.config.eos.plan.return_value = {"generated_at": NOW.isoformat(), "instructions": [
+            instruction(NOW, "FORCED_CHARGE", .5)] + [
+            {**instruction(NOW), "resource_id": row["resource"]} for row in definitions()]}
+        app.config.eos.solution.return_value = {}
+        app.battery_driver.apply, app.battery_driver.release = Mock(), Mock()
+        app.set_armed(True)
+        app.tick(NOW, 0)
+        before = app.battery_driver.apply.call_args.args[0]
+        assert before.mode == "grid_charge" and before.charge_w > 0
+        start = NOW + timedelta(seconds=5)
+        ha.reported = start + timedelta(milliseconds=1)
+        app.tick(start, 5)
+        assert app.battery_driver.apply.call_args.args[0] == before
+        assert app.live["grid"] == 1000 and app.live["battery_charge"] == 0
 
 
 def _fleet(rows):

@@ -6,7 +6,7 @@ import re
 
 from ..sdk.states import reading
 from .failsafe import failsafe_inputs
-from .controller import SHARED_BATTERY_SETTINGS, Controller
+from .controller import SHARED_BATTERY_SETTINGS, Controller, snapshot_time
 from ..eos.measurements import device_samples
 from ..measurements.consumption import ConsumptionBalance, apply_balance, split_vehicles
 from ..sdk.contracts import BatteryCommand
@@ -299,6 +299,7 @@ class FleetController(Controller):
 
     def fleet_tick(self,now,clock):
         rows=self.real_ha.states()
+        now=snapshot_time(rows,now)
         opts=self.config.options
         if any(app.backup_paused for _,app,_ in self.controllers):
             self.backup_paused=True

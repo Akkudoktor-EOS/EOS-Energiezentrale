@@ -123,6 +123,18 @@ def read_failed(value):
     return False
 
 
+def snapshot_time(states, now):
+    """Time of a cycle from the moment its states were read, never before ``now``.
+
+    A sensor may report between the start of the cycle and the end of reading. Against the start
+    that report would lie in the future and count as missing, for one cycle.
+    """
+    captured = getattr(states, 'captured_at', None)
+    if captured is not None and isinstance(captured, datetime) and captured.utcoffset() is not None:
+        return max(now, captured)
+    return now
+
+
 class Controller:
     def __init__(self, ha, config):
         self.ha, self.config = ha, config
@@ -1788,9 +1800,7 @@ class Controller:
         if not self.external_eos_polling:
             self.update_eos(now, clock)
         states = self.ha.states()
-        captured=getattr(states,"captured_at",None)
-        if captured is not None and isinstance(captured,datetime) and captured.utcoffset() is not None:
-            now=max(now,captured)
+        now = snapshot_time(states, now)
         self.errors.pop("ha", None)
         opts, daily = self.config.options, self.config.daily
         self.power_supply = (configured_supply(opts, states, now) if opts.get('backup_mode_entity') else
