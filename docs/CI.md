@@ -176,28 +176,35 @@ und unter **bump** den Versionsschritt (`patch`, `minor`, `major`; siehe oben):
 | `feature/**`, `bug/**`, `bugfix/**` | `dev` | `vX.Y.ZdevN` als GitHub-Prerelease |
 
 Veröffentlicht wird der Kopf-Commit des gewählten Branches zum Startzeitpunkt
-(`github.sha`). Kein Start bedeutet kein Release; es wartet nichts und nichts muss
-abgelehnt werden.
+(`github.sha`). Kein Start bedeutet kein Release. Ein gestarteter Release wartet nur, wenn
+Abhängigkeiten bekannte, noch nicht angenommene Advisories haben (siehe
+[Bekannte Advisories in Abhängigkeiten](#bekannte-advisories-in-abhängigkeiten)).
 
 | Situation | Verhalten |
 | --- | --- |
 | CI des Kopf-Commits auf diesem Branch hat **Required checks** bestanden | Release wird veröffentlicht |
 | CI läuft noch, ist fehlgeschlagen oder fehlt | Abbruch vor dem Build, kein Release; nach erfolgreicher CI erneut starten |
+| Bekannte Advisories in Abhängigkeiten | **Accept dependency findings** wartet vor dem Build auf einen Freigeber; **Reject** beendet den Lauf ohne Release |
 | Falsche Art für den Branch (`dev` auf `main`, `stable`/`rc` auf Arbeitsbranch) oder anderer Branch/Tag | Abbruch, kein Release |
 | Gleicher Commit und gleiche Art erneut gestartet | Setzt die vorhandene Veröffentlichung fort; kein zweiter Tag (ein stabiler Release auch bei anderem **bump**) |
 | Zwei Starts gleichzeitig | Laufen nacheinander (Concurrency-Gruppe `release`); ein noch wartender Start wird durch einen neueren ersetzt |
 | Fork, Pull Request, Merge Queue, Zeitplan | Kein Release; der Workflow läuft nur im Originalrepository und nur manuell |
 
-Der Workflow hat drei Jobs:
+Der Workflow hat fünf Jobs:
 
 1. **Check branch, kind and CI result** (nur Leserechte, `actions: read`):
    `tools/release.py verify-source` prüft Branch und Art und sucht einen CI-Lauf
    (`ci.yml`, Ereignis `push` oder der `workflow_dispatch` der Changelog-Bereinigung)
    genau dieses Commits auf diesem Branch, dessen Job **Required checks** erfolgreich
    war. Ein Lauf von Pull Request, Merge Queue oder einem anderen Branch zählt nicht.
-2. **Build the Vue bundle** (nur Leserechte): baut das Bundle aus diesem Commit und
+2. **Audit dependencies** (nur Leserechte): führt `pip-audit` und `npm audit` neu aus,
+   damit auch seit dem CI-Lauf veröffentlichte Advisories auffallen. Scannerfehler und
+   unvollständige Berichte beenden den Release.
+3. **Accept dependency findings** (nur bei offenen Advisories): wartet am Environment
+   `dependency-findings` auf einen Freigeber.
+4. **Build the Vue bundle** (nur Leserechte): baut das Bundle aus diesem Commit und
    legt es für einen Tag als Artefakt ab.
-3. **Publish** (`contents: write`): lädt nur dieses Artefakt und veröffentlicht mit
+5. **Publish** (`contents: write`): lädt nur dieses Artefakt und veröffentlicht mit
    `tools/release.py publish`. npm, Node oder Build-Code laufen nicht neben dem
    Schreibtoken. Die Zusammenfassung nennt Tag, Versionsschritt und startende Person.
 
@@ -211,7 +218,7 @@ Die früheren Environments `release`, `release-candidate`, `release-dev` und
 `no-release` verwendet die Pipeline nicht mehr; ein Administrator kann sie unter
 **Settings → Environments** löschen. CI-Läufe von vor dieser Umstellung können noch
 wartende **Release choice**-Jobs zeigen; sie lassen sich mit **Cancel workflow**
-beenden. Das Environment `dependency-findings` bleibt unverändert in Gebrauch.
+beenden. Das Environment `dependency-findings` bleibt in Gebrauch, jetzt im Workflow **Release**.
 
 Referenz: [GitHub: Workflow manuell ausführen](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
 (erfordert Schreibrecht).
@@ -383,7 +390,7 @@ keine PR-Kommentare. Ergebnisse eines Feature-Branches lassen sich über den
 Branchfilter auswählen; die Standardansicht zeigt Ergebnisse des Default-Branches.
 Damit neue Advisories bereits gepinnter Abhängigkeiten auch ohne Push dort erscheinen,
 scannt die CI `main` täglich um 04:23 UTC (`schedule`). Dieser Lauf führt nur
-**Source security** aus: keine Tests, keine Freigabeanfrage, keine Changelog-Bereinigung
+**Source security** aus: keine Tests, keine Changelog-Bereinigung
 und kein Release. Bekannte Advisories lassen ihn nicht fehlschlagen; sie stehen als
 Warnung in der Zusammenfassung und als Alert unter Code scanning. Scannerfehler,
 unvollständige Berichte und Befunde der übrigen Scanner lassen ihn fehlschlagen, worüber
@@ -403,40 +410,40 @@ Scanner dürfen nach Findings zunächst weiterlaufen, damit alle Berichte hochge
 werden. Der abschließende Schritt prüft die ursprünglichen Scanner-Exitcodes und
 den Upload: Findings, unvollständige Scans, kaputte Reports oder Uploadfehler lassen
 **Source security** und damit **Required checks** weiterhin fehlschlagen. Einzige
-Ausnahme sind bekannte Advisories der Abhängigkeitsprüfungen, die ein Freigeber
-ausdrücklich annimmt (nächster Abschnitt).
+Ausnahme sind bekannte Advisories der Abhängigkeitsprüfungen: Sie sind in der CI nur
+Warnungen und müssen erst für einen Release angenommen werden (nächster Abschnitt).
 
-### Bekannte Advisories in Abhängigkeiten annehmen
+### Bekannte Advisories in Abhängigkeiten
 
-Melden `pip-audit` oder `npm audit` eine Lücke, für die es noch keine behobene Version
-gibt (etwa eine von Home Assistant exakt gepinnte transitive Abhängigkeit), kann ein
-Freigeber sie für einen einzelnen Lauf annehmen. `tools/dependency_audit.py classify`
+Melden `pip-audit` oder `npm audit` eine Lücke, blockiert das weder Pull Requests noch
+Merges. Wer einen PR prüft oder merged, achtet selbst auf die Warnungen: Sie stehen als
+Annotation und Tabelle in der Zusammenfassung des CI-Laufs und unter Code scanning. Erst
+der Workflow **Release** verlangt eine Bestätigung. `tools/dependency_audit.py classify`
 wertet beide Berichte aus:
 
-| Ergebnis der Audits | Verhalten |
-| --- | --- |
-| Beide bestanden | Keine Freigabeanfrage |
-| Vollständiger Bericht, Fehlschlag nur durch bekannte Advisories (bei npm ab `moderate`) | Warnung je Advisory und Tabelle in der Zusammenfassung des Laufs; **Accept dependency findings** wartet am Environment `dependency-findings` |
-| Wie zuvor, jedes Advisory hat ein Freigeber in Code scanning geschlossen (siehe unten) | Warnung je Advisory und Tabelle mit Alert, Freigeber und Grund; keine Freigabeanfrage |
-| Kein oder kaputter Bericht, nicht prüfbare Abhängigkeit, Abbruch ohne Advisory, Audit nicht gelaufen | **Source security** schlägt fehl; keine Annahme möglich |
+| Ergebnis der Audits | CI | Release |
+| --- | --- | --- |
+| Beide bestanden | Bestanden | Keine Freigabeanfrage |
+| Vollständiger Bericht, Fehlschlag nur durch bekannte Advisories (bei npm ab `moderate`) | Bestanden, mit Warnung je Advisory und Tabelle | Warnung und Tabelle; **Accept dependency findings** wartet am Environment `dependency-findings` |
+| Wie zuvor, jedes Advisory hat ein Freigeber in Code scanning geschlossen (siehe unten) | Bestanden, mit Warnung je Advisory und Tabelle | Tabelle mit Alert, Freigeber und Grund; keine Freigabeanfrage |
+| Kein oder kaputter Bericht, nicht prüfbare Abhängigkeit, Abbruch ohne Advisory, Audit nicht gelaufen | **Source security** schlägt fehl | Abbruch, kein Release |
 
-GitHub benachrichtigt die eingetragenen Freigeber über den wartenden Job. Im Lauf
+GitHub benachrichtigt die eingetragenen Freigeber über den wartenden Release. Im Lauf
 unter **Review deployments** das Environment **dependency-findings** wählen, die
-Advisories in der Zusammenfassung prüfen und **Approve and deploy** drücken: Die
-Advisories gelten für diesen Lauf als angenommen, **Required checks** kann bestehen.
-**Reject** oder keine Freigabe lässt **Required checks** fehlschlagen. Die Annahme
-gilt nur für den einen Lauf; jeder neue Lauf, auch der Folgelauf nach einer
-Changelog-Bereinigung, fragt erneut. Die Changelog-Bereinigung startet erst nach der
-Annahme.
+Advisories in der Zusammenfassung prüfen und **Approve and deploy** drücken; danach
+folgen Build und Veröffentlichung. **Reject** beendet den Lauf ohne Release. Die Annahme
+gilt für alle Arten (`stable`, `rc`, `dev`) und nur für diesen einen Lauf. Ein wartender
+Release hält die Concurrency-Gruppe `release` belegt: weitere Starts warten, bis er
+angenommen, abgelehnt oder abgebrochen ist.
 
 #### Dauerhafte Annahme durch Schließen des Alerts
 
 Trifft ein Advisory die Integration nicht, etwa weil Home Assistant ab 2026.12.2
 `import orjson` auf den korrigierten Fork `meteorjson` umleitet, kann ein Freigeber den
-Alert unter **Security → Code scanning** schließen, statt jeden Lauf freizugeben:
+Alert unter **Security → Code scanning** schließen, statt jeden Release freizugeben:
 **Dismiss alert** mit dem Grund **Mitigated** oder **False positive** und einer
 Begründung. `tools/dependency_audit.py classify` liest vor der Freigabeanfrage mit dem
-Workflow-Token (`security-events` und `actions` nur lesend benötigt) die geschlossenen
+Workflow-Token (`security-events` und `actions` nur lesend) die geschlossenen
 Alerts und die Freigeber des Environments. Die Anfrage entfällt nur, wenn **jedes**
 gemeldete Advisory einen Alert hat, der
 
@@ -450,16 +457,16 @@ gemeldete Advisory einen Alert hat, der
 Code-Scanning-Alerts darf jeder mit Schreibrecht schließen; nur die Prüfung auf den
 Freigeber verhindert, dass ein Collaborator so die Annahme umgeht. Teams als Freigeber
 zählen hier nicht, weil das Workflow-Token ihre Mitglieder nicht prüfen kann; für sie
-bleibt die Freigabe pro Lauf. Fehlt eine Bedingung, ist die API nicht erreichbar (etwa
-mit dem eingeschränkten Token eines Fork-PRs) oder liefert sie mehr als 1000 geschlossene
-Alerts eines Werkzeugs, wartet der Lauf wie bisher auf die Freigabe; die Zusammenfassung
+bleibt die Freigabe pro Release. Fehlt eine Bedingung, ist die API nicht erreichbar oder
+liefert sie mehr als 1000 geschlossene Alerts eines Werkzeugs, wartet der Release auf die
+Freigabe; die Zusammenfassung
 nennt die nicht abgedeckten Advisories. Der Freitext der Begründung gelangt nicht in
 Log oder Zusammenfassung.
 
 Die Schließung hat kein Ablaufdatum. GitHub hält sie am Alert fest, auch wenn derselbe
 Befund später mit einer anderen Version desselben Pakets erneut hochgeladen wird; ein
 neues Advisory erzeugt einen neuen Alert und braucht wieder eine Annahme. Zum Widerrufen
-den Alert wieder öffnen (**Reopen alert**); der nächste Lauf fragt dann erneut. Bandit, Semgrep, Trivy, SARIF-Erstellung und Upload bleiben ohne Ausnahme
+den Alert wieder öffnen (**Reopen alert**); der nächste Release fragt dann erneut. Bandit, Semgrep, Trivy, SARIF-Erstellung und Upload bleiben ohne Ausnahme
 verpflichtend; die Befunde erscheinen weiterhin unter Code scanning.
 
 Der Job prüft vor der Annahme über die GitHub-API, dass `dependency-findings`
