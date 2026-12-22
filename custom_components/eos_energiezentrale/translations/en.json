@@ -3001,6 +3001,19 @@
           "grid_power_sign": "Default: import is positive, export negative. If your meter counts the other way round, choose \"Export positive\": the Energiezentrale then turns the value itself, and display, control and accounting stay as they are."
         }
       },
+      "energy_counters": {
+        "title": "Energy counters",
+        "description": "Optional. Counters (Wh, kWh or MWh) that only ever rise, for example those of the energy dashboard. With them, the energy of the comparison on time slices follows the counter and not the power readings alone; without them nothing changes.",
+        "data": {
+          "pv_energy_entity": "PV: energy produced",
+          "grid_import_energy_entity": "Grid import",
+          "grid_export_energy_entity": "Grid export",
+          "battery_charge_energy_entity": "Battery: energy charged",
+          "battery_discharge_energy_entity": "Battery: energy discharged",
+          "car_energy_entity": "Wallbox: energy charged (all wallboxes together)",
+          "heat_energy_entity": "Heat pump: energy used"
+        }
+      },
       "grid_limits": {
         "title": "Grid & limits",
         "description": "Limits for the whole site. Devices have their own limits on the integration page.",
@@ -3061,6 +3074,7 @@
         "menu_options": {
           "connection": "Connection",
           "house_sensors": "House measurements",
+          "energy_counters": "Energy counters",
           "grid_limits": "Grid & limits",
           "regulation": "Control (expert)",
           "history": "History (InfluxDB)",

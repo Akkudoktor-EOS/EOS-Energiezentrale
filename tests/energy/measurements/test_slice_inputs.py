@@ -1,0 +1,56 @@
+from datetime import datetime, timedelta, timezone
+
+from custom_components.eos_energiezentrale.const import DEFAULTS
+from custom_components.eos_energiezentrale.energy.measurements.slice_inputs import oldest, slice_inputs
+
+NOW = datetime(2026, 11, 18, 17, 0, tzinfo=timezone.utc)
+EARLIER = NOW - timedelta(seconds=20)
+LIVE = {'solar': 1200, 'grid': -300, 'battery_charge': 400, 'battery_discharge': 0, 'car': 0, 'heat': 500,
+        'house_total': 900, 'house_total_measured': 880}
+TIMES = dict.fromkeys(('solar', 'grid', 'house_total', 'heat', 'car', 'battery_charge', 'battery_discharge'), EARLIER)
+
+
+def counter(value, unit='kWh', stamp=EARLIER):
+    return {'state': value, 'attributes': {'unit_of_measurement': unit}, 'last_reported': stamp.isoformat()}
+
+
+def test_every_reading_carries_the_report_time_of_its_source_and_a_plugin_time_wins():
+    options = {**DEFAULTS, 'heat_entity': 'sensor.heat', 'house_entity': 'sensor.house'}
+    result = slice_inputs(LIVE, TIMES, {}, options, NOW, {'battery_charge': NOW, 'car': None})
+    assert result['time'] == NOW.isoformat() and result['counters'] == {}
+    assert result['readings'] == {'solar': [1200, EARLIER.isoformat()], 'grid': [-300, EARLIER.isoformat()],
+                                  'battery_charge': [400, NOW.isoformat()], 'battery_discharge': [0, EARLIER.isoformat()],
+                                  'car': [0, EARLIER.isoformat()], 'heat': [500, EARLIER.isoformat()],
+                                  # The measured total, not the one the balance replaced it with.
+                                  'house_total': [880, EARLIER.isoformat()]}
+    assert result['expected'] == ['solar', 'grid', 'battery_charge', 'battery_discharge', 'car', 'heat', 'house_total']
+
+
+def test_a_site_without_wallbox_heat_pump_and_house_sensor_expects_only_its_sources():
+    result = slice_inputs(LIVE, TIMES, {}, {**DEFAULTS, 'wallbox_type': 'none'}, NOW)
+    assert result['expected'] == ['solar', 'grid', 'battery_charge', 'battery_discharge']
+    assert result['readings']['car'] is None and result['readings']['heat'] is None
+
+
+def test_a_reading_without_a_value_or_without_a_report_time_is_no_reading():
+    result = slice_inputs({**LIVE, 'solar': None}, {**TIMES, 'grid': None, 'heat': 'yesterday'}, {},
+                          {**DEFAULTS, 'heat_entity': 'sensor.heat'}, NOW)
+    assert (result['readings']['solar'], result['readings']['grid'], result['readings']['heat']) == (None, None, None)
+
+
+def test_the_oldest_report_time_needs_every_time_to_be_known():
+    assert oldest([NOW, EARLIER]) == EARLIER
+    for times in ([NOW, None], [], [NOW, NOW.replace(tzinfo=None)], [NOW, 'now']):
+        assert oldest(times) is None
+
+
+def test_only_configured_counters_are_read_in_kwh_and_an_unavailable_one_stays_named():
+    options = {**DEFAULTS, 'pv_energy_entity': 'sensor.pv_total', 'grid_import_energy_entity': 'sensor.import',
+               'grid_export_energy_entity': 'sensor.export', 'car_energy_entity': 'sensor.wallbox_total',
+               'heat_energy_entity': 'sensor.gone'}
+    states = {'sensor.pv_total': counter('12345600', 'Wh'), 'sensor.import': counter('8.5', 'MWh', NOW),
+              'sensor.export': counter('unavailable'), 'sensor.wallbox_total': counter('420.5', 'km')}
+    assert slice_inputs(LIVE, TIMES, states, options, NOW)['counters'] == {
+        'solar': [12345.6, EARLIER.isoformat()], 'grid_import': [8500, NOW.isoformat()],
+        # Unavailable, a wrong unit, no state at all: the counter is configured but has no reading now.
+        'grid_export': None, 'car': None, 'heat': None}

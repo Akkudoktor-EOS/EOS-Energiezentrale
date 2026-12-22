@@ -1,0 +1,124 @@
+"""Energy on one-minute slices, computed next to the ledger and compared with it.
+
+The poll hands the readings of each cycle with their report times to ``EnergySlices``
+(``energy/measurements/slices.py``). Final slices are summed per hour and compared with the hour
+of the ledger; nothing here changes the ledger, the display or device control. The state is saved
+every ``SAVE_INTERVAL_S`` and when the integration stops, so a restart continues the open slices.
+"""
+from datetime import datetime, timezone
+import json
+import logging
+from time import monotonic
+
+from ..energy.adapters.storage import save_json
+from ..energy.measurements.slices import COUNTERS, POWER, QUANTITIES, SLICE_S, EnergySlices, HourTotals
+from ..energy.sdk.values import instant
+
+_LOGGER = logging.getLogger(__name__)
+
+FILE = 'energy_slices.json'
+REJECTED_FILE = 'energy_slices.rejected.json'
+# A crash loses at most this much of the open slices; a regular stop loses nothing.
+SAVE_INTERVAL_S = 15
+# Hours of the comparison in the diagnostics.
+VIEW_HOURS = 24
+# Below this energy of an hour a relative deviation says nothing.
+MIN_KWH = 0.05
+
+
+def _ratio(value, reference):
+    return round(value / reference, 4) if reference and reference >= MIN_KWH else None
+
+
+class EnergySliceService:
+    def __init__(self, coordinator):
+        self.coordinator = coordinator
+        self.recorder = None
+        self.hours = None
+        self.saved_at = None
+        self.dirty = False
+        self.summary = None
+
+    @property
+    def path(self):
+        return self.coordinator.app.config.directory / FILE
+
+    def open(self):
+        """Executor only: the saved state, or an empty one; a damaged file is set aside, not continued."""
+        if self.recorder is not None:
+            return
+        try:
+            text = self.path.read_text(encoding='utf-8')
+        except FileNotFoundError:
+            self.recorder, self.hours = EnergySlices(), HourTotals()
+            return
+        try:
+            saved = json.loads(text)
+            self.recorder, self.hours = EnergySlices(saved['slices']), HourTotals(saved['hours'])
+        except (ValueError, KeyError, TypeError):
+            self.recorder, self.hours = EnergySlices(), HourTotals()
+            self.path.replace(self.path.with_name(REJECTED_FILE))
+            _LOGGER.warning('Energy slices: the saved state is damaged and was set aside (energy_slices_state_rejected); '
+                            'the comparison starts again')
+            return
+        _LOGGER.info('Energy slices restored: open=%d hours=%d', len(self.recorder.slices), len(self.hours.hours))
+
+    def save(self):
+        """Executor only."""
+        if self.recorder is None or not self.dirty:
+            return
+        save_json(self.path, {'slices': self.recorder.state(), 'hours': self.hours.state()})
+        self.saved_at, self.dirty = monotonic(), False
+
+    def observe(self, ledger):
+        """Executor only, in the poll: take the readings of the last control cycle.
+
+        Returns the comparison for the diagnostics; it only changes when a slice became final.
+        """
+        inputs = getattr(self.coordinator.app, 'energy_inputs', None)
+        now = instant(inputs.get('time')) if isinstance(inputs, dict) else None
+        if now is None:
+            return self.summary
+        self.open()
+
+        def timed(rows, names):
+            return {name: (row[0], instant(row[1])) if row else None for name, row in rows.items() if name in names}
+
+        settled = self.recorder.observe(now, timed(inputs['readings'], POWER), timed(inputs['counters'], COUNTERS),
+                                        inputs['expected'])
+        for row in settled:
+            self.hours.add(row)
+        self.dirty = True
+        if self.saved_at is None or monotonic() - self.saved_at >= SAVE_INTERVAL_S:
+            self.save()
+        if settled or self.summary is None:
+            self.summary = self.view(ledger, now)
+        return self.summary
+
+    def view(self, ledger, now):
+        """Comparison of the last full hours without energy amounts: shares and relative deviations only."""
+        current = int(now.timestamp()) // 3600 * 3600
+        chosen = [hour for hour in sorted(self.hours.hours) if hour < current][-VIEW_HOURS:]
+        booked = ledger.hour_totals(chosen[0], chosen[-1]) if chosen and ledger is not None else {}
+        rows = []
+        for hour in chosen:
+            row = self.hours.hours[hour]
+            entry = {'time': datetime.fromtimestamp(hour, timezone.utc).isoformat(), 'slices': row['slices'],
+                     'complete': row['complete'], 'estimated': row['estimated'],
+                     'fitted_share': _ratio(row['fitted_wh'] / 1000, row['total_wh'] / 1000),
+                     'counter_share': {name: round(min(1., seconds / (row['slices'] * SLICE_S)), 3)
+                                       for name, seconds in sorted(row['anchored_s'].items())},
+                     'counter_correction': {name: _ratio(row['wh'].get(name, 0.) / 1000, row['measured_wh'].get(name, 0.) / 1000)
+                                            for name in sorted(row['anchored_s'])}}
+            ledger_hour = booked.get(hour)
+            if ledger_hour is not None and row['complete'] == row['slices'] == 3600 // SLICE_S:
+                # Only a whole hour of complete slices is the same time span as the hour of the ledger.
+                entry['ledger'] = {
+                    'unknown_share': _ratio(ledger_hour['unknown_kwh'], ledger_hour['kwh']),
+                    'estimated_share': _ratio(ledger_hour['estimated_kwh'], ledger_hour['kwh']),
+                    'total_ratio': _ratio(row['total_wh'] / 1000, ledger_hour['kwh']),
+                    **{key + '_ratio': _ratio(row[key + '_wh'] / 1000, ledger_hour['consumers'].get(key, 0.))
+                       for key in ('house', 'car', 'heat')}}
+            rows.append(entry)
+        return {'hours': rows, 'open_slices': len(self.recorder.slices), 'counters': self.recorder.counter_view(),
+                'quantities': sorted(name for name in QUANTITIES if any(name in self.hours.hours[hour]['wh'] for hour in chosen))}

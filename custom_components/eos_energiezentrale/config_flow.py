@@ -24,7 +24,7 @@ from .flow.validation import validate_options
 from .flow.config_logging import configuration_failure, configuration_success
 from .flow.plugin_forms import plugin_configuration_error
 from .energy.sdk.planning import EOS_PLANNING_OPTION, EOS_PLANNINGS
-from .energy.sdk.measurements import GRID_SIGN_OPTION, GRID_SIGNS, SENSOR_OPTIONS, grid_factor
+from .energy.sdk.measurements import COUNTER_OPTIONS, GRID_SIGN_OPTION, GRID_SIGNS, SENSOR_OPTIONS, grid_factor
 from .flow.menus import show_menu
 from .flow.subentry_flows import SUBENTRY_FLOWS
 from .bridge.first_setup import eos_setup, setup_hardware
@@ -84,11 +84,12 @@ def schema_for(group, values, resources=None):
             field = selector.TextSelector(selector.TextSelectorConfig(
                 type=selector.TextSelectorType.PASSWORD if key == "influx_password"
                 else selector.TextSelectorType.TEXT))
-        optional_source = key in SENSOR_OPTIONS or key in ('weather_entity', 'backup_mode_entity')
+        counter = key in COUNTER_OPTIONS.values()
+        optional_source = key in SENSOR_OPTIONS or counter or key in ('weather_entity', 'backup_mode_entity')
         marker = vol.Optional if optional_source or key in {"influx_url", "influx_user", "influx_password", "influx_password_env"} else vol.Required
         # Password fields must not send the saved credential back as a form default.
         omit_default = key == "influx_password" or (optional_source and not default)
-        if key in SENSOR_OPTIONS or key == 'backup_mode_entity':
+        if key in SENSOR_OPTIONS or counter or key == 'backup_mode_entity':
             # Suggested values remain visible, but clearing an optional picker
             # must not reinsert the old entity through schema defaults.
             fields[vol.Optional(key, description={"suggested_value": default} if default else {})] = field
@@ -573,6 +574,9 @@ class OptionsFlow(HouseCheckMixin, GuidedSetupMixin, config_entries.OptionsFlow)
     async def _step(self, group, user_input):
         if group == "house_sensors" and user_input is not None:
             user_input = {**dict.fromkeys((*SENSOR_OPTIONS,'backup_mode_entity'), ""), "weather_entity":"", **user_input}
+        if group == "energy_counters" and user_input is not None:
+            # A cleared picker is not submitted: the counter is then no longer used.
+            user_input = {**dict.fromkeys(COUNTER_OPTIONS.values(), ""), **user_input}
         if group == "history" and user_input and user_input.get("influx_password_env") and not user_input.get("influx_password"):
             user_input = {**user_input, "influx_password": ""}
         from .bridge.configuration import entry_options
@@ -625,6 +629,9 @@ class OptionsFlow(HouseCheckMixin, GuidedSetupMixin, config_entries.OptionsFlow)
 
     async def async_step_house_sensors(self, user_input=None):
         return await self._step("house_sensors", user_input)
+
+    async def async_step_energy_counters(self, user_input=None):
+        return await self._step("energy_counters", user_input)
 
     async def async_step_grid_limits(self, user_input=None):
         return await self._step("grid_limits", user_input)

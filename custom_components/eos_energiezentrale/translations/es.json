@@ -3001,6 +3001,19 @@
           "grid_power_sign": "Por defecto: consumo de red positivo, inyección negativa. Si tu contador cuenta al revés, elige «Inyección positiva»: la Energiezentrale invierte entonces el valor por sí misma, y la visualización, el control y la contabilidad siguen igual."
         }
       },
+      "energy_counters": {
+        "title": "Contadores de energía",
+        "description": "Opcional. Contadores (Wh, kWh o MWh) que solo aumentan, por ejemplo los del panel de energía. Con ellos, la energía de la comparación por intervalos sigue al contador y no solo a las lecturas de potencia; sin ellos no cambia nada.",
+        "data": {
+          "pv_energy_entity": "FV: energía producida",
+          "grid_import_energy_entity": "Importación de la red",
+          "grid_export_energy_entity": "Exportación a la red",
+          "battery_charge_energy_entity": "Batería: energía cargada",
+          "battery_discharge_energy_entity": "Batería: energía descargada",
+          "car_energy_entity": "Wallbox: energía cargada (todas las wallbox juntas)",
+          "heat_energy_entity": "Bomba de calor: energía consumida"
+        }
+      },
       "grid_limits": {
         "title": "Red y límites",
         "description": "Límites de toda la instalación. Los equipos tienen sus propios límites en la página de la integración.",
@@ -3061,6 +3074,7 @@
         "menu_options": {
           "connection": "Conexión",
           "house_sensors": "Mediciones de la casa",
+          "energy_counters": "Contadores de energía",
           "grid_limits": "Red y límites",
           "regulation": "Regulación (experto)",
           "history": "Historial (InfluxDB)",

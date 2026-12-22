@@ -3001,6 +3001,19 @@
           "grid_power_sign": "Vorgabe: Bezug positiv, Einspeisung negativ. Zählt dein Zähler andersherum, wähle „Einspeisung positiv“: Die Energiezentrale dreht den Wert dann selbst um, Anzeige, Regelung und Abrechnung bleiben gleich."
         }
       },
+      "energy_counters": {
+        "title": "Energiezähler",
+        "description": "Optional. Zähler (Wh, kWh oder MWh), die nur steigen, zum Beispiel die des Energie-Dashboards. Mit ihnen folgt die Energie im Vergleich auf Zeitscheiben dem Zähler und nicht allein den Leistungswerten; ohne sie ändert sich nichts.",
+        "data": {
+          "pv_energy_entity": "PV: erzeugte Energie",
+          "grid_import_energy_entity": "Netzbezug",
+          "grid_export_energy_entity": "Netzeinspeisung",
+          "battery_charge_energy_entity": "Speicher: geladene Energie",
+          "battery_discharge_energy_entity": "Speicher: entladene Energie",
+          "car_energy_entity": "Wallbox: geladene Energie (alle Wallboxen zusammen)",
+          "heat_energy_entity": "Wärmepumpe: verbrauchte Energie"
+        }
+      },
       "grid_limits": {
         "title": "Netz & Grenzen",
         "description": "Grenzen für die ganze Anlage. Geräte haben ihre eigenen Grenzen auf der Integrationsseite.",
@@ -3061,6 +3074,7 @@
         "menu_options": {
           "connection": "Verbindung",
           "house_sensors": "Messwerte des Hauses",
+          "energy_counters": "Energiezähler",
           "grid_limits": "Netz & Grenzen",
           "regulation": "Regelung (Experte)",
           "history": "Verlauf (InfluxDB)",

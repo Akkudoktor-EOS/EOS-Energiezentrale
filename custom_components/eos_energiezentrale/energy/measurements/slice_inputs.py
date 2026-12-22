@@ -1,0 +1,48 @@
+"""Readings, report times and energy counters of one poll, as plain data for the energy slices."""
+from datetime import datetime
+
+from ..sdk.measurements import COUNTER_OPTIONS
+from ..sdk.states import reading, report_time
+from ..sdk.values import number
+
+POWER_KEYS = ('solar', 'grid', 'battery_charge', 'battery_discharge', 'car', 'heat')
+
+
+def _time(value):
+    return value.isoformat() if isinstance(value, datetime) and value.utcoffset() is not None else None
+
+
+def oldest(times):
+    """The earliest of several report times; None unless every one of them is a time."""
+    times = list(times)
+    return min(times) if times and all(_time(value) for value in times) else None
+
+
+def slice_inputs(live, times, states, options, now, samples=None):
+    """``time`` of the poll, ``readings`` (key -> [W, report time] or None), ``counters`` (name ->
+    [kWh, report time] or None while unavailable; only configured ones) and the ``expected`` keys.
+
+    ``times`` are the report times of the sensors; ``samples`` those a device plugin named
+    itself, which win. A reading without a report time is no reading.
+    """
+    car, heat = options.get('wallbox_type') != 'none', bool(options.get('heat_entity'))
+    stamps = {**times, **{key: value for key, value in (samples or {}).items() if value is not None}}
+    values = {key: number(live.get(key)) for key in POWER_KEYS}
+    values['house_total'] = number(live.get('house_total_measured'))
+    if not car:
+        values['car'] = None
+    if not heat:
+        values['heat'] = None
+    readings = {key: [value, _time(stamps.get(key))] if value is not None and _time(stamps.get(key)) else None
+                for key, value in values.items()}
+    counters = {}
+    for name, option in COUNTER_OPTIONS.items():
+        entity = options.get(option)
+        if not isinstance(entity, str) or not entity:
+            continue
+        value, stamp = reading(states, entity, now, 'energy'), report_time(states, entity)
+        counters[name] = [value, _time(stamp)] if value is not None and _time(stamp) else None
+    expected = ['solar', 'grid', 'battery_charge', 'battery_discharge'] + ['car'] * car + ['heat'] * heat
+    if options.get('house_entity'):
+        expected.append('house_total')
+    return {'time': now.isoformat(), 'readings': readings, 'counters': counters, 'expected': expected}

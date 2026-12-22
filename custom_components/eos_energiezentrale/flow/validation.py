@@ -10,7 +10,7 @@ from ..energy.adapters.influx import Influx
 from ..energy.sdk.values import number
 from ..energy.control.drivers import BATTERY_DRIVERS, WALLBOX_DRIVERS
 from ..energy.sdk.planning import EOS_PLANNING_OPTION, EOS_PLANNINGS
-from ..energy.sdk.measurements import GRID_SIGN_OPTION, GRID_SIGNS, SENSOR_OPTIONS
+from ..energy.sdk.measurements import COUNTER_OPTIONS, GRID_SIGN_OPTION, GRID_SIGNS, SENSOR_OPTIONS
 from ..energy.control.resources import validate_resources
 
 
@@ -38,6 +38,14 @@ def validate_options(options):
             continue
         if not isinstance(options[key], str) or not ENTITY.fullmatch(options[key]) or not options[key].startswith("sensor."):
             raise ValueError("Invalid source entity")
+    counters = [options.get(key, "") for key in COUNTER_OPTIONS.values()]
+    for entity in counters:
+        if entity != "" and (not isinstance(entity, str) or not ENTITY.fullmatch(entity) or not entity.startswith("sensor.")):
+            raise ValueError("Invalid energy counter entity")
+    chosen = [entity for entity in counters if entity]
+    if len(set(chosen)) != len(chosen):
+        # One counter for two energies would correct both with the same sum.
+        raise ValueError("Energy counter used twice")
     if options["language"] not in LANGUAGES or options["car_soc_scale"] not in {"factor", "percent"}:
         raise ValueError("Invalid language or SoC unit")
     if options.get("heat_load_scale","percent") not in {"percent","factor"}:

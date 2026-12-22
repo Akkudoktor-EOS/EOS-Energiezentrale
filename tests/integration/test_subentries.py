@@ -375,7 +375,8 @@ class GlobalOptions(HomeAssistantCase):
         flow.context = {'entry_id': self.entry.entry_id, 'language': 'de'}
         menu = await flow.async_step_init()
         self.assertEqual(menu['menu_options'], {
-            'connection': 'Verbindung', 'house_sensors': 'Messwerte des Hauses', 'grid_limits': 'Netz & Grenzen',
+            'connection': 'Verbindung', 'house_sensors': 'Messwerte des Hauses', 'energy_counters': 'Energiezähler',
+            'grid_limits': 'Netz & Grenzen',
             'regulation': 'Regelung (Experte)', 'history': 'Verlauf (InfluxDB)',
             'language_timeout': 'Sprache & Wartezeit (Experte)', 'rerun_setup': 'Einrichtung erneut ausführen'})
         eos = {'devices': {'batteries': {'battery1': {}, 'keller': {}, 'bad id': {}}}}

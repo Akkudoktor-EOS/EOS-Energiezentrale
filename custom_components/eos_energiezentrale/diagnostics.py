@@ -89,5 +89,6 @@ async def async_get_config_entry_diagnostics(hass, entry):
             "errors": data.get("errors", {}), "last_failure": data.get("last_failure"), "plan_available": bool(data.get("plan_end")),
             "wallbox_status": wallbox_diagnostics(coordinator),
             "shadow": shadow_diagnostics(coordinator),
+            "energy_slices": data.get("energy_slices"),
             "battery_type": coordinator.app.config.options["battery_type"],
             "wallbox_type": coordinator.app.config.options["wallbox_type"]}

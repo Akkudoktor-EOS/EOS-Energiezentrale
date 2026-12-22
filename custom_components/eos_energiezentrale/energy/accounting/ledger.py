@@ -698,6 +698,24 @@ class Accounting:
             self.value_unknown(row,effective)
         return outputs
 
+    def hour_totals(self, first, last):
+        """Booked kWh of the hours ``first`` to ``last`` (epoch seconds), as stored: per consumer, in
+        total, without a known source and estimated. Export and storage are no consumption."""
+        with closing(self.connect()) as db:
+            rows = db.execute("SELECT hour,consumer,payload FROM energy WHERE hour>=? AND hour<=?", (first, last)).fetchall()
+        result = {}
+        for hour, consumer, payload in rows:
+            # Vehicles of a fleet are also booked in the sum 'car'.
+            if consumer not in ('house', 'heat', 'car'):
+                continue
+            amount = json.loads(payload)
+            total = result.setdefault(hour, {'kwh': 0., 'unknown_kwh': 0., 'estimated_kwh': 0., 'consumers': {}})
+            total['kwh'] += amount['kwh']
+            total['unknown_kwh'] += amount['sources']['unknown']['kwh']
+            total['estimated_kwh'] += amount.get('estimated_kwh', 0.)
+            total['consumers'][consumer] = total['consumers'].get(consumer, 0.) + amount['kwh']
+        return result
+
     def estimate_unpriced_battery(self,amount,now):
         """Repair only unpriced battery shares in report copies, never stored history."""
         source=amount['sources']['battery']

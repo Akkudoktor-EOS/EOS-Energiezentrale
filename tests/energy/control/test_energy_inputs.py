@@ -1,0 +1,55 @@
+"""What a control cycle hands to the energy slices: readings with the report time of their source."""
+from datetime import timedelta
+
+from custom_components.eos_energiezentrale.energy.sdk import BatteryReading
+
+from helpers.common import NOW
+from helpers.controller import ControllerCase, FleetCase, definitions, state, wallbox
+
+LATER = NOW + timedelta(seconds=10)
+
+
+class ControllerEnergyInputsTest(ControllerCase):
+    def test_a_cycle_hands_on_each_reading_with_the_time_its_source_reported_it(self):
+        self.ha.states.return_value = {**self.states(grid=350), 'sensor.pv': state(7000, when=LATER)}
+        self.battery.read.return_value = BatteryReading(50, 1200, 0, charge_sample=NOW - timedelta(seconds=5))
+        self.box.read.return_value = wallbox(watts=4100, status='charging', enabled=True)
+        self.app.tick(LATER, 1)
+        inputs = self.app.energy_inputs
+        self.assertEqual(inputs['time'], LATER.isoformat())
+        self.assertEqual(inputs['readings'], {
+            'solar': [7000.0, LATER.isoformat()], 'grid': [350.0, NOW.isoformat()],
+            # The storage named the time of its charging power; its discharge has none, so the poll counts.
+            'battery_charge': [1200.0, (NOW - timedelta(seconds=5)).isoformat()], 'battery_discharge': [0.0, LATER.isoformat()],
+            'car': [4100.0, NOW.isoformat()], 'heat': [1000.0, NOW.isoformat()], 'house_total': [4000.0, NOW.isoformat()]})
+        self.assertEqual(inputs['expected'], ['solar', 'grid', 'battery_charge', 'battery_discharge', 'car', 'heat', 'house_total'])
+        self.assertEqual(inputs['counters'], {})
+        self.assertNotIn('energy_inputs', self.app.snapshot(LATER))
+
+    def test_configured_counters_are_read_in_the_same_cycle_and_a_broken_one_does_not_stop_it(self):
+        self.config.options.update(pv_energy_entity='sensor.pv_total', grid_import_energy_entity='sensor.import_total',
+                                   car_energy_entity='sensor.wallbox_total')
+        self.ha.states.return_value = {**self.states(), 'sensor.pv_total': state(18250.4, 'kWh'),
+                                       'sensor.import_total': state('unknown', 'kWh')}
+        self.app.tick(LATER, 1)
+        self.assertEqual(self.app.energy_inputs['counters'],
+                         {'solar': [18250.4, NOW.isoformat()], 'grid_import': None, 'car': None})
+        self.assertNotIn('runtime', self.app.errors)
+
+    def test_a_stale_grid_reading_is_handed_on_as_missing(self):
+        self.ha.states.return_value = {**self.states(), 'sensor.grid': state(350, when=NOW - timedelta(minutes=5))}
+        self.app.tick(LATER, 1)
+        self.assertIsNone(self.app.energy_inputs['readings']['grid'])
+
+
+class FleetEnergyInputsTest(FleetCase):
+    def test_the_sum_of_the_wallboxes_is_as_old_as_its_oldest_reading(self):
+        app, ha, _, _ = self.setup_fleet()
+        first, second = (row['wallbox_parameters']['power'] for row in definitions())
+        ha.rows[first].update(state='2000', last_reported=(NOW - timedelta(seconds=10)).isoformat())
+        ha.rows[second].update(state='1000')
+        app.tick(NOW, 0)
+        inputs = app.energy_inputs
+        self.assertEqual(inputs['readings']['car'], [3000.0, (NOW - timedelta(seconds=10)).isoformat()])
+        self.assertEqual((inputs['readings']['grid'], inputs['time']), ([-6000.0, NOW.isoformat()], NOW.isoformat()))
+        self.assertEqual(inputs['expected'], ['solar', 'grid', 'battery_charge', 'battery_discharge', 'car', 'house_total'])

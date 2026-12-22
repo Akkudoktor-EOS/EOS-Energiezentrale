@@ -389,7 +389,7 @@ mit einem Plan von EOS; danach gibt es drei Orte für Änderungen:
   **Neu konfigurieren** ein Menü „Was willst du ändern?“ mit den Seiten des Geräts
   (siehe [Geräte Seite für Seite](#geräte-seite-für-seite)); **Löschen** entfernt es.
 - **Optionen** (**Konfigurieren**): nur Einstellungen der ganzen Anlage, je Thema ein
-  kurzer Schritt: Verbindung, Messwerte des Hauses, Netz & Grenzen, Regelung (Experte),
+  kurzer Schritt: Verbindung, Messwerte des Hauses, Energiezähler, Netz & Grenzen, Regelung (Experte),
   Verlauf (InfluxDB), Sprache & Wartezeit (Experte) und **Einrichtung erneut ausführen**.
 - Alltägliche Einstellungen im Panel.
 
@@ -2203,6 +2203,57 @@ Meldungen von Netzzähler und Wallboxleistung. Bei ausbleibenden Meldungen wird 
 standardmäßig 60 Sekunden pausiert. Netzgrenzüberschreitung, fehlende erforderliche
 Messwerte, Abstecken und eine reguläre Stoppvorgabe werden sofort behandelt.
 Diese Regelungslogik ist von der 30-Sekunden-Anzeigeverzögerung unabhängig.
+
+### Energie auf Zeitscheiben (Vergleichslauf)
+
+Netzzähler, Wechselrichter, Speicher, Wallbox und Wärmepumpe melden unterschiedlich oft.
+Ihre jeweils letzten Werte gehören deshalb zu verschiedenen Zeitpunkten. Neben der
+bisherigen Bilanz rechnet die Energiezentrale die Energie jeder Quelle zusätzlich auf
+gemeinsamen Zeitscheiben von einer Minute. Dieser Vergleichslauf ändert weder die
+Kostenbilanz noch die Anzeige oder die Regelung; sein Ergebnis steht in der Diagnose der
+Integration unter `energy_slices`.
+
+- **Je Quelle eine eigene Zeitachse.** PV, Netz, Laden und Entladen des Speichers, Wallbox,
+  Wärmepumpe und der gemessene Hausverbrauch werden zwischen ihren eigenen Meldungen
+  integriert. Liegen zwei Meldungen höchstens 120 Sekunden auseinander, gilt dazwischen
+  eine Gerade; nach längerer Stille gilt der frühere Wert bis zur neuen Meldung. Bezug und
+  Einspeisung werden getrennt gezählt.
+- **Abschluss erst, wenn alle gemeldet haben.** Eine Zeitscheibe wird abgeschlossen, sobald
+  jede erwartete Quelle über ihr Ende hinaus gemeldet hat, spätestens 3 Minuten danach.
+- **Bilanz einmal je Zeitscheibe.** Verbrauch = PV + Bezug − Einspeisung + Entladen − Laden;
+  das Haus ist der Rest nach Wallbox und Wärmepumpe. Fehlt eine Quelle, bleibt die
+  Zeitscheibe unvollständig; ein fehlender Wert wird nie zu null.
+- **Lücken.** Eine Lücke wird mit einer Geraden verbunden und als geschätzt gezählt: nach
+  einem Neustart bis 10 Minuten, beim Ausfall einer einzelnen Quelle im laufenden Betrieb,
+  soweit die Zeitscheiben noch nicht abgeschlossen sind (rund 3 Minuten). Was länger fehlt,
+  bleibt offen.
+- **Neustart.** Die offenen Zeitscheiben stehen in `energy_slices.json` im Datenordner der
+  Integration. Die Datei wird alle 15 Sekunden und beim Beenden geschrieben; nach einem
+  Neustart läuft die angefangene Minute weiter. Eine beschädigte Datei wird nicht fortgeführt,
+  sondern als `energy_slices.rejected.json` beiseitegelegt und im Protokoll genannt.
+
+**Energiezähler (optional).** Unter **Konfigurieren → Energiezähler** lassen sich bis zu
+sieben Zähler angeben, die nur steigen (Wh, kWh oder MWh): PV-Erzeugung, Netzbezug,
+Netzeinspeisung, geladene und entladene Energie des Speichers, geladene Energie der
+Wallboxen (alle zusammen) und Verbrauch der Wärmepumpe. Jeder Zähler ist einzeln
+freiwillig; ohne Zähler folgt die Energie allein aus den Leistungswerten.
+
+- Zwischen zwei Änderungen eines Zählers, die mindestens 5 Minuten auseinanderliegen, wird
+  die Energie der Zeitscheiben auf den Zähler gebracht. Der Leistungswert liefert die
+  Verteilung über die Zeit, der Zähler die Summe.
+- Hat der Zähler während einer Lücke weitergezählt (bis 6 Stunden, etwa über einen
+  Neustart), wird diese Energie gleichmäßig auf die Lücke verteilt.
+- Eine abgeschlossene Zeitscheibe wartet bis zu 10 Minuten auf einen Zähler, der sich gerade
+  ändert; auf einen stehenden Zähler wartet sie nicht.
+- Passt ein Zähler nicht zum Leistungswert (weniger als die Hälfte oder mehr als das
+  Doppelte), korrigiert er nichts; die Diagnose nennt `counter_mismatch`, nach einem
+  zurückgesetzten Zähler `counter_reset`. Derselbe Sensor kann nicht für zwei Energien stehen.
+
+Die Diagnose nennt je voller Stunde der letzten 24 Stunden die Zahl der Zeitscheiben, der
+vollständigen und der geschätzten, den Anteil der Energie, der nicht in die Bilanz passte
+(`fitted_share`), den Anteil und die Korrektur durch Zähler sowie gegenüber der bisherigen
+Bilanz das Verhältnis von Gesamtverbrauch, Haus, Auto und Wärmepumpe und deren Anteile
+„ohne bekannte Quelle“ und „geschätzt“. Energiemengen stehen dort nicht.
 
 ### EOS-Abruf vorübergehend nicht verfügbar
 

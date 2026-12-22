@@ -18,6 +18,7 @@ from ..adapters.history import History
 from ..vehicles.projection import average_power
 from ..views.display import DisplayValues
 from .alignment import ChargeTransitionDisplay, report_times
+from ..measurements.slice_inputs import oldest, slice_inputs
 from ..vehicles.limits import optional_charger
 from ..sdk.power_supply import configured_supply, requires_pause, supply_view
 from ..vehicles.assignment import DEFAULT_WINDOW_S, Assignments, car_profile, load_assignments
@@ -421,6 +422,10 @@ class FleetController(Controller):
             self.display['solar'] = retained
         car_times=[instant(rows.get(proxy.ids["power"],{}).get("last_reported") or rows.get(proxy.ids["power"],{}).get("last_updated")) for _,_,proxy in self.controllers]
         times["car"]=min(car_times) if all(car_times) else None
+        # The sum of the wallboxes is as old as its oldest reading.
+        self.energy_inputs=slice_inputs(self.live,times,rows,opts,now,{
+            'battery_charge':battery.charge_sample,'battery_discharge':battery.discharge_sample,
+            'car':oldest(box.sample for box in boxes.values())})
         commands=[app.last_write for _,app,_ in self.controllers if app.last_write is not None]
         expected=sum(max(self.targets.get(identity,0),actual[identity] or 0) for identity,_,_ in self.controllers) if 'vehicle' in self.real_domains() else None
         self.flow_display=self.fleet_alignment.update(self.live,times,now,True,bool(opts["heat_entity"]),self.display,

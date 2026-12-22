@@ -26,6 +26,14 @@ SOURCES = {
 MEASUREMENT_KEYS = frozenset(SOURCES) | {"battery_soc", "battery_charge", "battery_discharge", "car", "inverter_ac"}
 SENSOR_OPTIONS = frozenset(item[0] for item in SOURCES.values())
 
+# Optional energy counters (kWh, only ever rising) per measured energy. They are the sum the power
+# readings can only approximate; without them the energy follows from the power alone.
+COUNTER_OPTIONS = {
+    "solar": "pv_energy_entity", "grid_import": "grid_import_energy_entity", "grid_export": "grid_export_energy_entity",
+    "battery_charge": "battery_charge_energy_entity", "battery_discharge": "battery_discharge_energy_entity",
+    "car": "car_energy_entity", "heat": "heat_energy_entity",
+}
+
 # The sign of the grid sensor. The Energiezentrale works with import positive and export negative; a meter that
 # counts export as positive is turned where its sensor is read (``measurements/sources.py``) and where the
 # history of the sensor is read, so that control, display and accounting see the same values as before.

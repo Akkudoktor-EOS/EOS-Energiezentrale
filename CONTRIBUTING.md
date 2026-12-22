@@ -211,7 +211,8 @@ custom_components/eos_energiezentrale/
 ├── const.py, coordinator.py, entity.py                                   HA-Konvention
 ├── bridge/       HA-Seite des Kerns: Zustands-/Dienstzugriff für Treiber, Wettervorhersage und
 │                 die Dienste des Coordinators: EOS-Abgleich (eos_sync), Inbetriebnahme
-│                 (commissioning), Energiebilanz (accounting), Startseite (overview), Verlauf (history),
+│                 (commissioning), Energiebilanz (accounting), Energie auf Zeitscheiben (energy_slices),
+│                 Startseite (overview), Verlauf (history),
 │                 Haushaltsgeräte (appliances), Geräte in der HA-Geräteliste (devices)
 ├── flow/         Hilfsmodule des Config-Flows: Formulare, Menüs, Übersetzungen,
 │                 Validierung, Protokollierung von Konfigurationsfehlern
@@ -223,7 +224,7 @@ custom_components/eos_energiezentrale/
     ├── control/      Controller, Flotte, Geräte, Plugin-Registry, Einstellungen, Ladeziele,
     │                 Haushaltsgeräte
     ├── vehicles/     Zuordnung, Ladegrenzen, Leerlaufhinweise, SoC-Projektion
-    ├── measurements/ Messquellen, Schätzungen, Verbrauch
+    ├── measurements/ Messquellen, Schätzungen, Verbrauch, Energie auf Zeitscheiben
     ├── eos/          EOS-Preise, -Messwerte, -Status, -Inbetriebnahme, Geräteprofile
     ├── accounting/   Energiebilanz, Tarife, Ersparnis, CO2, Berichtswerte
     ├── views/        reine Anzeigedaten und Backend-Status für das Panel

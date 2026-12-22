@@ -482,6 +482,18 @@ Speicher ohne Batterieprofil, erscheint einmalig eine Warnung
 `profile_api_missing`, `battery_profile_invalid`, `inverter_unassigned` oder
 `inverter_profile_unavailable`. Derselbe Grund steht in den Kosteneinstellungen.
 
+Der Vergleichslauf der Energie auf Zeitscheiben (siehe `README.md`) protokolliert beim
+Start `Energy slices restored: open=… hours=…` (INFO), wenn er einen gespeicherten Stand
+fortsetzt. Eine beschädigte `energy_slices.json` wird einmalig mit
+`energy_slices_state_rejected` gewarnt und als `energy_slices.rejected.json` beiseitegelegt.
+Schlägt das Rechnen oder Speichern fehl, erscheint das Problem `energy_slices` einmal als
+Warnung und bei Behebung als erledigt; Regelung, Kostenbilanz und Panel laufen weiter, und
+das Panel zeigt dafür keinen Hinweis. Die Diagnose enthält unter `energy_slices` den
+Vergleich je Stunde in Anteilen und Verhältnissen und je Zähler dessen letztes Verhältnis
+zum Leistungswert (`ratio`) sowie einen festen Grund (`counter_mismatch`, `counter_reset`,
+`counter_jump`, `span_too_long`), wenn er nicht korrigiert hat; Energiemengen und
+Entitätsnamen stehen dort nicht.
+
 ## Browser- und Verbindungsfehler
 
 Ladefehler von UI-Dateien, Darstellungsfehler und fehlgeschlagene Verbindungen sind
@@ -506,6 +518,14 @@ change: `EOS efficiency model for accounting: battery_inverter`, `battery` or
 log one warning `EOS efficiency curves incomplete for accounting` with a fixed reason
 such as `profile_api_missing`, `battery_profile_invalid`, `inverter_unassigned` or
 `inverter_profile_unavailable`; the cost settings show the same reason.
+The comparison run of the energy on time slices logs `Energy slices restored: open=… hours=…`
+(INFO) when it continues a saved state. A damaged `energy_slices.json` is warned about once
+with `energy_slices_state_rejected` and set aside as `energy_slices.rejected.json`. A failing
+calculation or save appears once as the issue `energy_slices` and as resolved afterwards;
+control, accounting and the panel go on, and the panel shows no notice for it. The diagnostics
+hold under `energy_slices` the comparison per hour as shares and ratios and, per counter, its
+last ratio to the measured power and a fixed reason (`counter_mismatch`, `counter_reset`,
+`counter_jump`, `span_too_long`) when it corrected nothing; no energy amounts or entity names.
 Local departure input uses the installation timezone. The frontend handles input,
 translation, formatting and drawing, and consumes backend notices/statuses directly.
 
