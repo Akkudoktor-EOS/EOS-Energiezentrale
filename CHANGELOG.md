@@ -36,7 +36,7 @@ die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Rele
 
 ### Security
 
-- Keine.
+- Mindestversion: Die Integration verlangt jetzt Home Assistant 2026.12.2 statt 2026.11.0 (`hacs.json`). Ältere Versionen laden `orjson` 3.13.0, für das vier Sicherheitslücken bekannt sind (PYSEC-2026-4403 bis PYSEC-2026-4406) und keine korrigierte Version vorliegt; ab 2026.12.2 leitet Home Assistant `import orjson` auf den Fork `meteorjson` um. Wer eine ältere Version nutzt, aktualisiert zuerst Home Assistant und danach die Integration. Eine bereits installierte Integration läuft unverändert weiter.
 
 ## 1.3.0 - 2026-12-19
 
