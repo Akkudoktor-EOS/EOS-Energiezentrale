@@ -195,7 +195,8 @@ def later(seconds):
 @contextmanager
 def frozen_clock():
     """Stop the plugin clock; the yielded function moves it on by the given seconds."""
-    now=[huawei_modbus.monotonic()]
+    # A whole start value: sums of whole seconds stay exact, unlike on the real clock.
+    now=[1000.0]
     def advance(seconds): now[0]+=seconds
     with patch.object(huawei_modbus,'monotonic',side_effect=lambda: now[0]):
         yield advance

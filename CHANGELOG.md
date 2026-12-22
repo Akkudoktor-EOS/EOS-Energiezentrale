@@ -30,6 +30,7 @@ die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Rele
 - Victron (`victron_modbus`, `victron_ha`): Der DVCC-Ladestrom wurde aus Leistung und aktueller Batteriespannung berechnet und bei jeder kleinen Spannungsänderung an einer Rundungsgrenze neu geschrieben, im ungünstigsten Fall in jedem Zyklus. Kleinere Werte und eine höhere geplante Leistung gelten weiter sofort; steigt der Strom nur wegen der Spannung, erst ab 2 A oder 5 %.
 - Huawei in der Geräteliste: Der Hausverbrauch fehlte, wenn die Summe aus Wechselrichter- und Netzleistung kurz leicht negativ war (etwa beim Netzladen), obwohl das Plugin bis −200 W als 0 W wertet. Die Toleranz gilt jetzt für den Hausverbrauch aller Geräte in der Geräteliste.
 - Beim Neuladen oder Entfernen der Integration schließt die Energiezentrale jetzt auch die Modbus-Verbindungen der Speicher und Wechselrichter ausdrücklich, damit keine alte Verbindung neben der neuen stehen bleibt. Eigene Plugins können dafür `close()` überschreiben.
+- Tests, Huawei: Die Prüfung, dass eine laufende Zwangsladung erst nach 120 s erneuert wird, schlägt nicht mehr zufällig fehl. Die angehaltene Testuhr beginnt jetzt bei einem festen, ganzzahligen Wert; bisher konnten durch Gleitkomma-Rundung knapp weniger als 120 s herauskommen. Das Verhalten der Integration ändert sich nicht.
 
 ### Breaking Changes
 
