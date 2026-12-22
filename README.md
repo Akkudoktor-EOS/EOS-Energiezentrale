@@ -36,15 +36,16 @@ in der Mitte die Gesamtbilanz. Der
 Link **Leistungsverlauf** unter dem Diagramm öffnet alle Leistungskurven.
 Darunter steht in voller Breite **Was passiert wann?**: für jedes Gerät (Speicher, jedes
 Fahrzeug, jedes [Haushaltsgerät](#haushaltsgeräte-anlegen-und-einplanen)) ein Band auf einer
-gemeinsamen Zeitachse, von drei Stunden vor bis 24 Stunden nach „Jetzt“; Zeiten ohne
+gemeinsamen Zeitachse, von drei Stunden vor bis 24 Stunden nach „Jetzt“ (12 Stunden, wenn der Plan höchstens so weit reicht); Zeiten ohne
 Messwert oder Plan sind als „Keine Daten“ umrandet. Grau bedeutet Normalbetrieb oder aus, schraffiert hält der Speicher seinen Ladestand,
 farbig sind Laden, Einspeisen und laufende Geräte. Ein Name steht nur dort, wo er ganz
 hineinpasst; ein angetippter Abschnitt nennt Gerät, Zeitraum und EOS-Modus. Über den
 Bändern steht ein Band mit dem Netzstrompreis je Stunde (blass günstig, kräftig teuer,
 geschätzte Stunden schraffiert), so ist zu sehen, warum EOS wann lädt. Eine geplante
 Wärmepumpe bekommt ein eigenes Band (geplante Leistung als Blöcke, gemessene Leistung der
-Vergangenheit als schmale Balken). Plant EOS weiter voraus, wählt ein Schalter oben
-rechts 12 Stunden, 24 Stunden oder 3 Tage; was weiter als 24 Stunden voraus liegt, ist
+Vergangenheit als schmale Balken). Ein Schalter oben rechts wählt 12 oder 24
+Stunden und, wenn der Plan weiter als 24 Stunden reicht, **Ganzer Plan** (bis zum Planende,
+höchstens 3 Tage). Die eigene Wahl bleibt bis zum Neuladen der Seite bestehen; was weiter als 24 Stunden voraus liegt, ist
 blasser als grobe Vorschau gezeichnet. Preis- und Wärmepumpenband erscheinen nur, wenn
 EOS dafür Daten hat, und kommen aus derselben EOS-Abfrage wie die Seite **Prognosen**;
 Speicher und Auto stehen sofort da, die übrigen Bänder folgen, sobald EOS antwortet. Es folgt die
