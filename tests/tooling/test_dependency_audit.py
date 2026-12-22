@@ -1,4 +1,4 @@
-"""Known dependency advisories only warn in the CI and await a reviewer in a release; scanner errors stop both."""
+"""Known dependency advisories only warn in the CI and await a reviewer in a release; scanner errors fail the CI and ask in a release."""
 from contextlib import redirect_stdout
 from io import StringIO
 import json
@@ -64,12 +64,17 @@ def test_npm_advisories_from_the_failing_severity_on_are_reported(tmp_path):
     assert "GHSA-dddd-eeee-ffff" not in log + summary
 
 
+def test_passing_audits_of_a_release_need_no_acceptance(tmp_path):
+    code, log, summary, output = checked(tmp_path, GitHub(), pip=({"dependencies": []}, "success"))
+    assert (code, log, summary) == (0, "", "") and "accept=false" in output and "incomplete=false" in output
+
+
 def test_passing_audits_need_no_acceptance(tmp_path):
     code, log, summary, output = run(tmp_path, pip=({"dependencies": []}, "success"))
     assert (code, log, summary) == (0, "", "") and "accept=false" in output
 
 
-@pytest.mark.parametrize("pip,npm", [
+INCOMPLETE = pytest.mark.parametrize("pip,npm", [
     ((None, "failure"), (NPM_CLEAN, "success")),                                     # no report
     (("not json", "failure"), (NPM_CLEAN, "success")),                              # broken report
     (({"dependencies": []}, "failure"), (NPM_CLEAN, "success")),                    # failed without advisory
@@ -80,10 +85,31 @@ def test_passing_audits_need_no_acceptance(tmp_path):
     (({"dependencies": [{"name": "x::set-output", "version": "1", "vulns": [{"id": "A"}]}]}, "failure"),
      (NPM_CLEAN, "success")),                                                       # workflow command injection
 ], ids=["missing", "broken", "empty", "skipped-dependency", "npm-error", "not-run", "injection"])
-def test_scanner_errors_and_incomplete_reports_are_never_accepted(tmp_path, pip, npm):
+
+
+@INCOMPLETE
+def test_scanner_errors_and_incomplete_reports_fail_the_ci(tmp_path, pip, npm):
     code, log, summary, output = run(tmp_path, pip=pip, npm=npm)
     assert code == 1 and "::error title=Dependency audit::" in log
     assert "accept=" not in output and summary == ""
+
+
+@INCOMPLETE
+def test_scanner_errors_and_incomplete_reports_ask_the_reviewer_of_a_release(tmp_path, pip, npm):
+    # The advisories found are all dismissed: the incomplete audit alone requires the acceptance.
+    code, log, summary, output = checked(tmp_path, GitHub(), pip=pip, npm=npm)
+    assert code == 0 and "::error" not in log and "::warning title=Dependency audit::" in log
+    assert "accept=true\n" in output and "dismissed=false\n" in output and "incomplete=true\n" in output
+    assert "Incomplete dependency audit awaiting acceptance" in summary
+    assert "\n- pip-audit" in summary or "\n- npm audit" in summary
+    assert "set-output" not in log + summary + output
+
+
+def test_a_failed_audit_does_not_hide_the_advisories_of_the_other_one(tmp_path):
+    code, log, summary, output = checked(tmp_path, GitHub([]), npm=(None, "failure"))
+    assert code == 0 and "advisories=PYSEC-2026-4403,PYSEC-2026-4404\n" in output
+    assert "- npm audit failed without a readable report" in summary
+    assert "| pip-audit | orjson | 3.13.0 | PYSEC-2026-4404 | none |" in summary
 
 
 @pytest.mark.parametrize("data,expected", [
@@ -154,7 +180,11 @@ def test_a_release_audits_again_and_waits_for_a_reviewer_before_the_build():
     ci = {step.get("id"): step for step in load("ci.yml")["security"]["steps"]}
     for name in ("audit", "npm_audit"):
         assert steps[name]["continue-on-error"] and steps[name]["run"] == ci[name]["run"]
-    # A failed classification (scanner error, incomplete report) fails the job and the release.
+        # A hanging scanner ends before the job does, so the reviewer is still asked.
+        assert steps[name]["timeout-minutes"] < audit["timeout-minutes"]
+    install = next(step for step in audit["steps"] if step.get("name") == "Install security tools")
+    assert install["continue-on-error"] is True
+    # Only a failed classification itself, without a result to decide on, ends the release.
     classify = steps["classify"]
     assert "continue-on-error" not in classify
     assert '--repository "$REPOSITORY" --environment dependency-findings' in classify["run"]

@@ -177,14 +177,15 @@ und unter **bump** den Versionsschritt (`patch`, `minor`, `major`; siehe oben):
 
 Veröffentlicht wird der Kopf-Commit des gewählten Branches zum Startzeitpunkt
 (`github.sha`). Kein Start bedeutet kein Release. Ein gestarteter Release wartet nur, wenn
-Abhängigkeiten bekannte, noch nicht angenommene Advisories haben (siehe
+Abhängigkeiten bekannte, noch nicht angenommene Advisories haben oder ihr Audit
+unvollständig ist (siehe
 [Bekannte Advisories in Abhängigkeiten](#bekannte-advisories-in-abhängigkeiten)).
 
 | Situation | Verhalten |
 | --- | --- |
 | CI des Kopf-Commits auf diesem Branch hat **Required checks** bestanden | Release wird veröffentlicht |
 | CI läuft noch, ist fehlgeschlagen oder fehlt | Abbruch vor dem Build, kein Release; nach erfolgreicher CI erneut starten |
-| Bekannte Advisories in Abhängigkeiten | **Accept dependency findings** wartet vor dem Build auf einen Freigeber; **Reject** beendet den Lauf ohne Release |
+| Bekannte Advisories in Abhängigkeiten oder unvollständiger Audit (Scannerfehler) | **Accept dependency findings** wartet vor dem Build auf einen Freigeber; **Reject** beendet den Lauf ohne Release |
 | Falsche Art für den Branch (`dev` auf `main`, `stable`/`rc` auf Arbeitsbranch) oder anderer Branch/Tag | Abbruch, kein Release |
 | Gleicher Commit und gleiche Art erneut gestartet | Setzt die vorhandene Veröffentlichung fort; kein zweiter Tag (ein stabiler Release auch bei anderem **bump**) |
 | Zwei Starts gleichzeitig | Laufen nacheinander (Concurrency-Gruppe `release`); ein noch wartender Start wird durch einen neueren ersetzt |
@@ -199,9 +200,9 @@ Der Workflow hat fünf Jobs:
    war. Ein Lauf von Pull Request, Merge Queue oder einem anderen Branch zählt nicht.
 2. **Audit dependencies** (nur Leserechte): führt `pip-audit` und `npm audit` neu aus,
    damit auch seit dem CI-Lauf veröffentlichte Advisories auffallen. Scannerfehler und
-   unvollständige Berichte beenden den Release.
-3. **Accept dependency findings** (nur bei offenen Advisories): wartet am Environment
-   `dependency-findings` auf einen Freigeber.
+   unvollständige Berichte beenden den Release nicht, sondern führen zur Abfrage.
+3. **Accept dependency findings** (nur bei offenen Advisories oder unvollständigem
+   Audit): wartet am Environment `dependency-findings` auf einen Freigeber.
 4. **Build the Vue bundle** (nur Leserechte): baut das Bundle aus diesem Commit und
    legt es für einen Tag als Artefakt ab.
 5. **Publish** (`contents: write`): lädt nur dieses Artefakt und veröffentlicht mit
@@ -426,12 +427,14 @@ wertet beide Berichte aus:
 | Beide bestanden | Bestanden | Keine Freigabeanfrage |
 | Vollständiger Bericht, Fehlschlag nur durch bekannte Advisories (bei npm ab `moderate`) | Bestanden, mit Warnung je Advisory und Tabelle | Warnung und Tabelle; **Accept dependency findings** wartet am Environment `dependency-findings` |
 | Wie zuvor, jedes Advisory hat ein Freigeber in Code scanning geschlossen (siehe unten) | Bestanden, mit Warnung je Advisory und Tabelle | Tabelle mit Alert, Freigeber und Grund; keine Freigabeanfrage |
-| Kein oder kaputter Bericht, nicht prüfbare Abhängigkeit, Abbruch ohne Advisory, Audit nicht gelaufen | **Source security** schlägt fehl | Abbruch, kein Release |
+| Kein oder kaputter Bericht, nicht prüfbare Abhängigkeit, Abbruch ohne Advisory, Audit nicht gelaufen | **Source security** schlägt fehl | Warnung mit Grund; **Accept dependency findings** wartet immer, auch wenn alle Alerts geschlossen sind |
 
 GitHub benachrichtigt die eingetragenen Freigeber über den wartenden Release. Im Lauf
 unter **Review deployments** das Environment **dependency-findings** wählen, die
 Advisories in der Zusammenfassung prüfen und **Approve and deploy** drücken; danach
-folgen Build und Veröffentlichung. **Reject** beendet den Lauf ohne Release. Die Annahme
+folgen Build und Veröffentlichung. **Reject** beendet den Lauf ohne Release. Bei einem
+Scannerfehler nennt die Zusammenfassung den Grund; Advisories können dann fehlen. Für einen
+neuen Versuch ablehnen und den Release erneut starten. Die Annahme
 gilt für alle Arten (`stable`, `rc`, `dev`) und nur für diesen einen Lauf. Ein wartender
 Release hält die Concurrency-Gruppe `release` belegt: weitere Starts warten, bis er
 angenommen, abgelehnt oder abgebrochen ist.

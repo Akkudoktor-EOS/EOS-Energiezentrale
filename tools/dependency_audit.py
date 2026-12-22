@@ -6,8 +6,8 @@ warnings and in the run summary. The CI does not wait for anyone; the release wo
 (``--repository``) waits for a required reviewer of the protected environment to accept
 them for this release. If a required reviewer already dismissed every one of them in Code
 scanning as mitigated or a false positive, the release needs no manual acceptance. A
-scanner error, an incomplete report or a dependency that could not be audited is never
-accepted.
+scanner error, an incomplete report or a dependency that could not be audited fails the
+CI; a release names it and always asks the reviewer, whatever was dismissed.
 """
 import argparse
 import json
@@ -109,8 +109,17 @@ def unique(advisories):
     return sorted(result, key=lambda item: (item["audit"], item["package"], item["id"]))
 
 
-def summary(advisories, release):
-    if release:
+def summary(advisories, release, errors=()):
+    if errors:
+        lines = ["## Incomplete dependency audit awaiting acceptance", "",
+                 "Not every dependency could be checked, so advisories may be missing below. "
+                 "A required reviewer of the `dependency-findings` environment can still accept this "
+                 "for this release under **Review deployments**; **Reject** ends it without a publication. "
+                 "To repeat the audit, reject and start the release again.", ""]
+        lines += [f"- {error}" for error in errors]
+        if not advisories:
+            return "\n".join(lines) + "\n"
+    elif release:
         lines = ["## Dependency advisories awaiting acceptance", "",
                  "The audits completed and found only the known advisories below. "
                  "A required reviewer of the `dependency-findings` environment can accept them "
@@ -138,12 +147,22 @@ def dismissed_summary(covered):
 
 
 def command_classify(args):
-    try:
-        advisories = unique(classify("pip-audit", args.pip_audit_outcome, args.pip_audit, pip_advisories)
-                            + classify("npm audit", args.npm_audit_outcome, args.npm_audit, npm_advisories))
-    except ValueError as error:
-        print(f"::error title=Dependency audit::{error}")
+    advisories, errors = [], []
+    for name, outcome, path, parser in (
+            ("pip-audit", args.pip_audit_outcome, args.pip_audit, pip_advisories),
+            ("npm audit", args.npm_audit_outcome, args.npm_audit, npm_advisories)):
+        try:
+            advisories += classify(name, outcome, path, parser)
+        except ValueError as error:
+            message = str(error)
+            errors.append(message if message.startswith(name) else f"{name}: {message}")
+    # Only a release has a reviewer to ask; the CI fails.
+    level = "warning" if args.repository else "error"
+    for error in errors:
+        print(f"::{level} title=Dependency audit::{error}")
+    if errors and not args.repository:
         return 1
+    advisories = unique(advisories)
     for item in advisories:
         print(f"::warning title={item['audit']} advisory {item['id']}::"
               f"{item['package']} {item['version']}; fixed versions: {item['fix']}")
@@ -156,21 +175,22 @@ def command_classify(args):
             # Never an acceptance: without a verified dismissal the reviewer decides.
             print("::warning title=Dependency findings::Dismissed Code scanning alerts could not be "
                   f"checked ({type(error).__name__}); the advisories await manual acceptance")
-    dismissed = covered is not None and not missing
-    accept = bool(advisories) and not dismissed
-    if args.summary and advisories:
+    dismissed = covered is not None and not missing and not errors
+    accept = bool(advisories or errors) and not dismissed
+    if args.summary and (advisories or errors):
         with open(args.summary, "a", encoding="utf-8") as handle:
             if dismissed:
                 handle.write(dismissed_summary(covered))
             else:
-                handle.write(summary(advisories, bool(args.repository)))
-                if covered is not None:
+                handle.write(summary(advisories, bool(args.repository), errors))
+                if missing:
                     handle.write("\nNot dismissed by a required reviewer of `dependency-findings`: "
                                  + ", ".join(item["id"] for item in missing) + "\n")
     if args.github_output:
         with open(args.github_output, "a", encoding="utf-8") as handle:
             handle.write(f"accept={'true' if accept else 'false'}\n")
             handle.write(f"dismissed={'true' if dismissed else 'false'}\n")
+            handle.write(f"incomplete={'true' if errors else 'false'}\n")
             handle.write("advisories=" + ",".join(item["id"] for item in advisories) + "\n")
     return 0
 
