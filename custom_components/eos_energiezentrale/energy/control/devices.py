@@ -8,6 +8,7 @@ import re
 from ..sdk.contracts import BatteryDriver, BatteryFeatures, BatteryReading, PluginInfo, Measurement
 from ..sdk.contracts import BatteryCommand
 from .drivers import BATTERY_DRIVERS, INVERTER_DRIVERS
+from ..measurements.plugin_counters import device_identity, summed_counters
 from .plugin_registry import describe
 from ..sdk.parameters import parameters
 from ..sdk.sanitiser import bounded
@@ -109,6 +110,15 @@ class DeviceSite(BatteryDriver):
             if (self.grid_sources[0][1].provides_site_consumption
                     or all('inverter_ac' in driver.measurement_keys for _,driver in self.devices)): keys.add('house_total')
         self.measurement_keys=tuple(sorted(keys))
+        # Who provides each energy counter: the common grid meter, every storage, every PV device.
+        # A sum needs all of them, so a device without a counter leaves that energy uncounted.
+        self.counter_drivers={}
+        for keys_,group in ((('grid_import','grid_export'),[driver for _,driver in self.grid_sources]),
+                            (('battery_charge','battery_discharge'),[driver for _,driver in self.batteries]),
+                            (('solar',),[driver for _,driver in self.devices if 'solar' in driver.measurement_keys])):
+            for key in keys_:
+                if group and all(key in driver.counter_keys for driver in group): self.counter_drivers[key]=group
+        self.counter_keys=tuple(sorted(self.counter_drivers))
         self.assigned=None
         self.site_summary={'inverter_count':len(self.devices),'battery_count':len(self.batteries),
                            'capacity_wh':size,'devices':[],'approximate':self.requires_dispatch_context}
@@ -182,13 +192,21 @@ class DeviceSite(BatteryDriver):
                     extra['house_total']=bounded(ac+grid,0,1000000) if ac is not None and grid is not None else None
                     ac_time=sample_time('inverter_ac')
                     stamps['house_total']=min(ac_time,stamps['grid']) if ac_time and stamps['grid'] else None
+        readings={id(driver):value for _,driver,value in samples}
+        counters=summed_counters({key:[readings[id(driver)] for driver in group]
+                                  for key,group in self.counter_drivers.items()})
         def battery_time(key):
             times=[getattr(value,key) if value else None for _,value in batteries]
             return min(times) if times and all(stamp is not None for stamp in times) else None
         return BatteryReading(soc,charge,discharge,battery_time('soc_sample'),battery_time('charge_sample'),battery_time('discharge_sample'),
             {key:Measurement(value,stamps.get(key)) for key,value in extra.items()},
             power_supply=aggregate_supply(
-                (row.get('grid_source',False), value) for row,_,value in samples if row['kind']=='battery'))
+                (row.get('grid_source',False), value) for row,_,value in samples if row['kind']=='battery'),
+            counters=counters)
+
+    def counter_source(self,key):
+        """Which physical devices the counter ``key`` is made of; another set is another counter."""
+        return '+'.join(device_identity(driver) for driver in self.counter_drivers.get(key,()))
 
     def _apply(self,command,states):
         if not self.batteries: raise ValueError('No battery configured')

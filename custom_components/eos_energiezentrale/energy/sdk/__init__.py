@@ -11,6 +11,7 @@ from .contracts import (
 )
 from .device_io import DeviceConfirmationError, DeviceNotReady, PendingStart, confirmed_state, entities
 from .diagnostics import entity_reading, partial_read_failure, plugin_operation, report_plugin_read
+from .energy_counters import CounterPoll
 from .entity_wallbox import EntityWallbox
 from .failures import DeviceReadError, GridChargeUnavailable, HardwareAPIError, PluginParameterError
 from .http import NoRedirect, RequestDeadline, base_url, request
@@ -27,7 +28,7 @@ __all__ = [
     'UnsupportedFeature', 'WallboxDriver', 'WallboxFeatures', 'WallboxReading',
     'DeviceConfirmationError', 'DeviceNotReady', 'PendingStart', 'confirmed_state', 'entities',
     'entity_reading', 'partial_read_failure', 'plugin_operation', 'report_plugin_read',
-    'EntityWallbox', 'DeviceReadError', 'GridChargeUnavailable', 'HardwareAPIError', 'PluginParameterError',
+    'CounterPoll', 'EntityWallbox', 'DeviceReadError', 'GridChargeUnavailable', 'HardwareAPIError', 'PluginParameterError',
     'NoRedirect', 'RequestDeadline', 'base_url', 'request', 'parameters',
     'aggregate_supply', 'checked_supply', 'fronius_entity_supply', 'bounded', 'reading', 'report_time',
     'distribute', 'total', 'instant', 'number',

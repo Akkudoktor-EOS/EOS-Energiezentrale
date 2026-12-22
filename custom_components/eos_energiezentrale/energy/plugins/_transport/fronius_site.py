@@ -121,6 +121,7 @@ class FroniusSite:
         discharge=total([reading.discharge if reading else None for _,reading in battery_values])
         solar=total(solars)
         ac=total(acs)
+        counters={}
         extra={'solar':Measurement(solar,now if solar is not None else None),
                'inverter_ac':Measurement(ac,now if ac is not None else None)}
         if 'grid' in self.primary.measurement_keys:
@@ -133,6 +134,7 @@ class FroniusSite:
                 grid=None
             report_plugin_read(self.primary,['grid'] if grid is None else [],error=caught,stage='grid',
                                scope='device/1',group='grid',include_partial=False)
+            counters=self.primary._grid_counters(now)
             ac=total(acs)
             house=ac+grid if ac is not None and grid is not None else None
             if house is not None and not 0<=house<=1000000: house=None
@@ -141,7 +143,8 @@ class FroniusSite:
         return BatteryReading(soc,charge,discharge,now if soc is not None else None,
                               now if charge is not None else None,now if discharge is not None else None,extra,
                               power_supply=aggregate_supply((device is self.devices[0], reading)
-                                                            for device,reading in battery_values))
+                                                            for device,reading in battery_values),
+                              counters=counters)
 
     def apply(self,command,states):
         if len(self.batteries)==1:

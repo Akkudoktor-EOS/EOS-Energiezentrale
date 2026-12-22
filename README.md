@@ -2238,6 +2238,14 @@ Netzeinspeisung, geladene und entladene Energie des Speichers, geladene Energie 
 Wallboxen (alle zusammen) und Verbrauch der Wärmepumpe. Jeder Zähler ist einzeln
 freiwillig; ohne Zähler folgt die Energie allein aus den Leistungswerten.
 
+Einige Geräte-Plugins lesen Zähler selbst, dann bleibt das Feld leer: **Fronius über
+Modbus TCP** Netzbezug und Netzeinspeisung des Netzanschlusszählers, **NRGkick lokal** die
+gesamte geladene Energie. Ein eingetragener Sensor hat Vorrang, auch während er ausfällt.
+Bei mehreren Wallboxen gilt die Summe nur, wenn jede einen Zähler hat und gerade meldet.
+Wechselt die Quelle eines Zählers, beginnt der Vergleich neu. Keine echten Zähler sind
+Sensoren, die Home Assistant aus einer Leistung errechnet (Integral-Helfer): Sie prüfen den
+Leistungswert nicht und bringen deshalb nichts.
+
 - Zwischen zwei Änderungen eines Zählers, die mindestens 5 Minuten auseinanderliegen, wird
   die Energie der Zeitscheiben auf den Zähler gebracht. Der Leistungswert liefert die
   Verteilung über die Zeit, der Zähler die Summe.

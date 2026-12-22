@@ -396,6 +396,10 @@ class EnergySlices:
         self._anchor(now)
         return self._settle(now)
 
+    def forget_counter(self, name):
+        """The counter now comes from elsewhere: its earlier value says nothing about the new one."""
+        self.counters.pop(name, None)
+
     def counter_view(self):
         """Per counter: how its energy compared with the measured power in the last span."""
         return {name: {'ratio': counter['ratio'], 'spans': counter['spans'], 'rejected': counter['rejected'],

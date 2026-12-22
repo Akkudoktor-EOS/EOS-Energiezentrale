@@ -15,7 +15,7 @@ from urllib.request import Request, ProxyHandler, build_opener
 
 from ..sdk import (
     HardwareAPIError, NoRedirect, PluginField, PluginInfo, RequestDeadline, WallboxDriver,
-    WallboxFeatures, WallboxReading, base_url, bounded,
+    CounterPoll, WallboxFeatures, WallboxReading, base_url, bounded,
 )
 
 
@@ -37,6 +37,7 @@ def flag(value):
 
 class NRGkickLocal(WallboxDriver):
     info = PluginInfo("nrgkick_local", "NRGkick Gen2 local JSON API", "wallbox")
+    counter_keys = ("car",)
     configuration = (
         PluginField("url", "Local API URL", "text", default="http://nrgkick.local"),
         PluginField("phase_switching", "Phase switching enabled in NRGkick app", "boolean", default=False),
@@ -60,6 +61,7 @@ class NRGkickLocal(WallboxDriver):
         self.ids = dict.fromkeys(("power", "status", "enable", "current", "phases"), "")
         self.phase_switching = values["phase_switching"]
         self.features = WallboxFeatures(phase_switching=self.phase_switching, optional_connection=True)
+        self.energy = CounterPoll(self.info.identifier)
         self.opener = None  # Certificate loading belongs to the first executor request.
         self.deadline = RequestDeadline("eos-nrgkick-request")
         self.zero_after = self.zero_sample = self.phase_requested = None
@@ -123,7 +125,7 @@ class NRGkickLocal(WallboxDriver):
     def _sample(self, now):
         info = self._request("/info?raw&general&connector&grid")
         control = self._control()
-        values = self._request("/values?raw&powerflow&general")
+        values = self._request("/values?raw&powerflow&general&energy")
         try:
             rated = bounded(info["general"].get("rated_current"), 6, 32)
             attachment = info["connector"]
@@ -164,9 +166,18 @@ class NRGkickLocal(WallboxDriver):
                 maximum_phases = min(maximum_phases,control['phase_count'])
             return WallboxReading(watts, status, not flag(control["charge_pause"]), selected,
                                   float(control["current_set"]), .1, maximum, now if watts is not None else None,
-                                  max_phases=maximum_phases, nominal_voltage=bounded(info['grid'].get('voltage'),100,260))
+                                  max_phases=maximum_phases, nominal_voltage=bounded(info['grid'].get('voltage'),100,260),
+                                  counters=self.energy.read(now, lambda: {'car': self._charged(values)}))
         except (KeyError, TypeError, AttributeError):
             raise NRGkickAPIError("Incomplete NRGkick measurement response") from None
+
+    @staticmethod
+    def _charged(values):
+        """kWh charged over the life of the device; the counter of the last charge starts again each time."""
+        energy = values.get("energy")
+        total = bounded(energy.get("total_charged_energy"), 0, 1e12) if isinstance(energy, dict) else None
+        # A device that never charged reports 0, which is a valid start.
+        return total / 1000 if total is not None else None
 
     def _pause(self, state):
         # Always send and confirm pause, even if the previous poll was unavailable.

@@ -78,6 +78,27 @@ class EnergySliceServiceTest(HomeAssistantCase):
         self.assertEqual(self.saved()['slices']['polled'], START)
         self.assertEqual(coordinator.data['energy_slices']['hours'], [])
 
+    async def test_a_counter_from_another_source_starts_again_instead_of_counting_the_jump(self):
+        coordinator, app = self.controller()
+
+        def counted(second, kwh, source):
+            app.energy_inputs = {**inputs(second, {'solar': [kwh, (T0 + timedelta(seconds=second)).isoformat()]}),
+                                 'counter_sources': {'solar': source}}
+            coordinator.energy_slices.observe(None)
+            return coordinator.energy_slices.recorder.counters['solar']
+        for second in range(0, 60, 5):
+            counter = counted(second, 1000 + second / 3600, 'sensor:sensor.pv_total')
+        self.assertIsNotNone(counter['t'])
+        coordinator.energy_slices.save()
+        # The same source continues after a restart, another one is a new counter.
+        coordinator, app = self.controller()
+        self.assertIsNotNone(counted(60, 1000.02, 'sensor:sensor.pv_total')['t'])
+        counter = counted(65, 1000.5, 'plugin:modbus:inverter')
+        self.assertEqual((counter['t'], counter['seen'], counter['rejected']), (None, 1000.5, None))
+        view = coordinator.energy_slices.view(None, T0)
+        self.assertEqual(view['counters']['solar']['source'], 'plugin')
+        self.assertNotIn('inverter', json.dumps(view))
+
     async def test_a_failing_save_is_logged_once_and_stops_nothing_else(self):
         coordinator, app = self.controller()
         with patch.object(energy_slices, 'save_json', side_effect=OSError('disk full')):

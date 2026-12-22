@@ -26,6 +26,7 @@ from .plugin_registry import describe
 from .alignment import ChargeTransitionDisplay, report_times
 from ..sdk.measurements import CAR_SOC_MAX_AGE_S
 from ..measurements.sources import resolve_sources
+from ..measurements.plugin_counters import plugin_counters
 from ..measurements.slice_inputs import slice_inputs
 from ..vehicles.limits import (
     VEHICLE_MAX_W, charging_profile, fixed_phases, optional_charger, plan_power, reported_box, vehicle_box,
@@ -1857,7 +1858,8 @@ class Controller:
         self.flow_display=self.flow_alignment.update(live,times,now,car_enabled,heat_enabled,self.display,expected_car_w=self.commanded_car_w if 'vehicle' in self.real_domains() else None,command_at=self.last_write)
         # Accounting on time slices (bridge/energy_slices.py); never read by control.
         self.energy_inputs = slice_inputs(live, times, states, opts, now, {
-            'battery_charge': battery.charge_sample, 'battery_discharge': battery.discharge_sample, 'car': box.sample})
+            'battery_charge': battery.charge_sample, 'battery_discharge': battery.discharge_sample, 'car': box.sample},
+            {**plugin_counters(self.config.battery, battery), **plugin_counters(self.config.wallbox, box)})
         battery_order = self.order_for(opts["battery_resource"], now)
         car_order = self.order_for(opts["vehicle_resource"], now) if car_enabled else None
         live["battery_mode"] = battery_order.mode if battery_order else None

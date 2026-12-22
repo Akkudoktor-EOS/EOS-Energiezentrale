@@ -490,9 +490,11 @@ Schlägt das Rechnen oder Speichern fehl, erscheint das Problem `energy_slices` 
 Warnung und bei Behebung als erledigt; Regelung, Kostenbilanz und Panel laufen weiter, und
 das Panel zeigt dafür keinen Hinweis. Die Diagnose enthält unter `energy_slices` den
 Vergleich je Stunde in Anteilen und Verhältnissen und je Zähler dessen letztes Verhältnis
-zum Leistungswert (`ratio`) sowie einen festen Grund (`counter_mismatch`, `counter_reset`,
+zum Leistungswert (`ratio`), seine Herkunft (`source`: `sensor` oder `plugin`) sowie einen festen Grund (`counter_mismatch`, `counter_reset`,
 `counter_jump`, `span_too_long`), wenn er nicht korrigiert hat; Energiemengen und
-Entitätsnamen stehen dort nicht.
+Entitätsnamen stehen dort nicht. Kann ein Plugin seinen Zähler nicht lesen, steht einmal
+`Energy counters not readable: plugin=… exception=…` (INFO) im Protokoll und einmal, wenn es
+wieder gelingt; das ist kein Gerätefehler und kein Hinweis im Panel.
 
 ## Browser- und Verbindungsfehler
 
@@ -524,8 +526,10 @@ with `energy_slices_state_rejected` and set aside as `energy_slices.rejected.jso
 calculation or save appears once as the issue `energy_slices` and as resolved afterwards;
 control, accounting and the panel go on, and the panel shows no notice for it. The diagnostics
 hold under `energy_slices` the comparison per hour as shares and ratios and, per counter, its
-last ratio to the measured power and a fixed reason (`counter_mismatch`, `counter_reset`,
+last ratio to the measured power, its origin (`source`: `sensor` or `plugin`) and a fixed reason (`counter_mismatch`, `counter_reset`,
 `counter_jump`, `span_too_long`) when it corrected nothing; no energy amounts or entity names.
+A plugin that cannot read its counter logs `Energy counters not readable: plugin=… exception=…`
+(INFO) once and once more when it works again; that is no device failure and no panel notice.
 Local departure input uses the installation timezone. The frontend handles input,
 translation, formatting and drawing, and consumes backend notices/statuses directly.
 

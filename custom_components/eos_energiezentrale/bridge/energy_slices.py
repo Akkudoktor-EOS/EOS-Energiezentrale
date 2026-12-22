@@ -35,6 +35,8 @@ class EnergySliceService:
         self.coordinator = coordinator
         self.recorder = None
         self.hours = None
+        # Where each counter came from when it was last read ('sensor:…' or 'plugin:…').
+        self.sources = {}
         self.saved_at = None
         self.dirty = False
         self.summary = None
@@ -55,8 +57,10 @@ class EnergySliceService:
         try:
             saved = json.loads(text)
             self.recorder, self.hours = EnergySlices(saved['slices']), HourTotals(saved['hours'])
+            # Not in a state of the first version: the counters then start again.
+            self.sources = dict(saved.get('sources') or {})
         except (ValueError, KeyError, TypeError):
-            self.recorder, self.hours = EnergySlices(), HourTotals()
+            self.recorder, self.hours, self.sources = EnergySlices(), HourTotals(), {}
             self.path.replace(self.path.with_name(REJECTED_FILE))
             _LOGGER.warning('Energy slices: the saved state is damaged and was set aside (energy_slices_state_rejected); '
                             'the comparison starts again')
@@ -67,7 +71,7 @@ class EnergySliceService:
         """Executor only."""
         if self.recorder is None or not self.dirty:
             return
-        save_json(self.path, {'slices': self.recorder.state(), 'hours': self.hours.state()})
+        save_json(self.path, {'slices': self.recorder.state(), 'hours': self.hours.state(), 'sources': self.sources})
         self.saved_at, self.dirty = monotonic(), False
 
     def observe(self, ledger):
@@ -84,6 +88,11 @@ class EnergySliceService:
         def timed(rows, names):
             return {name: (row[0], instant(row[1])) if row else None for name, row in rows.items() if name in names}
 
+        sources = inputs.get('counter_sources') or {}
+        for name in self.recorder.counters.keys() & sources.keys():
+            if self.sources.get(name) != sources[name]:
+                self.recorder.forget_counter(name)
+        self.sources = dict(sources)
         settled = self.recorder.observe(now, timed(inputs['readings'], POWER), timed(inputs['counters'], COUNTERS),
                                         inputs['expected'])
         for row in settled:
@@ -120,5 +129,8 @@ class EnergySliceService:
                     **{key + '_ratio': _ratio(row[key + '_wh'] / 1000, ledger_hour['consumers'].get(key, 0.))
                        for key in ('house', 'car', 'heat')}}
             rows.append(entry)
-        return {'hours': rows, 'open_slices': len(self.recorder.slices), 'counters': self.recorder.counter_view(),
+        return {'hours': rows, 'open_slices': len(self.recorder.slices),
+                # Only whether a sensor or a device counts, never which one.
+                'counters': {name: {**counter, 'source': self.sources.get(name, '').split(':', 1)[0] or None}
+                             for name, counter in self.recorder.counter_view().items()},
                 'quantities': sorted(name for name in QUANTITIES if any(name in self.hours.hours[hour]['wh'] for hour in chosen))}

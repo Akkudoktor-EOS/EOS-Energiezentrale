@@ -389,6 +389,10 @@ Python-Abhängigkeiten nötig. Ältere Entwicklungsversionen dieses Plugins mit
 Sensorparametern bei der Einrichtung erneut auswählen bzw. die veralteten
 `soc`-/`charge_power`-/`discharge_power`-Parameter entfernen.
 
+Vom Netzanschlusszähler liest das Plugin einmal je Minute auch die gesamte bezogene und
+eingespeiste Energie (SunSpec `TotWhImp`/`TotWhExp`) für die Energie auf Zeitscheiben. Meldet
+der Zähler sie nicht, bleibt es bei den Leistungswerten.
+
 Die drei allgemeinen Sensorfelder **PV-Leistung**, **Gesamter Hausverbrauch** und
 **Netzleistung** können bei diesem Plugin gemeinsam leer bleiben:
 
@@ -1055,7 +1059,8 @@ Die Leistungsreservierung benötigt keine HA-Steuerentitäten und berücksichtig
 auch bereits freigegebene Geräte, deren Leistungsaufnahme noch nicht gemeldet ist.
 Der Fahrzeug-SoC kommt weiterhin aus einer eigenen Fahrzeugdatenquelle: Die
 NRGkick-API liefert keinen Fahrzeug-Akkuladestand. Verbrauch und Kosten werden aus
-der API-Leistung in der bestehenden Bilanz erfasst.
+der API-Leistung in der bestehenden Bilanz erfasst. Die gesamte geladene Energie
+(`total_charged_energy`) dient als Zähler für die Energie auf Zeitscheiben.
 
 Die dokumentierte API bietet keinen Lade-Watchdog. Bei vollständigem Netzausfall
 kann ein Ladestopp nicht bestätigt oder garantiert werden; ein fehlgeschlagener
@@ -1382,6 +1387,25 @@ measurement_keys = BatteryDriver.measurement_keys + ("grid",)
 extra = {"grid": Measurement(grid_watts, grid_observed_at)}
 result = BatteryReading(soc, charge, discharge,
                         soc_at, charge_at, discharge_at, measurements=extra)
+```
+
+**Energiezähler (optional).** Kennt ein Gerät seine gesamte Energie, nennt das Plugin sie in
+`counter_keys` und liefert sie im Feld `counters` von `BatteryReading`, `InverterReading`
+bzw. `WallboxReading`, jeweils als `Measurement(kWh, sample)`. Erlaubt sind `solar`,
+`grid_import`, `grid_export`, `battery_charge`, `battery_discharge`, `car` und `heat`. Ein
+Zähler steigt nur; Tages- und Ladevorgangszähler gehören nicht hierher. Die Zähler dienen nur
+der Energie auf Zeitscheiben (`README.md`), nie der Regelung. Ein fehlender Zähler ist kein
+Gerätefehler: Er wird weggelassen, nicht als 0 geliefert. `CounterPoll` aus dem SDK liest
+höchstens einmal je Minute, nach einem Fehler erst nach 15 Minuten wieder, und fängt
+Lesefehler ab, damit sie keine Messwerte kosten. Bei mehreren Geräten wird nur summiert, wenn
+jedes beteiligte Gerät den Zähler liefert. Plugins ohne `counter_keys` bleiben unverändert.
+
+```python
+counter_keys = ("car",)
+# in __init__:
+self.energy = CounterPoll(self.info.identifier)
+# in _read():
+counters = self.energy.read(now, lambda: {"car": total_kwh_or_none})
 ```
 
 Für die allgemeinen Quellsensoren unterstützt die Auflösung `solar`, `grid`,

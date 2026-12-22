@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
 from custom_components.eos_energiezentrale.const import DEFAULTS
+from custom_components.eos_energiezentrale.energy.sdk import Measurement
 from custom_components.eos_energiezentrale.energy.measurements.slice_inputs import oldest, slice_inputs
 
 NOW = datetime(2026, 11, 18, 17, 0, tzinfo=timezone.utc)
@@ -36,6 +37,14 @@ def test_a_reading_without_a_value_or_without_a_report_time_is_no_reading():
     result = slice_inputs({**LIVE, 'solar': None}, {**TIMES, 'grid': None, 'heat': 'yesterday'}, {},
                           {**DEFAULTS, 'heat_entity': 'sensor.heat'}, NOW)
     assert (result['readings']['solar'], result['readings']['grid'], result['readings']['heat']) == (None, None, None)
+
+
+def test_a_configured_counter_sensor_wins_over_the_device_also_while_it_is_unavailable():
+    devices = {'grid_import': ('meter', Measurement(8453.5, EARLIER)), 'car': ('box', None),
+               'solar': ('inverter', Measurement(100., NOW))}
+    result = slice_inputs(LIVE, TIMES, {}, {**DEFAULTS, 'pv_energy_entity': 'sensor.pv_total'}, NOW, None, devices)
+    assert result['counters'] == {'grid_import': [8453.5, EARLIER.isoformat()], 'car': None, 'solar': None}
+    assert result['counter_sources'] == {'grid_import': 'plugin:meter', 'car': 'plugin:box', 'solar': 'sensor:sensor.pv_total'}
 
 
 def test_the_oldest_report_time_needs_every_time_to_be_known():

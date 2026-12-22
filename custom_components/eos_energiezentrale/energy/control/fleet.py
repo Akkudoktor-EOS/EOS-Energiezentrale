@@ -18,6 +18,7 @@ from ..adapters.history import History
 from ..vehicles.projection import average_power
 from ..views.display import DisplayValues
 from .alignment import ChargeTransitionDisplay, report_times
+from ..measurements.plugin_counters import counter_source, fleet_counters, plugin_counters
 from ..measurements.slice_inputs import oldest, slice_inputs
 from ..vehicles.limits import optional_charger
 from ..sdk.power_supply import configured_supply, requires_pause, supply_view
@@ -149,6 +150,11 @@ class MeterOnlyBattery:
     @property
     def measurement_keys(self):
         return self.driver.measurement_keys
+    @property
+    def counter_keys(self):
+        return self.driver.counter_keys
+    def counter_source(self,key):
+        return counter_source(self.driver,key)
     @property
     def info(self):
         return self.driver.info
@@ -425,7 +431,9 @@ class FleetController(Controller):
         # The sum of the wallboxes is as old as its oldest reading.
         self.energy_inputs=slice_inputs(self.live,times,rows,opts,now,{
             'battery_charge':battery.charge_sample,'battery_discharge':battery.discharge_sample,
-            'car':oldest(box.sample for box in boxes.values())})
+            'car':oldest(box.sample for box in boxes.values())},
+            {**plugin_counters(self.battery_driver,battery),
+             **fleet_counters([(app.config.wallbox,boxes[identity]) for identity,app,_ in self.controllers])})
         commands=[app.last_write for _,app,_ in self.controllers if app.last_write is not None]
         expected=sum(max(self.targets.get(identity,0),actual[identity] or 0) for identity,_,_ in self.controllers) if 'vehicle' in self.real_domains() else None
         self.flow_display=self.fleet_alignment.update(self.live,times,now,True,bool(opts["heat_entity"]),self.display,

@@ -23,7 +23,7 @@ def test_discovery_and_reading_need_no_ha_entities_and_preserve_real_zero():
         assert (measured.amps,measured.step,measured.maximum,measured.sample)==(6,.1,32,NOW)
         assert all(not value for value in driver.ids.values())
         assert describe(driver)['measurements']==['car']
-        assert '/values?raw&powerflow&general' in server.requests
+        assert '/values?raw&powerflow&general&energy' in server.requests
         assert not server.writes
 
 

@@ -8,7 +8,7 @@ import struct
 
 from ._transport.modbus_tcp import ModbusTCP, ModbusError, checked_host
 from ..sdk import (
-    BatteryDriver, BatteryFeatures, BatteryReading, Measurement, PluginField, PluginInfo, parameters,
+    BatteryDriver, BatteryFeatures, BatteryReading, CounterPoll, Measurement, PluginField, PluginInfo, parameters,
 )
 
 
@@ -28,6 +28,7 @@ def measurement_scale(factor):
 
 class FroniusModbus(BatteryDriver):
     measurement_keys = BatteryDriver.measurement_keys + ("solar", "grid", "house_total", "inverter_ac")
+    counter_keys = ("grid_import", "grid_export")
     info = PluginInfo("fronius_modbus", "Fronius GEN24 direct Modbus TCP", "battery")
     configuration = (
         PluginField("host", "Modbus host / IP", "text"),
@@ -64,7 +65,9 @@ class FroniusModbus(BatteryDriver):
         self.grid_client = ModbusTCP(grid_host,int(grid_port or values['port']),int(values['grid_meter_unit_id']))
         self.grid_invert = values["grid_meter_invert"]
         self.grid_model = None
+        self.grid_energy = CounterPoll(self.info.identifier)
         if not values["grid_meter_enabled"]:
+            self.counter_keys = ()
             self.measurement_keys = BatteryDriver.measurement_keys + ("solar", "inverter_ac")
         # Fixed cause and register location of each missing measurement (diagnostics only).
         self._source_problems = {}
@@ -140,6 +143,7 @@ class FroniusModbus(BatteryDriver):
             extra["house_total"] = Measurement(house, now if house is not None else None)
         # Timestamp a successful live poll, never a cached value. `now` is the
         # acquisition start, so it remains conservative while requests complete.
+        counters = self._grid_counters(now) if include_grid else {}
         supply = self.backup.read(now) if self.backup is not None else None
         if self.backup is not None and self.backup.error is not None:
             from ..sdk import partial_read_failure
@@ -147,7 +151,7 @@ class FroniusModbus(BatteryDriver):
         return BatteryReading(soc, charge, discharge,
                               now if soc is not None else None,
                               now if charge is not None else None,
-                              now if discharge is not None else None, extra, power_supply=supply)
+                              now if discharge is not None else None, extra, power_supply=supply, counters=counters)
 
     def _ac_power(self):
         if self.inverter_model is None:
@@ -269,6 +273,33 @@ class FroniusModbus(BatteryDriver):
         if value is None or not isfinite(value) or abs(value) > 1000000:
             return None
         return -value if self.grid_invert else value
+
+    def _grid_counters(self, now):
+        """Import and export of the grid meter (kWh). Only asked after its power was read in this
+        connection, so an unreachable meter costs no further waiting time."""
+        return self.grid_energy.read(now, self._grid_energy) if self.counter_keys and self.grid_model is not None else {}
+
+    def _grid_energy(self):
+        address, identity, length = self.grid_model
+        # SunSpec meter models: TotWhExp/TotWhImp at +38/+46 (acc32, common scale +54) or +60/+68 (float32).
+        if identity < 210:
+            if length < 53:
+                return {}
+            words = self.grid_client.read(address + 38, 17)
+            scale = signed(words[16])
+            if not measurement_scale(scale):
+                return {}
+            exported, imported = ((words[index] << 16 | words[index + 1]) * 10 ** scale for index in (0, 8))
+        else:
+            if length < 68:
+                return {}
+            words = self.grid_client.read(address + 60, 10)
+            exported, imported = (struct.unpack(">f", struct.pack(">HH", *words[index:index + 2]))[0] for index in (0, 8))
+        if self.grid_invert:
+            exported, imported = imported, exported
+        # An accumulator of 0 means "not implemented" in SunSpec.
+        return {key: value / 1000 for key, value in (("grid_import", imported), ("grid_export", exported))
+                if isfinite(value) and value > 0}
 
     @staticmethod
     def _scaled(raw, scale, maximum):
