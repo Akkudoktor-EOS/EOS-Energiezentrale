@@ -103,8 +103,10 @@ def test_the_hold_time_delays_a_start_but_never_a_cut():
     assert within_import_limit(plan, 17250, 12000, 0, 0, current=0, changed_s=60) == BatteryCommand('limits')
 
 
-def simulated_changes_per_hour(seed, amplitude, hours=4, interval_s=20):
-    """Planned 5 kW, 4.8 kW left below the limit, house load varies uniformly by ``amplitude``."""
+def simulated_changes_per_hour(seed, amplitude, hours=4, interval_s=5):
+    """Planned 5 kW, 4.8 kW left below the limit, house load varies uniformly by ``amplitude``.
+
+    The storage is controlled in every cycle; only the wallbox waits for the regulation interval."""
     random, plan, limit = Random(seed), BatteryCommand('grid_charge', 5000), 10000
     current, changed_at, changes = 0, None, 0
     for cycle in range(hours * 3600 // interval_s):
@@ -120,8 +122,8 @@ def simulated_changes_per_hour(seed, amplitude, hours=4, interval_s=20):
 
 @pytest.mark.parametrize('amplitude', [300, 800])
 def test_fluctuating_house_load_changes_grid_charging_only_a_few_times_per_hour(amplitude):
-    # Without the hold time about 45 (±300 W) and 110 (±800 W) changes per hour.
-    assert max(simulated_changes_per_hour(seed, amplitude) for seed in range(5)) <= 30
+    # Without the hold time about 195 (±300 W) and 450 (±800 W) changes per hour.
+    assert max(simulated_changes_per_hour(seed, amplitude) for seed in range(5)) <= 40
 
 
 def test_other_commands_do_not_depend_on_the_import_limit():

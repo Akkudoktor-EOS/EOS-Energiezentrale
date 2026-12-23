@@ -1,6 +1,7 @@
 """Multiple independently planned vehicles sharing one metered grid connection."""
 from copy import deepcopy
 from dataclasses import replace
+from functools import partial
 import json
 import re
 
@@ -458,7 +459,8 @@ class FleetController(Controller):
             "battery_max_soc":self.config.daily["battery_max_soc"]},self.config.daily["battery_pv_support"] and
             any(app.pv_session and app.read_control_input(app.config.wallbox,rows,now,'wallbox_read').charging
                 for _,app,_ in self.controllers),
-            grid,*self.metered_storage(battery.discharge,battery.charge,grid))
+            grid,*self.metered_storage(battery.discharge,battery.charge,grid),
+            partial(self.peak_shaving.permit,clock=clock))
         if grid is None or not (complete or portable_only):
             # Without a usable common grid reading nothing is charged from the grid.
             command=within_import_limit(command,0,None,None,None)

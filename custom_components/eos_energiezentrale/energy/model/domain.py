@@ -145,31 +145,36 @@ def within_import_limit(command, limit, grid, discharge, charge, reserved=0, cur
     return replace(command, charge_w=target) if target > 0 else BatteryCommand("limits")
 
 
-def battery_command(order, soc, settings, pv_car, grid, discharge, charge):
+def battery_command(order, soc, settings, pv_car, grid, discharge, charge, permit=None):
     """Storage command for an EOS instruction, including peak shaving requested with it.
 
     ``import_reserve_w`` in ``settings`` is load switched on but not measured yet; it counts
-    against the peak shaving threshold.
+    against the peak shaving threshold. ``permit`` turns the power above the threshold into the
+    permitted discharge (see PeakShavingHold), by default exactly that power.
     """
-    command = mode_command(order, soc, settings, pv_car, grid, discharge, charge)
     threshold = order.peak_shaving_w if order is not None else None
+    permit = permit or (lambda required: max(0, required))
+    command = mode_command(order, soc, settings, pv_car, grid, discharge, charge,
+                           permit if threshold is None else None)
     if (command is None or threshold is None
             or any(value is None for value in (grid, discharge, charge))):
         return command
     excess = grid + discharge - charge - threshold
-    if excess <= 0:
+    low = soc <= settings["battery_min_soc"]
+    shaving = 0 if low else permit(excess)
+    if excess <= 0 and shaving <= 0:
         # Only cut here: the hysteresis of a rise applies once, with the grid limit (Controller.limit_import).
         return within_import_limit(command, threshold, grid, discharge, charge, settings.get("import_reserve_w", 0),
                                    current=command.charge_w)
     if command.mode == "grid_discharge":
-        return replace(command, discharge_w=max(command.discharge_w, min(settings["battery_discharge_w"], excess)))
-    if soc <= settings["battery_min_soc"]:
+        return replace(command, discharge_w=max(command.discharge_w, min(settings["battery_discharge_w"], shaving)))
+    if low:
         return BatteryCommand("limits", 0 if command.mode == "grid_charge" else command.charge_w)
     return BatteryCommand("limits", 0 if command.mode == "grid_charge" else command.charge_w,
-                          max(command.discharge_w, min(settings["battery_discharge_w"], excess)))
+                          max(command.discharge_w, min(settings["battery_discharge_w"], shaving)))
 
 
-def mode_command(order, soc, settings, pv_car, grid, discharge, charge):
+def mode_command(order, soc, settings, pv_car, grid, discharge, charge, permit=None):
     """Storage command for the mode and factor of an EOS instruction."""
     if order is None or soc is None or not 0 <= soc <= 100:
         return None
@@ -192,8 +197,8 @@ def mode_command(order, soc, settings, pv_car, grid, discharge, charge):
     if mode == "PEAK_SHAVING":
         if any(value is None for value in (grid, discharge, charge)):
             return None
-        return BatteryCommand("limits", charging,
-                              min(discharging, max(0, grid + discharge - charge - settings["grid_limit_w"])))
+        excess = grid + discharge - charge - settings["grid_limit_w"]
+        return BatteryCommand("limits", charging, min(discharging, permit(excess) if permit else max(0, excess)))
     def share(local, rating):
         # A native factor refers to the power EOS planned with; the local setting stays the maximum.
         return min(local, (settings.get(rating) or local) * order.factor) if order.native else local * order.factor
