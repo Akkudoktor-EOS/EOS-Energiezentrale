@@ -905,8 +905,16 @@ Befehlsmodus (`Storage command mode`) läuft nach einer Zeit ab, für die es kei
 - Nicht an Hardware bestätigt: der Regelbetrieb mit EOS, Entladen ins Netz, das Verhalten bei fehlenden Antworten
   und Ausfällen (nur simuliert), Grenzen über mehr als wenige Minuten, ein Modus über mehr als rund zwei Stunden ohne neues Schreiben
   und das Verhalten nahe voll oder leer.
-- Der Wechselrichter nimmt zeitweise rund eine Minute lang keine Verbindung an. Das Plugin schreibt dann nichts
-  und macht danach weiter; der letzte Modus bleibt aktiv.
+- Der Wechselrichter nimmt zeitweise rund eine Minute lang keine Verbindung an. Das Plugin schreibt dann nichts,
+  der letzte Modus bleibt aktiv. Fehlen nur die Einstellungen, pausiert die Regelung nach rund
+  30 Sekunden, fehlen auch die Messwerte, nach rund einer Minute. Sie übernimmt den Speicher von selbst wieder, sobald
+  alles lesbar ist. Kommt der Wechselrichter kurz nach Beginn der Pause zurück, gibt sie den Speicher vorher einmal
+  zurück; das kostet einige zusätzliche Schreibvorgänge, und ein Netzladen kann einige Minuten unterbrochen sein. Fehlt
+  eine Entität ganz, gilt das als Fehler der Einrichtung und die Steuerung geht aus.
+- Mehrere Speicher als Gruppe: Fehlen bei einem auch die Messwerte, schaltet die Energiezentrale die Steuerung der
+  Gruppe aus, bis sie von Hand wieder eingeschaltet wird.
+- Befehle ohne Antwort zählt der [Schreibmonitor](DOCS.md#schreibbefehle-zählen) mit, weil sie den Wechselrichter
+  meist erreicht haben.
 - Fällt Home Assistant aus, bleibt der letzte Modus aktiv.
 - Keine Einspeisesperre bei negativem Preis.
 

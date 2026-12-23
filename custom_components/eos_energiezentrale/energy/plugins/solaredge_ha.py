@@ -164,7 +164,12 @@ class SolarEdgeHA(BatteryDriver):
             self._operation_context = {'stage': 'control_state', 'parameter': key}
             row = states.get(self.ids[key]) or self.ha.state(self.ids[key]) or {}
             if row.get('state') in UNAVAILABLE:
-                raise DeviceReadError('SolarEdge setting is not available', reason='entity_unavailable')
+                error = DeviceReadError('SolarEdge setting is not available', reason='entity_unavailable')
+                if row.get('state') in ('unavailable', 'unknown'):
+                    # The integration did not get the setting from the inverter: control pauses and resumes. A
+                    # missing entity is a fault of the configuration and switches control off.
+                    raise error from ConnectionError()
+                raise error
             rows[key] = row
         return rows
 
@@ -248,13 +253,23 @@ class SolarEdgeHA(BatteryDriver):
         answered, possible = True, self._possible(key, rows)
         try:
             self.ha.set(self.ids[key], wanted)
-            # Home Assistant skips an entity that became unavailable meanwhile without an error: nothing was sent.
-            answered = self._shadow() or self.ha.state(self.ids[key]).get('state') not in UNAVAILABLE
         except (PermissionError, ValueError):
             raise  # Never sent: a fault of the configuration, not of the inverter.
-        except Exception:
+        except Exception as error:
             # Home Assistant's own error class is unknown to this layer. The read-back decides.
             answered = False
+            if not (self._shadow() or isinstance(error, TimeoutError)
+                    or getattr(error, 'translation_key', None) == 'rejected_value'):
+                # Probably carried out, so it counts as a write. The adapter reports only a timeout itself, and a
+                # value the inverter refused is no write.
+                self.written(key, wanted)
+        else:
+            if not self._shadow():
+                # Home Assistant skips an entity that became unavailable meanwhile without an error: nothing was sent.
+                try:
+                    answered = self.ha.state(self.ids[key]).get('state') not in UNAVAILABLE
+                except Exception:
+                    answered = False  # The read-back decides.
         if not self._shadow():
             self._unread.discard(key)
             # ``blind``: the wanted value was shown before the write already, so seeing it proves nothing yet.
@@ -380,7 +395,12 @@ class SolarEdgeHA(BatteryDriver):
     # Commands ------------------------------------------------------------------------------------
     @plugin_operation('power_limits')
     def power_limits(self, states):
-        return (self.maximum[CHARGE], self.maximum[DISCHARGE]) if self.enabled else None
+        if not self.enabled:
+            return None
+        # A storage group asks every member before it writes to the first one. Without this check an unreachable
+        # inverter would fail only after that, and the other members were switched back and forth in every cycle.
+        self._rows(states)
+        return self.maximum[CHARGE], self.maximum[DISCHARGE]
 
     @plugin_operation('apply')
     def _apply(self, command, states):

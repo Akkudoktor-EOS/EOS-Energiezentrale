@@ -5,17 +5,21 @@ The fake shows a successful write at once, like the integration, and reads the i
 """
 from copy import deepcopy
 from datetime import timedelta
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import pytest
 
+from custom_components.eos_energiezentrale.energy.control import controller, devices
 from custom_components.eos_energiezentrale.energy.control.drivers import BATTERY_DRIVERS
 from custom_components.eos_energiezentrale.energy.sdk import device_io
 from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryCommand, UnsupportedFeature
 from custom_components.eos_energiezentrale.energy.sdk.device_io import ScopedHardwareAdapter
-from custom_components.eos_energiezentrale.energy.sdk.failures import DeviceReadError, PluginParameterError
+from custom_components.eos_energiezentrale.energy.sdk.failures import (
+    connection_lost, DeviceReadError, PluginParameterError,
+)
 
-from helpers.common import NOW
+from helpers.common import instruction, NOW
+from helpers.controller import ControllerCase
 
 CONTROL, DEFAULT = 'select.se_storage_control_mode', 'select.se_storage_default_mode'
 CHARGE, DISCHARGE = 'number.se_storage_charge_limit', 'number.se_storage_discharge_limit'
@@ -56,7 +60,7 @@ class SolarEdgeEntities:
         for key, value, unit in (('soc', 60, '%'), ('battery', 0, 'W'), ('dc', 0, 'W'), ('ac', 0, 'W'), ('meter', 0, 'W')):
             self.rows[f'sensor.se_{key}'] = {'state': str(value), 'attributes': {'unit_of_measurement': unit}}
         self.device = Inverter({entity: self.rows[entity]['state'] for entity in (CONTROL, DEFAULT, CHARGE, DISCHARGE)})
-        self.writes, self.lost, self.silent = [], set(), set()
+        self.writes, self.lost, self.silent, self.no_answer = [], set(), set(), NoAnswer
 
     def state(self, entity):
         return deepcopy(self.rows.get(entity, {}))
@@ -71,7 +75,7 @@ class SolarEdgeEntities:
         if entity not in self.lost:
             self.device[entity] = str(value)
         if entity in self.silent:
-            raise NoAnswer
+            raise self.no_answer
         self.rows[entity]['state'] = str(value)
 
     def poll(self):
@@ -407,6 +411,143 @@ def test_an_outage_of_the_inverter_neither_repeats_nor_forgets_a_command():
         assert rig.apply(GRID) == []
     assert rig.driver.unconfirmed == () and notices(rig) == []
     assert rig.release() == [(CONTROL, 'maximize_self_consumption'), (CHARGE, 5000)], 'the retry after the outage'
+
+
+@pytest.fixture
+def run():
+    """The real control loop with this plugin and a simulated clock; ``down(second)`` changes the entities."""
+    case = ControllerCase()
+    case.setUp()
+
+    def control(rig, down, seconds):
+        case.config.battery = rig.driver
+        case.config.options.update(wallbox_type='none', heat_entity='')
+        app = controller.Controller(case.ha, case.config)
+        app.remember_control, second = Mock(), [0]
+        now = lambda *_: NOW + timedelta(seconds=second[0])
+
+        def states():
+            rig.at(second[0])
+            rows = rig.ha.states()
+            for entity in down(second[0]):
+                rows[entity]['state'] = 'unavailable'
+                if entity in rig.ha.device:
+                    rig.ha.rows[entity]['state'] = 'unavailable'
+            return {**case.states(when=now()), **rows}
+
+        def wait(_):
+            second[0] += 5
+            if not down(second[0]):
+                rig.ha.poll()
+            if second[0] > seconds:
+                app.stop_event.set()
+
+        case.ha.states.side_effect = states
+        case.eos.plan.side_effect = lambda *_: {'generated_at': now().isoformat(), 'instructions': [
+            instruction(NOW - timedelta(minutes=5), 'SELF_CONSUMPTION')]}
+        app.set_armed(True, persist=False)
+        with (patch.object(controller, 'datetime') as clock, patch.object(controller, 'monotonic', lambda: second[0]),
+              patch.object(app.stop_event, 'wait', side_effect=wait)):
+            clock.now.side_effect = now
+            app.run()
+        return app
+    yield control
+    case.doCleanups()
+
+
+ENTITIES = (CONTROL, DEFAULT, CHARGE, DISCHARGE)
+
+
+@pytest.mark.parametrize('entities, end', [
+    ((*ENTITIES, 'sensor.se_soc', 'sensor.se_battery'), 84),  # The outage measured on a SE10K: 74 s.
+    (ENTITIES, 310),  # One failed read of the settings, which the integration repeats after five minutes.
+])
+def test_control_resumes_by_itself_after_an_outage(run, entities, end):
+    rig = Rig()
+    app = run(rig, lambda second: entities if 10 <= second < end else (), 600)
+    assert app.armed and not app.restore_pending and app.connection_pause is None
+    app.remember_control.assert_not_called()
+    assert rig.ha.device[CONTROL] == 'remote_control'
+
+
+def test_a_setting_without_a_value_pauses_control_as_well(run):
+    rig = Rig()
+    app = run(rig, lambda second: (), 5)
+    with pytest.raises(DeviceReadError) as failure:
+        rig.ha.rows[DEFAULT]['state'] = 'unknown'
+        rig.apply(LIMITS)
+    assert app.armed and connection_lost(failure.value)
+
+
+def test_an_unreachable_member_of_a_group_does_not_switch_the_others_back_and_forth():
+    first, second = SolarEdgeEntities(), SolarEdgeEntities()
+    pick = lambda entity: (second, entity.replace('.b_', '.')) if '.b_' in entity else (first, entity)
+
+    class Both:
+        shadow = False
+
+        def state(self, entity):
+            ha, name = pick(entity)
+            return ha.state(name)
+
+        def set(self, entity, value):
+            ha, name = pick(entity)
+            ha.set(name, value)
+
+        def states(self):
+            rows = {**first.states(), **{key.replace('.', '.b_', 1): row for key, row in second.states().items()}}
+            return {key: {**row, 'last_reported': NOW.isoformat()} for key, row in rows.items()}
+
+    def member(name, prefix):
+        values = {key: value.replace('.', prefix, 1) if isinstance(value, str) else value
+                  for key, value in parameters().items()}
+        return {'id': name, 'name': name, 'kind': 'battery', 'plugin': 'solaredge_ha', 'parameters': values,
+                'capacity_wh': 10000, 'charge_w': 5000, 'discharge_w': 5000}
+    ha = Both()
+    command = BatteryCommand('grid_charge', 4000, min_soc=10, max_soc=100)
+    with patch.object(devices, 'datetime') as clock:
+        clock.now.return_value = NOW
+        site = devices.DeviceSite(ha, [member('a', '.'), member('b', '.b_')])
+        for _, driver in site.batteries:
+            driver._clock, driver._started = lambda: NOW, NOW - timedelta(days=1)
+        site.apply(command, ha.states())
+        assert first.device[CONTROL] == second.device[CONTROL] == 'remote_control'
+        second.rows[CHARGE]['state'] = 'unavailable'
+        first.writes.clear()
+        counts = []
+        for _ in range(6):
+            with pytest.raises(DeviceReadError) as failure:
+                site.apply(command, ha.states())
+            assert connection_lost(failure.value)
+            counts.append(len(first.writes))
+    assert counts[0] <= 3 and counts == counts[:1] * 6, 'released once, then left alone'
+
+
+def test_a_value_the_inverter_refused_is_not_counted_as_a_write():
+    class Rejected(Exception):
+        translation_key = 'rejected_value'
+    rig, reported = Rig(), []
+    rig.driver.write_listener = lambda *write: reported.append(write)
+    rig.ha.silent, rig.ha.no_answer = {CHARGE}, Rejected
+    assert (CHARGE, 3000) in rig.apply(LIMITS)
+    assert reported and 'charge_limit' not in dict(reported)
+
+
+def test_a_missing_setting_is_no_lost_connection_and_switches_control_off(run):
+    rig = Rig()
+    del rig.ha.rows[CHARGE], rig.ha.device[CHARGE]
+    app = run(rig, lambda second: (), 120)
+    assert not app.armed and app.connection_pause is None
+    app.remember_control.assert_called_with(False)
+
+
+@pytest.mark.parametrize('error', [NoAnswer, TimeoutError])
+def test_a_write_without_an_answer_is_counted_once(error):
+    rig, reported = Rig(), []
+    rig.driver.write_listener = lambda *write: reported.append(write)
+    rig.ha.silent, rig.ha.no_answer = {CHARGE}, error
+    sent = rig.apply(LIMITS)
+    assert (CHARGE, 3000) in sent and reported.count(('charge_limit', 3000)) == 1 and len(reported) == len(sent)
 
 
 def test_a_grid_charge_without_an_answer_does_not_survive_a_reload():

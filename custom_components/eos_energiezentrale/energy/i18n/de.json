@@ -2048,6 +2048,7 @@
     "writes.setting.charge_limit": "Ladegrenze",
     "writes.setting.discharge_limit": "Entladegrenze",
     "writes.setting.storage_control_mode": "Speichersteuerung",
+    "writes.setting.storage_default_mode": "Standardmodus des Speichers",
     "writes.setting.charge_discharge_rate": "Entlade- und Laderate",
     "writes.setting.rate_timeout": "Ablaufzeit der Vorgabe",
     "writes.setting.grid_charging": "Netzladen erlaubt",

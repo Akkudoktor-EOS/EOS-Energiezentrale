@@ -26,6 +26,7 @@ die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Rele
 
 ### Bugfixes
 
+- Einrichtung, erster Speicher: Victron GX (`victron_gx`) und Victron über Home Assistant (`victron_ha`) fragen jetzt schon in der Ersteinrichtung nach den Entitäten zum Steuern, wenn EOS steuern darf. Bisher übersprang die Einrichtung diese Seite, weil die Felder optional sind, und die Steuerung ließ sich dort nicht einschalten.
 - Panel, Kosten: Das Speichern eines Kostenfelds schickte alle anderen mit und setzte Änderungen aus einem zweiten Fenster zurück; bei der Quelle „EOS“ wurde der angezeigte EOS-Preis als manueller Preis gespeichert. Gesendet werden jetzt nur geänderte Felder.
 - Panel, Eingaben während des Speicherns: Was während eines laufenden Speicherns eingegeben wurde, ging bei Einstellungen, Kosten und Ladezielen verloren. Es bleibt jetzt als ungespeicherte Änderung stehen.
 - Panel, Ladeziele aus zwei Fenstern: Das Speichern löschte Ziele, die inzwischen anderswo angelegt wurden. Die Energiezentrale lehnt das jetzt ab, und die Seite bietet an, den aktuellen Stand zu laden.

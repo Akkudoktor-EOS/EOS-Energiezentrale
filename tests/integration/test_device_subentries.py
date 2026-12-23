@@ -514,6 +514,19 @@ class Storages(SubentryCase):
         self.assertLessEqual({'storage_control_mode', 'storage_default_mode', 'charge_limit', 'discharge_limit'},
                              set(form_fields(form)))
 
+    async def test_the_first_setup_asks_for_the_entities_a_victron_is_controlled_with(self):
+        for plugin in ('victron_gx', 'victron_ha'):
+            flow = self.flow('storage')
+            flow.quick = True
+            form = await flow.async_step_user({'plugin': plugin})
+            if form['step_id'] == 'topology':
+                form = await flow.async_step_topology({'topology': 'separate'})
+            self.assertEqual(form['step_id'], 'quick', plugin)
+            page = {'name': plugin, 'capacity_kwh': 10, 'soc': 'sensor.soc', 'battery_power': 'sensor.battery'}
+            form = await flow.async_step_quick({**page, 'control': 'control'})
+            self.assertEqual((form['step_id'], form['errors']), ('control_setpoint', {}), plugin)
+            self.assertLessEqual({'ess_mode', 'grid_setpoint', 'charge_limit', 'discharge_limit'}, set(form_fields(form)))
+
     async def test_the_help_of_the_grid_power_does_not_contradict_the_sign_of_a_solaredge_meter(self):
         # The plugin counts export as positive unless told otherwise; "positive when importing" alone is wrong there.
         for language in ('de', 'en', 'es'):
