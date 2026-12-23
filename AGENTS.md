@@ -172,8 +172,18 @@ git diff --check
 Die vollständige HEAD-SHA mit `git rev-parse HEAD` ermitteln. Der lokale
 Tag-Check kennt nur vorhandene lokale Tags; er ersetzt nicht die CI-Prüfung.
 
-Bei Code-, Dependency- und Workflow-Änderungen die relevanten Prüfungen aus
-`.github/workflows/ci.yml` ausführen, insbesondere:
+Die CI führt bei jedem Push die vollständige Testsuite und alle Prüfungen aus
+`.github/workflows/ci.yml` aus; sie nicht lokal wiederholen. Lokal nur prüfen, was eine
+Änderung betrifft: `checks.py --run` des Projekt-Skills wählt die Prüfungen nach dem Diff
+aus, bei Python-Änderungen die Tests der geänderten Bereiche. Die volle Suite lokal nur auf
+Wunsch oder wenn sich die Wirkung nicht eingrenzen lässt (gemeinsame Fixtures,
+`conftest.py`, Abhängigkeiten, Testinfrastruktur), mit `checks.py --run --all`. Bei Reviews
+das CI-Ergebnis lesen (`gh pr checks <pr>`, `gh run view <run> --log-failed | tail`) und
+lokal nur gezielt prüfen: eine Aussage des PR, einen vermuteten Fehler (als fehlschlagender
+Test), eine eigene Korrektur oder einen CI-Fehler. CI-Ergebnisse als solche berichten, nicht
+als eigenen Lauf.
+
+Die Prüfungen der CI, etwa zum Nachstellen eines CI-Fehlers:
 
 ```sh
 python -m pip install -r requirements-dev.txt -r requirements-test.txt

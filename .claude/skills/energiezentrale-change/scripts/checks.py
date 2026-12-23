@@ -4,6 +4,12 @@ Usage (project interpreter, from the repository root):
     python .claude/skills/energiezentrale-change/scripts/checks.py            # show plan + consistency
     python .claude/skills/energiezentrale-change/scripts/checks.py --run      # also run the checks
     python .claude/skills/energiezentrale-change/scripts/checks.py --run --all --base origin/main
+
+pytest runs the tests of the changed areas (changed test files, tests/energy/<area> for
+energy/<area>, tests/integration for the HA layer, tests/tooling for tools/), without
+coverage. The full suite with coverage, as in the CI, runs with --all or when a change
+cannot be narrowed down (conftest.py, tests/helpers, tests/fixtures, requirements,
+pytest.ini, other Python files). The CI runs the full suite on every push anyway.
 """
 import argparse
 import json
@@ -35,6 +41,37 @@ def changed(base):
     return sorted(names)
 
 
+FULL_SUITE = re.compile(r'(^|/)conftest\.py$|^tests/(helpers|fixtures)/|^requirements|^pytest\.ini$')
+TEST_FILE = re.compile(r'^tests/(.*/)?(test_[^/]*|[^/]*_test)\.py$')
+
+
+def pytest_targets(files):
+    """Test paths for the changed files; None if the change cannot be narrowed down."""
+    targets = set()
+    for name in files:
+        if DOC_ONLY.search(name) or not re.search(r'\.py$|^requirements|^pytest\.ini$', name):
+            continue
+        if FULL_SUITE.search(name):
+            return None
+        if TEST_FILE.match(name):
+            if (ROOT / name).exists():
+                targets.add(name)
+            continue
+        area = re.match(rf'{INTEGRATION}/energy/([^/]+)/', name)
+        if area and (ROOT / 'tests/energy' / area.group(1)).is_dir():
+            targets.add(f'tests/energy/{area.group(1)}')
+        elif name.startswith(f'{INTEGRATION}/') and not name.startswith(f'{INTEGRATION}/energy/'):
+            targets.add('tests/integration')
+        elif name.startswith('tools/'):
+            targets.add('tests/tooling')
+        else:
+            return None
+        if name.startswith(f'{INTEGRATION}/'):
+            # Import rules between the layers (energy/ stays free of HA).
+            targets.add('tests/tooling/test_architecture.py')
+    return sorted(targets)
+
+
 def plan(files, everything):
     def any_(pattern):
         return everything or any(re.search(pattern, f) for f in files)
@@ -48,11 +85,15 @@ def plan(files, everything):
         ('whitespace', ['git', 'diff', '--check', 'HEAD'], ROOT),
     ]
     if python:
-        checks += [
-            ('pytest', [PY, '-m', 'pytest', '-q', '-n', 'auto', '-p', 'no:cacheprovider',
-                        '--cov=custom_components.eos_energiezentrale', '--cov-branch', '--cov-report=term'], ROOT),
-            ('bandit', [PY, '-m', 'bandit', '-q', '-r', 'custom_components', 'tools', '-ll'], ROOT),
-        ]
+        targets = None if everything else pytest_targets(files)
+        if targets is None:
+            checks.append(('pytest (full suite)', [PY, '-m', 'pytest', '-q', '-n', 'auto', '-p', 'no:cacheprovider',
+                                                   '--cov=custom_components.eos_energiezentrale', '--cov-branch',
+                                                   '--cov-report=term'], ROOT))
+        elif targets:
+            checks.append(('pytest (changed areas)', [PY, '-m', 'pytest', '-q', '-n', 'auto', '-p', 'no:cacheprovider',
+                                                      '--no-cov', *targets], ROOT))
+        checks.append(('bandit', [PY, '-m', 'bandit', '-q', '-r', 'custom_components', 'tools', '-ll'], ROOT))
     if any_(r'^requirements'):
         checks.append(('pip-audit (network)', [PY, '-m', 'pip_audit', '-r', 'requirements-dev.txt', '-r',
                                                'requirements-test.txt', '--strict'], ROOT))
@@ -161,7 +202,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--base', default='origin/main')
     parser.add_argument('--run', action='store_true')
-    parser.add_argument('--all', action='store_true', help='run every check regardless of the diff')
+    parser.add_argument('--all', action='store_true',
+                        help='run every check regardless of the diff, pytest as the full suite (as the CI)')
     args = parser.parse_args()
     files = changed(args.base)
     print(f'{len(files)} changed files against {args.base}')

@@ -23,7 +23,13 @@ Referenzen nur laden, wenn der Änderungsumfang sie betrifft.
 3. Ändern; Fehlerfälle und Grenzen zuerst bedenken, dann den Normalfall.
 4. Tests ergänzen: zuerst den Test, der das Problem/Verhalten zeigt; gezielt laufen lassen.
 5. Changelog `New Version` und betroffene Doku im selben Schritt anpassen.
-6. `python .claude/skills/energiezentrale-change/scripts/checks.py --run` (Projekt-Interpreter).
+6. `python .claude/skills/energiezentrale-change/scripts/checks.py --run` (Projekt-Interpreter):
+   Prüfungen nach dem Diff, pytest nur für die geänderten Bereiche. Die volle Suite läuft bei
+   jedem Push in der CI; lokal (`--all`) nur auf Wunsch oder wenn sich die Wirkung nicht
+   eingrenzen lässt (das Skript wählt sie dann selbst). Bei einem Review entfällt der
+   Schritt: das CI-Ergebnis lesen (`gh pr checks <pr>`, `gh run view <run> --log-failed | tail`)
+   und lokal nur gezielt prüfen: eine Aussage des PR, einen vermuteten Fehler (als
+   fehlschlagender Test), eine eigene Korrektur oder einen CI-Fehler.
 7. Übergabe: Problem, Verhalten, Prüfungen mit Ergebnis, offene Einschränkungen. Nicht
    ausgeführte Prüfungen nie als erfolgreich bezeichnen.
 
@@ -32,7 +38,7 @@ Referenzen nur laden, wenn der Änderungsumfang sie betrifft.
 - Nicht lesen: `panel/web/vue/`, `frontend/node_modules/`, `package-lock.json`, die nummerierte
   Changelog-Historie (nur `sed -n 1,25p CHANGELOG.md`), `docs/screenshots/`.
 - Tests gezielt: `python -m pytest -q -x --no-cov -p no:cacheprovider tests/energy/<bereich>`;
-  volle Suite nur einmal am Ende über das Prüfskript.
+  die volle Suite übernimmt die CI.
 - Lange Ausgaben kürzen (`| tail -n 30`, `grep -E "FAILED|Error"`); CI-Logs über
   `gh run view --log-failed | tail`.
 - Bekanntes nicht erneut ableiten; Entscheidungen des Nutzers nicht neu verhandeln.
