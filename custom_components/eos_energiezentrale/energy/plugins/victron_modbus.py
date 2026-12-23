@@ -15,7 +15,7 @@ from time import monotonic
 
 from ._transport.modbus_tcp import ModbusTCP, ModbusError, checked_host
 from ..sdk import (
-    BatteryDriver, BatteryFeatures, BatteryReading, Measurement, PluginField, PluginInfo,
+    BatteryDriver, BatteryFeatures, BatteryReading, WriteLimit, Measurement, PluginField, PluginInfo,
     PluginParameterError, parameters, plugin_operation,
 )
 
@@ -50,8 +50,13 @@ GUARD_REFRESH_S = 60
 SYSTEM_BLOCK = (817, 10)
 
 
+SETTINGS={2700:'grid_setpoint',2704:'max_discharge_power',2705:'max_charge_current',2716:'grid_setpoint_volatile'}
+
+
 class VictronModbus(BatteryDriver):
     info=PluginInfo('victron_modbus','Victron GX direct Modbus TCP','battery')
+    write_limit=WriteLimit('Victron warns that repeated setpoint writes wear the flash of the GX; the setpoint in '
+                           '2716/2717 is volatile from Venus OS 3.50',transient=frozenset({SETTINGS[2716]}))
     uses_dispatch_context=True
     ids=dict.fromkeys(('soc','charge_power','discharge_power','mode'),'')
     configuration=(
@@ -82,6 +87,8 @@ class VictronModbus(BatteryDriver):
         except ValueError as error: raise PluginParameterError('Invalid Modbus host','host') from error
         if v['port']!=int(v['port']) or not 1<=v['port']<=65535: raise PluginParameterError('Invalid Modbus port','port')
         self.client=ModbusTCP(host,int(v['port']),100)
+        rate=self.write_rate
+        self.client.on_write=lambda address,words: rate.count(SETTINGS.get(address,f'register_{address}'))
         self.phases=int(v['phases']);self.enabled=v['control_enabled']
         self._firmware=None;self._legacy_warning=False;self._legacy_guard_warning=False
         self._identity_at=None;self._guard_at=None;self._system_block=True;self._source=None

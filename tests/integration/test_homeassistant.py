@@ -1001,22 +1001,24 @@ class HomeAssistantRequirements(HomeAssistantCase):
         for private in ('Private home','private-id','private-host','private-serial','private-error','32000','4321','"soc"'):
             self.assertNotIn(private,payload)
 
-    async def test_device_diagnostics_show_the_writes_per_day_and_setting_but_no_entity_ids(self):
+    async def test_diagnostics_show_the_writes_per_day_and_setting_but_no_entity_ids_or_device_names(self):
         coordinator,app=self.controller()
-        coordinator.async_set_updated_data({'battery_group':{'devices':[
-            {'plugin':{'identifier':'solarassistant'},'available':True,'read_error':None,'read_diagnostics':{
-                'writes':{'2026-12-19':{'max_charge_current':12,'grid_charge':1},
-                          '2026-12-20':{'max_discharge_current':3,'number.private_inverter_x':5,'max_charge_current':True},
-                          'private day':{'max_charge_current':9}},
-                'voltage_source':'held'}}]}})
+        row={'key':'max_charge_current','today':12,'hour':2,'transient':False,'over_limit':False}
+        coordinator.async_set_updated_data({'battery_writes':[{
+            'name':'Keller Meier','plugin':'solarassistant','since':'2026-12-20T07:00:00+00:00','limit':48,
+            'today':12,'hour':2,'over_limit':False,
+            'settings':[row,{**row,'key':'number.private_inverter_x'}],
+            'days':{'2026-12-19':{'max_charge_current':12,'grid_charge':1},
+                    '2026-12-20':{'max_discharge_current':3,'number.private_inverter_x':5,'max_charge_current':True},
+                    'private day':{'max_charge_current':9}}}]})
         diagnostic=await async_get_config_entry_diagnostics(self.hass,self.entry)
-        self.assertEqual(diagnostic['devices'][0]['writes'],{
-            '2026-12-19':{'max_charge_current':12,'grid_charge':1},'2026-12-20':{'max_discharge_current':3}})
-        self.assertEqual(diagnostic['devices'][0]['configuration'],{'voltage_source':'held'})
-        self.assertNotIn('private',json.dumps(diagnostic))
-        for odd in ('private','',None,[1],{'2026-12-20':'private'}):
-            coordinator.async_set_updated_data({'battery_group':{'devices':[{'read_diagnostics':{'writes':odd}}]}})
-            self.assertNotIn('writes',(await async_get_config_entry_diagnostics(self.hass,self.entry))['devices'][0])
+        self.assertEqual(diagnostic['battery_writes'],[{'device':1,'plugin':'solarassistant','limit':48,
+            'today':12,'hour':2,'over_limit':False,'settings':[row],
+            'days':{'2026-12-19':{'max_charge_current':12,'grid_charge':1},
+                    '2026-12-20':{'max_discharge_current':3}}}])
+        payload=json.dumps(diagnostic)
+        for private in ('Meier','private_inverter','private day'):
+            self.assertNotIn(private,payload)
 
     async def test_native_controls_preserve_independent_pv_target_and_restart_safety(self):
         app = Controller(Mock(), Configuration(dict(DEFAULTS), Mock(), self.directory))

@@ -56,6 +56,7 @@ class FroniusSite:
                                  'grid_meter_enabled':False,
                                  'grid_discharge_supported':primary.features.grid_discharge,
                                  'backup_detection_enabled':primary.backup is not None})
+            driver.write_rate.zone=lambda: primary.write_rate.zone()
             key=endpoint(driver)
             if key in seen: raise ValueError('Duplicate inverter endpoint')
             seen.add(key)

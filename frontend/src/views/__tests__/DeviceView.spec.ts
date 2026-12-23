@@ -5,6 +5,7 @@ import { flush, testContext, type TestContext } from '@/test/host'
 import type { BackendRequest, PanelSnapshot } from '@/types/host'
 
 const MOUNT_ID = 'device-root'
+const NOW_ISO = new Date(NOW).toISOString()
 let root: HTMLElement
 
 beforeEach(() => {
@@ -142,6 +143,43 @@ describe('device pages', () => {
     const { text } = open('heat', snapshot(), history({ local: [] }))
     await flush()
     expect(text('#charts section')).toContain('Keine Daten verfügbar.')
+  })
+
+  it('show how often each setting of the inverter was written, only on the battery page', async () => {
+    const data = snapshot({ battery_writes: [{
+      name: '', plugin: 'solarassistant', since: '2026-11-16T06:12:00Z', limit: 48, today: 61, hour: 3, over_limit: true,
+      settings: [
+        { key: 'max_charge_current', today: 49, hour: 3, transient: false, over_limit: true },
+        { key: 'voltage_point_3', today: 12, hour: 0, transient: false, over_limit: false },
+        { key: 'own_register', today: 2, hour: 0, transient: true, over_limit: false },
+      ],
+    }] })
+    const { text, view } = open('battery', data)
+    await flush()
+    const rows = () => [...root.querySelectorAll('#write-rate tbody tr')].map(row => [...row.children].map(cell => cell.textContent?.trim()))
+    expect(text('#write-rate h2')).toBe('Schreibzugriffe auf den Wechselrichter')
+    expect(text('#write-rate p')).toBe('Heute 61 · letzte Stunde 3 · gezählt seit 07:12')
+    expect(rows()).toEqual([
+      ['Maximaler Ladestrom · über dem Richtwert', '3', '49', '48'],
+      ['Zielspannung Zeitfenster 3', '0', '12', '48'],
+      ['own_register', '0', '2', 'ohne Grenze'],
+    ])
+    expect(root.querySelector('#write-rate tbody tr')?.classList.contains('warn')).toBe(true)
+    expect(text('#write-rate')).toContain('höchstens einmal pro Stunde')
+    view.show('grid')
+    await flush()
+    expect(root.querySelector('#write-rate')).toBeNull()
+  })
+
+  it('say that nothing was written yet, and name each of several storages', async () => {
+    const storage = (name: string) => ({ name, plugin: 'generic', since: NOW_ISO, limit: 48, today: 0, hour: 0, over_limit: false, settings: [] })
+    const { text } = open('battery', snapshot({ battery_writes: [storage('Keller'), storage('Garage')] }))
+    await flush()
+    expect([...root.querySelectorAll('#write-rate h2')].map(title => title.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'Schreibzugriffe auf den Wechselrichter · Keller', 'Schreibzugriffe auf den Wechselrichter · Garage',
+    ])
+    expect(text('#write-rate')).toContain('Noch nichts geschrieben.')
+    expect(text('#write-rate')).not.toContain('höchstens einmal pro Stunde')
   })
 
   it('ignore other routes', () => {

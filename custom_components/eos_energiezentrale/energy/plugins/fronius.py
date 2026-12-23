@@ -3,12 +3,13 @@ from math import floor
 from time import monotonic
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryReading, DeviceConfirmationError, DeviceNotReady, PluginField,
-    PluginInfo, confirmed_state, entities, entity_reading, fronius_entity_supply, number,
+    PluginInfo, WriteLimit, confirmed_state, entities, entity_reading, fronius_entity_supply, number,
     plugin_operation, report_time,
 )
 
 class Fronius(BatteryDriver):
     info = PluginInfo("fronius","Fronius GEN24 / BYD","battery")
+    write_limit = WriteLimit('Fronius states nothing about how these settings are stored')
     writes_via_home_assistant = True
     prefix = "number.byd_battery_box_premium_hv_"
     defaults = {"mode": "select.byd_battery_box_premium_hv_storage_control_mode",

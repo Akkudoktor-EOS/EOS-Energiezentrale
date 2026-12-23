@@ -154,6 +154,22 @@ Referenzen: [Dependabot-Konfiguration](https://docs.github.com/en/code-security/
   nach Verbindungsaufbau nachgeliefert. Plugin-Lesefehler, unvollständige Rückgaben
   und Konfigurationsfehler im Backend protokollieren. Siehe `docs/LOGGING.md`.
 
+### ⚠️ Schreibgrenzen der Wechselrichter
+
+**Zu häufiges Schreiben kann einen Wechselrichter dauerhaft beschädigen.** Viele Geräte legen
+Einstellungen in einem Speicher mit begrenzter Zahl von Schreibzyklen ab (EEPROM, Flash). Jeder
+Wechselrichter hat eine eigene Grenze, die einzuhalten ist (Tabelle in `docs/PLUGINS.md`).
+
+- EOS plant in Viertelstunden; schnelles Ausregeln macht der Wechselrichter. Kein Sollwert folgt in
+  jedem Zyklus einem Messwert (`energy/control/write_pace.py`).
+- Nur echte Änderungen schreiben; flüchtige Register (RAM) bevorzugen.
+- Jedes Speicher-Plugin nennt `write_limit` mit Quelle. Ohne Herstellerangabe gilt der vorsichtige
+  Standard. Nie eine Grenze raten oder anheben, um eine Warnung loszuwerden.
+- Schutzfunktionen (Netzgrenze, Mindestladestand, Einspeisesperre, Rückgabe) wirken immer sofort und
+  werden nie wegen der Schreibgrenze verzögert.
+- PRs, die Speicherbefehle ändern, nennen die Schreibvorgänge je Stunde vorher und nachher
+  (z. B. aus einer Simulation).
+
 ## Prüfung vor Abschluss
 
 Für die folgenden Befehle den Interpreter der Projektumgebung verwenden:

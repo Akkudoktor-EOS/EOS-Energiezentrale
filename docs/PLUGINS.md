@@ -771,7 +771,7 @@ deshalb nie auf eine Antwort:
 
 ### Schreibvorgänge sparen
 
-Der Wechselrichter speichert jede per Modbus geschriebene Einstellung im Flash-Speicher (EEPROM),
+Der Wechselrichter speichert jede per Modbus geschriebene Einstellung im EEPROM,
 der nur eine begrenzte Zahl von Schreibzyklen verträgt
 ([Akkudoktor-EOS/EOS#1735](https://github.com/Akkudoktor-EOS/EOS/issues/1735)). Das Plugin
 schreibt deshalb nur, was sich wirklich ändert:
@@ -802,15 +802,12 @@ schreibt deshalb nur, was sich wirklich ändert:
   Wert wird danach erst nach sechs Stunden wieder geschrieben, sodass ein Wechselrichter, der
   zwischendurch aus war, trotzdem noch nachzieht (höchstens vier Schreibvorgänge am Tag und
   Einstellung statt 144). Ändert sich der Sollwert, wird er sofort geschrieben.
-- **Schreibzähler.** Die Diagnose der Integration führt je Gerät `writes`: je Tag und Einstellung
-  die Zahl der Schreibvorgänge (die letzten sieben Tage, nach Name der Einstellung, ohne Entitäten;
-  nach einem Neustart beginnt der Zähler neu). Ein vorhandener Diagnosesensor eignet sich nicht
-  dafür: Die Sensoren für Plan, Freigabe und bestätigte Grenzen sind je ein Schalter für die ganze
-  Regelung, der Probebetriebssensor zeigt nur den letzten Befehl und nur im Probebetrieb. Schreibt
-  das Plugin eine Einstellung an einem Tag öfter als 48 Mal, steht einmal je Einstellung und Tag
-  eine Warnung im Log (`SolarAssistant setting written … times today`). 48 ist das Doppelte des
-  Takts, den ein stündlicher Planwechsel erzeugt (24 am Tag), und kommt nur bei flatternden Werten
-  oder einem Wert vor, der nicht ankommt.
+- **Schreibzähler.** Wie bei jedem Speicher-Plugin zählt die Integration jeden Schreibzugriff je
+  Einstellung, auch Zeitüberschreitungen, die angekommen sein können (siehe
+  [Schreibgrenzen der Wechselrichter](#schreibgrenzen-der-wechselrichter)). Mehr als 48 an einem Tag
+  schreibt je Einstellung und Tag einmal eine Warnung ins Log. 48 ist das Doppelte des Takts, den ein
+  stündlicher Planwechsel erzeugt, und kommt nur bei flatternden Werten oder einem Wert vor, der
+  nicht ankommt.
 - Der Probebetrieb schreibt nichts und zählt nichts.
 
 Ein normaler Tag (Spannung schwankt um ±0,5 V, einmal Netzladen in der Nacht, einige Stunden
@@ -1303,6 +1300,47 @@ das Entladelimit auf 0 gesetzt. Bei `grid_discharge` wird das Ladelimit auf 0 ge
 `release()` gibt den Modus an `auto` zurück. Die Helfer aus
 `examples/generic_hardware_helpers.yaml` können für eigene Automationen verwendet werden.
 Es werden keine beliebigen HA-Dienste aus Konfigurationstext ausgeführt.
+
+## Schreibgrenzen der Wechselrichter
+
+Zu häufiges Schreiben kann einen Wechselrichter dauerhaft beschädigen. Die Energiezentrale zählt
+deshalb jeden Schreibzugriff eines Speicher-Plugins je Einstellung (heute in der Zeitzone von Home
+Assistant, letzte 60 Minuten, sieben Tage; nur im Arbeitsspeicher, ein Neustart beginnt neu), zeigt
+ihn auf der Speicherseite und in der Diagnose und warnt je Einstellung und Tag einmal über dem
+Richtwert. Gezählt wird, was ankommen konnte: erfolgreiche Aufrufe und Zeitüberschreitungen über
+Home Assistant, vom Gerät quittierte Modbus-Schreibzugriffe. Der Probebetrieb zählt nichts,
+Wallboxen werden nicht gezählt. Einstellungen ohne Grenze liegen im Arbeitsspeicher oder sind
+Steuerwerte mit Ablaufzeit, die erneuert werden müssen. Unabhängig davon ändern sich die
+[geplanten Leistungen höchstens je Viertelstunde](DOCS.md#speicherleistungen-nur-je-viertelstunde).
+
+Der Richtwert ist 48 Schreibvorgänge je Einstellung und Tag, das Doppelte eines stündlichen Plans.
+Er ist eine vorsichtige Wahl, keine Herstellerzusage. Typischer Flash-Speicher eines Steuergeräts
+ist nur für 20 000 bis 50 000 Zyklen ausgelegt.
+
+| Plugin | Speicher laut Hersteller | Ohne Grenze | Mit Richtwert 48 | Quelle |
+|---|---|---|---|---|
+| `deye_modbus` | Remote-Register 1100–1115 im RAM; per Modbus geschriebene Einstellungen im EEPROM, 1 000 000 Zyklen je Einstellung, nur ein geänderter Wert kostet einen Zyklus, höchstens einmal je Minute schreiben | alle geschriebenen (1100–1115) | – | [Deye-Support, 16.12.2026](https://akkudoktor.net/t/43283) |
+| `solarassistant` | Deye: wie oben (EEPROM); Sunsynk und Sol-Ark: keine Angabe | – | alle | [Deye-Support, 16.12.2026](https://akkudoktor.net/t/43283) |
+| `fronius_modbus` | keine Angabe | Lade- und Entladerate, Ablaufzeit und Speichersteuerung aus SunSpec-Modell 124; sie laufen nach 300 s ab (`InOutWRte_RvrtTms`) und werden erneuert | Netzladen (`ChaGriSet`), nur bei Änderung geschrieben | [Fronius Modbus](https://manuals.fronius.com/html/4204102649/en-US.html) |
+| `huawei_modbus` | keine Angabe | 47083 (Dauer), 47100 (Zwangsladung, endet nach 5 min) | 47075, 47077, 47246, 47247, 47249 | – |
+| `victron_modbus` | Victron warnt, dass wiederholte Sollwerte den Flash-Speicher der GX abnutzen; 2716/2717 ab Venus OS 3.50 flüchtig | 2716/2717 | 2700, 2704, 2705 | [VICTRON_MODBUS.md](VICTRON_MODBUS.md) |
+| `victron_ha`, `victron_gx` | keine Angabe | – | alle | – |
+| `fronius` (HA-Entitäten) | keine Angabe | – | alle | – |
+| `generic` | hängt vom Gerät hinter den Entitäten ab | – | alle | – |
+
+Ein Speicher-Plugin nennt seine Grenze als Klassenattribut:
+
+```python
+write_limit = WriteLimit('Was der Hersteller sagt, oder dass er nichts sagt',
+                         per_day=48, transient=frozenset({'power_setpoint'}))
+```
+
+`source` ist Pflicht. `transient` nennt nur Einstellungen, die nachweislich im Arbeitsspeicher liegen
+oder ablaufen. Ohne eigene Angabe gilt für fremde Plugins der Richtwert 48 („Quelle nicht angegeben“);
+jedes mitgelieferte Plugin muss `write_limit` selbst nennen. Einstellungen über Home Assistant zählt
+die Plugin-Fabrik unter den eigenen Schlüsseln in `ids`; Modbus-Plugins geben dem Transport in
+`on_write` einen Namen je Register. Namen sind `[a-z0-9_]{1,40}`, nie Entitäts-IDs. Ein Plugin mit
+mehreren physischen Speichern liefert sie über `write_rates()`.
 
 ## Eigenes Plugin entwickeln
 

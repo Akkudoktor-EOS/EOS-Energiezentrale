@@ -212,7 +212,7 @@ def test_shadow_mode_records_what_would_be_written_remembers_nothing_and_does_no
         state.close('battery', NOW + timedelta(seconds=offset), 'grid_charge')
     assert ha.writes == []
     assert driver._sent == {} and driver.unconfirmed == ()
-    assert driver.read_diagnostics['writes'] == {}, 'nothing is written, so nothing is counted'
+    assert driver.write_rate.view(NOW)['settings'] == [], 'nothing is written, so nothing is counted'
     assert driver.read_diagnostics['voltage_source'] == 'measured', 'the same voltage as live, computed the same way'
     last = state.last('battery')
     assert last['writes'][entity('grid_charge')] == 'Enabled' and last['writes'][entity('grid_charge_point_3')] == 'on'
@@ -675,15 +675,15 @@ def test_the_writes_are_counted_per_setting_and_day_without_entity_ids():
     rig.apply(BatteryCommand('limits', 3000, 3000))
     rig.apply(BatteryCommand('limits', 4000, 3000))
     rig.apply(GRID)
-    today = rig.driver.read_diagnostics['writes']['2026-11-08']
+    today = rig.driver.write_rate.view(rig.now)['days']['2026-11-08']
     assert today['max_charge_current'] == 3 and today['max_discharge_current'] == 2 and today['grid_charge'] == 1
     assert today['max_grid_charge_current'] == 2, 'to zero for the limits, then the grid current of the charge'
-    assert 'test_inverter' not in str(rig.driver.read_diagnostics)
+    assert 'test_inverter' not in str(rig.driver.write_rate.view(rig.now))
     # The next day counts anew; the last seven days stay.
     for day in range(1, 10):
         rig.at(minutes=day * 24 * 60)
         rig.apply(BatteryCommand('limits', 3000 + 400 * day, 3000))
-    days = rig.driver.read_diagnostics['writes']
+    days = rig.driver.write_rate.view(rig.now)['days']
     assert list(days) == [f'2026-11-{number}' for number in range(11, 18)] and days['2026-11-17']['max_charge_current'] == 1
 
 
@@ -708,7 +708,7 @@ def test_a_normal_day_costs_a_few_dozen_writes_not_hundreds():
     # current, 6 for the night window and the release). Now only what the plan changes is written.
     assert sum(writes.values()) <= 60
     assert max(writes.values()) <= 24, 'a current is written about once an hour, as the plan changes'
-    assert not any(count > 48 for day in rig.driver.read_diagnostics['writes'].values() for count in day.values())
+    assert not any(count > 48 for day in rig.driver.write_rate.view(rig.now)['days'].values() for count in day.values())
 
 
 # The battery voltage of a sensor that reports only when its value changes -------------------------------

@@ -43,6 +43,7 @@ from .held_wallbox import stop_reason, support_floor_reached
 from .pv_support import PVSupport
 from .shadow import SHADOW, ShadowState, writes_through_home_assistant
 from .storage_power import PowerTrace, StoragePower, metered_power, reflects
+from .write_pace import PowerPace, SocLimits, storage_writes
 from ..vehicles.projection import RANGE_MIN_SOC, RangeFactors, car_range_view, projected_vehicle_soc
 from ..eos.status import RUN_GRACE_S, EOSRunStatus
 from ..eos.prices import EOSPrices
@@ -192,6 +193,8 @@ class Controller:
         self.appliance_reserve_w = 0
         # Shared by all vehicles of a fleet, as they share the storage.
         self.storage_power = StoragePower()
+        self.power_pace = PowerPace()
+        self.soc_limits = SocLimits()
         # Measured vehicle power before the last wallbox command.
         self.car_before_w = 0
         # Time and power of the last reduction of commanded_car_w, see release_car.
@@ -564,6 +567,7 @@ class Controller:
         self.candidate = None
 
     def release_battery(self, states):
+        self.power_pace.reset()
         self.config.battery.release(states)
         if getattr(self.config.battery, 'meter_only', False) is not True:
             self.storage_power.confirmed(None, self.release_time())
@@ -867,6 +871,17 @@ class Controller:
                                    *self.metered_storage(discharge, charge, grid), reserved,
                                    current=self.storage_power.charge_w,
                                    changed_s=self.storage_power.changed_seconds(now))
+
+    def storage_driver(self):
+        """The storage whose writes are counted and paced."""
+        return self.config.battery
+
+    def pace(self, command, order, now):
+        """Change the planned powers at most once per quarter-hour, see write_pace."""
+        opts, daily = self.input_options, self.config.daily
+        settings = tuple(opts.get(key) for key in ('battery_charge_w', 'battery_discharge_w')) + (
+            daily['battery_min_soc'], daily['battery_max_soc'])
+        return self.power_pace.apply(command, order, settings, now, self.storage_driver())
 
     def metered_storage(self, discharge, charge, grid):
         """Discharge and charge of the storage as the current grid reading ``grid`` contains them."""
@@ -1970,6 +1985,7 @@ class Controller:
             self.error_details[VEHICLE_IDLE] = {'reason': reason}
         increase = self.vehicle_increase(box, now) if car_enabled else 0
         command_order, command_soc = failsafe_inputs(battery_order, battery.soc, daily["battery_min_soc"])
+        command_soc = self.soc_limits.apply(command_soc, daily["battery_min_soc"], daily["battery_max_soc"])
         command = battery_command(command_order, command_soc,
                                   {**opts, **self.planned_powers(),
                                    "import_reserve_w": self.import_reserve(increase),
@@ -1977,6 +1993,7 @@ class Controller:
                                    "battery_max_soc": daily["battery_max_soc"]},
                                   daily["battery_pv_support"] and box.charging and self.pv_session,
                                   live["grid"], *self.metered_storage(battery.discharge, battery.charge, live["grid"]))
+        command = self.pace(command, command_order, now)
         command = self.limit_import(command, live["grid"], battery.discharge, battery.charge, increase, now)
         if self.pv_support.active:
             command = BatteryCommand('limits', 0, opts['battery_discharge_w'])
@@ -1984,6 +2001,7 @@ class Controller:
         if 'battery' not in domains:
             live["battery_control"] = "auto"
             self.battery_control_mode = None
+            self.power_pace.reset()  # Nothing is sent: control starts with the plan's powers.
             self.grid_charge_refused(None)
             self.export_block_ended()
             live['export_block'] = 'off'
@@ -2494,6 +2512,7 @@ class Controller:
                     "source_configuration":self.pv_availability.decorate(deepcopy(self.source_configuration), now),
                     "plugin_read_issues":{key:deepcopy(value) if isinstance(value,list) else [] for key,value in plugin_reads.items()},
                     "battery_group":deepcopy(group) if isinstance(group,dict) else None,
+                    "battery_writes": [] if absent else storage_writes(self.storage_driver(), now),
                     "pv_battery_support": {"active":self.pv_support.active,
                         "session":self.pv_support.session,
                         "required_w":self.pv_support.required_w},

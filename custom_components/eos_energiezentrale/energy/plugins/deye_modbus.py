@@ -11,7 +11,7 @@ from datetime import datetime,timezone
 from ._transport.modbus_tcp import ModbusTCP, ModbusError, checked_host
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryReading, InverterDriver, InverterReading, Measurement,
-    PluginField, PluginInfo, PluginParameterError, bounded, parameters, plugin_operation,
+    PluginField, PluginInfo, PluginParameterError, WriteLimit, bounded, parameters, plugin_operation,
 )
 
 
@@ -22,6 +22,10 @@ CONNECTION = (
     PluginField('grid_meter_enabled','Provide common grid meter','boolean',default=True),
     PluginField('grid_meter_invert','Invert grid meter sign','boolean',default=False),
 )
+
+
+# Settings the plugin writes, all in the remote control block 1100-1115.
+SETTINGS = {1100:'remote_mode',1101:'remote_timeout',1104:'remote_side',1105:'remote_strategy',1109:'remote_power'}
 
 
 def signed(value):
@@ -144,6 +148,9 @@ class DeyeModbus(BatteryDriver):
         PluginField('maximum_soc','Additional device maximum SoC (%)','number',default=100),
     )
     uses_dispatch_context=True
+    write_limit=WriteLimit('Deye support, 16.12.2026: settings written over Modbus are kept in EEPROM, rated for '
+                           '1,000,000 cycles per setting; the remote control registers 1100-1115 are in RAM',
+                           transient=frozenset(SETTINGS.values()))
     ids=dict.fromkeys(('soc','charge_power','discharge_power','mode'),'')
 
     def __init__(self,ha,params):
@@ -153,6 +160,8 @@ class DeyeModbus(BatteryDriver):
         self.read_diagnostics=self.connection.diagnostics
         self._source_problems=self.connection.problems
         self.client=self.connection.client
+        rate=self.write_rate
+        self.client.on_write=lambda address,words: rate.count(SETTINGS.get(address,f'register_{address}'))
         self.enabled=values['remote_control']
         self.minimum,self.maximum=values['minimum_soc'],values['maximum_soc']
         if not 0<=self.minimum<self.maximum<=100:

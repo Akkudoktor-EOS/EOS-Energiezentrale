@@ -4,6 +4,7 @@ import ChartPanel from '@/components/device/ChartPanel.vue'
 import KpiCards from '@/components/device/KpiCards.vue'
 import ModeTimeline from '@/components/device/ModeTimeline.vue'
 import PlanSection from '@/components/device/PlanSection.vue'
+import WriteRate from '@/components/device/WriteRate.vue'
 import { useDeviceStore } from '@/stores/device'
 
 /** PV, grid, battery, house, heat pump and the energy balance: key figures, charts and plan. */
@@ -12,6 +13,7 @@ const device = computed(() => route.value.device)
 const cards = computed(() => (data.value ? page.cards(device.value, data.value) : []))
 const charts = computed(() => (data.value ? page.charts(device.value, data.value) : []))
 const plan = computed(() => (data.value ? page.plan(device.value, data.value) : null))
+const writes = computed(() => (device.value === 'battery' ? data.value?.snapshot.battery_writes ?? [] : []))
 const usage = computed(() => device.value === 'house' || device.value === 'heat')
 </script>
 
@@ -24,4 +26,5 @@ const usage = computed(() => device.value === 'house' || device.value === 'heat'
     </template>
   </ChartPanel>
   <PlanSection v-if="plan" :plan="plan" />
+  <WriteRate v-if="writes.length" :storages="writes" />
 </template>

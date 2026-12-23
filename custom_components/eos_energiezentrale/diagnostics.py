@@ -6,16 +6,25 @@ import re
 from .energy.control.drivers import PLUGIN_ERRORS
 from .energy.control.shadow import ShadowState
 from .energy.sdk.issues import IssueLog
+from .energy.sdk.write_rate import SETTING
 from .const import DOMAIN
 
 
+def _plain(name):
+    return isinstance(name, str) and SETTING.match(name) is not None
+
+
 def _writes(value):
-    """Writes of a device per day and setting (day -> name of the setting -> count): numbers under plain names."""
-    if not isinstance(value, dict):
-        return {}
-    return {day: {name: count for name, count in row.items()
-                  if re.fullmatch(r'[a-z0-9_]{1,40}', str(name)) and type(count) is int}
-            for day, row in value.items() if re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(day)) and isinstance(row, dict)}
+    """Write counts per storage: numbers under the names of the settings, without the user's device names."""
+    result = []
+    for index, storage in enumerate(value or (), 1):
+        result.append({'device': index,
+            **{key: storage[key] for key in ('plugin', 'limit', 'today', 'hour', 'over_limit') if key in storage},
+            'settings': [{key: row[key] for key in ('key', 'today', 'hour', 'transient', 'over_limit') if key in row}
+                         for row in storage.get('settings', ()) if _plain(row.get('key'))],
+            'days': {day: {name: count for name, count in row.items() if _plain(name) and type(count) is int}
+                     for day, row in storage.get('days', {}).items() if re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(day))}})
+    return result
 
 
 def device_diagnostics(data):
@@ -30,7 +39,6 @@ def device_diagnostics(data):
             'available':device.get('available'),'read_error':device.get('read_error'),
             'configuration':{key:details[key] for key in ('phases','control_enabled','legacy_control_enabled','grid_meter_enabled',
                 'read_consumption','dc_pv_enabled','ac_pv_input_enabled','ac_pv_output_enabled','voltage_source') if key in details},
-            **({'writes':_writes(details['writes'])} if _writes(details.get('writes')) else {}),
             **({'firmware':{key:details['firmware'][key] for key in (
                 'version','source','detected','configured','register_status','raw_words') if key in details['firmware']}}
                 if isinstance(details.get('firmware'),dict) else {}),
@@ -77,6 +85,7 @@ async def async_get_config_entry_diagnostics(hass, entry):
     data = coordinator.data or {}
     configuration_issues = hass.data.get(DOMAIN, {}).get('configuration_issues')
     return {"plugin_errors":dict(PLUGIN_ERRORS),"plugins":data.get("plugins",{}),"devices":device_diagnostics(data),
+            "battery_writes": _writes(data.get("battery_writes")),
             "version": entry.version, "armed": bool(data.get("armed")), "control": data.get("control", {}),
             "control_waiting": bool(data.get("control_waiting")),
             "release_pending": bool(data.get("release_pending")),

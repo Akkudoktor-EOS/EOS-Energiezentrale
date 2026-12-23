@@ -8,8 +8,12 @@ import struct
 
 from ._transport.modbus_tcp import ModbusTCP, ModbusError, checked_host
 from ..sdk import (
-    BatteryDriver, BatteryFeatures, BatteryReading, Measurement, PluginField, PluginInfo, parameters,
+    BatteryDriver, BatteryFeatures, BatteryReading, Measurement, PluginField, PluginInfo, WriteLimit, parameters,
 )
+
+
+# Control values of SunSpec model 124 the plugin writes, by their offset in the model.
+SETTINGS = {3: 'storage_control_mode', 10: 'charge_discharge_rate', 13: 'rate_timeout', 15: 'grid_charging'}
 
 
 def signed(value):
@@ -29,6 +33,9 @@ def measurement_scale(factor):
 class FroniusModbus(BatteryDriver):
     measurement_keys = BatteryDriver.measurement_keys + ("solar", "grid", "house_total", "inverter_ac")
     info = PluginInfo("fronius_modbus", "Fronius GEN24 direct Modbus TCP", "battery")
+    write_limit = WriteLimit('Fronius does not state how these values are stored; the rates expire after 300 s '
+                             '(InOutWRte_RvrtTms) and are renewed with every command, grid charging does not',
+                             transient=frozenset(SETTINGS.values()) - {SETTINGS[15]})
     configuration = (
         PluginField("host", "Modbus host / IP", "text"),
         PluginField("port", "Modbus TCP port", "number", default=502),
@@ -324,7 +331,14 @@ class FroniusModbus(BatteryDriver):
             raise ModbusError("SunSpec storage model changed; control refused")
         return values[2:]
 
+    def write_rates(self):
+        if not self.site:
+            return [(None, self)]
+        return [(device.name, device.driver) for device in self.site.batteries]
+
     def _write(self, offset, values):
+        rate, setting = self.write_rate, SETTINGS[offset]
+        self.client.on_write = lambda address, words: rate.count(setting)
         self.client.write(self.model + 2 + offset, values)
 
     def _apply(self, command, states):
@@ -358,7 +372,10 @@ class FroniusModbus(BatteryDriver):
         # Refresh on every command, including unchanged setpoints. The inverter
         # must drop external power limits if HA stops renewing this 300s lease.
         self._write(13, [300])
-        self._write(15, [int(command.mode == "grid_charge")])
+        # The expiry is documented for the rates only: write this setting just when it changes.
+        grid_charging = int(command.mode == "grid_charge")
+        if data[15] != grid_charging:
+            self._write(15, [grid_charging])
         # Both signed rates in one FC16 prevent an invalid intermediate window.
         self._write(10, [discharge & 0xFFFF, charge & 0xFFFF])
         self._write(3, [3])

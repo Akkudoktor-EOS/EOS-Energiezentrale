@@ -307,6 +307,19 @@ die Ereignisschleife nicht blockiert. `curve` liest die Geräte aus EOS (für di
 Geräte, die die Kurve nutzen), unter der Arbeitssperre wie jede andere EOS-Abfrage und ebenfalls im Executor. Scheitert dieses Lesen,
 erscheint wie oben die Kennung `profiles` mit festen Fehlerdetails; die Kurve selbst ist reine Rechnung und verändert nichts.
 
+## Schreibgrenze eines Wechselrichters
+
+Wird eine Speichereinstellung an einem Tag öfter geschrieben als der
+[Richtwert](PLUGINS.md#schreibgrenzen-der-wechselrichter), steht einmal je Einstellung und Tag eine
+Warnung im Log, mit Plugin, Anzahl, Einstellung und Grenze, ohne Entität und Wert:
+
+```
+solarassistant setting written 49 times today: setting=max_charge_current limit=48; many inverters keep written settings in permanent memory, which wears out: check what changes it
+```
+
+Solange der Tag läuft, ändern sich die Leistungen des Plans nur noch einmal je Stunde. Die Zähler
+stehen in der Diagnose unter `battery_writes` (je Speicher eine Nummer, ohne Gerätenamen).
+
 ## Plugin- und Konfigurationsfehler
 
 Die gemeinsame Plugin-Leseschnittstelle protokolliert auch Ausfälle, die nicht in

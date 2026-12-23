@@ -42,6 +42,16 @@ def test_limits_clamp_and_round_down_and_renew_unchanged_commands():
         assert server.registers[server.base + 10] == 2469
 
 
+def test_the_grid_charging_permission_is_written_only_when_it_changes():
+    with inverter() as (driver, server):
+        for command in (BatteryCommand("limits", 1000, 1000),) * 2 + (BatteryCommand("grid_charge", 1000, 0),) * 2:
+            driver.apply(command, {})
+        assert [values for address, values in server.writes if address == server.base + 15] == [[1]]
+        writes = {row["key"]: row for row in driver.write_rate.view()["settings"]}
+        assert writes["grid_charging"]["today"] == 1 and not writes["grid_charging"]["transient"]
+        assert writes["rate_timeout"]["today"] == 4 and writes["rate_timeout"]["transient"]
+
+
 def test_release_disables_limits_and_restores_original_grid_permission():
     with inverter() as (driver, server):
         driver.apply(BatteryCommand("grid_charge", 1000, 0), {})
