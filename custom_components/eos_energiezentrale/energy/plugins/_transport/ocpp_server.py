@@ -17,7 +17,7 @@ from ocpp.exceptions import OCPPError as ProtocolError
 from ocpp.v16 import ChargePoint, call, call_result
 from ocpp.v16.enums import Action
 
-from ...sdk import HardwareAPIError, instant, number
+from ...sdk import HardwareAPIError, instant, number, report_write
 
 
 _LOGGER = logging.getLogger(__name__)
@@ -231,6 +231,8 @@ class Server:
         self.setup_state = 'pending'
         self.setup_task = None
         self.last_trigger = -1000.
+        #: Called with (setting, value) for each command the charger confirmed or may have received.
+        self.on_write = None
 
     # --- state helpers; callers hold self.changed ---
     def seen(self):
@@ -452,13 +454,21 @@ class Server:
         return changed
 
     async def _change(self, key, value):
+        connected = self.session is not None
         try:
             result = await self._call(call.ChangeConfiguration(key=key, value=value))
         except asyncio.CancelledError:
             raise
-        except Exception:
+        except ProtocolError:
             return False
-        return result.status in ('Accepted', 'RebootRequired')
+        except Exception:
+            if connected:  # The answer is missing; the charger may have applied the setting.
+                report_write(self.on_write, 'meter_config', key)
+            return False
+        accepted = result.status in ('Accepted', 'RebootRequired')
+        if accepted:
+            report_write(self.on_write, 'meter_config', key)
+        return accepted
 
     async def _trigger(self, message):
         if not self.remote_trigger or self.session is None:
@@ -498,7 +508,18 @@ class Server:
                 'startSchedule':start.isoformat(), 'chargingRateUnit':self.rate_unit,
                 'chargingSchedulePeriod':periods}})
 
+    def _report_command(self, message):
+        """Tell the write monitor which command went to the charger; never the RFID tag."""
+        if isinstance(message, call.RemoteStartTransaction):
+            report_write(self.on_write, 'remote_start', True)
+        elif isinstance(message, call.SetChargingProfile):
+            schedule = message.cs_charging_profiles['chargingSchedule']
+            limit = schedule['chargingSchedulePeriod'][0]['limit']
+            report_write(self.on_write, 'charging_profile', f"{limit:g} {schedule['chargingRateUnit']}")
+
     def request(self, message):
+        sent = []
+
         async def send():
             if self.session is None:
                 raise OCPPError('OCPP charge point is not connected', reason='ocpp_not_connected')
@@ -509,6 +530,7 @@ class Server:
                 unsafe = positive and not self.healthy_for_charging()
             if unsafe:
                 raise OCPPError('OCPP command requires healthy status and fresh measurements', reason='ocpp_unsafe_state')
+            sent.append(True)
             result = await self.session.call(message, suppress=False)
             if getattr(result, 'status', None) != 'Accepted':
                 raise OCPPError('OCPP command was rejected', reason='ocpp_command_rejected')
@@ -517,19 +539,25 @@ class Server:
             raise OCPPError('OCPP listener is unavailable')
         pending = asyncio.run_coroutine_threadsafe(send(), self.loop)
         try:
-            return pending.result(timeout=COMMAND_TIMEOUT_S)
+            result = pending.result(timeout=COMMAND_TIMEOUT_S)
         except OCPPError:
             pending.cancel()
             raise
         except TimeoutError:
             pending.cancel()
+            if sent:
+                report_write(self._report_command, message)
             raise OCPPError('OCPP command timed out', reason='ocpp_command_timeout') from None
         except ProtocolError:
             pending.cancel()
             raise OCPPError('OCPP command was rejected', reason='ocpp_command_rejected') from None
         except Exception:
             pending.cancel()
+            if sent:
+                report_write(self._report_command, message)
             raise OCPPError('OCPP command was not confirmed') from None
+        report_write(self._report_command, message)
+        return result
 
     def close(self):
         self.closed = True

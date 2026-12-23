@@ -702,3 +702,45 @@ def test_a_positive_command_needs_a_healthy_charge_point(listener):
     with pytest.raises(OCPPError) as error:
         listener.request(call.RemoteStartTransaction(id_tag='eos', connector_id=1))
     assert error.value.reason == 'ocpp_unsafe_state'
+
+
+def test_the_write_monitor_hears_confirmed_commands_without_the_rfid_tag():
+    configuration={'SupportedFeatureProfiles':'Core,SmartCharging','MeterValuesSampledData':'Energy.Active.Import.Register',
+        'MeterValueSampleInterval':'60'}
+    async def scenario():
+        reported=[]
+        async with station(configuration=configuration, boot=False) as (box,cp,_,_):
+            box.write_listener=lambda *values: reported.append(values)
+            await cp.call(call.BootNotification(charge_point_vendor='Simulator',charge_point_model='Test'))
+            await until(lambda: box.server.setup_state != 'pending')
+            assert ('meter_config','MeterValuesSampledData') in reported
+            await cp.status('Preparing')
+            await cp.meter(0)
+            reported.clear()
+            await asyncio.to_thread(box.charge,10,await asyncio.to_thread(read,box))
+            assert reported == [('charging_profile','10 A'),('remote_start',True)]
+            await asyncio.gather(*cp.tasks)
+            # A rejected limit changes nothing and is not counted.
+            reported.clear()
+            cp.profile_status='Rejected'
+            await cp.meter(6900)
+            state=await asyncio.to_thread(read,box)
+            with pytest.raises(OCPPError):
+                await asyncio.to_thread(box.charge,8,state)
+            assert reported == []
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize('answer,counted', [
+    (None, False), ('Rejected', False), (RuntimeError('broken socket'), True), ('hang', True),
+], ids=['not_connected', 'rejected', 'transport_error', 'timeout'])
+def test_the_write_monitor_counts_a_command_whose_answer_is_lost(listener, monkeypatch, answer, counted):
+    monkeypatch.setattr(_ocpp_server, 'COMMAND_TIMEOUT_S', .1)
+    reported = []
+    listener.on_write = lambda *values: reported.append(values)
+    listener.session = None if answer is None else Answering(answer)
+    message = call.SetChargingProfile(connector_id=1, cs_charging_profiles={
+        'chargingSchedule': {'chargingRateUnit': 'W', 'chargingSchedulePeriod': [{'startPeriod': 0, 'limit': 0.}]}})
+    with pytest.raises(OCPPError):
+        listener.request(message)
+    assert reported == ([('charging_profile', '0 W')] if counted else [])

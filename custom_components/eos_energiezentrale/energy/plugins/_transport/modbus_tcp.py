@@ -5,6 +5,8 @@ import ipaddress
 import re
 from time import monotonic, sleep
 
+from ...sdk import report_write
+
 # Some devices (e.g. Victron GX) acknowledge a write before the new value can be read back.
 CONFIRM_TIMEOUT = 1.0
 CONFIRM_INTERVAL = 0.1
@@ -21,6 +23,12 @@ class ModbusError(OSError):
         super().__init__(message)
         self.exception_code = exception_code
         self.reason = reason
+
+
+def register_value(words):
+    """The signed number a register write sent: one word, or two words (high word first)."""
+    number = words[0] if len(words) == 1 else words[0] << 16 | words[1]
+    return number - (1 << 16 * len(words)) if number >= 1 << 16 * len(words) - 1 else number
 
 
 def checked_host(host):
@@ -53,6 +61,10 @@ class ModbusTCP:
         self._connection = None
         # Counts opened connections; a new one can mean a restarted device.
         self.opened = 0
+        #: Called with (address, words) after a write the device acknowledged or may have received.
+        self.on_write = None
+        # True once the last request left this host completely.
+        self._sent = False
 
     @property
     def connected(self):
@@ -98,12 +110,14 @@ class ModbusTCP:
         try:
             connection.settimeout(self.timeout)
             connection.sendall(header + pdu)
+            self._sent = True
             first = self._receive(connection, 7, deadline)
         except (ConnectionError, ModbusError) as error:
             self.close()
             # A kept connection the device closed while idle is opened again once; the
             # request never reached the device, and register writes are idempotent anyway.
             if kept and (isinstance(error, ConnectionError) or error.reason == "connection_closed"):
+                self._sent = False
                 return None
             raise
         except BaseException:
@@ -152,7 +166,15 @@ class ModbusTCP:
             raise ValueError("Invalid Modbus write range")
         data = struct.pack(">" + "H" * len(values), *values)
         expected = struct.pack(">HH", address, len(values))
-        response = self._request(16, expected + bytes([len(data)]) + data)
+        self._sent = False
+        try:
+            response = self._request(16, expected + bytes([len(data)]) + data)
+        except BaseException as error:
+            # A lost answer may follow a write that arrived; a rejected one changed nothing.
+            if self._sent and getattr(error, "reason", None) != "rejected":
+                report_write(self.on_write, address, list(values))
+            raise
+        report_write(self.on_write, address, list(values))
         if response != expected:
             raise ModbusError("Modbus write was not acknowledged", reason="not_acknowledged")
         # Read back until the device reports the value, bounded in time; never accept a different value.
