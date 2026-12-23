@@ -25,7 +25,8 @@ class WriteMonitorService:
         self.task = None
         self.flushed_at = monotonic()
         try:
-            self.monitor = WriteMonitor(Path(coordinator.app.config.directory) / FILE)
+            self.monitor = WriteMonitor(Path(coordinator.app.config.directory) / FILE,
+                                        zone=coordinator.app.config.zone)
             watch_controller(self.monitor, coordinator.app)
         except Exception as error:  # Observation only: the integration runs without it.
             _LOGGER.warning('write_monitor setup_failed: %s', type(error).__name__)

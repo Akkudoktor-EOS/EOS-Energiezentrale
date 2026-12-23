@@ -802,15 +802,9 @@ schreibt deshalb nur, was sich wirklich ändert:
   Wert wird danach erst nach sechs Stunden wieder geschrieben, sodass ein Wechselrichter, der
   zwischendurch aus war, trotzdem noch nachzieht (höchstens vier Schreibvorgänge am Tag und
   Einstellung statt 144). Ändert sich der Sollwert, wird er sofort geschrieben.
-- **Schreibzähler.** Die Diagnose der Integration führt je Gerät `writes`: je Tag und Einstellung
-  die Zahl der Schreibvorgänge (die letzten sieben Tage, nach Name der Einstellung, ohne Entitäten;
-  nach einem Neustart beginnt der Zähler neu). Ein vorhandener Diagnosesensor eignet sich nicht
-  dafür: Die Sensoren für Plan, Freigabe und bestätigte Grenzen sind je ein Schalter für die ganze
-  Regelung, der Probebetriebssensor zeigt nur den letzten Befehl und nur im Probebetrieb. Schreibt
-  das Plugin eine Einstellung an einem Tag öfter als 48 Mal, steht einmal je Einstellung und Tag
-  eine Warnung im Log (`SolarAssistant setting written … times today`). 48 ist das Doppelte des
-  Takts, den ein stündlicher Planwechsel erzeugt (24 am Tag), und kommt nur bei flatternden Werten
-  oder einem Wert vor, der nicht ankommt.
+- **Schreibzähler.** Die Befehle zählt wie bei allen Geräten der
+  [Schreibmonitor](DOCS.md#schreibbefehle-zählen), je Einstellung; er warnt auch im Log, wenn eine
+  Einstellung an einem Tag öfter als 48 Mal geschrieben wird.
 - Der Probebetrieb schreibt nichts und zählt nichts.
 
 Ein normaler Tag (Spannung schwankt um ±0,5 V, einmal Netzladen in der Nacht, einige Stunden
@@ -1368,7 +1362,9 @@ der Einstellung ohne Adressen oder Kennungen; seinen Text führen die Sprachdate
 `write_sources()` sie als `(name, treiber)`. Nennt der Hersteller eine Haltbarkeit oder hält er
 Einstellungen im Arbeitsspeicher, steht das mit Quelle in `write_durability`
 (`WriteDurability(cycles=…, maker=…, source_url=…, volatile=…)`); ohne belegte Angabe bleibt der
-Vorgabewert, eigene Grenzen werden nicht erfunden.
+Vorgabewert, eigene Grenzen werden nicht erfunden. Bei Speichern warnt der Schreibmonitor im Log,
+wenn eine Einstellung an einem Tag öfter als 48 Mal befohlen wird (außer den Einstellungen in
+`volatile`); ein Plugin braucht dafür keinen eigenen Zähler.
 
 Ein Plugin mit eigenem Transport kann den Probebetrieb trotzdem anbieten, wenn es `shadow_capable = True`
 setzt (Klassenattribut von `WallboxDriver`). Es übergibt dann **jeden** Schreibzugriff zuerst an

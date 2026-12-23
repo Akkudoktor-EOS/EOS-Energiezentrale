@@ -59,9 +59,8 @@ Wie die Regelung mit dem Plugin arbeitet:
   `current_step_a` (Vorgabe 2 A) oder `current_step_percent` (Vorgabe 5 %) des Sollwerts vom
   gemeldeten abweicht, je nachdem, was größer ist; eine schwankende Batteriespannung schreibt ihn
   nicht in jedem Zyklus neu. 0 A, das Maximum (auch bei der Rückgabe) und der Strom, den eine
-  Stützentladung braucht, werden immer sofort und genau geschrieben. Die Diagnose zählt die
-  Schreibvorgänge je Einstellung und Tag (sieben Tage, ohne Entitäten); mehr als 48 an einem Tag
-  schreibt einmal eine Warnung ins Log. Die Spannung für die Umrechnung gilt `voltage_max_age_s`
+  Stützentladung braucht, werden immer sofort und genau geschrieben. Die Befehle zählt die Seite
+  [Schreibbefehle](#schreibbefehle-zählen). Die Spannung für die Umrechnung gilt `voltage_max_age_s`
   (Vorgabe 30 min) als aktuell; danach, bei `unavailable` oder `unknown` rechnet das Plugin mit der
   zuletzt gemessenen weiter (bis zu sieben Tage), die Nennspannung nur bis zur ersten Messung.
   Details in [PLUGINS.md](PLUGINS.md#schreibvorgänge-sparen).
@@ -286,6 +285,13 @@ Nicht erfasst: Änderungen durch andere Programme, die App des Herstellers, Auto
 SolarAssistant selbst, das Schreiben nach EOS (kein Gerät) sowie Plugins mit eigenem Transport, die
 `written` nicht aufrufen. Ruft Home Assistant einen Dienst für eine nicht verfügbare Entität auf,
 ohne einen Fehler zu melden, wird der Befehl mitgezählt.
+
+Wird eine Einstellung eines Speichers oder Wechselrichters an einem Tag (Ortszeit) öfter als 48 Mal
+befohlen, steht einmal je Einstellung und Tag eine Warnung im Log (`write_monitor frequent_writes`).
+Ein stündlicher Planwechsel erzeugt höchstens 24, mehr deutet auf flatternde Werte oder einen Wert,
+der nicht ankommt. Keine Warnung gibt es für Wallboxen, Haushaltsgeräte und Einstellungen, die das
+Gerät nur im Arbeitsspeicher hält. Dieser Zähler steht nur im Arbeitsspeicher und beginnt nach einem
+Neustart neu.
 
 Gespeichert werden Stundensummen (Stunde in UTC, Gerät, Einstellung, Anzahl, davon mit geändertem
 Wert) für 400 Tage und die letzten 100 Befehle mit Wert, in `writes.sqlite3` im Datenverzeichnis der

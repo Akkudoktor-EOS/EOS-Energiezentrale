@@ -287,3 +287,75 @@ def test_shadow_mode_is_not_counted(directory):
         site.tick(seconds)
     assert site.ha.writes == [] and site.commands('vehicle')
     assert source.read()['hours'] == {} and source.read()['recent'] == []
+
+
+def often(caplog):
+    return [record.getMessage() for record in caplog.records if 'write_monitor frequent_writes' in record.getMessage()]
+
+
+def test_a_storage_setting_commanded_more_than_48_times_a_day_is_logged_once(directory, caplog):
+    source = monitor(directory)
+    heard = source.watch('battery:primary', 'battery', 'Private Name', 'solarassistant', DEYE)
+    caplog.set_level(logging.WARNING)
+    for index in range(48):
+        heard('max_charge_current', index)
+    assert often(caplog) == []
+    for index in range(20):
+        heard('max_charge_current', index)
+    assert len(often(caplog)) == 1
+    message = often(caplog)[0]
+    assert 'plugin=solarassistant' in message and 'setting=max_charge_current' in message
+    assert 'Private Name' not in message
+    # Every setting has its own count and warning; a repeated value counts as a command too.
+    for _ in range(49):
+        heard('grid_charge', True)
+    assert len(often(caplog)) == 2 and 'setting=grid_charge' in often(caplog)[1]
+    # A setting the inverter keeps in working memory wears nothing.
+    for index in range(100):
+        heard('remote_power', index)
+    assert len(often(caplog)) == 2
+
+
+def test_the_warning_counts_per_local_day_and_comes_again_on_the_next(directory, caplog):
+    clock = Clock(datetime(2026, 11, 8, 22, 30, tzinfo=timezone.utc))  # 23:30 in Berlin
+    source = WriteMonitor(directory / 'writes.sqlite3', clock, zone=BERLIN)
+    heard = source.watch('battery:primary', 'battery', None, 'deye_modbus')
+    caplog.set_level(logging.WARNING)
+
+    def commands(count):
+        for index in range(count):
+            heard('max_charge_current', index)
+        return len(often(caplog))
+
+    assert commands(40) == 0
+    clock.now += timedelta(hours=1)  # The next day in Berlin, still the 8th in UTC.
+    assert commands(48) == 0
+    assert commands(1) == 1
+    clock.now += timedelta(days=1)
+    assert commands(48) == 1
+    assert commands(1) == 2
+
+
+def test_only_storage_is_warned_about_not_wallboxes_or_appliances(directory, caplog):
+    source = monitor(directory)
+    caplog.set_level(logging.WARNING)
+    for key, kind in (('wallbox', 'wallbox'), ('appliance:one', 'appliance'), ('battery:primary', 'battery')):
+        heard = source.watch(key, kind, None, f'{kind}_plugin')
+        for index in range(60):
+            heard('current', index)
+    assert [message for message in often(caplog) if 'plugin=battery_plugin' not in message] == []
+    assert len(often(caplog)) == 1
+
+
+def test_the_warning_goes_on_when_the_file_is_damaged(directory, caplog):
+    path = directory / 'writes.sqlite3'
+    path.write_bytes(b'not a database' * 100)
+    source = monitor(directory)
+    heard = source.watch('battery:primary', 'battery', None, 'deye_modbus')
+    heard('current', 0)
+    source.flush()
+    assert source.status == 'unreadable'
+    caplog.set_level(logging.WARNING)
+    for index in range(48):
+        heard('current', index)
+    assert len(often(caplog)) == 1
