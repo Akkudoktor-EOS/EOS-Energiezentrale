@@ -830,6 +830,24 @@ statt 388 Schreibvorgänge.
   Regel „nur mit frischem Ladestand über dem Minimum entladen“ gibt es im Kern nicht; mit
   Automatik entlädt der Wechselrichter bis zu seiner eigenen Grenze.
 
+## Wiederholter Stopp der Wallbox
+
+Soll eine Wallbox nicht laden (kein Fahrzeug, kein Ladebedarf, zu wenig Überschuss), stoppt die
+Regelung sie einmal und wiederholt den Stopp nicht in jedem Zyklus. Das gilt nur, solange
+alles zusammen zutrifft:
+
+- Der letzte Befehl an diese Wallbox war ein erfolgreicher Stopp; seit diesem sind weniger als
+  15 Minuten vergangen (`STOP_REPEAT_S`).
+- Die aktuelle Messung zeigt sie gesperrt, mit Status „verbunden“ oder „getrennt“ und höchstens
+  30 W.
+- Das Gerät hält den Stopp selbst: go-e meldet `frc=1`, OCPP hat das eigene 0-A-Profil bestätigt.
+
+Sonst wird sofort gestoppt: wenn sie lädt, freigibt oder Leistung zieht, bei fehlender, alter
+oder widersprechender Messung, über der Netzbezugsgrenze, bei Rückgabe und Abschalten der
+Steuerung, nach Fehlern und nach einem Neustart. Nach 15 Minuten folgt der Stopp zur
+Absicherung erneut. Wird die Sperre am Gerät anders gelöst, sieht die Regelung das im nächsten
+Zyklus und stoppt dann.
+
 ## go-e Charger direkt über die lokale HTTP-API v2
 
 Das Plugin **go-e Charger – lokale HTTP-API v2** (`goe_http_v2`) steuert einen
@@ -1454,6 +1472,10 @@ freigegebenes, angeschlossenes Fahrzeug keinen Strom aufnimmt, mit einer festen 
 aus `energy/sdk/failures.py` (`IDLE_REASONS`) oder `None`. Die Energiezentrale nutzt
 sie nur für den Hinweis „Fahrzeug lädt trotz Freigabe nicht“; Fehler darin ändern die
 Regelung nicht.
+Optional ist auch `stop_holds(self)` ohne Geräteabfrage: Kann die Ladefreigabe im Messwert „aus“
+sein, ohne dass der eigene Stopp im Gerät gesetzt ist, liefert es dann `False`, und die Regelung
+stoppt erneut (siehe [Wiederholter Stopp der Wallbox](#wiederholter-stopp-der-wallbox)).
+Vorgabe ist `True`.
 Schaltet ein Wallbox-Plugin über einen HA-Schalter frei, beweist dessen „aus“ kurz nach dem
 Start noch keinen Stopp: Home Assistant zeigt den eigenen Start womöglich noch nicht.
 `PendingStart` aus `energy/sdk` merkt sich den eigenen Start (`begin()` vor dem Einschalten,
