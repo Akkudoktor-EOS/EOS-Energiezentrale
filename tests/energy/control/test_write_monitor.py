@@ -10,11 +10,12 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from custom_components.eos_energiezentrale.energy.adapters import write_log
+from custom_components.eos_energiezentrale.energy.control.fleet import FleetController
 from custom_components.eos_energiezentrale.energy.control.write_monitor import WriteMonitor, stored_value, watch_controller
 from custom_components.eos_energiezentrale.energy.sdk.contracts import WriteDurability
 from custom_components.eos_energiezentrale.energy.views.writes import report_request, write_report
 
-from helpers.common import NOW, temporary_project_directory
+from helpers.common import DEFAULTS, NOW, temporary_project_directory
 from helpers.shadow import ShadowSite
 
 BERLIN = ZoneInfo('Europe/Berlin')
@@ -258,6 +259,22 @@ def test_the_controller_sends_the_same_commands_with_and_without_the_monitor(dir
             return heard
 
     assert run(ShadowSite(directory / 'broken'), Broken()) == plain
+
+
+def test_a_site_with_assigned_cars_counts_its_storage_and_every_wallbox(directory):
+    # With cars the storage driver sits behind the shared site; the listener must reach it there.
+    cars = {'vehicles': json.dumps([{'id': 'first', 'name': 'Car A', 'resource': DEFAULTS['vehicle_resource']}])}
+    plain = run(ShadowSite(directory / 'plain', **cars))
+    source = monitor(directory)
+    watched = ShadowSite(directory / 'watched', **cars)
+    assert isinstance(watched.app, FleetController)
+    assert run(watched, source) == plain
+    counted = {device: sum(count for count, _ in source.read(lambda keys, totals, device=device: device)['hours'].values())
+               for device in source.read()['devices']}
+    assert set(counted) == {'battery:primary', 'wallbox:first'}
+    storage = set(watched.app.battery_driver.ids.values())
+    assert counted['battery:primary'] == sum(entity in storage for entity, _ in plain) > 0
+    assert sum(counted.values()) == len(plain)
 
 
 def test_shadow_mode_is_not_counted(directory):
