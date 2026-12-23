@@ -1,9 +1,11 @@
 """Direct GX protocol behavior against a fragmented Modbus TCP server."""
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 
 from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_tcp import ModbusError
+from custom_components.eos_energiezentrale.energy.plugins import victron_modbus
 from custom_components.eos_energiezentrale.energy.sdk.contracts import UnsupportedFeature
 from custom_components.eos_energiezentrale.energy.control.devices import DeviceSite
 from custom_components.eos_energiezentrale.energy.control.drivers import BATTERY_DRIVERS
@@ -267,6 +269,79 @@ def test_connection_errors_do_not_reuse_a_cached_reading_and_recovery_needs_no_r
         assert not server.writes
         server.reject=False;server.registers[843]=65
         assert driver.read({},NOW).soc==65
+
+
+def without_ess_service(driver,code=10):
+    """A GX without the ESS service (hub4), as with a Multi RS: it answers 2716 with exception 10."""
+    original_read=driver.client.read
+    def read(address,count):
+        if address==2716:raise ModbusError('private response',exception_code=code)
+        return original_read(address,count)
+    return patch.object(driver.client,'read',side_effect=read)
+
+
+@pytest.mark.parametrize('call',[lambda driver:driver.apply(command('grid_charge',2000,0),{}),lambda driver:driver.release({})])
+def test_a_gx_without_ess_service_names_the_cause_before_any_limit_is_written(call,immediate_notices):
+    with gx() as (driver,server,_):
+        with without_ess_service(driver):
+            with pytest.raises(ModbusError) as failure:call(driver)
+        assert failure.value.reason=='ess_service_missing'
+        assert not server.writes
+        details=driver.telemetry_status[0]['details']
+        assert (details['stage'],details['address'],details['reason'])==('ess_service',2716,'ess_service_missing')
+
+
+def ess_service_checks(server):
+    return sum(1 for request in server.requests if request[0]!=16 and request[2:]==(2716,2))
+
+
+def test_the_ess_service_is_confirmed_once_per_connection_while_the_settings_guard_is_refreshed():
+    with gx() as (driver,server,_):
+        driver.apply(command('grid_charge',2000,0),{})
+        checks=ess_service_checks(server)
+        settings=sum(1 for request in server.requests if request[2]==2900)
+        later=victron_modbus.time.monotonic()+victron_modbus.GUARD_REFRESH_S+1
+        with patch.object(victron_modbus,'time',SimpleNamespace(monotonic=lambda:later)):
+            driver.apply(command('grid_charge',2500,0),{})
+        assert sum(1 for request in server.requests if request[2]==2900)>settings
+        # Within the connection only the read-back of the new setpoint touches 2716 again.
+        refreshed=ess_service_checks(server)-checks
+        assert refreshed==checks-1
+        driver.client.close()
+        driver.apply(command('grid_charge',3000,0),{})
+        assert ess_service_checks(server)-checks-refreshed==checks
+
+
+def test_an_ess_service_lost_later_is_named_at_the_setpoint_and_checked_again():
+    with gx() as (driver,server,_):
+        driver.apply(command('grid_charge',2000,0),{})
+        writes=len(server.writes)
+        with without_ess_service(driver):
+            with pytest.raises(ModbusError) as failure:driver.apply(command('grid_charge',2500,0),{})
+            assert failure.value.reason=='ess_service_missing'
+            assert not any(address==2716 for address,_ in server.writes[writes:])
+            with pytest.raises(ModbusError) as failure:driver.apply(command('grid_charge',2500,0),{})
+            assert failure.value.reason=='ess_service_missing'
+            assert driver.telemetry_status[0]['details']['stage']=='ess_service'
+        driver.apply(command('grid_charge',2500,0),{})
+        assert target(server)==3500
+
+
+def test_other_answers_of_the_ess_setpoint_register_keep_their_own_cause():
+    with gx() as (driver,server,_):
+        with without_ess_service(driver,code=11):
+            with pytest.raises(ModbusError) as failure:driver.release({})
+        assert failure.value.reason!='ess_service_missing'
+        assert not server.writes
+
+
+def test_legacy_firmware_uses_the_settings_register_and_needs_no_ess_service(caplog):
+    with gx(legacy_control_enabled=True,release_setpoint=-50) as (_,server,params):
+        server.registers.update({834:0x0349,2700:2000})
+        restarted=BATTERY_DRIVERS['victron_modbus'](None,params)
+        with without_ess_service(restarted):restarted.release({})
+        assert server.writes[0]==(2700,[(-50)&65535])
+        assert not any(address==2716 for _,_,address,_ in server.requests)
 
 
 def test_forced_export_requires_separate_permission_before_any_io():

@@ -549,6 +549,7 @@
     "notice.runtime_telemetry_missing": "Der Speicher meldet keinen gültigen Ladestand oder Betriebszustand; die Steuerung wurde abgeschaltet. Zustand des Akkus und die Verbindung prüfen und die Steuerung danach wieder übernehmen.",
     "notice.runtime_device_identity": "Am konfigurierten Anschluss antwortet nicht das erwartete Gerät; die Steuerung wurde abgeschaltet. Adresse und Modbus-Einheit prüfen und die Steuerung danach wieder übernehmen.",
     "notice.runtime_power_limits_invalid": "Der Speicher meldet ungültige Lade- oder Entladegrenzen; die Steuerung wurde abgeschaltet. Zustand des Akkus prüfen und die Steuerung danach wieder übernehmen.",
+    "notice.runtime_ess_service_missing": "Der Victron GX bietet keine ESS-Regelung (Dienst hub4) für den Netz-Sollwert an; die Steuerung wurde abgeschaltet, es wurde nichts geschrieben. Wechselrichter der RS-Serie (z. B. Multi RS) regeln ESS im Gerät und lassen sich darüber nicht steuern. Bei MultiPlus oder Quattro prüfen, ob ESS eingerichtet ist.",
     "action.interface": "UI-Dateien",
     "weather.clear-night": "Klare Nacht",
     "weather.cloudy": "Bewölkt",

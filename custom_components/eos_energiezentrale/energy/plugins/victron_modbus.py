@@ -91,7 +91,7 @@ class VictronModbus(BatteryDriver):
         self.phases=int(v['phases']);self.enabled=v['control_enabled']
         self._firmware=None;self._legacy_warning=False;self._legacy_guard_warning=False
         self._identity_at=None;self._guard_at=None;self._system_block=True;self._source=None
-        self._identity_connection=self._guard_connection=None
+        self._identity_connection=self._guard_connection=self._ess_service_connection=None
         self._configured_firmware=configured_firmware(v['firmware_version'])
         self._firmware_notice=None
         self.read_diagnostics={'phases':self.phases,
@@ -343,15 +343,44 @@ class VictronModbus(BatteryDriver):
                 self._legacy_guard_warning=True
         else:
             if dynamic_ess!=0: raise ModbusError('Dynamic ESS must be disabled')
+        if self._firmware>=0x0350 and self._ess_service_connection!=self.client.opened:
+            self._ess_service()
+
+    def _ess_service(self):
+        """The volatile grid setpoint (2716/2717) belongs to the GX ESS service (hub4).
+
+        Inverter/chargers of the RS series (e.g. Multi RS) run ESS in the device; the GX then has
+        no hub4 service and answers its registers with exception 10 (gateway path unavailable,
+        dbus-modbustcp ServiceError). The service depends on the installed devices, so it is
+        confirmed once per connection before any limit is written; a later exception 10 on the
+        setpoint clears the confirmation (``_ess_service_missing``). A missing service is not
+        cached, so a changed GX installation is recognised at the next control attempt.
+        """
+        try:
+            self._registers(2716,2,'ess_service')
+        except ModbusError as error:
+            if error.exception_code!=10:raise
+            self._ess_service_missing()
+        self._ess_service_connection=self.client.opened
+
+    def _ess_service_missing(self):
+        self._ess_service_connection=None
+        self._operation_context['reason']='ess_service_missing'
+        raise ModbusError('GX has no ESS service for the grid setpoint',exception_code=10,
+                          reason='ess_service_missing') from None
 
     def _write(self,address,words):
-        if self._registers(address,len(words),'control_readback')!=words:
-            self._operation_context={'stage':'write_confirmation','unit':100,'address':address,'count':len(words)}
-            try: self.client.write(address,words)
-            except OSError as error:
-                self._operation_context['exception_code']=getattr(error,'exception_code',None)
-                if getattr(error,'reason',None): self._operation_context['reason']=error.reason
-                raise
+        try:
+            if self._registers(address,len(words),'control_readback')!=words:
+                self._operation_context={'stage':'write_confirmation','unit':100,'address':address,'count':len(words)}
+                try: self.client.write(address,words)
+                except OSError as error:
+                    self._operation_context['exception_code']=getattr(error,'exception_code',None)
+                    if getattr(error,'reason',None): self._operation_context['reason']=error.reason
+                    raise
+        except OSError as error:
+            if address==2716 and getattr(error,'exception_code',None)==10:self._ess_service_missing()
+            raise
 
     def _setpoint_command(self,watts,*,parameter=None):
         if self._firmware<0x0350:

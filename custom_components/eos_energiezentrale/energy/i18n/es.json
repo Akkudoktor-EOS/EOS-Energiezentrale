@@ -549,6 +549,7 @@
     "notice.runtime_telemetry_missing": "La batería no informa de un estado de carga o de funcionamiento válido; se ha desactivado el control. Revisa la batería y la conexión y vuelve a tomar el control.",
     "notice.runtime_device_identity": "En la conexión configurada no responde el dispositivo esperado; se ha desactivado el control. Revisa la dirección y la unidad Modbus y vuelve a tomar el control.",
     "notice.runtime_power_limits_invalid": "La batería informa de límites de carga o descarga no válidos; se ha desactivado el control. Revisa la batería y vuelve a tomar el control.",
+    "notice.runtime_ess_service_missing": "El Victron GX no ofrece control ESS (servicio hub4) para la consigna de red; se ha desactivado el control y no se ha escrito nada. Los inversores/cargadores de la serie RS (p. ej. Multi RS) regulan el ESS en el propio equipo y no se pueden controlar así. Con un MultiPlus o Quattro, comprueba que el ESS esté configurado.",
     "action.interface": "Archivos de UI",
     "weather.clear-night": "Noche despejada",
     "weather.cloudy": "Nublado",

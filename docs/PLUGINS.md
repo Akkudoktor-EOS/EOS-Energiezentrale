@@ -141,7 +141,10 @@ Protokollreferenzen: [HA-Fronius-Notstromsensor](https://github.com/home-assista
 Ohne weitere HA-Integration: **Victron GX direct Modbus TCP** (`victron_modbus`)
 verbindet das GX-Gerät direkt über dessen IP-Adresse. Es liest Systemmesswerte
 und bietet optionale ESS-Mode-2-Steuerung mit bestätigten Registerwerten.
-[Direkte Anbindung einrichten](VICTRON_MODBUS.md).
+Gesteuert werden nur MultiPlus- und Quattro-Anlagen (VE.Bus). Wechselrichter der
+RS-Serie (z. B. Multi RS) regeln ESS im Gerät; der GX bietet dafür keinen
+Netz-Sollwert an, die Steuerung schaltet sich mit `ess_service_missing` ab, Lesen
+funktioniert weiter. [Direkte Anbindung einrichten](VICTRON_MODBUS.md).
 
 `victron_gx` verbindet die offizielle HA-Integration **Victron GX**;
 `victron_ha` verbindet **Victron Venus MQTT** aus HACS. Beide übernehmen Messwerte

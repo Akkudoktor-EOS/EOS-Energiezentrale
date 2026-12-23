@@ -549,6 +549,7 @@
     "notice.runtime_telemetry_missing": "The storage reports no valid state of charge or running state; control was switched off. Check the battery and the connection, then take over control again.",
     "notice.runtime_device_identity": "The expected device does not answer at the configured connection; control was switched off. Check the address and Modbus unit, then take over control again.",
     "notice.runtime_power_limits_invalid": "The storage reports invalid charge or discharge limits; control was switched off. Check the battery, then take over control again.",
+    "notice.runtime_ess_service_missing": "The Victron GX offers no ESS control (hub4 service) for the grid setpoint; control was switched off and nothing was written. Inverter/chargers of the RS series (e.g. Multi RS) run ESS in the device and cannot be controlled this way. With a MultiPlus or Quattro, check that ESS is set up.",
     "action.interface": "UI files",
     "weather.clear-night": "Clear night",
     "weather.cloudy": "Cloudy",
