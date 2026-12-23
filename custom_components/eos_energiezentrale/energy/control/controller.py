@@ -2439,7 +2439,7 @@ class Controller:
         return None if self.vehicle_plan_ready(now) else "plan_pending"
 
     def snapshot(self, now, *, pv_share=1):
-        from .charge_plans import plan_view
+        from .charge_plans import plan_view, plans_revision
         with self.lock:
             # A pending background retry must not delay the warning threshold.
             self.report_forecast_availability(now)
@@ -2484,6 +2484,7 @@ class Controller:
                         + timedelta(hours=24)) if current else None
             return {"power_supply": supply_view(self.power_supply, now),
                     "charge_plan_view": plan_view(self.config.daily, now, self.config.zone),
+                    "charge_plans_revision": plans_revision(self.config.daily),
                     "eos_run": self.eos_run_state(now),
                     "vehicle_forecast_source": projection,
                     "charge_target_soc": self.goal_target(now),

@@ -328,6 +328,15 @@ Die Oberfläche passt sich schmalen Bildschirmen an. Hier der obere Bereich der
 
 </details>
 
+### Schreibbefehle an Geräte
+
+Viele Wechselrichter speichern jede geänderte Einstellung dauerhaft, und dieser Speicher verträgt nur
+eine begrenzte Zahl an Änderungen. Die Seite **Schreibbefehle** (verlinkt von der Speicherseite, von
+**Geräte** und aus den Einstellungen) zeigt, wie oft die Energiezentrale Speicher, Wallbox und
+Haushaltsgeräte schaltet: je Stunde, Tag oder Monat, je Einstellung und hochgerechnet auf ein Jahr.
+Sie zählt nur und ändert nichts an der Steuerung.
+[Was genau gezählt wird](docs/DOCS.md#schreibbefehle-zählen).
+
 ## Installation
 
 Für die anschließende EOS-Konfiguration steht unter **Einstellungen → EOS-Assistent**
