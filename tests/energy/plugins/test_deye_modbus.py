@@ -54,6 +54,51 @@ def test_wrong_profile_is_rejected_before_any_write(address,value):
         assert not server.writes
 
 
+V104_IDENTITY={0:0x0005,2:0x0104,22:0xFFFF,23:0,24:6}
+
+
+def v104(server):
+    """Registers of a SUN-12K-SG04LP3-EU on protocol V104 without the remote-control block."""
+    server.registers.update(V104_IDENTITY)
+    server.registers.update(dict.fromkeys(range(1100,1122),0xFFFF))
+
+
+def test_protocol_v104_without_profile_registers_still_provides_measurements():
+    with deye(enabled=False) as (driver,server,_):
+        v104(server)
+        value=driver.read({},NOW)
+        assert (value.soc,value.discharge)==(60,600)
+        assert value.measurements['solar'].value==5000 and value.measurements['grid'].value==1200
+        assert not server.writes
+
+
+def test_protocol_v104_without_remote_block_names_the_firmware_and_writes_nothing():
+    with deye() as (driver,server,_):
+        v104(server)
+        with pytest.raises(ModbusError,match='no remote-control block'):
+            driver.apply(BatteryCommand('grid_charge',1200),{})
+        with pytest.raises(ModbusError,match='no remote-control block'):
+            driver.release({})
+        assert not server.writes and not driver.owns_remote
+
+
+@pytest.mark.parametrize('registers',[
+    {2:0x0104,22:0x0403},        # V104 that fills 22 with another MPPT/phase layout.
+    {2:0x0104,0:0x0300},         # Single-phase hybrid on V104.
+    {2:0x0104,20:0},             # Other rating on V104.
+    {2:0x0105,22:0xFFFF},        # V105 must fill the profile registers.
+    {2:0x0105,24:6},
+    {2:0x0000,22:0xFFFF},        # No valid protocol version.
+    {2:0xFFFF,22:0xFFFF,24:6}])
+def test_profile_registers_are_only_waived_for_a_known_older_protocol(registers):
+    with deye(enabled=False) as (driver,server,_):
+        v104(server)
+        server.registers.update(registers)
+        with pytest.raises(ModbusError,match='Expected Deye'):
+            driver.read({},NOW)
+        assert not server.writes
+
+
 @pytest.mark.parametrize('mode,charge,discharge,expected',[
     ('grid_charge',2400,0,-200),('grid_discharge',0,2400,200),
     ('limits',3000,3000,150),('block_discharge',3000,3000,0),('limits',0,0,0)])

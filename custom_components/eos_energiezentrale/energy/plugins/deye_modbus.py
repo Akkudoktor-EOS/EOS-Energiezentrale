@@ -24,6 +24,17 @@ CONNECTION = (
 )
 
 
+# Register 2 holds the protocol version (0x0102 means 1.2). Registers 22 (MPPT
+# count and phases) and 24 (battery inputs) are only defined from V105 on: V104
+# firmware leaves 22 at 0xFFFF and returns values outside the V105 range in 24.
+OLDEST_PROTOCOL = 0x0100
+PROFILE_REGISTERS_PROTOCOL = 0x0105
+TWO_MPPT_THREE_PHASE = 0x0203
+UNSET = 0xFFFF
+# Firmware without the remote-control block 1100 (V105) answers 0xFFFF there.
+REMOTE_BLOCK_MISSING = 'Firmware has no remote-control block 1100 (reads 0xFFFF)'
+
+
 def signed(value):
     return value-65536 if value>=32768 else value
 
@@ -79,8 +90,13 @@ class DeyeConnection:
         rated=(data[20] | data[21]<<16)*.1
         # Do not apply a 12 kW LV power scale to an HP3, single-phase or
         # differently rated inverter merely because some registers respond.
+        if OLDEST_PROTOCOL<=data[2]<PROFILE_REGISTERS_PROTOCOL:
+            # An older protocol may still fill 22; a filled value must then match.
+            profile=data[22] in (TWO_MPPT_THREE_PHASE,UNSET)
+        else:
+            profile=data[22]==TWO_MPPT_THREE_PHASE and data[24] in (0,1)
         if (data[0] not in (0x0005,0x0500) or data[1]!=self.client.unit
-                or rated!=12000 or data[22]!=0x0203 or data[24] not in (0,1)):
+                or rated!=12000 or not profile):
             self.diagnostics['failure']={**self.context('identity',0,25),'type':'ModbusError'}
             raise ModbusError('Expected Deye 12 kW three-phase LV / two-MPPT profile')
         return rated
@@ -184,6 +200,7 @@ class DeyeModbus(BatteryDriver):
         # The public contract checks the configured command features first.
         self.connection.identity()
         remote=self.connection.registers(1100,11,'remote_mode')
+        if remote[0]==UNSET: raise ModbusError(REMOTE_BLOCK_MISSING)
         if remote[0] not in (0,1) or remote[0]==1 and not self.owns_remote:
             raise ModbusError('Remote mode unsupported or already controlled elsewhere')
         try:
@@ -241,6 +258,7 @@ class DeyeModbus(BatteryDriver):
         if not self.enabled: return
         self.connection.identity()
         mode=self.connection.registers(1100,1,'remote_mode')[0]
+        if mode==UNSET: raise ModbusError(REMOTE_BLOCK_MISSING)
         if mode!=0:
             if not self.owns_remote or mode!=1:
                 raise ModbusError('Unconfirmed foreign or unsupported remote mode')
