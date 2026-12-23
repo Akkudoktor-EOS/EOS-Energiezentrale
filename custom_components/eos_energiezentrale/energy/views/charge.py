@@ -9,6 +9,8 @@ from ..sdk.values import instant, number
 
 # Forecast charge power below this counts as a pause.
 CHARGING_W = 100
+# Measured charge power from which a vehicle counts as charging, the same on every page.
+CHARGING_NOW_W = 100
 # A charge interval counts as grid charging when more than this share comes from the grid.
 GRID_SHARE = .5
 # SoC tolerance when comparing with the goal.
@@ -164,6 +166,20 @@ def _immediate(rows, now, need_kwh, maximum_w, pv_price, efficiency):
     return None
 
 
+def charging_now(live):
+    """Whether the wallbox currently charges the vehicle, from its measured power."""
+    return (number(live.get('car')) or 0.) >= CHARGING_NOW_W
+
+
+def _goal_state(result, rows, departure, level_end):
+    """Whether the forecast reaches the goal by the departure; ``unknown`` while it ends before the departure."""
+    if departure is None or result['target_soc'] is None:
+        return None
+    if result['reached_at'] or level_end is not None and level_end >= result['target_soc'] - SOC_TOLERANCE:
+        return 'reached'
+    return 'missed' if level_end is not None and rows and rows[-1][1] >= departure else 'unknown'
+
+
 def charge_plan(data, now, pv_price_ct=None):
     """Explain the EOS charge plan of one vehicle until its departure."""
     live = data.get('live') or {}
@@ -187,7 +203,8 @@ def charge_plan(data, now, pv_price_ct=None):
               'soc':soc, 'target_soc':target, 'departure':departure.isoformat() if departure else None,
               'end':end.isoformat(), 'generated_at':data.get('plan_generated_at'),
               'remaining_kwh':max(0., (target - soc) * capacity / 100000) if None not in (soc, target, capacity) else None,
-              'segments':[], 'curve':[], 'reached_at':None, 'buffer_s':None,
+              'segments':[], 'curve':[], 'reached_at':None, 'buffer_s':None, 'goal_state':None,
+              'charging':charging_now(live),
               'pv_kwh':0., 'grid_kwh':0., 'battery_kwh':0., 'pv_until':None, 'grid_from':None, 'grid_price_ct':None,
               'pv_price_ct':pv_price_ct, 'plan_cost':None, 'immediate_cost':None}
     if soc is not None:
@@ -268,6 +285,9 @@ def charge_plan(data, now, pv_price_ct=None):
             del segment[key]
         segment['start'], segment['end'] = segment['start'].isoformat(), segment['end'].isoformat()
     result['segments'] = segments
+    known = final is not None or number(rows[-1][3].get('car_soc')) is not None
+    result['goal_state'] = _goal_state(result, rows, departure if departure and departure > now else None,
+                                       (final if final is not None else segments[-1]['soc_end']) if known else None)
     result['pv_kwh'] = sum(item['pv_kwh'] for item in segments)
     result['grid_kwh'] = sum(item['grid_kwh'] for item in segments)
     result['battery_kwh'] = sum(item['battery_kwh'] for item in segments)
