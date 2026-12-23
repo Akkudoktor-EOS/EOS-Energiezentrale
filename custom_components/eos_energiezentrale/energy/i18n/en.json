@@ -2007,7 +2007,7 @@
     "writes.life_years": "At this pace it lasts about {years} years.",
     "writes.life_long": "At this pace it lasts more than 100 years.",
     "writes.life_unchanged": "No change on complete days so far.",
-    "writes.life_ram": "In volatile memory only, no wear (according to {maker})",
+    "writes.life_ram": "Not stored permanently, no wear (according to {maker})",
     "writes.life_unknown": "The maker gives no figure",
     "writes.source_deye": "Deye source: answer of Deye support of 16 December 2026 in the Akkudoktor forum",
     "writes.source_victron": "Victron source: description of ESS modes 2 and 3",

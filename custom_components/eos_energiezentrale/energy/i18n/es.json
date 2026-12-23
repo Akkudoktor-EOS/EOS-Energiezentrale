@@ -2007,7 +2007,7 @@
     "writes.life_years": "A este ritmo dura unos {years} años.",
     "writes.life_long": "A este ritmo dura más de 100 años.",
     "writes.life_unchanged": "Hasta ahora sin cambios en días completos.",
-    "writes.life_ram": "Solo en memoria volátil, sin desgaste (según {maker})",
+    "writes.life_ram": "No se guarda de forma permanente, sin desgaste (según {maker})",
     "writes.life_unknown": "El fabricante no da ninguna cifra",
     "writes.source_deye": "Fuente Deye: respuesta del soporte de Deye del 16.12.2026 en el foro Akkudoktor",
     "writes.source_victron": "Fuente Victron: descripción de los modos ESS 2 y 3",

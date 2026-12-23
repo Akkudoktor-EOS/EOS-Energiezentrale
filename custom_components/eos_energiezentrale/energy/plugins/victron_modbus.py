@@ -19,7 +19,7 @@ from ..sdk import (
     PluginParameterError, WriteDurability, parameters, plugin_operation,
 )
 
-# Registers the plugin writes; from Venus OS 3.50 the setpoint 2716/2717 is held in RAM.
+# Registers the plugin writes. Victron recommends the setpoint 2716/2717 (Venus OS 3.50) so that writes do not wear the flash.
 SETTINGS={2700:'grid_setpoint',2704:'max_discharge_power',2705:'max_charge_current',2716:'grid_setpoint_volatile'}
 
 _LOGGER=logging.getLogger(__name__)

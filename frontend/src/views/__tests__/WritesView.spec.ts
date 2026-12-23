@@ -91,7 +91,7 @@ describe('write monitor page', () => {
     expect(current?.slice(1, 7)).toEqual(['0', '9', '9', '3', '6', '1.095'])
     expect(current?.[7]).toContain('1.000.000 Änderungen je Einstellung laut Deye')
     expect(current?.[7]).toContain('Reicht bei diesem Tempo mehr als 100 Jahre.')
-    expect(table.find(row => row[0] === 'Fernsteuerung: Leistung')?.[7]).toBe('Nur im Arbeitsspeicher, kein Verschleiß (laut Deye)')
+    expect(table.find(row => row[0] === 'Fernsteuerung: Leistung')?.[7]).toBe('Nicht dauerhaft gespeichert, kein Verschleiß (laut Deye)')
     // Deye writes to its own inverter here, so there is no note about other inverters.
     expect(page.text('.plan-panel')).not.toContain('anderer Wechselrichter')
     const link = page.$<HTMLAnchorElement>('.plan-panel a')

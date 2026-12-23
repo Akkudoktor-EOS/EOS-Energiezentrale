@@ -2007,7 +2007,7 @@
     "writes.life_years": "Reicht bei diesem Tempo etwa {years} Jahre.",
     "writes.life_long": "Reicht bei diesem Tempo mehr als 100 Jahre.",
     "writes.life_unchanged": "Bisher keine Änderung an vollen Tagen.",
-    "writes.life_ram": "Nur im Arbeitsspeicher, kein Verschleiß (laut {maker})",
+    "writes.life_ram": "Nicht dauerhaft gespeichert, kein Verschleiß (laut {maker})",
     "writes.life_unknown": "Hersteller nennt keine Zahl",
     "writes.source_deye": "Quelle Deye: Auskunft des Deye-Supports vom 16.12.2026 im Akkudoktor-Forum",
     "writes.source_victron": "Quelle Victron: Beschreibung der Betriebsart ESS Mode 2 und 3",
