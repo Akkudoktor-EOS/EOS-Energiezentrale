@@ -4,6 +4,8 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import ClassVar, Mapping
 
+from .write_report import WriteDurability, report_write
+
 API_VERSION = 2
 # A state-of-charge entity that reports only on change keeps its last value this long
 # (option battery_soc_hold_h); 0 disables it. A brief gap is bridged for DEVICE_READ_GRACE_S.
@@ -172,6 +174,18 @@ class BatteryDriver(ABC):
     configuration: ClassVar[tuple[PluginField, ...]]
     features: BatteryFeatures
     ids: Mapping[str, str]
+    write_durability: ClassVar[WriteDurability] = WriteDurability()
+    #: Set by the write monitor: called with (setting, value) for every command sent to the device.
+    write_listener = None
+
+    def written(self, setting: str, value) -> None:
+        """A command reached, or may have reached, the device. Entity writes are reported by the
+        adapter; a plugin with a transport of its own calls this after each write. Observation only."""
+        report_write(self.write_listener, setting, value)
+
+    def write_sources(self):
+        """(name or None, driver) of every device this driver writes to; one for most plugins."""
+        return ((None, self),)
 
     def power_limits(self, states: dict) -> tuple[float, float] | None:
         """Optional current hardware caps (charge W, discharge W), without writes."""
@@ -236,6 +250,18 @@ class WallboxDriver(ABC):
     configuration: ClassVar[tuple[PluginField, ...]]
     features: WallboxFeatures
     ids: Mapping[str, str]
+    write_durability: ClassVar[WriteDurability] = WriteDurability()
+    #: Set by the write monitor: called with (setting, value) for every command sent to the charger.
+    write_listener = None
+
+    def written(self, setting: str, value) -> None:
+        """A command reached, or may have reached, the charger. Entity writes are reported by the
+        adapter; a plugin with a transport of its own calls this after each write. Observation only."""
+        report_write(self.write_listener, setting, value)
+
+    def write_sources(self):
+        """(name or None, driver) of every device this driver writes to; one for most plugins."""
+        return ((None, self),)
 
     def read(self, states: dict, now: datetime) -> WallboxReading:
         from .sanitiser import wallbox_reading

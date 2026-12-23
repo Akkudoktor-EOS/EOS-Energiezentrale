@@ -5,6 +5,7 @@ import re
 
 from .energy.control.drivers import PLUGIN_ERRORS
 from .energy.control.shadow import ShadowState
+from .bridge.write_monitor import WriteMonitorService
 from .energy.sdk.issues import IssueLog
 from .const import DOMAIN
 
@@ -76,6 +77,9 @@ async def async_get_config_entry_diagnostics(hass, entry):
     coordinator = entry.runtime_data
     data = coordinator.data or {}
     configuration_issues = hass.data.get(DOMAIN, {}).get('configuration_issues')
+    monitor = getattr(coordinator, 'write_monitor', None)
+    writes = (await hass.async_add_executor_job(monitor.diagnostics)
+              if isinstance(monitor, WriteMonitorService) else {})
     return {"plugin_errors":dict(PLUGIN_ERRORS),"plugins":data.get("plugins",{}),"devices":device_diagnostics(data),
             "version": entry.version, "armed": bool(data.get("armed")), "control": data.get("control", {}),
             "control_waiting": bool(data.get("control_waiting")),
@@ -89,5 +93,6 @@ async def async_get_config_entry_diagnostics(hass, entry):
             "errors": data.get("errors", {}), "last_failure": data.get("last_failure"), "plan_available": bool(data.get("plan_end")),
             "wallbox_status": wallbox_diagnostics(coordinator),
             "shadow": shadow_diagnostics(coordinator),
+            "write_monitor": writes,
             "battery_type": coordinator.app.config.options["battery_type"],
             "wallbox_type": coordinator.app.config.options["wallbox_type"]}
