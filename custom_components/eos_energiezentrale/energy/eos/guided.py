@@ -15,7 +15,7 @@ from urllib.error import HTTPError, URLError
 
 from ..sdk.failures import BackendError
 from ..sdk.http import request
-from .setup import BIDDING_ZONES, MAX_PRICE_ZONES
+from .setup import BIDDING_ZONES, MAX_PRICE_ZONES, PLANE_FIELDS
 
 _LOGGER = logging.getLogger(__name__)
 # Planning with OHMRAKEL42 takes seconds to a minute on small computers; the first run of a fresh EOS also loads
@@ -67,6 +67,31 @@ def plane(name, kwp, azimuth, tilt):
     """One PV plane as EOS reads it; azimuth clockwise from north (south = 180)."""
     return {'name': name, 'peakpower': float(kwp), 'surface_tilt': float(tilt), 'surface_azimuth': float(azimuth),
             'inverter_paco': max(1, round(float(kwp) * 1000)), 'loss': PLANE_LOSS_PERCENT}
+
+
+def stored_plane(row, index):
+    """A plane EOS already has, with every value it holds; ``source`` keeps its further fields (horizon, trackers)."""
+    values = {key: row[key] for key in PLANE_FIELDS if row.get(key) is not None}
+    return {**plane(f'PV {index}', row['peakpower'], row['surface_azimuth'], row['surface_tilt']), **values,
+            'source': row.get('source') or ''}
+
+
+def plane_rows(planes, loaded):
+    """Planes of the answers for the draft, each tied to the plane EOS has now.
+
+    An earlier try of the same setup may have written a plane again: its ``source`` then changed, and the plane
+    with the same name, size and position is meant.
+    """
+    free = {row['source']: row for row in loaded}
+    rows = []
+    for row in planes:
+        source = row.get('source') or ''
+        if source and source not in free:
+            source = next((key for key, value in free.items() if all(
+                value.get(field) == row[field] for field in ('name', 'peakpower', 'surface_tilt', 'surface_azimuth'))), source)
+        free.pop(source, None)
+        rows.append({**row, 'source': source})
+    return rows
 
 
 def provider(available, preferred):
@@ -242,7 +267,7 @@ def fill_draft(loaded, answers):
     providers = loaded.get('providers', {})
     draft.update(latitude=answers['latitude'], longitude=answers['longitude'])
     planes = answers.get('planes') or []
-    draft['planes'] = [{**row, 'source': ''} for row in planes]
+    draft['planes'] = plane_rows(planes, loaded['draft'].get('planes') or [])
     if planes:
         draft['pv_provider'] = provider(providers.get('pvforecast', []), 'PVForecastAkkudoktor')
     if answers.get('inverter_kw'):

@@ -129,6 +129,32 @@ class HomeAssistantRequirements(HomeAssistantCase):
             await coordinator.async_stop()
         app.close_resources.assert_not_called()
 
+    def test_an_empty_ocpp_password_keeps_the_stored_one_unless_the_variable_changes(self):
+        from custom_components.eos_energiezentrale.energy.control.drivers import WALLBOX_DRIVERS
+        from custom_components.eos_energiezentrale.flow.plugin_forms import keep_secrets, plugin_input
+        factory=WALLBOX_DRIVERS['ocpp']
+        stored={'password':'test-only-password','password_env':'EOS_OCPP_PASSWORD'}
+        def saved(form,previous=stored):
+            return keep_secrets(factory,plugin_input(factory,form),previous)['password']
+        self.assertEqual(saved({'max_current':10,'advanced':{'password_env':'EOS_OCPP_PASSWORD'}}),'test-only-password')
+        self.assertEqual(saved({'max_current':10,'advanced':{}}),'test-only-password')
+        self.assertEqual(saved({'password':'another-password-1','advanced':{'password':'another-password-1'}}),'another-password-1')
+        self.assertEqual(saved({'advanced':{'password_env':'OTHER_SECRET'}}),'')
+        self.assertEqual(saved({'advanced':{}},None),'')
+
+    async def test_editing_an_ocpp_wallbox_keeps_its_password(self):
+        from custom_components.eos_energiezentrale.flow.subentry_flows import VehicleFlow
+        flow=VehicleFlow()
+        flow.hass,flow.handler,flow.context=self.hass,(self.entry.entry_id,'vehicle'),{'source':'reconfigure','language':'de'}
+        flow.data={'name':'Auto','resource':'ev1','capacity_wh':60000,'charging_efficiency':.9,'max_current_a':16,'max_phases':3,
+                   'wallbox_type':'ocpp','wallbox_parameters':{'charge_point_id':'cp1','password':'test-only-password',
+                                                              'password_env':'EOS_OCPP_PASSWORD','phases':'1','max_current':16}}
+        with patch.object(flow,'resources',new=AsyncMock(return_value=['ev1'])), \
+             patch.object(flow,'checked',new=AsyncMock(return_value={})),patch.object(flow,'save_vehicle',return_value='saved'):
+            self.assertEqual(await flow.async_step_control({'charge_point_id':'cp1','phases':'1','max_current':10,'advanced':{}}),'saved')
+        values=flow.data['wallbox_parameters']
+        self.assertEqual((values['password'],values['max_current']),('test-only-password',10))
+
     async def test_ocpp_configuration_has_translated_labels_and_does_not_start_a_server(self):
         from custom_components.eos_energiezentrale.flow.plugin_forms import plugin_fields, configured
         from custom_components.eos_energiezentrale.energy.control.drivers import WALLBOX_DRIVERS
