@@ -1338,6 +1338,17 @@ Transport (Modbus, HTTP, OCPP) lässt das Attribut auf `False`; auch ein einzeln
 vorbei würde den Probebetrieb unterlaufen. Bestätigungen laufen über `confirmed_state`; im Probebetrieb
 kehrt es sofort mit dem gelesenen Zustand zurück.
 
+**Schreibbefehle zählen.** Die Seite **Schreibbefehle** zählt Befehle über `self.ha.set` von selbst;
+die Einstellung heißt wie der Schlüssel in `self.ids`. Ein Plugin mit eigenem Transport meldet jeden
+Befehl, den das Gerät bestätigt hat oder erreicht haben kann, mit `self.written(name, wert)`: nicht
+bei abgelehnten oder nie gesendeten Befehlen und nicht im Probebetrieb. `name` ist ein fester Name
+der Einstellung ohne Adressen oder Kennungen; seinen Text führen die Sprachdateien unter
+`writes.setting.<name>`. `written` wirft nie. Schreibt ein Treiber auf mehrere Geräte, liefert
+`write_sources()` sie als `(name, treiber)`. Nennt der Hersteller eine Haltbarkeit oder hält er
+Einstellungen im Arbeitsspeicher, steht das mit Quelle in `write_durability`
+(`WriteDurability(cycles=…, maker=…, source_url=…, volatile=…)`); ohne belegte Angabe bleibt der
+Vorgabewert, eigene Grenzen werden nicht erfunden.
+
 Ein Plugin mit eigenem Transport kann den Probebetrieb trotzdem anbieten, wenn es `shadow_capable = True`
 setzt (Klassenattribut von `WallboxDriver`). Es übergibt dann **jeden** Schreibzugriff zuerst an
 `self.ha.hold(schlüssel, wert)` (der Schlüssel ist der eigene Name der Einstellung, etwa `goe.amp`) und
