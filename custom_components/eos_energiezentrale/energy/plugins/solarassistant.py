@@ -44,7 +44,7 @@ import re
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryReading, DeviceReadError, HardwareAPIError, Measurement, PluginField,
     PluginInfo, PluginParameterError, UnsupportedFeature, entity_reading, number, parameters, plugin_operation,
-    reading, report_plugin_read, report_time,
+    reading, report_plugin_read, report_time, WriteDurability,
 )
 from ..sdk.states import ENTITY
 
@@ -108,6 +108,9 @@ def _times(text):
 class SolarAssistant(BatteryDriver):
     info = PluginInfo('solarassistant', 'SolarAssistant (Deye, Sunsynk, Sol-Ark) through Home Assistant', 'battery')
     writes_via_home_assistant = True
+    # Deye's figure for its EEPROM; other inverters can sit behind SolarAssistant, hence indirect.
+    write_durability = WriteDurability(cycles=1_000_000, maker='Deye', source_url='https://akkudoktor.net/t/43283',
+                                       indirect=True)
     soc_max_age = 360
     configuration = (
         PluginField('soc', 'Battery SoC (%)', domains=('sensor',)),
