@@ -124,6 +124,9 @@ Ein Anteil von 1 schränkt nicht ein: Dann gilt allein `battery_discharge_w`. Au
 beim Netzladen (`FORCED_CHARGE`, `GRID_SUPPORT_IMPORT`), bei der Entladung ins Netz und beim
 Laden eines Fahrzeugs bezieht sich auf die Leistung, mit der EOS geplant hat
 (`max_charge_power_w`, `max_discharge_power_w`), höchstens auf die lokale Einstellung.
+Bei der Entladung ins Netz (`GRID_SUPPORT_EXPORT`) deckt der Speicher zusätzlich den Hausbezug, wie
+EOS es plant: Entladung = Faktor × Entladeleistung + Hausbezug (auf 100 W aufgerundet), zusammen
+höchstens die Entladeleistung. Fehlt ein Messwert, gilt nur der geplante Anteil.
 Netzladen bleibt außerdem unter der Leistung, die EOS dem Wechselrichter dafür zugrunde legt
 (`max_grid_charge_power_dc_w`). Solange die Lösung zu einem neuen Plan noch nicht gelesen ist,
 gilt als Bezug der kleinere Wert aus bisheriger Angabe und lokaler Einstellung; die Lösung wird
@@ -368,7 +371,9 @@ read, the share applies to `battery_discharge_w`. Earlier optimizers used
 that factor for charging from PV; there it never limits the discharge.
 The shares of grid charging, of discharging into the grid and of vehicle charging also refer to the
 power EOS planned with (`max_charge_power_w`, `max_discharge_power_w`), at most the local setting;
-grid charging also stays below `max_grid_charge_power_dc_w`. Until the solution of a new plan has
+grid charging also stays below `max_grid_charge_power_dc_w`. A planned discharge into the grid
+(`GRID_SUPPORT_EXPORT`) also covers the house: share × discharge power plus the house import
+(rounded up to 100 W), together at most the discharge power. Until the solution of a new plan has
 been read, the smaller one of the former figure and the local setting is the base; the solution is
 read at once after a new plan. If EOS names `peak_shaving_threshold_w` in an instruction
 (`adapter_supports_peak_shaving`), grid charging stays below it and import above it is covered from
