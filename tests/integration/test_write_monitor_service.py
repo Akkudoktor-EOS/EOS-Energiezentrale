@@ -39,6 +39,8 @@ class WriteMonitorTests(HomeAssistantCase):
 
     async def test_every_command_is_stored_on_unload_and_shown_after_a_restart(self):
         coordinator, site = self.start()
+        # The warning about frequent writes counts per local day.
+        self.assertEqual(coordinator.write_monitor.monitor.zone, coordinator.app.config.zone)
         self.assertGreater(self.charge(site), 1)
         await coordinator.async_stop()
         sent = len(site.ha.writes)  # Includes the release on unload.

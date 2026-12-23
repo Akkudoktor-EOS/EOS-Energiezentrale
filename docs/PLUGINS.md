@@ -802,15 +802,9 @@ schreibt deshalb nur, was sich wirklich ändert:
   Wert wird danach erst nach sechs Stunden wieder geschrieben, sodass ein Wechselrichter, der
   zwischendurch aus war, trotzdem noch nachzieht (höchstens vier Schreibvorgänge am Tag und
   Einstellung statt 144). Ändert sich der Sollwert, wird er sofort geschrieben.
-- **Schreibzähler.** Die Diagnose der Integration führt je Gerät `writes`: je Tag und Einstellung
-  die Zahl der Schreibvorgänge (die letzten sieben Tage, nach Name der Einstellung, ohne Entitäten;
-  nach einem Neustart beginnt der Zähler neu). Ein vorhandener Diagnosesensor eignet sich nicht
-  dafür: Die Sensoren für Plan, Freigabe und bestätigte Grenzen sind je ein Schalter für die ganze
-  Regelung, der Probebetriebssensor zeigt nur den letzten Befehl und nur im Probebetrieb. Schreibt
-  das Plugin eine Einstellung an einem Tag öfter als 48 Mal, steht einmal je Einstellung und Tag
-  eine Warnung im Log (`SolarAssistant setting written … times today`). 48 ist das Doppelte des
-  Takts, den ein stündlicher Planwechsel erzeugt (24 am Tag), und kommt nur bei flatternden Werten
-  oder einem Wert vor, der nicht ankommt.
+- **Schreibzähler.** Die Befehle zählt wie bei allen Geräten der
+  [Schreibmonitor](DOCS.md#schreibbefehle-zählen), je Einstellung; er warnt auch im Log, wenn eine
+  Einstellung an einem Tag öfter als 48 Mal geschrieben wird.
 - Der Probebetrieb schreibt nichts und zählt nichts.
 
 Ein normaler Tag (Spannung schwankt um ±0,5 V, einmal Netzladen in der Nacht, einige Stunden
@@ -829,6 +823,24 @@ statt 388 Schreibvorgänge.
 - Ohne Plan oder bei veraltetem Ladestand gibt der Kern den Speicher zurück (Automatik). Eine
   Regel „nur mit frischem Ladestand über dem Minimum entladen“ gibt es im Kern nicht; mit
   Automatik entlädt der Wechselrichter bis zu seiner eigenen Grenze.
+
+## Wiederholter Stopp der Wallbox
+
+Soll eine Wallbox nicht laden (kein Fahrzeug, kein Ladebedarf, zu wenig Überschuss), stoppt die
+Regelung sie einmal und wiederholt den Stopp nicht in jedem Zyklus. Das gilt nur, solange
+alles zusammen zutrifft:
+
+- Der letzte Befehl an diese Wallbox war ein erfolgreicher Stopp; seit diesem sind weniger als
+  15 Minuten vergangen (`STOP_REPEAT_S`).
+- Die aktuelle Messung zeigt sie gesperrt, mit Status „verbunden“ oder „getrennt“ und höchstens
+  30 W.
+- Das Gerät hält den Stopp selbst: go-e meldet `frc=1`, OCPP hat das eigene 0-A-Profil bestätigt.
+
+Sonst wird sofort gestoppt: wenn sie lädt, freigibt oder Leistung zieht, bei fehlender, alter
+oder widersprechender Messung, über der Netzbezugsgrenze, bei Rückgabe und Abschalten der
+Steuerung, nach Fehlern und nach einem Neustart. Nach 15 Minuten folgt der Stopp zur
+Absicherung erneut. Wird die Sperre am Gerät anders gelöst, sieht die Regelung das im nächsten
+Zyklus und stoppt dann.
 
 ## go-e Charger direkt über die lokale HTTP-API v2
 
@@ -1350,7 +1362,9 @@ der Einstellung ohne Adressen oder Kennungen; seinen Text führen die Sprachdate
 `write_sources()` sie als `(name, treiber)`. Nennt der Hersteller eine Haltbarkeit oder hält er
 Einstellungen im Arbeitsspeicher, steht das mit Quelle in `write_durability`
 (`WriteDurability(cycles=…, maker=…, source_url=…, volatile=…)`); ohne belegte Angabe bleibt der
-Vorgabewert, eigene Grenzen werden nicht erfunden.
+Vorgabewert, eigene Grenzen werden nicht erfunden. Bei Speichern warnt der Schreibmonitor im Log,
+wenn eine Einstellung an einem Tag öfter als 48 Mal befohlen wird (außer den Einstellungen in
+`volatile`); ein Plugin braucht dafür keinen eigenen Zähler.
 
 Ein Plugin mit eigenem Transport kann den Probebetrieb trotzdem anbieten, wenn es `shadow_capable = True`
 setzt (Klassenattribut von `WallboxDriver`). Es übergibt dann **jeden** Schreibzugriff zuerst an
@@ -1454,6 +1468,10 @@ freigegebenes, angeschlossenes Fahrzeug keinen Strom aufnimmt, mit einer festen 
 aus `energy/sdk/failures.py` (`IDLE_REASONS`) oder `None`. Die Energiezentrale nutzt
 sie nur für den Hinweis „Fahrzeug lädt trotz Freigabe nicht“; Fehler darin ändern die
 Regelung nicht.
+Optional ist auch `stop_holds(self)` ohne Geräteabfrage: Kann die Ladefreigabe im Messwert „aus“
+sein, ohne dass der eigene Stopp im Gerät gesetzt ist, liefert es dann `False`, und die Regelung
+stoppt erneut (siehe [Wiederholter Stopp der Wallbox](#wiederholter-stopp-der-wallbox)).
+Vorgabe ist `True`.
 Schaltet ein Wallbox-Plugin über einen HA-Schalter frei, beweist dessen „aus“ kurz nach dem
 Start noch keinen Stopp: Home Assistant zeigt den eigenen Start womöglich noch nicht.
 `PendingStart` aus `energy/sdk` merkt sich den eigenen Start (`begin()` vor dem Einschalten,

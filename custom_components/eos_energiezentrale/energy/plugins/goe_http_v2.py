@@ -135,6 +135,8 @@ class GoEHTTPv2(WallboxDriver):
         self.opener=None  # Certificate loading belongs to the first executor request.
         self.deadline=RequestDeadline('eos-goe-request')
         self.zero_after=self.zero_sample=self.phase_requested=None
+        # Last read: the charger is forced off (frc=1), which is what a stop sets.
+        self.forced_off=False
         # Last charger decision for diagnostics; each change is logged at INFO.
         self.charger_status=None
         self._source_problems={}
@@ -242,6 +244,7 @@ class GoEHTTPv2(WallboxDriver):
         if (integer(data.get('frc'),0,2) is None or type(data.get('alw')) is not bool
                 or type(data.get('adi')) is not bool or integer(data.get('amp'),0,32) is None):
             raise GoEReadError('Incomplete go-e control response')
+        self.forced_off=data['frc']==1
         nrg=data.get('nrg')
         if not isinstance(nrg,list) or not 12<=len(nrg)<=64:
             raise GoEReadError('Incomplete go-e API v2 power measurement')
@@ -316,6 +319,10 @@ class GoEHTTPv2(WallboxDriver):
             from ..sdk import partial_read_failure
             partial_read_failure(self, error, 'telemetry')
             return WallboxReading(None,'unavailable',False,None,None,None,None,None)
+
+    def stop_holds(self):
+        # alw is also false while the charger holds charging for a reason of its own.
+        return self.forced_off
 
     def _pause(self,state):
         self.zero_after=self.zero_sample=self.phase_requested=None
