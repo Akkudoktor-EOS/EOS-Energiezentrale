@@ -90,6 +90,7 @@ export interface TileValue {
   readonly range_estimated?: boolean
   readonly connected?: boolean | null
   readonly charging_w?: number | null
+  readonly charging?: boolean
   readonly target_soc?: number | null
   readonly reached_at?: string | null
   readonly plan_state?: string | null
