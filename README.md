@@ -123,6 +123,15 @@ Schätzung. Höchstens 24 Elemente sind möglich, jede Kachel nur einmal. Ist di
 gespeicherte Anordnung unlesbar, erscheint die Standardanordnung, und das Backend
 protokolliert den Fehler, bis eine neue Anordnung gespeichert ist.
 
+### Schreibzugriffe auf den Wechselrichter
+
+Viele Wechselrichter speichern Einstellungen in einem Speicher, der sich abnutzt. Die Speicherseite
+zeigt deshalb je Einstellung, wie oft sie in der letzten Stunde und heute geschrieben wurde, mit dem
+Richtwert je Tag. Die Leistungen des Plans ändern sich höchstens einmal je Viertelstunde, über dem
+Richtwert höchstens einmal je Stunde; Schutzfunktionen wirken sofort. Ein erreichter Höchst- oder
+Mindestladestand gilt, bis der Speicher zwei Prozentpunkte davon entfernt ist.
+[Grenzen je Plugin](docs/PLUGINS.md#schreibgrenzen-der-wechselrichter).
+
 ### Hausspeicher: Verlauf und EOS-Plan
 
 Die farbige Zeitleiste zeigt vergangene und geplante Betriebsmodi; die Farben und die
@@ -2601,8 +2610,7 @@ Netzladestrom, Ziel der sechs Zeitfenster): ohne eigene Verbindung zum Wechselri
 [Probebetrieb](#probebetrieb-mitrechnen-ohne-zu-schreiben). Die Erkennung nennt, welche nötige
 Entität fehlt oder in Home Assistant ausgeschaltet ist. Weil der Wechselrichter jeden geschriebenen
 Wert im Flash-Speicher ablegt, schreibt das Plugin einen Strom nur ab einem Schritt (Vorgabe 2 A
-oder 5 %), wiederholt nicht bestätigte Werte nicht endlos, und die Diagnose zählt die
-Schreibvorgänge je Einstellung und Tag.
+oder 5 %), und wiederholt nicht bestätigte Werte nicht endlos.
 [Verbindung, Einstellungen und Grenzen](docs/PLUGINS.md#solarassistant-deye-sunsynk-sol-ark-über-home-assistant).
 
 Für **Huawei SUN2000 mit LUNA2000** gibt es eine lokale Anbindung über den SDongle

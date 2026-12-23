@@ -119,6 +119,10 @@ class DeviceSite(BatteryDriver):
         return bool(self.batteries) and all(getattr(driver,'writes_via_home_assistant',False) is True
                                             for _,driver in self.batteries)
 
+    def write_rates(self):
+        return [(row['name'] if name is None else f"{row['name']} {name}", storage)
+                for row,driver in self.batteries for name,storage in driver.write_rates()]
+
     def _read(self,states,now):
         samples=[];snapshots=[]
         for row,driver in self.devices:

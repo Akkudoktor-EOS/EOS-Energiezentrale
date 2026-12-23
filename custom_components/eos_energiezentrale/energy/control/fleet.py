@@ -453,12 +453,14 @@ class FleetController(Controller):
         order=self.order_for(opts["battery_resource"],now)
         self.live['battery_failsafe']=self.update_failsafe(order,battery.soc)
         order,soc=failsafe_inputs(order,battery.soc,self.config.daily["battery_min_soc"])
+        soc=self.soc_limits.apply(soc,self.config.daily["battery_min_soc"],self.config.daily["battery_max_soc"])
         pending=sum(app.vehicle_increase(boxes[key],now) for key,app,_ in self.controllers)
         command=battery_command(order,soc,{**opts,**self.planned_powers(),"import_reserve_w":self.import_reserve(pending),"battery_min_soc":self.config.daily["battery_min_soc"],
             "battery_max_soc":self.config.daily["battery_max_soc"]},self.config.daily["battery_pv_support"] and
             any(app.pv_session and app.read_control_input(app.config.wallbox,rows,now,'wallbox_read').charging
                 for _,app,_ in self.controllers),
             grid,*self.metered_storage(battery.discharge,battery.charge,grid))
+        command=self.pace(command,order,now)
         if grid is None or not (complete or portable_only):
             # Without a usable common grid reading nothing is charged from the grid.
             command=within_import_limit(command,0,None,None,None)
@@ -481,7 +483,11 @@ class FleetController(Controller):
                 command=replace(command,required_discharge_w=required)
             self.battery_call(self.apply_battery,self.battery_driver,command,rows,grid=grid)
 
+    def storage_driver(self):
+        return self.battery_driver
+
     def release_battery(self,states):
+        self.power_pace.reset()
         self.battery_driver.release(states)
         self.storage_power.confirmed(None,self.release_time())
 

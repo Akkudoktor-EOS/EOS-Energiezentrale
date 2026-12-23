@@ -12,6 +12,7 @@ from ..sdk.contracts import (
     API_VERSION, BatteryDriver, WallboxDriver, InverterDriver, BatteryFeatures, WallboxFeatures,
     PluginInfo, PluginField, PluginContractError,
 )
+from ..sdk.write_rate import WriteLimit
 from ..sdk.states import ENTITY
 from ..sdk.parameters import parameters
 from ..sdk.device_io import ScopedHardwareAdapter
@@ -31,6 +32,24 @@ def validate_measurement_keys(plugin):
         raise PluginContractError("Invalid measurement capabilities")
 
 
+def validate_write_limit(plugin):
+    limit = plugin.write_limit
+    if (not isinstance(limit, WriteLimit) or type(limit.per_day) is not int or not 1 <= limit.per_day <= 100000
+            or not isinstance(limit.source, str) or not limit.source.strip()
+            or not isinstance(limit.transient, frozenset) or any(not isinstance(key, str) for key in limit.transient)):
+        raise PluginContractError("Invalid write limit")
+
+
+def count_entity_writes(plugin, adapter):
+    """Count the entity writes of a storage plugin under its own names of the entities."""
+    rate, names = plugin.write_rate, {}
+    # The clearest name of an entity wins: "setting_<name>" before any other key, "mode" last.
+    for key in sorted(plugin.ids, key=lambda key: (key.startswith('setting_'), key != 'mode')):
+        names[plugin.ids[key]] = key.removeprefix('setting_')
+    rate.zone = lambda: adapter.time_zone
+    adapter.on_write = lambda entity: rate.count(names.get(entity))
+
+
 def validate_class(plugin):
     if not inspect.isclass(plugin) or inspect.isabstract(plugin):
         raise PluginContractError("Plugin must be a concrete class")
@@ -44,6 +63,8 @@ def validate_class(plugin):
     if not issubclass(plugin,base):
         raise PluginContractError("Plugin must implement the correct ABC")
     validate_measurement_keys(plugin)
+    if info.kind == "battery":
+        validate_write_limit(plugin)
     for public in {"battery":("read","apply","release"),"wallbox":("read","pause","phase","charge","hold"),"inverter":("read",)}[info.kind]:
         if getattr(plugin,public) is not getattr(base,public):
             raise PluginContractError("Plugins cannot bypass the sanitiser: "+public)
@@ -106,6 +127,8 @@ class PluginFactory:
             error.plugin_identifier = self.info.identifier
             raise
         scoped_adapter.bind(plugin.ids.values())
+        if self.info.kind == 'battery':
+            count_entity_writes(plugin, scoped_adapter)
         return plugin
 
 

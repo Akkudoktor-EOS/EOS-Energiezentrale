@@ -59,9 +59,9 @@ Wie die Regelung mit dem Plugin arbeitet:
   `current_step_a` (Vorgabe 2 A) oder `current_step_percent` (Vorgabe 5 %) des Sollwerts vom
   gemeldeten abweicht, je nachdem, was größer ist; eine schwankende Batteriespannung schreibt ihn
   nicht in jedem Zyklus neu. 0 A, das Maximum (auch bei der Rückgabe) und der Strom, den eine
-  Stützentladung braucht, werden immer sofort und genau geschrieben. Die Diagnose zählt die
-  Schreibvorgänge je Einstellung und Tag (sieben Tage, ohne Entitäten); mehr als 48 an einem Tag
-  schreibt einmal eine Warnung ins Log. Die Spannung für die Umrechnung gilt `voltage_max_age_s`
+  Stützentladung braucht, werden immer sofort und genau geschrieben. Die Schreibzugriffe je
+  Einstellung stehen auf der Speicherseite und in der Diagnose (ohne Entitäten); mehr als 48 an einem
+  Tag schreibt einmal eine Warnung ins Log. Die Spannung für die Umrechnung gilt `voltage_max_age_s`
   (Vorgabe 30 min) als aktuell; danach, bei `unavailable` oder `unknown` rechnet das Plugin mit der
   zuletzt gemessenen weiter (bis zu sieben Tage), die Nennspannung nur bis zur ersten Messung.
   Details in [PLUGINS.md](PLUGINS.md#schreibvorgänge-sparen).
@@ -115,6 +115,25 @@ eingestellte Wartezeit (standardmäßig 60 s). Vor dem Umschalten werden frische
 Nullleistungsmessungen nach Abschalten verlangt. Stromauflösung und maximaler
 Strom werden aus der Wallbox-Entität berücksichtigt; 0,1 A sind bei passender
 Geräte-Schrittweite möglich.
+
+### Speicherleistungen nur je Viertelstunde
+
+Viele Wechselrichter legen Einstellungen in einem Speicher ab, der sich abnutzt. EOS plant in
+Viertelstunden, und das schnelle Ausregeln ist Aufgabe des Wechselrichters. Lade- und
+Entladeleistung eines Speicherbefehls ändern sich deshalb bei gleichem Modus höchstens einmal je
+Viertelstunde der Uhr: Der erste Befehl einer Viertelstunde gilt, spätere behalten dessen Leistungen.
+Wurde eine Einstellung heute öfter geschrieben als ihr
+[Richtwert](PLUGINS.md#schreibgrenzen-der-wechselrichter), gilt das je voller Stunde. Das gilt für
+alle Speicher-Plugins, auch im Probebetrieb.
+
+Sofort wirken weiterhin: ein anderer Modus, die Einspeisesperre, eine Leistung von oder auf 0, die
+eigenen Lade- und Entladeleistungen und Ladestandgrenzen sowie die Rückgabe. Netzbezugsgrenze,
+PV-Unterstützung und Einspeisesperre setzen auf den gehaltenen Leistungen auf und wirken im selben
+Zyklus. Bei Peak Shaving wird nichts gehalten, es folgt dem gemessenen Netzbezug.
+
+Ein erreichter Höchst- oder Mindestladestand gilt, bis der Ladestand zwei Prozentpunkte davon entfernt
+ist. Sonst schaltete ein Ladestand, der um die Grenze schwankt, das Laden oder Entladen ständig ein und
+aus. Die Grenze selbst wirkt sofort.
 
 `NON_EXPORT` sperrt hier die Speicherentladung; es setzt keine anlagenweite
 dynamische Null-Einspeisung um. Fehler bei Gerätebefehlen deaktivieren die Regelung. Eine unbestätigte

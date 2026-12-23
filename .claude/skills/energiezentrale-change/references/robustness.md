@@ -13,6 +13,10 @@
 - Beschädigte gespeicherte Daten werden abgelehnt, nicht geraten oder still überschrieben.
 - Browserfehler bleiben im Browser; das Backend berechnet Status und Warnungen.
 
+## Schreibgrenzen der Wechselrichter
+- Zu häufiges Schreiben kann Geräte dauerhaft beschädigen. Vor Änderungen an Speicherbefehlen oder
+  Speicher-Plugins `AGENTS.md`, „Schreibgrenzen der Wechselrichter“, lesen.
+
 ## Performance
 - HA-Eventloop: nichts Blockierendes; synchrone Arbeit im Executor; Polling, Steuerbefehle,
   Einstellungen und Stoppen bleiben serialisiert.

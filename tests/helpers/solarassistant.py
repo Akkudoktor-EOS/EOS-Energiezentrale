@@ -123,6 +123,7 @@ class Rig:
         self.scope.bind(self.driver.ids.values())
         self.now = NOW
         self.driver._clock = lambda: self.now
+        self.driver.write_rate.clock = lambda: self.now
 
     def at(self, **delta):
         """Move the clock to the start of the tests plus ``delta`` (seconds=…, minutes=…)."""

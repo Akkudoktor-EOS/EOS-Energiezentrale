@@ -20,8 +20,10 @@ from .sanitiser import bounded
 from .states import reading, report_time
 from .storage_pool import distribute, total
 from .values import instant, number
+from .write_rate import WriteLimit, WriteRate
 
 __all__ = [
+    'WriteLimit', 'WriteRate',
     'API_VERSION', 'BatteryCommand', 'BatteryDriver', 'BatteryFeatures', 'BatteryReading', 'InverterDriver',
     'InverterReading', 'Measurement', 'PluginContractError', 'PluginField', 'PluginInfo', 'PowerSupplyReading',
     'UnsupportedFeature', 'WallboxDriver', 'WallboxFeatures', 'WallboxReading',

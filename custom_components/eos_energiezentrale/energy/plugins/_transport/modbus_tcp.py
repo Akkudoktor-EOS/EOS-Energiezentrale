@@ -53,6 +53,8 @@ class ModbusTCP:
         self._connection = None
         # Counts opened connections; a new one can mean a restarted device.
         self.opened = 0
+        #: Called with (address, values) once the device acknowledged a write.
+        self.on_write = None
 
     @property
     def connected(self):
@@ -155,6 +157,8 @@ class ModbusTCP:
         response = self._request(16, expected + bytes([len(data)]) + data)
         if response != expected:
             raise ModbusError("Modbus write was not acknowledged", reason="not_acknowledged")
+        if self.on_write is not None:
+            self.on_write(address, list(values))
         # Read back until the device reports the value, bounded in time; never accept a different value.
         deadline = monotonic() + (CONFIRM_TIMEOUT if self.confirm_timeout is None else self.confirm_timeout)
         while self.read(address, len(values)) != list(values):

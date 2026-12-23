@@ -16,6 +16,7 @@ from custom_components.eos_energiezentrale.energy.sdk.contracts import (
 )
 from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryCommand
 from custom_components.eos_energiezentrale.energy.sdk.failures import PluginParameterError
+from custom_components.eos_energiezentrale.energy.sdk.write_rate import WriteLimit
 from custom_components.eos_energiezentrale.energy.sdk.parameters import parameters
 from custom_components.eos_energiezentrale.energy.control.plugin_registry import (
     PluginFactory, load_plugins, validate_class,
@@ -252,3 +253,48 @@ def test_one_broken_plugin_module_does_not_hide_the_valid_ones():
                 del sys.modules[name]
     assert list(wallboxes) == ['contract_box']
     assert dict(errors) == {'a_missing': 'PluginContractError'}
+
+
+SHIPPED_BATTERIES = load_plugins()[0]
+
+
+@pytest.mark.parametrize('name', sorted(SHIPPED_BATTERIES))
+def test_every_shipped_storage_plugin_declares_its_write_limit_with_a_source(name):
+    plugin = SHIPPED_BATTERIES[name].plugin_class
+    owner = next(cls for cls in plugin.__mro__ if 'write_limit' in vars(cls))
+    assert owner is not BatteryDriver and plugin.write_limit.source.strip(), (
+        f'{name}: declare write_limit with its source, see "Schreibgrenzen der Wechselrichter" in docs/PLUGINS.md')
+
+
+class Store(BatteryDriver):
+    """A minimal valid foreign storage plugin that states no write limit."""
+    info = PluginInfo('contract_store', 'Contract store', 'battery')
+    configuration = ()
+
+    def __init__(self, ha, params):
+        self.features = BatteryFeatures()
+        self.ids = dict.fromkeys(('soc', 'charge_power', 'discharge_power', 'mode'), '')
+
+    def _read(self, states, now):
+        raise NotImplementedError
+
+    def _apply(self, command, states):
+        return None
+
+    def _release(self, states):
+        return None
+
+
+def test_a_foreign_storage_plugin_without_a_write_limit_keeps_working_with_the_cautious_one():
+    driver = PluginFactory(Store)(None, {})
+    view = driver.write_rate.view(NOW)
+    assert view['limit'] == 48 and view['settings'] == [] and not view['over_limit']
+
+
+@pytest.mark.parametrize('limit', [
+    None, 48, WriteLimit(''), WriteLimit('source', 0), WriteLimit('source', 100001), WriteLimit('source', 1.5),
+    WriteLimit('source', transient={'mode'}),
+], ids=['none', 'number', 'no-source', 'zero', 'too-many', 'fraction', 'mutable'])
+def test_an_invalid_write_limit_is_rejected(limit):
+    with pytest.raises(PluginContractError, match='write limit'):
+        validate_class(type('Broken', (Store,), {'write_limit': limit}))

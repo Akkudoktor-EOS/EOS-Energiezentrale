@@ -4,6 +4,8 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import ClassVar, Mapping
 
+from .write_rate import WriteLimit, WriteRate
+
 API_VERSION = 2
 # A state-of-charge entity that reports only on change keeps its last value this long
 # (option battery_soc_hold_h); 0 disables it. A brief gap is bridged for DEVICE_READ_GRACE_S.
@@ -165,6 +167,8 @@ class BatteryDriver(ABC):
     # True only for a measured site total, not grid + this inverter's output.
     provides_site_consumption: ClassVar[bool] = False
     soc_max_age: ClassVar[int] = 120
+    #: How often the settings this plugin writes may change, see write_rate. Each shipped plugin states its own.
+    write_limit: ClassVar[WriteLimit] = WriteLimit('Not declared by the plugin')
     #: Seconds a SoC entity that reports only on change stays valid (0: off); set by control.
     soc_hold_s: float = SOC_HOLD_S
     measurement_keys: ClassVar[tuple[str, ...]] = ("battery_soc", "battery_charge", "battery_discharge")
@@ -176,6 +180,18 @@ class BatteryDriver(ABC):
     def power_limits(self, states: dict) -> tuple[float, float] | None:
         """Optional current hardware caps (charge W, discharge W), without writes."""
         return None
+
+    @property
+    def write_rate(self) -> WriteRate:
+        """The writes of this device's settings (created on first use, plugins need no base ``__init__``)."""
+        rate = self.__dict__.get('_write_rate')
+        if rate is None:
+            rate = self.__dict__.setdefault('_write_rate', WriteRate(self.write_limit, self.info.identifier))
+        return rate
+
+    def write_rates(self):
+        """(name, driver) of every physical storage whose writes are counted; None names the only one."""
+        return [(None, self)]
 
     def read(self, states: dict, now: datetime) -> BatteryReading:
         from .sanitiser import battery_reading

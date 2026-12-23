@@ -14,7 +14,7 @@ from ._transport.modbus_tcp import ModbusTCP, ModbusError, checked_host
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryReading, GridChargeUnavailable, InverterDriver, InverterReading, Measurement,
     PluginField, PluginInfo, PluginParameterError, bounded, parameters, partial_read_failure,
-    plugin_operation,
+    plugin_operation, WriteLimit,
 )
 
 # The inverter ignores requests during the first second of a new connection.
@@ -48,6 +48,9 @@ STORAGE_VALID = (1, 2, 4)
 # House consumption is inverter AC plus the grid meter, read one after the other. A
 # power change between both reads can make the sum slightly negative; that is no load.
 HOUSE_SKEW_W = 200
+
+SETTINGS = {47075:'max_charge_power',47077:'max_discharge_power',47083:'forcible_period',47100:'forcible_command',
+            47246:'forcible_setting_mode',47247:'forcible_charge_power',47249:'forcible_discharge_power'}
 
 CONNECTION = (
     PluginField('host','SDongle host / IP','text'),
@@ -257,6 +260,9 @@ class HuaweiConnection:
 
 class HuaweiModbus(BatteryDriver):
     info=PluginInfo('huawei_modbus','Huawei SUN2000 with LUNA2000 / Modbus TCP','battery')
+    # A forcible period and command end after five minutes unless renewed, so they are no lasting settings.
+    write_limit=WriteLimit('Huawei does not state how these settings are stored',
+                           transient=frozenset({SETTINGS[47083],SETTINGS[47100]}))
     configuration=CONNECTION+(
         PluginField('remote_control','Enable battery control','boolean',default=False),
         PluginField('grid_discharge_supported','Allow forced battery export','boolean',default=False),
@@ -270,6 +276,8 @@ class HuaweiModbus(BatteryDriver):
         self.read_diagnostics=self.connection.diagnostics
         self._source_problems=self.connection.problems
         self.client=self.connection.client
+        rate=self.write_rate
+        self.client.on_write=lambda address,words: rate.count(SETTINGS.get(address,f'register_{address}'))
         self.enabled=values['remote_control']
         self.features=BatteryFeatures(self.enabled,self.enabled,self.enabled,
                                      self.enabled and values['grid_discharge_supported'])

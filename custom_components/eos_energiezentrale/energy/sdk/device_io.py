@@ -15,6 +15,8 @@ class ScopedHardwareAdapter:
     def __init__(self, adapter):
         self._adapter = adapter
         self._allowed = frozenset()
+        #: Called with the entity of every write passed on; not in shadow mode.
+        self.on_write = None
 
     def bind(self, identities):
         self._allowed = frozenset(entity for entity in identities if entity)
@@ -31,7 +33,18 @@ class ScopedHardwareAdapter:
 
     def set(self, entity, value):
         self._check(entity)
-        return self._adapter.set(entity, value)
+        try:
+            result = self._adapter.set(entity, value)
+        except TimeoutError:
+            # The write may have reached the device.
+            self._written(entity)
+            raise
+        self._written(entity)
+        return result
+
+    def _written(self, entity):
+        if self.on_write is not None and not self.shadow:
+            self.on_write(entity)
 
     @property
     def shadow(self):

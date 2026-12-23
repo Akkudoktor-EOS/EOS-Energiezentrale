@@ -3,7 +3,7 @@ from datetime import datetime,timezone
 from math import ceil,floor
 
 from ..sdk import (
-    BatteryDriver, BatteryFeatures, BatteryReading, DeviceNotReady, Measurement, PluginField, PluginInfo,
+    BatteryDriver, BatteryFeatures, BatteryReading, DeviceNotReady, Measurement, PluginField, PluginInfo, WriteLimit,
     PluginParameterError, UnsupportedFeature, confirmed_state, entity_reading, number, parameters,
     plugin_operation, reading, report_time,
 )
@@ -11,6 +11,7 @@ from ..sdk import (
 
 class VictronHA(BatteryDriver):
     info=PluginInfo('victron_ha','Victron Venus MQTT / HACS (Home Assistant)','battery')
+    write_limit = WriteLimit('Victron states no number for these settings')
     writes_via_home_assistant = True
     uses_dispatch_context=True
     soc_max_age=360

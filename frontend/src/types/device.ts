@@ -90,6 +90,21 @@ export interface PvForecastTotal {
   readonly complete?: boolean
 }
 
+/** Writes of the settings of one storage inverter (energy/sdk/write_rate.py). */
+export interface StorageWrites {
+  /** Name of the storage; empty when there is only one without a name. */
+  readonly name: string
+  readonly plugin: string
+  /** ISO time counting began. */
+  readonly since: string
+  /** Writes of one setting per day up to which nothing is slowed down. */
+  readonly limit: number
+  readonly today: number
+  readonly hour: number
+  readonly over_limit: boolean
+  readonly settings: readonly { readonly key: string; readonly today: number; readonly hour: number; readonly transient: boolean; readonly over_limit: boolean }[]
+}
+
 export interface DeviceSnapshot extends Omit<CarSnapshot, 'live' | 'display' | 'pv_forecast_totals' | 'forecast'> {
   readonly live: Readonly<Record<string, unknown>> & CarSnapshot['live']
   readonly display?: Readonly<Record<string, RetainedValue | null | undefined>>
@@ -103,6 +118,7 @@ export interface DeviceSnapshot extends Omit<CarSnapshot, 'live' | 'display' | '
   /** Devices of the storage plugin's site; a count of 0 says that no storage is set up (backend `storage_absent`). */
   readonly battery_group?: { readonly battery_count?: number } | null
   readonly vehicle_forecast_source?: string | null
+  readonly battery_writes?: readonly StorageWrites[]
   readonly appliances?: readonly Appliance[]
   readonly appliances_status?: 'unreadable' | 'unsupported' | 'unconfirmed' | null
 }

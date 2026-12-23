@@ -8,7 +8,7 @@ the same holds while the mode mapping names no option for the normal mode or for
 from math import floor
 
 from ..sdk import (
-    BatteryDriver, BatteryFeatures, BatteryReading, Measurement, PluginField, PluginInfo,
+    BatteryDriver, BatteryFeatures, BatteryReading, Measurement, PluginField, PluginInfo, WriteLimit,
     PluginParameterError, UnsupportedFeature, confirmed_state, entity_reading, number, parameters,
     plugin_operation, report_time,
 )
@@ -19,6 +19,7 @@ CONTROLS = ("mode","charge_limit","discharge_limit")
 
 class GenericBattery(BatteryDriver):
     info = PluginInfo("generic","Generic Home Assistant battery/inverter","battery")
+    write_limit = WriteLimit('Depends on the device behind the Home Assistant entities')
     writes_via_home_assistant = True
     configuration = (
         PluginField("soc","Battery SoC",domains=("sensor",)),

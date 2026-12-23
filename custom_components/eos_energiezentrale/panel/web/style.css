@@ -201,6 +201,7 @@
 #eos-energy-design table.diagnostics th,#eos-energy-design table.diagnostics td {text-align:left;padding:8px;border-bottom:1px solid var(--edge);vertical-align:top;}
 #eos-energy-design table.diagnostics .num {text-align:right;white-space:nowrap;}
 #eos-energy-design table.diagnostics tr.warn td {color:var(--heat);}
+#eos-energy-design #write-rate p.warn {color:var(--heat);}
 #eos-energy-design table.diagnostics code {font-size:12px;overflow-wrap:anywhere;}
 #eos-energy-design #source-diagnostics h3 {margin:16px 0 4px;font-size:15px;}
 #eos-energy-design #usage-charts {display:grid;gap:16px;margin:16px 0;position:relative;}
