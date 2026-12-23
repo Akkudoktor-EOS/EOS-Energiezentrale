@@ -101,7 +101,9 @@ def test_balance_combines_consumers_feed_in_storage_and_base_price_without_doubl
     assert balance['base_eur'] == pytest.approx(18.25 * 12 / 365 * 30)
     # Storage grid charging is already part of the battery book price, so it adds kWh but no cost.
     assert balance['cost_eur'] == pytest.approx(2.42)
-    assert balance['net_eur'] == pytest.approx(2.42 + balance['base_eur'] - .40)
+    # Net money: 6 kWh import and the battery's 0.30 less the credit for exported and stored PV.
+    assert balance['net_eur'] == pytest.approx(1.80 + .30 + balance['base_eur'] - .40 - .08)
+    assert balance['net_correction_eur'] == pytest.approx(-.32 - .08)
     assert balance['savings_eur'] == pytest.approx(6 * .30 - .62)
     assert balance['bins'] == [{'time':'h1', 'consumption_kwh':12, 'export_kwh':5, 'storage_kwh':0., 'grid_import_kwh':6,
                                'grid_import_eur':pytest.approx(1.80), 'export_eur':pytest.approx(.40), 'cost_partial':False,

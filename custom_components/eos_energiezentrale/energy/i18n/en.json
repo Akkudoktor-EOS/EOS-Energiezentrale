@@ -1000,6 +1000,7 @@
     "usage.costs_total": "Costs",
     "usage.incl_base": "incl. base price",
     "usage.net": "Net",
+    "usage.net_correction": "PV cost rate offset",
     "usage.net_note": "after {value} feed-in credit",
     "usage.grid_price": "Grid power avg {price}",
     "usage.grid_import": "Grid import {energy}",

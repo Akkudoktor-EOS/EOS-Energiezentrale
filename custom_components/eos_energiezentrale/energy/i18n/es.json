@@ -1000,6 +1000,7 @@
     "usage.costs_total": "Costes",
     "usage.incl_base": "incl. precio base",
     "usage.net": "Neto",
+    "usage.net_correction": "Compensación de la tarifa de coste PV",
     "usage.net_note": "tras crédito por excedente vertido de {value}",
     "usage.grid_price": "Precio medio de red {price}",
     "usage.grid_import": "Importación desde la red {energy}",

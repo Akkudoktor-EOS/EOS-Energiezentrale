@@ -2296,7 +2296,7 @@ Alle Auswertungen sind gleich aufgebaut. Oben wechseln Chips zwischen PV-Erzeugu
 - **‹ ›** blättern; **Aktuell** springt zurück in den laufenden Zeitraum. Ein Tages- oder Monatsbalken öffnet die nächstfeinere Ansicht, ein Stundenbalken zeigt seine Werte.
 - **Kernaussage und vier Kennzahlen:** bei Verbrauchern Verbrauch, Eigenversorgung, Kosten und Ersparnis gegenüber reinem Netzbezug (Eigenstrommenge × Ø-Netzstrompreis des Zeitraums − Eigenstromkosten); in der Gesamtbilanz Verbrauch, Autarkie, Kosten inklusive Grundpreis und Netto; bei Netz & Einspeisung Einspeisung, Bezug, Eigenverbrauchsquote und Autarkie.
 - **Verlauf:** gestapelt nach PV, Akku, Netz und unbekannter Quelle; bei Netz & Einspeisung der Bezug nach oben und die Einspeisung nach unten. Die Tagesansicht bietet drei Darstellungen: **kW** zeigt die Leistung über die Uhrzeit als farbig gefüllte, übereinanderliegende Flächen; beim Überfahren mit der Maus (oder Antippen) erscheinen Uhrzeit, Gesamtleistung und die Anteile am Zeiger. Grundlage sind die minütlichen Messwerte des lokalen Verlaufs: Das Backend teilt jeden Messpunkt wie die Abrechnung anteilig auf PV, Akku und Netz auf (bei nicht aufgehender Bilanz auf Unbekannt) und fasst je 2 Minuten zusammen; Lücken über 10 Minuten bleiben Lücken. Der lokale Verlauf reicht etwa zwei Tage zurück; für ältere Tage zeigt kW die Stundenbalken. **kWh** und **€** zeigen Balken je Stunde, ein angeklickter Balken zeigt seine Details. Monat und Jahr bieten kWh und € als Balken je Tag bzw. Monat. Der Umschalter **kWh / €** zeigt statt der Energie die Kosten je Quelle (PV zum PV-Kostenansatz, Akku zum Speicherpreis, Netz zum Bezugspreis) bzw. bei Netz & Einspeisung die Bezugskosten nach oben und die Einspeisevergütung nach unten. Die Beträge je Zeitabschnitt berechnet das Backend; Kosten unbekannter Herkunft fehlen im Balken und sind im Tooltip als bekannter Anteil gekennzeichnet. Die Auswahl merkt sich der Browser.
-- **Preise & Kosten:** Bei Verbrauchern und der Gesamtbilanz zeigen das Preisfeld im Kopf und die Überschrift über der Aufschlüsselung den energiegewichteten Durchschnittspreis aus allen Quellen (PV, Speicher und Netz) für den gewählten Zeitraum. Grundlage sind die bekannten Energiekosten geteilt durch die zugehörige bewertete Energiemenge; Schätzungen tragen `≈`, ohne Preisgrundlage steht `—`. Grundpreis und Einspeisevergütung gehören nicht zu diesem Energiepreis. Die Zeilen zeigen Netzbezug, PV direkt (zum PV-Kostenansatz) sowie den Speicherstrom getrennt nach Herkunft seiner Ladung: PV-geladen (PV-Kostenansatz) und netzgeladen (Netzpreis beim Laden), jeweils einschließlich der Speicherverluste, und Summe. Der Speicher führt dafür mit, wie viel seines Inhalts aus PV bzw. dem Netz stammt, und gibt diese Anteile beim Entladen anteilig weiter. Speicherstrom ohne erfasste Herkunft, etwa aus der Zeit vor dieser Aufschlüsselung, steht als „Herkunft unbekannt“ mit dem Speicherpreis. Gesamtbilanz und Netz & Einspeisung enthalten zusätzlich den anteiligen Grundpreis und die Einspeisevergütung; Netz & Einspeisung zeigt den Saldo gegenüber dem Netz einschließlich Speicherladung aus dem Netz.
+- **Preise & Kosten:** Bei Verbrauchern und der Gesamtbilanz zeigen das Preisfeld im Kopf und die Überschrift über der Aufschlüsselung den energiegewichteten Durchschnittspreis aus allen Quellen (PV, Speicher und Netz) für den gewählten Zeitraum. Grundlage sind die bekannten Energiekosten geteilt durch die zugehörige bewertete Energiemenge; Schätzungen tragen `≈`, ohne Preisgrundlage steht `—`. Grundpreis und Einspeisevergütung gehören nicht zu diesem Energiepreis. Die Zeilen zeigen Netzbezug, PV direkt (zum PV-Kostenansatz) sowie den Speicherstrom getrennt nach Herkunft seiner Ladung: PV-geladen (PV-Kostenansatz) und netzgeladen (Netzpreis beim Laden), jeweils einschließlich der Speicherverluste, und Summe. Der Speicher führt dafür mit, wie viel seines Inhalts aus PV bzw. dem Netz stammt, und gibt diese Anteile beim Entladen anteilig weiter. Speicherstrom ohne erfasste Herkunft, etwa aus der Zeit vor dieser Aufschlüsselung, steht als „Herkunft unbekannt“ mit dem Speicherpreis. Gesamtbilanz und Netz & Einspeisung enthalten zusätzlich den anteiligen Grundpreis und die Einspeisevergütung; die Gesamtbilanz nimmt für das Netto den PV-Kostenansatz selbst genutzten PV-Stroms wieder heraus (Zeile „PV-Kostenansatz verrechnet“); Netz & Einspeisung zeigt den Saldo gegenüber dem Netz einschließlich Speicherladung aus dem Netz.
 - **Woher kam der Strom?** bzw. bei Netz & Einspeisung **Wohin ging der PV-Strom?** (direkt verbraucht, in den Speicher, eingespeist).
 - **Was auffällt:** Das Backend wählt beste und schwächste Zeitabschnitte, höchste Einspeisung und höchsten Bezug, Tagesdurchschnitte, Ladetage und die Ersparnis aus; die Gesamtbilanz verlinkt hier die einzelnen Verbraucher.
 - **Ersparnis durch die Energiezentrale:** geschätzte Ersparnis in € und % gegenüber einem Haus mit gleichem Verbrauch, gleicher PV-Erzeugung und gleichen Preisen, aber ohne Steuerung, mit Kosten ohne und mit Steuerung. Die Gesamtbilanz, PV-Erzeugung und Netz & Einspeisung zeigen das ganze Haus (die Gesamtbilanz zusätzlich aufgeteilt auf Auto und übrige Verbraucher), Auto und jedes Fahrzeug ihren eigenen Wert, Haus und Wärmepumpe ihren Anteil. Anders als die Kennzahl „Ersparnis gegenüber reinem Netzbezug“ vergleicht sie mit einer PV-Anlage samt gleich großem Akku, die einfach nach Eigenverbrauch arbeitet. Siehe [Ersparnis durch die Energiezentrale](#ersparnis-durch-die-energiezentrale).
@@ -2344,14 +2344,16 @@ Bilanz, das Ergebnis wird stündlich gespeichert:
   Entladeleistung, den Rest das Netz, etwa wenn das Auto mehr Leistung braucht. Niemand steuert
   ihn: Er lädt nie aus dem Netz und speist nie aus dem Akku ein. Bei der ersten Berechnung
   steht er auf dem Mindest-SoC.
-- **Kosten** werden in beiden Häusern wie in der Bilanz bewertet: Netzbezug zum Strompreis,
-  PV direkt zum PV-Kostenansatz (Einspeisevergütung), Speicherstrom zu den Kosten seiner
-  Ladung, abzüglich der Einspeisevergütung. Der virtuelle Akku enthält nur PV-Überschuss; eine
-  entnommene kWh kostet daher die Einspeisevergütung der PV-Energie, die sie geladen hat,
-  einschließlich der Lade- und Entladeverluste bei der jeweiligen Leistung. **Mit der
+- **Kosten** sind in beiden Häusern dieselbe Geldrechnung: Netzbezug mal Strompreis minus
+  Einspeisung mal Einspeisevergütung (PV-Kostenansatz). Selbst genutzter PV-Strom kostet
+  nichts extra; die entgangene Vergütung steckt schon in der fehlenden Einspeisung. Energie im
+  Speicher zählt in der Stunde, in der sie entnommen wird: In den Speicher geladener PV-Strom
+  wird wie Einspeisung gutgeschrieben und kostet diesen Betrag bei der Entnahme,
+  einschließlich der Lade- und Entladeverluste bei der jeweiligen Leistung; Netzladung kostet
+  bei der Entnahme den Netzpreis beim Laden, auch wenn der Speicher ins Netz entlädt. Steht der
+  Speicher wieder beim gleichen Inhalt, sind die Kosten genau Bezug minus Einspeisung. **Mit der
   Energiezentrale** sind die Kosten genau die der Bilanz in denselben Stunden: Netto ohne
-  Grundpreis, mit Speicherstrom zum Speicherpreis, also auch Netzladung zum Netzpreis beim
-  Laden. Die Grundgebühr ist in beiden Häusern gleich und fällt heraus. Ein rückwirkend
+  Grundpreis. Die Grundgebühr ist in beiden Häusern gleich und fällt heraus. Ein rückwirkend
   eingetragener fester Arbeitspreis gilt für den Netzbezug beider Häuser. Für Stunden, die eine
   frühere Version gebucht hat, ist der Netzbezug des Vergleichshauses dabei angenähert (**≈**).
   War ihr Netzbezug ganz ohne Preis gebucht, gilt der feste Arbeitspreis für beide Häuser; war
@@ -2394,7 +2396,10 @@ Bilanz, das Ergebnis wird stündlich gespeichert:
   Jahr unter **Einstellungen → Übersicht** als Kachel hinzufügen.
 
 Die Rechnung beginnt mit der ersten Bilanzierung nach dem Update; frühere Zeiträume haben
-keine Ersparnis. Der virtuelle Akku startet leer auf dem Mindest-SoC.
+keine Ersparnis. Der virtuelle Akku startet leer auf dem Mindest-SoC. Stunden, die eine
+frühere Version mit doppelt gezählter Einspeisevergütung gebucht hat, rechnet das Update einmalig
+um; die Aufteilung auf Auto und übrige Verbraucher ist dort angenähert (**≈**). Die Ladekosten von
+Speicherstrom, der ins Netz entladen wurde, werden erst ab diesem Update erfasst.
 Abschnitte mit angenäherten Messwerten kennzeichnet die Anzeige mit **≈**. Was die
 Energiezentrale durch Verschieben der Wärmepumpe spart, ist nicht enthalten: Deren
 Verbrauch fließt im Vergleichshaus zu denselben Zeiten ein. Akkuverschleiß und eine
@@ -2498,9 +2503,13 @@ mit dem PV-Kostenansatz (standardmäßig der EOS-Einspeisevergütung) des jeweil
 Zeitpunkts bewertet; ist er unbekannt, bleibt die Vergütung als unbekannt markiert.
 Die Speicherladung wird nach PV und Netz aufgeteilt. Daraus berechnet das Backend
 je Zeitraum Autarkie, Eigenverbrauchsquote des PV-Stroms, physischen Netzbezug,
-Ø-Netzstrompreis, Ersparnis gegenüber reinem Netzbezug und Netto (Kosten der
-Verbraucher + Grundpreis − Einspeisevergütung). Netzgeladene Speicherenergie zählt
-dabei nur einmal, nämlich über den Akku-Kostenbestand bei der Entnahme. Autarkie und
+Ø-Netzstrompreis, Ersparnis gegenüber reinem Netzbezug und Netto (Netzbezug + Grundpreis
+− Einspeisevergütung, mit Speicherenergie in der Stunde ihrer Entnahme). Die Kosten der
+Verbraucher bewerten PV-Strom mit der entgangenen Vergütung; im Netto wird dieser Betrag
+wieder herausgerechnet (Zeile „PV-Kostenansatz verrechnet“), weil die Einspeisevergütung nur
+die tatsächliche Einspeisung enthält. Netzgeladene Speicherenergie zählt
+dabei nur einmal, nämlich über den Akku-Kostenbestand bei der Entnahme, auch bei Entladung
+ins Netz. Autarkie und
 Eigenversorgung zählen nur PV-Direktstrom und Speicherstrom, der nicht aus dem Netz
 geladen wurde; netzgeladener Speicherstrom ist zeitversetzter Netzstrom. Speicherstrom
 ohne erfasste Herkunft (aus der Zeit vor der Herkunftserfassung) zählt weiterhin als
@@ -2534,8 +2543,10 @@ Leistungen verlieren so mehr Energie als mittlere, wie in der EOS-Planung. Die K
 werden wie in EOS ausgewertet: linear oder nächster Stützpunkt, außerhalb des
 Bereichs der Randwert. Fehlt das Profil oder die Profil-API, gelten die bisherigen
 festen EOS-Werte; fehlt nur der zugeordnete Wechselrichter, gilt die Akkukurve allein.
-Ein fester Wirkungsgrad in `profile_adjustment` des Speichers ersetzt wie in EOS die
-Akkukurve seiner Richtung.
+Ein bekannter Wirkungsgrad in `profile_adjustment` des Speichers oder Wechselrichters wirkt
+wie in EOS: Bei Profilen mit `scale_efficiency_curves` skaliert er die Verluste der Kurve
+seiner Richtung, sonst ersetzt er sie. Hat das Batterieprofil eine eigene Bezugskapazität
+(`efficiency_reference_capacity_wh`), gilt die C-Rate wie in EOS für diese.
 Die Einstellungen zeigen den verwendeten Bereich und gegebenenfalls den Grund. Bereits
 gebuchte Akkuinhalte behalten ihren damaligen Wirkungsgrad; Preis- und
 Bestandsschätzungen ohne Messleistung verwenden die festen EOS-Werte.
@@ -2563,7 +2574,8 @@ Der PV-Kostenansatz wird zur Laufzeit aus der **EOS-REST-API** gelesen. Es werde
 Werte aus einer bereitgestellten Konfigurationssicherung eingebaut. Bei einer konstanten
 Einspeisevergütung wird `GET /v1/config` mit dem aktiven `FeedInTariffFixed`-Anbieter
 ausgewertet (`feedintariff.feedintarifffixed.feed_in_tariff_amt_kwh`). Die dortigen
-€/kWh werden in ct/kWh umgerechnet. Bei zeitabhängigen Fenstern bzw. anderen Anbietern
+€/kWh werden in ct/kWh umgerechnet. Bei zeitabhängigen Fenstern, einer Einspeisegebühr
+(`elecfee.elecfeefixed.feedin_amt_kwh` bzw. `feedin_percent_amt`) oder anderen Anbietern
 wird `GET /v1/prediction/series?key=feed_in_tariff_wh` verwendet; dessen €/Wh werden mit
 100000 in ct/kWh umgerechnet. Tarifintervalle werden einschließlich negativer Werte beachtet.
 Ein fehlender Tarif ist nicht gleich 0: Direkte PV-Nutzung und neue PV-Speicherladungen

@@ -37,6 +37,9 @@ DEFAULTS = {"pv_price_ct": 0.0, "pv_price_source": "eos", "efficiency_source": "
 SOURCES = ("pv", "battery", "grid", "unknown")
 # Ledger rows besides consumers: grid export valued with the feed-in tariff, battery charging by origin.
 EXPORT, STORAGE = "export", "storage"
+# Battery energy that was fed in, with the cost it was charged with; EXPORT holds its revenue.
+EXPORTED_STOCK = "exported_stock"
+FLOW_ROWS = (EXPORT, STORAGE, EXPORTED_STOCK)
 # Origin of stored energy: the stock tracks how much of its content (and cost) came from
 # PV or the grid; discharged energy passes these shares on to the battery source.
 ORIGINS = ("pv", "grid")
@@ -145,14 +148,37 @@ class Accounting:
         self.last_rate=json.loads(rows.get('last_rate','null'))
         self.cached_effective=stored_effective(json.loads(rows.get('effective','null')))
         state=json.loads(rows.get('savings','null'))
-        if state is not None and (not isinstance(state,dict) or state.get('version')!=savings.VERSION):
+        converted=isinstance(state,dict) and state.get('version')==savings.PV_TWICE_VERSION
+        if state is not None and not converted and (not isinstance(state,dict) or state.get('version')!=savings.VERSION):
             # A comparison booked by another version would mix incompatible amounts.
             with closing(self.connect()) as db, db:
                 db.execute('DELETE FROM savings')
                 db.execute("DELETE FROM meta WHERE key='savings'")
             state=None
         self.savings=savings.SavingsModel(state)
+        if converted:
+            self.convert_savings()
         self.restore_session_slots()
+
+    def convert_savings(self):
+        """Convert the stored comparison of the previous version, once, instead of discarding it."""
+        rates={}
+        with closing(self.connect()) as db, db:
+            # The feed-in tariff of an hour is the PV value its ledger rows were booked with.
+            prices={}
+            for hour,day,payload in db.execute('SELECT hour,day,payload FROM energy'):
+                pv=json.loads(payload)['sources']['pv']
+                if pv['kwh']>0:
+                    kwh,eur=prices.get((hour,day),(0.,0.))
+                    prices[hour,day]=(kwh+pv['kwh'],eur+pv['cost_eur'])
+            for hour,day,payload in db.execute('SELECT hour,day,payload FROM savings').fetchall():
+                kwh,eur=prices.get((hour,day),(0.,0.))
+                amount=json.loads(payload)
+                rates[f'{hour}|{day}']=savings.convert_hour(amount,eur/kwh if kwh>0 else 0.)
+                db.execute('UPDATE savings SET payload=? WHERE hour=? AND day=?',(json.dumps(amount),hour,day))
+            self.savings.convert_sessions(rates)
+            db.execute("INSERT OR REPLACE INTO meta VALUES ('savings',?)",(json.dumps(self.savings.state()),))
+        _LOGGER.info('Savings comparison converted: hours=%d',len(rates))
 
     def connect(self):
         return sqlite3.connect(self.path)
@@ -205,7 +231,7 @@ class Accounting:
         amount = json.loads(payload)
         source = amount['sources']['battery']
         untracked = source.get('grid_kwh', 0.) - sum(lot['kwh'] for lot in source.get('grid_charges', {}).values())
-        if (consumer not in (EXPORT, STORAGE) and untracked > 1e-9
+        if (consumer not in FLOW_ROWS and untracked > 1e-9
                 and any(row.get('grid_price_source') == 'fixed' for row in self.settings.get('base_price_history') or [])):
             effective = self.effective() or self.settings
             key = (effective['charge_efficiency'], effective['discharge_efficiency'])
@@ -540,10 +566,10 @@ class Accounting:
                 value=deepcopy(value)
                 if name not in (EXPORT,STORAGE): self.estimate_unpriced_battery(value,now)
                 consumers[name]=value
-            export=consumers.pop(EXPORT,None)
-            consumers.pop(STORAGE,None)
+            export,stored,exported_stock=(consumers.pop(name,None) for name in FLOW_ROWS)
             # Only the part of the ledger hour that the comparison covers counts.
-            savings.add(amount,savings.ledger_amounts(consumers,export,savings.coverage(amount,consumers)))
+            savings.add(amount,savings.ledger_amounts(consumers,export,savings.coverage(amount,consumers),
+                                                      stored,exported_stock))
             savings.add(total,amount)
             savings.add(bins.setdefault(key,savings.empty()),amount)
         if not bins:
@@ -626,6 +652,14 @@ class Accounting:
         pv_price = self.pv_price(row.get("time"))
         rates = {"pv": pv_price/100 if pv_price is not None else 0., "grid": price/100 if price is not None else 0., "battery": battery_rate}
         unknowns = {"pv": 1. if pv_price is None else 0., "grid": 1. if price is None else 0., "battery": battery_unknown}
+
+        def add_origin(source, part):
+            """Charge origin and charging lots of ``part`` kWh taken from the battery."""
+            source.update({key: part*share for key, share in origin.items()})
+            if grid_charges and part > 0:
+                source['grid_charges'] = {}
+                grid_inventory.merge(source['grid_charges'], grid_charges, part)
+
         for name, watts in row["consumers"].items():
             if number(watts) is None:
                 continue
@@ -641,10 +675,7 @@ class Accounting:
                 estimated=part*(1 if row.get('estimated') else battery_estimated if source=='battery' else 0)
                 amount["sources"][source] = {"kwh":part,"cost_eur":cost,"cost_unknown_kwh":unknown,'estimated_kwh':estimated}
                 if source == "battery":
-                    amount["sources"][source].update({key: part*share for key, share in origin.items()})
-                    if grid_charges and part > 0:
-                        amount['sources'][source]['grid_charges'] = {}
-                        grid_inventory.merge(amount['sources'][source]['grid_charges'], grid_charges, part)
+                    add_origin(amount["sources"][source], part)
                 amount["cost_eur"] += cost
                 amount["cost_unknown_kwh"] += unknown
                 amount['estimated_kwh']+=estimated
@@ -663,6 +694,15 @@ class Accounting:
                 amount["sources"][source] = {"kwh":energy*share, "cost_eur":energy*share*rates["pv"],
                     "cost_unknown_kwh":energy*share*unknowns["pv"], "estimated_kwh":energy*share if row.get('estimated') else 0.}
             outputs[EXPORT] = amount
+            part = energy*shares.get("battery", 0)
+            if part > 0:
+                amount = empty()
+                value = {"kwh":part, "cost_eur":part*battery_rate, "cost_unknown_kwh":part*battery_unknown,
+                         "estimated_kwh":part if row.get('estimated') else part*battery_estimated}
+                amount.update(value, seconds=seconds, estimated_seconds=seconds if row.get('estimated') else 0.)
+                amount["sources"]["battery"] = value.copy()
+                add_origin(amount["sources"]["battery"], part)
+                outputs[EXPORTED_STOCK] = amount
         if charge is not None and charge > 0:
             energy = charge*hours_per_thousand
             amount = empty()
