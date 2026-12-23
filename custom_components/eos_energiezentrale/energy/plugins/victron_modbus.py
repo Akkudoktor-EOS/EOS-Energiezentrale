@@ -13,11 +13,14 @@ import struct
 import time
 from time import monotonic
 
-from ._transport.modbus_tcp import ModbusTCP, ModbusError, checked_host
+from ._transport.modbus_tcp import ModbusTCP, ModbusError, checked_host, register_value
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryReading, Measurement, PluginField, PluginInfo,
-    PluginParameterError, parameters, plugin_operation,
+    PluginParameterError, WriteDurability, parameters, plugin_operation,
 )
+
+# Registers the plugin writes; from Venus OS 3.50 the setpoint 2716/2717 is held in RAM.
+SETTINGS={2700:'grid_setpoint',2704:'max_discharge_power',2705:'max_charge_current',2716:'grid_setpoint_volatile'}
 
 _LOGGER=logging.getLogger(__name__)
 
@@ -54,6 +57,8 @@ class VictronModbus(BatteryDriver):
     info=PluginInfo('victron_modbus','Victron GX direct Modbus TCP','battery')
     uses_dispatch_context=True
     ids=dict.fromkeys(('soc','charge_power','discharge_power','mode'),'')
+    write_durability=WriteDurability(maker='Victron', source_url='https://www.victronenergy.com/live/ess:ess_mode_2_and_3',
+                                     volatile=frozenset({'grid_setpoint_volatile'}))
     configuration=(
         PluginField('host','GX hostname / IP','text'),
         PluginField('port','GX Modbus TCP port','number',default=502),
@@ -82,6 +87,7 @@ class VictronModbus(BatteryDriver):
         except ValueError as error: raise PluginParameterError('Invalid Modbus host','host') from error
         if v['port']!=int(v['port']) or not 1<=v['port']<=65535: raise PluginParameterError('Invalid Modbus port','port')
         self.client=ModbusTCP(host,int(v['port']),100)
+        self.client.on_write=self._written_register
         self.phases=int(v['phases']);self.enabled=v['control_enabled']
         self._firmware=None;self._legacy_warning=False;self._legacy_guard_warning=False
         self._identity_at=None;self._guard_at=None;self._system_block=True;self._source=None
@@ -107,6 +113,11 @@ class VictronModbus(BatteryDriver):
             ('dc_pv_enabled',850,1),('ac_pv_input_enabled',811,self.phases),('ac_pv_output_enabled',808,self.phases)) if v[key])
         self.measurement_keys=BatteryDriver.measurement_keys+('solar',)*bool(self.pv_sources)+(
             ('grid',) if v['grid_meter_enabled'] else ())+('house_total',)*self.provides_site_consumption
+
+    def _written_register(self,address,words):
+        value=register_value(words)
+        if address==2704 and value>=0: value*=10  # The register counts tens of watts.
+        self.written(SETTINGS.get(address,f'register_{address}'),value)
 
     @property
     def device_key(self):

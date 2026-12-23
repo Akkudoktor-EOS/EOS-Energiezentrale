@@ -20,6 +20,7 @@ from .sanitiser import bounded
 from .states import reading, report_time
 from .storage_pool import distribute, total
 from .values import instant, number
+from .write_report import WriteDurability, entity_names, report_write
 
 __all__ = [
     'API_VERSION', 'BatteryCommand', 'BatteryDriver', 'BatteryFeatures', 'BatteryReading', 'InverterDriver',
@@ -30,5 +31,5 @@ __all__ = [
     'EntityWallbox', 'DeviceReadError', 'GridChargeUnavailable', 'HardwareAPIError', 'PluginParameterError',
     'NoRedirect', 'RequestDeadline', 'base_url', 'request', 'parameters',
     'aggregate_supply', 'checked_supply', 'fronius_entity_supply', 'bounded', 'reading', 'report_time',
-    'distribute', 'total', 'instant', 'number',
+    'distribute', 'total', 'instant', 'number', 'WriteDurability', 'entity_names', 'report_write',
 ]
