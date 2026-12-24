@@ -4,6 +4,7 @@ import logging
 from dataclasses import replace
 from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
+from functools import partial
 from math import isclose
 from threading import Event, RLock
 from time import monotonic
@@ -172,6 +173,7 @@ class Controller:
         self.logged_holds = set()
         # Arguments of the EOS measurement exchange of the last cycle, sent after control.
         self.unsent_measurements = None
+        self.external_measurement_sync = False
         self.battery_control_mode = None
         self.backup_paused = False
         self.backup_pause_applied = False
@@ -1576,22 +1578,39 @@ class Controller:
             samples += device_samples(opts.get('vehicle_resource'), soc=self.soc, charge_w=box.watts)
         return samples
 
-    def sync_eos_measurements(self, now, clock, battery, box):
-        """EOS plans from the measured SoC; without it EOS assumes 0 %. Failures are a notice only.
+    def measurement_exchange(self, now, clock, battery, box):
+        """The call that sends the measurements of one cycle, or None; it uses nothing of the controller anymore.
 
         A timeout while EOS calculates is no failure: the values follow when the run ends.
         """
         eos = self.config.eos
         if self.external_eos() or not callable(getattr(eos, 'put_measurement', None)):
+            return None
+        return partial(self.eos_measurements.sync, eos, self.eos_measurement_samples(battery, box), now, clock,
+                       calculating=self.eos_run.busy(now, EOS_RUN_HOLD_S))
+
+    def take_measurement_exchange(self):
+        """The call for the measurements of the last control cycle, once; None without any."""
+        unsent, self.unsent_measurements = self.unsent_measurements, None
+        return self.measurement_exchange(*unsent) if unsent is not None else None
+
+    def measurements_exchanged(self, done, error=None):
+        """EOS plans from the measured SoC; without it EOS assumes 0 %. Failures are a notice only."""
+        if error is not None:
+            self.record_failure('eos_measurements', error)
+        elif done is not None:
+            self.errors.pop('eos_measurements', None)
+
+    def sync_eos_measurements(self, now, clock, battery, box):
+        """Send the measurements of a cycle to EOS and note the result."""
+        exchange = self.measurement_exchange(now, clock, battery, box)
+        if exchange is None:
             return
         try:
-            done = self.eos_measurements.sync(eos, self.eos_measurement_samples(battery, box), now, clock,
-                                              calculating=self.eos_run.busy(now, EOS_RUN_HOLD_S))
-        except Exception as error:
-            self.record_failure('eos_measurements', error)
-        else:
-            if done is not None:
-                self.errors.pop('eos_measurements', None)
+            done, error = exchange(), None
+        except Exception as caught:
+            done, error = None, caught
+        self.measurements_exchanged(done, error)
 
     def update_vehicle(self, box, now, clock):
         connected = box.plugged if box.status not in ('unknown', 'unavailable', '') else (
@@ -1794,7 +1813,8 @@ class Controller:
             self.control_tick(now, clock)
         finally:
             self.close_shadow_cycle(now)
-        self.send_measurements()
+        if not self.external_measurement_sync:
+            self.send_measurements()
 
     def send_measurements(self):
         """Send the measurements of the last control cycle to EOS."""

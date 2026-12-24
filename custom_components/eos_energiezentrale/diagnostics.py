@@ -1,6 +1,7 @@
 """Diagnostics without credentials, network locations or household history."""
 
 
+from .bridge.configuration import entry_options
 from .energy.control.drivers import PLUGIN_ERRORS
 from .energy.control.shadow import ShadowState
 from .bridge.write_monitor import WriteMonitorService
@@ -62,12 +63,18 @@ def wallbox_diagnostics(coordinator):
 
 
 async def async_get_config_entry_diagnostics(hass, entry):
-    coordinator = entry.runtime_data
-    data = coordinator.data or {}
+    coordinator = getattr(entry, 'runtime_data', None)
     configuration_issues = hass.data.get(DOMAIN, {}).get('configuration_issues')
+    if coordinator is None:
+        # The setup failed: what is known without a running controller helps to find out why.
+        options = entry_options(entry)
+        return {"loaded": False, "version": entry.version, "plugin_errors": dict(PLUGIN_ERRORS),
+                "configuration_issues": configuration_issues.diagnostics() if isinstance(configuration_issues, IssueLog) else {},
+                "battery_type": options.get("battery_type"), "wallbox_type": options.get("wallbox_type")}
     monitor = getattr(coordinator, 'write_monitor', None)
     writes = (await hass.async_add_executor_job(monitor.diagnostics)
               if isinstance(monitor, WriteMonitorService) else {})
+    data = coordinator.data or {}
     return {"plugin_errors":dict(PLUGIN_ERRORS),"plugins":data.get("plugins",{}),"devices":device_diagnostics(data),
             "version": entry.version, "armed": bool(data.get("armed")), "control": data.get("control", {}),
             "control_waiting": bool(data.get("control_waiting")),
@@ -80,7 +87,9 @@ async def async_get_config_entry_diagnostics(hass, entry):
             "eos_planning": data.get("eos_planning"),
             "errors": data.get("errors", {}), "last_failure": data.get("last_failure"), "plan_available": bool(data.get("plan_end")),
             "wallbox_status": wallbox_diagnostics(coordinator),
-            "shadow": shadow_diagnostics(coordinator),
+            # Waits for the controller lock, which a running cycle may hold: never in the event loop.
+            "shadow": await hass.async_add_executor_job(shadow_diagnostics, coordinator),
             "write_monitor": writes,
+            "power_supply": data.get("power_supply"),
             "battery_type": coordinator.app.config.options["battery_type"],
             "wallbox_type": coordinator.app.config.options["wallbox_type"]}
