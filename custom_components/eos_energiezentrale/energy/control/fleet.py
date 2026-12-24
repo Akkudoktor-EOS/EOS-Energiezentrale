@@ -252,6 +252,7 @@ class FleetController(Controller):
         child.plan=self.plan
         child.resource_plans=self.resource_plans
         child.eos_failure_since=self.eos_failure_since
+        child.plan_request_failed=self.plan_request_failed
         child.plan_failure_since=self.plan_failure_since
         child.forecast=[dict(row) for row in self.forecast]
         child.forecast_vehicle_resource=self.forecast_vehicle_resource

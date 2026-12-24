@@ -2236,9 +2236,10 @@ eine laufende Berechnung gemeldet hat, wird darauf bis zu 15 Minuten gewartet. L
 Sicherheitsgrenzen und die Frische der HA-Messwerte werden weiterhin geprüft. Pro Fahrzeug
 wird ein eigener Plan gepuffert.
 
-Der Speicher folgt dem letzten Plan, solange dieser gültig ist: bis eine Stunde nach seiner
-Berechnung, nie über `valid_until` hinaus. Erst danach beginnt der Ausfallschutz. Die
-Diagnose zeigt je Gerät den aktiven Puffer und seine Restzeit.
+Antwortet EOS nicht, folgt der Speicher dem letzten Plan, solange dieser gültig ist: bis eine
+Stunde nach seiner Berechnung, nie über `valid_until` hinaus. Erst danach beginnt der
+Ausfallschutz. Antwortet EOS, aber ohne Anweisung für den Speicher, beginnt er schon nach fünf
+Minuten. Die Diagnose zeigt je Gerät den aktiven Puffer und seine Restzeit.
 
 Vor dem Planabruf wird `/v1/health` gelesen. Im Text des Statusbands und unter Einrichtung
 erscheint **EOS berechnet** mit verstrichenen Sekunden, wenn EOS eine laufende

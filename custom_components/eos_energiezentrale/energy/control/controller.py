@@ -967,12 +967,18 @@ class Controller:
         options=self.config.options
         return storage | ({options["vehicle_resource"]} if options.get("wallbox_type")!="none" and self.vehicle_connected is not False else set())
 
+    def keeps_plan_while_valid(self,resource):
+        """Whether ``resource`` may follow its last plan beyond five minutes without a new one:
+        only the storage, and only while EOS does not answer."""
+        return resource==self.config.options["battery_resource"] and self.plan_request_failed
+
     def plan_for(self,resource,now):
         failed=self.eos_failure_since.get(resource)
-        # The storage follows its last plan as long as that is valid (current_instruction: an hour
-        # after its calculation, never past valid_until); a vehicle has its own fallback.
+        # Without a new instruction the last plan counts for five minutes. While EOS does not answer,
+        # the storage follows it as long as it is valid (current_instruction: an hour after its
+        # calculation, never past valid_until); a vehicle has its own fallback.
         if (failed is not None and (now-failed).total_seconds()>=300
-                and resource!=self.config.options["battery_resource"]):
+                and not self.keeps_plan_while_valid(resource)):
             return None
         return self.resource_plans.get(resource,self.plan if failed is None else None)
 
@@ -997,9 +1003,8 @@ class Controller:
             plan=self.resource_plans.get(resource)
             if plan is None or self.order_for(resource,now) is None:
                 continue
-            if resource==self.config.options["battery_resource"] and self.plan_request_failed:
-                # While EOS does not answer, the storage follows the plan until it expires,
-                # see plan_for and current_instruction.
+            if self.keeps_plan_while_valid(resource):
+                # Until the plan expires, see current_instruction.
                 until=instant(plan["generated_at"])+timedelta(hours=1)
                 if plan.get("valid_until") is not None:
                     until=min(until,instant(plan["valid_until"]))

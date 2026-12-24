@@ -224,6 +224,33 @@ def test_the_panel_names_the_cached_plan_as_long_as_the_storage_follows_it(direc
     assert site.app.snapshot(site.now)['eos_cache'] == {}
 
 
+def test_plans_without_the_storage_keep_the_last_one_for_five_minutes_only(directory):
+    site = Day(directory, schedule=(('NON_EXPORT', 0),))
+    site.run(0, 60, 15, report=True)
+    # From second 60 on EOS answers, but its new plans hold no instruction for the storage.
+    site.schedule = ()
+    site.run(60, 900, 15, report=True)
+    states = dict(zip((row[0] for row in site.log), site.states()))
+    assert states[345] == 'off' and states[360] == 'plan_expired' and states[885] == 'plan_expired'
+    view = view_state(site.app.snapshot(site.now), site.now)
+    assert view['eos_cache'] == {}
+    assert {'notice.eos_plan_incomplete', 'notice.battery_failsafe_plan_expired'} <= {
+        item['message'] for item in view['notices']}
+
+
+def test_an_answer_without_the_storage_ends_the_plan_held_through_an_outage(directory):
+    site = Day(directory, schedule=(('NON_EXPORT', 0),))
+    site.run(0, 60, 15, report=True)
+    site.eos_down = True
+    site.run(60, 1260, 30, report=True)
+    assert set(site.states()) == {'off'}
+    # EOS answers again after 20 minutes, but its plan holds nothing for the storage.
+    site.eos_down = False
+    site.schedule = ()
+    site.cycle(1260, report=True)
+    assert site.states()[-1] == 'plan_expired'
+
+
 def test_instructions_of_the_last_plan_still_change_during_an_outage(directory):
     site = Day(directory, schedule=(('NON_EXPORT', 0), ('SELF_CONSUMPTION', 1200)))
     site.run(0, 60, 15, report=True)
@@ -346,6 +373,17 @@ class FleetFailsafe(FleetCase):
         self.assertEqual(app.live['battery_failsafe'], 'plan_expired')
         self.assertIn('battery_soc_source', app.live)
         self.assertIn('battery_failsafe', app.visible_errors(NOW + timedelta(seconds=120)))
+
+    def test_every_vehicle_sees_the_storage_plan_the_fleet_follows_while_eos_is_silent(self):
+        app, _, _, _ = self.setup_fleet()
+        app.set_armed(True)
+        app.tick(NOW, 0)
+        app.config.eos.plan.side_effect = OSError('EOS offline')
+        # Beyond the five minutes after which only the storage keeps its plan.
+        for seconds in range(20, 420, 20):
+            app.tick(NOW + timedelta(seconds=seconds), seconds)
+        self.assertEqual(app.live['battery_mode'], 'NON_EXPORT')
+        self.assertEqual({child.live['battery_mode'] for _, child, _ in app.controllers}, {'NON_EXPORT'})
 
 
 @pytest.mark.parametrize('hours,valid', [(0, True), (12, True), (48, True), (.5, True), (-1, False), (49, False), ('long', False)])
