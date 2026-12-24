@@ -570,13 +570,14 @@ class FleetController(Controller):
         return storage+super().eos_measurement_samples(battery,box)
 
     def snapshot(self,now):
-        from .charge_plans import plan_view
+        from .charge_plans import plan_view, plans_revision
         result=Controller.snapshot(self,now)
         result['control_paused']=any(app.backup_paused for _,app,_ in self.controllers)
         controllers={identity:app for identity,app,_ in self.controllers}
         result["vehicles"]=[{**payload,"vehicle_planning":controllers[payload["id"]].vehicle_planning_state(now),
                              "source_configuration":self.pv_availability.decorate(deepcopy(payload['source_configuration']),now),
                              "charge_plan_view":plan_view(controllers[payload['id']].config.daily,now,self.config.zone),
+                             "charge_plans_revision":plans_revision(controllers[payload['id']].config.daily),
                              "charge_target_soc":controllers[payload['id']].goal_target(now),
                              "charge_goal_active":controllers[payload['id']].goal_active(now),
                              "eos_run":controllers[payload['id']].eos_run_state(now),

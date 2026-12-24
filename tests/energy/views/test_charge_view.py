@@ -221,3 +221,24 @@ def test_battery_control_alone_leaves_the_vehicle_plan_display_only(fast):
     assert charge_plan(data(plan_rows(), control=control, settings={'fast': fast}), NOW, 8.)['state'] == 'read_only'
     control['vehicle']['enabled'] = True
     assert charge_plan(data(plan_rows(), control=control), NOW, 8.)['state'] == 'active'
+
+
+def test_the_goal_is_missed_only_when_the_forecast_reaches_the_departure():
+    def state(forecast, hours=8, **values):
+        return charge_plan(data(forecast, charge_departure=(NOW + timedelta(hours=hours)).isoformat(), **values), NOW)['goal_state']
+    idle = [row(hours, 0, 40) for hours in range(48)]
+    assert state(plan_rows()) == 'reached'
+    assert state(idle, 24) == 'missed'
+    assert state(idle, 47.5) == 'missed'
+    assert state(idle, 120) == 'unknown'
+    # The last charge before the departure reaches the goal, also without a row that starts there.
+    assert state([row(0, 11000, 60)], 1) == 'reached'
+    assert state([row(0, 11000, 60)], 2) == 'reached'
+    assert state([row(0, 11000, 50)], 2) == 'unknown'
+    assert charge_plan(data(idle, charge_departure=None), NOW)['goal_state'] is None
+
+
+@pytest.mark.parametrize('watts,expected', [(None, False), (70, False), (100, True), (3700, True)])
+def test_every_page_uses_the_same_charging_state(watts, expected):
+    plan = charge_plan(data(plan_rows(), live={'car': watts, 'car_soc': 40, 'car_connected': True}), NOW)
+    assert plan['charging'] is expected

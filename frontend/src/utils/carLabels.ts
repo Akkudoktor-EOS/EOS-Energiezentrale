@@ -122,14 +122,12 @@ export function createLabels(host: Host, format: Format, states: StateLabels) {
         parts.push(t('car.summary_grid', { kwh: format.kwh(plan.grid_kwh), time: format.whenDated(plan.grid_from), price: format.price(plan.grid_price_ct) }))
       const text = [
         isNumber(plan.remaining_kwh) ? t('car.remaining', { kwh: format.kwh(plan.remaining_kwh) }) : '',
-        parts.length ? t('car.summary_plan', { parts: parts.join(t('car.summary_and')) }) : t('car.summary_none'),
+        parts.length ? t('car.summary_plan', { parts: parts.join(t('car.summary_and')) }) : plan.goal_state === 'unknown' ? '' : t('car.summary_none'),
+        plan.goal_state === 'missed' ? t('car.summary_late') : plan.goal_state === 'unknown' ? t('car.summary_horizon') : '',
       ]
-      const late = plan.departure && (!plan.reached_at || Date.parse(plan.reached_at) > Date.parse(plan.departure))
-      if (late) text.push(t('car.summary_late'))
       return text.filter(Boolean).join(' ')
     },
-    goalTags(live: VehicleLive): string[] {
-      const charging = isNumber(live.car) && live.car >= 100
+    goalTags(live: VehicleLive, charging: boolean): string[] {
       const range = currentRange(live)
       return [
         charging ? [format.power(live.car), phases(live.phases)].filter(Boolean).join(' · ') : '',

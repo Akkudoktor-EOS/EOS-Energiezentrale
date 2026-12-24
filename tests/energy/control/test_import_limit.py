@@ -570,8 +570,8 @@ class TestPeakShaving:
     def test_the_lowest_charge_level_is_kept(self):
         assert self.command('NON_EXPORT', 4900, soc=10).discharge_w == 0
 
-    def test_a_partial_discharge_limit_yields_to_the_peak(self):
-        assert self.command('SELF_CONSUMPTION', 7000, discharge_ceiling=.1).discharge_w == 4000
+    def test_a_partial_discharge_limit_is_kept_above_the_threshold(self):
+        assert self.command('SELF_CONSUMPTION', 7000, discharge_ceiling=.1).discharge_w == 476
 
 
 def test_an_appliance_about_to_start_counts_against_the_peak_shaving_threshold(case):

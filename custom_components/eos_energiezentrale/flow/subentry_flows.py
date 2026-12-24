@@ -573,7 +573,7 @@ class StorageFlow(DeviceFlow):
                 elif not errors:
                     self.data = data
                     self.sequence = True
-                    if any(field.required and field.kind == 'entity' or field.key == 'mode'
+                    if any(field.kind == 'entity'
                            for style in active for field in style_fields(factory, style)) or len(active) > 1:
                         return await self.control_pages(active)
                     # Nothing to ask: the device is controlled as its plugin does, with the control switch off.

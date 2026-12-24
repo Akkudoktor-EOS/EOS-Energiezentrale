@@ -41,6 +41,10 @@ export interface ChargePlan {
   readonly segments?: readonly ChargeSegment[]
   readonly curve?: readonly { readonly time: string; readonly soc: number }[]
   readonly reached_at?: string | null
+  /** Goal reached by the departure; unknown while the forecast ends before it, null without a departure. */
+  readonly goal_state?: 'reached' | 'missed' | 'unknown' | null
+  /** The wallbox charges the vehicle right now. */
+  readonly charging?: boolean
   readonly buffer_s?: number | null
   readonly pv_kwh: number
   readonly grid_kwh: number
@@ -128,6 +132,8 @@ export interface VehicleData {
   readonly settings: VehicleSettings
   readonly charge_plan?: ChargePlan | null
   readonly charge_plan_view?: readonly ChargeGoal[]
+  /** Changes with every saved change of the goals. */
+  readonly charge_plans_revision?: string
   readonly charge_target_soc?: number | null
   readonly assignment?: VehicleAssignment | null
   readonly plugins?: { readonly wallbox?: { readonly features?: { readonly phase_switching?: boolean } } }
