@@ -1,22 +1,12 @@
 """Diagnostics without credentials, network locations or household history."""
 
 
-import re
-
 from .bridge.configuration import entry_options
 from .energy.control.drivers import PLUGIN_ERRORS
 from .energy.control.shadow import ShadowState
+from .bridge.write_monitor import WriteMonitorService
 from .energy.sdk.issues import IssueLog
 from .const import DOMAIN
-
-
-def _writes(value):
-    """Writes of a device per day and setting (day -> name of the setting -> count): numbers under plain names."""
-    if not isinstance(value, dict):
-        return {}
-    return {day: {name: count for name, count in row.items()
-                  if re.fullmatch(r'[a-z0-9_]{1,40}', str(name)) and type(count) is int}
-            for day, row in value.items() if re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(day)) and isinstance(row, dict)}
 
 
 def device_diagnostics(data):
@@ -31,7 +21,6 @@ def device_diagnostics(data):
             'available':device.get('available'),'read_error':device.get('read_error'),
             'configuration':{key:details[key] for key in ('phases','control_enabled','legacy_control_enabled','grid_meter_enabled',
                 'read_consumption','dc_pv_enabled','ac_pv_input_enabled','ac_pv_output_enabled','voltage_source') if key in details},
-            **({'writes':_writes(details['writes'])} if _writes(details.get('writes')) else {}),
             **({'firmware':{key:details['firmware'][key] for key in (
                 'version','source','detected','configured','register_status','raw_words') if key in details['firmware']}}
                 if isinstance(details.get('firmware'),dict) else {}),
@@ -82,6 +71,9 @@ async def async_get_config_entry_diagnostics(hass, entry):
         return {"loaded": False, "version": entry.version, "plugin_errors": dict(PLUGIN_ERRORS),
                 "configuration_issues": configuration_issues.diagnostics() if isinstance(configuration_issues, IssueLog) else {},
                 "battery_type": options.get("battery_type"), "wallbox_type": options.get("wallbox_type")}
+    monitor = getattr(coordinator, 'write_monitor', None)
+    writes = (await hass.async_add_executor_job(monitor.diagnostics)
+              if isinstance(monitor, WriteMonitorService) else {})
     data = coordinator.data or {}
     return {"plugin_errors":dict(PLUGIN_ERRORS),"plugins":data.get("plugins",{}),"devices":device_diagnostics(data),
             "version": entry.version, "armed": bool(data.get("armed")), "control": data.get("control", {}),
@@ -97,6 +89,7 @@ async def async_get_config_entry_diagnostics(hass, entry):
             "wallbox_status": wallbox_diagnostics(coordinator),
             # Waits for the controller lock, which a running cycle may hold: never in the event loop.
             "shadow": await hass.async_add_executor_job(shadow_diagnostics, coordinator),
+            "write_monitor": writes,
             "power_supply": data.get("power_supply"),
             "battery_type": coordinator.app.config.options["battery_type"],
             "wallbox_type": coordinator.app.config.options["wallbox_type"]}

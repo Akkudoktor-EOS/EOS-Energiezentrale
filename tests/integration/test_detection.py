@@ -105,6 +105,35 @@ def test_every_integration_names_a_kind_and_core_ones_exist_in_home_assistant():
             assert integration.plugin in PLUGINS['battery' if integration.kind == STORAGE else 'wallbox'], domain
 
 
+def test_a_solaredge_battery_is_found_with_its_measurements_and_never_switched_to_control():
+    """``solaredge_modbus`` of Home Assistant: the battery is a device of its own, the settings are on the inverter."""
+    devices = [DeviceRecord('inverter', 'SolarEdge SE10K', 'SolarEdge', 'SE10K', 'se'),
+               DeviceRecord('battery', 'Battery 1', 'SolarEdge', '', 'se')]
+    entities = [
+        EntityRecord('sensor.solaredge_se10k_power', 'inverter', 'solaredge_modbus', 'power', 'W', 'Power'),
+        EntityRecord('select.solaredge_se10k_storage_control_mode', 'inverter', 'solaredge_modbus', None, None,
+                     'Storage control mode'),
+        EntityRecord('sensor.battery_1_state_of_energy', 'battery', 'solaredge_modbus', 'battery', '%', 'State of energy',
+                     key='state_of_energy'),
+        EntityRecord('sensor.battery_1_dc_power', 'battery', 'solaredge_modbus', 'power', 'W', 'DC power', key='dc_power')]
+    (row,) = detect(devices, entities, registries=PLUGINS)[STORAGE]
+    assert row.plugin == 'solaredge_ha' and row.confidence == HIGH
+    assert row.values == {'soc': 'sensor.battery_1_state_of_energy', 'battery_power': 'sensor.battery_1_dc_power'}
+
+
+def test_the_dc_power_of_a_solaredge_inverter_is_never_taken_for_the_battery():
+    """Without a battery device ``solaredge_modbus`` may show the state of charge on the inverter, whose
+    "DC power" is that of the PV."""
+    entities = [
+        EntityRecord('sensor.solaredge_se10k_dc_power', 'inverter', 'solaredge_modbus', 'power', 'W', 'DC power',
+                     key='dc_power', category='diagnostic'),
+        EntityRecord('sensor.solaredge_se10k_storage_state_of_charge', 'inverter', 'solaredge_modbus', 'battery', '%',
+                     'Storage state of charge', key='storage_state_of_charge')]
+    (row,) = detect([DeviceRecord('inverter', 'SolarEdge SE10K', 'SolarEdge', 'SE10K', 'se')], entities,
+                    registries=PLUGINS)[STORAGE]
+    assert row.values == {'soc': 'sensor.solaredge_se10k_storage_state_of_charge'} and row.confidence == LOW
+
+
 # Registries rebuilt after a real installation (names, addresses and serial numbers replaced) ------------------
 
 def victron_modbus_tcp():
