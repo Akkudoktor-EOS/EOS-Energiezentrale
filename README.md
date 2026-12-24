@@ -328,6 +328,15 @@ Die Oberfläche passt sich schmalen Bildschirmen an. Hier der obere Bereich der
 
 </details>
 
+### Schreibbefehle an Geräte
+
+Viele Wechselrichter speichern jede geänderte Einstellung dauerhaft, und dieser Speicher verträgt nur
+eine begrenzte Zahl an Änderungen. Die Seite **Schreibbefehle** (verlinkt von der Speicherseite, von
+**Geräte** und aus den Einstellungen) zeigt, wie oft die Energiezentrale Speicher, Wallbox und
+Haushaltsgeräte schaltet: je Stunde, Tag oder Monat, je Einstellung und hochgerechnet auf ein Jahr.
+Sie zählt nur und ändert nichts an der Steuerung.
+[Was genau gezählt wird](docs/DOCS.md#schreibbefehle-zählen).
+
 ## Installation
 
 Für die anschließende EOS-Konfiguration steht unter **Einstellungen → EOS-Assistent**
@@ -336,8 +345,10 @@ Geräteprofile, Tarife, Verbrauch und Planung. Er zeigt eine Vorschau und speich
 die bestätigten Änderungen dauerhaft in EOS. Neue Hardware vorher in der
 Home-Assistant-Konfiguration der Integration hinzufügen. [Anleitung und Voraussetzungen](docs/EOS_SETUP.md).
 
-Voraussetzung: Home Assistant **2026.11.0 oder neuer** und ein erreichbarer
-EOS-Server. Installiert wird über den Marketplace, der seit Home Assistant 2026.11
+Voraussetzung: Home Assistant **2026.12.2 oder neuer** und ein erreichbarer
+EOS-Server. Ältere Versionen laden die JSON-Bibliothek `orjson` 3.13.0 mit bekannten
+Sicherheitslücken; ab 2026.12.2 verwendet Home Assistant stattdessen `meteorjson`.
+Installiert wird über den Marketplace, der seit Home Assistant 2026.11
 eingebaut ist; HACS ist nicht mehr nötig.
 
 1. **Einstellungen → Marketplace** öffnen. Beim ersten Besuch zeigt Home Assistant einen
@@ -527,6 +538,7 @@ kein Test am Gerät. **nur Name** heißt nach dem Namen der Integration erkannt 
 | Art | Integration (Domain) | Plugin | Stand |
 |---|---|---|---|
 | Speicher | `victron_gx`, `fronius`, `solaredge`, `sma`, `solarman`, `growatt_server`, `goodwe` | Victron GX, Fronius Modbus, sonst Speicher über Home Assistant | HA core |
+| Speicher | `solaredge_modbus` (auch die gleichnamige HACS-Integration) | SolarEdge über Home Assistant, `solaredge_ha`: Ladestand und Akkuleistung; die Einstellungen zum Steuern werden auf der Steuerungsseite gewählt | HA core |
 | Speicher | beliebige Integration (meist `mqtt`) mit Entitäten, deren `unique_id` auf `_inverter_<Nummer>_<Einstellung>` endet (SolarAssistant: Deye, Sunsynk, Sol-Ark) | SolarAssistant über Home Assistant, `solarassistant`; nennt fehlende oder ausgeschaltete Steuer-Entitäten. Erkannt an der Kennung, nicht am Namen | Kennung aus einer Deye-Anlage, nicht öffentlich belegt |
 | Speicher | `victron` (HACS, Victron über Modbus TCP) | Victron GX (Modbus), `victron_modbus`; fragt nur die Adresse des GX. Nie vorgewählt | echtes Register |
 | Speicher | `huawei_solar`, `victron_mqtt`, `fronius_modbus`, `sungrow`, `deye` | Huawei Modbus, Victron über HA, Fronius, sonst Speicher über Home Assistant | nur Name (HACS) |
@@ -928,7 +940,7 @@ Akkugröße, Ladewirkungsgrad, Ladestrom und Ladephasen eines Fahrzeugs stehen b
 | `grid_limit_w` | `17250` | 1380–100000 W; Begrenzung der gesamten Netzbezugsleistung. Sie gilt für das Laden der Fahrzeuge, das Netzladen des Speichers und den automatischen Start von Haushaltsgeräten gemeinsam; EOS kennt sie nicht und plant weiter mit voller Leistung. Ohne frischen Netzmesswert wird der Speicher nicht aus dem Netz geladen. Ablauf und Hysterese siehe [docs/DOCS.md](docs/DOCS.md#netzbezugsgrenze). |
 | `battery_charge_w` | `4760` | 0–50000 W; Ladebasis des Speichers. Bei mehreren Speichern gilt stattdessen die Summe der Ladeleistungen der Geräte. |
 | `battery_discharge_w` | `4760` | 0–50000 W; Entladebasis des Speichers. Bei mehreren Speichern gilt stattdessen die Summe der Entladeleistungen der Geräte. |
-| `allow_battery_export` | `false` | Erlaubnis für erzwungene Speicherentladung ins Netz; benötigt eine passende `grid_discharge`-Entität. |
+| `allow_battery_export` | `false` | Erlaubnis für erzwungene Speicherentladung ins Netz; benötigt eine passende `grid_discharge`-Entität. Ist sie aus und plant EOS trotzdem eine Einspeisung aus dem Speicher, deckt der Speicher nur den Hausverbrauch; PV lädt ihn dann nicht. |
 | `max_current_a` | `16` | 6–32 A; zusätzliche Obergrenze für den Wallbox-Ladestrom. |
 | `max_phases` | `3` | 1 oder 3; Ladephasen des Fahrzeugs. `1` für ein Auto mit einphasigem Ladegerät, auch je Fahrzeug in der Fahrzeugliste. |
 | `phase_wait_s` | `60` | 10–600 s; Stabilitätswartezeit für die PV-Phasenumschaltung. |

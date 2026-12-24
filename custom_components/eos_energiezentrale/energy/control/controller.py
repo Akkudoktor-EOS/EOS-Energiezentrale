@@ -122,6 +122,18 @@ def read_failed(value):
     return False
 
 
+def snapshot_time(states, now):
+    """Time of a cycle from the moment its states were read, never before ``now``.
+
+    A sensor may report between the start of the cycle and the end of reading. Against the start
+    that report would lie in the future and count as missing, for one cycle.
+    """
+    captured = getattr(states, 'captured_at', None)
+    if captured is not None and isinstance(captured, datetime) and captured.utcoffset() is not None:
+        return max(now, captured)
+    return now
+
+
 class Controller:
     def __init__(self, ha, config):
         self.ha, self.config = ha, config
@@ -1686,7 +1698,17 @@ class Controller:
             self.held_stop = None
             self.errors.pop('wallbox_stop', None)
 
-    def stop_idle_wallbox(self, box):
+    def stop_car(self, box, grid):
+        """Stop of the regulation for a wallbox that must not charge.
+
+        Not sent again while the driver's last stop is still confirmed (``stop_due``); above
+        the import limit it is sent in every cycle. Releases and errors stop directly.
+        """
+        over = grid is not None and grid > self.config.options['grid_limit_w']
+        if over or self.config.wallbox.stop_due(box):
+            self.config.wallbox.pause(box)
+
+    def stop_idle_wallbox(self, box, grid):
         """Stop a wallbox that must not charge, tolerating an unreachable one.
 
         An unreachable wallbox (status unknown) cannot be confirmed stopped. Its
@@ -1695,7 +1717,7 @@ class Controller:
         A reachable wallbox that does not confirm the stop remains a control error.
         """
         try:
-            self.config.wallbox.pause(box)
+            self.stop_car(box, grid)
         except (OSError, ValueError) as error:
             if box.status not in {"", "unknown", "unavailable"}:
                 raise
@@ -1771,9 +1793,7 @@ class Controller:
         if not self.external_eos_polling:
             self.update_eos(now, clock)
         states = self.ha.states()
-        captured=getattr(states,"captured_at",None)
-        if captured is not None and isinstance(captured,datetime) and captured.utcoffset() is not None:
-            now=max(now,captured)
+        now = snapshot_time(states, now)
         self.errors.pop("ha", None)
         opts, daily = self.config.options, self.config.daily
         self.power_supply = (configured_supply(opts, states, now) if opts.get('backup_mode_entity') else
@@ -2149,7 +2169,7 @@ class Controller:
                                 'grid_missing' if live['grid'] is None else
                                 'battery_discharge_missing' if live['battery_discharge'] is None else
                                 'solar_missing' if pv and live['solar'] is None else 'no_charge_demand', box)
-            self.stop_idle_wallbox(box)
+            self.stop_idle_wallbox(box, live['grid'])
             self.pv_session = False
             self.candidate = self.phase_target = None
             return
@@ -2239,7 +2259,7 @@ class Controller:
             self.candidate = None
         if amps is None:
             self.note_car_pause('below_minimum_power', box)
-            driver.pause(box)
+            self.stop_car(box, grid)
             self.release_car(0)
             self.pv_session = False
             self.phase_target = None
@@ -2429,7 +2449,7 @@ class Controller:
         return None if self.vehicle_plan_ready(now) else "plan_pending"
 
     def snapshot(self, now, *, pv_share=1):
-        from .charge_plans import plan_view
+        from .charge_plans import plan_view, plans_revision
         with self.lock:
             # A pending background retry must not delay the warning threshold.
             self.report_forecast_availability(now)
@@ -2474,6 +2494,7 @@ class Controller:
                         + timedelta(hours=24)) if current else None
             return {"power_supply": supply_view(self.power_supply, now),
                     "charge_plan_view": plan_view(self.config.daily, now, self.config.zone),
+                    "charge_plans_revision": plans_revision(self.config.daily),
                     "eos_run": self.eos_run_state(now),
                     "vehicle_forecast_source": projection,
                     "charge_target_soc": self.goal_target(now),
