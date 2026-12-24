@@ -390,7 +390,7 @@ class VictronModbus(BatteryDriver):
         else: desired=min(outgoing,max(0,demand))-min(incoming,max(0,-demand))
         target=ceil(demand-desired)
         # With discharge blocked, the limit written below (2704 = 0) already prevents discharging. The
-        # measured demand includes the inverter's own standby draw: as setpoint it keeps the unit awake.
+        # demand of the house as setpoint would only keep the inverter running to hold that import.
         if outgoing==0 and demand>0 and command.mode!='grid_charge': target=0
         if not -1000000<=target<=1000000: raise ValueError('GX setpoint outside supported range')
         self._setpoint_command(target)  # Reject legacy overflow before changing any limits.
