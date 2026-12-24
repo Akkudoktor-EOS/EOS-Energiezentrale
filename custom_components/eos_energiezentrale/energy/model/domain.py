@@ -161,6 +161,12 @@ def battery_command(order, soc, settings, pv_car, grid, discharge, charge):
         # Only cut here: the hysteresis of a rise applies once, with the grid limit (Controller.limit_import).
         return within_import_limit(command, threshold, grid, discharge, charge, settings.get("import_reserve_w", 0),
                                    current=command.charge_w)
+    if order.mode == "SELF_CONSUMPTION" and order.discharge_ceiling < 1:
+        # The mode already discharges for the house: the threshold of a reserve does not raise the
+        # planned share. Only import above the limit of the grid connection does.
+        excess = min(excess, grid + discharge - charge - settings["grid_limit_w"])
+        if excess <= 0:
+            return command
     if command.mode == "grid_discharge":
         return replace(command, discharge_w=max(command.discharge_w, min(settings["battery_discharge_w"], excess)))
     if soc <= settings["battery_min_soc"]:
