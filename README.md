@@ -328,6 +328,15 @@ Die Oberfläche passt sich schmalen Bildschirmen an. Hier der obere Bereich der
 
 </details>
 
+### Schreibbefehle an Geräte
+
+Viele Wechselrichter speichern jede geänderte Einstellung dauerhaft, und dieser Speicher verträgt nur
+eine begrenzte Zahl an Änderungen. Die Seite **Schreibbefehle** (verlinkt von der Speicherseite, von
+**Geräte** und aus den Einstellungen) zeigt, wie oft die Energiezentrale Speicher, Wallbox und
+Haushaltsgeräte schaltet: je Stunde, Tag oder Monat, je Einstellung und hochgerechnet auf ein Jahr.
+Sie zählt nur und ändert nichts an der Steuerung.
+[Was genau gezählt wird](docs/DOCS.md#schreibbefehle-zählen).
+
 ## Installation
 
 Für die anschließende EOS-Konfiguration steht unter **Einstellungen → EOS-Assistent**
@@ -529,6 +538,7 @@ kein Test am Gerät. **nur Name** heißt nach dem Namen der Integration erkannt 
 | Art | Integration (Domain) | Plugin | Stand |
 |---|---|---|---|
 | Speicher | `victron_gx`, `fronius`, `solaredge`, `sma`, `solarman`, `growatt_server`, `goodwe` | Victron GX, Fronius Modbus, sonst Speicher über Home Assistant | HA core |
+| Speicher | `solaredge_modbus` (auch die gleichnamige HACS-Integration) | SolarEdge über Home Assistant, `solaredge_ha`: Ladestand und Akkuleistung; die Einstellungen zum Steuern werden auf der Steuerungsseite gewählt | HA core |
 | Speicher | beliebige Integration (meist `mqtt`) mit Entitäten, deren `unique_id` auf `_inverter_<Nummer>_<Einstellung>` endet (SolarAssistant: Deye, Sunsynk, Sol-Ark) | SolarAssistant über Home Assistant, `solarassistant`; nennt fehlende oder ausgeschaltete Steuer-Entitäten. Erkannt an der Kennung, nicht am Namen | Kennung aus einer Deye-Anlage, nicht öffentlich belegt |
 | Speicher | `victron` (HACS, Victron über Modbus TCP) | Victron GX (Modbus), `victron_modbus`; fragt nur die Adresse des GX. Nie vorgewählt | echtes Register |
 | Speicher | `huawei_solar`, `victron_mqtt`, `fronius_modbus`, `sungrow`, `deye` | Huawei Modbus, Victron über HA, Fronius, sonst Speicher über Home Assistant | nur Name (HACS) |
