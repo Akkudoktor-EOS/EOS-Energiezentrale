@@ -19,7 +19,7 @@ from custom_components.eos_energiezentrale.energy.sdk.failures import (
 )
 
 from helpers.common import instruction, NOW
-from helpers.controller import ControllerCase
+from helpers.controller import ControllerCase, operate
 
 CONTROL, DEFAULT = 'select.se_storage_control_mode', 'select.se_storage_default_mode'
 CHARGE, DISCHARGE = 'number.se_storage_charge_limit', 'number.se_storage_discharge_limit'
@@ -435,21 +435,17 @@ def run():
                     rig.ha.rows[entity]['state'] = 'unavailable'
             return {**case.states(when=now()), **rows}
 
-        def wait(_):
-            second[0] += 5
-            if not down(second[0]):
-                rig.ha.poll()
-            if second[0] > seconds:
-                app.stop_event.set()
-
         case.ha.states.side_effect = states
         case.eos.plan.side_effect = lambda *_: {'generated_at': now().isoformat(), 'instructions': [
             instruction(NOW - timedelta(minutes=5), 'SELF_CONSUMPTION')]}
         app.set_armed(True, persist=False)
-        with (patch.object(controller, 'datetime') as clock, patch.object(controller, 'monotonic', lambda: second[0]),
-              patch.object(app.stop_event, 'wait', side_effect=wait)):
+        with patch.object(controller, 'datetime') as clock:
             clock.now.side_effect = now
-            app.run()
+            while second[0] <= seconds:
+                operate(app, second=second[0])
+                second[0] += 5
+                if not down(second[0]):
+                    rig.ha.poll()
         return app
     yield control
     case.doCleanups()

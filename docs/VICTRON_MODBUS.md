@@ -163,6 +163,12 @@ und beim Netzladen gilt weiter der berechnete Sollwert.
 | Flüchtiger Netzsollwert | 2716–2717 | signed 32-Bit W, höchstes Wort zuerst |
 | Älterer Netzsollwert, vor 3.50 mit Legacy-Freigabe | 2700 | signed 16-Bit W, persistent |
 
+Die Register 2704 und 2705 schreibt das Plugin nur, wenn sich der Wert ändert. Der Ladestrom
+folgt der Leistung aus dem Plan und kleineren Werten sofort; steigt er nur, weil die
+Batteriespannung sinkt, erst ab 2 A oder 5 %. Eine Spannung an einer Rundungsgrenze löst so
+nicht in jedem Zyklus einen Schreibzugriff aus. Ob das GX diese Werte dauerhaft speichert, ist
+nicht belegt.
+
 Die verwendeten Leistungs-Messregister sind 16 Bit: Akkuleistung und Netzleistung
 je Phase müssen strikt zwischen −32768 und 32766 W liegen; PV/Verbrauch je Phase
 unter 65534 W. Auch die vom GX verwendete obere Sättigungsgrenze max−1 wird

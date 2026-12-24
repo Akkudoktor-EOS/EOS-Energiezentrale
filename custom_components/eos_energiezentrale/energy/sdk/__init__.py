@@ -14,6 +14,7 @@ from .diagnostics import entity_reading, partial_read_failure, plugin_operation,
 from .entity_wallbox import EntityWallbox
 from .failures import DeviceReadError, GridChargeUnavailable, HardwareAPIError, PluginParameterError
 from .http import NoRedirect, RequestDeadline, base_url, request
+from .measurements import house_consumption
 from .parameters import parameters
 from .power_supply import aggregate_supply, checked_supply, fronius_entity_supply
 from .sanitiser import bounded
@@ -31,5 +32,6 @@ __all__ = [
     'EntityWallbox', 'DeviceReadError', 'GridChargeUnavailable', 'HardwareAPIError', 'PluginParameterError',
     'NoRedirect', 'RequestDeadline', 'base_url', 'request', 'parameters',
     'aggregate_supply', 'checked_supply', 'fronius_entity_supply', 'bounded', 'reading', 'report_time',
+    'house_consumption',
     'distribute', 'total', 'instant', 'number', 'WriteDurability', 'entity_names', 'report_write',
 ]
