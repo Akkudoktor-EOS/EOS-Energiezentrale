@@ -2048,6 +2048,7 @@
     "writes.setting.charge_limit": "Límite de carga",
     "writes.setting.discharge_limit": "Límite de descarga",
     "writes.setting.storage_control_mode": "Control de la batería",
+    "writes.setting.storage_default_mode": "Modo predeterminado de la batería",
     "writes.setting.charge_discharge_rate": "Ritmo de descarga y carga",
     "writes.setting.rate_timeout": "Caducidad del ajuste",
     "writes.setting.grid_charging": "Carga desde la red permitida",

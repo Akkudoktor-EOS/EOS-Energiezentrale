@@ -40,13 +40,15 @@ class Integration:
     """What a device of an integration is, and the plugin that drives it (None: the generic one).
 
     ``sure`` False: the plugin is the best match but was not run with this integration; the device is
-    offered, never preselected. ``label`` names the device when maker and model say nothing."""
+    offered, never preselected. ``label`` names the device when maker and model say nothing. ``keys`` are pairs of a
+    field and the translation key of its entity, for names that say too little ("DC power" of a battery)."""
     kind: str
     plugin: str | None = None
     verified: bool = False
     seen: bool = False
     sure: bool = True
     label: str = ''
+    keys: tuple = ()
 
 
 # One table for every integration that is recognized; extend here. ``verified``: part of HA core 2026.12,
@@ -62,6 +64,9 @@ INTEGRATIONS = {
     'fronius_modbus': Integration(STORAGE, 'fronius'),
     'fronius': Integration(STORAGE, 'fronius_modbus', True),
     'solaredge': Integration(STORAGE, None, True),
+    # A HACS integration has the same domain; its measurements fit too, its selections have other options.
+    'solaredge_modbus': Integration(STORAGE, 'solaredge_ha', True,
+                                    keys=(('soc', 'state_of_energy'), ('battery_power', 'dc_power'))),
     'sma': Integration(STORAGE, None, True),
     'solarman': Integration(STORAGE, None, True),
     'growatt_server': Integration(STORAGE, None, True),
@@ -686,6 +691,12 @@ def _storage(device, registries, battery_soc):
         row.key for row in factory.configuration if row.kind == 'entity' and row.required)
     domains = {row.key: row.domains for row in factory.configuration if row.domains} if factory is not None else {}
     values, complete = fill(device, STORAGE_ROLES, keys, domains)
+    named = {key: [row.entity_id for row in device.rows if row.domain == 'sensor' and row.key == translation_key]
+             for key, translation_key in (known.keys if known else ()) if key in keys}
+    # Only together: another device of the integration can have one of them for something else.
+    if all(len(found) == 1 for found in named.values()):
+        values.update({key: found[0] for key, found in named.items()})
+    complete = complete or all(key in values for key in keys)
     if known is None and 'soc' in keys and 'soc' not in values:
         return None  # Its state of charge is a limit or belongs to something else.
     # A plugin talking to the device itself needs its address; the dashboard battery is sure.

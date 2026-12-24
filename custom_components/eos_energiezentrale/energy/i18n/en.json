@@ -2048,6 +2048,7 @@
     "writes.setting.charge_limit": "Charge limit",
     "writes.setting.discharge_limit": "Discharge limit",
     "writes.setting.storage_control_mode": "Storage control",
+    "writes.setting.storage_default_mode": "Default mode of the storage",
     "writes.setting.charge_discharge_rate": "Discharge and charge rate",
     "writes.setting.rate_timeout": "Setting timeout",
     "writes.setting.grid_charging": "Grid charging allowed",
