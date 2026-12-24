@@ -976,7 +976,10 @@ class Controller:
 
     def plan_for(self,resource,now):
         failed=self.eos_failure_since.get(resource)
-        if failed is not None and (now-failed).total_seconds()>=300:
+        # The storage follows its last plan as long as that is valid (current_instruction: an hour
+        # after its calculation, never past valid_until); a vehicle has its own fallback.
+        if (failed is not None and (now-failed).total_seconds()>=300
+                and resource!=self.config.options["battery_resource"]):
             return None
         return self.resource_plans.get(resource,self.plan if failed is None else None)
 

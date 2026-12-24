@@ -43,7 +43,8 @@ Fehlgeschlagene Abgleiche werden beim ersten Auftreten mit Vorgang und
 Fehlerklasse im HA-Protokoll festgehalten, ohne private Fehlermeldungen.
 Die EOS-Ersatzplan-Warnung entsteht durch einen fehlgeschlagenen Planabruf, nicht
 allein durch eine laufende Neuberechnung. Ein vorhandener gültiger Plan darf
-dann höchstens fünf Minuten weiterverwendet werden. Fehlende oder veraltete
+dann weiterverwendet werden: für ein Fahrzeug höchstens fünf Minuten, für den Speicher bis eine
+Stunde nach der Berechnung des Plans, nie über `valid_until` hinaus. Fehlende oder veraltete
 PV-Messwerte bleiben ebenfalls sichtbar und werden nicht durch null ersetzt.
 
 ## Wenn eine Bestätigung weiterhin fehlt
@@ -350,7 +351,8 @@ warnings. Failed synchronizations log their operation and exception class on fir
 occurrence, without private exception messages. The cached-plan warning means a
 plan fetch failed, rather than simply that a new optimization is running.
 A valid cached plan can be used for at most
-five minutes. Missing/stale PV readings remain visible and are never replaced
+five minutes by a vehicle, and by the storage until one hour after its calculation, never past
+`valid_until`. Missing/stale PV readings remain visible and are never replaced
 with zero.
 
 ### Optimizer OHMRAKEL42 (EOS 0.4.0rc4 and newer)

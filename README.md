@@ -2223,6 +2223,8 @@ die EOS-abhängige Ladung bis zu fünf Minuten mit dem letzten gültigen Plan we
 Die Frist beginnt beim ersten fehlgeschlagenen Abruf und wird durch weitere Fehler
 nicht verlängert. Neue gültige Stoppanweisungen, bekannte geplante Stopps und explizite
 Gültigkeitsenden gelten sofort. Ohne vorherigen gültigen Plan wird keine Ladung erfunden.
+Der Speicher folgt dem letzten Plan, solange dieser gültig ist: bis eine Stunde nach seiner
+Berechnung, nie über `valid_until` hinaus. Erst danach beginnt der Ausfallschutz.
 Nach Ablauf wird die EOS-abhängige Ladung pausiert; die Steuerfreigabe bleibt gesetzt,
 damit nach Erholung automatisch fortgesetzt werden kann. Nur wenn EOS zuletzt eine
 laufende Berechnung gemeldet hat, wird darauf bis zu 15 Minuten gewartet. Lokale Sicherheitsgrenzen
