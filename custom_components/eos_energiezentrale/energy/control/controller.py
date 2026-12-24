@@ -976,7 +976,10 @@ class Controller:
 
     def plan_for(self,resource,now):
         failed=self.eos_failure_since.get(resource)
-        if failed is not None and (now-failed).total_seconds()>=300:
+        # The storage follows its last plan as long as that is valid (current_instruction: an hour
+        # after its calculation, never past valid_until); a vehicle has its own fallback.
+        if (failed is not None and (now-failed).total_seconds()>=300
+                and resource!=self.config.options["battery_resource"]):
             return None
         return self.resource_plans.get(resource,self.plan if failed is None else None)
 
@@ -1698,7 +1701,17 @@ class Controller:
             self.held_stop = None
             self.errors.pop('wallbox_stop', None)
 
-    def stop_idle_wallbox(self, box):
+    def stop_car(self, box, grid):
+        """Stop of the regulation for a wallbox that must not charge.
+
+        Not sent again while the driver's last stop is still confirmed (``stop_due``); above
+        the import limit it is sent in every cycle. Releases and errors stop directly.
+        """
+        over = grid is not None and grid > self.config.options['grid_limit_w']
+        if over or self.config.wallbox.stop_due(box):
+            self.config.wallbox.pause(box)
+
+    def stop_idle_wallbox(self, box, grid):
         """Stop a wallbox that must not charge, tolerating an unreachable one.
 
         An unreachable wallbox (status unknown) cannot be confirmed stopped. Its
@@ -1707,7 +1720,7 @@ class Controller:
         A reachable wallbox that does not confirm the stop remains a control error.
         """
         try:
-            self.config.wallbox.pause(box)
+            self.stop_car(box, grid)
         except (OSError, ValueError) as error:
             if box.status not in {"", "unknown", "unavailable"}:
                 raise
@@ -2159,7 +2172,7 @@ class Controller:
                                 'grid_missing' if live['grid'] is None else
                                 'battery_discharge_missing' if live['battery_discharge'] is None else
                                 'solar_missing' if pv and live['solar'] is None else 'no_charge_demand', box)
-            self.stop_idle_wallbox(box)
+            self.stop_idle_wallbox(box, live['grid'])
             self.pv_session = False
             self.candidate = self.phase_target = None
             return
@@ -2249,7 +2262,7 @@ class Controller:
             self.candidate = None
         if amps is None:
             self.note_car_pause('below_minimum_power', box)
-            driver.pause(box)
+            self.stop_car(box, grid)
             self.release_car(0)
             self.pv_session = False
             self.phase_target = None
@@ -2439,7 +2452,7 @@ class Controller:
         return None if self.vehicle_plan_ready(now) else "plan_pending"
 
     def snapshot(self, now, *, pv_share=1):
-        from .charge_plans import plan_view
+        from .charge_plans import plan_view, plans_revision
         with self.lock:
             # A pending background retry must not delay the warning threshold.
             self.report_forecast_availability(now)
@@ -2484,6 +2497,7 @@ class Controller:
                         + timedelta(hours=24)) if current else None
             return {"power_supply": supply_view(self.power_supply, now),
                     "charge_plan_view": plan_view(self.config.daily, now, self.config.zone),
+                    "charge_plans_revision": plans_revision(self.config.daily),
                     "eos_run": self.eos_run_state(now),
                     "vehicle_forecast_source": projection,
                     "charge_target_soc": self.goal_target(now),

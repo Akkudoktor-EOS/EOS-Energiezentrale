@@ -10,12 +10,17 @@ import ipaddress
 from math import floor
 from time import monotonic
 
-from ._transport.modbus_tcp import ModbusTCP, ModbusError, checked_host
+from ._transport.modbus_tcp import ModbusTCP, ModbusError, checked_host, register_value
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryReading, GridChargeUnavailable, InverterDriver, InverterReading, Measurement,
     PluginField, PluginInfo, PluginParameterError, bounded, parameters, partial_read_failure,
     plugin_operation,
 )
+
+# Storage settings the plugin writes (47000-47249).
+SETTINGS={47075:'max_charge_power',47077:'max_discharge_power',47083:'forcible_period',
+          47100:'forcible_command',47246:'forcible_setting_mode',47247:'forcible_charge_power',
+          47249:'forcible_discharge_power'}
 
 # The inverter ignores requests during the first second of a new connection.
 CONNECT_DELAY_S = 1.0
@@ -270,6 +275,7 @@ class HuaweiModbus(BatteryDriver):
         self.read_diagnostics=self.connection.diagnostics
         self._source_problems=self.connection.problems
         self.client=self.connection.client
+        self.client.on_write=self._written_register
         self.enabled=values['remote_control']
         self.features=BatteryFeatures(self.enabled,self.enabled,self.enabled,
                                      self.enabled and values['grid_discharge_supported'])
@@ -281,6 +287,9 @@ class HuaweiModbus(BatteryDriver):
         # Monotonic time of the last start or renewal of the own forcible command.
         self.forcible_renewed_at=None
         self.limited=False
+
+    def _written_register(self,address,words):
+        self.written(SETTINGS.get(address,f'register_{address}'),register_value(words))
 
     @property
     def device_key(self):

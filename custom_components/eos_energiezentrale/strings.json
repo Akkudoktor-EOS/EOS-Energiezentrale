@@ -414,7 +414,15 @@
           "readback_timeout_s": "Seconds until a setting is written again",
           "current_step_a": "Smallest current change that is written (A)",
           "current_step_percent": "Smallest current change that is written (% of the value)",
-          "voltage_max_age_s": "Seconds a battery voltage counts as current"
+          "voltage_max_age_s": "Seconds a battery voltage counts as current",
+          "inverter_dc": "DC power of the inverter (optional)",
+          "grid_power_sign": "Sign of the grid power",
+          "storage_control_mode": "Storage control mode",
+          "storage_default_mode": "Storage default mode",
+          "battery_max_charge_w": "Highest charging power of the battery (W)",
+          "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+          "block_discharge_with": "Block discharging with",
+          "power_step_w": "Smallest limit change that is written (W)"
         },
         "data_description": {
           "grid_source": "Only turn on if this device reads the meter at the house connection.",
@@ -428,7 +436,7 @@
           "grid_meter_port": "0 = the same port as the inverter.",
           "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
           "inverter_ac": "A reading from Home Assistant that changes all the time (W or kW, positive when supplying) – not the rated power on the type plate. If you have none, leave the field empty.",
-          "grid": "Positive when importing, negative when exporting (W or kW).",
+          "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
           "remote_control": "Turn on once the measurements are right. Off = EOS only reads.",
           "grid_discharge_supported": "Lets EOS discharge the storage into the grid on purpose. Usually off.",
           "minimum_soc": "The storage is not discharged below this.",
@@ -482,10 +490,18 @@
           "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
           "export_work_mode": "Option that is set when EOS discharges to the grid on purpose (for example Selling first). Only used if discharging to the grid is allowed.",
           "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
-          "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+          "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once. SolarEdge: Home Assistant reads the settings only every five minutes, so at least 330.",
           "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
           "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
-          "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
+          "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement.",
+          "inverter_dc": "SolarEdge: the sensor \"DC power\" of the inverter (W or kW). EOS adds the power that charges the battery and gets the PV power.",
+          "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
+          "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
+          "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
+          "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
+          "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+          "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
         },
         "sections": {
           "advanced": {
@@ -564,7 +580,15 @@
               "window_times": "Start of the six time windows",
               "current_step_a": "Smallest current change that is written (A)",
               "current_step_percent": "Smallest current change that is written (% of the value)",
-              "voltage_max_age_s": "Seconds a battery voltage counts as current"
+              "voltage_max_age_s": "Seconds a battery voltage counts as current",
+              "inverter_dc": "DC power of the inverter (optional)",
+              "grid_power_sign": "Sign of the grid power",
+              "storage_control_mode": "Storage control mode",
+              "storage_default_mode": "Storage default mode",
+              "battery_max_charge_w": "Highest charging power of the battery (W)",
+              "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+              "block_discharge_with": "Block discharging with",
+              "power_step_w": "Smallest limit change that is written (W)"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -587,7 +611,7 @@
               "ess_mode": "Select entity of the ESS mode; only needed for control.",
               "ess_mode_option": "The mode in which the system may be controlled.",
               "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
-              "grid": "Positive when importing, negative when exporting (W or kW).",
+              "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
               "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
               "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
               "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
@@ -632,14 +656,22 @@
               "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
               "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
               "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
-              "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+              "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once. SolarEdge: Home Assistant reads the settings only every five minutes, so at least 330.",
               "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
               "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
               "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
               "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
               "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
               "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
-              "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
+              "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement.",
+              "inverter_dc": "SolarEdge: the sensor \"DC power\" of the inverter (W or kW). EOS adds the power that charges the battery and gets the PV power.",
+              "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
+              "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
+              "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
+              "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
+              "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+              "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
             }
           },
           "inverter_values": {
@@ -654,7 +686,7 @@
             "data_description": {
               "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
               "inverter_ac": "A reading from Home Assistant that changes all the time (W or kW, positive when supplying) – not the rated power on the type plate. If you have none, leave the field empty.",
-              "grid": "Positive when importing, negative when exporting (W or kW).",
+              "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
               "grid_source": "Only turn on if this device reads the meter at the house connection."
             }
           }
@@ -748,7 +780,15 @@
           "window_times": "Start of the six time windows",
           "current_step_a": "Smallest current change that is written (A)",
           "current_step_percent": "Smallest current change that is written (% of the value)",
-          "voltage_max_age_s": "Seconds a battery voltage counts as current"
+          "voltage_max_age_s": "Seconds a battery voltage counts as current",
+          "inverter_dc": "DC power of the inverter (optional)",
+          "grid_power_sign": "Sign of the grid power",
+          "storage_control_mode": "Storage control mode",
+          "storage_default_mode": "Storage default mode",
+          "battery_max_charge_w": "Highest charging power of the battery (W)",
+          "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+          "block_discharge_with": "Block discharging with",
+          "power_step_w": "Smallest limit change that is written (W)"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -769,7 +809,7 @@
           "ess_mode": "Select entity of the ESS mode; only needed for control.",
           "ess_mode_option": "The mode in which the system may be controlled.",
           "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
-          "grid": "Positive when importing, negative when exporting (W or kW).",
+          "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
           "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
           "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
           "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
@@ -811,14 +851,22 @@
           "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
           "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
           "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
-          "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+          "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once. SolarEdge: Home Assistant reads the settings only every five minutes, so at least 330.",
           "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
           "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
           "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
           "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
           "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
           "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
-          "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
+          "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement.",
+          "inverter_dc": "SolarEdge: the sensor \"DC power\" of the inverter (W or kW). EOS adds the power that charges the battery and gets the PV power.",
+          "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
+          "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
+          "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
+          "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
+          "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+          "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
         },
         "sections": {
           "advanced": {
@@ -897,7 +945,15 @@
               "window_times": "Start of the six time windows",
               "current_step_a": "Smallest current change that is written (A)",
               "current_step_percent": "Smallest current change that is written (% of the value)",
-              "voltage_max_age_s": "Seconds a battery voltage counts as current"
+              "voltage_max_age_s": "Seconds a battery voltage counts as current",
+              "inverter_dc": "DC power of the inverter (optional)",
+              "grid_power_sign": "Sign of the grid power",
+              "storage_control_mode": "Storage control mode",
+              "storage_default_mode": "Storage default mode",
+              "battery_max_charge_w": "Highest charging power of the battery (W)",
+              "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+              "block_discharge_with": "Block discharging with",
+              "power_step_w": "Smallest limit change that is written (W)"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -920,7 +976,7 @@
               "ess_mode": "Select entity of the ESS mode; only needed for control.",
               "ess_mode_option": "The mode in which the system may be controlled.",
               "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
-              "grid": "Positive when importing, negative when exporting (W or kW).",
+              "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
               "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
               "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
               "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
@@ -965,14 +1021,22 @@
               "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
               "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
               "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
-              "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+              "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once. SolarEdge: Home Assistant reads the settings only every five minutes, so at least 330.",
               "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
               "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
               "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
               "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
               "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
               "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
-              "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
+              "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement.",
+              "inverter_dc": "SolarEdge: the sensor \"DC power\" of the inverter (W or kW). EOS adds the power that charges the battery and gets the PV power.",
+              "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
+              "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
+              "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
+              "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
+              "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+              "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
             }
           }
         }
@@ -1048,7 +1112,15 @@
           "window_times": "Start of the six time windows",
           "current_step_a": "Smallest current change that is written (A)",
           "current_step_percent": "Smallest current change that is written (% of the value)",
-          "voltage_max_age_s": "Seconds a battery voltage counts as current"
+          "voltage_max_age_s": "Seconds a battery voltage counts as current",
+          "inverter_dc": "DC power of the inverter (optional)",
+          "grid_power_sign": "Sign of the grid power",
+          "storage_control_mode": "Storage control mode",
+          "storage_default_mode": "Storage default mode",
+          "battery_max_charge_w": "Highest charging power of the battery (W)",
+          "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+          "block_discharge_with": "Block discharging with",
+          "power_step_w": "Smallest limit change that is written (W)"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -1069,7 +1141,7 @@
           "ess_mode": "Select entity of the ESS mode; only needed for control.",
           "ess_mode_option": "The mode in which the system may be controlled.",
           "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
-          "grid": "Positive when importing, negative when exporting (W or kW).",
+          "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
           "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
           "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
           "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
@@ -1111,14 +1183,22 @@
           "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
           "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
           "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
-          "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+          "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once. SolarEdge: Home Assistant reads the settings only every five minutes, so at least 330.",
           "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
           "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
           "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
           "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
           "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
           "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
-          "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
+          "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement.",
+          "inverter_dc": "SolarEdge: the sensor \"DC power\" of the inverter (W or kW). EOS adds the power that charges the battery and gets the PV power.",
+          "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
+          "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
+          "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
+          "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
+          "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+          "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
         },
         "sections": {
           "advanced": {
@@ -1197,7 +1277,15 @@
               "window_times": "Start of the six time windows",
               "current_step_a": "Smallest current change that is written (A)",
               "current_step_percent": "Smallest current change that is written (% of the value)",
-              "voltage_max_age_s": "Seconds a battery voltage counts as current"
+              "voltage_max_age_s": "Seconds a battery voltage counts as current",
+              "inverter_dc": "DC power of the inverter (optional)",
+              "grid_power_sign": "Sign of the grid power",
+              "storage_control_mode": "Storage control mode",
+              "storage_default_mode": "Storage default mode",
+              "battery_max_charge_w": "Highest charging power of the battery (W)",
+              "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+              "block_discharge_with": "Block discharging with",
+              "power_step_w": "Smallest limit change that is written (W)"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -1220,7 +1308,7 @@
               "ess_mode": "Select entity of the ESS mode; only needed for control.",
               "ess_mode_option": "The mode in which the system may be controlled.",
               "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
-              "grid": "Positive when importing, negative when exporting (W or kW).",
+              "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
               "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
               "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
               "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
@@ -1265,14 +1353,22 @@
               "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
               "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
               "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
-              "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+              "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once. SolarEdge: Home Assistant reads the settings only every five minutes, so at least 330.",
               "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
               "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
               "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
               "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
               "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
               "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
-              "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
+              "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement.",
+              "inverter_dc": "SolarEdge: the sensor \"DC power\" of the inverter (W or kW). EOS adds the power that charges the battery and gets the PV power.",
+              "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
+              "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
+              "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
+              "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
+              "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+              "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
             }
           }
         }
@@ -1348,7 +1444,15 @@
           "window_times": "Start of the six time windows",
           "current_step_a": "Smallest current change that is written (A)",
           "current_step_percent": "Smallest current change that is written (% of the value)",
-          "voltage_max_age_s": "Seconds a battery voltage counts as current"
+          "voltage_max_age_s": "Seconds a battery voltage counts as current",
+          "inverter_dc": "DC power of the inverter (optional)",
+          "grid_power_sign": "Sign of the grid power",
+          "storage_control_mode": "Storage control mode",
+          "storage_default_mode": "Storage default mode",
+          "battery_max_charge_w": "Highest charging power of the battery (W)",
+          "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+          "block_discharge_with": "Block discharging with",
+          "power_step_w": "Smallest limit change that is written (W)"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -1369,7 +1473,7 @@
           "ess_mode": "Select entity of the ESS mode; only needed for control.",
           "ess_mode_option": "The mode in which the system may be controlled.",
           "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
-          "grid": "Positive when importing, negative when exporting (W or kW).",
+          "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
           "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
           "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
           "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
@@ -1411,14 +1515,22 @@
           "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
           "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
           "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
-          "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+          "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once. SolarEdge: Home Assistant reads the settings only every five minutes, so at least 330.",
           "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
           "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
           "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
           "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
           "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
           "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
-          "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
+          "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement.",
+          "inverter_dc": "SolarEdge: the sensor \"DC power\" of the inverter (W or kW). EOS adds the power that charges the battery and gets the PV power.",
+          "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
+          "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
+          "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
+          "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
+          "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+          "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
         },
         "sections": {
           "advanced": {
@@ -1497,7 +1609,15 @@
               "window_times": "Start of the six time windows",
               "current_step_a": "Smallest current change that is written (A)",
               "current_step_percent": "Smallest current change that is written (% of the value)",
-              "voltage_max_age_s": "Seconds a battery voltage counts as current"
+              "voltage_max_age_s": "Seconds a battery voltage counts as current",
+              "inverter_dc": "DC power of the inverter (optional)",
+              "grid_power_sign": "Sign of the grid power",
+              "storage_control_mode": "Storage control mode",
+              "storage_default_mode": "Storage default mode",
+              "battery_max_charge_w": "Highest charging power of the battery (W)",
+              "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+              "block_discharge_with": "Block discharging with",
+              "power_step_w": "Smallest limit change that is written (W)"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -1520,7 +1640,7 @@
               "ess_mode": "Select entity of the ESS mode; only needed for control.",
               "ess_mode_option": "The mode in which the system may be controlled.",
               "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
-              "grid": "Positive when importing, negative when exporting (W or kW).",
+              "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
               "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
               "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
               "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
@@ -1565,14 +1685,22 @@
               "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
               "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
               "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
-              "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+              "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once. SolarEdge: Home Assistant reads the settings only every five minutes, so at least 330.",
               "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
               "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
               "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
               "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
               "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
               "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
-              "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
+              "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement.",
+              "inverter_dc": "SolarEdge: the sensor \"DC power\" of the inverter (W or kW). EOS adds the power that charges the battery and gets the PV power.",
+              "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
+              "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
+              "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
+              "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
+              "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+              "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
             }
           }
         }
@@ -1648,7 +1776,15 @@
           "window_times": "Start of the six time windows",
           "current_step_a": "Smallest current change that is written (A)",
           "current_step_percent": "Smallest current change that is written (% of the value)",
-          "voltage_max_age_s": "Seconds a battery voltage counts as current"
+          "voltage_max_age_s": "Seconds a battery voltage counts as current",
+          "inverter_dc": "DC power of the inverter (optional)",
+          "grid_power_sign": "Sign of the grid power",
+          "storage_control_mode": "Storage control mode",
+          "storage_default_mode": "Storage default mode",
+          "battery_max_charge_w": "Highest charging power of the battery (W)",
+          "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+          "block_discharge_with": "Block discharging with",
+          "power_step_w": "Smallest limit change that is written (W)"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -1669,7 +1805,7 @@
           "ess_mode": "Select entity of the ESS mode; only needed for control.",
           "ess_mode_option": "The mode in which the system may be controlled.",
           "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
-          "grid": "Positive when importing, negative when exporting (W or kW).",
+          "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
           "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
           "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
           "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
@@ -1711,14 +1847,22 @@
           "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
           "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
           "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
-          "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+          "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once. SolarEdge: Home Assistant reads the settings only every five minutes, so at least 330.",
           "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
           "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
           "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
           "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
           "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
           "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
-          "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
+          "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement.",
+          "inverter_dc": "SolarEdge: the sensor \"DC power\" of the inverter (W or kW). EOS adds the power that charges the battery and gets the PV power.",
+          "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
+          "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
+          "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
+          "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
+          "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+          "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
         },
         "sections": {
           "advanced": {
@@ -1797,7 +1941,15 @@
               "window_times": "Start of the six time windows",
               "current_step_a": "Smallest current change that is written (A)",
               "current_step_percent": "Smallest current change that is written (% of the value)",
-              "voltage_max_age_s": "Seconds a battery voltage counts as current"
+              "voltage_max_age_s": "Seconds a battery voltage counts as current",
+              "inverter_dc": "DC power of the inverter (optional)",
+              "grid_power_sign": "Sign of the grid power",
+              "storage_control_mode": "Storage control mode",
+              "storage_default_mode": "Storage default mode",
+              "battery_max_charge_w": "Highest charging power of the battery (W)",
+              "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+              "block_discharge_with": "Block discharging with",
+              "power_step_w": "Smallest limit change that is written (W)"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -1820,7 +1972,7 @@
               "ess_mode": "Select entity of the ESS mode; only needed for control.",
               "ess_mode_option": "The mode in which the system may be controlled.",
               "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
-              "grid": "Positive when importing, negative when exporting (W or kW).",
+              "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
               "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
               "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
               "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
@@ -1865,14 +2017,22 @@
               "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
               "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
               "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
-              "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+              "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once. SolarEdge: Home Assistant reads the settings only every five minutes, so at least 330.",
               "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
               "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
               "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
               "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
               "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
               "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
-              "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
+              "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement.",
+              "inverter_dc": "SolarEdge: the sensor \"DC power\" of the inverter (W or kW). EOS adds the power that charges the battery and gets the PV power.",
+              "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
+              "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
+              "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
+              "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
+              "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+              "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
             }
           }
         }
@@ -1948,7 +2108,15 @@
           "window_times": "Start of the six time windows",
           "current_step_a": "Smallest current change that is written (A)",
           "current_step_percent": "Smallest current change that is written (% of the value)",
-          "voltage_max_age_s": "Seconds a battery voltage counts as current"
+          "voltage_max_age_s": "Seconds a battery voltage counts as current",
+          "inverter_dc": "DC power of the inverter (optional)",
+          "grid_power_sign": "Sign of the grid power",
+          "storage_control_mode": "Storage control mode",
+          "storage_default_mode": "Storage default mode",
+          "battery_max_charge_w": "Highest charging power of the battery (W)",
+          "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+          "block_discharge_with": "Block discharging with",
+          "power_step_w": "Smallest limit change that is written (W)"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -1969,7 +2137,7 @@
           "ess_mode": "Select entity of the ESS mode; only needed for control.",
           "ess_mode_option": "The mode in which the system may be controlled.",
           "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
-          "grid": "Positive when importing, negative when exporting (W or kW).",
+          "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
           "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
           "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
           "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
@@ -2011,14 +2179,22 @@
           "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
           "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
           "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
-          "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+          "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once. SolarEdge: Home Assistant reads the settings only every five minutes, so at least 330.",
           "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
           "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
           "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
           "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
           "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
           "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
-          "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
+          "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement.",
+          "inverter_dc": "SolarEdge: the sensor \"DC power\" of the inverter (W or kW). EOS adds the power that charges the battery and gets the PV power.",
+          "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
+          "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
+          "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
+          "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
+          "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+          "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
         },
         "sections": {
           "advanced": {
@@ -2097,7 +2273,15 @@
               "window_times": "Start of the six time windows",
               "current_step_a": "Smallest current change that is written (A)",
               "current_step_percent": "Smallest current change that is written (% of the value)",
-              "voltage_max_age_s": "Seconds a battery voltage counts as current"
+              "voltage_max_age_s": "Seconds a battery voltage counts as current",
+              "inverter_dc": "DC power of the inverter (optional)",
+              "grid_power_sign": "Sign of the grid power",
+              "storage_control_mode": "Storage control mode",
+              "storage_default_mode": "Storage default mode",
+              "battery_max_charge_w": "Highest charging power of the battery (W)",
+              "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+              "block_discharge_with": "Block discharging with",
+              "power_step_w": "Smallest limit change that is written (W)"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -2120,7 +2304,7 @@
               "ess_mode": "Select entity of the ESS mode; only needed for control.",
               "ess_mode_option": "The mode in which the system may be controlled.",
               "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
-              "grid": "Positive when importing, negative when exporting (W or kW).",
+              "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
               "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
               "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
               "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
@@ -2165,14 +2349,22 @@
               "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
               "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
               "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
-              "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+              "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once. SolarEdge: Home Assistant reads the settings only every five minutes, so at least 330.",
               "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
               "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
               "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
               "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
               "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
               "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
-              "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
+              "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement.",
+              "inverter_dc": "SolarEdge: the sensor \"DC power\" of the inverter (W or kW). EOS adds the power that charges the battery and gets the PV power.",
+              "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
+              "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
+              "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
+              "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
+              "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+              "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
             }
           }
         }
@@ -2294,7 +2486,15 @@
           "window_times": "Start of the six time windows",
           "current_step_a": "Smallest current change that is written (A)",
           "current_step_percent": "Smallest current change that is written (% of the value)",
-          "voltage_max_age_s": "Seconds a battery voltage counts as current"
+          "voltage_max_age_s": "Seconds a battery voltage counts as current",
+          "inverter_dc": "DC power of the inverter (optional)",
+          "grid_power_sign": "Sign of the grid power",
+          "storage_control_mode": "Storage control mode",
+          "storage_default_mode": "Storage default mode",
+          "battery_max_charge_w": "Highest charging power of the battery (W)",
+          "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+          "block_discharge_with": "Block discharging with",
+          "power_step_w": "Smallest limit change that is written (W)"
         },
         "data_description": {
           "capacity_kwh": "E.g. 10. Take the usable size if both are given.",
@@ -2318,7 +2518,7 @@
           "ess_mode": "Select entity of the ESS mode; only needed for control.",
           "ess_mode_option": "The mode in which the system may be controlled.",
           "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
-          "grid": "Positive when importing, negative when exporting (W or kW).",
+          "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
           "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
           "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
           "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
@@ -2359,14 +2559,22 @@
           "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
           "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
           "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
-          "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+          "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once. SolarEdge: Home Assistant reads the settings only every five minutes, so at least 330.",
           "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
           "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
           "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
           "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
           "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
           "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
-          "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
+          "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement.",
+          "inverter_dc": "SolarEdge: the sensor \"DC power\" of the inverter (W or kW). EOS adds the power that charges the battery and gets the PV power.",
+          "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
+          "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
+          "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
+          "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
+          "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+          "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
         },
         "sections": {
           "advanced": {
@@ -2445,7 +2653,15 @@
               "window_times": "Start of the six time windows",
               "current_step_a": "Smallest current change that is written (A)",
               "current_step_percent": "Smallest current change that is written (% of the value)",
-              "voltage_max_age_s": "Seconds a battery voltage counts as current"
+              "voltage_max_age_s": "Seconds a battery voltage counts as current",
+              "inverter_dc": "DC power of the inverter (optional)",
+              "grid_power_sign": "Sign of the grid power",
+              "storage_control_mode": "Storage control mode",
+              "storage_default_mode": "Storage default mode",
+              "battery_max_charge_w": "Highest charging power of the battery (W)",
+              "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+              "block_discharge_with": "Block discharging with",
+              "power_step_w": "Smallest limit change that is written (W)"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -2468,7 +2684,7 @@
               "ess_mode": "Select entity of the ESS mode; only needed for control.",
               "ess_mode_option": "The mode in which the system may be controlled.",
               "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
-              "grid": "Positive when importing, negative when exporting (W or kW).",
+              "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
               "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
               "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
               "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
@@ -2513,14 +2729,22 @@
               "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
               "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
               "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
-              "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+              "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once. SolarEdge: Home Assistant reads the settings only every five minutes, so at least 330.",
               "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
               "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
               "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
               "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
               "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
               "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
-              "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
+              "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement.",
+              "inverter_dc": "SolarEdge: the sensor \"DC power\" of the inverter (W or kW). EOS adds the power that charges the battery and gets the PV power.",
+              "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
+              "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
+              "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
+              "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
+              "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+              "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
             }
           }
         }
@@ -4070,7 +4294,8 @@
         "solarassistant": "Deye, Sunsynk, Sol-Ark – through SolarAssistant in Home Assistant",
         "victron_gx": "Victron – through the \"Victron GX\" integration",
         "victron_ha": "Victron – through the \"Victron MQTT\" integration (HACS)",
-        "victron_modbus": "Victron – directly at the GX device (Modbus)"
+        "victron_modbus": "Victron – directly at the GX device (Modbus)",
+        "solaredge_ha": "SolarEdge – through the \"SolarEdge Modbus\" integration in Home Assistant"
       }
     },
     "plugin_choice_inverter": {
@@ -4258,7 +4483,8 @@
         "fronius": "Fronius",
         "huawei": "Huawei",
         "victron": "Victron",
-        "other": "Another maker (through Home Assistant)"
+        "other": "Another maker (through Home Assistant)",
+        "solaredge": "SolarEdge"
       }
     },
     "storage_control": {
@@ -4302,6 +4528,24 @@
         "unchanged": "Leave as it is",
         "enabled": "Allow",
         "disabled": "Do not allow"
+      }
+    },
+    "plugin_battery_solaredge_ha_battery_power_sign": {
+      "options": {
+        "charging_positive": "Positive = the storage is charging",
+        "discharging_positive": "Positive = the storage is discharging"
+      }
+    },
+    "plugin_battery_solaredge_ha_grid_power_sign": {
+      "options": {
+        "export_positive": "Positive = exporting",
+        "import_positive": "Positive = importing"
+      }
+    },
+    "plugin_battery_solaredge_ha_block_discharge_with": {
+      "options": {
+        "solar_only": "Hold the battery",
+        "discharge_limit": "Discharge limit 0 W"
       }
     }
   },
@@ -4434,7 +4678,15 @@
             "readback_timeout_s": "Seconds until a setting is written again",
             "current_step_a": "Smallest current change that is written (A)",
             "current_step_percent": "Smallest current change that is written (% of the value)",
-            "voltage_max_age_s": "Seconds a battery voltage counts as current"
+            "voltage_max_age_s": "Seconds a battery voltage counts as current",
+            "inverter_dc": "DC power of the inverter (optional)",
+            "grid_power_sign": "Sign of the grid power",
+            "storage_control_mode": "Storage control mode",
+            "storage_default_mode": "Storage default mode",
+            "battery_max_charge_w": "Highest charging power of the battery (W)",
+            "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+            "block_discharge_with": "Block discharging with",
+            "power_step_w": "Smallest limit change that is written (W)"
           },
           "data_description": {
             "grid_source": "Only turn on if this device reads the meter at the house connection.",
@@ -4448,7 +4700,7 @@
             "grid_meter_port": "0 = the same port as the inverter.",
             "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
             "inverter_ac": "A reading from Home Assistant that changes all the time (W or kW, positive when supplying) – not the rated power on the type plate. If you have none, leave the field empty.",
-            "grid": "Positive when importing, negative when exporting (W or kW).",
+            "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
             "remote_control": "Turn on once the measurements are right. Off = EOS only reads.",
             "grid_discharge_supported": "Lets EOS discharge the storage into the grid on purpose. Usually off.",
             "minimum_soc": "The storage is not discharged below this.",
@@ -4502,10 +4754,18 @@
             "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
             "export_work_mode": "Option that is set when EOS discharges to the grid on purpose (for example Selling first). Only used if discharging to the grid is allowed.",
             "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
-            "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+            "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once. SolarEdge: Home Assistant reads the settings only every five minutes, so at least 330.",
             "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
             "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
-            "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
+            "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement.",
+            "inverter_dc": "SolarEdge: the sensor \"DC power\" of the inverter (W or kW). EOS adds the power that charges the battery and gets the PV power.",
+            "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
+            "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
+            "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
+            "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
+            "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+            "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
           },
           "sections": {
             "advanced": {
@@ -4584,7 +4844,15 @@
                 "window_times": "Start of the six time windows",
                 "current_step_a": "Smallest current change that is written (A)",
                 "current_step_percent": "Smallest current change that is written (% of the value)",
-                "voltage_max_age_s": "Seconds a battery voltage counts as current"
+                "voltage_max_age_s": "Seconds a battery voltage counts as current",
+                "inverter_dc": "DC power of the inverter (optional)",
+                "grid_power_sign": "Sign of the grid power",
+                "storage_control_mode": "Storage control mode",
+                "storage_default_mode": "Storage default mode",
+                "battery_max_charge_w": "Highest charging power of the battery (W)",
+                "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+                "block_discharge_with": "Block discharging with",
+                "power_step_w": "Smallest limit change that is written (W)"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -4607,7 +4875,7 @@
                 "ess_mode": "Select entity of the ESS mode; only needed for control.",
                 "ess_mode_option": "The mode in which the system may be controlled.",
                 "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
-                "grid": "Positive when importing, negative when exporting (W or kW).",
+                "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
                 "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
                 "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
                 "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
@@ -4652,14 +4920,22 @@
                 "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
                 "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
                 "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
-                "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+                "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once. SolarEdge: Home Assistant reads the settings only every five minutes, so at least 330.",
                 "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
                 "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
                 "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
                 "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
                 "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
                 "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
-                "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
+                "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement.",
+                "inverter_dc": "SolarEdge: the sensor \"DC power\" of the inverter (W or kW). EOS adds the power that charges the battery and gets the PV power.",
+                "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
+                "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
+                "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
+                "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
+                "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+                "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
               }
             },
             "inverter_values": {
@@ -4674,7 +4950,7 @@
               "data_description": {
                 "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
                 "inverter_ac": "A reading from Home Assistant that changes all the time (W or kW, positive when supplying) – not the rated power on the type plate. If you have none, leave the field empty.",
-                "grid": "Positive when importing, negative when exporting (W or kW).",
+                "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
                 "grid_source": "Only turn on if this device reads the meter at the house connection."
               }
             }
@@ -4768,7 +5044,15 @@
             "window_times": "Start of the six time windows",
             "current_step_a": "Smallest current change that is written (A)",
             "current_step_percent": "Smallest current change that is written (% of the value)",
-            "voltage_max_age_s": "Seconds a battery voltage counts as current"
+            "voltage_max_age_s": "Seconds a battery voltage counts as current",
+            "inverter_dc": "DC power of the inverter (optional)",
+            "grid_power_sign": "Sign of the grid power",
+            "storage_control_mode": "Storage control mode",
+            "storage_default_mode": "Storage default mode",
+            "battery_max_charge_w": "Highest charging power of the battery (W)",
+            "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+            "block_discharge_with": "Block discharging with",
+            "power_step_w": "Smallest limit change that is written (W)"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -4789,7 +5073,7 @@
             "ess_mode": "Select entity of the ESS mode; only needed for control.",
             "ess_mode_option": "The mode in which the system may be controlled.",
             "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
-            "grid": "Positive when importing, negative when exporting (W or kW).",
+            "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
             "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
             "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
             "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
@@ -4831,14 +5115,22 @@
             "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
             "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
             "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
-            "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+            "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once. SolarEdge: Home Assistant reads the settings only every five minutes, so at least 330.",
             "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
             "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
             "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
             "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
             "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
             "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
-            "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
+            "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement.",
+            "inverter_dc": "SolarEdge: the sensor \"DC power\" of the inverter (W or kW). EOS adds the power that charges the battery and gets the PV power.",
+            "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
+            "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
+            "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
+            "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
+            "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+            "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
           },
           "sections": {
             "advanced": {
@@ -4917,7 +5209,15 @@
                 "window_times": "Start of the six time windows",
                 "current_step_a": "Smallest current change that is written (A)",
                 "current_step_percent": "Smallest current change that is written (% of the value)",
-                "voltage_max_age_s": "Seconds a battery voltage counts as current"
+                "voltage_max_age_s": "Seconds a battery voltage counts as current",
+                "inverter_dc": "DC power of the inverter (optional)",
+                "grid_power_sign": "Sign of the grid power",
+                "storage_control_mode": "Storage control mode",
+                "storage_default_mode": "Storage default mode",
+                "battery_max_charge_w": "Highest charging power of the battery (W)",
+                "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+                "block_discharge_with": "Block discharging with",
+                "power_step_w": "Smallest limit change that is written (W)"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -4940,7 +5240,7 @@
                 "ess_mode": "Select entity of the ESS mode; only needed for control.",
                 "ess_mode_option": "The mode in which the system may be controlled.",
                 "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
-                "grid": "Positive when importing, negative when exporting (W or kW).",
+                "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
                 "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
                 "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
                 "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
@@ -4985,14 +5285,22 @@
                 "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
                 "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
                 "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
-                "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+                "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once. SolarEdge: Home Assistant reads the settings only every five minutes, so at least 330.",
                 "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
                 "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
                 "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
                 "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
                 "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
                 "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
-                "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
+                "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement.",
+                "inverter_dc": "SolarEdge: the sensor \"DC power\" of the inverter (W or kW). EOS adds the power that charges the battery and gets the PV power.",
+                "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
+                "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
+                "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
+                "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
+                "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+                "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
               }
             }
           }
@@ -5068,7 +5376,15 @@
             "window_times": "Start of the six time windows",
             "current_step_a": "Smallest current change that is written (A)",
             "current_step_percent": "Smallest current change that is written (% of the value)",
-            "voltage_max_age_s": "Seconds a battery voltage counts as current"
+            "voltage_max_age_s": "Seconds a battery voltage counts as current",
+            "inverter_dc": "DC power of the inverter (optional)",
+            "grid_power_sign": "Sign of the grid power",
+            "storage_control_mode": "Storage control mode",
+            "storage_default_mode": "Storage default mode",
+            "battery_max_charge_w": "Highest charging power of the battery (W)",
+            "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+            "block_discharge_with": "Block discharging with",
+            "power_step_w": "Smallest limit change that is written (W)"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -5089,7 +5405,7 @@
             "ess_mode": "Select entity of the ESS mode; only needed for control.",
             "ess_mode_option": "The mode in which the system may be controlled.",
             "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
-            "grid": "Positive when importing, negative when exporting (W or kW).",
+            "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
             "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
             "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
             "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
@@ -5131,14 +5447,22 @@
             "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
             "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
             "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
-            "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+            "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once. SolarEdge: Home Assistant reads the settings only every five minutes, so at least 330.",
             "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
             "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
             "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
             "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
             "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
             "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
-            "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
+            "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement.",
+            "inverter_dc": "SolarEdge: the sensor \"DC power\" of the inverter (W or kW). EOS adds the power that charges the battery and gets the PV power.",
+            "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
+            "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
+            "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
+            "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
+            "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+            "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
           },
           "sections": {
             "advanced": {
@@ -5217,7 +5541,15 @@
                 "window_times": "Start of the six time windows",
                 "current_step_a": "Smallest current change that is written (A)",
                 "current_step_percent": "Smallest current change that is written (% of the value)",
-                "voltage_max_age_s": "Seconds a battery voltage counts as current"
+                "voltage_max_age_s": "Seconds a battery voltage counts as current",
+                "inverter_dc": "DC power of the inverter (optional)",
+                "grid_power_sign": "Sign of the grid power",
+                "storage_control_mode": "Storage control mode",
+                "storage_default_mode": "Storage default mode",
+                "battery_max_charge_w": "Highest charging power of the battery (W)",
+                "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+                "block_discharge_with": "Block discharging with",
+                "power_step_w": "Smallest limit change that is written (W)"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -5240,7 +5572,7 @@
                 "ess_mode": "Select entity of the ESS mode; only needed for control.",
                 "ess_mode_option": "The mode in which the system may be controlled.",
                 "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
-                "grid": "Positive when importing, negative when exporting (W or kW).",
+                "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
                 "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
                 "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
                 "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
@@ -5285,14 +5617,22 @@
                 "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
                 "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
                 "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
-                "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+                "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once. SolarEdge: Home Assistant reads the settings only every five minutes, so at least 330.",
                 "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
                 "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
                 "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
                 "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
                 "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
                 "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
-                "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
+                "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement.",
+                "inverter_dc": "SolarEdge: the sensor \"DC power\" of the inverter (W or kW). EOS adds the power that charges the battery and gets the PV power.",
+                "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
+                "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
+                "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
+                "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
+                "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+                "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
               }
             }
           }
@@ -5368,7 +5708,15 @@
             "window_times": "Start of the six time windows",
             "current_step_a": "Smallest current change that is written (A)",
             "current_step_percent": "Smallest current change that is written (% of the value)",
-            "voltage_max_age_s": "Seconds a battery voltage counts as current"
+            "voltage_max_age_s": "Seconds a battery voltage counts as current",
+            "inverter_dc": "DC power of the inverter (optional)",
+            "grid_power_sign": "Sign of the grid power",
+            "storage_control_mode": "Storage control mode",
+            "storage_default_mode": "Storage default mode",
+            "battery_max_charge_w": "Highest charging power of the battery (W)",
+            "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+            "block_discharge_with": "Block discharging with",
+            "power_step_w": "Smallest limit change that is written (W)"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -5389,7 +5737,7 @@
             "ess_mode": "Select entity of the ESS mode; only needed for control.",
             "ess_mode_option": "The mode in which the system may be controlled.",
             "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
-            "grid": "Positive when importing, negative when exporting (W or kW).",
+            "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
             "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
             "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
             "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
@@ -5431,14 +5779,22 @@
             "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
             "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
             "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
-            "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+            "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once. SolarEdge: Home Assistant reads the settings only every five minutes, so at least 330.",
             "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
             "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
             "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
             "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
             "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
             "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
-            "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
+            "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement.",
+            "inverter_dc": "SolarEdge: the sensor \"DC power\" of the inverter (W or kW). EOS adds the power that charges the battery and gets the PV power.",
+            "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
+            "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
+            "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
+            "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
+            "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+            "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
           },
           "sections": {
             "advanced": {
@@ -5517,7 +5873,15 @@
                 "window_times": "Start of the six time windows",
                 "current_step_a": "Smallest current change that is written (A)",
                 "current_step_percent": "Smallest current change that is written (% of the value)",
-                "voltage_max_age_s": "Seconds a battery voltage counts as current"
+                "voltage_max_age_s": "Seconds a battery voltage counts as current",
+                "inverter_dc": "DC power of the inverter (optional)",
+                "grid_power_sign": "Sign of the grid power",
+                "storage_control_mode": "Storage control mode",
+                "storage_default_mode": "Storage default mode",
+                "battery_max_charge_w": "Highest charging power of the battery (W)",
+                "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+                "block_discharge_with": "Block discharging with",
+                "power_step_w": "Smallest limit change that is written (W)"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -5540,7 +5904,7 @@
                 "ess_mode": "Select entity of the ESS mode; only needed for control.",
                 "ess_mode_option": "The mode in which the system may be controlled.",
                 "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
-                "grid": "Positive when importing, negative when exporting (W or kW).",
+                "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
                 "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
                 "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
                 "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
@@ -5585,14 +5949,22 @@
                 "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
                 "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
                 "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
-                "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+                "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once. SolarEdge: Home Assistant reads the settings only every five minutes, so at least 330.",
                 "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
                 "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
                 "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
                 "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
                 "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
                 "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
-                "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
+                "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement.",
+                "inverter_dc": "SolarEdge: the sensor \"DC power\" of the inverter (W or kW). EOS adds the power that charges the battery and gets the PV power.",
+                "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
+                "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
+                "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
+                "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
+                "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+                "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
               }
             }
           }
@@ -5668,7 +6040,15 @@
             "window_times": "Start of the six time windows",
             "current_step_a": "Smallest current change that is written (A)",
             "current_step_percent": "Smallest current change that is written (% of the value)",
-            "voltage_max_age_s": "Seconds a battery voltage counts as current"
+            "voltage_max_age_s": "Seconds a battery voltage counts as current",
+            "inverter_dc": "DC power of the inverter (optional)",
+            "grid_power_sign": "Sign of the grid power",
+            "storage_control_mode": "Storage control mode",
+            "storage_default_mode": "Storage default mode",
+            "battery_max_charge_w": "Highest charging power of the battery (W)",
+            "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+            "block_discharge_with": "Block discharging with",
+            "power_step_w": "Smallest limit change that is written (W)"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -5689,7 +6069,7 @@
             "ess_mode": "Select entity of the ESS mode; only needed for control.",
             "ess_mode_option": "The mode in which the system may be controlled.",
             "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
-            "grid": "Positive when importing, negative when exporting (W or kW).",
+            "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
             "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
             "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
             "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
@@ -5731,14 +6111,22 @@
             "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
             "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
             "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
-            "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+            "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once. SolarEdge: Home Assistant reads the settings only every five minutes, so at least 330.",
             "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
             "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
             "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
             "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
             "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
             "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
-            "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
+            "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement.",
+            "inverter_dc": "SolarEdge: the sensor \"DC power\" of the inverter (W or kW). EOS adds the power that charges the battery and gets the PV power.",
+            "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
+            "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
+            "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
+            "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
+            "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+            "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
           },
           "sections": {
             "advanced": {
@@ -5817,7 +6205,15 @@
                 "window_times": "Start of the six time windows",
                 "current_step_a": "Smallest current change that is written (A)",
                 "current_step_percent": "Smallest current change that is written (% of the value)",
-                "voltage_max_age_s": "Seconds a battery voltage counts as current"
+                "voltage_max_age_s": "Seconds a battery voltage counts as current",
+                "inverter_dc": "DC power of the inverter (optional)",
+                "grid_power_sign": "Sign of the grid power",
+                "storage_control_mode": "Storage control mode",
+                "storage_default_mode": "Storage default mode",
+                "battery_max_charge_w": "Highest charging power of the battery (W)",
+                "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+                "block_discharge_with": "Block discharging with",
+                "power_step_w": "Smallest limit change that is written (W)"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -5840,7 +6236,7 @@
                 "ess_mode": "Select entity of the ESS mode; only needed for control.",
                 "ess_mode_option": "The mode in which the system may be controlled.",
                 "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
-                "grid": "Positive when importing, negative when exporting (W or kW).",
+                "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
                 "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
                 "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
                 "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
@@ -5885,14 +6281,22 @@
                 "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
                 "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
                 "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
-                "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+                "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once. SolarEdge: Home Assistant reads the settings only every five minutes, so at least 330.",
                 "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
                 "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
                 "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
                 "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
                 "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
                 "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
-                "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
+                "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement.",
+                "inverter_dc": "SolarEdge: the sensor \"DC power\" of the inverter (W or kW). EOS adds the power that charges the battery and gets the PV power.",
+                "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
+                "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
+                "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
+                "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
+                "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+                "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
               }
             }
           }
@@ -5968,7 +6372,15 @@
             "window_times": "Start of the six time windows",
             "current_step_a": "Smallest current change that is written (A)",
             "current_step_percent": "Smallest current change that is written (% of the value)",
-            "voltage_max_age_s": "Seconds a battery voltage counts as current"
+            "voltage_max_age_s": "Seconds a battery voltage counts as current",
+            "inverter_dc": "DC power of the inverter (optional)",
+            "grid_power_sign": "Sign of the grid power",
+            "storage_control_mode": "Storage control mode",
+            "storage_default_mode": "Storage default mode",
+            "battery_max_charge_w": "Highest charging power of the battery (W)",
+            "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+            "block_discharge_with": "Block discharging with",
+            "power_step_w": "Smallest limit change that is written (W)"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -5989,7 +6401,7 @@
             "ess_mode": "Select entity of the ESS mode; only needed for control.",
             "ess_mode_option": "The mode in which the system may be controlled.",
             "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
-            "grid": "Positive when importing, negative when exporting (W or kW).",
+            "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
             "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
             "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
             "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
@@ -6031,14 +6443,22 @@
             "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
             "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
             "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
-            "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+            "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once. SolarEdge: Home Assistant reads the settings only every five minutes, so at least 330.",
             "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
             "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
             "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
             "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
             "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
             "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
-            "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
+            "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement.",
+            "inverter_dc": "SolarEdge: the sensor \"DC power\" of the inverter (W or kW). EOS adds the power that charges the battery and gets the PV power.",
+            "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
+            "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
+            "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
+            "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
+            "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+            "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
           },
           "sections": {
             "advanced": {
@@ -6117,7 +6537,15 @@
                 "window_times": "Start of the six time windows",
                 "current_step_a": "Smallest current change that is written (A)",
                 "current_step_percent": "Smallest current change that is written (% of the value)",
-                "voltage_max_age_s": "Seconds a battery voltage counts as current"
+                "voltage_max_age_s": "Seconds a battery voltage counts as current",
+                "inverter_dc": "DC power of the inverter (optional)",
+                "grid_power_sign": "Sign of the grid power",
+                "storage_control_mode": "Storage control mode",
+                "storage_default_mode": "Storage default mode",
+                "battery_max_charge_w": "Highest charging power of the battery (W)",
+                "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+                "block_discharge_with": "Block discharging with",
+                "power_step_w": "Smallest limit change that is written (W)"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -6140,7 +6568,7 @@
                 "ess_mode": "Select entity of the ESS mode; only needed for control.",
                 "ess_mode_option": "The mode in which the system may be controlled.",
                 "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
-                "grid": "Positive when importing, negative when exporting (W or kW).",
+                "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
                 "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
                 "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
                 "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
@@ -6185,14 +6613,22 @@
                 "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
                 "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
                 "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
-                "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+                "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once. SolarEdge: Home Assistant reads the settings only every five minutes, so at least 330.",
                 "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
                 "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
                 "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
                 "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
                 "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
                 "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
-                "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
+                "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement.",
+                "inverter_dc": "SolarEdge: the sensor \"DC power\" of the inverter (W or kW). EOS adds the power that charges the battery and gets the PV power.",
+                "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
+                "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
+                "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
+                "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
+                "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+                "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
               }
             }
           }
@@ -6314,7 +6750,15 @@
             "window_times": "Start of the six time windows",
             "current_step_a": "Smallest current change that is written (A)",
             "current_step_percent": "Smallest current change that is written (% of the value)",
-            "voltage_max_age_s": "Seconds a battery voltage counts as current"
+            "voltage_max_age_s": "Seconds a battery voltage counts as current",
+            "inverter_dc": "DC power of the inverter (optional)",
+            "grid_power_sign": "Sign of the grid power",
+            "storage_control_mode": "Storage control mode",
+            "storage_default_mode": "Storage default mode",
+            "battery_max_charge_w": "Highest charging power of the battery (W)",
+            "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+            "block_discharge_with": "Block discharging with",
+            "power_step_w": "Smallest limit change that is written (W)"
           },
           "data_description": {
             "capacity_kwh": "E.g. 10. Take the usable size if both are given.",
@@ -6338,7 +6782,7 @@
             "ess_mode": "Select entity of the ESS mode; only needed for control.",
             "ess_mode_option": "The mode in which the system may be controlled.",
             "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
-            "grid": "Positive when importing, negative when exporting (W or kW).",
+            "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
             "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
             "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
             "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
@@ -6379,14 +6823,22 @@
             "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
             "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
             "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
-            "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+            "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once. SolarEdge: Home Assistant reads the settings only every five minutes, so at least 330.",
             "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
             "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
             "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
             "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
             "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
             "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
-            "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
+            "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement.",
+            "inverter_dc": "SolarEdge: the sensor \"DC power\" of the inverter (W or kW). EOS adds the power that charges the battery and gets the PV power.",
+            "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
+            "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
+            "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
+            "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
+            "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+            "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
           },
           "sections": {
             "advanced": {
@@ -6465,7 +6917,15 @@
                 "window_times": "Start of the six time windows",
                 "current_step_a": "Smallest current change that is written (A)",
                 "current_step_percent": "Smallest current change that is written (% of the value)",
-                "voltage_max_age_s": "Seconds a battery voltage counts as current"
+                "voltage_max_age_s": "Seconds a battery voltage counts as current",
+                "inverter_dc": "DC power of the inverter (optional)",
+                "grid_power_sign": "Sign of the grid power",
+                "storage_control_mode": "Storage control mode",
+                "storage_default_mode": "Storage default mode",
+                "battery_max_charge_w": "Highest charging power of the battery (W)",
+                "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+                "block_discharge_with": "Block discharging with",
+                "power_step_w": "Smallest limit change that is written (W)"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -6488,7 +6948,7 @@
                 "ess_mode": "Select entity of the ESS mode; only needed for control.",
                 "ess_mode_option": "The mode in which the system may be controlled.",
                 "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
-                "grid": "Positive when importing, negative when exporting (W or kW).",
+                "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
                 "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
                 "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
                 "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
@@ -6533,14 +6993,22 @@
                 "idle_target": "Value of the windows without grid charging. It must be lower than the charge target so that the inverter does not charge from the grid there. Empty = 48 V or 10 %.",
                 "max_current_a": "Upper limit for all three currents if it should be lower than the limit of the inverter. Empty = the limit of the inverter.",
                 "normal_work_mode": "Text of the work mode option as the inverter shows it (for example Zero export to CT). It applies in normal operation and after the release. Only used if the work mode entity exists.",
-                "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
+                "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once. SolarEdge: Home Assistant reads the settings only every five minutes, so at least 330.",
                 "solar_export_when_full": "Whether the inverter may feed PV surplus into the grid when the battery is full: leave it as it is, always on or always off. EOS does not decide this by price; the value is set with every command and on the release.",
                 "target_control": "Which kind of value the six time windows of the inverter use as their target: battery voltage (V) or state of charge (%). Take the kind your inverter shows in its time table.",
                 "window_margin_min": "Shortly before and after the start of a time window the neighbouring window is switched as well, because the clock of the inverter may differ a little. Default 5.",
                 "window_times": "Six start times (hh:mm) separated by commas, as in the time table of the inverter. SolarAssistant offers no entity for them, so you enter them here.",
                 "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
                 "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
-                "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
+                "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement.",
+                "inverter_dc": "SolarEdge: the sensor \"DC power\" of the inverter (W or kW). EOS adds the power that charges the battery and gets the PV power.",
+                "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
+                "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
+                "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
+                "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
+                "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+                "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
               }
             }
           }
