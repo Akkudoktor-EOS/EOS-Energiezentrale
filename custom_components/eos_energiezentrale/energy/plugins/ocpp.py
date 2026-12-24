@@ -156,6 +156,10 @@ class OCPPWallbox(WallboxDriver):
             with server.changed:
                 server.start_pending = False
 
+    def stop_holds(self):
+        # Without its own confirmed 0 A profile (after a reconnect or reboot) a vehicle could start.
+        return self.server is not None and self.server.limit == 0
+
     @plugin_operation('pause')
     def _pause(self, state):
         # Pausing keeps the transaction open; only the offered current becomes 0 A.

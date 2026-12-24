@@ -9,6 +9,7 @@ from ..sdk.contracts import BatteryDriver, BatteryFeatures, BatteryReading, Plug
 from ..sdk.contracts import BatteryCommand
 from .drivers import BATTERY_DRIVERS, INVERTER_DRIVERS
 from .plugin_registry import describe
+from ..sdk.measurements import house_consumption
 from ..sdk.parameters import parameters
 from ..sdk.sanitiser import bounded
 from ..sdk.storage_pool import distribute, total
@@ -179,7 +180,7 @@ class DeviceSite(BatteryDriver):
                     extra['house_total'],stamps['house_total']=measurement.value,measurement.sample
                 else:
                     ac=total(values('inverter_ac'));grid=extra['grid']
-                    extra['house_total']=bounded(ac+grid,0,1000000) if ac is not None and grid is not None else None
+                    extra['house_total']=house_consumption(ac,grid)
                     ac_time=sample_time('inverter_ac')
                     stamps['house_total']=min(ac_time,stamps['grid']) if ac_time and stamps['grid'] else None
         def battery_time(key):
@@ -250,6 +251,9 @@ class DeviceSite(BatteryDriver):
             try: self._release(states)
             except (OSError,ValueError,RuntimeError): pass
             raise
+
+    def close(self):
+        for _,driver in self.devices: driver.close()
 
     def _release(self,states):
         self.assigned=None

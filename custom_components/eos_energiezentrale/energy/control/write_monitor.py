@@ -3,7 +3,7 @@
 Many devices store every written setting in permanent memory, so the number of writes matters.
 Drivers report each command (see ``sdk/write_report.py``); the monitor sums them per hour in memory
 and ``flush`` stores the sums in its own SQLite file. A locked file is tried again later, a damaged
-one stops only the monitor.
+one stops only the monitor. A storage setting commanded very often on one day is logged.
 """
 from collections import deque
 from datetime import datetime, timezone
@@ -21,6 +21,9 @@ _LOGGER = logging.getLogger(__name__)
 # Hourly sums held while the file is locked; more are dropped, so memory stays bounded.
 BUFFER = 5000
 MAX_TEXT = 64
+#: A storage setting commanded more often than this on one day is logged once: twice what a plan that
+#: changes every hour costs, so only flapping or never confirmed values get there.
+DAILY_WARNING = 48
 
 
 def stored_value(value):
@@ -38,9 +41,11 @@ def stored_value(value):
 
 
 class WriteMonitor:
-    def __init__(self, path, clock=lambda: datetime.now(timezone.utc)):
+    def __init__(self, path, clock=lambda: datetime.now(timezone.utc), zone=timezone.utc):
         self.log = WriteLog(path)
         self.clock = clock
+        #: Where a day begins for the warning.
+        self.zone = zone
         #: 'ok', 'locked' (tried again) or 'unreadable' (stopped until the integration is loaded again).
         self.status = 'ok'
         #: {key: {'kind', 'name', 'plugin', 'durability'}} of the devices watched now.
@@ -52,6 +57,8 @@ class WriteMonitor:
         # {key: first watched hour} not stored yet, and the last value written per (device, setting).
         self._watched = {}
         self._last = {}
+        # (day, commands) per (device, setting) of the storage devices; only in memory.
+        self._today = {}
 
     def watch(self, key, kind, name=None, plugin=None, durability=None):
         """Register a device; returns the listener for its commands."""
@@ -68,6 +75,7 @@ class WriteMonitor:
     def record(self, device, setting, value):
         """Count one command; no file access, safe from every thread."""
         now = self.clock()
+        self._warn_if_often(device, setting, now)  # Also without a usable file.
         text = stored_value(value)
         with self._lock:
             if self.status == 'unreadable':
@@ -80,6 +88,24 @@ class WriteMonitor:
                 count, changes = self._hours.get(key, (0, 0))
                 self._hours[key] = (count + 1, changes + changed)
             self._recent.append((now.isoformat(timespec='seconds'), device, setting, text))
+
+    def _warn_if_often(self, device, setting, now):
+        """Log the first command too many of a storage setting on one day."""
+        entry = self.devices.get(device)
+        if entry is None or entry['kind'] != 'battery':
+            return
+        durability = entry['durability']
+        if durability is not None and setting in durability.volatile:
+            return  # Kept in working memory, nothing wears out.
+        day = now.astimezone(self.zone).date()
+        with self._lock:
+            seen, count = self._today.get((device, setting), (day, 0))
+            count = count + 1 if seen == day else 1
+            self._today[(device, setting)] = (day, count)
+        if count == DAILY_WARNING + 1:
+            _LOGGER.warning('write_monitor frequent_writes: plugin=%s setting=%s more than %d commands today; many '
+                            'devices keep written settings in flash memory, which wears out: check what changes it',
+                            entry['plugin'], setting, DAILY_WARNING)
 
     def flush(self):
         """Store what was counted since the last call (file access)."""

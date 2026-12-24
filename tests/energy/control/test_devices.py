@@ -169,3 +169,26 @@ def test_storage_group_reports_summed_power_limits_to_control_and_eos(tmp_path):
     # A single storage keeps the configured basis from the technical limits.
     single=Configuration({**DEFAULTS,'devices':json.dumps([first])},None,tmp_path)
     assert single.options['battery_charge_w']==DEFAULTS['battery_charge_w']
+
+
+@pytest.mark.parametrize('kind,plugin',[('battery','fronius_modbus'),('inverter','fronius_modbus'),
+                                        ('battery','deye_modbus'),('inverter','deye_modbus'),
+                                        ('battery','huawei_modbus'),('inverter','huawei_modbus'),('battery','victron_modbus')])
+def test_every_modbus_plugin_closes_its_connections(kind,plugin):
+    from custom_components.eos_energiezentrale.energy.control.devices import REGISTRIES
+    from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_tcp import ModbusTCP
+    driver=REGISTRIES[kind][plugin](None,{'host':'192.0.2.1'})
+    with patch.object(ModbusTCP,'close',autospec=True) as close:
+        driver.close()
+        assert close.call_args_list
+
+
+@pytest.mark.parametrize('vehicles',[False,True])
+def test_a_controller_closes_its_storage_when_it_ends(tmp_path,vehicles):
+    from helpers.controller import definitions
+    from helpers.shadow import ShadowSite
+    site=ShadowSite(tmp_path,**({'vehicles':json.dumps(definitions())} if vehicles else {}))
+    storage=site.app.battery_driver if vehicles else site.app.config.battery
+    with patch.object(type(storage),'close') as close:
+        site.app.close_resources()
+    close.assert_called_once_with()

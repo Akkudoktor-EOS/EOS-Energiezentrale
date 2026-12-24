@@ -182,18 +182,39 @@ def test_a_silent_soc_beyond_the_limit_is_held_until_then_and_then_unknown(direc
     assert site.transitions() == [('off', 'soc_unknown')]
 
 
-def test_eos_unreachable_keeps_the_plan_for_300_seconds_then_applies_once_and_recovers_once(directory):
+def test_eos_unreachable_keeps_the_plan_for_an_hour_then_applies_once_and_recovers_once(directory):
     site = Day(directory, schedule=(('NON_EXPORT', 0),))
     site.run(0, 60, 15, report=True)
     site.eos_down = True
-    site.run(60, 3000, 15, report=True)
+    site.run(60, 4200, 30, report=True)
     states = dict(zip((row[0] for row in site.log), site.states()))
-    assert states[345] == 'off' and states[360] == 'eos_unreachable' and states[2985] == 'eos_unreachable'
+    # The last plan is from second 45 at the latest.
+    assert states[3570] == 'off' and states[3660] == 'eos_unreachable' and states[4170] == 'eos_unreachable'
     site.eos_down = False
-    site.run(3000, 3600, 15, report=True)
+    site.run(4200, 4500, 15, report=True)
     assert site.transitions() == [('off', 'eos_unreachable'), ('eos_unreachable', 'off')]
     # Plan command, failsafe command, plan command: one change in and one back.
     assert site.command_changes() == 3
+
+
+def test_an_outage_never_extends_a_plan_past_its_end(directory):
+    site = Day(directory, schedule=(('NON_EXPORT', 0),))
+    site.valid_until = 600
+    site.run(0, 60, 15, report=True)
+    site.eos_down = True
+    site.run(60, 900, 15, report=True)
+    states = dict(zip((row[0] for row in site.log), site.states()))
+    assert states[585] == 'off' and states[600] == 'eos_unreachable'
+
+
+def test_instructions_of_the_last_plan_still_change_during_an_outage(directory):
+    site = Day(directory, schedule=(('NON_EXPORT', 0), ('SELF_CONSUMPTION', 1200)))
+    site.run(0, 60, 15, report=True)
+    site.eos_down = True
+    site.run(60, 1200, 30, report=True)
+    assert site.command_changes() == 1
+    site.run(1200, 1500, 30, report=True)
+    assert site.command_changes() == 2 and set(site.states()) == {'off'}
 
 
 def test_an_expired_plan_with_eos_reachable_is_plan_expired_once(directory):

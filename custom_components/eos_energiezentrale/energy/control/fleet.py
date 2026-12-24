@@ -244,8 +244,8 @@ class FleetController(Controller):
         self.store_assignments()
 
     def close_resources(self):
-        for _, app, _ in self.controllers:
-            close = getattr(app.config.wallbox, 'close', None)
+        for driver in [app.config.wallbox for _, app, _ in self.controllers] + [self.battery_driver]:
+            close = getattr(driver, 'close', None)
             if close is not None:
                 close()
 
@@ -295,7 +295,8 @@ class FleetController(Controller):
                 proxy.rows=None
             self.close_shadow_cycle(now)
         for _,app,_ in self.controllers:
-            app.send_measurements()
+            if not app.external_measurement_sync:
+                app.send_measurements()
 
     def fleet_tick(self,now,clock):
         rows=self.real_ha.states()
@@ -439,6 +440,7 @@ class FleetController(Controller):
                 or not any(app.control_started for _,app,_ in self.controllers)):
             self.grid_charge_refused(None)
             self.export_block_ended()
+            self.storage_log.reset()
             self.update_failsafe(None,None,active=False)
             self.live['battery_failsafe']='off'
             return
@@ -459,8 +461,10 @@ class FleetController(Controller):
             any(app.pv_session and app.read_control_input(app.config.wallbox,rows,now,'wallbox_read').charging
                 for _,app,_ in self.controllers),
             grid,*self.metered_storage(battery.discharge,battery.charge,grid))
+        planned_command=command
         if grid is None or not (complete or portable_only):
             # Without a usable common grid reading nothing is charged from the grid.
+            self.import_cut='measurement_missing'
             command=within_import_limit(command,0,None,None,None)
         else:
             command=self.limit_import(command,grid,battery.discharge,battery.charge,pending,now)
@@ -469,6 +473,7 @@ class FleetController(Controller):
         # After the import limit and the PV support: the last word before the command is sent.
         command=self.export_guard(command,now)
         self.live['export_block']=self.export_block.state
+        sent=command
         if command is None:
             self.battery_call(self.battery_driver.release,rows,grid=grid)
             self.grid_charge_refused(None)
@@ -479,7 +484,8 @@ class FleetController(Controller):
             required=max((app.pv_support.required_w for _,app,_ in self.controllers if app.pv_support.active),default=0)
             if command.net_demand_w is not None and required:
                 command=replace(command,required_discharge_w=required)
-            self.battery_call(self.apply_battery,self.battery_driver,command,rows,grid=grid)
+            command=self.battery_call(self.apply_battery,self.battery_driver,command,rows,grid=grid)
+        self.log_storage(order,soc,planned_command,sent,command,clock)
 
     def release_battery(self,states):
         self.battery_driver.release(states)

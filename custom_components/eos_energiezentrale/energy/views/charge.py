@@ -78,6 +78,12 @@ def _absorb_short(segments):
     return merged
 
 
+def _fast_target(data):
+    """Fast charging ends at its own target, not at that of the charge plan; None while it is off."""
+    settings = data.get('settings') or {}
+    return number(settings.get('target_soc')) if settings.get('fast') else None
+
+
 def _state(data, connected, soc, target, has_plan):
     if connected is False:
         return 'disconnected'
@@ -88,7 +94,9 @@ def _state(data, connected, soc, target, has_plan):
     if WALLBOX_ERRORS & set(data.get('errors') or {}):
         return 'suspended'
     if (data.get('settings') or {}).get('fast'):
-        return 'overridden'
+        # The same comparison as the control: at its target fast charging has no effect any more.
+        fast_target = _fast_target(data)
+        return 'fast_reached' if None not in (soc, fast_target) and soc >= fast_target else 'overridden'
     if soc is not None and target is not None and soc >= target - SOC_TOLERANCE:
         return 'reached'
     return 'active' if has_plan else 'no_plan'
@@ -200,7 +208,7 @@ def charge_plan(data, now, pv_price_ct=None):
     has_plan = source == 'eos' and any(number(row.get('car')) is not None for *_, row in rows)
     connected = live.get('car_connected')
     result = {'state':_state(data, connected, soc, target, has_plan), 'source':source,
-              'soc':soc, 'target_soc':target, 'departure':departure.isoformat() if departure else None,
+              'soc':soc, 'target_soc':target, 'fast_target_soc':_fast_target(data), 'departure':departure.isoformat() if departure else None,
               'end':end.isoformat(), 'generated_at':data.get('plan_generated_at'),
               'remaining_kwh':max(0., (target - soc) * capacity / 100000) if None not in (soc, target, capacity) else None,
               'segments':[], 'curve':[], 'reached_at':None, 'buffer_s':None, 'goal_state':None,
