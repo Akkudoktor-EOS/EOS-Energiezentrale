@@ -56,6 +56,23 @@ einer Änderung; Messwerte, Ziel-SoC und Abfahrtszeit werden nicht protokolliert
   Start ist erreicht, es wird mit voller Leistung geladen, auch ohne EOS-Plan).
   SoC, Ziel und Startzeit werden nicht protokolliert.
 
+Für den Speicher protokolliert die Integration als Information, was sie vorgibt und
+warum sie geplantes Netzladen kürzt, einmal je Änderung und höchstens alle 60 Sekunden:
+`Storage control: order=… mode=… charge=… discharge=… cut=… appliance_reserve=… shadow=…`.
+Leistungen, Ladestand und Grenzwerte stehen nicht darin.
+
+- `order`: die geplante EOS-Betriebsart; `mode`: der wirksame Speicherbefehl, `released`
+  für einen Speicher, der sich selbst regelt.
+- `charge`, `discharge`: `blocked` (Vorgabe 0 W), `allowed` oder `own` (bei `released`).
+  Zeigt ein Victron GX #6 (Laden gesperrt), während hier `charge=allowed` steht, kommt die
+  Sperre nicht aus dem Befehl der Energiezentrale.
+- `cut`: warum geplantes Netzladen gekürzt oder gesperrt ist: `import_limit`
+  (Netzbezugsgrenze), `import_limit_hold` (wieder Platz, aber noch in der Haltezeit von
+  5 Minuten), `measurement_missing`, `eos_threshold` (Lastspitzenschwelle von EOS sperrt),
+  `max_soc`, `refused_by_storage` oder `none`.
+- `appliance_reserve=True`: Bei der Kürzung zählt ein startendes Haushaltsgerät mit.
+- `shadow=True`: Probebetrieb, nichts wird gesendet.
+
 Änderungen an Einstellungen und Steuerung stehen als INFO mit ihrer Quelle im Log:
 `Charging mode changed: mode=<fast|pv|phase_auto|battery_pv_support|battery_pv_start>
 state=<on|off> scope=vehicle/<n> source=<quelle>` für die Schalter,
@@ -575,6 +592,13 @@ which plan controls charging: `Vehicle goal sent to EOS: reason=…`,
 `Vehicle plan decision: state=… order=… factor=… since=… plan=…` and, for a goal
 "as late as possible", `Vehicle late charging decision: state=<off|hold|charge>`.
 Measurements, target SoC, departure and the latest start time are not logged.
+
+For the storage it logs at INFO, once per change and at most every 60 seconds, what it
+commands and why planned grid charging is cut: `Storage control: order=… mode=…
+charge=<allowed|blocked|own> discharge=<allowed|blocked|own> cut=… appliance_reserve=…
+shadow=…`. `cut` is `import_limit`, `import_limit_hold` (room again, but within the hold time
+of 5 minutes), `measurement_missing`, `eos_threshold`, `max_soc`, `refused_by_storage` or
+`none`. Powers, SoC and limits are not logged.
 
 Settings and control changes are logged at INFO with their source:
 `Charging mode changed: mode=<fast|pv|phase_auto|battery_pv_support|battery_pv_start>

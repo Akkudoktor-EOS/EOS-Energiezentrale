@@ -4,7 +4,7 @@
  */
 import type { PanelSnapshot } from '@/types/host'
 
-export type ChargeState = 'disconnected' | 'read_only' | 'suspended' | 'overridden' | 'reached' | 'active' | 'no_plan'
+export type ChargeState = 'disconnected' | 'read_only' | 'suspended' | 'overridden' | 'fast_reached' | 'reached' | 'active' | 'no_plan'
 export type SegmentKind = 'pv' | 'battery' | 'grid' | 'pause' | 'ready'
 
 export interface ChargeSegment {
@@ -32,6 +32,8 @@ export interface ChargePlan {
   readonly state: ChargeState
   readonly soc?: number | null
   readonly target_soc?: number | null
+  /** Target of fast charging while it is on; it differs from that of the plan. */
+  readonly fast_target_soc?: number | null
   readonly departure?: string | null
   readonly end: string
   readonly generated_at?: string | null
