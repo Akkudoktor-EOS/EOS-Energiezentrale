@@ -8,6 +8,7 @@ validated are sent; a missing or invalid value is never replaced by zero.
 from dataclasses import dataclass
 import logging
 from math import isfinite
+from urllib.error import HTTPError
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -64,8 +65,12 @@ class MeasurementSync:
         self.sent_at = None
         self.failed_at = None
         self.deferred = False
+        self.refused = {}  # key -> clock of the refusal by EOS: it is retried after an interval
 
     def due(self, sample, clock):
+        refused_at = self.refused.get(sample.key)
+        if refused_at is not None and clock - refused_at < SYNC_INTERVAL_S:
+            return False
         previous = self.sent.get(sample.key)
         if previous is None:
             return True
@@ -75,13 +80,16 @@ class MeasurementSync:
         return sample.key.endswith('-soc-factor') and abs(sample.value - value) >= SOC_STEP
 
     def sync(self, eos, samples, now, clock, calculating=False):
-        """Return True after sending, False when EOS has no measurement API, None when idle.
+        """Return True after sending, False when EOS has no measurement API, None when idle or
+        while a key EOS refused still waits for its retry.
 
-        Errors propagate; after a failure the next attempt waits one interval so a failing
-        EOS is not flooded every control cycle. While EOS reports a running calculation
-        (``calculating``), a timeout only postpones the values: it is no failure, nothing is
-        retried until the calculation ends, and then the values are sent at once. EOS takes
-        them at the start of its next calculation, so the postponement changes no plan.
+        Errors propagate. EOS refusing a value holds back only that key for one interval; if
+        EOS does not answer, the other keys are not asked and the next attempt waits one
+        interval, so a failing EOS is not flooded every control cycle. While EOS reports a
+        running calculation (``calculating``), a timeout only postpones the values: it is no
+        failure, nothing is retried until the calculation ends, and then the values are sent
+        at once. EOS takes them at the start of its next calculation, so the postponement
+        changes no plan.
         """
         if getattr(eos, 'external', False) is True:
             return None  # Another tool feeds this EOS.
@@ -91,8 +99,9 @@ class MeasurementSync:
             self.deferred = False
         elif self.failed_at is not None and clock - self.failed_at < SYNC_INTERVAL_S:
             return None
+        refusals = []
         try:
-            return self._sync(eos, samples, now, clock, CALCULATING_TIMEOUT_S if calculating else None)
+            result = self._sync(eos, samples, now, clock, refusals, CALCULATING_TIMEOUT_S if calculating else None)
         except Exception as error:
             if calculating and timed_out(error):
                 self.deferred = True
@@ -100,8 +109,11 @@ class MeasurementSync:
                 return None
             self.failed_at = clock
             raise
+        if refusals:
+            raise refusals[0]  # EOS answers: only the refused keys wait.
+        return result
 
-    def _sync(self, eos, samples, now, clock, timeout=None):
+    def _sync(self, eos, samples, now, clock, refusals, timeout=None):
         if self.keys_at is None or clock - self.keys_at >= KEYS_INTERVAL_S:
             keys = eos.measurement_keys() if timeout is None else eos.measurement_keys(timeout=timeout)
             self.keys_at = clock
@@ -122,24 +134,23 @@ class MeasurementSync:
         pending = [sample for sample in samples if sample.key in self.keys and self.due(sample, clock)]
         if not pending:
             return None
-        failure = None
         for sample in pending:
             try:
                 if timeout is None:
                     eos.put_measurement(sample.key, sample.value, now)
                 else:
                     eos.put_measurement(sample.key, sample.value, now, timeout=timeout)
-            except Exception as error:
-                if timeout is not None and timed_out(error):
-                    raise  # EOS calculates: the caller postpones the rest.
-                # One key must not keep the others from EOS; the first error is reported.
-                failure = failure or error
+            except (HTTPError, ValueError) as error:
+                # EOS refused this value: it must not keep the others from EOS. No answer at all
+                # (timeout, connection) ends the attempt for every key.
+                self.refused[sample.key] = clock
+                refusals.append(error)
             else:
+                self.refused.pop(sample.key, None)
                 self.sent[sample.key] = (sample.value, clock)
                 self.sent_at = now
-        if failure is not None:
-            raise failure
-        return True
+        # A refused key that is not due yet keeps the notice of its refusal: nothing is done.
+        return None if any(sample.key in self.refused and sample.key in self.keys for sample in samples) else True
 
     def diagnostics(self):
         """Which keys are sent, which EOS does not know; no values."""

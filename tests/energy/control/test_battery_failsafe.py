@@ -207,6 +207,23 @@ def test_an_outage_never_extends_a_plan_past_its_end(directory):
     assert states[585] == 'off' and states[600] == 'eos_unreachable'
 
 
+@pytest.mark.parametrize(('valid_until', 'remaining_s'), ((None, 3000), (1200, 555)))
+def test_the_panel_names_the_cached_plan_as_long_as_the_storage_follows_it(directory, valid_until, remaining_s):
+    site = Day(directory, schedule=(('NON_EXPORT', 0),))
+    site.valid_until = valid_until
+    site.run(0, 60, 15, report=True)
+    site.eos_down = True
+    # Second 645: far beyond the five minutes of a vehicle. The last plan is from second 45.
+    site.run(60, 660, 15, report=True)
+    view = view_state(site.app.snapshot(site.now), site.now)
+    assert view['eos_cache'] == {site.options['battery_resource']: {'remaining_s': remaining_s}}
+    assert view['control_status'] == 'cached_eos'
+    assert 'notice.eos_cached' in {item['message'] for item in view['notices']}
+    # Once the plan is over, nothing is cached any more.
+    site.run(660, 3750, 30, report=True)
+    assert site.app.snapshot(site.now)['eos_cache'] == {}
+
+
 def test_instructions_of_the_last_plan_still_change_during_an_outage(directory):
     site = Day(directory, schedule=(('NON_EXPORT', 0), ('SELF_CONSUMPTION', 1200)))
     site.run(0, 60, 15, report=True)

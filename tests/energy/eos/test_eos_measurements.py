@@ -112,6 +112,31 @@ def test_a_refused_key_does_not_keep_the_others_from_eos():
     assert ('battery1-soc-factor', .6, NOW) in eos.writes
 
 
+def test_a_refused_key_waits_alone_while_a_soc_step_still_goes_at_once():
+    eos, sync = FakeEOS(), MeasurementSync()
+    eos.refused = ('battery1-charge-power-w',)
+    with pytest.raises(ValueError):
+        sync.sync(eos, [Sample('battery1-soc-factor', .6), Sample('battery1-charge-power-w', 1500)], NOW, 0)
+    eos.writes.clear()
+    stepped = [Sample('battery1-soc-factor', .62), Sample('battery1-charge-power-w', 1500)]
+    # Nothing is done yet: the refusal stays a notice.
+    assert sync.sync(eos, stepped, NOW, 5) is None
+    assert eos.writes == [('battery1-soc-factor', .62, NOW)]
+    assert len(eos.attempts) == 3  # The refused key was not asked again.
+    eos.refused = ()
+    assert sync.sync(eos, stepped, NOW, SYNC_INTERVAL_S) is True
+    assert [key for key, *_ in eos.writes] == ['battery1-soc-factor', 'battery1-charge-power-w']
+
+
+@pytest.mark.parametrize('error', [TimeoutError('hangs'), URLError(ConnectionRefusedError())])
+def test_an_eos_that_does_not_answer_is_asked_once_not_once_per_value(error):
+    eos, sync = FakeEOS(), MeasurementSync()
+    eos.fail = error
+    with pytest.raises(type(error)):
+        sync.sync(eos, device_samples('battery1', soc=60, charge_w=1500, discharge_w=0), NOW, 0)
+    assert len(eos.attempts) == 1
+
+
 @pytest.mark.parametrize('error', [TimeoutError('busy'), URLError(TimeoutError('busy'))])
 def test_a_timeout_while_eos_calculates_postpones_the_values_until_the_run_ends(error):
     eos, sync = FakeEOS(), MeasurementSync()

@@ -712,7 +712,7 @@ Add-on-Build `0.3.0.dev2611122196862169`.
 | Feld / interner Schlüssel | Beispiel oder Standard | Bedeutung |
 |---|---|---|
 | EOS-API-Basisadresse / `eos_url` | `http://homeassistant.local:8503` | Erreichbare Adresse des separat laufenden EOS-Servers, einschließlich Port. |
-| Wartezeit auf EOS-Antworten / `eos_timeout_s` | `10` | 3–60 Sekunden ohne Daten von EOS, bevor ein Abruf als Zeitüberschreitung gilt. Während der Optimierung antwortet EOS auf einem ausgelasteten Host verzögert; dann den Wert erhöhen. Eine Messwertübertragung an EOS kann einen Regelzyklus höchstens so lange aufhalten. |
+| Wartezeit auf EOS-Antworten / `eos_timeout_s` | `10` | 3–60 Sekunden ohne Daten von EOS, bevor ein Abruf als Zeitüberschreitung gilt. Während der Optimierung antwortet EOS auf einem ausgelasteten Host verzögert; dann den Wert erhöhen. |
 | Panel-Sprache / `language` | `auto` | Übernimmt die Sprache des HA-Frontends. Alternativen: `de`, `en`, `es`; Rückfall ist Englisch. |
 | Planung in EOS / `eos_planning` | `own` | `own`: Die Energiezentrale versorgt EOS und startet die Planung (Vorgabe). `external`: EOS wird von einem anderen Werkzeug versorgt und geplant, die Energiezentrale liest nur den Plan, siehe [EOS wird von außen geplant](#eos-wird-von-außen-geplant). |
 | Speicher in EOS / `battery_resource` | `battery1` | Ressourcen-ID des Hausspeichers im EOS-Plan; in den Optionen aus der Liste der Speicher gewählt, die EOS kennt. |
@@ -1292,9 +1292,12 @@ Die Energiezentrale überträgt deshalb automatisch, was sie selbst geprüft gem
 
 Gesendet wird über `PUT /v1/measurement/value` mindestens einmal pro Minute,
 eine SoC-Änderung ab einem Prozentpunkt sofort, neben der Regelung: Ein langsames EOS
-hält sie nicht auf. Lehnt EOS einen Schlüssel ab, folgen die übrigen trotzdem. Nur Schlüssel, die EOS unter
-`GET /v1/measurement/keys` anbietet, werden geschrieben; die Liste wird alle
-15 Minuten neu gelesen. Fehlt ein Messwert oder ist er ungültig, wird nichts
+hält sie nicht auf. Lehnt EOS einen Schlüssel ab, folgen die übrigen trotzdem; der
+abgelehnte wird nach einer Minute wieder versucht. Antwortet EOS gar nicht, fragt die
+Energiezentrale nicht auch noch für die übrigen Werte an, sondern versucht es eine Minute
+später erneut.
+Nur Schlüssel, die EOS unter `GET /v1/measurement/keys` anbietet, werden geschrieben;
+die Liste wird alle 15 Minuten neu gelesen. Fehlt ein Messwert oder ist er ungültig, wird nichts
 gesendet, nie eine Null. Bei mehreren Fahrzeugen sendet jedes Fahrzeug seine eigenen
 Werte; der gemeinsame Speicher wird einmal gesendet. Ältere EOS-Versionen ohne
 Mess-API bleiben unberührt (Hinweis im Log). Ein eigener EOS-Messeingang für
@@ -2227,13 +2230,15 @@ die EOS-abhängige Ladung bis zu fünf Minuten mit dem letzten gültigen Plan we
 Die Frist beginnt beim ersten fehlgeschlagenen Abruf und wird durch weitere Fehler
 nicht verlängert. Neue gültige Stoppanweisungen, bekannte geplante Stopps und explizite
 Gültigkeitsenden gelten sofort. Ohne vorherigen gültigen Plan wird keine Ladung erfunden.
+Nach Ablauf der fünf Minuten wird die EOS-abhängige Ladung pausiert; die Steuerfreigabe
+bleibt gesetzt, damit nach Erholung automatisch fortgesetzt werden kann. Nur wenn EOS zuletzt
+eine laufende Berechnung gemeldet hat, wird darauf bis zu 15 Minuten gewartet. Lokale
+Sicherheitsgrenzen und die Frische der HA-Messwerte werden weiterhin geprüft. Pro Fahrzeug
+wird ein eigener Plan gepuffert.
+
 Der Speicher folgt dem letzten Plan, solange dieser gültig ist: bis eine Stunde nach seiner
-Berechnung, nie über `valid_until` hinaus. Erst danach beginnt der Ausfallschutz.
-Nach Ablauf wird die EOS-abhängige Ladung pausiert; die Steuerfreigabe bleibt gesetzt,
-damit nach Erholung automatisch fortgesetzt werden kann. Nur wenn EOS zuletzt eine
-laufende Berechnung gemeldet hat, wird darauf bis zu 15 Minuten gewartet. Lokale Sicherheitsgrenzen
-und die Frische der HA-Messwerte werden weiterhin geprüft. Pro Fahrzeug wird ein
-eigener Plan gepuffert. Die Diagnose zeigt den aktiven Puffer und seine Restzeit.
+Berechnung, nie über `valid_until` hinaus. Erst danach beginnt der Ausfallschutz. Die
+Diagnose zeigt je Gerät den aktiven Puffer und seine Restzeit.
 
 Vor dem Planabruf wird `/v1/health` gelesen. Im Text des Statusbands und unter Einrichtung
 erscheint **EOS berechnet** mit verstrichenen Sekunden, wenn EOS eine laufende

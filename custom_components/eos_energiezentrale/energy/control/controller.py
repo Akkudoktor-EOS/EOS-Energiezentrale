@@ -24,6 +24,7 @@ from ..adapters.native_forecast import planned_powers
 from ..views.display import DisplayValues
 from ..views.presentation import daily_pv_forecast, heat_utilization, power_references, weather_display
 from .plugin_registry import describe
+from .devices import close_all
 from .alignment import ChargeTransitionDisplay, report_times
 from ..sdk.measurements import CAR_SOC_MAX_AGE_S
 from ..measurements.sources import resolve_sources
@@ -381,10 +382,7 @@ class Controller:
 
     def close_resources(self):
         """After confirmed device release, end the connections and listeners of the devices."""
-        for driver in (self.config.wallbox, getattr(self.config, 'battery', None)):
-            close = getattr(driver, 'close', None)
-            if close is not None:
-                close()
+        close_all((self.config.wallbox, getattr(self.config, 'battery', None)))
 
     def remember_control(self, enabled, shadow=None):
         """Persist the intent. ``enabled`` is a bool for all areas or a dict per area; ``shadow`` the
@@ -571,6 +569,7 @@ class Controller:
         self.config.battery.release(states)
         if getattr(self.config.battery, 'meter_only', False) is not True:
             self.storage_power.confirmed(None, self.release_time())
+            self.storage_log.released()
 
     def release_time(self):
         """Time of a release, also outside a control cycle."""
@@ -845,12 +844,18 @@ class Controller:
         self.import_cut = import_cut(command, result, limited(None), None not in readings)
         return result
 
-    def log_storage(self, order, soc, planned, command, effective, clock):
+    def log_storage(self, order, soc, planned, command, effective, clock, *, pv_support=False):
         """Log the storage command in effect and why a grid charge ordered by EOS is cut.
 
         ``planned`` is the command before the import limit, ``command`` the one sent.
         """
-        cut = charge_cut(order, soc, self.config.daily['battery_max_soc'], planned, self.import_cut)
+        daily = self.config.daily
+        # Without meter readings battery_command leaves the threshold of EOS out: what the mode
+        # alone asks for. A grid charge needs no readings.
+        ordered = battery_command(order, soc, {**self.config.options, **self.planned_powers(),
+                                               'battery_min_soc': daily['battery_min_soc'],
+                                               'battery_max_soc': daily['battery_max_soc']}, False, None, None, None)
+        cut = charge_cut(order, soc, daily['battery_max_soc'], planned, self.import_cut, ordered, pv_support)
         if command is not None and command.mode == 'grid_charge' != effective.mode:
             cut = 'refused_by_storage'
         self.storage_log.note(order, effective, cut, appliance_reserve=self.appliance_reserve_w > 0,
@@ -984,6 +989,25 @@ class Controller:
             # Age can be relaxed during an outage; validity bounds and stops cannot.
             order=current_instruction({**plan,"generated_at":now.isoformat()},resource,now)
         return order
+
+    def eos_cache(self,now):
+        """Devices that still follow their last plan while EOS fails, with the seconds left of it."""
+        result={}
+        for resource,failed in self.eos_failure_since.items():
+            plan=self.resource_plans.get(resource)
+            if plan is None or self.order_for(resource,now) is None:
+                continue
+            if resource==self.config.options["battery_resource"] and self.plan_request_failed:
+                # While EOS does not answer, the storage follows the plan until it expires,
+                # see plan_for and current_instruction.
+                until=instant(plan["generated_at"])+timedelta(hours=1)
+                if plan.get("valid_until") is not None:
+                    until=min(until,instant(plan["valid_until"]))
+            else:
+                until=failed+timedelta(seconds=300)
+            if until>now:
+                result[resource]={"remaining_s":(until-now).total_seconds()}
+        return result
 
     def needs_feedin(self):
         """The feed-in tariff steers the storage, so it is read while the storage area is controlled."""
@@ -2015,6 +2039,7 @@ class Controller:
                 live["battery_control"] = self.battery_control_mode
                 return
             command = BatteryCommand('limits')
+            self.import_cut = 'measurement_missing' if live["grid"] is None else 'import_limit'
         # After the import limit and the PV support: the last word before the command is sent.
         command = self.export_guard(command, now)
         live['export_block'] = self.export_block.state
@@ -2028,7 +2053,8 @@ class Controller:
             command = self.battery_call(self.apply_battery, self.config.battery, command, states)
         if getattr(self.config.battery, 'meter_only', False) is not True:
             # One vehicle of a fleet commands no storage; the fleet logs the shared one.
-            self.log_storage(command_order, command_soc, planned_command, sent, command, clock)
+            self.log_storage(command_order, command_soc, planned_command, sent, command, clock,
+                             pv_support=self.pv_support.active)
         live["battery_control"] = self.battery_control_mode = command.mode if command else "auto"
 
     def apply_battery(self, driver, command, states):
@@ -2541,7 +2567,7 @@ class Controller:
                     "armed": bool(self.real_domains()), "release_pending": bool(self.holding - self.real_domains()),
                     "control": self.control_view(), "shadow": self.shadow_view(),
                     "eos_measurements": self.eos_measurements.diagnostics(),
-                    "eos_cache": {resource:{"remaining_s":max(0,300-(now-failed).total_seconds())} for resource,failed in self.eos_failure_since.items() if resource in self.resource_plans and (now-failed).total_seconds()<300 and self.order_for(resource,now) is not None},
+                    "eos_cache": self.eos_cache(now),
                     "errors": self.visible_errors(now), "error_details": dict(self.error_details), "last_failure": self.last_failure, "zone": opts["timezone"],
                     "features": {"car": opts.get("wallbox_type") != "none", "heat": bool(opts.get("heat_entity"))},
                     "vehicle_name": opts.get("vehicle_name", "E-Auto").strip(),
