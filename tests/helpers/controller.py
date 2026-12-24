@@ -36,16 +36,16 @@ OPTIONS = {
 }
 
 
-def operate(app, cycles=1):
-    """Cycles of the control loop as in operation, with its handling of failures, all at ``NOW``.
+def operate(app, cycles=1, second=0):
+    """Cycles of the control loop as in operation, with its handling of failures, all ``second`` s after ``NOW``.
 
     Returns after each cycle whether control is still on. Accounting and appliances are not part of it."""
     from custom_components.eos_energiezentrale import coordinator
     loop, armed = Mock(app=app, closing=False), []
     loop.accounting.open.side_effect = OSError('no accounting in this test')
-    with (patch.object(coordinator, 'datetime') as clock, patch.object(coordinator, 'monotonic', return_value=0),
-          patch('custom_components.eos_energiezentrale.energy.control.controller.monotonic', return_value=0)):
-        clock.now.return_value = NOW
+    with (patch.object(coordinator, 'datetime') as clock, patch.object(coordinator, 'monotonic', return_value=second),
+          patch('custom_components.eos_energiezentrale.energy.control.controller.monotonic', return_value=second)):
+        clock.now.return_value = NOW + timedelta(seconds=second)
         for _ in range(cycles):
             coordinator.EnergyCoordinator._tick(loop)
             armed.append(app.armed)

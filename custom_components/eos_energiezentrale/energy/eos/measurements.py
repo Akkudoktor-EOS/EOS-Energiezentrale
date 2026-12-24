@@ -122,13 +122,23 @@ class MeasurementSync:
         pending = [sample for sample in samples if sample.key in self.keys and self.due(sample, clock)]
         if not pending:
             return None
+        failure = None
         for sample in pending:
-            if timeout is None:
-                eos.put_measurement(sample.key, sample.value, now)
+            try:
+                if timeout is None:
+                    eos.put_measurement(sample.key, sample.value, now)
+                else:
+                    eos.put_measurement(sample.key, sample.value, now, timeout=timeout)
+            except Exception as error:
+                if timeout is not None and timed_out(error):
+                    raise  # EOS calculates: the caller postpones the rest.
+                # One key must not keep the others from EOS; the first error is reported.
+                failure = failure or error
             else:
-                eos.put_measurement(sample.key, sample.value, now, timeout=timeout)
-            self.sent[sample.key] = (sample.value, clock)
-        self.sent_at = now
+                self.sent[sample.key] = (sample.value, clock)
+                self.sent_at = now
+        if failure is not None:
+            raise failure
         return True
 
     def diagnostics(self):

@@ -98,10 +98,12 @@ def test_beta_revision_word_does_not_change_the_major_minor_control_threshold():
 @pytest.mark.parametrize('mode,charge,discharge,grid,battery,amps,outgoing,expected',[
     ('grid_charge',2000,0,1000,0,40,0,3000),
     ('limits',5000,3000,1000,0,100,300,0),
-    ('block_discharge',5000,3000,1000,0,100,0,1000),
+    ('block_discharge',5000,3000,1000,0,100,0,0),
+    ('block_discharge',2000,3000,-1200,0,40,0,0),
     ('grid_discharge',0,2000,1000,0,0,200,-1000),
     ('limits',2000,3000,-1200,0,40,300,0),
-    ('limits',0,0,1000,-500,0,0,1500),
+    ('limits',0,0,1000,-500,0,0,0),
+    ('limits',0,0,-1200,0,0,0,-1200),
 ])
 def test_mode_budgets_scaling_and_versioned_setpoint(mode,charge,discharge,grid,battery,amps,outgoing,expected,firmware):
     with gx(grid_discharge_supported=True,legacy_control_enabled=True) as (driver,server,_):
@@ -116,6 +118,20 @@ def test_mode_budgets_scaling_and_versioned_setpoint(mode,charge,discharge,grid,
         assert server.writes[-1][0]==setpoint_address or expected==50
         before=list(server.writes)
         driver.apply(command(mode,charge,discharge),{})
+        assert server.writes==before
+
+
+@pytest.mark.parametrize('firmware',[0x0349,0x0350])
+@pytest.mark.parametrize('mode,discharge,soc',[('block_discharge',3000,60),('limits',0,60),('limits',3000,20)])
+def test_blocked_discharge_holds_a_zero_setpoint_while_the_load_changes(mode,discharge,soc,firmware):
+    with gx(legacy_control_enabled=True) as (driver,server,_):
+        server.registers[834]=firmware;server.registers[843]=soc
+        driver.apply(command(mode,5000,discharge),{})
+        assert server.registers[2704]==0 and target(server)==0
+        before=list(server.writes)
+        for grid in (300,1450,45):
+            server.registers[820]=grid
+            driver.apply(command(mode,5000,discharge),{})
         assert server.writes==before
 
 
