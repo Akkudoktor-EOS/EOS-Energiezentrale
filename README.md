@@ -345,8 +345,10 @@ Geräteprofile, Tarife, Verbrauch und Planung. Er zeigt eine Vorschau und speich
 die bestätigten Änderungen dauerhaft in EOS. Neue Hardware vorher in der
 Home-Assistant-Konfiguration der Integration hinzufügen. [Anleitung und Voraussetzungen](docs/EOS_SETUP.md).
 
-Voraussetzung: Home Assistant **2026.11.0 oder neuer** und ein erreichbarer
-EOS-Server. Installiert wird über den Marketplace, der seit Home Assistant 2026.11
+Voraussetzung: Home Assistant **2026.12.2 oder neuer** und ein erreichbarer
+EOS-Server. Ältere Versionen laden die JSON-Bibliothek `orjson` 3.13.0 mit bekannten
+Sicherheitslücken; ab 2026.12.2 verwendet Home Assistant stattdessen `meteorjson`.
+Installiert wird über den Marketplace, der seit Home Assistant 2026.11
 eingebaut ist; HACS ist nicht mehr nötig.
 
 1. **Einstellungen → Marketplace** öffnen. Beim ersten Besuch zeigt Home Assistant einen
