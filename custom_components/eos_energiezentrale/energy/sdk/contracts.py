@@ -2,13 +2,20 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from time import monotonic
 from typing import ClassVar, Mapping
+
+from .write_report import WriteDurability, report_write
 
 API_VERSION = 2
 # A state-of-charge entity that reports only on change keeps its last value this long
 # (option battery_soc_hold_h); 0 disables it. A brief gap is bridged for DEVICE_READ_GRACE_S.
 SOC_HOLD_S = 12 * 3600
 SOC_HOLD_MAX_S = 172800
+# A stop that fresh readings keep confirming is sent again only after this long, as a safeguard.
+STOP_REPEAT_S = 900
+# A stopped wallbox reporting more power than this is not idle.
+STOPPED_IDLE_W = 30
 
 
 @dataclass(frozen=True)
@@ -172,6 +179,18 @@ class BatteryDriver(ABC):
     configuration: ClassVar[tuple[PluginField, ...]]
     features: BatteryFeatures
     ids: Mapping[str, str]
+    write_durability: ClassVar[WriteDurability] = WriteDurability()
+    #: Set by the write monitor: called with (setting, value) for every command sent to the device.
+    write_listener = None
+
+    def written(self, setting: str, value) -> None:
+        """A command reached, or may have reached, the device. Entity writes are reported by the
+        adapter; a plugin with a transport of its own calls this after each write. Observation only."""
+        report_write(self.write_listener, setting, value)
+
+    def write_sources(self):
+        """(name or None, driver) of every device this driver writes to; one for most plugins."""
+        return ((None, self),)
 
     def power_limits(self, states: dict) -> tuple[float, float] | None:
         """Optional current hardware caps (charge W, discharge W), without writes."""
@@ -236,6 +255,18 @@ class WallboxDriver(ABC):
     configuration: ClassVar[tuple[PluginField, ...]]
     features: WallboxFeatures
     ids: Mapping[str, str]
+    write_durability: ClassVar[WriteDurability] = WriteDurability()
+    #: Set by the write monitor: called with (setting, value) for every command sent to the charger.
+    write_listener = None
+
+    def written(self, setting: str, value) -> None:
+        """A command reached, or may have reached, the charger. Entity writes are reported by the
+        adapter; a plugin with a transport of its own calls this after each write. Observation only."""
+        report_write(self.write_listener, setting, value)
+
+    def write_sources(self):
+        """(name or None, driver) of every device this driver writes to; one for most plugins."""
+        return ((None, self),)
 
     def read(self, states: dict, now: datetime) -> WallboxReading:
         from .sanitiser import wallbox_reading
@@ -247,13 +278,43 @@ class WallboxDriver(ABC):
             return replace(result, measurements=checked_measurements(result.measurements, self.measurement_keys, now)), raw
         return checked_plugin_read(self, now, collect)
 
+    #: (monotonic time, shadow mode) of a successful stop with no other command since.
+    _stop_sent = None
+
     def pause(self, state: WallboxReading) -> None:
+        """Stop charging. Always sends; regulation asks ``stop_due`` before repeating a stop."""
         from .sanitiser import wallbox_reading
+        self._stop_sent = None
         if self._pause(wallbox_reading(state)) is not None:
             raise PluginContractError("Wallbox pause must return None")
+        self._stop_sent = (monotonic(), self._shadowed())
+
+    def stop_due(self, state: WallboxReading) -> bool:
+        """Whether a wallbox that must not charge needs its stop now.
+
+        False only while the last command of this driver was a successful stop less than
+        ``STOP_REPEAT_S`` ago and this fresh reading shows the wallbox locked and idle. Any
+        doubt (no current measurement, unknown state, power drawn, another command since,
+        shadow mode switched) means the stop is due.
+        """
+        sent = self._stop_sent
+        return not (sent is not None and monotonic() - sent[0] < STOP_REPEAT_S and sent[1] == self._shadowed()
+                    and state.sample is not None and state.enabled is False
+                    and state.status in ('connected', 'disconnected')
+                    and state.watts is not None and state.watts <= STOPPED_IDLE_W
+                    and self.stop_holds())
+
+    def stop_holds(self) -> bool:
+        """Whether the device still holds its stop, as of the last read. A plugin whose release
+        can read as off without its stop being set in the device overrides this."""
+        return True
+
+    def _shadowed(self) -> bool:
+        return getattr(getattr(self, 'ha', None), 'shadow', False) is True
 
     def phase(self, phases: int, state: WallboxReading) -> bool:
         from .sanitiser import wallbox_reading
+        self._stop_sent = None
         if type(phases) is not int or phases not in (1,3):
             raise PluginContractError("Invalid phase count")
         if not self.features.phase_switching:
@@ -265,6 +326,7 @@ class WallboxDriver(ABC):
 
     def charge(self, amps: float, state: WallboxReading) -> None:
         from .sanitiser import charging_current, wallbox_reading
+        self._stop_sent = None
         state = wallbox_reading(state)
         amps = charging_current(amps,state)
         if self._charge(amps,state) is not None:
@@ -280,6 +342,7 @@ class WallboxDriver(ABC):
         """An unchanged charging release continues; drivers may recover a stalled vehicle,
         counted in ``restarts``."""
         from .sanitiser import charging_current, wallbox_reading
+        self._stop_sent = None
         state = wallbox_reading(state)
         amps = charging_current(amps,state)
         if self._hold(amps,state) is not None:
