@@ -923,6 +923,41 @@ class Vehicles(SubentryCase):
         self.saved('vehicle', result)
         self.assertEqual([row['resource'] for row in json.loads(self.options()['vehicles'])], ['ev1', 'garage_ev'])
 
+    async def test_a_second_car_at_a_taken_wallbox_is_left_out_or_kept_without_it(self):
+        params, _ = generic_wallbox()
+        self.add('vehicle', {'id': 'home', 'name': 'Home', 'resource': 'ev1', 'wallbox_type': 'generic',
+                             'wallbox_parameters': params, 'max_current_a': 16, 'max_phases': 3})
+        answer = wallbox_input(params, max_current_a=16, max_phases='3')
+        with patch(EOS_CONFIG, return_value={'devices': {'electric_vehicles': {'ev1': {}}}}):
+            flow = self.flow('vehicle')
+            await flow.async_step_user({'name': 'Zoe', 'capacity_kwh': 52})
+            await flow.async_step_measurements({'soc_scale': 'percent'})
+            await flow.async_step_wallbox({'wallbox_type': 'generic'})
+            form = await flow.async_step_control(answer)
+            self.assertEqual((form['errors'], form['description_placeholders']['other']),
+                             ({'power': 'wallbox_shared'}, 'Home'))
+            self.assertEqual(fields(form, 'shared_wallbox').config['options'], ['change', 'no_wallbox', 'skip'])
+            result = await flow.async_step_control({**answer, 'shared_wallbox': 'skip'})
+            self.assertEqual((result['type'], result['reason']), ('abort', 'same_vehicle'))
+            self.assertEqual(len(self.entry.subentries), 1)
+            # A saved car with a wallbox of its own that is moved to the taken one: there is nothing to skip.
+            own = {**params, 'power': 'sensor.zoe_w', 'enable': 'input_boolean.zoe_enable',
+                   'current': 'input_number.zoe_current', 'phases': 'sensor.zoe_phases'}
+            zoe = self.add('vehicle', {'id': 'zoe', 'name': 'Zoe', 'resource': 'ev2', 'wallbox_type': 'generic',
+                                       'wallbox_parameters': own, 'max_current_a': 16, 'max_phases': 3})
+            flow = self.flow('vehicle', zoe)
+            await flow.async_step_reconfigure()
+            form = await flow.async_step_control(answer)
+            self.assertEqual(fields(form, 'shared_wallbox').config['options'], ['change', 'no_wallbox'])
+            with patch.object(flow, 'async_update_and_abort', return_value={'type': 'abort'}) as update:
+                # Its fields changed back: the browser sends the preselected choice along, which changes nothing.
+                await flow.async_step_control({**wallbox_input(own, max_current_a=16, max_phases='3'),
+                                               'shared_wallbox': 'change'})
+                self.assertEqual(update.call_args.kwargs['data']['wallbox_parameters']['power'], 'sensor.zoe_w')
+                await flow.async_step_control({**answer, 'shared_wallbox': 'no_wallbox'})
+        data = update.call_args.kwargs['data']
+        self.assertEqual((data['wallbox_type'], 'resource' in data), ('none', False))
+
     async def vehicle_control(self, answer=None, **failure):
         """The control page of a second vehicle with a wallbox, with EOS as it answers (or fails)."""
         self.add('vehicle', {'id': 'home', 'name': 'Home', 'resource': 'ev1', 'wallbox_type': 'nrgkick', 'wallbox_parameters': {}})

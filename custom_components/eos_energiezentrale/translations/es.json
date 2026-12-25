@@ -2815,7 +2815,8 @@
           "configure_meter_values": "Configurar mediciones",
           "tls_cert": "Certificado TLS (opcional)",
           "tls_key": "Clave TLS (opcional)",
-          "switch": "Interruptor del enchufe"
+          "switch": "Interruptor del enchufe",
+          "shared_wallbox": "Cómo continuar"
         },
         "data_description": {
           "resource": "EOS ya conoce vehículos. La primera entrada crea uno nuevo; las demás son los existentes.",
@@ -2845,7 +2846,8 @@
           "tls_cert": "Ruta del archivo de certificado para una conexión cifrada.",
           "tls_key": "Ruta del archivo con la clave privada.",
           "switch": "Interruptor que enciende y apaga el enchufe.",
-          "max_current_a": "11 kW = 16, 22 kW = 32. Si no lo sabes: 16."
+          "max_current_a": "11 kW = 16, 22 kW = 32. Si no lo sabes: 16.",
+          "shared_wallbox": "Otro coche no necesita un cargador propio: el panel o su sensor de enchufado lo asignan al cargador en el que está."
         },
         "sections": {
           "advanced": {
@@ -3174,7 +3176,8 @@
       "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez.",
       "st_needed": "Introduce la tarifa normal (ST). Figura en la hoja de precios de tu operador de red.",
       "state_values_needed": "Con un estado de funcionamiento se necesitan ambas listas de estados; sin él, ambas quedan vacías.",
-      "program_required": "Elige un programa."
+      "program_required": "Elige un programa.",
+      "wallbox_shared": "Este cargador ya está asignado a «{other}». Cada cargador pertenece a un solo coche eléctrico. Cambia los campos o elige abajo cómo continuar."
     },
     "abort": {
       "already_configured": "Ya configurado",
@@ -4444,6 +4447,7 @@
         "manual": "Introducir otro a mano",
         "manual_storage": "Introducir una batería a mano",
         "manual_vehicle": "Introducir un coche eléctrico a mano",
+        "manual_vehicle_more": "Introducir otro coche eléctrico a mano",
         "manual_appliance": "Introducir un electrodoméstico a mano (p. ej. lavavajillas)",
         "found": "Home Assistant ya conoce estos dispositivos.",
         "nothing_found": "Home Assistant no ha encontrado dispositivos adecuados; puedes introducirlos a mano.",
@@ -4546,6 +4550,13 @@
       "options": {
         "solar_only": "Detener la batería",
         "discharge_limit": "Límite de descarga 0 W"
+      }
+    },
+    "shared_wallbox": {
+      "options": {
+        "change": "Cambiar los campos de arriba (otro cargador)",
+        "no_wallbox": "Guardar este coche sin cargador propio",
+        "skip": "Es el mismo coche: no añadirlo otra vez"
       }
     }
   },
@@ -7294,7 +7305,8 @@
             "configure_meter_values": "Configurar mediciones",
             "tls_cert": "Certificado TLS (opcional)",
             "tls_key": "Clave TLS (opcional)",
-            "switch": "Interruptor del enchufe"
+            "switch": "Interruptor del enchufe",
+            "shared_wallbox": "Cómo continuar"
           },
           "data_description": {
             "resource": "EOS ya conoce vehículos. La primera entrada crea uno nuevo; las demás son los existentes.",
@@ -7324,7 +7336,8 @@
             "tls_cert": "Ruta del archivo de certificado para una conexión cifrada.",
             "tls_key": "Ruta del archivo con la clave privada.",
             "switch": "Interruptor que enciende y apaga el enchufe.",
-            "max_current_a": "11 kW = 16, 22 kW = 32. Si no lo sabes: 16."
+            "max_current_a": "11 kW = 16, 22 kW = 32. Si no lo sabes: 16.",
+            "shared_wallbox": "Otro coche no necesita un cargador propio: el panel o su sensor de enchufado lo asignan al cargador en el que está."
           },
           "sections": {
             "advanced": {
@@ -7485,14 +7498,16 @@
         "value_rejected": "Este valor no encaja con el equipo. Revísalo.",
         "other_page_invalid": "Falta un valor en otra página (mediciones o control). Añádelo allí.",
         "capacity_missing": "Introduce el tamaño en kWh. Está en la ficha técnica o en la app del fabricante.",
-        "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez."
+        "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez.",
+        "wallbox_shared": "Este cargador ya está asignado a «{other}». Cada cargador pertenece a un solo coche eléctrico. Cambia los campos o elige abajo cómo continuar."
       },
       "abort": {
         "invalid_plugin": "Este plugin no existe.",
         "reconfigure_successful": "Guardado.",
         "no_wallbox": "Este vehículo no tiene wallbox propia.",
         "no_control": "Este equipo no tiene nada que controlar.",
-        "eos_unreadable": "El coche no se añadió porque no se pudo leer EOS. No se cambió nada en EOS. Inténtalo de nuevo cuando EOS responda."
+        "eos_unreadable": "El coche no se añadió porque no se pudo leer EOS. No se cambió nada en EOS. Inténtalo de nuevo cuando EOS responda.",
+        "same_vehicle": "No se añadió nada: el coche ya está configurado."
       }
     },
     "appliance": {

@@ -23,6 +23,14 @@ from ..sdk.power_supply import configured_supply, requires_pause, supply_view
 from ..vehicles.assignment import DEFAULT_WINDOW_S, Assignments, car_profile, load_assignments
 
 
+class SharedWallbox(ValueError):
+    """Two vehicles on one wallbox: ``vehicle`` names the earlier one, ``parameter`` the field of the later one."""
+
+    def __init__(self,message,vehicle,parameter):
+        super().__init__(message)
+        self.vehicle,self.parameter=vehicle,parameter
+
+
 def vehicle_options(options, *, include_vehicles=False):
     """Validated vehicle rows: by default only those with a wallbox (charging points).
 
@@ -35,8 +43,8 @@ def vehicle_options(options, *, include_vehicles=False):
     result=[]
     resources={options["battery_resource"]}
     identities=set()
-    controls=set()
-    devices=set()
+    controls={}  # entity a wallbox is measured or controlled with -> name of its vehicle
+    devices={}  # address of a wallbox the plugin talks to itself -> name of its vehicle
     allowed={"id","name","resource","soc_entity","soc_scale","range_entity","capacity_wh",
              "charging_efficiency","max_current_a","max_phases","wallbox_type","wallbox_parameters",
              "connected_entity"}
@@ -71,16 +79,22 @@ def vehicle_options(options, *, include_vehicles=False):
         resources.add(values["vehicle_resource"])
         if values["wallbox_type"] == "none" or values["wallbox_type"] not in WALLBOX_DRIVERS:
             raise ValueError("Each vehicle needs a supported wallbox")
-        driver=WALLBOX_DRIVERS[values["wallbox_type"]](None,json.loads(values["wallbox_parameters"]))
-        ids={driver.ids[key] for key in ("enable","current","phases","power") if driver.ids[key]}
-        if ids & controls:
-            raise ValueError("Wallbox control entities cannot be shared by vehicles")
-        controls.update(ids)
+        parameters=json.loads(values["wallbox_parameters"])
+        driver=WALLBOX_DRIVERS[values["wallbox_type"]](None,parameters)
+        # The power first: it has a field of its own on the page, the control settings are folded away.
+        ids=[driver.ids[key] for key in ("power","enable","current","phases") if driver.ids[key]]
+        shared=next((entity for entity in ids if entity in controls),None)
+        if shared:
+            field=next((field.key for field in driver.configuration
+                        if field.kind=="entity" and parameters.get(field.key,field.default)==shared),None)
+            raise SharedWallbox("Wallbox control entities cannot be shared by vehicles",controls[shared],field)
+        controls.update(dict.fromkeys(ids,values["vehicle_name"]))
         device_key=getattr(driver,"device_key",None)
         if device_key:
             if device_key in devices:
-                raise ValueError("Direct wallboxes cannot be shared by vehicles")
-            devices.add(device_key)
+                field=next((field.key for field in driver.configuration if field.key in ("url","port")),None)
+                raise SharedWallbox("Direct wallboxes cannot be shared by vehicles",devices[device_key],field)
+            devices[device_key]=values["vehicle_name"]
         result.append((identity,values))
     if vehicles_only and not result:
         raise ValueError("At least one vehicle needs a wallbox")

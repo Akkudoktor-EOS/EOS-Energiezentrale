@@ -209,6 +209,12 @@ def plugin_field_errors(factory, values, error, shown=None, hidden=()):
     return {field.key: 'value_rejected'}
 
 
+def field_error(factory, parameter, key, hidden=()):
+    """The form error ``key`` on the field ``parameter``; on the form when that field is folded away or unknown."""
+    field = next((row for row in factory.configuration if row.key == parameter), None)
+    return {parameter if field is not None and not collapsed(field, hidden) else 'base': key}
+
+
 def page_errors(factory, values, shown, hidden=()):
     """Errors of the fields of one page on their own, before the whole device can be checked."""
     for field in shown:
