@@ -1,5 +1,9 @@
 """Devices Home Assistant already knows, found for the setup: storages, cars, wallboxes, appliances."""
 from dataclasses import replace
+from unittest.mock import AsyncMock, patch
+
+from homeassistant import loader
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 from custom_components.eos_energiezentrale.energy.control.devices import REGISTRIES
 from custom_components.eos_energiezentrale.energy.control.drivers import WALLBOX_DRIVERS
@@ -7,7 +11,11 @@ import pytest
 
 from custom_components.eos_energiezentrale.flow.detect import (
     APPLIANCE, HIGH, INTEGRATIONS, LOW, PACK, STORAGE, VEHICLE, WALLBOX, DeviceRecord, EntityRecord, detect, pair,
+    records,
 )
+from custom_components.eos_energiezentrale.flow.subentry_flows import found_label
+from helpers.found_devices import HOUSE, add_house
+from helpers.homeassistant import HomeAssistantCase
 
 PLUGINS = {'battery': REGISTRIES['battery'], 'wallbox': WALLBOX_DRIVERS}
 
@@ -644,3 +652,47 @@ def test_entities_are_recognized_by_their_translation_key_whatever_their_names_a
     (dishwasher,) = detect(devices, renamed)[APPLIANCE]
     found = {keys[dishwasher.values[field]] for field in ('entity', 'release_entity', 'state_entity', 'power_switch')}
     assert found == {'active_program', 'remote_start', 'operation_state', 'power'}
+
+
+# Numbers in the registries -----------------------------------------------------------------------------------
+def numbers_allowed():
+    """Home Assistant demands text from new devices; the registry of a running one can still hold numbers."""
+    return patch.object(dr, '_validate_str', lambda name, value: value)
+
+
+class NumbersInTheRegistries(HomeAssistantCase):
+    """Some integrations keep numbers where Home Assistant expects text (a model ``16``, a unique id ``12345``):
+    a device that has nothing to do with energy must not stop the detection."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        # Home Assistant reports a number as unique id to the integration, which needs the loader.
+        loader.async_setup(self.hass)
+        with numbers_allowed(), patch.object(self.hass.config_entries, 'async_setup', new=AsyncMock(return_value=True)):
+            self.ids = await add_house(self.hass, {**HOUSE, 'meter': (0, 16, 'Meter', [
+                ('sensor', 'demo', 'meter_value', None, None, 'Meter')])})
+        er.async_get(self.hass).async_get_or_create('sensor', 'demo', 12345, suggested_object_id='meter_serial',
+                                                    device_id=self.ids['meter'])
+        # Last, as Home Assistant itself stumbles over a number as device name when it names new entities.
+        self.name_a_device(self.ids['meter'], 7)
+
+    def name_a_device(self, device_id, name):
+        with numbers_allowed():
+            dr.async_get(self.hass).async_update_device(device_id, name=name)
+
+    async def test_the_detection_runs_and_still_finds_the_house(self):
+        found = detect(*records(self.hass), registries=PLUGINS)
+        assert [row.name for row in found[STORAGE]] == ['Huawei LUNA2000 (Speicher)']
+        assert [row.name for row in found[VEHICLE]] == ['Volkswagen ID.3 (E-Auto)']
+
+    async def test_numbers_are_read_as_text_and_a_zero_stays(self):
+        devices, entities = records(self.hass)
+        meter = next(row for row in devices if row.id == self.ids['meter'])
+        assert (meter.name, meter.manufacturer, meter.model) == ('7', '0', '16')
+        serial = next(row for row in entities if row.entity_id == 'sensor.meter_serial')
+        assert serial.unique_id == '12345'
+
+    async def test_a_found_device_with_a_number_as_its_name_gets_a_label(self):
+        self.name_a_device(self.ids['luna'], 7)
+        (storage,) = detect(*records(self.hass), registries=PLUGINS)[STORAGE]
+        assert found_label(self.hass, storage, {}) == '7 (Huawei LUNA2000)'
