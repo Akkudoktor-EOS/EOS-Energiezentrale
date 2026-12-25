@@ -4309,7 +4309,7 @@
         "fronius_modbus": "Fronius GEN24 – direkt am Gerät (Modbus)",
         "generic": "Anderer Speicher über Home Assistant",
         "huawei_modbus": "Huawei SUN2000/LUNA2000 (Modbus)",
-        "sma_modbus": "SMA-Speicher oder -Hybridwechselrichter (Modbus, nur anzeigen)",
+        "sma_modbus": "SMA-Speicher oder -Hybridwechselrichter (Modbus)",
         "solarassistant": "Deye, Sunsynk, Sol-Ark – über SolarAssistant in Home Assistant",
         "victron_gx": "Victron – über die Integration „Victron GX“",
         "victron_ha": "Victron – über die Integration „Victron MQTT“ (HACS)",
@@ -7246,7 +7246,8 @@
         "other_page_invalid": "Dafür fehlt noch ein Wert auf einer anderen Seite (Messwerte oder Steuerung). Bitte dort ergänzen.",
         "capacity_missing": "Bitte die Größe in kWh eintragen. Sie steht im Datenblatt oder in der App des Herstellers.",
         "inverter_has_storage": "Dieser Wechselrichter hat einen Akku. Lege ihn stattdessen über „Speicher hinzufügen“ an, sonst plant EOS den Akku nicht ein. Willst du nur die PV-Werte, sende die Seite noch einmal ab.",
-        "device_unreachable": "Unter dieser Adresse antwortet das Gerät nicht. Stimmt die Adresse, und ist Modbus TCP am Gerät eingeschaltet? Ist es nur gerade aus, sende die Seite noch einmal ab."
+        "device_unreachable": "Unter dieser Adresse antwortet das Gerät nicht. Stimmt die Adresse, und ist Modbus TCP am Gerät eingeschaltet? Ist es nur gerade aus, sende die Seite noch einmal ab.",
+        "address_duplicate": "Ein anderes Gerät ist schon mit dieser Adresse, diesem Port und dieser Modbus-Adresse eingerichtet. Ändere eine der Angaben."
       },
       "abort": {
         "invalid_plugin": "Dieses Plugin gibt es nicht.",

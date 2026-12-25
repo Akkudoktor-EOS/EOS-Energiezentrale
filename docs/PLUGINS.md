@@ -719,7 +719,8 @@ Zwei Geräte unter derselben Adresse brauchen verschiedene Ports oder Modbus-Adr
 Fehlen 31393/31395, gilt bei einem Batteriewechselrichter die AC-Leistung, bei einem
 Hybridwechselrichter Akkustrom mal Akkuspannung (30843, 30851). Meldet das Gerät für einen
 Wert „keine Zahl“, fehlt er und wird nicht als 0 ausgegeben. Ausnahme: Ist das Gerät laut
-30201 aus (303), etwa ein PV-Wechselrichter nachts, sind PV- und AC-Leistung 0 W. Meldet
+30201 aus (303), etwa ein PV-Wechselrichter nachts, sind PV- und AC-Leistung 0 W. Ein Sunny
+Tripower Smart Energy bleibt nachts an (307) und meldet für PV 0 W (gemessen). Meldet
 der Akku einen Fehler (31391 = 35), gibt es weder Ladestand noch Akkuleistung.
 
 Der Hausverbrauch ist AC-Leistung plus Netzbezug; bis −200 W gilt die Summe als 0 W.
@@ -747,7 +748,12 @@ Grenzen:
 - SMA warnt, dass zyklisches Schreiben dauerhaft gespeicherter Parameter den Flash-Speicher
   zerstört, und nimmt Vorgaben zur Anlagensteuerung davon aus. Das Plugin schreibt nur die hier genannten
   Steuervorgaben zyklisch und nie andere Einstellungen, auch nicht das Rückfallverhalten 41193/41195.
-  Eine ausdrückliche SMA-Angabe, dass genau diese Register nicht im Flash liegen, ist nicht bekannt.
+  SMA kennzeichnet die gefährdeten Parameter in den Registerlisten der Geräte. In der Liste des
+  [Sunny Boy Storage 3.7–6.0 (V13)](https://files.sma.de/downloads/MODBUS-HTML_SBS3.7-6.0-10-V13.zip)
+  stehen alle acht Steuerregister als reine Sollwerte (WO) ohne diese Warnung, 41193 und 40210 dagegen
+  mit. Die Liste des [Sunny Tripower Smart Energy (V11)](https://files.sma.de/downloads/PARAMETER-HTML_STPxx-3SE-40_30109R_V11.zip)
+  führt nur 40149, 40151, 40795 und 40799, ebenfalls ohne Warnung. Dass die Werte nicht im Flash
+  liegen, sagt SMA nicht ausdrücklich.
   Der Schreibmonitor zählt sie deshalb mit und warnt im Log, weil sie öfter als 48 Mal am Tag kommen.
 - Diese Register lassen sich nicht zurücklesen. Ob eine Grenze wirkt, prüft das Plugin an der
   Akkuleistung: Liegt sie 60 s ohne Unterbrechung mehr als 300 W darüber, meldet es
@@ -770,11 +776,14 @@ Grenzen:
   Grenzen direkt nach dem Ende des Netzladens übergeht der Sunny Tripower Smart Energy. Das Plugin
   wiederholt sie deshalb 10 s lang in jedem Regelzyklus (alle 5 s), damit eine Entladesperre nach
   wenigen Sekunden greift.
-- Es beendet das Netzladen selbst, wenn der Akku 20 s entlädt, 60 s mehr als 300 W über der
-  Vorgabe lädt oder 180 s gar nicht lädt (unter 95 % Ladestand). Danach hält die Steuerung den
-  Ladestand und meldet das; einen neuen Versuch gibt es erst nach dem Neuladen der Integration.
+- Es beendet das Netzladen selbst, wenn der Akku 20 s entlädt (beim Start 60 s, bis er der Vorgabe
+  einmal gefolgt ist), 60 s mehr als 300 W über der Vorgabe lädt oder 180 s gar nicht lädt (unter
+  95 % Ladestand). Danach hält die Steuerung den Ladestand und meldet das. Nach 15 Minuten versucht
+  das Plugin es erneut; folgt der Akku dreimal nacheinander gar nicht, erst wieder nach dem
+  Neuladen der Integration.
 - Lief beim Neustart von Home Assistant ein Netzladen, beendet es der erste Befehl danach oder
-  die Freigabe, auch wenn Netzladen inzwischen aus ist. Ist `remote_control` aus, schreibt das Plugin
+  die Freigabe, auch wenn Netzladen inzwischen aus ist. Auch dann wiederholt das Plugin die Grenzen
+  10 s lang. Ist `remote_control` aus, schreibt das Plugin
   nichts; dann läuft es weiter, bis der Akku voll ist oder das Gerät anders gestoppt wird.
 - **Achtung bei einem Ausfall:** Der Sollwert verfällt nicht wie die Grenzen. Ein Sunny Tripower Smart
   Energy mit Rückfallverhalten „Werte halten“ (41193 = 2506) lud ohne weitere Befehle auch nach

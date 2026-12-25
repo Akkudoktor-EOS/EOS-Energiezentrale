@@ -845,6 +845,27 @@ class Storages(SubentryCase):
         flow.data = {'plugin': 'generic', 'parameters': {}}
         self.assertEqual(await flow.misplaced(flow.data), {})
 
+    async def test_an_inverter_that_is_set_up_as_a_storage_already_is_said_to_be_so_at_once(self):
+        driver = type(subentry_flows.REGISTRIES['inverter']['sma_modbus'](None, {'host': '192.168.1.40'}))
+        search = patch.dict(subentry_flows.SEARCHES, {'sma_modbus': AsyncMock(return_value=[])})
+        with search, patch('socket.create_connection'), self.nameplate(None), \
+                patch.object(driver, 'has_storage', return_value=True) as asked:
+            flow, _ = await self.sma_address()
+            await flow.async_step_address({'host': '192.168.1.40'})
+            await flow.async_step_basics({'name': 'Keller', 'capacity_kwh': 10, 'charge_kw': 5, 'discharge_kw': 4})
+            await flow.async_step_measurements({'host': '192.168.1.40'})
+            self.saved('storage', await flow.async_step_control_observe())
+            flow, _ = await self.through_basics('inverter', 'sma_modbus', name='Dach')
+            for _ in range(2):
+                form = await flow.async_step_measurements({'host': '192.168.1.40', 'grid_source': False})
+                self.assertEqual((form['step_id'], form['errors']), ('measurements', {'host': 'address_duplicate'}))
+            # Sending the page again would not help, so that advice is not given.
+            asked.assert_not_called()
+        for name in ('strings.json', *(f'translations/{language}.json' for language in ('de', 'en', 'es'))):
+            texts = json.loads((ROOT / 'custom_components/eos_energiezentrale' / name).read_text(encoding='utf-8'))
+            for kind in ('storage', 'inverter'):
+                self.assertTrue(texts['config_subentries'][kind]['error'].get('address_duplicate'), (name, kind))
+
     async def test_victron_parameter_errors_name_the_field_and_save_nothing(self):
         for measured, control, error in (({'advanced': {'port': 502.5}}, {}, {'base': 'victron_port'}),
                                          ({'host': 'http://private-host'}, {}, {'base': 'victron_host'}),

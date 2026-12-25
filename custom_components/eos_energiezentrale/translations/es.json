@@ -4309,7 +4309,7 @@
         "fronius_modbus": "Fronius GEN24 – directamente en el equipo (Modbus)",
         "generic": "Otra batería a través de Home Assistant",
         "huawei_modbus": "Huawei SUN2000/LUNA2000 (Modbus)",
-        "sma_modbus": "Batería o inversor híbrido SMA (Modbus, solo mostrar)",
+        "sma_modbus": "Batería o inversor híbrido SMA (Modbus)",
         "solarassistant": "Deye, Sunsynk, Sol-Ark – mediante SolarAssistant en Home Assistant",
         "victron_gx": "Victron – mediante la integración «Victron GX»",
         "victron_ha": "Victron – mediante la integración «Victron MQTT» (HACS)",
@@ -7246,7 +7246,8 @@
         "other_page_invalid": "Falta un valor en otra página (mediciones o control). Añádelo allí.",
         "capacity_missing": "Introduce el tamaño en kWh. Está en la ficha técnica o en la app del fabricante.",
         "inverter_has_storage": "Este inversor tiene una batería. Añádelo con «Añadir batería»; si no, EOS no planifica la batería. Si solo quieres los valores fotovoltaicos, envía la página otra vez.",
-        "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez."
+        "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez.",
+        "address_duplicate": "Ya hay otro equipo configurado con esta dirección, este puerto y esta dirección Modbus. Cambia uno de estos datos."
       },
       "abort": {
         "invalid_plugin": "Este plugin no existe.",

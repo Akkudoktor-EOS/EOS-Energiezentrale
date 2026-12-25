@@ -213,6 +213,8 @@ def test_settings_are_renewed_before_the_device_drops_them_and_not_in_every_cycl
     with sma(remote_control=True) as (driver, server), frozen_clock() as advance:
         command = BatteryCommand('limits', 2000, 1500)
         driver.apply(command, {})
+        advance(sma_modbus.SETTLE_S)
+        driver.apply(command, {})
         server.writes.clear()
         for _ in range(2):
             advance(sma_modbus.RENEW_S / 2 - 1)
@@ -313,7 +315,9 @@ def test_limits_that_change_a_little_in_each_cycle_do_not_hide_that_they_have_no
 
 def test_small_changes_of_a_limit_wait_for_the_renewal_but_0_w_counts_at_once():
     with sma(remote_control=True) as (driver, server), frozen_clock() as advance:
-        driver.apply(BatteryCommand('limits', 2000, 50), {})
+        for _ in range(2):
+            driver.apply(BatteryCommand('limits', 2000, 50), {})
+            advance(sma_modbus.SETTLE_S)
         server.writes.clear()
         driver.apply(BatteryCommand('limits', 2000 + sma_modbus.SETPOINT_STEP_W - 1, 50), {})
         assert server.writes == []
@@ -357,7 +361,8 @@ def test_the_device_list_reads_an_sma_as_storage_and_grid_source():
 
 
 def test_a_storage_group_holds_its_charge_when_one_may_not_charge_from_the_grid():
-    with sma(STORAGE) as (_, first), sma(STORAGE) as (_, second), \
+    # Without the repetition of limits after a start, so that every write in between is seen.
+    with patch.object(sma_modbus, 'SETTLE_S', 0), sma(STORAGE) as (_, first), sma(STORAGE) as (_, second), \
             patch('custom_components.eos_energiezentrale.energy.control.devices.datetime') as clock:
         clock.now.return_value = NOW
         site = DeviceSite(None, [{'id': f'sma{number}', 'name': f'SMA {number}', 'kind': 'battery', 'plugin': 'sma_modbus',
@@ -470,6 +475,18 @@ def test_limits_after_a_grid_charge_are_repeated_until_the_device_takes_them():
         assert written() == [0]
 
 
+@pytest.mark.parametrize('allowed', [True, False])
+def test_limits_are_repeated_after_a_grid_charge_from_before_a_restart_as_well(allowed):
+    with sma(remote_control=True, grid_charge_supported=allowed) as (driver, server), frozen_clock() as advance:
+        repeated = []
+        for _ in range(4):
+            server.writes.clear()
+            driver.apply(BatteryCommand('block_discharge', 5000), {})
+            repeated.append((sma_modbus.MAX_DISCHARGE, 0) in server.writes)
+            advance(sma_modbus.SETTLE_S / 2)
+        assert repeated == [True, True, True, False]
+
+
 def test_release_ends_a_grid_charge_and_repeats_a_failed_end():
     with charger() as (driver, server):
         driver.apply(BatteryCommand('grid_charge', 3000), {})
@@ -540,22 +557,49 @@ def test_a_device_without_the_setpoint_refuses_the_grid_charge_and_can_still_be_
 
 
 @pytest.mark.parametrize('reaction,values,seconds', [
-    (-1, {}, sma_modbus.WRONG_WAY_S), (0, {31393: 0}, sma_modbus.START_S), (0, {31393: 6000}, sma_modbus.EFFECT_S)])
-def test_a_grid_charge_that_the_battery_does_not_follow_ends_and_is_not_tried_again(reaction, values, seconds):
+    (-1, {}, sma_modbus.FIRST_CHARGE_S), (0, {31393: 0, 31395: 1000}, sma_modbus.FIRST_CHARGE_S),
+    (0, {31393: 0}, sma_modbus.START_S), (0, {31393: 6000}, sma_modbus.EFFECT_S)])
+def test_a_grid_charge_that_the_battery_does_not_follow_ends_and_is_tried_again_only_a_few_times(reaction, values, seconds):
     with charger({**HYBRID, **values}) as (driver, server), frozen_clock() as advance:
         server.reaction = reaction
         command = BatteryCommand('grid_charge', 3000)
-        driver.apply(command, {})
-        driver.read({}, NOW)
-        advance(seconds - 1)
-        driver.read({}, NOW)
-        driver.apply(command, {})
-        server.writes.clear()
-        advance(1)
+        for attempt in range(sma_modbus.ATTEMPTS):
+            driver.apply(command, {})
+            driver.read({}, NOW)
+            advance(seconds - 1)
+            driver.read({}, NOW)
+            driver.apply(command, {})
+            server.writes.clear()
+            advance(1)
+            with pytest.raises(GridChargeUnavailable): driver.apply(command, {})
+            assert server.writes == STOP and not driver.grid_charge_available
+            advance(sma_modbus.RETRY_S - 1)
+            with pytest.raises(GridChargeUnavailable): driver.apply(command, {})
+            assert server.writes == STOP
+            advance(1)
+            assert driver.grid_charge_available == (attempt + 1 < sma_modbus.ATTEMPTS)
+            server.values.update({31393: 0, 31395: 0, **values})
+            driver.read({}, NOW)
+        # Given up until the integration is reloaded.
+        advance(10 * sma_modbus.RETRY_S)
         with pytest.raises(GridChargeUnavailable): driver.apply(command, {})
-        assert server.writes == STOP
-        with pytest.raises(GridChargeUnavailable): driver.apply(command, {})
-        assert server.writes == STOP
+
+
+def test_a_battery_that_charged_and_then_discharges_ends_the_grid_charge_sooner_and_is_never_given_up():
+    with charger() as (driver, server), frozen_clock() as advance:
+        command = BatteryCommand('grid_charge', 3000)
+        for _ in range(sma_modbus.ATTEMPTS + 1):
+            driver.apply(command, {})
+            driver.read({}, NOW)
+            server.values.update({31393: 0, 31395: 1000})
+            driver.read({}, NOW)
+            advance(sma_modbus.WRONG_WAY_S - 1)
+            driver.read({}, NOW)
+            driver.apply(command, {})
+            advance(1)
+            with pytest.raises(GridChargeUnavailable): driver.apply(command, {})
+            advance(sma_modbus.RETRY_S)
+            assert driver.grid_charge_available
 
 
 def test_a_nearly_full_battery_may_stop_charging():

@@ -587,7 +587,8 @@ class StorageFlow(DeviceFlow):
             data = {**data, 'parameters': configured(self.factory, data['parameters'])}
             DeviceSite(None, json.loads(self.candidate(data, self.extra)['devices']))
         except DuplicateDevice:
-            return {'host': 'address_duplicate'}
+            return {'host' if any(field.key == 'host' for field in self.factory.configuration) else 'base':
+                    'address_duplicate'}
         except (ValueError, TypeError, KeyError):
             pass  # Said when the device is saved.
         return {}
@@ -880,7 +881,7 @@ class StorageFlow(DeviceFlow):
                     self.data = data
                     return await self.async_step_control()
             else:
-                errors, result = await self.misplaced(data), None
+                errors, result = self.duplicate(data) or await self.misplaced(data), None
                 if not errors:
                     errors, result = await self.complete(data, (*shown, *inverter))
                 if result is not None:

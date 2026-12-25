@@ -42,6 +42,13 @@ EFFECT_S = 60
 EFFECT_MARGIN_W = 300
 # A grid charge ends early when the battery discharges instead: sources disagree about the sign.
 WRONG_WAY_S = 20
+# Until the battery has followed the setpoint once it may go on supplying the house for a while:
+# a setpoint sent right after limits may count only with its next renewal.
+FIRST_CHARGE_S = 60
+# A grid charge without effect is tried again after a pause, but only this often in a row: on a device
+# with the opposite sign each attempt discharges the battery.
+RETRY_S = 900
+ATTEMPTS = 3
 # The battery may need some minutes to start charging from standby.
 START_S = 180
 IDLE_W = 100
@@ -302,6 +309,11 @@ class SmaModbus(BatteryDriver):
         self.grid_charge=self.enabled and values['grid_charge_supported']
         # Battery power of a grid charge in effect and the setpoint last sent.
         self.charging=self.setpoint=None
+        # Whether the battery followed the setpoint since the start of the charge, failed attempts in a
+        # row and until when no new one is made.
+        self.followed=False
+        self.failures=0
+        self.retry_at=None
         # A charge from before a restart of Home Assistant may still be running, also when grid charging
         # was switched off since.
         self.leftover=self.enabled
@@ -316,7 +328,7 @@ class SmaModbus(BatteryDriver):
 
     @property
     def grid_charge_available(self):
-        return self.grid_charge
+        return self.grid_charge and (self.retry_at is None or monotonic()>=self.retry_at)
 
     def close(self):
         self.client.close()
@@ -352,6 +364,8 @@ class SmaModbus(BatteryDriver):
         """Note since when the battery power does not follow the command."""
         kind=None
         if watts is not None and self.charging is not None:
+            # Charging from PV before the setpoint counts is no proof, unless it is the same power.
+            if watts>=IDLE_W and abs(watts-self.charging)<=EFFECT_MARGIN_W: self.followed=True
             if watts<-EFFECT_MARGIN_W: kind='discharging'
             elif watts>self.charging+EFFECT_MARGIN_W: kind='excess'
             # A nearly full battery takes little power; that is no failure.
@@ -366,7 +380,8 @@ class SmaModbus(BatteryDriver):
         """True when the battery power has not followed the command for too long."""
         if self.deviation is None: return False
         kind,since=self.deviation
-        return monotonic()-since>={'discharging':WRONG_WAY_S,'idle':START_S}.get(kind,EFFECT_S)
+        wrong_way=WRONG_WAY_S if self.followed else FIRST_CHARGE_S
+        return monotonic()-since>={'discharging':wrong_way,'idle':START_S}.get(kind,EFFECT_S)
 
     def _maximum(self):
         limits=self.connection.limits()
@@ -388,9 +403,11 @@ class SmaModbus(BatteryDriver):
         """Charge the battery with ``charge`` W, from PV and the grid."""
         connection=self.connection
         if self.charging is not None and self._without_effect():
-            # Not tried again until the integration is reloaded; control holds the charge instead.
+            # Control holds the charge instead until the next attempt.
+            self.failures=1 if self.followed else self.failures+1
             self._stop_charging()
-            self.grid_charge=False
+            self.retry_at=monotonic()+RETRY_S
+            if self.failures>=ATTEMPTS: self.grid_charge=False  # Until the integration is reloaded.
             connection.diagnostics['failure']={'stage':'grid_charge','unit':self.client.unit,'address':31391,'count':6,
                                                'type':'ModbusError','reason':'readback_mismatch'}
             raise GridChargeUnavailable('The battery does not follow the charging setpoint')
@@ -409,6 +426,7 @@ class SmaModbus(BatteryDriver):
                 self.grid_charge=self.leftover=False
                 raise GridChargeUnavailable('The device has no active power setpoint') from error
             # From here on the device may charge, even if its answer gets lost.
+            if self.charging is None: self.followed=False
             self.charging=charge
             try: connection.send(SETPOINT_ACTIVE,ACTIVE,'charge_start')
             except ModbusError as error:
@@ -425,6 +443,8 @@ class SmaModbus(BatteryDriver):
         if self.charging is None and not self.leftover: return
         try:
             self.connection.send(SETPOINT_ACTIVE,INACTIVE,'charge_stop')
+            # Also for a charge from before a restart: whether one was running is not known.
+            self.settle_until=monotonic()+SETTLE_S
             self.connection.send(SETPOINT,0,'charge_setpoint')
         except ModbusError as error:
             # A device without the setpoint cannot be charging by it. Where grid charging is not allowed,
@@ -432,13 +452,12 @@ class SmaModbus(BatteryDriver):
             if self.charging is not None or error.exception_code is None or (
                     self.grid_charge and error.exception_code!=ILLEGAL_ADDRESS): raise
             self.connection.diagnostics['failure']=None
-        if self.charging is not None: self.settle_until=monotonic()+SETTLE_S
         self.charging=self.setpoint=self.renewed_at=self.deviation=None
         self.leftover=False
 
     @plugin_operation('apply')
     def _apply(self,command,states):
-        if command.mode=='grid_charge' and not self.grid_charge:
+        if command.mode=='grid_charge' and not self.grid_charge_available:
             raise GridChargeUnavailable('Charging from the grid is switched off or has no effect')
         connection=self.connection
         connection.identity()
