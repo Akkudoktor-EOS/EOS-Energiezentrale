@@ -65,7 +65,7 @@ nicht: sie gelangen erst mit der laufenden Integration zu EOS.
    zusätzlichen Bezugsaufschläge. Für Tarife mit Tageszeiten (z. B. Octopus Go mit
    günstigem Nachtstrom) bis zu 12 Preiszonen anlegen: Jede Zone gilt ab ihrer Uhrzeit
    bis zur nächsten, die letzte über Mitternacht bis zur ersten, an jedem Tag. Für
-   Octopus Go also eine Zone ab 00:30 mit dem Nachtpreis und eine ab 05:30 mit dem
+   Octopus Go also eine Zone ab 00:00 mit dem Nachtpreis und eine ab 05:00 mit dem
    Tagespreis. EOS erhält daraus Zeitfenster, die nicht über Mitternacht laufen; ein
    vorhandener Tarif aus solchen Zeitfenstern wird beim Laden wieder als Zonen
    angezeigt; ohne zusätzliche Aufschläge ist `ElecPriceFixed` dann vorausgewählt.
