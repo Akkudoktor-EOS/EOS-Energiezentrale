@@ -93,7 +93,7 @@ def adapter(address, *, enabled=True, default=False):
 
 
 @pytest.mark.parametrize('adapters, expected', [
-    ([adapter('192.168.1.2', default=True), adapter('172.30.32.1', enabled=False)], ['0.0.0.0']),
+    ([adapter('192.168.1.2', default=True), adapter('172.30.32.1', enabled=False)], [None]),
     ([adapter('192.168.1.2', default=True), adapter('192.168.2.2'), adapter('127.0.0.1')], ['192.168.1.2', '192.168.2.2'])])
 def test_the_adapters_enabled_in_home_assistant_are_asked(adapters, expected):
     with patch('homeassistant.components.network.async_get_adapters', AsyncMock(return_value=adapters)):
@@ -110,7 +110,7 @@ def test_devices_of_the_dhcp_discovery_and_answers_are_listed_once():
     helpers = SimpleNamespace(async_discovered_service_info=lambda _hass: rows)
     with patch.dict('sys.modules', {'homeassistant.components.dhcp': SimpleNamespace(helpers=helpers),
                                     'homeassistant.components.dhcp.helpers': helpers}), \
-            patch.object(speedwire, 'async_sources', AsyncMock(return_value=['0.0.0.0'])), \
+            patch.object(speedwire, 'async_sources', AsyncMock(return_value=[None])), \
             patch.object(speedwire, 'search', return_value=['192.168.1.31', '192.168.1.40']):
         assert asyncio.run(speedwire.async_search(hass)) == ['192.168.1.9', '192.168.1.31', '192.168.1.40']
         hass.config.components = set()

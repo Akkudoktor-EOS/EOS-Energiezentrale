@@ -26,7 +26,8 @@ MAX_DEVICES = 32
 MAX_PACKETS = 256
 # Address ranges of SMA network adapters (start of the MAC address, as Home Assistant's DHCP writes it).
 MAC_PREFIXES = ('0015bb', '0040ad')
-DEFAULT_ROUTE = '0.0.0.0'  # nosec B104 - only the source of a question, nothing listens for connections
+# Source of a question that the system chooses itself: its socket is not bound to an address.
+DEFAULT_ROUTE = None
 
 
 async def async_search(hass):
@@ -98,7 +99,7 @@ def _open(selector, source):
         sock.setblocking(False)
         # Stay in the local network segment.
         sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 1)
-        if source != DEFAULT_ROUTE:
+        if source is not DEFAULT_ROUTE:
             sock.bind((source, 0))
             sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(source))
         selector.register(sock, selectors.EVENT_READ)
