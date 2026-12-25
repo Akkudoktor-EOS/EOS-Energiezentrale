@@ -168,7 +168,7 @@ def device_names(hass, row, texts=None):
     The note is what the detection calls the device ("Speicher", "E-Auto an der Wallbox"). Battery packs are one
     storage of several devices: they are called what they are ("2 Akkupacks"), in the language of ``texts``."""
     from homeassistant.helpers import device_registry as dr
-    from .detect import KIND_NAMES, PACK, PACK_TITLE
+    from .detect import KIND_NAMES, PACK, PACK_TITLE, registry_text
     base, _, note = row.name.rpartition(' (')
     base, note = (base, note.rstrip(')')) if base else (row.name, '')
     if not row.title:
@@ -180,7 +180,7 @@ def device_names(hass, row, texts=None):
         many = count.isdigit() and texts.get('packs', '').replace('{count}', count)
         return many or texts.get('pack_title') or row.title, many or texts.get('pack_title') or base, note
     device = dr.async_get(hass).async_get(row.device_id) if row.device_id else None
-    name = (device.name_by_user or device.name or '').strip() if device is not None else ''
+    name = registry_text(device.name_by_user, device.name).strip() if device is not None else ''
     if not name or name.casefold() in base.casefold():
         return row.title, base, note
     return name, name if base.casefold() in name.casefold() else f'{name} ({base})', note
