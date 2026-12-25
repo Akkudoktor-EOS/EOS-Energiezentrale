@@ -527,6 +527,18 @@ def test_a_tesla_that_is_a_house_battery_or_a_charger_is_no_car():
     assert [row.name for row in found[STORAGE]] == ['Tesla Powerwall 2 (Speicher)']
 
 
+def test_an_sma_storage_is_offered_with_its_plugin_but_not_as_a_sure_match():
+    # Home Assistant reads the web interface of the inverter; the plugin needs Modbus TCP, which may be off.
+    devices = [DeviceRecord('sma', 'Sunny Tripower', 'SMA', 'STP10.0-3SE-40')]
+    entities = [EntityRecord('sensor.sma_battery_soc_total', 'sma', 'sma', 'battery', '%', 'Battery SOC Total'),
+                EntityRecord('sensor.sma_battery_power_charge_total', 'sma', 'sma', 'power', 'W', 'Battery Power Charge Total')]
+    (storage,) = detect(devices, entities, registries=PLUGINS)[STORAGE]
+    assert (storage.plugin, storage.values) == ('sma_modbus', {}) and storage.confidence != HIGH
+    # A PV inverter without battery is no storage.
+    pv = [EntityRecord('sensor.sma_grid_power', 'sma', 'sma', 'power', 'W', 'Grid Power')]
+    assert detect(devices, pv, registries=PLUGINS)[STORAGE] == []
+
+
 def test_a_phone_and_a_wallbox_next_to_a_teslamate_car_stay_what_they_are():
     devices, entities = teslamate_package()
     other_devices, other_entities = house()
