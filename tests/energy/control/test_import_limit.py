@@ -544,7 +544,10 @@ def test_the_controller_keeps_the_peak_shaving_threshold(case):
 
 
 class TestPeakShaving:
-    """EOS names an import limit that the storage has to keep in every mode."""
+    """EOS names an import limit that the storage keeps in every mode, apart from a planned share.
+
+    A discharge share in SELF_CONSUMPTION stays the upper bound (test_plan_discharge_share.py).
+    """
 
     def command(self, mode, grid, charge=0, soc=50, factor=1., **values):
         return battery_command(order(mode, factor, native=True, peak_shaving_w=3000, **values), soc, SETTINGS,

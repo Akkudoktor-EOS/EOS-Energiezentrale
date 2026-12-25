@@ -12,6 +12,7 @@ from ..measurements.consumption import ConsumptionBalance, apply_balance, split_
 from ..sdk.contracts import BatteryCommand
 from ..model.domain import battery_command, house_only, within_import_limit
 from ..sdk.values import instant
+from .devices import close_all
 from .drivers import WALLBOX_DRIVERS
 from .settings import Configuration, changed_settings, daily_settings, save
 from ..adapters.history import History
@@ -244,16 +245,15 @@ class FleetController(Controller):
         self.store_assignments()
 
     def close_resources(self):
-        for driver in [app.config.wallbox for _, app, _ in self.controllers] + [self.battery_driver]:
-            close = getattr(driver, 'close', None)
-            if close is not None:
-                close()
+        close_all([app.config.wallbox for _, app, _ in self.controllers] + [self.battery_driver])
 
     def _share_plan(self,child):
         child.eos_run=self.eos_run
         child.plan=self.plan
         child.resource_plans=self.resource_plans
+        child.plan_replaced=self.plan_replaced
         child.eos_failure_since=self.eos_failure_since
+        child.plan_request_failed=self.plan_request_failed
         child.plan_failure_since=self.plan_failure_since
         child.forecast=[dict(row) for row in self.forecast]
         child.forecast_vehicle_resource=self.forecast_vehicle_resource
@@ -450,7 +450,12 @@ class FleetController(Controller):
         if 'battery_read' in self.read_hold:
             # A held storage reading keeps the last confirmed storage command, within the import limit.
             if self.held_charge_unsafe(grid):
-                self.battery_call(self.battery_driver.apply,self.battery_dispatch(self.export_guard(BatteryCommand('limits'),now),self.live),rows,grid=grid)
+                command=self.battery_dispatch(self.export_guard(BatteryCommand('limits'),now),self.live)
+                self.battery_call(self.battery_driver.apply,command,rows,grid=grid)
+                order,soc=failsafe_inputs(self.order_for(opts["battery_resource"],now),battery.soc,
+                                          self.config.daily["battery_min_soc"])
+                self.import_cut='measurement_missing' if grid is None else 'import_limit'
+                self.log_storage(order,soc,None,command,command,clock)
             return
         order=self.order_for(opts["battery_resource"],now)
         self.live['battery_failsafe']=self.update_failsafe(order,battery.soc)
@@ -468,7 +473,8 @@ class FleetController(Controller):
             command=within_import_limit(command,0,None,None,None)
         else:
             command=self.limit_import(command,grid,battery.discharge,battery.charge,pending,now)
-        if any(app.pv_support.active for _,app,_ in self.controllers):
+        pv_support=any(app.pv_support.active for _,app,_ in self.controllers)
+        if pv_support:
             command=BatteryCommand('limits',0,opts['battery_discharge_w'])
         # After the import limit and the PV support: the last word before the command is sent.
         command=self.export_guard(command,now)
@@ -485,11 +491,12 @@ class FleetController(Controller):
             if command.net_demand_w is not None and required:
                 command=replace(command,required_discharge_w=required)
             command=self.battery_call(self.apply_battery,self.battery_driver,command,rows,grid=grid)
-        self.log_storage(order,soc,planned_command,sent,command,clock)
+        self.log_storage(order,soc,planned_command,sent,command,clock,pv_support=pv_support)
 
     def release_battery(self,states):
         self.battery_driver.release(states)
         self.storage_power.confirmed(None,self.release_time())
+        self.storage_log.released()
 
     def pause_vehicles(self,states,now):
         errors=[]
