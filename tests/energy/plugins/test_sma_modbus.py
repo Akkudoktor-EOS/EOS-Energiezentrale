@@ -449,6 +449,27 @@ def test_limits_and_a_grid_charge_are_never_in_effect_together():
         assert server.writes == full(1438, 50, 0)
 
 
+def test_limits_after_a_grid_charge_are_repeated_until_the_device_takes_them():
+    """Measured: a Tripower Smart Energy ignores limits sent right after the end of a charge."""
+    with charger() as (driver, server), frozen_clock() as advance:
+        driver.apply(BatteryCommand('grid_charge', 3000), {})
+        block = BatteryCommand('block_discharge', 5000)
+
+        def written():
+            server.writes.clear()
+            driver.apply(block, {})
+            return [value for address, value in server.writes if address == sma_modbus.MAX_DISCHARGE]
+        assert written() == [0]
+        for _ in range(2):
+            advance(sma_modbus.SETTLE_S / 2)
+            assert written() == [0]
+        # From here on only the usual renewal.
+        advance(sma_modbus.SETTLE_S / 2)
+        assert written() == []
+        advance(sma_modbus.RENEW_S)
+        assert written() == [0]
+
+
 def test_release_ends_a_grid_charge_and_repeats_a_failed_end():
     with charger() as (driver, server):
         driver.apply(BatteryCommand('grid_charge', 3000), {})

@@ -32,6 +32,9 @@ ILLEGAL_ADDRESS = 2
 # Settings are renewed this often. A Sunny Boy Storage drops them after about 60 s, a Tripower Smart
 # Energy after up to 300 s; then the inverter regulates on its own again, also when Home Assistant fails.
 RENEW_S = 15
+# A Tripower Smart Energy ignores limits sent right after the end of a grid charge, and the battery
+# would supply the house until the next renewal. They are repeated in every cycle for this long.
+SETTLE_S = 10
 # A battery power beyond a limit for this long without a break means that the limit has no effect.
 # Shorter is normal: the inverter regulates with a delay, and a Sunny Boy Storage exceeds a limit
 # briefly about once per minute.
@@ -288,6 +291,8 @@ class SmaModbus(BatteryDriver):
         # Limits in effect (charge W, discharge W), None while the inverter regulates on its own.
         self.limited=None
         self.renewed_at=None
+        # Until when limits are repeated in every cycle, after the end of a grid charge.
+        self.settle_until=None
         # How and since when the battery power does not follow the command, without a break.
         self.deviation=None
         # Battery power and state of charge last read, to judge a changed limit.
@@ -393,6 +398,7 @@ class SmaModbus(BatteryDriver):
             # One way of control at a time: which one the device prefers is not documented.
             self._send(DEFAULT,*maximum)
             self.limited=self.renewed_at=self.deviation=None
+        self.settle_until=None
         now=monotonic()
         if (self.renewed_at is None or now-self.renewed_at>=RENEW_S or self.setpoint is None
                 or abs(charge-self.setpoint)>=SETPOINT_STEP_W):
@@ -426,6 +432,7 @@ class SmaModbus(BatteryDriver):
             if self.charging is not None or error.exception_code is None or (
                     self.grid_charge and error.exception_code!=ILLEGAL_ADDRESS): raise
             self.connection.diagnostics['failure']=None
+        if self.charging is not None: self.settle_until=monotonic()+SETTLE_S
         self.charging=self.setpoint=self.renewed_at=self.deviation=None
         self.leftover=False
 
@@ -447,6 +454,7 @@ class SmaModbus(BatteryDriver):
             self.controllable=True
         now=monotonic()
         if (self.renewed_at is None or now-self.renewed_at>=RENEW_S or self.limited is None
+                or self.settle_until is not None
                 or any(new!=old and (not new or not old or abs(new-old)>=SETPOINT_STEP_W)
                        for new,old in zip(limits,self.limited))):
             self.limited,self.renewed_at=limits,None
@@ -454,6 +462,7 @@ class SmaModbus(BatteryDriver):
             self._watch(*self.seen)
             self._send(AUTOMATIC if connection.device_class==HYBRID_INVERTER else DEFAULT,*limits)
             self.renewed_at=now
+            if self.settle_until is not None and now>=self.settle_until: self.settle_until=None
         if self._without_effect():
             connection.fail('power_limits',31393,'The battery power stays beyond the limits','readback_mismatch')
 

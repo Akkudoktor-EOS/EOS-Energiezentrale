@@ -767,8 +767,9 @@ Grenzen:
   1320 W Laden). PV-Leistung senkt den Netzbezug, nicht die Ladeleistung. Unter 100 W geplanter
   Ladeleistung gelten nur die Grenzen mit gesperrtem Entladen.
 - Grenzen und Sollwert gelten nie gleichzeitig; vor dem Netzladen gibt das Plugin die Grenzen frei.
-  Folgt auf das Netzladen eine Entladesperre, kann der Akku kurz entladen, bis sie wirkt (einmal
-  gemessen: rund 15 s mit höchstens 0,7 kW).
+  Grenzen direkt nach dem Ende des Netzladens übergeht der Sunny Tripower Smart Energy. Das Plugin
+  wiederholt sie deshalb 10 s lang in jedem Regelzyklus (alle 5 s), damit eine Entladesperre nach
+  wenigen Sekunden greift.
 - Es beendet das Netzladen selbst, wenn der Akku 20 s entlädt, 60 s mehr als 300 W über der
   Vorgabe lädt oder 180 s gar nicht lädt (unter 95 % Ladestand). Danach hält die Steuerung den
   Ladestand und meldet das; einen neuen Versuch gibt es erst nach dem Neuladen der Integration.
