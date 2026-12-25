@@ -3177,7 +3177,8 @@
       "st_needed": "Introduce la tarifa normal (ST). Figura en la hoja de precios de tu operador de red.",
       "state_values_needed": "Con un estado de funcionamiento se necesitan ambas listas de estados; sin él, ambas quedan vacías.",
       "program_required": "Elige un programa.",
-      "wallbox_shared": "Este cargador ya está asignado a «{other}». Cada cargador pertenece a un solo coche eléctrico. Cambia los campos o elige abajo cómo continuar."
+      "wallbox_shared": "Este cargador ya está asignado a «{other}». Cada cargador pertenece a un solo coche eléctrico. Cambia los campos o elige abajo cómo continuar.",
+      "wallbox_shared_advanced": "Un valor en «Avanzado» ya pertenece al cargador de «{other}». Cada cargador pertenece a un solo coche eléctrico. Cámbialo allí o elige abajo cómo continuar."
     },
     "abort": {
       "already_configured": "Ya configurado",
@@ -7499,7 +7500,8 @@
         "other_page_invalid": "Falta un valor en otra página (mediciones o control). Añádelo allí.",
         "capacity_missing": "Introduce el tamaño en kWh. Está en la ficha técnica o en la app del fabricante.",
         "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez.",
-        "wallbox_shared": "Este cargador ya está asignado a «{other}». Cada cargador pertenece a un solo coche eléctrico. Cambia los campos o elige abajo cómo continuar."
+        "wallbox_shared": "Este cargador ya está asignado a «{other}». Cada cargador pertenece a un solo coche eléctrico. Cambia los campos o elige abajo cómo continuar.",
+        "wallbox_shared_advanced": "Un valor en «Avanzado» ya pertenece al cargador de «{other}». Cada cargador pertenece a un solo coche eléctrico. Cámbialo allí o elige abajo cómo continuar."
       },
       "abort": {
         "invalid_plugin": "Este plugin no existe.",

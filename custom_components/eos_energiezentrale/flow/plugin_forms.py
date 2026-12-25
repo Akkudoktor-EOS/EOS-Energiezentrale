@@ -210,9 +210,14 @@ def plugin_field_errors(factory, values, error, shown=None, hidden=()):
 
 
 def field_error(factory, parameter, key, hidden=()):
-    """The form error ``key`` on the field ``parameter``; on the form when that field is folded away or unknown."""
+    """The form error ``key`` on the field ``parameter``, on the form when that field is unknown.
+
+    A folded section shows no errors of its own: the form then shows ``key`` + ``_advanced``, which names it.
+    """
     field = next((row for row in factory.configuration if row.key == parameter), None)
-    return {parameter if field is not None and not collapsed(field, hidden) else 'base': key}
+    if field is None:
+        return {'base': key}
+    return {'base': f'{key}_advanced'} if collapsed(field, hidden) else {parameter: key}
 
 
 def page_errors(factory, values, shown, hidden=()):

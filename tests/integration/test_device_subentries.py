@@ -958,6 +958,23 @@ class Vehicles(SubentryCase):
         data = update.call_args.kwargs['data']
         self.assertEqual((data['wallbox_type'], 'resource' in data), ('none', False))
 
+    async def test_a_taken_control_entity_points_to_the_folded_section(self):
+        params, _ = generic_wallbox()
+        self.add('vehicle', {'id': 'home', 'name': 'Home', 'resource': 'ev1', 'wallbox_type': 'generic',
+                             'wallbox_parameters': params, 'max_current_a': 16, 'max_phases': 3})
+        own = {**params, 'power': 'sensor.zoe_w', 'enable': 'input_boolean.zoe_enable',
+               'current': 'input_number.zoe_current', 'phases': 'sensor.zoe_phases'}
+        for key in ('enable', 'current', 'phases'):
+            with self.subTest(key), patch(EOS_CONFIG, return_value={'devices': {'electric_vehicles': {'ev1': {}}}}):
+                flow = self.flow('vehicle')
+                await flow.async_step_user({'name': 'Zoe', 'capacity_kwh': 52})
+                await flow.async_step_measurements({'soc_scale': 'percent'})
+                await flow.async_step_wallbox({'wallbox_type': 'generic'})
+                form = await flow.async_step_control(wallbox_input({**own, key: params[key]}, max_current_a=16, max_phases='3'))
+                self.assertEqual((form['errors'], form['description_placeholders']['other']),
+                                 ({'base': 'wallbox_shared_advanced'}, 'Home'))
+                self.assertEqual(fields(form, 'shared_wallbox').config['options'], ['change', 'no_wallbox', 'skip'])
+
     async def vehicle_control(self, answer=None, **failure):
         """The control page of a second vehicle with a wallbox, with EOS as it answers (or fails)."""
         self.add('vehicle', {'id': 'home', 'name': 'Home', 'resource': 'ev1', 'wallbox_type': 'nrgkick', 'wallbox_parameters': {}})
