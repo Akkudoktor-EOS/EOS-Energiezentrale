@@ -42,6 +42,23 @@ def device_rows(options):
     return rows
 
 
+def close_all(drivers):
+    """Call ``close`` on every device that has one; a failing one must not leave the others open.
+
+    The first error is raised after all of them were tried."""
+    errors=[]
+    for driver in drivers:
+        close=getattr(driver,'close',None)
+        if close is None:
+            continue
+        try:
+            close()
+        except Exception as error:
+            errors.append(error)
+    if errors:
+        raise errors[0]
+
+
 class DeviceSite(BatteryDriver):
     info=PluginInfo('devices','Configured devices','battery')
     configuration=()
@@ -253,7 +270,7 @@ class DeviceSite(BatteryDriver):
             raise
 
     def close(self):
-        for _,driver in self.devices: driver.close()
+        close_all(driver for _,driver in self.devices)
 
     def _release(self,states):
         self.assigned=None

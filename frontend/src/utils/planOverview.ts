@@ -249,7 +249,9 @@ export function createPlanOverview(host: Host, format: Format, states: StateLabe
     let end = now
     // Without a storage there is no battery plan, however the forecast overview fills its modes.
     const storage = consumerEnabled(snapshot, 'battery')
-    for (const row of [...(storage ? plannedRows(timeline?.battery) : []), ...plannedRows(timeline?.car)]) end = Math.max(end, row.end)
+    // An unplugged car is nothing the plan reaches: the backend carries that state on to 24 hours.
+    const car = plannedRows(timeline?.car).filter(row => row.mode !== 'DISCONNECTED')
+    for (const row of [...(storage ? plannedRows(timeline?.battery) : []), ...car]) end = Math.max(end, row.end)
     if (storage) for (const row of outlookModes(snapshot, now, overview)) if (row.mode) end = Math.max(end, row.end)
     for (const zone of heatZones(snapshot, overview)) end = Math.max(end, untilPlanEnd(snapshot, intervals(zone.power_planned ?? [])).at(-1)?.end ?? end)
     return end
