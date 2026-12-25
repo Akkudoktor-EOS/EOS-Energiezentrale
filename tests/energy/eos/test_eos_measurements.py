@@ -1,4 +1,5 @@
 """Measured SoC and power reach the EOS measurement store, so EOS never plans from an assumed 0 %."""
+from collections import Counter
 from datetime import timedelta
 import json
 from types import SimpleNamespace
@@ -30,6 +31,7 @@ class FakeEOS:
         self.key_reads = 0
         self.fail = None
         self.refused = ()
+        self.silent = ()  # keys whose request always times out
         self.attempts = []
 
     def measurement_keys(self, timeout=None):
@@ -40,6 +42,8 @@ class FakeEOS:
         self.attempts.append(timeout)
         if self.fail:
             raise self.fail
+        if key in self.silent:
+            raise TimeoutError('hangs')
         if key in self.refused:
             raise ValueError('Antwort zu groß')
         self.writes.append((key, value, when))
@@ -135,6 +139,26 @@ def test_an_eos_that_does_not_answer_is_asked_once_not_once_per_value(error):
     with pytest.raises(type(error)):
         sync.sync(eos, device_samples('battery1', soc=60, charge_w=1500, discharge_w=0), NOW, 0)
     assert len(eos.attempts) == 1
+
+
+@pytest.mark.parametrize('silent', [('battery1-soc-factor',), ('battery1-soc-factor', 'battery1-charge-power-w')])
+def test_a_key_eos_never_answers_in_time_does_not_keep_the_others_from_eos(silent):
+    eos, sync = FakeEOS(), MeasurementSync()
+    eos.silent = silent
+    samples = device_samples('battery1', soc=60, charge_w=1500, discharge_w=0) + device_samples('ev1', soc=40, charge_w=0)
+    for clock in range(0, 600, 10):
+        try:
+            sync.sync(eos, samples, NOW, clock)
+        except TimeoutError:
+            pass
+    # Ten attempts, each ended by one request without an answer; each silent key costs the others one of them.
+    assert len(eos.attempts) - len(eos.writes) == 10
+    assert Counter(key for key, *_ in eos.writes) == {
+        sample.key: 10 - len(silent) for sample in samples if sample.key not in silent}
+    eos.silent = ()
+    eos.writes.clear()
+    assert sync.sync(eos, samples, NOW, 600) is True
+    assert {key for key, *_ in eos.writes} == {sample.key for sample in samples}
 
 
 @pytest.mark.parametrize('error', [TimeoutError('busy'), URLError(TimeoutError('busy'))])

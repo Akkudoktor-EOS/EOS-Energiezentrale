@@ -1295,7 +1295,7 @@ eine SoC-Änderung ab einem Prozentpunkt sofort, neben der Regelung: Ein langsam
 hält sie nicht auf. Lehnt EOS einen Schlüssel ab, folgen die übrigen trotzdem; der
 abgelehnte wird nach einer Minute wieder versucht. Antwortet EOS gar nicht, fragt die
 Energiezentrale nicht auch noch für die übrigen Werte an, sondern versucht es eine Minute
-später erneut.
+später erneut; der Wert ohne Antwort kommt dann zuletzt an die Reihe.
 Nur Schlüssel, die EOS unter `GET /v1/measurement/keys` anbietet, werden geschrieben;
 die Liste wird alle 15 Minuten neu gelesen. Fehlt ein Messwert oder ist er ungültig, wird nichts
 gesendet, nie eine Null. Bei mehreren Fahrzeugen sendet jedes Fahrzeug seine eigenen
@@ -2239,7 +2239,8 @@ wird ein eigener Plan gepuffert.
 Antwortet EOS nicht, folgt der Speicher dem letzten Plan, solange dieser gültig ist: bis eine
 Stunde nach seiner Berechnung, nie über `valid_until` hinaus. Erst danach beginnt der
 Ausfallschutz. Antwortet EOS, aber ohne Anweisung für den Speicher, beginnt er schon nach fünf
-Minuten. Die Diagnose zeigt je Gerät den aktiven Puffer und seine Restzeit.
+Minuten und dauert, bis EOS wieder eine liefert, auch wenn EOS zwischendurch ausfällt. Die
+Diagnose zeigt je Gerät den aktiven Puffer und seine Restzeit.
 
 Vor dem Planabruf wird `/v1/health` gelesen. Im Text des Statusbands und unter Einrichtung
 erscheint **EOS berechnet** mit verstrichenen Sekunden, wenn EOS eine laufende

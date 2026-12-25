@@ -251,6 +251,42 @@ def test_an_answer_without_the_storage_ends_the_plan_held_through_an_outage(dire
     assert site.states()[-1] == 'plan_expired'
 
 
+def test_an_outage_does_not_bring_back_a_plan_eos_has_replaced(directory):
+    site = Day(directory, schedule=(('NON_EXPORT', 0),))
+    site.run(0, 60, 15, report=True)
+    # EOS answers without the storage until the failsafe has started; then it fails briefly three times.
+    site.schedule = ()
+    site.run(60, 900, 15, report=True)
+    assert site.states()[-1] == 'plan_expired' and site.command_changes() == 2
+    for start in (900, 1200, 1500):
+        site.eos_down = True
+        site.run(start, start + 30, 15, report=True)
+        assert site.states()[-1] == 'eos_unreachable'
+        assert site.options['battery_resource'] not in site.app.snapshot(site.now)['eos_cache']
+        site.eos_down = False
+        site.run(start + 30, start + 300, 15, report=True)
+        assert site.states()[-1] == 'plan_expired'
+    assert site.command_changes() == 2
+    # A plan with the storage counts again, also through the next outage.
+    site.schedule = (('NON_EXPORT', 0),)
+    site.cycle(1800, report=True)
+    site.eos_down = True
+    site.log.clear()
+    site.run(1815, 3000, 15, report=True)
+    assert set(site.states()) == {'off'}
+
+
+def test_an_outage_does_not_prolong_the_five_minutes_of_a_replaced_plan(directory):
+    site = Day(directory, schedule=(('NON_EXPORT', 0),))
+    site.run(0, 60, 15, report=True)
+    site.schedule = ()
+    site.run(60, 120, 15, report=True)
+    site.eos_down = True
+    site.run(120, 900, 15, report=True)
+    states = dict(zip((row[0] for row in site.log), site.states()))
+    assert states[345] == 'off' and states[360] == 'eos_unreachable' and states[885] == 'eos_unreachable'
+
+
 def test_instructions_of_the_last_plan_still_change_during_an_outage(directory):
     site = Day(directory, schedule=(('NON_EXPORT', 0), ('SELF_CONSUMPTION', 1200)))
     site.run(0, 60, 15, report=True)
@@ -384,6 +420,22 @@ class FleetFailsafe(FleetCase):
             app.tick(NOW + timedelta(seconds=seconds), seconds)
         self.assertEqual(app.live['battery_mode'], 'NON_EXPORT')
         self.assertEqual({child.live['battery_mode'] for _, child, _ in app.controllers}, {'NON_EXPORT'})
+
+    def test_no_vehicle_follows_a_storage_plan_eos_has_replaced_before_the_outage(self):
+        app, _, _, _ = self.setup_fleet()
+        app.set_armed(True)
+        app.tick(NOW, 0)
+        plan, storage = app.config.eos.plan.return_value, app.config.options['battery_resource']
+        rows = [row for row in plan['instructions'] if row['resource_id'] != storage]
+        self.assertNotEqual(rows, plan['instructions'])
+        for seconds in range(20, 420, 20):
+            now = NOW + timedelta(seconds=seconds)
+            app.config.eos.plan.return_value = {**plan, 'generated_at': now.isoformat(), 'instructions': rows}
+            app.tick(now, seconds)
+        app.config.eos.plan.side_effect = OSError('EOS offline')
+        app.tick(NOW + timedelta(seconds=440), 440)
+        self.assertEqual(app.live['battery_failsafe'], 'eos_unreachable')
+        self.assertEqual({app.live['battery_mode'], *(child.live['battery_mode'] for _, child, _ in app.controllers)}, {None})
 
 
 @pytest.mark.parametrize('hours,valid', [(0, True), (12, True), (48, True), (.5, True), (-1, False), (49, False), ('long', False)])

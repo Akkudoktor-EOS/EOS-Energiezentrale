@@ -185,6 +185,8 @@ class Controller:
         self.display_values = DisplayValues(getattr(config,"options",{}).get("display_hold_s",900))
         self.plan = None
         self.resource_plans = {}
+        # Devices whose plan above EOS has replaced by one without an instruction for them.
+        self.plan_replaced = set()
         self.eos_failure_since = {}
         # Since when no plan arrives while no device needs an instruction, see eos_run_state.
         self.plan_failure_since = None
@@ -969,8 +971,10 @@ class Controller:
 
     def keeps_plan_while_valid(self,resource):
         """Whether ``resource`` may follow its last plan beyond five minutes without a new one:
-        only the storage, and only while EOS does not answer."""
-        return resource==self.config.options["battery_resource"] and self.plan_request_failed
+        only the storage, and only while EOS does not answer. An outage does not bring back a plan
+        EOS had already replaced."""
+        return (resource==self.config.options["battery_resource"] and self.plan_request_failed
+                and resource not in self.plan_replaced)
 
     def plan_for(self,resource,now):
         failed=self.eos_failure_since.get(resource)
@@ -1196,15 +1200,19 @@ class Controller:
             incomplete = not resources and not plan_valid(candidate, now)
             accepted = not resources and not incomplete and (
                 self.plan is None or instant(candidate["generated_at"]) >= instant(self.plan["generated_at"]))
+            generated = instant(candidate["generated_at"])
             for resource in resources:
                 previous = self.resource_plans.get(resource)
-                newer = previous is None or instant(candidate["generated_at"]) >= instant(previous["generated_at"])
+                newer = previous is None or generated >= instant(previous["generated_at"])
                 if newer and current_instruction(candidate, resource, now) is not None:
                     self.resource_plans[resource] = candidate
                     self.eos_failure_since.pop(resource, None)
+                    self.plan_replaced.discard(resource)
                     accepted = True
                 else:
                     self.eos_failure_since.setdefault(resource, now)
+                    if previous is not None and generated > instant(previous["generated_at"]):
+                        self.plan_replaced.add(resource)
                     incomplete = True
             if accepted:
                 if self.plan is None or candidate.get("id") != self.plan.get("id"):

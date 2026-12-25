@@ -7,7 +7,7 @@ validated are sent; a missing or invalid value is never replaced by zero.
 """
 from dataclasses import dataclass
 import logging
-from math import isfinite
+from math import inf, isfinite
 from urllib.error import HTTPError
 
 _LOGGER = logging.getLogger(__name__)
@@ -66,6 +66,7 @@ class MeasurementSync:
         self.failed_at = None
         self.deferred = False
         self.refused = {}  # key -> clock of the refusal by EOS: it is retried after an interval
+        self.unanswered = {}  # key -> clock of the last request without an answer: the others go first
 
     def due(self, sample, clock):
         refused_at = self.refused.get(sample.key)
@@ -134,6 +135,9 @@ class MeasurementSync:
         pending = [sample for sample in samples if sample.key in self.keys and self.due(sample, clock)]
         if not pending:
             return None
+        # The first request without an answer ends the attempt. A key EOS never answers in time must not
+        # keep the others from EOS with that, so it goes last next time.
+        pending.sort(key=lambda sample: self.unanswered.get(sample.key, -inf))
         for sample in pending:
             try:
                 if timeout is None:
@@ -145,10 +149,14 @@ class MeasurementSync:
                 # (timeout, connection) ends the attempt for every key.
                 self.refused[sample.key] = clock
                 refusals.append(error)
+            except Exception:
+                self.unanswered[sample.key] = clock
+                raise
             else:
                 self.refused.pop(sample.key, None)
                 self.sent[sample.key] = (sample.value, clock)
                 self.sent_at = now
+            self.unanswered.pop(sample.key, None)
         # A refused key that is not due yet keeps the notice of its refusal: nothing is done.
         return None if any(sample.key in self.refused and sample.key in self.keys for sample in samples) else True
 
