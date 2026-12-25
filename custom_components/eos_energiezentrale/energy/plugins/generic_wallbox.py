@@ -4,12 +4,16 @@ Only the charging power and a status or plug sensor are needed. Without the enti
 release, the current and the phases the wallbox is measured and planned by EOS but never
 controlled (``features.control`` is off): no command is sent and no control entity is missed.
 """
+import logging
 from dataclasses import replace
+from time import monotonic
 
 from ..sdk import (
     EntityWallbox, Measurement, PluginField, PluginInfo, PluginParameterError, UnsupportedFeature, WallboxFeatures,
     confirmed_state, entity_reading, instant, number, parameters, plugin_operation,
 )
+
+_LOGGER = logging.getLogger(__name__)
 
 CONTROLS = ("enable","current","phases")
 # Reported status -> normalized status. The ``charger_`` states are those of the Shelly EV charger
@@ -23,9 +27,14 @@ STATUS_MAP = {
 # Released and waiting for the vehicle, whatever the switch says: the Shelly EV charger turns its
 # switch off after about ten seconds, but still starts by itself as soon as the vehicle is ready.
 WAITING = frozenset({"charger_wait"})
+# Least time between two attempts to end the waiting: each one releases the charge for a moment, and
+# the reported status may follow late.
+END_WAITING_GAP_S = 30
 
 
 class GenericWallbox(EntityWallbox):
+    # When the waiting of a charger was last ended (monotonic).
+    waiting_ended_at = None
     info = PluginInfo("generic","Generic Home Assistant wallbox","wallbox")
     configuration = (
         PluginField("power","Charging power",domains=("sensor",)),
@@ -116,26 +125,38 @@ class GenericWallbox(EntityWallbox):
     def _pause(self,state):
         # Nothing was released by a wallbox that is only measured.
         if not self.controlled: return
-        self._end_waiting()
+        if self._ignores_off(): self._end_waiting()
         super()._pause(state)
 
-    def _end_waiting(self):
-        """Switch a waiting charger on again, so that the "off" that follows is not ignored.
+    def _ignores_off(self):
+        """Whether the charger waits with its switch already off: it ignores another "off" then."""
+        return (bool(self.ids["status"])
+                and str(self.ha.state(self.ids["status"]).get("state","")).strip().lower() in WAITING
+                and self.ha.state(self.ids["enable"]).get("state") == "off"
+                and (self.waiting_ended_at is None or monotonic()-self.waiting_ended_at >= END_WAITING_GAP_S))
 
-        With its switch already off, the charger ignores another "off" and goes on waiting.
+    def _end_waiting(self):
+        """Switch a waiting charger on and off again, which ends the waiting.
+
+        The "on" may release the charge, so the "off" follows in any case, also when the "on" fails
+        or is not confirmed: it may still arrive. ``PendingStart.stop`` confirms the "off".
         """
-        enable,status = self.ids["enable"],self.ids["status"]
-        if (not status or str(self.ha.state(status).get("state","")).strip().lower() not in WAITING
-                or self.ha.state(enable).get("state") != "off"):
-            return
+        enable = self.ids["enable"]
+        self.waiting_ended_at = monotonic()
         self._operation_context={'stage':'stop_request','parameter':'enable'}
         self.pending_start.begin()
-        self.ha.set(enable,True)
-        confirmed_state(self.ha,enable,lambda row:row.get("state") == "on")
-        self.pending_start.observe(self.ha.state(enable))
+        try:
+            self.ha.set(enable,True)
+            confirmed_state(self.ha,enable,lambda row:row.get("state") == "on")
+        except Exception as error:  # Also errors of the integration (HomeAssistantError).
+            _LOGGER.debug('Start before a stop not confirmed: %s',type(error).__name__)
+        self._operation_context={'stage':'stop_confirmation','parameter':'enable'}
+        self.pending_start.stop(self.ha,enable)
 
     @plugin_operation('charge')
     def _charge(self,amps,state):
+        # A new start may wait again: ending it must not wait for the end of the gap.
+        self.waiting_ended_at = None
         if not self.controlled: raise UnsupportedFeature("wallbox control")
         return super()._charge(amps,state)
 

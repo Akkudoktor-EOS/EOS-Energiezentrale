@@ -1,8 +1,10 @@
 """The Shelly EV charger ("Top AC Portable") through the Home Assistant integration ``shelly``."""
 import pytest
+from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.eos_energiezentrale.energy.control.drivers import WALLBOX_DRIVERS
-from custom_components.eos_energiezentrale.energy.sdk.device_io import DeviceConfirmationError
+from custom_components.eos_energiezentrale.energy.plugins import generic_wallbox
+from custom_components.eos_energiezentrale.energy.sdk import device_io
 from custom_components.eos_energiezentrale.flow.detect import WALLBOX, DeviceRecord, EntityRecord, detect, norm
 
 from helpers.common import NOW
@@ -100,17 +102,71 @@ def test_a_stopped_charger_gets_no_command(status):
     assert ha.commands == []
 
 
-def test_a_stop_after_an_unconfirmed_restart_still_switches_the_charger_off(monkeypatch):
+def test_a_charger_that_starts_to_wait_after_the_reading_is_switched_off_as_well():
+    box, ha, ids = driver('charger_insert')
+    state = box.read(ha.rows, NOW)
+    ha.rows[ids['status']] = row('charger_wait')
+    box.pause(state)
+    assert ha.commands == [(ids['enable'], True), (ids['enable'], False)]
+
+
+@pytest.fixture
+def no_wait(monkeypatch):
+    """A missing confirmation is noticed at once instead of after some seconds."""
+    def confirmed(ha, entity, matches, timeout=5):
+        return device_io_confirmed(ha, entity, matches, timeout=0)
+    device_io_confirmed = device_io.confirmed_state
+    monkeypatch.setattr(device_io, 'confirmed_state', confirmed)
+    monkeypatch.setattr(generic_wallbox, 'confirmed_state', confirmed)
+
+
+@pytest.mark.parametrize('failure', [None, TimeoutError('no answer'), HomeAssistantError('device error')])
+def test_the_off_follows_an_on_that_fails_or_is_not_confirmed(no_wait, monkeypatch, failure):
     box, ha, ids = driver('charger_wait')
     state = box.read(ha.rows, NOW)
-    monkeypatch.setattr('custom_components.eos_energiezentrale.energy.plugins.generic_wallbox.confirmed_state',
-                        lambda *args, **kwargs: (_ for _ in ()).throw(DeviceConfirmationError(ids['enable'])))
-    with pytest.raises(ValueError):
-        box.pause(state)
+    switch = ha.set
+
+    def unanswered(entity, value):
+        ha.commands.append((entity, value))
+        if value and failure is not None:
+            raise failure
+    monkeypatch.setattr(ha, 'set', unanswered)
+    for _ in range(3):
+        # Without an answer the stop is an error, never a success.
+        with pytest.raises(ValueError):
+            box.pause(state)
+    assert ha.commands == [(ids['enable'], True)] + 3 * [(ids['enable'], False)]
+    # The start arrives late; the next stop ends it.
+    monkeypatch.setattr(ha, 'set', switch)
     ha.rows[ids['enable']] = row('on')
-    monkeypatch.undo()
     box.pause(state)
-    assert ha.commands[-1] == (ids['enable'], False)
+    assert ha.commands[-1] == (ids['enable'], False) and ha.rows[ids['enable']]['state'] == 'off'
+
+
+def test_a_status_that_stays_waiting_does_not_switch_the_charger_in_every_cycle(monkeypatch):
+    box, ha, ids = driver('charger_wait')
+    now = [1000.0]
+    monkeypatch.setattr(generic_wallbox, 'monotonic', lambda: now[0])
+    both = [(ids['enable'], True), (ids['enable'], False)]
+    for _ in range(4):
+        box.pause(box.read(ha.rows, NOW))
+        now[0] += 5
+    assert ha.commands == both
+    now[0] += generic_wallbox.END_WAITING_GAP_S
+    box.pause(box.read(ha.rows, NOW))
+    assert ha.commands == 2 * both
+
+
+def test_a_new_start_can_be_stopped_at_once_although_the_waiting_was_just_ended():
+    box, ha, ids = driver('charger_wait')
+    box.pause(box.read(ha.rows, NOW))
+    ha.rows[ids['status']] = row('charger_end')
+    box.charge(16, box.read(ha.rows, NOW))
+    # The charger waits again and its switch went off by itself.
+    ha.rows[ids['status']], ha.rows[ids['enable']] = row('charger_wait'), row('off')
+    ha.commands.clear()
+    box.pause(box.read(ha.rows, NOW))
+    assert ha.commands == [(ids['enable'], True), (ids['enable'], False)]
 
 
 def test_a_confirmed_stop_is_not_repeated_but_a_waiting_charger_is_always_stopped():

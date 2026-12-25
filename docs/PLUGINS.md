@@ -1378,7 +1378,8 @@ den Charger gleichzeitig schalten.
 Wartet der Charger auf das Auto (`charger_wait`), schaltet er seinen Schalter nach etwa
 zehn Sekunden selbst aus, beginnt aber trotzdem zu laden, sobald das Auto bereit ist. Ein
 weiteres „Aus“ ignoriert er dann. Das Plugin wertet diesen Zustand deshalb als freigegeben
-und schaltet zum Beenden kurz ein und wieder aus.
+und schaltet zum Beenden kurz ein und wieder aus, höchstens alle 30 s. Das „Aus“ folgt auch, wenn
+das „Ein“ nicht bestätigt wird.
 
 Geprüft an einem dreiphasigen Charger mit einem Mercedes EQE: An- und Abstecken erkannt,
 Laden mit 6 A (4,0 kW), 8 A (5,0 kW) und 16 A (10,4 kW), Beenden und Neustart. Das
