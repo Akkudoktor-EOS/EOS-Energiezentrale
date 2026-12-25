@@ -550,6 +550,7 @@ kein Test am Gerät. **nur Name** heißt nach dem Namen der Integration erkannt 
 | E-Auto | `tesla_fleet`, `teslemetry`, `tessie`, `bmw_connected_drive`, `renault`, `nissan_leaf`, `volvo` | – | HA core |
 | E-Auto | übrige Fahrzeug-Integrationen der Vorschlagsliste (z. B. `volkswagen_we_connect_id`, `volkswagencarnet`, `kia_uvo`, `myskoda`, `mbapi2020`, `polestar_api`, `ford`) | – | nur Name |
 | Wallbox | `openevse` | Wallbox über Home Assistant: Ladeleistung, Ladestrom, Stecker; Freigabe und Phasen bleiben leer | HA core und echtes Register |
+| Wallbox | `shelly` (Shelly EV Charger „Top AC Portable“) | Wallbox über Home Assistant: Ladeleistung, Status, Freigabe, Ladestrom; die Phasen kommen aus einem Template-Sensor, siehe [Einrichtung](docs/PLUGINS.md#shelly-ev-charger-top-ac-portable) | HA core, am Gerät geprüft |
 | Wallbox | `nrgkick`, `wallbox`, `keba` | NRGkick, sonst Wallbox über Home Assistant | HA core |
 | Wallbox | `goecharger_api2`, `goecharger`, `ocpp`, `easee`, `openwbmqtt` | go-e (HTTP v2), OCPP, sonst Wallbox über Home Assistant | nur Name |
 | Haushaltsgerät | `home_connect`, `miele`, `lg_thinq`, `electrolux` | – | HA core |

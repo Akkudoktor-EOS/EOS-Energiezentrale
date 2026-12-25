@@ -8,10 +8,21 @@ from dataclasses import replace
 
 from ..sdk import (
     EntityWallbox, Measurement, PluginField, PluginInfo, PluginParameterError, UnsupportedFeature, WallboxFeatures,
-    entity_reading, instant, number, parameters, plugin_operation,
+    confirmed_state, entity_reading, instant, number, parameters, plugin_operation,
 )
 
 CONTROLS = ("enable","current","phases")
+# Reported status -> normalized status. The ``charger_`` states are those of the Shelly EV charger
+# ("Top AC Portable") in the Home Assistant integration ``shelly``.
+STATUS_MAP = {
+    **{status:status for status in ("connected","charging","disconnected","wakeup","error")},
+    "charger_free":"disconnected","charger_insert":"connected","charger_wait":"connected",
+    "charger_pause":"connected","charger_complete":"connected","charger_end":"connected",
+    "charger_charging":"charging","charger_fault":"error","charger_free_fault":"error","charger_error":"error",
+}
+# Released and waiting for the vehicle, whatever the switch says: the Shelly EV charger turns its
+# switch off after about ten seconds, but still starts by itself as soon as the vehicle is ready.
+WAITING = frozenset({"charger_wait"})
 
 
 class GenericWallbox(EntityWallbox):
@@ -25,7 +36,7 @@ class GenericWallbox(EntityWallbox):
         PluginField("phases","Phase count",required=False,default="",domains=("number","input_number","select","input_select","sensor")),
         PluginField("phase_feedback","Actual phase count (required with phase helpers)",required=False,default="",domains=("sensor","number","select")),
         PluginField("phase_switching","Supports phase switching","boolean",default=True),
-        PluginField("status_map","Status mapping","json",default={"connected":"connected","charging":"charging","disconnected":"disconnected","wakeup":"wakeup","error":"error"}),
+        PluginField("status_map","Status mapping","json",default=STATUS_MAP),
         # Some wallboxes report the SoC of any connected vehicle, guests included.
         PluginField("soc","Vehicle SoC reported by the wallbox (%)",required=False,default="",domains=("sensor",)),
     )
@@ -79,6 +90,8 @@ class GenericWallbox(EntityWallbox):
             state = replace(state,status=str(raw).strip().lower(),enabled=False)
         elif states.get(self.ids["enable"],{}).get("state") not in {"on","off"}:
             return replace(state,status="unknown")
+        elif state.status in WAITING:
+            state = replace(state,enabled=True)
         if states.get(self.ids["current"],{}).get("attributes",{}).get("unit_of_measurement") != "A":
             state = replace(state,amps=None)
         if self.ids["phase_feedback"]:
@@ -102,7 +115,24 @@ class GenericWallbox(EntityWallbox):
     @plugin_operation('pause')
     def _pause(self,state):
         # Nothing was released by a wallbox that is only measured.
-        if self.controlled: return super()._pause(state)
+        if not self.controlled: return
+        self._end_waiting()
+        super()._pause(state)
+
+    def _end_waiting(self):
+        """Switch a waiting charger on again, so that the "off" that follows is not ignored.
+
+        With its switch already off, the charger ignores another "off" and goes on waiting.
+        """
+        enable,status = self.ids["enable"],self.ids["status"]
+        if (not status or str(self.ha.state(status).get("state","")).strip().lower() not in WAITING
+                or self.ha.state(enable).get("state") != "off"):
+            return
+        self._operation_context={'stage':'stop_request','parameter':'enable'}
+        self.pending_start.begin()
+        self.ha.set(enable,True)
+        confirmed_state(self.ha,enable,lambda row:row.get("state") == "on")
+        self.pending_start.observe(self.ha.state(enable))
 
     @plugin_operation('charge')
     def _charge(self,amps,state):
