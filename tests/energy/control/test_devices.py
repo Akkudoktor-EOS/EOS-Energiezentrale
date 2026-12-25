@@ -183,6 +183,31 @@ def test_every_modbus_plugin_closes_its_connections(kind,plugin):
         assert close.call_args_list
 
 
+def test_a_device_that_fails_to_close_does_not_keep_the_others_open():
+    rows=[{'id':key,'name':key,'kind':'inverter','plugin':'deye_modbus','parameters':{'host':host}}
+          for key,host in (('a','192.0.2.1'),('b','192.0.2.2'))]
+    site=DeviceSite(None,rows)
+    first,second=[driver for _,driver in site.devices]
+    with patch.object(first,'close',side_effect=RuntimeError('stuck')), patch.object(second,'close') as close, \
+            pytest.raises(RuntimeError):
+        site.close()
+    close.assert_called_once_with()
+
+
+@pytest.mark.parametrize('vehicles',[False,True])
+def test_a_wallbox_that_fails_to_close_does_not_keep_the_storage_open(tmp_path,vehicles):
+    from helpers.controller import definitions
+    from helpers.shadow import ShadowSite
+    site=ShadowSite(tmp_path,**({'vehicles':json.dumps(definitions())} if vehicles else {}))
+    storage=site.app.battery_driver if vehicles else site.app.config.battery
+    wallbox=(site.app.controllers[0][1] if vehicles else site.app).config.wallbox
+    # The OCPP plugin raises an OSError when its listener does not stop.
+    with patch.object(wallbox,'close',create=True,side_effect=OSError('listener did not stop')), \
+            patch.object(type(storage),'close') as close, pytest.raises(OSError):
+        site.app.close_resources()
+    close.assert_called_once_with()
+
+
 @pytest.mark.parametrize('vehicles',[False,True])
 def test_a_controller_closes_its_storage_when_it_ends(tmp_path,vehicles):
     from helpers.controller import definitions

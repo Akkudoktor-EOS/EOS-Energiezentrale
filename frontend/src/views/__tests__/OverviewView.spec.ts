@@ -739,6 +739,16 @@ describe('EOS plan: price band, heat pump band and range', () => {
     expect([...root.querySelectorAll('#plan-panel .mode-legend span')].map(item => item.textContent)).toEqual(['Normalbetrieb oder aus', 'Hält Ladestand'])
   })
 
+  it('ignores an unplugged car for the reach of the plan', async () => {
+    open(base({ plan_end: iso(10), features: { car: true, heat: false }, mode_timeline: {
+      battery: [interval(0, 10, 'NON_EXPORT', 'plan', 'hold'), { start: time(10), end: time(24), mode: null, kind: 'plan' }],
+      // Nothing is plugged in: the backend shows that state up to 24 hours, beyond the end of the plan.
+      car: [interval(0, 10, 'DISCONNECTED', 'plan'), interval(10, 24, 'DISCONNECTED', 'plan')],
+    } }), 'de', undefined, { status: 'unavailable', overview: null, fetched_at: null })
+    await flush()
+    expect(root.querySelector('#plan-panel .plan-ranges [aria-pressed="true"]')?.textContent).toBe('12 h')
+  })
+
   it('shows price, battery, car and heat pump on one time axis for a full setup', async () => {
     open(full(), 'de', undefined, forecastOverview())
     await flush()

@@ -893,11 +893,20 @@ def _choice(entity_id, state):
     return options, state.state if state is not None and state.state in options else ''
 
 
+def registry_text(*values):
+    """The first of these registry values as text, empty when there is none.
+
+    Home Assistant does not enforce text there: some integrations store a number (a model ``16``, a unique id
+    ``12345``). A ``0`` is a value too."""
+    return next((str(value) for value in values if value is not None and value != ''), '')
+
+
 def records(hass):
     """Device and entity records of Home Assistant's registries and states (event loop, no I/O)."""
     from homeassistant.helpers import device_registry as dr, entity_registry as er
     # Home Assistant 2026.12 names the config entry of a device ``config_entry_id``; before, the primary one.
-    devices = [DeviceRecord(row.id, row.name_by_user or row.name or '', row.manufacturer or '', row.model or '',
+    devices = [DeviceRecord(row.id, registry_text(row.name_by_user, row.name), registry_text(row.manufacturer),
+                            registry_text(row.model),
                             row.config_entry_id if hasattr(row, 'config_entry_id') else row.primary_config_entry,
                             _hardware_ids(row))
                for row in dr.async_get(hass).devices]
@@ -909,8 +918,9 @@ def records(hass):
             row.entity_id, row.device_id, row.platform,
             attributes.get('device_class') or row.device_class or row.original_device_class,
             attributes.get('unit_of_measurement') or row.unit_of_measurement,
-            str(attributes.get('friendly_name') or row.name or row.original_name or ''),
-            row.translation_key or '', getattr(row.entity_category, 'value', row.entity_category),
+            registry_text(attributes.get('friendly_name'), row.name, row.original_name),
+            registry_text(row.translation_key), getattr(row.entity_category, 'value', row.entity_category),
             row.disabled_by is not None,
-            *_choice(row.entity_id, state) if row.domain == 'select' else (), unique_id=row.unique_id or ''))
+            *_choice(row.entity_id, state) if row.domain == 'select' else (),
+            unique_id=registry_text(row.unique_id)))
     return devices, entities

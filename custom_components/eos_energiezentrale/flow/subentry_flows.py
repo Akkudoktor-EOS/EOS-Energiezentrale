@@ -52,7 +52,8 @@ from .energy_prefs import async_suggestions
 from .menus import show_menu
 from .plugin_choice import async_default_plugin, async_plugin_choices, maker_of, maker_plugins, makers
 from .plugin_forms import (
-    ADVANCED, FoldedSchema, configured, needed, page_errors, plugin_configuration_error, plugin_field_errors, plugin_fields, plugin_input,
+    ADVANCED, FoldedSchema, configured, field_error, needed, page_errors, plugin_configuration_error, plugin_field_errors,
+    plugin_fields, plugin_input,
 )
 from .translations import _translations, flow_language
 from .validation import validate_options
@@ -174,7 +175,7 @@ def device_names(hass, row, texts=None):
     The note is what the detection calls the device ("Speicher", "E-Auto an der Wallbox"). Battery packs are one
     storage of several devices: they are called what they are ("2 Akkupacks"), in the language of ``texts``."""
     from homeassistant.helpers import device_registry as dr
-    from .detect import KIND_NAMES, PACK, PACK_TITLE
+    from .detect import KIND_NAMES, PACK, PACK_TITLE, registry_text
     base, _, note = row.name.rpartition(' (')
     base, note = (base, note.rstrip(')')) if base else (row.name, '')
     if not row.title:
@@ -186,9 +187,10 @@ def device_names(hass, row, texts=None):
         many = count.isdigit() and texts.get('packs', '').replace('{count}', count)
         return many or texts.get('pack_title') or row.title, many or texts.get('pack_title') or base, note
     device = dr.async_get(hass).async_get(row.device_id) if row.device_id else None
-    name = (device.name_by_user or device.name or '').strip() if device is not None else ''
+    name = registry_text(device.name_by_user, device.name).strip() if device is not None else ''
     if device is not None and not device.name_by_user and SERIAL_NAME.match(name):
-        said = ' '.join(dict.fromkeys(filter(None, (device.manufacturer, device.model)))) or row.title
+        parts = (registry_text(device.manufacturer), registry_text(device.model))
+        said = ' '.join(dict.fromkeys(filter(None, parts))) or row.title
         return said, said, note
     if not name or name.casefold() in base.casefold():
         return row.title, base, note
@@ -1331,12 +1333,32 @@ class VehicleFlow(DeviceFlow):
         return next(f'ev{index}' for index in range(1, 100) if f'ev{index}' not in taken)
 
     # 4. Control of the wallbox ------------------------------------------------------------------
+    def shared_wallbox(self, data):
+        """The rejection naming the vehicle that is on the wallbox of ``data`` already, or None."""
+        from ..energy.control.fleet import SharedWallbox, vehicle_options
+        try:
+            vehicle_options(self.candidate(data))
+        except SharedWallbox as error:
+            return error
+        except (ValueError, TypeError, KeyError):
+            pass
+        return None
+
     async def async_step_control(self, user_input=None):
         wallbox = self.data.get('wallbox_type', 'none')
         if wallbox == 'none':
             return self.async_abort(reason='no_wallbox')
         factory = WALLBOX_DRIVERS[wallbox]
-        errors = {}
+        errors, shared = {}, None
+        # The answer of a page that found the wallbox taken by another vehicle (``shared_wallbox``).
+        way = (user_input or {}).get('shared_wallbox')
+        if way == 'skip':
+            return self.async_abort(reason='same_vehicle')
+        if way == 'no_wallbox':
+            errors, result = await self.wallbox_chosen('none')
+            if not errors:
+                return result
+            user_input = None
         resources = await self.resources()
         if resources is None:
             return await self.unreadable()
@@ -1365,6 +1387,9 @@ class VehicleFlow(DeviceFlow):
                 errors = plugin_field_errors(factory, submitted, error, None, hidden)
             if not errors:
                 errors = await self.checked(data, 'vehicle_parameters', wallbox)
+                shared = self.shared_wallbox(data) if errors else None
+                if shared:
+                    errors = field_error(factory, shared.parameter, 'wallbox_shared', hidden)
             if not errors:
                 self.data = data
                 return self.save_vehicle()
@@ -1380,9 +1405,15 @@ class VehicleFlow(DeviceFlow):
             # Only asked when EOS already has vehicles to take over; a new one is created without a question.
             default = self.data.get('resource')
             fields[vol.Required('resource', default=default if default in resources else resources[0])] = choice(resources)
+        placeholders = {'new': resources[0], **GOE_EXAMPLES}
+        if shared:
+            # Ways on besides changing the fields; skipping only fits while the car is being added.
+            ways = ['change', 'no_wallbox', *(['skip'] if self.subentry is None else [])]
+            fields[vol.Optional('shared_wallbox', default='change')] = choice(ways, 'shared_wallbox')
+            placeholders['other'] = shared.vehicle
         fields.update(collapsed)
         return self.async_show_form(step_id='control', data_schema=FoldedSchema(fields), errors=errors, last_step=True,
-                                    description_placeholders={'new': resources[0], **GOE_EXAMPLES})
+                                    description_placeholders=placeholders)
 
     def exists(self, entity_id):
         return self.hass.states.get(entity_id) is not None

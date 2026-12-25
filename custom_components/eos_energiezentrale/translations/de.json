@@ -2825,7 +2825,8 @@
           "configure_meter_values": "Messwerte selbst einrichten",
           "tls_cert": "TLS-Zertifikat (optional)",
           "tls_key": "TLS-Schlüssel (optional)",
-          "switch": "Schalter der Steckdose"
+          "switch": "Schalter der Steckdose",
+          "shared_wallbox": "Wie soll es weitergehen?"
         },
         "data_description": {
           "resource": "EOS kennt schon Fahrzeuge. Der erste Eintrag legt ein neues an; die anderen sind die vorhandenen.",
@@ -2855,7 +2856,8 @@
           "tls_cert": "Pfad zur Zertifikatsdatei für eine verschlüsselte Verbindung.",
           "tls_key": "Pfad zur Datei mit dem privaten Schlüssel.",
           "switch": "Schalter, der die Steckdose an- und ausschaltet.",
-          "max_current_a": "11 kW = 16, 22 kW = 32. Weißt du es nicht: 16."
+          "max_current_a": "11 kW = 16, 22 kW = 32. Weißt du es nicht: 16.",
+          "shared_wallbox": "Ein weiteres Auto braucht keine eigene Wallbox: Im Panel oder über seinen Stecker-Sensor wird es der Wallbox zugeordnet, an der es steht."
         },
         "sections": {
           "advanced": {
@@ -3188,7 +3190,9 @@
       "program_required": "Bitte ein Programm wählen.",
       "address_in_use": "Dieses Gerät ist schon eingerichtet. Sind es wirklich zwei Geräte unter dieser Adresse, sende die Seite noch einmal ab und gib ihnen später verschiedene Ports oder Modbus-Adressen.",
       "address_duplicate": "Ein anderes Gerät ist schon mit dieser Adresse, diesem Port und dieser Modbus-Adresse eingerichtet. Ändere eine der Angaben.",
-      "device_configured": "Das gefundene Gerät ist schon eingerichtet. Du findest es auf der Integrationsseite. Willst du ein weiteres hinzufügen, trage seine Adresse ein."
+      "device_configured": "Das gefundene Gerät ist schon eingerichtet. Du findest es auf der Integrationsseite. Willst du ein weiteres hinzufügen, trage seine Adresse ein.",
+      "wallbox_shared": "Diese Wallbox ist schon bei „{other}“ eingetragen. Jede Wallbox gehört nur zu einem E-Auto. Ändere die Felder oder wähle unten, wie es weitergehen soll.",
+      "wallbox_shared_advanced": "Ein Wert unter „Erweitert“ gehört schon zur Wallbox von „{other}“. Jede Wallbox gehört nur zu einem E-Auto. Ändere ihn dort oder wähle unten, wie es weitergehen soll."
     },
     "abort": {
       "already_configured": "Bereits eingerichtet",
@@ -4460,6 +4464,7 @@
         "manual": "Ein anderes von Hand eintragen",
         "manual_storage": "Speicher von Hand eintragen",
         "manual_vehicle": "E-Auto von Hand eintragen",
+        "manual_vehicle_more": "Weiteres E-Auto von Hand eintragen",
         "manual_appliance": "Haushaltsgerät von Hand eintragen (z. B. Spülmaschine)",
         "found": "Home Assistant kennt schon diese Geräte.",
         "nothing_found": "Home Assistant hat keine passenden Geräte gefunden; du kannst sie von Hand eintragen.",
@@ -4563,6 +4568,13 @@
       "options": {
         "solar_only": "Speicher anhalten",
         "discharge_limit": "Entladegrenze 0 W"
+      }
+    },
+    "shared_wallbox": {
+      "options": {
+        "change": "Felder oben ändern (andere Wallbox)",
+        "no_wallbox": "Dieses Auto ohne eigene Wallbox speichern",
+        "skip": "Es ist dasselbe Auto: nicht noch einmal anlegen"
       }
     }
   },
@@ -7325,7 +7337,8 @@
             "configure_meter_values": "Messwerte selbst einrichten",
             "tls_cert": "TLS-Zertifikat (optional)",
             "tls_key": "TLS-Schlüssel (optional)",
-            "switch": "Schalter der Steckdose"
+            "switch": "Schalter der Steckdose",
+            "shared_wallbox": "Wie soll es weitergehen?"
           },
           "data_description": {
             "resource": "EOS kennt schon Fahrzeuge. Der erste Eintrag legt ein neues an; die anderen sind die vorhandenen.",
@@ -7355,7 +7368,8 @@
             "tls_cert": "Pfad zur Zertifikatsdatei für eine verschlüsselte Verbindung.",
             "tls_key": "Pfad zur Datei mit dem privaten Schlüssel.",
             "switch": "Schalter, der die Steckdose an- und ausschaltet.",
-            "max_current_a": "11 kW = 16, 22 kW = 32. Weißt du es nicht: 16."
+            "max_current_a": "11 kW = 16, 22 kW = 32. Weißt du es nicht: 16.",
+            "shared_wallbox": "Ein weiteres Auto braucht keine eigene Wallbox: Im Panel oder über seinen Stecker-Sensor wird es der Wallbox zugeordnet, an der es steht."
           },
           "sections": {
             "advanced": {
@@ -7516,14 +7530,17 @@
         "value_rejected": "Dieser Wert passt nicht zum Gerät. Bitte prüfen.",
         "other_page_invalid": "Dafür fehlt noch ein Wert auf einer anderen Seite (Messwerte oder Steuerung). Bitte dort ergänzen.",
         "capacity_missing": "Bitte die Größe in kWh eintragen. Sie steht im Datenblatt oder in der App des Herstellers.",
-        "device_unreachable": "Unter dieser Adresse antwortet das Gerät nicht. Stimmt die Adresse, und ist Modbus TCP am Gerät eingeschaltet? Ist es nur gerade aus, sende die Seite noch einmal ab."
+        "device_unreachable": "Unter dieser Adresse antwortet das Gerät nicht. Stimmt die Adresse, und ist Modbus TCP am Gerät eingeschaltet? Ist es nur gerade aus, sende die Seite noch einmal ab.",
+        "wallbox_shared": "Diese Wallbox ist schon bei „{other}“ eingetragen. Jede Wallbox gehört nur zu einem E-Auto. Ändere die Felder oder wähle unten, wie es weitergehen soll.",
+        "wallbox_shared_advanced": "Ein Wert unter „Erweitert“ gehört schon zur Wallbox von „{other}“. Jede Wallbox gehört nur zu einem E-Auto. Ändere ihn dort oder wähle unten, wie es weitergehen soll."
       },
       "abort": {
         "invalid_plugin": "Dieses Plugin gibt es nicht.",
         "reconfigure_successful": "Gespeichert.",
         "no_wallbox": "Dieses Fahrzeug hat keine eigene Wallbox.",
         "no_control": "Dieses Gerät hat nichts zu steuern.",
-        "eos_unreadable": "Das Fahrzeug wurde nicht hinzugefügt, weil EOS nicht gelesen werden konnte. In EOS wurde nichts geändert. Bitte erneut versuchen, wenn EOS antwortet."
+        "eos_unreadable": "Das Fahrzeug wurde nicht hinzugefügt, weil EOS nicht gelesen werden konnte. In EOS wurde nichts geändert. Bitte erneut versuchen, wenn EOS antwortet.",
+        "same_vehicle": "Nichts angelegt: Das Auto ist schon eingetragen."
       }
     },
     "appliance": {

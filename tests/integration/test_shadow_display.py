@@ -141,22 +141,6 @@ class ShadowDisplay(HomeAssistantCase):
         await self.poll(coordinator)
         assert (await async_get_config_entry_diagnostics(self.hass, self.entry))['shadow'] == {}
 
-
-def test_the_diagnostics_list_the_starts_recorded_for_appliances_without_entity_names():
-    from datetime import datetime, timezone
-    from types import SimpleNamespace
-    from custom_components.eos_energiezentrale.diagnostics import shadow_diagnostics
-    from custom_components.eos_energiezentrale.energy.control.shadow import ShadowState
-    shadow = ShadowState()
-    app = SimpleNamespace(shadow=shadow, lock=RLock(), shadow_view=lambda commands=False: {})
-    assert shadow_diagnostics(SimpleNamespace(app=app)) == {}
-    shadow.record('appliances', 'select.my_dishwasher_program', 'eco_50')
-    shadow.close('appliances', datetime(2026, 12, 19, 2, tzinfo=timezone.utc))
-    commands = shadow_diagnostics(SimpleNamespace(app=app))['appliances']['commands']
-    assert commands[0]['writes'] == [{'domain': 'select', 'value': 'eco_50'}] and 'my_dishwasher' not in str(commands)
-
-
-class DiagnosticsAccess(ShadowDisplay):
     async def test_the_event_loop_never_waits_for_the_controller_lock(self):
         coordinator, app = self.controller()
         await self.poll(coordinator)
@@ -185,3 +169,17 @@ class DiagnosticsAccess(ShadowDisplay):
         assert result['loaded'] is False
         assert (result['battery_type'], result['wallbox_type']) == (self.entry.data['battery_type'], self.entry.data['wallbox_type'])
         json.dumps(result)
+
+
+def test_the_diagnostics_list_the_starts_recorded_for_appliances_without_entity_names():
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    from custom_components.eos_energiezentrale.diagnostics import shadow_diagnostics
+    from custom_components.eos_energiezentrale.energy.control.shadow import ShadowState
+    shadow = ShadowState()
+    app = SimpleNamespace(shadow=shadow, lock=RLock(), shadow_view=lambda commands=False: {})
+    assert shadow_diagnostics(SimpleNamespace(app=app)) == {}
+    shadow.record('appliances', 'select.my_dishwasher_program', 'eco_50')
+    shadow.close('appliances', datetime(2026, 12, 19, 2, tzinfo=timezone.utc))
+    commands = shadow_diagnostics(SimpleNamespace(app=app))['appliances']['commands']
+    assert commands[0]['writes'] == [{'domain': 'select', 'value': 'eco_50'}] and 'my_dishwasher' not in str(commands)
