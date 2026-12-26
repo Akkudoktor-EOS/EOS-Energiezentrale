@@ -1473,7 +1473,7 @@ Das Plugin `generic` bindet native HA-Entitäten oder Helfer an:
 | `phases` | Optional. Steuerung über `number`/`input_number`/`select`/`input_select`. Ohne Umschaltung ist auch ein `sensor` möglich. Werte 1 oder 3. |
 | `phase_feedback` | Tatsächliche Phasenanzahl aus `sensor`/`number`/`select`. Bei Phasen-Helfern und aktivierter Umschaltung erforderlich. |
 | `phase_switching` | Gibt die tatsächlich vorhandene Fähigkeit an. Bei `false` fordert der Regler keinen Phasenwechsel an. |
-| `status_map` | JSON-Objekt: gemeldeter Status → `connected`, `charging`, `wakeup`, `disconnected`, `unknown`, `unavailable` oder `error`. Groß-/Kleinschreibung der Eingänge wird normalisiert. |
+| `status_map` | JSON-Objekt: gemeldeter Status → `connected`, `charging`, `wakeup`, `disconnected`, `unknown`, `unavailable` oder `error`. Groß-/Kleinschreibung der Eingänge wird normalisiert. Die Vorgabe enthält auch die Zustände `charger_…` des Shelly EV Chargers. |
 
 `enable`, `current` und `phases` gehören zusammen: alle drei oder keines. Ohne sie wird
 die Wallbox nur gemessen und angezeigt (`WallboxFeatures.control` ist `False`): EOS plant
@@ -1505,6 +1505,43 @@ Beispiel für eine Wallbox mit fester Phasenanzahl:
   "phase_switching": false
 }
 ```
+
+### Shelly EV Charger („Top AC Portable“)
+
+Die Home-Assistant-Integration `shelly` liefert alle nötigen Entitäten; ein eigenes
+Plugin braucht der Charger nicht. Die Erkennung schlägt Leistung, Status, Freigabe und
+Strom vor, wenn Name oder Modell in Home Assistant auf eine Wallbox hinweist.
+
+| Feld | Entität der Integration `shelly` |
+| --- | --- |
+| `power` | Gesamtleistung (kW), nicht die Leistung einer Phase |
+| `status` | Zustand des Ladegeräts |
+| `enable` | Schalter „Wird geladen“ (startet und beendet das Laden) |
+| `current` | Strombegrenzung |
+| `phases` | Der Charger meldet keine Phasenanzahl und schaltet sie nicht um: Template-Sensor mit dem festen Wert 3 (einphasiger Anschluss: 1) anlegen, `phase_switching` auf `false`. |
+
+Voraussetzungen: `auto_charge` am Gerät ausschalten, sonst lädt das Auto sofort nach dem
+Einstecken. Keine zweite Steuerung (evcc, Shelly-App, Lastausgleich `auto_balance`) darf
+den Charger gleichzeitig schalten.
+
+Wartet der Charger auf das Auto (`charger_wait`), schaltet er seinen Schalter nach etwa
+zehn Sekunden selbst aus, beginnt aber trotzdem zu laden, sobald das Auto bereit ist. Ein
+weiteres „Aus“ ignoriert er dann. Das Plugin wertet diesen Zustand deshalb als freigegeben
+und schaltet zum Beenden kurz ein und wieder aus, höchstens alle 30 s. Das „Aus“ folgt auch, wenn
+das „Ein“ nicht bestätigt wird.
+
+Nach dem Ausschalten der Regelung wiederholt die Energiezentrale das nicht. Meldet der Charger
+dann weiter `charger_wait`, kann das Auto später trotzdem laden: Stecker ziehen oder den Schalter
+„Wird geladen“ in Home Assistant kurz ein- und wieder ausschalten.
+
+Geprüft an einem dreiphasigen Charger mit einem Mercedes EQE: An- und Abstecken erkannt,
+Laden mit 6 A (4,0 kW), 8 A (5,0 kW) und 16 A (10,4 kW), Beenden und Neustart. Das
+beschriebene Verhalten beim Warten zeigte Firmware 2.0.0 (Beta); mit 2.2.0 blieb der
+Schalter während 13 Sekunden Warten an. Nicht geprüft: einphasiger Anschluss,
+PV-Überschussladen, Störungen, Beenden während des Wartens mit 2.2.0.
+
+Quellen: [Shelly: Top AC Portable EV Charger](https://shelly-api-docs.shelly.cloud/gen2/Devices/ShellyX/XT1/TopACPortableEVCharger),
+[Home-Assistant-Integration `shelly`](https://www.home-assistant.io/integrations/shelly/).
 
 ## Schaltbare Steckdose (Ein/Aus, fester Ladestrom)
 
