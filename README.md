@@ -1294,14 +1294,14 @@ Die Energiezentrale überträgt deshalb automatisch, was sie selbst geprüft gem
 | `<Fahrzeugressource>-soc-factor` | Fahrzeug-SoC, wie ihn Panel und Regelung verwenden |
 | `<Fahrzeugressource>-charge-power-w` | Ladeleistung der Wallbox in W |
 
-Gesendet wird über `PUT /v1/measurement/value` mindestens einmal pro Minute,
-eine SoC-Änderung ab einem Prozentpunkt sofort, neben der Regelung: Ein langsames EOS
-hält sie nicht auf. Lehnt EOS einen Schlüssel ab, folgen die übrigen trotzdem; der
-abgelehnte wird nach einer Minute wieder versucht. Antwortet EOS gar nicht, fragt die
-Energiezentrale nicht auch noch für die übrigen Werte an, sondern versucht es eine Minute
-später erneut; der Wert ohne Antwort kommt dann zuletzt an die Reihe.
-Nur Schlüssel, die EOS unter `GET /v1/measurement/keys` anbietet, werden geschrieben;
-die Liste wird alle 15 Minuten neu gelesen. Fehlt ein Messwert oder ist er ungültig, wird nichts
+Gesendet wird über `PUT /v1/measurement/dataframe`: alle bekannten Werte in einem
+Aufruf, mindestens einmal pro Minute, eine SoC-Änderung ab einem Prozentpunkt sofort,
+neben der Regelung: Ein langsames EOS hält sie nicht auf. Lehnt EOS den Aufruf ab oder
+antwortet es nicht, gilt das für alle Werte; die Energiezentrale versucht es eine Minute
+später erneut.
+Nur Schlüssel, die EOS unter `GET /v1/measurement/keys` anbietet, werden geschrieben
+(EOS übergeht unbekannte Schlüssel in diesem Aufruf stillschweigend); die Liste wird alle
+15 Minuten neu gelesen. Fehlt ein Messwert oder ist er ungültig, wird für ihn nichts
 gesendet, nie eine Null. Bei mehreren Fahrzeugen sendet jedes Fahrzeug seine eigenen
 Werte; der gemeinsame Speicher wird einmal gesendet. Ältere EOS-Versionen ohne
 Mess-API bleiben unberührt (Hinweis im Log). Ein eigener EOS-Messeingang für

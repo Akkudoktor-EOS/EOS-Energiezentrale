@@ -82,7 +82,7 @@ class FleetExchange(FleetCase):
         app.battery_driver.apply.side_effect = lambda *_: steps.append('control')
         for _, controller, _ in app.controllers:
             controller.config.eos.measurement_keys = Mock(return_value=frozenset({'ev1-soc-factor', 'ev2-soc-factor'}))
-            controller.config.eos.put_measurement = Mock(side_effect=lambda *_: steps.append('eos'))
+            controller.config.eos.put_measurements = Mock(side_effect=lambda *_, **__: steps.append('eos'))
         app.set_armed(True)
         app.tick(NOW, 0)
         assert 'control' in steps and steps.count('eos') == 2

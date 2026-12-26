@@ -1595,7 +1595,7 @@ class Controller:
         A timeout while EOS calculates is no failure: the values follow when the run ends.
         """
         eos = self.config.eos
-        if self.external_eos() or not callable(getattr(eos, 'put_measurement', None)):
+        if self.external_eos() or not callable(getattr(eos, 'put_measurements', None)):
             return None
         return partial(self.eos_measurements.sync, eos, self.eos_measurement_samples(battery, box), now, clock,
                        calculating=self.eos_run.busy(now, EOS_RUN_HOLD_S))

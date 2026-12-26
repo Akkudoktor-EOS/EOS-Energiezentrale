@@ -167,7 +167,8 @@ Meldungen erzeugen die HA-Problemanzeige und Einträge unter
   Vorgangsbezeichnungen wie `eos_plan` oder `eos_vehicle_config`.
 
 Die Übertragung der Messwerte an EOS (Ladestand und Leistung von Speicher und
-Fahrzeugen) meldet Fehler als Warnung `eos_measurements` und wiederholt sie nach
+Fahrzeugen) schickt alle Werte in einem Aufruf (`PUT /v1/measurement/dataframe`),
+meldet Fehler als Warnung `eos_measurements` und wiederholt den Aufruf nach
 einer Minute. Rechnet EOS gerade, gilt eine Zeitüberschreitung nicht als Fehler: Die
 Energiezentrale wartet dann höchstens 5 Sekunden auf die Antwort, versucht es während
 der Berechnung nicht erneut und sendet die Werte, sobald EOS fertig ist (DEBUG
@@ -558,8 +559,9 @@ is still logged at DEBUG as `Backend request failed`. Other failures, such as HT
 resolved. The EOS response timeout is configurable as `eos_timeout_s` (default
 10 seconds); InfluxDB and the Fronius Solar API keep 5 seconds.
 
-Sending measurements to EOS while EOS calculates waits at most 5 seconds for an
-answer. A timeout then is no failure: the values are not retried during the run and
+All measured values go to EOS in one call (`PUT /v1/measurement/dataframe`); a failed call
+is repeated as a whole after one minute. Sending measurements to EOS while EOS calculates
+waits at most 5 seconds for an answer. A timeout then is no failure: the values are not retried during the run and
 are sent as soon as it ends (DEBUG `EOS measurements postponed while EOS calculates`).
 The last reported run counts as ongoing even if EOS does not answer the health check
 meanwhile, for at most 15 minutes.

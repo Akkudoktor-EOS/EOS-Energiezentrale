@@ -331,14 +331,18 @@ class EOS:
             raise ValueError('Invalid EOS measurement keys')
         return frozenset(keys)
 
-    def put_measurement(self, key, value, when, timeout=None):
-        """Store one measured value at its time (EOS: PUT /v1/measurement/value)."""
+    def put_measurements(self, values, when, timeout=None):
+        """Store measured values of one time in one call (EOS: PUT /v1/measurement/dataframe).
+
+        EOS leaves out a key it does not know without a word, so the caller checks ``measurement_keys``.
+        """
         self.writable()
-        if not isinstance(key, str) or number(value) is None or when.utcoffset() is None:
+        if (not values or when.utcoffset() is None
+                or not all(isinstance(key, str) and number(value) is not None for key, value in values.items())):
             raise ValueError('Invalid EOS measurement')
-        query = urlencode({'datetime': when.isoformat(), 'key': key, 'value': repr(float(value))})
-        # EOS answers with the whole stored series of the key, which grows with every value: only the status counts.
-        request(self.url + '/v1/measurement/value?' + query, method='PUT', timeout=timeout, discard=True)
+        payload = {'data': {when.isoformat(): {key: float(value) for key, value in values.items()}},
+                   'dtypes': {}, 'tz': 'UTC', 'datetime_columns': []}
+        request(self.url + '/v1/measurement/dataframe', method='PUT', payload=payload, timeout=timeout, discard=True)
 
     def set_battery_limits(self, resource, minimum, maximum, capacity_wh=None, charge_w=None, discharge_w=None):
         self.writable()

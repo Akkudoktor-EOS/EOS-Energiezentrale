@@ -1549,11 +1549,11 @@ class HomeAssistantRequirements(HomeAssistantCase):
         config.eos = Mock()
         config.eos.measurement_keys.return_value = frozenset({'ev1-soc-factor'})
 
-        def put(*_):
+        def put(*_, **__):
             started.set()
             if not finish.wait(10):
                 raise TimeoutError('test did not release EOS')
-        config.eos.put_measurement.side_effect = put
+        config.eos.put_measurements.side_effect = put
         app = Controller(Mock(), config)
         app.soc = 40
         coordinator = EnergyCoordinator(self.hass, self.entry, app)
@@ -1573,7 +1573,7 @@ class HomeAssistantRequirements(HomeAssistantCase):
             await asyncio.wait_for(task, timeout=5)
             self.assertNotIn('eos_measurements', app.errors)
             # A failure reaches the notices like before.
-            config.eos.put_measurement.side_effect = OSError('offline')
+            config.eos.put_measurements.side_effect = OSError('offline')
             app.soc = 60
             await coordinator._async_update_data()
             await asyncio.wait_for(coordinator.eos_sync.measurement_task, timeout=5)
