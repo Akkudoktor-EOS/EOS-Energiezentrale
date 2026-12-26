@@ -324,6 +324,16 @@
           "plugin": "Si tu equipo no está en la lista, elige «Otra batería a través de Home Assistant»."
         }
       },
+      "storage_address": {
+        "title": "Batería: dirección",
+        "description": "¿Dónde está la batería en tu red doméstica? Si la búsqueda ha encontrado un equipo adecuado, la dirección ya está rellenada. Después EOS pregunta al equipo su capacidad y su potencia.\n\nSi el campo está vacío y no hay ningún otro aviso, no se ha encontrado nada. Lo más habitual es que «Modbus TCP» siga desactivado en el equipo.",
+        "data": {
+          "host": "Dirección del equipo en tu red doméstica"
+        },
+        "data_description": {
+          "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante."
+        }
+      },
       "storage_basics": {
         "title": "Batería: datos clave",
         "description": "¿Cuánta electricidad cabe en la batería? Está en la ficha técnica o en la app del fabricante. El nivel mínimo de carga lo ajustas después en la página del dispositivo.",
@@ -3173,10 +3183,14 @@
       "fee_needed": "Introduce el recargo. Está en el contrato o la hoja de precios de tu comercializadora.",
       "feedin_price_needed": "Introduce la compensación por kWh, p. ej. 8,03. Si no recibes nada, elige «Sin compensación».",
       "capacity_missing": "Introduce el tamaño en kWh. Está en la ficha técnica o en la app del fabricante.",
+      "inverter_has_storage": "Este inversor tiene una batería. Añádelo con «Añadir batería»; si no, EOS no planifica la batería. Si solo quieres los valores fotovoltaicos, envía la página otra vez.",
       "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez.",
       "st_needed": "Introduce la tarifa normal (ST). Figura en la hoja de precios de tu operador de red.",
       "state_values_needed": "Con un estado de funcionamiento se necesitan ambas listas de estados; sin él, ambas quedan vacías.",
       "program_required": "Elige un programa.",
+      "address_in_use": "Este equipo ya está configurado. Si de verdad hay dos equipos en esta dirección, envía la página otra vez y dales después puertos o direcciones Modbus distintos.",
+      "address_duplicate": "Ya hay otro equipo configurado con esta dirección, este puerto y esta dirección Modbus. Cambia uno de estos datos.",
+      "device_configured": "El equipo encontrado ya está configurado. Lo encuentras en la página de la integración. Para añadir otro, introduce su dirección.",
       "wallbox_shared": "Este cargador ya está asignado a «{other}». Cada cargador pertenece a un solo coche eléctrico. Cambia los campos o elige abajo cómo continuar.",
       "wallbox_shared_advanced": "Un valor en «Avanzado» ya pertenece al cargador de «{other}». Cada cargador pertenece a un solo coche eléctrico. Cámbialo allí o elige abajo cómo continuar."
     },
@@ -4295,6 +4309,7 @@
         "fronius_modbus": "Fronius GEN24 – directamente en el equipo (Modbus)",
         "generic": "Otra batería a través de Home Assistant",
         "huawei_modbus": "Huawei SUN2000/LUNA2000 (Modbus)",
+        "sma_modbus": "Batería o inversor híbrido SMA (Modbus)",
         "solarassistant": "Deye, Sunsynk, Sol-Ark – mediante SolarAssistant en Home Assistant",
         "victron_gx": "Victron – mediante la integración «Victron GX»",
         "victron_ha": "Victron – mediante la integración «Victron MQTT» (HACS)",
@@ -4307,7 +4322,8 @@
         "deye_modbus": "Deye (Modbus)",
         "fronius_modbus": "Fronius (Modbus)",
         "generic": "Otro inversor mediante Home Assistant",
-        "huawei_modbus": "Huawei SUN2000 (Modbus)"
+        "huawei_modbus": "Huawei SUN2000 (Modbus)",
+        "sma_modbus": "SMA (Modbus)"
       }
     },
     "plugin_choice_wallbox": {
@@ -4487,6 +4503,7 @@
         "deye": "Deye",
         "fronius": "Fronius",
         "huawei": "Huawei",
+        "sma": "SMA",
         "victron": "Victron",
         "other": "Otro fabricante (a través de Home Assistant)",
         "solaredge": "SolarEdge"
@@ -4589,6 +4606,16 @@
           },
           "data_description": {
             "plugin": "Si tu equipo no está en la lista, elige «Otra batería a través de Home Assistant»."
+          }
+        },
+        "address": {
+          "title": "Batería: dirección",
+          "description": "¿Dónde está la batería en tu red doméstica? Si la búsqueda ha encontrado un equipo adecuado, la dirección ya está rellenada. Después EOS pregunta al equipo su capacidad y su potencia.\n\nSi el campo está vacío y no hay ningún otro aviso, no se ha encontrado nada. Lo más habitual es que «Modbus TCP» siga desactivado en el equipo.",
+          "data": {
+            "host": "Dirección del equipo en tu red doméstica"
+          },
+          "data_description": {
+            "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante."
           }
         },
         "reconfigure": {
@@ -7067,7 +7094,10 @@
         "advanced_invalid": "Un valor en «Avanzado» no encaja. Revísalo allí; los campos vacíos y los valores predefinidos funcionan.",
         "other_page_invalid": "Falta un valor en otra página (mediciones o control). Añádelo allí.",
         "capacity_missing": "Introduce el tamaño en kWh. Está en la ficha técnica o en la app del fabricante.",
-        "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez."
+        "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez.",
+        "address_in_use": "Este equipo ya está configurado. Si de verdad hay dos equipos en esta dirección, envía la página otra vez y dales después puertos o direcciones Modbus distintos.",
+        "address_duplicate": "Ya hay otro equipo configurado con esta dirección, este puerto y esta dirección Modbus. Cambia uno de estos datos.",
+        "device_configured": "El equipo encontrado ya está configurado. Lo encuentras en la página de la integración. Para añadir otro, introduce su dirección."
       },
       "abort": {
         "invalid_plugin": "Este plugin no existe.",
@@ -7215,7 +7245,9 @@
         "value_rejected": "Este valor no encaja con el equipo. Revísalo.",
         "other_page_invalid": "Falta un valor en otra página (mediciones o control). Añádelo allí.",
         "capacity_missing": "Introduce el tamaño en kWh. Está en la ficha técnica o en la app del fabricante.",
-        "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez."
+        "inverter_has_storage": "Este inversor tiene una batería. Añádelo con «Añadir batería»; si no, EOS no planifica la batería. Si solo quieres los valores fotovoltaicos, envía la página otra vez.",
+        "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez.",
+        "address_duplicate": "Ya hay otro equipo configurado con esta dirección, este puerto y esta dirección Modbus. Cambia uno de estos datos."
       },
       "abort": {
         "invalid_plugin": "Este plugin no existe.",

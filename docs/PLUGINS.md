@@ -14,6 +14,7 @@ wird die Tabelle angepasst.
 | NRGkick Gen2 local JSON API | `nrgkick_local` | ✅ An echter Hardware bestätigt | NRGkick Gen2 im Dauerbetrieb der Entwicklungsanlage, zusammen mit Fronius GEN24 |
 | Huawei SUN2000 with LUNA2000 / Modbus TCP | `huawei_modbus` | 🧪 Im Praxistest | SUN2000 mit LUNA2000 über SDongle; Steuerung stabil, vereinzelte Timeouts des SDongle ([#98](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/98)). Zweite Anlage im Aufbau: SUN2000 10 kWp mit 10-kWh-Akku |
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
+| SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
@@ -25,7 +26,7 @@ wird die Tabelle angepasst.
 | Generischer HA-Speicher / -Wechselrichter / -Wallbox | `generic` | Simulierte Entitäten | Verhalten hängt von den zugeordneten HA-Entitäten ab |
 | Schaltbare Steckdose (Ein/Aus, fester Ladestrom) | `switched_socket` | Simulierte Entitäten | Vorgesehen für ein mobiles Ladegerät an einer schaltbaren Steckdose, etwa Juice Booster an Sonoff POWR320D; Hardwaretest steht aus |
 
-Die PV-Varianten (nur lesend) von Fronius, Deye und Huawei teilen Verbindung und
+Die PV-Varianten (nur lesend) von Fronius, Deye, Huawei und SMA teilen Verbindung und
 Messwerte mit dem jeweiligen Speicher-Plugin und haben denselben Teststand.
 
 Zusätzlich im Aufbau ist eine Anlage mit mehreren Systemen: Huawei SUN2000 (10 kWp,
@@ -648,6 +649,154 @@ Steuerung sind Vorzeichen, erzwungene Ladung und deren Dauer sowie die Rückgabe
 am Gerät zu bestätigen.
 
 Quelle: Huawei, „Solar Inverter Modbus Interface Definitions“ (SUN2000).
+
+## SMA über Modbus TCP
+
+Das Plugin `sma_modbus` liest SMA-Wechselrichter und -Speicher lokal über das
+SMA-Modbus-Profil. Auf Wunsch begrenzt es Laden und Entladen des Akkus; ab Werk ist das
+aus, dann schreibt es keine Register.
+
+- **Speicher / Hybrid-Wechselrichter → SMA storage:** Hybridwechselrichter (Sunny
+  Tripower Smart Energy, Sunny Boy Smart Energy) und Batteriewechselrichter (Sunny Boy
+  Storage, Sunny Island).
+- **PV-Wechselrichter ohne Batterie → SMA inverter:** Sunny Boy, Sunny Tripower und
+  Hybridwechselrichter ohne Akku. Akkuregister fragt diese Variante im Betrieb nicht ab.
+  Hat ein Hybridwechselrichter doch einen Akku, sagt die Einrichtung das einmal an der
+  Adresse (Ladestand 30845 und Akkuspannung 30851 vorhanden): Er gehört dann unter
+  **Speicher**. Dieselbe Seite noch einmal abgesendet, wird er trotzdem als
+  PV-Wechselrichter gespeichert.
+
+Welche Bauart antwortet, erkennt das Plugin an der Geräteklasse (30051): 8001
+PV-Wechselrichter, 8007 Batteriewechselrichter, 8009 Hybridwechselrichter. Passt sie
+nicht zur gewählten Variante, liest es keine Messwerte (`device_identity`).
+
+**Voraussetzungen**
+
+- Der **Modbus-TCP-Server** muss am Gerät eingeschaltet sein. Das braucht je nach Gerät
+  die Installateur-Anmeldung auf der Weboberfläche des Wechselrichters.
+- Feste IP-Adresse im lokalen Netz.
+- Für Netz- und Hauswerte ein SMA Energy Meter oder Sunny Home Manager, den der
+  Wechselrichter kennt.
+
+**Adresse:** Liest die Home-Assistant-Integration `sma` das Gerät schon, übernimmt die
+Einrichtung dessen Adresse aus ihr. Sonst sucht sie einmal: Die Seite für ein neues SMA-Gerät nimmt
+die SMA-Geräte aus der DHCP-Erkennung von Home Assistant und sendet eine Multicast-Anfrage
+(SMA Speedwire, UDP an 239.12.255.254, Port 9522). Vorgeschlagen werden die Geräte, deren
+Port 502 offen ist; bei mehreren als Auswahlliste. Bereits eingerichtete Adressen fehlen darin;
+ist nur ein solches Gerät zu finden, sagt die Seite das. Die Suche erreicht nur das eigene
+Netzsegment, nutzt die in Home Assistant freigegebenen Netzwerkkarten und findet nichts, solange
+der Modbus-TCP-Server am Gerät aus ist oder Home Assistant in einem Container ohne Host-Netzwerk
+läuft. Die Adresse lässt sich immer von Hand eintragen. Geprüft ist die Suche an einem Sunny
+Tripower Smart Energy.
+
+Bei einem Speicher steht die Adresse am Anfang. Danach liest die Einrichtung Größe, größte Lade- und
+Entladeleistung und die Bauart (Hybrid oder eigener Batteriewechselrichter) vom Gerät und füllt damit
+die **Eckdaten** aus. Misst es gerade Leistung am Netzanschluss und hat das Haus noch keine Netzquelle,
+ist **Misst den Netzanschluss** vorgeschlagen. Alle Werte lassen sich ändern. Die erste Einrichtung mit nur
+einer Seite übernimmt den Netzanschluss ohne eigene Frage; er lässt sich danach unter **Messwerte** ändern.
+Zwei Geräte unter derselben Adresse brauchen verschiedene Ports oder Modbus-Adressen.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Wechselrichters. |
+| `port` | Modbus-TCP-Port, Vorgabe 502. |
+| `unit_id` | Modbus-Adresse des Geräts, Vorgabe 3. |
+| `grid_meter_enabled` | Netz- und Hauswerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+| `remote_control` | Nur Speicher: Steuerung erlauben, Vorgabe aus. |
+| `grid_charge_supported` | Nur Speicher, nur mit `remote_control`: Laden aus dem Netz erlauben, Vorgabe aus. Fällt Home Assistant dabei aus, lädt der Akku weiter, siehe unten. |
+
+**Messwerte**
+
+| Wert | Register |
+| --- | --- |
+| PV-Leistung | 30773, 30961 und 30967 (Eingänge A bis C); 0 W bei einem Batteriewechselrichter |
+| AC-Leistung | 30775 mit Vorzeichen |
+| Netzleistung | 30865 (Bezug) minus 30867 (Einspeisung) |
+| Ladestand | 30845 |
+| Akkuleistung | 31393 (Laden) minus 31395 (Entladen) |
+| Höchstwerte des Akkus | 40189 (Laden), 40191 (Entladen) |
+
+Fehlen 31393/31395, gilt bei einem Batteriewechselrichter die AC-Leistung, bei einem
+Hybridwechselrichter Akkustrom mal Akkuspannung (30843, 30851). Meldet das Gerät für einen
+Wert „keine Zahl“, fehlt er und wird nicht als 0 ausgegeben. Ausnahme: Ist das Gerät laut
+30201 aus (303), etwa ein PV-Wechselrichter nachts, sind PV- und AC-Leistung 0 W. Ein Sunny
+Tripower Smart Energy bleibt nachts an (307) und meldet für PV 0 W (gemessen). Meldet
+der Akku einen Fehler (31391 = 35), gibt es weder Ladestand noch Akkuleistung.
+
+Der Hausverbrauch ist AC-Leistung plus Netzbezug; bis −200 W gilt die Summe als 0 W.
+Speist ein weiterer Erzeuger ein, etwa ein Balkonkraftwerk, gehört er als eigener
+PV-Wechselrichter in die Geräteliste, sonst fehlt seine Leistung im Hausverbrauch.
+
+**Steuerung** (nur Speicher, `remote_control`)
+
+Der Wechselrichter regelt weiter selbst auf Eigenverbrauch, das Plugin setzt ihm dafür nur
+Grenzen:
+
+| Befehl | Wirkung |
+| --- | --- |
+| Grenzen | Höchste Lade- und Entladeleistung, höchstens die Höchstwerte des Akkus |
+| Entladen sperren | Entladen 0 W, Laden bleibt möglich |
+| Netzladen | Nur mit `grid_charge_supported`, siehe unten. Sonst sperrt die Steuerung stattdessen das Entladen und meldet das. |
+| Freigabe | Betriebsart 2424 und volle Grenzen, danach schreibt das Plugin nichts mehr |
+
+- Es schreibt immer den ganzen Satz: Betriebsart 40236 (Hybrid 1438, Batteriewechselrichter
+  2424), Laden 40793/40795, Entladen 40797/40799 und Netz-Sollwert 40801 = 0.
+- Die Vorgaben verfallen im Gerät: beim Sunny Tripower Smart Energy nach gut 5 Minuten (gemessen),
+  beim Sunny Boy Storage nach etwa 1 Minute (Nutzerberichte). Das Plugin erneuert sie alle 15 s
+  und sofort bei Änderungen ab 100 W sowie von und auf 0 W.
+  Fällt Home Assistant aus, regelt der Wechselrichter danach wieder selbst.
+- SMA warnt, dass zyklisches Schreiben dauerhaft gespeicherter Parameter den Flash-Speicher
+  zerstört, und nimmt Vorgaben zur Anlagensteuerung davon aus. Das Plugin schreibt nur die hier genannten
+  Steuervorgaben zyklisch und nie andere Einstellungen, auch nicht das Rückfallverhalten 41193/41195.
+  SMA kennzeichnet die gefährdeten Parameter in den Registerlisten der Geräte. In der Liste des
+  [Sunny Boy Storage 3.7–6.0 (V13)](https://files.sma.de/downloads/MODBUS-HTML_SBS3.7-6.0-10-V13.zip)
+  stehen alle acht Steuerregister als reine Sollwerte (WO) ohne diese Warnung und sind als
+  „Anlagensteuerobjekt“ gekennzeichnet, 41193 und 40210 tragen dagegen die Warnung.
+  Die Liste des [Sunny Tripower Smart Energy (V11)](https://files.sma.de/downloads/PARAMETER-HTML_STPxx-3SE-40_30109R_V11.zip)
+  führt nur 40149, 40151, 40795 und 40799, ebenfalls ohne Warnung. Dass die Werte nicht im Flash
+  liegen, sagt SMA nicht ausdrücklich.
+  Der Schreibmonitor zählt sie deshalb mit und warnt im Log, weil sie öfter als 48 Mal am Tag kommen.
+- Diese Register lassen sich nicht zurücklesen. Ob eine Grenze wirkt, prüft das Plugin an der
+  Akkuleistung: Liegt sie 60 s ohne Unterbrechung mehr als 300 W darüber, meldet es
+  `readback_mismatch`.
+- Gedacht für Sunny Tripower Smart Energy und Sunny Boy Storage. Geräte ohne diese Register
+  lehnen das erste ab, dann ist nichts verändert. Das berichten Nutzer vom Sunny Boy Smart
+  Energy. Ob der Sunny Island sie annimmt, ist offen.
+- **Nur ein Regler:** „Prognosebasiertes Laden“ im Sunny Portal ausschalten und keine zweite
+  Steuerung (evcc, FHEM) auf denselben Wechselrichter schreiben lassen.
+
+**Netzladen** (`grid_charge_supported`, ab Werk aus, an einem Sunny Tripower Smart Energy kurz geprüft)
+
+- Das Plugin setzt die Leistung des Akkus: 40149 in W (negativ = Laden), dann 40151 = 802. Es
+  erneuert beides alle 15 s und bei Änderungen ab 100 W. Beim Ende schreibt es 40151 = 803 und
+  40149 = 0.
+- 40149 ist beim Sunny Tripower Smart Energy die Akkuleistung (gemessen: −1336 W ergaben etwa
+  1320 W Laden). PV-Leistung senkt den Netzbezug, nicht die Ladeleistung. Unter 100 W geplanter
+  Ladeleistung gelten nur die Grenzen mit gesperrtem Entladen.
+- Grenzen und Sollwert gelten nie gleichzeitig; vor dem Netzladen gibt das Plugin die Grenzen frei.
+  Grenzen direkt nach dem Ende des Netzladens übergeht der Sunny Tripower Smart Energy. Das Plugin
+  wiederholt sie deshalb 10 s lang in jedem Regelzyklus (alle 5 s), damit eine Entladesperre nach
+  wenigen Sekunden greift.
+- Es beendet das Netzladen selbst, wenn der Akku 20 s entlädt (beim Start 60 s, bis er der Vorgabe
+  einmal gefolgt ist), 60 s mehr als 300 W über der Vorgabe lädt oder 180 s gar nicht lädt (unter
+  95 % Ladestand). Danach hält die Steuerung den Ladestand und meldet das. Nach 15 Minuten versucht
+  das Plugin es erneut; folgt der Akku dreimal nacheinander gar nicht, erst wieder nach dem
+  Neuladen der Integration.
+- Lief beim Neustart von Home Assistant ein Netzladen, beendet es der erste Befehl danach oder
+  die Freigabe, auch wenn Netzladen inzwischen aus ist. Auch dann wiederholt das Plugin die Grenzen
+  10 s lang. Ist `remote_control` aus, schreibt das Plugin
+  nichts; dann läuft es weiter, bis der Akku voll ist oder das Gerät anders gestoppt wird.
+- **Achtung bei einem Ausfall:** Der Sollwert verfällt nicht wie die Grenzen. Ein Sunny Tripower Smart
+  Energy mit Rückfallverhalten „Werte halten“ (41193 = 2506) lud ohne weitere Befehle auch nach
+  7 Minuten unverändert weiter. Fällt Home Assistant während des Netzladens aus, lädt der Akku also
+  weiter, bis die Steuerung zurückkommt oder er voll ist.
+
+Quellen: SMA, Technische Informationen `SMAModbus-ennexOS-TI-en-11` und
+`SMAModbus-STPS-X-SI-X-TI-en-11`. Register und Verhalten der
+Steuerung stammen aus Projekten wie evcc und Nutzerberichten, nicht aus einer SMA-Zusage. Die
+Implementierung ist mit einem lokalen Geräteemulator geprüft. An einem Sunny Tripower Smart
+Energy (STP10.0-3SE-40) wurden Messwerte, Entladesperre, Entladegrenze, Netzladen und Freigabe
+jeweils kurz geprüft. Ein Dauerbetrieb und die anderen Bauarten stehen aus.
 
 ## SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant
 
@@ -1343,7 +1492,7 @@ Das Plugin `generic` bindet native HA-Entitäten oder Helfer an:
 | `phases` | Optional. Steuerung über `number`/`input_number`/`select`/`input_select`. Ohne Umschaltung ist auch ein `sensor` möglich. Werte 1 oder 3. |
 | `phase_feedback` | Tatsächliche Phasenanzahl aus `sensor`/`number`/`select`. Bei Phasen-Helfern und aktivierter Umschaltung erforderlich. |
 | `phase_switching` | Gibt die tatsächlich vorhandene Fähigkeit an. Bei `false` fordert der Regler keinen Phasenwechsel an. |
-| `status_map` | JSON-Objekt: gemeldeter Status → `connected`, `charging`, `wakeup`, `disconnected`, `unknown`, `unavailable` oder `error`. Groß-/Kleinschreibung der Eingänge wird normalisiert. |
+| `status_map` | JSON-Objekt: gemeldeter Status → `connected`, `charging`, `wakeup`, `disconnected`, `unknown`, `unavailable` oder `error`. Groß-/Kleinschreibung der Eingänge wird normalisiert. Die Vorgabe enthält auch die Zustände `charger_…` des Shelly EV Chargers. |
 
 `enable`, `current` und `phases` gehören zusammen: alle drei oder keines. Ohne sie wird
 die Wallbox nur gemessen und angezeigt (`WallboxFeatures.control` ist `False`): EOS plant
@@ -1375,6 +1524,43 @@ Beispiel für eine Wallbox mit fester Phasenanzahl:
   "phase_switching": false
 }
 ```
+
+### Shelly EV Charger („Top AC Portable“)
+
+Die Home-Assistant-Integration `shelly` liefert alle nötigen Entitäten; ein eigenes
+Plugin braucht der Charger nicht. Die Erkennung schlägt Leistung, Status, Freigabe und
+Strom vor, wenn Name oder Modell in Home Assistant auf eine Wallbox hinweist.
+
+| Feld | Entität der Integration `shelly` |
+| --- | --- |
+| `power` | Gesamtleistung (kW), nicht die Leistung einer Phase |
+| `status` | Zustand des Ladegeräts |
+| `enable` | Schalter „Wird geladen“ (startet und beendet das Laden) |
+| `current` | Strombegrenzung |
+| `phases` | Der Charger meldet keine Phasenanzahl und schaltet sie nicht um: Template-Sensor mit dem festen Wert 3 (einphasiger Anschluss: 1) anlegen, `phase_switching` auf `false`. |
+
+Voraussetzungen: `auto_charge` am Gerät ausschalten, sonst lädt das Auto sofort nach dem
+Einstecken. Keine zweite Steuerung (evcc, Shelly-App, Lastausgleich `auto_balance`) darf
+den Charger gleichzeitig schalten.
+
+Wartet der Charger auf das Auto (`charger_wait`), schaltet er seinen Schalter nach etwa
+zehn Sekunden selbst aus, beginnt aber trotzdem zu laden, sobald das Auto bereit ist. Ein
+weiteres „Aus“ ignoriert er dann. Das Plugin wertet diesen Zustand deshalb als freigegeben
+und schaltet zum Beenden kurz ein und wieder aus, höchstens alle 30 s. Das „Aus“ folgt auch, wenn
+das „Ein“ nicht bestätigt wird.
+
+Nach dem Ausschalten der Regelung wiederholt die Energiezentrale das nicht. Meldet der Charger
+dann weiter `charger_wait`, kann das Auto später trotzdem laden: Stecker ziehen oder den Schalter
+„Wird geladen“ in Home Assistant kurz ein- und wieder ausschalten.
+
+Geprüft an einem dreiphasigen Charger mit einem Mercedes EQE: An- und Abstecken erkannt,
+Laden mit 6 A (4,0 kW), 8 A (5,0 kW) und 16 A (10,4 kW), Beenden und Neustart. Das
+beschriebene Verhalten beim Warten zeigte Firmware 2.0.0 (Beta); mit 2.2.0 blieb der
+Schalter während 13 Sekunden Warten an. Nicht geprüft: einphasiger Anschluss,
+PV-Überschussladen, Störungen, Beenden während des Wartens mit 2.2.0.
+
+Quellen: [Shelly: Top AC Portable EV Charger](https://shelly-api-docs.shelly.cloud/gen2/Devices/ShellyX/XT1/TopACPortableEVCharger),
+[Home-Assistant-Integration `shelly`](https://www.home-assistant.io/integrations/shelly/).
 
 ## Schaltbare Steckdose (Ein/Aus, fester Ladestrom)
 
@@ -1642,6 +1828,8 @@ implementieren ausschließlich `_read(self, states, now) -> InverterReading`.
 `inverter_ac` und optional `grid`. `inverter_ac` ist vorzeichenbehaftete AC-Leistung
 des einzelnen Wechselrichters, kein Hausverbrauch. Die öffentliche Methode `read`
 bleibt auch hier unverändert; Schreibmethoden sind nicht Teil dieses Vertrags.
+Optional meldet `has_storage(self)` (Standard `False`), dass das Gerät einen Akku hat;
+die Einrichtung fragt das einmal lesend ab und verweist dann auf die Geräteart Speicher.
 Die IDs der Plugins sind je Geräteart eindeutig; `fronius_modbus` und `generic`
 dürfen daher sowohl als Speicher- als auch als PV-Plugin vorkommen.
 
@@ -1650,9 +1838,15 @@ der Anlage in `house_total`. Die gewählte Netzquelle darf damit einen direkten
 Hausverbrauch liefern. Ohne diese Kennzeichnung wird eine geräteweise aus Netz
 und Wechselrichterleistung abgeleitete Messung nicht als Standortsumme verwendet.
 
+Speicher können `nameplate(self)` implementieren und ein `BatteryNameplate` liefern (Größe, größte
+Lade- und Entladeleistung, Hybrid, misst den Netzanschluss; `None`, wo das Gerät nichts sagt). Die
+Einrichtung fragt es einmal, nachdem die Adresse feststeht, nur lesend, und schlägt die Werte vor.
+
 Speicher können `power_limits(self, states)` implementieren und aktuelle
 Hardwaregrenzen als Tupel `(max_charge_w, max_discharge_w)` melden. `None` verwendet
-die je Gerät konfigurierten Grenzen. Das Lesen darf keine Steuerbefehle auslösen;
+die je Gerät konfigurierten Grenzen. `grid_charge_available` (Standard `True`) ist `False`, solange der
+Speicher ein Netzladen mit `GridChargeUnavailable` ablehnen würde; ein Speicherverbund hält dann den Ladestand,
+ohne seine Geräte dazwischen freizugeben. Das Lesen darf keine Steuerbefehle auslösen;
 ungültige Grenzen verhindern neue Gruppenbefehle. Fronius-Modbus und der generische
 HA-Speicher melden ihre Register- beziehungsweise Leistungsentitätsgrenzen.
 
