@@ -410,8 +410,11 @@ erfolgreicher Abruf als Behebung protokolliert.
 
 Kann ein EOS-Plan nicht verwendet werden, nennt der Hinweis `eos` (`PlanIncomplete`) die
 Ursache unter `details.reason`: `plan_stale`, wenn EOS seit über einer Stunde keinen neuen
-Plan liefert (häufig ein ausgefallener Prognoseanbieter in EOS, siehe EOS-Log), oder
-`plan_incomplete`, wenn dem Plan eine aktuelle Anweisung für ein Gerät fehlt. Lädt die
+Plan liefert (häufig ein ausgefallener Prognoseanbieter in EOS, siehe EOS-Log),
+`plan_incomplete`, wenn dem Plan eine aktuelle Anweisung für ein Gerät fehlt, oder
+`plan_without_soc`, wenn EOS ein Gerät ohne dessen Ladestand geplant hat (Warnung
+`battery_soc_missing` oder `vehicle_soc_missing` in der EOS-Lösung), obwohl die
+Energiezentrale ihn kennt. Die Anweisung dieses Plans gilt dann für das Gerät nicht. Lädt die
 Energiezentrale deshalb ein Ladeziel ersatzweise selbst, erscheint `plan_fallback`
 (Kennung `system/plan_fallback` bzw. `vehicle/<n>/plan_fallback`) als Warnung mit
 `details.reason` `charge` oder `wait` und `details.prices`. Das Log enthält nur
@@ -735,8 +738,11 @@ cause is logged as a change, a successful read as resolved.
 
 If an EOS plan cannot be used, the `eos` notice (`PlanIncomplete`) names the cause in
 `details.reason`: `plan_stale` when EOS has not delivered a new plan for over an hour (often a
-failed prediction provider in EOS, see the EOS log), or `plan_incomplete` when the plan lacks a
-current instruction for a device. If the Energiezentrale therefore charges a charge goal on its
+failed prediction provider in EOS, see the EOS log), `plan_incomplete` when the plan lacks a
+current instruction for a device, or `plan_without_soc` when EOS planned a device without its
+state of charge (warning `battery_soc_missing` or `vehicle_soc_missing` in the EOS solution)
+although the Energiezentrale knows it. The instruction of that plan then does not count for the
+device. If the Energiezentrale therefore charges a charge goal on its
 own, `plan_fallback` (ID `system/plan_fallback` or `vehicle/<n>/plan_fallback`) appears as a
 warning with `details.reason` `charge` or `wait` and `details.prices`. The log only contains
 `Vehicle plan fallback: state=…` without SoC, goal or prices; without prices also the exception

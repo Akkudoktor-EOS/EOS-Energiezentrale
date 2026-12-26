@@ -97,6 +97,12 @@ Die Diagramme lesen die nativen Antworten des Optimierers:
 
 - `/v1/energy-management/optimization/solution/OHMRAKEL42` (jede Minute): Lauf, Start,
   Slotlänge, geplanter Anteil des ersten Slots, Speicherdaten.
+- `/v1/energy-management/optimization/solution/OHMRAKEL42` außerdem einmal je neuem Plan:
+  Die Warnungen `battery_soc_missing` und `vehicle_soc_missing` nennen Geräte, die EOS ohne
+  Ladestand als leer geplant hat. Zugeordnet wird über `energy_management_plan_id`; passt sie
+  nicht zum Plan, liest die Energiezentrale beide noch einmal. Kennt sie den Ladestand selbst,
+  gilt die Anweisung dieses Plans für das Gerät nicht. Antwortet EOS mit 404 oder 422 (ältere
+  Version ohne OHMRAKEL42), wird nichts geprüft.
 - `/v1/energy-management/optimization/solution` (nur nach einem neuen Lauf): Verläufe je
   Slot für Netz, Last, PV, Preis und **jeden** Speicher und **jedes** Fahrzeug. Beide
   Antworten müssen zum selben Lauf gehören (`optimization_solution_id`); sonst wird einmal
@@ -368,6 +374,12 @@ predictions after the planned slots. Both solution answers must belong to the sa
 storages, inverters or vehicles, or a partial discharge limit) are therefore shown as well. The
 planned charging power of the storage is the power at the cells, without charging losses. The slots after the plan
 show the mean of the raw predictions and are left out when EOS does not know all of them.
+
+`/solution/OHMRAKEL42` is also read once for each new plan: its warnings `battery_soc_missing`
+and `vehicle_soc_missing` name the devices EOS planned as empty without a state of charge,
+matched to the plan through `energy_management_plan_id`. While the Energiezentrale knows the
+state of charge itself, it does not take that plan's instruction for the device. With HTTP 404
+or 422 (older EOS without OHMRAKEL42) nothing is checked.
 
 In OHMRAKEL42 plans (`id` starts with `plan-ohmrakel42@`) the factor of `SELF_CONSUMPTION` is the
 permitted share of the discharge power EOS planned with (`max_discharge_power_w`), and the storage is

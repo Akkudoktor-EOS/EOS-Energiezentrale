@@ -266,6 +266,7 @@ class FleetController(Controller):
         child.plan=self.plan
         child.resource_plans=self.resource_plans
         child.plan_replaced=self.plan_replaced
+        child.plan_without_soc=self.plan_without_soc
         child.eos_failure_since=self.eos_failure_since
         child.plan_request_failed=self.plan_request_failed
         child.plan_failure_since=self.plan_failure_since

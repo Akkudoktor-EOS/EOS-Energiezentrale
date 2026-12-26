@@ -188,6 +188,8 @@ class Controller:
         self.resource_plans = {}
         # Devices whose plan above EOS has replaced by one without an instruction for them.
         self.plan_replaced = set()
+        # Devices whose latest plan was refused: EOS had planned them without their state of charge.
+        self.plan_without_soc = set()
         self.eos_failure_since = {}
         # Since when no plan arrives while no device needs an instruction, see eos_run_state.
         self.plan_failure_since = None
@@ -226,6 +228,7 @@ class Controller:
         self.battery_limits_confirmed = None
         self.battery_limits_confirmed_at = None
         self.last_battery_limits_attempt = -1000
+        self.battery_soc = None  # of the last storage reading, see knows_soc
         self.soc = self.soc_report = self.soc_time = None
         # Range per SoC percent from the last report with both values (display only),
         # remembered per vehicle across restarts.
@@ -976,10 +979,23 @@ class Controller:
 
     def keeps_plan_while_valid(self,resource):
         """Whether ``resource`` may follow its last plan beyond five minutes without a new one:
-        only the storage, and only while EOS does not answer. An outage does not bring back a plan
-        EOS had already replaced."""
-        return (resource==self.config.options["battery_resource"] and self.plan_request_failed
+        only the storage, and only while EOS does not answer or plans it without its state of
+        charge. An outage does not bring back a plan EOS had already replaced."""
+        return (resource==self.config.options["battery_resource"]
+                and (self.plan_request_failed or resource in self.plan_without_soc)
                 and resource not in self.plan_replaced)
+
+    def knows_soc(self,resource):
+        """Whether this integration itself has the state of charge of a planned device."""
+        if resource==self.config.options["battery_resource"]:
+            return self.battery_soc is not None
+        return any(app.config.options.get("vehicle_resource")==resource and app.soc is not None
+                   for app in self.assignment_controllers())
+
+    def planned_without_known_soc(self,plan,resource):
+        """EOS planned this device as empty although its state of charge is known here."""
+        return (isinstance(plan,dict) and resource in plan.get("soc_missing",())
+                and self.knows_soc(resource))
 
     def plan_for(self,resource,now):
         failed=self.eos_failure_since.get(resource)
@@ -989,7 +1005,9 @@ class Controller:
         if (failed is not None and (now-failed).total_seconds()>=300
                 and not self.keeps_plan_while_valid(resource)):
             return None
-        return self.resource_plans.get(resource,self.plan if failed is None else None)
+        plan=self.resource_plans.get(resource,self.plan if failed is None else None)
+        # Also a plan taken over before the state of charge was known here does not count any more.
+        return None if self.planned_without_known_soc(plan,resource) else plan
 
     def order_for(self,resource,now):
         if not resource:
@@ -1206,9 +1224,19 @@ class Controller:
             accepted = not resources and not incomplete and (
                 self.plan is None or instant(candidate["generated_at"]) >= instant(self.plan["generated_at"]))
             generated = instant(candidate["generated_at"])
+            # A device EOS planned as empty keeps its last plan, see keeps_plan_while_valid.
+            without_soc = {resource for resource in resources
+                           if self.planned_without_known_soc(candidate, resource)}
             for resource in resources:
                 previous = self.resource_plans.get(resource)
                 newer = previous is None or generated >= instant(previous["generated_at"])
+                if resource in without_soc:
+                    self.eos_failure_since.setdefault(resource, now)
+                    self.plan_without_soc.add(resource)
+                    # The plan still counts for everything else, e.g. household appliances.
+                    accepted = accepted or newer and plan_valid(candidate, now)
+                    continue
+                self.plan_without_soc.discard(resource)
                 if newer and current_instruction(candidate, resource, now) is not None:
                     self.resource_plans[resource] = candidate
                     self.eos_failure_since.pop(resource, None)
@@ -1224,13 +1252,15 @@ class Controller:
                     self.forecast_refresh = True
                 self.plan = candidate
             self.plan_failure_since = (self.plan_failure_since or now) if incomplete and not resources else None
-            if incomplete:
+            if incomplete or without_soc:
                 # A plan older than an hour means EOS delivers no new plan, e.g. after a failed
-                # prediction provider; otherwise the plan lacks an instruction for a device.
+                # prediction provider; otherwise the plan lacks an instruction for a device or
+                # EOS planned one without its state of charge.
                 age = (now - instant(candidate["generated_at"])).total_seconds()
                 self.errors["eos"] = "PlanIncomplete"
                 self.error_details['eos'] = {'exception': 'PlanIncomplete',
-                                             'reason': 'plan_stale' if age >= 3600 else 'plan_incomplete'}
+                                             'reason': 'plan_stale' if age >= 3600 else
+                                                       'plan_incomplete' if incomplete else 'plan_without_soc'}
             else:
                 self.errors.pop("eos", None)
         except Exception as error:
@@ -1867,6 +1897,7 @@ class Controller:
         if opts.get('backup_mode_entity') and requires_pause(self.power_supply, now, opts, states):
             self.backup_paused = True
         battery = self.read_control_input(self.config.battery, states, now, 'battery_read')
+        self.battery_soc = battery.soc  # before any order is read from the plan, see knows_soc
         if not opts.get('backup_mode_entity') and battery.power_supply is not None:
             self.power_supply = self.device_supply(battery.power_supply, now)
         if self.storage_absent():

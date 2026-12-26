@@ -1284,6 +1284,14 @@ Offizielle Referenz: [Home Assistant InfluxDB](https://www.home-assistant.io/int
 EOS liest den Start-Ladestand jedes Speichers und Fahrzeugs für die Optimierung
 aus seinem Messwertspeicher (`<Ressource>-soc-factor`). Fehlt ein aktueller Wert,
 rechnet EOS mit 0 % und plant zum Beispiel eine volle Ladung aus dem Netz.
+Einem solchen Plan folgt die Energiezentrale nicht, wenn sie den Ladestand des Geräts
+selbst kennt (EOS meldet den fehlenden Wert ab Version 0.4.0, bei älteren Versionen
+bleibt alles wie bisher): Der Speicher folgt weiter dem letzten gültigen Plan, höchstens
+bis eine Stunde nach dessen Berechnung, danach greift der
+[Ausfallschutz](#ladestand-halten-und-ausfallschutz). Ein Fahrzeug folgt ihm noch fünf
+Minuten und kann danach wie bei einem Ausfall von EOS ersatzweise laden. Das Panel nennt
+die Ursache. Gibt es noch keinen brauchbaren Plan, etwa direkt nach einem Neustart, wartet
+die Regelung wie bei einem fehlenden Plan.
 
 Die Energiezentrale überträgt deshalb automatisch, was sie selbst geprüft gemessen hat:
 

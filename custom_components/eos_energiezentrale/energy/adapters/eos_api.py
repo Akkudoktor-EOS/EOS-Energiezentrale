@@ -57,6 +57,21 @@ def eos_timeout(value):
 TIMEZONE_MAX_AGE_S = 3600
 
 
+# Solution warnings of EOS for a device it planned as 0 % because no state of charge reached it.
+SOC_MISSING = frozenset({'battery_soc_missing', 'vehicle_soc_missing'})
+
+
+def devices_without_soc(solution):
+    """The devices an EOS solution names as planned without a state of charge, sorted."""
+    found = set()
+    warnings = solution.get('warnings') if isinstance(solution, dict) else None
+    for warning in warnings if isinstance(warnings, list) else ():
+        if isinstance(warning, dict) and warning.get('code') in SOC_MISSING:
+            devices = warning.get('devices')
+            found.update(name for name in (devices if isinstance(devices, list) else ()) if isinstance(name, str))
+    return sorted(found)
+
+
 # EOS profile names as written by the setup wizard (eos_setup.NAME).
 PROFILE_NAME = re.compile(r'[A-Za-z0-9_.-]{1,64}\Z')
 
@@ -75,6 +90,8 @@ class EOS:
         # The last native answer and whether its outlook is final; a new run has another id.
         self._native = None
         self._outlook_final = False
+        # (plan id, devices EOS planned without a state of charge) of the last plan checked.
+        self._soc_check = (None, [])
 
     def writable(self):
         """Refuse a write to an EOS that another tool feeds (callers skip before; this is the safety net)."""
@@ -82,7 +99,32 @@ class EOS:
             raise BackendError('EOS is planned externally', reason='eos_external_planning')
 
     def plan(self):
-        return request(self.url + "/v1/energy-management/plan")
+        """The latest plan. ``soc_missing`` lists the devices EOS planned without a state of charge.
+
+        Only the solution of the same run names them, so every new plan is read together with it.
+        Without that answer the new plan counts as not read yet, like a failed request for the plan.
+        """
+        url = self.url + "/v1/energy-management/plan"
+        # A run that ends between the two requests leaves answers of different runs: read again once.
+        for _ in range(2):
+            plan = request(url)
+            identity = plan.get('id') if isinstance(plan, dict) else None
+            if not identity:
+                return plan
+            if identity != self._soc_check[0]:
+                try:
+                    solution = request(self.url + '/v1/energy-management/optimization/solution/' + ALGORITHM)
+                except HTTPError as error:
+                    if error.code not in (404, 422):
+                        raise
+                    solution = None  # GENETIC or an older EOS: nothing names the devices
+                planned = solution.get('energy_management_plan_id') if isinstance(solution, dict) else None
+                if planned and planned != identity:
+                    continue
+                self._soc_check = (identity, devices_without_soc(solution) if planned else [])
+            missing = self._soc_check[1]
+            return {**plan, 'soc_missing': missing} if missing else plan
+        raise ValueError('EOS plan and solution belong to different runs')
 
     def solution(self):
         """The latest optimization result: native from OHMRAKEL42, otherwise the GENETIC format."""
