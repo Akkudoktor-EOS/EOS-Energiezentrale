@@ -62,6 +62,18 @@ class BatteryFeatures:
 
 
 @dataclass(frozen=True)
+class BatteryNameplate:
+    """What a storage says about itself while it is set up; None where it does not say."""
+    capacity_wh: int | None = None
+    charge_w: int | None = None
+    discharge_w: int | None = None
+    #: PV and storage share this device (True) or the storage has an inverter of its own (False).
+    hybrid: bool | None = None
+    #: True when it measures the house connection right now.
+    grid_meter: bool | None = None
+
+
+@dataclass(frozen=True)
 class WallboxFeatures:
     phase_switching: bool = True
     optional_connection: bool = False
@@ -104,6 +116,10 @@ class InverterDriver(ABC):
                 raise PluginContractError("Inverter plugin must return InverterReading")
             return replace(value, measurements=checked_measurements(value.measurements, self.measurement_keys, now)), value
         return checked_plugin_read(self, now, collect)
+
+    def has_storage(self) -> bool:
+        """Asked once while the device is set up: does it have a battery, so that it belongs to the storages?"""
+        return False
 
     @abstractmethod
     def _read(self, states: dict, now: datetime) -> InverterReading: ...
@@ -195,9 +211,18 @@ class BatteryDriver(ABC):
         """(name or None, driver) of every device this driver writes to; one for most plugins."""
         return ((None, self),)
 
+    def nameplate(self) -> BatteryNameplate | None:
+        """Asked once while the device is set up, to fill in its key data. Reads only."""
+        return None
+
     def power_limits(self, states: dict) -> tuple[float, float] | None:
         """Optional current hardware caps (charge W, discharge W), without writes."""
         return None
+
+    @property
+    def grid_charge_available(self) -> bool:
+        """False while the storage would refuse a grid charge (``GridChargeUnavailable``); known without a request."""
+        return True
 
     def close(self) -> None:
         """Close connections of the plugin once control has ended; by default there are none."""

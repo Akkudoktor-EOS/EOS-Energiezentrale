@@ -24,13 +24,21 @@ def import_cut(planned, limited, unheld, measured):
     return 'import_limit_hold' if unheld.charge_w > limited.charge_w else 'import_limit'
 
 
-def charge_cut(order, soc, max_soc, planned, cut):
-    """Why a grid charge ordered by EOS is not carried out in full; ``cut`` comes from import_cut."""
+def charge_cut(order, soc, max_soc, planned, cut, ordered=None, pv_support=False):
+    """Why a grid charge ordered by EOS is not carried out in full; ``cut`` comes from import_cut.
+
+    ``planned`` is the command with the peak shaving threshold of EOS applied, ``ordered`` the
+    one of the mode alone, and ``pv_support`` that the battery support of a car replaces it.
+    """
     if order is None or order.mode not in GRID_CHARGE_ORDERS:
         return 'none'
     if soc is not None and soc >= max_soc:
         return 'max_soc'
-    if planned is not None and planned.mode != 'grid_charge' and order.peak_shaving_w is not None:
+    if ordered is not None and ordered.mode != 'grid_charge':
+        return 'eos_grid_power'
+    if pv_support:
+        return 'pv_support'
+    if cut == 'none' and planned is not None and planned != ordered:
         return 'eos_threshold'
     return cut
 
@@ -44,6 +52,13 @@ class StorageLog:
     def reset(self):
         """The storage is not controlled any more: the next command is logged again."""
         self.logged = self.logged_at = None
+
+    def released(self):
+        """The storage was handed back: say so once, the last line no longer holds."""
+        if self.logged is not None:
+            _LOGGER.info('Storage control: order=None mode=released charge=own discharge=own cut=none '
+                         'appliance_reserve=False shadow=%s', self.logged[-1])
+        self.reset()
 
     def note(self, order, command, cut, *, appliance_reserve, shadow, clock):
         """``command`` is the one in effect, None for a storage left to itself."""

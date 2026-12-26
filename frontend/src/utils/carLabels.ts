@@ -82,12 +82,14 @@ export function createLabels(host: Host, format: Format, states: StateLabels) {
     win,
   })
 
+  /** Fast charging with its own target stops before the target of the plan. */
+  const stopsBelowPlan = ({ fast_target_soc: fast, target_soc: target }: ChargePlan) => isNumber(fast) && isNumber(target) && fast < target
+
   const alertDetail = (plan: ChargePlan) => {
     const { fast_target_soc: fast, target_soc: target, immediate_cost: immediate } = plan
     if (plan.state === 'fast_reached') return t('car.alert_fast_reached', { fast: soc(fast) })
     if (plan.state === 'overridden') {
-      // Fast charging stops before the target of the plan.
-      if (isNumber(fast) && isNumber(target) && fast < target) return t('car.alert_overridden_below', { fast: soc(fast), soc: soc(target) })
+      if (stopsBelowPlan(plan)) return t('car.alert_overridden_below', { fast: soc(fast), soc: soc(target) })
       if (immediate?.reached_at) return t('car.alert_overridden_at', { soc: soc(target), time: format.whenDated(immediate.reached_at) })
     }
     return t(`car.alert_${plan.state}`)
@@ -204,10 +206,12 @@ export function createLabels(host: Host, format: Format, states: StateLabels) {
       const planned = plan.plan_cost, now = plan.immediate_cost, fast = plan.state === 'overridden'
       if (!planned && !now) return null
       const cheaper = planned && now ? planned.eur <= now.eur : Boolean(planned)
+      // Below the plan target the running fast charge is not what "charge now" costs: no box is the active one.
+      const active = fast && !stopsBelowPlan(plan)
       return {
         boxes: [
           cost(plan, t('car.compare_plan'), planned, false, !fast && cheaper),
-          cost(plan, t(fast ? 'car.compare_now_active' : 'car.compare_now'), now, true, fast),
+          cost(plan, t(active ? 'car.compare_now_active' : 'car.compare_now'), now, true, active),
         ],
         note: isNumber(plan.pv_price_ct) ? t('car.compare_note', { price: format.price(plan.pv_price_ct) }) : t('car.compare_note_free'),
       }

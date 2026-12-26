@@ -36,6 +36,8 @@ class Instruction:
     # Native plan: factors refer to the power EOS planned with.
     native: bool = False
     # Import above this power is to be covered from storage, whatever the mode (EOS peak shaving).
+    # Except in SELF_CONSUMPTION with a discharge ceiling below 1: there only import above the
+    # grid limit raises the planned share.
     peak_shaving_w: float | None = None
 
 
@@ -156,17 +158,16 @@ def battery_command(order, soc, settings, pv_car, grid, discharge, charge):
     if (command is None or threshold is None
             or any(value is None for value in (grid, discharge, charge))):
         return command
+    if order.mode == "SELF_CONSUMPTION" and order.discharge_ceiling < 1:
+        # The mode already discharges for the house: the threshold of EOS does not raise the
+        # planned share, whether it is below or above the limit of the grid connection. Only
+        # import above that limit does.
+        threshold = settings["grid_limit_w"]
     excess = grid + discharge - charge - threshold
     if excess <= 0:
         # Only cut here: the hysteresis of a rise applies once, with the grid limit (Controller.limit_import).
         return within_import_limit(command, threshold, grid, discharge, charge, settings.get("import_reserve_w", 0),
                                    current=command.charge_w)
-    if order.mode == "SELF_CONSUMPTION" and order.discharge_ceiling < 1:
-        # The mode already discharges for the house: the threshold of a reserve does not raise the
-        # planned share. Only import above the limit of the grid connection does.
-        excess = min(excess, grid + discharge - charge - settings["grid_limit_w"])
-        if excess <= 0:
-            return command
     if command.mode == "grid_discharge":
         return replace(command, discharge_w=max(command.discharge_w, min(settings["battery_discharge_w"], excess)))
     if soc <= settings["battery_min_soc"]:

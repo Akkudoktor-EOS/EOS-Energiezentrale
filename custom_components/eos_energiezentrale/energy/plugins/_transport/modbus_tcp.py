@@ -161,7 +161,8 @@ class ModbusTCP:
             raise ModbusError("Invalid Modbus register response", reason="invalid_response")
         return list(struct.unpack(">" + "H" * count, response[1:]))
 
-    def write(self, address, values):
+    def send(self, address, values):
+        """Write registers without reading them back, for devices whose settings are write-only."""
         if not 1 <= len(values) <= 123 or not 0 <= address <= 65536 - len(values):
             raise ValueError("Invalid Modbus write range")
         data = struct.pack(">" + "H" * len(values), *values)
@@ -177,6 +178,9 @@ class ModbusTCP:
         report_write(self.on_write, address, list(values))
         if response != expected:
             raise ModbusError("Modbus write was not acknowledged", reason="not_acknowledged")
+
+    def write(self, address, values):
+        self.send(address, values)
         # Read back until the device reports the value, bounded in time; never accept a different value.
         deadline = monotonic() + (CONFIRM_TIMEOUT if self.confirm_timeout is None else self.confirm_timeout)
         while self.read(address, len(values)) != list(values):

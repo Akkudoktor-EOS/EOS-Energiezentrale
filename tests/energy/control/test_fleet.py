@@ -11,7 +11,7 @@ from custom_components.eos_energiezentrale.bridge.adapter import StateSnapshot
 from custom_components.eos_energiezentrale.energy.plugins.fronius import Fronius
 from custom_components.eos_energiezentrale.energy.sdk.contracts import Measurement
 from custom_components.eos_energiezentrale.energy.control.fleet import (
-    create_controller, reserved_grid, vehicle_options,
+    SharedWallbox, create_controller, reserved_grid, vehicle_options,
 )
 from custom_components.eos_energiezentrale.flow.validation import validate_options
 
@@ -495,3 +495,16 @@ def test_vehicles_cannot_share_an_eos_resource_or_a_wallbox_control():
         vehicle_options(_fleet([first, {**second, "resource": first["resource"]}]))
     with pytest.raises(ValueError, match="cannot be shared"):
         vehicle_options(_fleet([first, {**second, "wallbox_parameters": first["wallbox_parameters"]}]))
+
+
+def test_a_shared_wallbox_names_the_vehicle_on_it_and_the_field_of_the_later_one():
+    first, second = definitions()
+    power = {**second, "wallbox_parameters": {"power": "sensor.first_power", "status": "sensor.second_status"}}
+    switch = {**second, "wallbox_type": "switched_socket",
+              "wallbox_parameters": {"power": "sensor.second_power", "switch": "switch.first_enabled"}}
+    address = {"wallbox_type": "goe_http_v2", "wallbox_parameters": {"url": "http://charger.local"}}
+    for rows, parameter in (([first, power], "power"), ([first, switch], "switch"),
+                            ([{**first, **address}, {**second, **address}], "url")):
+        with pytest.raises(SharedWallbox, match="cannot be shared") as caught:
+            vehicle_options(_fleet(rows))
+        assert (caught.value.vehicle, caught.value.parameter) == ("Auto first", parameter)

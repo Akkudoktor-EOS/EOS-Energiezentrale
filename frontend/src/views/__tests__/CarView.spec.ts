@@ -175,6 +175,10 @@ describe('a vehicle page', () => {
     await flush()
     expect(text('#car-plan .notice-card')).toContain('nur bis zum Schnellladeziel von 60 %')
     expect(text('#car-plan .notice-card')).not.toContain('80 % um')
+    // The box compares up to the target of the plan, which this charge never reaches: it is not the running one.
+    expect(text('.cp-compare')).toContain('Sofort laden')
+    expect(text('.cp-compare')).not.toContain('(aktiv)')
+    expect(text('.cp-compare .win')).toBe('')
   })
 
   it('does not claim fast charging once its target is reached', async () => {
