@@ -262,15 +262,18 @@ class GuidedSetupMixin:
             kwp = user_input.get('kwp')
             if not adding:
                 self.answers['inverter_kw'] = float(user_input['inverter_kw']) if user_input.get('inverter_kw') else None
-            if user_input.get('replace'):
-                planes.clear()
             if kwp in (None, ''):
+                if user_input.get('replace'):
+                    # Nothing to replace the planes with: they stay until a size is entered.
+                    return await self.pv_form({'kwp': 'replace_size_missing'}, user_input)
                 if adding or user_input.get('more'):
                     # A further roof was announced: without its size it cannot be planned.
                     return await self.pv_form({'kwp': 'kwp_missing'}, user_input)
             elif not float(kwp) > 0:
                 return await self.pv_form({'kwp': 'kwp_missing'}, user_input)
             else:
+                if user_input.get('replace'):
+                    planes.clear()
                 planes.append(guided.plane(f'PV {len(planes) + 1}', float(kwp), DIRECTIONS.get(user_input.get('direction'), 180),
                                            user_input.get('tilt', 30)))
             self.adding_plane = bool(user_input.get('more')) and len(planes) < MAX_PLANES
@@ -296,7 +299,7 @@ class GuidedSetupMixin:
                 number(0.1, 1000, 0.1, 'kW'))
         fields[vol.Required('more', default=False)] = selector.BooleanSelector()
         if planes and not getattr(self, 'adding_plane', False):
-            fields[vol.Required('replace', default=False)] = selector.BooleanSelector()
+            fields[vol.Required('replace', default=bool(given.get('replace')))] = selector.BooleanSelector()
         language = flow_language(self)
         so_far = await self.hass.async_add_executor_job(planes_text, language, planes) if planes else ''
         note = await self.hass.async_add_executor_job(

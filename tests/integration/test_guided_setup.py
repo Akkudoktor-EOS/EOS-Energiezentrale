@@ -1785,8 +1785,8 @@ class ExistingPlanes(GuidedSetup):
         self.assertEqual((await flow.async_step_result())['step_id'], 'result')
         self.assertEqual(self.backend.current['pvforecast']['planes'], [ROOF])
 
-    async def to_pv(self):
-        self.backend.current['pvforecast'].update(provider='PVForecastAkkudoktor', planes=[dict(ROOF)])
+    async def to_pv(self, *planes):
+        self.backend.current['pvforecast'].update(provider='PVForecastAkkudoktor', planes=[dict(row) for row in planes or (ROOF,)])
         self.backend.api['components']['schemas']['PVForecastPlaneSetting']['properties']['userhorizon'] = {'type': 'array'}
         result = await self.step(await self.until_site(), {'location': {'latitude': 48.1, 'longitude': 11.6}, 'annual_kwh': 4500})
         self.assertIn('replace', form_fields(result))
@@ -1813,6 +1813,38 @@ class ExistingPlanes(GuidedSetup):
         self.assertEqual([row['peakpower'] for row in planes], [9])
         self.assertNotIn('userhorizon', planes[0])
 
+    async def unchanged(self, *planes):
+        """The planes EOS has after a setup in which nothing was entered on the page of the solar system."""
+        result = await self.to_pv(*planes)
+        return await self.written(await self.step(result, {'direction': 'south', 'tilt': 30, 'more': False}))
+
+    async def test_planes_with_the_same_values_are_all_kept(self):
+        self.assertEqual(await self.unchanged(ROOF, ROOF), [ROOF, ROOF])
+
+    async def test_equal_planes_without_a_name_are_kept_and_numbered(self):
+        nameless = {key: value for key, value in ROOF.items() if key != 'name'}
+        self.assertEqual(await self.unchanged(nameless, nameless), [{**ROOF, 'name': 'PV 1'}, {**ROOF, 'name': 'PV 2'}])
+
+    async def test_a_blank_name_and_a_power_limit_of_zero_get_the_defaults(self):
+        self.assertEqual(await self.unchanged({**ROOF, 'name': ' '}, {**ROOF, 'inverter_paco': 0, 'loss': 0}),
+                         [{**ROOF, 'name': 'PV 1'}, {**ROOF, 'inverter_paco': 10000, 'loss': 0}])
+
+    async def test_replacing_without_a_size_asks_for_it_and_keeps_the_planes(self):
+        result = await self.to_pv()
+        for size, error in (({}, 'replace_size_missing'), ({'kwp': 0}, 'kwp_missing')):
+            with self.subTest(size=size):
+                result = await self.step(result, {**size, 'direction': 'south', 'tilt': 30, 'more': False, 'replace': True})
+                self.assertEqual((result['step_id'], result['errors']), ('pv', {'kwp': error}))
+                self.assertTrue(form_fields(result)['replace'][0].default())
+        result = await self.step(result, {'direction': 'south', 'tilt': 30, 'more': False, 'replace': False})
+        self.assertEqual(await self.written(result), [ROOF])
+
+    def test_a_second_try_finds_equal_planes_the_first_one_wrote(self):
+        rows = [guided.stored_plane({**ROOF, 'name': None, 'source': 'before'}, index) for index in (1, 2)]
+        self.assertEqual([row['source'] for row in guided.plane_rows(rows, [{**ROOF, 'source': 'before'}] * 2)], ['before'] * 2)
+        loaded = [{**row, 'source': f'after {row["name"]}'} for row in rows]
+        self.assertEqual([row['source'] for row in guided.plane_rows(rows, loaded)], ['after PV 1', 'after PV 2'])
+
     def test_a_second_try_finds_the_plane_the_first_one_wrote(self):
         rows = [guided.stored_plane({**ROOF, 'loss': None, 'source': 'before'}, 1), guided.plane('PV 2', 10, 200, 30)]
         self.assertEqual((rows[0]['loss'], rows[0]['inverter_paco']), (guided.PLANE_LOSS_PERCENT, 8000))
@@ -1838,6 +1870,26 @@ class SeveralSolarSystems(GuidedSetup):
         self.assertEqual(result['step_id'], 'site')
         flow = self.manager._progress[result['flow_id']]
         self.assertEqual(flow.values['pv_entity'], 'sensor.pv_total')
+
+    def test_one_sensor_is_taken_only_when_it_covers_every_system(self):
+        for name in ('roof', 'garage'):
+            self.hass.states.async_set(f'sensor.pv_{name}', 5000, {'unit_of_measurement': 'W'})
+        roof = {'type': 'solar', 'stat_energy_from': 'sensor.roof_kwh', 'stat_rate': 'sensor.pv_roof'}
+        plain = {'type': 'solar', 'stat_energy_from': 'sensor.garage_kwh'}
+        imported = {'type': 'solar', 'stat_energy_from': 'external:solar', 'stat_rate': 'external:rate'}
+        for systems, one, several in (
+                ([roof], 'sensor.pv_roof', None),
+                ([roof, {**plain, 'stat_rate': 'sensor.pv_garage'}], None, True),
+                ([roof, plain], None, True),
+                ([plain, roof], None, True),
+                ([plain, {**plain, 'stat_energy_from': 'sensor.shed_kwh'}], None, True),
+                ([roof, {**plain, 'stat_rate': 'sensor.pv_roof'}], 'sensor.pv_roof', None),
+                ([roof, imported], 'sensor.pv_roof', None),
+                ([plain], None, None),
+                ([imported, imported], None, None)):
+            with self.subTest(systems=systems):
+                found = suggestions(self.hass, {'energy_sources': systems})
+                self.assertEqual((found.get('pv_entity'), found.get('several_pv')), (one, several))
 
 
 class ClearedOptions(HomeAssistantCase):

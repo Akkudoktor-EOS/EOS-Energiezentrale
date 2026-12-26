@@ -382,7 +382,7 @@ class ConfigFlow(HouseCheckMixin, FirstSetupDevicesMixin, GuidedSetupMixin, conf
         Assistant has sensors that look like them; else none (EOS then plans with the yearly consumption)."""
         self.suggestions = await async_suggestions(self.hass)
         found = {key: self.suggestions[key] for key in HOUSE_FIELDS if self.suggestions.get(key)}
-        if self.suggestions.get('pv_entities'):
+        if self.suggestions.get('several_pv'):
             # One sensor of several solar systems is not the PV power of the house: the page asks for their sum.
             self.values = {**self.values, **found}
             return await self.async_step_house()
@@ -423,7 +423,7 @@ class ConfigFlow(HouseCheckMixin, FirstSetupDevicesMixin, GuidedSetupMixin, conf
                 self.house_source = 'page' if any(values[key] for key in HOUSE_FIELDS) else None
                 return await self.start_site()
         guesses = self.house_guesses() if user_input is None else {}
-        if user_input is None and self.suggestions.get('pv_entities'):
+        if user_input is None and self.suggestions.get('several_pv'):
             guesses.pop('pv_entity', None)
             errors = {'pv_entity': 'several_pv'}
         shown = {key: (user_input or {}).get(key) or self.values.get(key) or guesses.get(key) for key in HOUSE_FIELDS}

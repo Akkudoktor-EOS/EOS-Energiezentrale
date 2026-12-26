@@ -70,8 +70,14 @@ def plane(name, kwp, azimuth, tilt):
 
 
 def stored_plane(row, index):
-    """A plane EOS already has, with every value it holds; ``source`` keeps its further fields (horizon, trackers)."""
+    """A plane EOS already has, with every value it holds; ``source`` keeps its further fields (horizon, trackers).
+
+    A blank name and a power limit of 0 count as missing: the setup does not accept them."""
     values = {key: row[key] for key in PLANE_FIELDS if row.get(key) is not None}
+    if not str(values.get('name', '')).strip():
+        values.pop('name', None)
+    if not values.get('inverter_paco'):
+        values.pop('inverter_paco', None)
     return {**plane(f'PV {index}', row['peakpower'], row['surface_azimuth'], row['surface_tilt']), **values,
             'source': row.get('source') or ''}
 
@@ -80,16 +86,18 @@ def plane_rows(planes, loaded):
     """Planes of the answers for the draft, each tied to the plane EOS has now.
 
     An earlier try of the same setup may have written a plane again: its ``source`` then changed, and the plane
-    with the same name, size and position is meant.
+    with the same name, size and position is meant. Planes with the same values share one ``source``.
     """
-    free = {row['source']: row for row in loaded}
+    free = list(loaded)
     rows = []
     for row in planes:
         source = row.get('source') or ''
-        if source and source not in free:
-            source = next((key for key, value in free.items() if all(
-                value.get(field) == row[field] for field in ('name', 'peakpower', 'surface_tilt', 'surface_azimuth'))), source)
-        free.pop(source, None)
+        if source:
+            match = next((value for value in free if value['source'] == source), None) or next((value for value in free if all(
+                value.get(field) == row[field] for field in ('name', 'peakpower', 'surface_tilt', 'surface_azimuth'))), None)
+            if match is not None:
+                free.remove(match)
+                source = match['source']
         rows.append({**row, 'source': source})
     return rows
 
