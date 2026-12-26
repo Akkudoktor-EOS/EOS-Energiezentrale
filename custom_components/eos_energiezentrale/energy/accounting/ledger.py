@@ -17,7 +17,7 @@ from ..sdk.failures import BackendError, BatteryMissing
 from .estimates import FIELDS, MAX_GAP_SECONDS, interpolate, repair, known_rate
 from ..measurements.estimates import estimate_sources
 from .base_prices import checked_history, fixed_grid_price, reprice_grid
-from . import grid_inventory
+from . import grid_inventory, stock_history
 from ..eos.efficiency_curves import CurveError, checked_curves, efficiency, summary
 from . import savings
 from . import co2
@@ -156,25 +156,44 @@ class Accounting:
                 db.execute("DELETE FROM meta WHERE key='savings'")
             state=None
         self.savings=savings.SavingsModel(state)
+        if converted or rows.get('exported_stock')!='complete':
+            # Also after a downgrade: the older version booked its hours without these amounts.
+            self.complete_ledger()
         if converted:
             self.convert_savings()
         self.restore_session_slots()
+
+    @staticmethod
+    def energy_rows(db):
+        return [(hour,day,consumer,json.loads(payload)) for hour,day,consumer,payload in
+                db.execute('SELECT hour,day,consumer,payload FROM energy ORDER BY hour,day,consumer')]
+
+    def complete_ledger(self):
+        """Add the battery costs that older versions did not book, once (see ``stock_history``)."""
+        count=0
+        with closing(self.connect()) as db, db:
+            for hour,day,consumer,amount in stock_history.completed(self.energy_rows(db),self.effective() or self.settings):
+                db.execute('INSERT OR REPLACE INTO energy VALUES (?,?,?,?)',(hour,day,consumer,json.dumps(amount)))
+                count+=1
+            db.execute("INSERT OR REPLACE INTO meta VALUES ('exported_stock','complete')")
+        if count:
+            _LOGGER.info('Battery costs of earlier hours completed: rows=%d',count)
 
     def convert_savings(self):
         """Convert the stored comparison of the previous version, once, instead of discarding it."""
         rates={}
         with closing(self.connect()) as db, db:
-            # The feed-in tariff of an hour is the PV value its ledger rows were booked with.
-            prices={}
-            for hour,day,payload in db.execute('SELECT hour,day,payload FROM energy'):
-                pv=json.loads(payload)['sources']['pv']
-                if pv['kwh']>0:
-                    kwh,eur=prices.get((hour,day),(0.,0.))
-                    prices[hour,day]=(kwh+pv['kwh'],eur+pv['cost_eur'])
-            for hour,day,payload in db.execute('SELECT hour,day,payload FROM savings').fetchall():
-                kwh,eur=prices.get((hour,day),(0.,0.))
-                amount=json.loads(payload)
-                rates[f'{hour}|{day}']=savings.convert_hour(amount,eur/kwh if kwh>0 else 0.)
+            hours=[(hour,day,json.loads(payload)) for hour,day,payload in db.execute('SELECT hour,day,payload FROM savings')]
+            # The tariff an hour was booked with: from its ledger rows, else from its own costs, else of the closest hour.
+            prices=stock_history.tariffs(self.energy_rows(db))[0]
+            for hour,day,amount in hours:
+                if (hour,day) not in prices and (price:=savings.booked_feed_in(amount)) is not None:
+                    prices[hour,day]=price
+            nearest=stock_history.Nearest(prices)
+            for hour,day,amount in hours:
+                price=prices.get((hour,day))
+                rates[f'{hour}|{day}']=savings.convert_hour(amount,price if price is not None else nearest.at(hour) or 0.,
+                                                            estimated=price is None)
                 db.execute('UPDATE savings SET payload=? WHERE hour=? AND day=?',(json.dumps(amount),hour,day))
             self.savings.convert_sessions(rates)
             db.execute("INSERT OR REPLACE INTO meta VALUES ('savings',?)",(json.dumps(self.savings.state()),))
@@ -231,7 +250,7 @@ class Accounting:
         amount = json.loads(payload)
         source = amount['sources']['battery']
         untracked = source.get('grid_kwh', 0.) - sum(lot['kwh'] for lot in source.get('grid_charges', {}).values())
-        if (consumer not in FLOW_ROWS and untracked > 1e-9
+        if (consumer not in (EXPORT, STORAGE) and untracked > 1e-9
                 and any(row.get('grid_price_source') == 'fixed' for row in self.settings.get('base_price_history') or [])):
             effective = self.effective() or self.settings
             key = (effective['charge_efficiency'], effective['discharge_efficiency'])
@@ -355,7 +374,8 @@ class Accounting:
         return price/100/effective['charge_efficiency'] if price is not None and effective is not None else None
 
     def value_unknown(self,row,effective):
-        if self.stock is None: return
+        """Value stock of unknown cost; returns the rate [EUR per stored kWh], or None without one."""
+        if self.stock is None: return None
         self.stock.setdefault('estimated',0.)
         rate=self.fallback_rate(row,effective)
         if rate is not None and self.stock['unknown']>0:
@@ -364,10 +384,11 @@ class Accounting:
             self.stock['estimated']=min(self.stock['kwh'],self.stock['estimated']+self.stock['unknown'])
             self.stock['unknown']=0.
             self.initial_pv_valued=True
-        rate=known_rate(self.stock)
-        if rate is not None:
-            self.last_rate=rate
+        known=known_rate(self.stock)
+        if known is not None:
+            self.last_rate=known
             if self.stock['unknown']==0: self.initial_pv_valued=True
+        return rate
 
     def reconcile_stock(self,row,effective,estimated=True):
         soc=number(row.get('battery_soc'))
@@ -735,7 +756,16 @@ class Accounting:
                 day, energy*grid_ratio, charge_efficiency, price))
             self.stock["unknown"] += energy*charge_efficiency*min(1.,1-known_ratio+grid_ratio*unknowns["grid"]+pv_ratio*unknowns["pv"])
             if row.get('estimated'): self.stock['estimated']=min(self.stock['kwh'],self.stock.get('estimated',0)+energy*charge_efficiency)
-            self.value_unknown(row,effective)
+            rate=self.value_unknown(row,effective)
+            source=outputs[STORAGE]['sources']['unknown']
+            if rate is not None and source['kwh']>0:
+                # Its withdrawal will cost this amount; like stored PV it is credited until then.
+                value=source['kwh']*charge_efficiency*rate
+                source.update(cost_eur=value,cost_unknown_kwh=0.,estimated_kwh=source['kwh'])
+                total=outputs[STORAGE]
+                total['cost_eur']+=value
+                total['cost_unknown_kwh']=max(0.,total['cost_unknown_kwh']-source['kwh'])
+                total['estimated_kwh']=min(total['kwh'],max(total['estimated_kwh'],source['kwh']))
         return outputs
 
     def estimate_unpriced_battery(self,amount,now):

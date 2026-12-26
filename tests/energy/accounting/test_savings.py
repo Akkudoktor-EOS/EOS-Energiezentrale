@@ -561,7 +561,152 @@ def test_hours_of_the_version_that_counted_the_export_twice_are_converted_once()
 def test_an_open_session_of_that_version_is_corrected_with_converted_costs():
     model = savings.SavingsModel({'sessions': {'car': {**savings.SavingsModel.new_session(20), 'marginal_eur': 1.,
                                                        'slots': {'1|d': [4., 1., 4., 1., .3], '2|d': [2., .6]}}}})
-    model.convert_sessions({'1|d': .08, '2|d': .08})
+    # The second hour does not know its import; all of it counts as imported.
+    model.convert_sessions({'1|d': (.08, 0.), '2|d': (.08, 1.)})
     session = model.sessions['car']
     assert session['slots']['1|d'].eur == pytest.approx(1. - 3 * .08) and session['slots']['2|d'].eur == .6
     assert session['marginal_eur'] == pytest.approx(1. - 3 * .08)
+
+
+IDLE = {'solar': 0, 'grid': 0, 'house': 0, 'heat': 0, 'car': 0, 'house_total': 0, 'price': 30}
+STORAGE = {'battery': {'min_soc': 0, 'max_soc': 100, 'charge_w': 5000, 'discharge_w': 5000}}
+PV_CHARGE = {**IDLE, 'solar': 5000, 'battery_charge': 5000}
+GRID_CHARGE = {**IDLE, 'grid': 5000, 'battery_charge': 5000, 'price': 20}
+SOLD = {**IDLE, 'grid': -4000, 'battery_discharge': 4000}
+SOLD_AND_USED = {**IDLE, 'grid': -2000, 'battery_discharge': 4000, 'house': 2000, 'house_total': 2000}
+
+
+def as_booked_before(ledger, change=lambda amount: None, keep_imports=True):
+    """Turn a ledger into one of the version that counted the lost export twice; returns nothing."""
+    with closing(ledger.connect()) as db, db:
+        db.execute("DELETE FROM energy WHERE consumer='exported_stock'")
+        db.execute("DELETE FROM meta WHERE key='exported_stock'")
+        for hour, day, payload in db.execute("SELECT hour,day,payload FROM energy WHERE consumer='storage'").fetchall():
+            amount = json.loads(payload)
+            unknown = amount['sources']['unknown']
+            amount['cost_eur'] -= unknown['cost_eur']
+            amount['cost_unknown_kwh'] += unknown['kwh']
+            unknown.update(cost_eur=0., cost_unknown_kwh=unknown['kwh'], estimated_kwh=0.)
+            db.execute("UPDATE energy SET payload=? WHERE hour=? AND day=? AND consumer='storage'", (json.dumps(amount), hour, day))
+        for hour, day, payload in db.execute('SELECT hour,day,payload FROM savings').fetchall():
+            amount = json.loads(payload)
+            kept = (amount['sim_direct_kwh'] + amount['sim_charge_kwh']) * .08
+            own = 0.
+            for value in amount['vehicles'].values():
+                share = (value['kwh'] - value['import_kwh']) * .08
+                value['eur'] += share
+                own += share
+                if not keep_imports:
+                    del value['import_kwh'], value['import_eur']
+            amount['full_eur'] += kept
+            amount['rest_eur'] += kept - own
+            if not keep_imports:
+                for name in savings.IMPORTS:
+                    del amount[name]
+            change(amount)
+            db.execute('UPDATE savings SET payload=? WHERE hour=? AND day=?', (json.dumps(amount), hour, day))
+        db.execute("INSERT OR REPLACE INTO meta VALUES ('savings',?)",
+                   (json.dumps({**ledger.savings.state(), 'version': savings.PV_TWICE_VERSION}),))
+
+
+def reloaded(directory, hours):
+    ledger = Accounting(directory, ZoneInfo('Europe/Berlin'))
+    return ledger, report_values(ledger.report({'period': 'day'}, NOW.replace(minute=0) + timedelta(hours=hours)))
+
+
+@pytest.mark.parametrize('hours', [
+    [PV_CHARGE, SOLD],
+    [GRID_CHARGE, SOLD],
+    # Mixed content: PV at 8 ct and grid at 20 ct, sold alone and together with the use of the house.
+    [PV_CHARGE, GRID_CHARGE, SOLD, SOLD],
+    [GRID_CHARGE, PV_CHARGE, SOLD_AND_USED, SOLD],
+    [PV_CHARGE, SOLD, GRID_CHARGE, SOLD_AND_USED, SOLD]])
+@pytest.mark.parametrize('efficiency', [1., .9])
+def test_hours_before_the_update_get_the_cost_of_the_battery_energy_they_sold(hours, efficiency):
+    settings = {'charge_efficiency': efficiency, 'discharge_efficiency': efficiency}
+    with temporary_project_directory() as directory:
+        ledger, expected, _ = booked_hours(directory, [(values, STORAGE) for values in hours], settings)
+        as_booked_before(ledger)
+        for _ in range(2):
+            ledger, result = reloaded(directory, len(hours))
+            assert result['balance']['net_eur'] == pytest.approx(expected['balance']['net_eur'], abs=.004)
+            assert result['savings']['saving_eur'] == pytest.approx(expected['savings']['saving_eur'], abs=.004)
+            assert result['savings']['estimated'] and result['balance']['estimated']
+        # A fixed tariff entered later reprices the grid energy that was sold, like the energy that was used.
+        ledger.configure(fixed_tariff(40))
+        _, later = reloaded(directory, len(hours))
+    charged = sum(values is GRID_CHARGE for values in hours)
+    if charged and hours.count(SOLD) == 1 and len(hours) == 2:
+        sold = min(4, 5 * efficiency ** 2)
+        assert later['balance']['net_eur'] == pytest.approx(sold / efficiency ** 2 * .40 - 4 * .08, abs=.01)
+
+
+def test_the_hour_of_the_update_is_completed_only_by_what_is_missing():
+    with temporary_project_directory() as directory:
+        ledger, expected, _ = booked_hours(directory, [(PV_CHARGE, STORAGE), (SOLD, STORAGE)])
+        with closing(ledger.connect()) as db, db:
+            hour, payload = db.execute("SELECT hour,payload FROM energy WHERE consumer='exported_stock'").fetchone()
+            amount = json.loads(payload)
+            for values in (amount, amount['sources']['battery']):
+                values.update({key: value / 4 for key, value in values.items() if isinstance(value, float)})
+            db.execute("UPDATE energy SET payload=? WHERE hour=? AND consumer='exported_stock'", (json.dumps(amount), hour))
+            db.execute("DELETE FROM meta WHERE key='exported_stock'")
+        _, result = reloaded(directory, 2)
+    assert result['balance']['net_eur'] == pytest.approx(expected['balance']['net_eur'], abs=.004)
+
+
+@pytest.mark.parametrize('before_update', [False, True])
+def test_charging_with_an_open_balance_is_credited_with_what_its_withdrawal_costs(before_update):
+    hours = [({**IDLE, 'solar': 5000, 'battery_charge': 4000, 'house': 1000, 'house_total': 0}, STORAGE),
+             ({**IDLE, 'battery_discharge': 4000, 'house': 4000, 'house_total': 4000}, STORAGE)]
+    with temporary_project_directory() as directory:
+        ledger, result, money = booked_hours(directory, hours)
+        if before_update:
+            as_booked_before(ledger)
+            _, result = reloaded(directory, 2)
+    # Nothing was bought or sold: the battery only moved energy.
+    assert money == 0 and result['balance']['net_eur'] == pytest.approx(0, abs=.004)
+    assert result['savings']['actual_eur'] == pytest.approx(0, abs=.004) and result['savings']['estimated']
+
+
+def test_a_tariff_missing_in_the_ledger_is_read_from_the_costs_of_the_hour_or_of_the_closest_one():
+    # The balance never adds up: the ledger books everything as unknown, without a PV value.
+    open_balance = {**IDLE, 'solar': 5000, 'house': 4000, 'house_total': 4000}
+    with temporary_project_directory() as directory:
+        ledger, expected, _ = booked_hours(directory, [(open_balance, {'battery': None})] * 3)
+        as_booked_before(ledger)
+        _, result = reloaded(directory, 3)
+        assert expected['savings']['comparison_eur'] == pytest.approx(-.24, rel=1e-3)
+        assert result['savings']['comparison_eur'] == pytest.approx(expected['savings']['comparison_eur'])
+        assert not result['savings']['estimated']
+    with temporary_project_directory() as directory:
+        ledger, _, _ = booked_hours(directory, [(open_balance, {'battery': None})] * 3)
+        first = []
+
+        def without_costs(amount):
+            # An hour that no longer shows its tariff takes the one of its neighbour, visibly estimated.
+            if not first:
+                first.append(True)
+                del amount['full_import_eur']
+        as_booked_before(ledger, without_costs)
+        _, result = reloaded(directory, 3)
+        assert result['savings']['comparison_eur'] == pytest.approx(-.24, rel=1e-3) and result['savings']['estimated']
+
+
+def test_the_split_of_hours_without_vehicle_imports_is_approximated_and_marked():
+    with temporary_project_directory() as directory:
+        ledger, expected, _ = booked_hours(directory, vehicle_later(12))
+        as_booked_before(ledger, keep_imports=False)
+        _, result = reloaded(directory, 2)
+    for key in ('saving_eur', 'car_eur', 'other_eur'):
+        assert result['savings'][key] == pytest.approx(expected['savings'][key], abs=1e-6)
+    assert result['savings']['estimated']
+
+
+def test_an_hour_without_vehicle_imports_counts_the_import_of_the_home_as_theirs_first():
+    amount = {'sim_direct_kwh': 6., 'sim_charge_kwh': 0., 'sim_import_kwh': 4., 'full_eur': 2., 'rest_eur': 1., 'seconds': 3600.,
+              'vehicles': {'car': {'kwh': 8., 'eur': 1.}}}
+    assert savings.convert_hour(amount, .08) == (.08, .5)
+    assert amount['vehicles']['car']['eur'] == pytest.approx(1 - 4 * .08)
+    assert amount['full_eur'] == pytest.approx(2 - 6 * .08) and amount['estimated_seconds'] == 3600.
+    assert amount['full_eur'] - amount['rest_eur'] == pytest.approx(amount['vehicles']['car']['eur'])

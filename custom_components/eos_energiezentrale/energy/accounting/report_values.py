@@ -218,7 +218,7 @@ def balance_values(report, consumers=('house', 'heat', 'car')):
         'cost_eur': used['cost_eur'], 'savings_eur': savings, 'net_eur': net_energy + base,
         # What the net counts besides consumer costs and credit: PV value taken out, cost of exported battery energy.
         'net_correction_eur': net_energy - used['cost_eur'] + export['cost_eur'],
-        'cost_partial': unknown > .0001, 'estimated': used.get('estimated_kwh', 0) + export.get('estimated_kwh', 0) > 0,
+        'cost_partial': unknown > .0001, 'estimated': sum(row.get('estimated_kwh', 0) for row in (used, export, exported_stock, storage['sources']['unknown'])) > 0,
         'bins': [bins[key] for key in sorted(bins)],
     }
 
