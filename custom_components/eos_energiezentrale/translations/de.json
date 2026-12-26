@@ -324,6 +324,16 @@
           "plugin": "Steht dein Gerät nicht in der Liste, nimm „Anderer Speicher über Home Assistant“."
         }
       },
+      "storage_address": {
+        "title": "Speicher: Adresse",
+        "description": "Wo ist der Speicher in deinem Heimnetz zu finden? Hat die Suche ein passendes Gerät gefunden, ist die Adresse schon eingetragen. Danach fragt EOS das Gerät nach Größe und Leistung.\n\nBleibt das Feld ohne weiteren Hinweis leer, wurde nichts gefunden. Meist ist dann am Gerät „Modbus TCP“ noch ausgeschaltet.",
+        "data": {
+          "host": "Adresse des Geräts im Heimnetz"
+        },
+        "data_description": {
+          "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers."
+        }
+      },
       "storage_basics": {
         "title": "Speicher: Eckdaten",
         "description": "Wie viel Strom passt in den Speicher? Das steht im Datenblatt oder in der App des Herstellers. Den Mindest-Ladestand stellst du danach auf der Geräteseite ein.",
@@ -3173,10 +3183,14 @@
       "fee_needed": "Bitte den Aufschlag eintragen. Er steht im Vertrag oder Preisblatt deines Anbieters.",
       "feedin_price_needed": "Bitte die Vergütung je kWh eintragen, z. B. 8,03. Bekommst du nichts, wähle „Keine Vergütung“.",
       "capacity_missing": "Bitte die Größe in kWh eintragen. Sie steht im Datenblatt oder in der App des Herstellers.",
+      "inverter_has_storage": "Dieser Wechselrichter hat einen Akku. Lege ihn stattdessen über „Speicher hinzufügen“ an, sonst plant EOS den Akku nicht ein. Willst du nur die PV-Werte, sende die Seite noch einmal ab.",
       "device_unreachable": "Unter dieser Adresse antwortet das Gerät nicht. Stimmt die Adresse, und ist Modbus TCP am Gerät eingeschaltet? Ist es nur gerade aus, sende die Seite noch einmal ab.",
       "st_needed": "Bitte den Normaltarif (ST) eintragen. Er steht im Preisblatt deines Netzbetreibers.",
       "state_values_needed": "Mit Betriebszustand sind beide Zustandslisten nötig, ohne bleiben beide leer.",
       "program_required": "Bitte ein Programm wählen.",
+      "address_in_use": "Dieses Gerät ist schon eingerichtet. Sind es wirklich zwei Geräte unter dieser Adresse, sende die Seite noch einmal ab und gib ihnen später verschiedene Ports oder Modbus-Adressen.",
+      "address_duplicate": "Ein anderes Gerät ist schon mit dieser Adresse, diesem Port und dieser Modbus-Adresse eingerichtet. Ändere eine der Angaben.",
+      "device_configured": "Das gefundene Gerät ist schon eingerichtet. Du findest es auf der Integrationsseite. Willst du ein weiteres hinzufügen, trage seine Adresse ein.",
       "wallbox_shared": "Diese Wallbox ist schon bei „{other}“ eingetragen. Jede Wallbox gehört nur zu einem E-Auto. Ändere die Felder oder wähle unten, wie es weitergehen soll.",
       "wallbox_shared_advanced": "Ein Wert unter „Erweitert“ gehört schon zur Wallbox von „{other}“. Jede Wallbox gehört nur zu einem E-Auto. Ändere ihn dort oder wähle unten, wie es weitergehen soll."
     },
@@ -4295,6 +4309,7 @@
         "fronius_modbus": "Fronius GEN24 – direkt am Gerät (Modbus)",
         "generic": "Anderer Speicher über Home Assistant",
         "huawei_modbus": "Huawei SUN2000/LUNA2000 (Modbus)",
+        "sma_modbus": "SMA-Speicher oder -Hybridwechselrichter (Modbus)",
         "solarassistant": "Deye, Sunsynk, Sol-Ark – über SolarAssistant in Home Assistant",
         "victron_gx": "Victron – über die Integration „Victron GX“",
         "victron_ha": "Victron – über die Integration „Victron MQTT“ (HACS)",
@@ -4307,7 +4322,8 @@
         "deye_modbus": "Deye (Modbus)",
         "fronius_modbus": "Fronius (Modbus)",
         "generic": "Anderer Wechselrichter über Home Assistant",
-        "huawei_modbus": "Huawei SUN2000 (Modbus)"
+        "huawei_modbus": "Huawei SUN2000 (Modbus)",
+        "sma_modbus": "SMA (Modbus)"
       }
     },
     "plugin_choice_wallbox": {
@@ -4487,6 +4503,7 @@
         "deye": "Deye",
         "fronius": "Fronius",
         "huawei": "Huawei",
+        "sma": "SMA",
         "victron": "Victron",
         "other": "Anderer Hersteller (über Home Assistant)",
         "solaredge": "SolarEdge"
@@ -4589,6 +4606,16 @@
           },
           "data_description": {
             "plugin": "Steht dein Gerät nicht in der Liste, nimm „Anderer Speicher über Home Assistant“."
+          }
+        },
+        "address": {
+          "title": "Speicher: Adresse",
+          "description": "Wo ist der Speicher in deinem Heimnetz zu finden? Hat die Suche ein passendes Gerät gefunden, ist die Adresse schon eingetragen. Danach fragt EOS das Gerät nach Größe und Leistung.\n\nBleibt das Feld ohne weiteren Hinweis leer, wurde nichts gefunden. Meist ist dann am Gerät „Modbus TCP“ noch ausgeschaltet.",
+          "data": {
+            "host": "Adresse des Geräts im Heimnetz"
+          },
+          "data_description": {
+            "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers."
           }
         },
         "reconfigure": {
@@ -7067,7 +7094,10 @@
         "advanced_invalid": "Unter „Erweitert“ passt ein Wert nicht. Bitte dort prüfen; leere Felder und die Vorgaben funktionieren.",
         "other_page_invalid": "Dafür fehlt noch ein Wert auf einer anderen Seite (Messwerte oder Steuerung). Bitte dort ergänzen.",
         "capacity_missing": "Bitte die Größe in kWh eintragen. Sie steht im Datenblatt oder in der App des Herstellers.",
-        "device_unreachable": "Unter dieser Adresse antwortet das Gerät nicht. Stimmt die Adresse, und ist Modbus TCP am Gerät eingeschaltet? Ist es nur gerade aus, sende die Seite noch einmal ab."
+        "device_unreachable": "Unter dieser Adresse antwortet das Gerät nicht. Stimmt die Adresse, und ist Modbus TCP am Gerät eingeschaltet? Ist es nur gerade aus, sende die Seite noch einmal ab.",
+        "address_in_use": "Dieses Gerät ist schon eingerichtet. Sind es wirklich zwei Geräte unter dieser Adresse, sende die Seite noch einmal ab und gib ihnen später verschiedene Ports oder Modbus-Adressen.",
+        "address_duplicate": "Ein anderes Gerät ist schon mit dieser Adresse, diesem Port und dieser Modbus-Adresse eingerichtet. Ändere eine der Angaben.",
+        "device_configured": "Das gefundene Gerät ist schon eingerichtet. Du findest es auf der Integrationsseite. Willst du ein weiteres hinzufügen, trage seine Adresse ein."
       },
       "abort": {
         "invalid_plugin": "Dieses Plugin gibt es nicht.",
@@ -7215,7 +7245,9 @@
         "value_rejected": "Dieser Wert passt nicht zum Gerät. Bitte prüfen.",
         "other_page_invalid": "Dafür fehlt noch ein Wert auf einer anderen Seite (Messwerte oder Steuerung). Bitte dort ergänzen.",
         "capacity_missing": "Bitte die Größe in kWh eintragen. Sie steht im Datenblatt oder in der App des Herstellers.",
-        "device_unreachable": "Unter dieser Adresse antwortet das Gerät nicht. Stimmt die Adresse, und ist Modbus TCP am Gerät eingeschaltet? Ist es nur gerade aus, sende die Seite noch einmal ab."
+        "inverter_has_storage": "Dieser Wechselrichter hat einen Akku. Lege ihn stattdessen über „Speicher hinzufügen“ an, sonst plant EOS den Akku nicht ein. Willst du nur die PV-Werte, sende die Seite noch einmal ab.",
+        "device_unreachable": "Unter dieser Adresse antwortet das Gerät nicht. Stimmt die Adresse, und ist Modbus TCP am Gerät eingeschaltet? Ist es nur gerade aus, sende die Seite noch einmal ab.",
+        "address_duplicate": "Ein anderes Gerät ist schon mit dieser Adresse, diesem Port und dieser Modbus-Adresse eingerichtet. Ändere eine der Angaben."
       },
       "abort": {
         "invalid_plugin": "Dieses Plugin gibt es nicht.",

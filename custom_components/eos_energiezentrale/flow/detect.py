@@ -67,7 +67,8 @@ INTEGRATIONS = {
     # A HACS integration has the same domain; its measurements fit too, its selections have other options.
     'solaredge_modbus': Integration(STORAGE, 'solaredge_ha', True,
                                     keys=(('soc', 'state_of_energy'), ('battery_power', 'dc_power'))),
-    'sma': Integration(STORAGE, None, True),
+    # Reads the inverter's own web interface; the plugin needs Modbus TCP, which is off by default.
+    'sma': Integration(STORAGE, 'sma_modbus', True, sure=False),
     'solarman': Integration(STORAGE, None, True),
     'growatt_server': Integration(STORAGE, None, True),
     'goodwe': Integration(STORAGE, None, True),
