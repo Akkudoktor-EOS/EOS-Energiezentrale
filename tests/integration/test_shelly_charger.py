@@ -1,4 +1,6 @@
 """The Shelly EV charger ("Top AC Portable") through the Home Assistant integration ``shelly``."""
+import logging
+
 import pytest
 from homeassistant.exceptions import HomeAssistantError
 
@@ -155,6 +157,52 @@ def test_a_status_that_stays_waiting_does_not_switch_the_charger_in_every_cycle(
     now[0] += generic_wallbox.END_WAITING_GAP_S
     box.pause(box.read(ha.rows, NOW))
     assert ha.commands == 2 * both
+
+
+@pytest.fixture
+def stop_waiting(monkeypatch, caplog):
+    """Stop the charger again after the gap; returns the levels logged by that stop."""
+    caplog.set_level(logging.INFO, logger=generic_wallbox.__name__)
+    now = [1000.0]
+    monkeypatch.setattr(generic_wallbox, 'monotonic', lambda: now[0])
+
+    def stop(box, ha):
+        caplog.clear()
+        now[0] += generic_wallbox.END_WAITING_GAP_S
+        box.pause(box.read(ha.rows, NOW))
+        return [record.levelname for record in caplog.records if record.name == generic_wallbox.__name__]
+    return stop
+
+
+def test_ending_the_waiting_is_logged_once_and_warned_about_once_if_it_does_not_help(stop_waiting):
+    box, ha, _ = driver('charger_wait')
+    assert [stop_waiting(box, ha) for _ in range(4)] == [['INFO'], ['WARNING'], [], []]
+
+
+@pytest.mark.parametrize('between, expected', [
+    ('charger_end', ['INFO']), ('charger_free', ['INFO']), ('unavailable', ['WARNING'])])
+def test_a_new_waiting_is_logged_again_but_an_outage_does_not_end_it(stop_waiting, between, expected):
+    box, ha, ids = driver('charger_wait')
+    assert stop_waiting(box, ha) == ['INFO']
+    ha.rows[ids['status']] = row(between)
+    box.read(ha.rows, NOW)
+    ha.rows[ids['status']] = row('charger_wait')
+    assert stop_waiting(box, ha) == expected
+
+
+def test_a_new_start_is_a_new_waiting_for_the_log(stop_waiting):
+    box, ha, _ = driver('charger_wait')
+    assert stop_waiting(box, ha) == ['INFO']
+    box.charge(16, box.read(ha.rows, NOW))
+    assert stop_waiting(box, ha) == ['INFO']
+
+
+def test_a_normal_stop_and_shadow_mode_log_no_end_of_the_waiting(stop_waiting):
+    box, ha, _ = driver('charger_charging', power=5.5, enabled='on')
+    assert stop_waiting(box, ha) == []
+    box, ha, _ = driver('charger_wait')
+    ha.shadow = True
+    assert [stop_waiting(box, ha) for _ in range(3)] == [[], [], []]
 
 
 def test_a_new_start_can_be_stopped_at_once_although_the_waiting_was_just_ended():

@@ -1381,6 +1381,10 @@ weiteres „Aus“ ignoriert er dann. Das Plugin wertet diesen Zustand deshalb a
 und schaltet zum Beenden kurz ein und wieder aus, höchstens alle 30 s. Das „Aus“ folgt auch, wenn
 das „Ein“ nicht bestätigt wird.
 
+Nach dem Ausschalten der Regelung wiederholt die Energiezentrale das nicht. Meldet der Charger
+dann weiter `charger_wait`, kann das Auto später trotzdem laden: Stecker ziehen oder den Schalter
+„Wird geladen“ in Home Assistant kurz ein- und wieder ausschalten.
+
 Geprüft an einem dreiphasigen Charger mit einem Mercedes EQE: An- und Abstecken erkannt,
 Laden mit 6 A (4,0 kW), 8 A (5,0 kW) und 16 A (10,4 kW), Beenden und Neustart. Das
 beschriebene Verhalten beim Warten zeigte Firmware 2.0.0 (Beta); mit 2.2.0 blieb der

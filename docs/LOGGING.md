@@ -364,6 +364,14 @@ Neustart mit simuliertem Ausstecken (höchstens zwei je Fahrzeugsitzung) als INF
 `go-e simulated unplugging` mit Versuchsnummer und Fahrzeugzustand im Log,
 einschließlich, ob die go-e-Einstellung `sua` dafür eingeschaltet wurde.
 
+Das Plugin `generic` schaltet einen Shelly EV Charger, der auf das Auto wartet
+(`charger_wait`) und dessen Schalter schon „aus“ meldet, zum Beenden kurz ein und wieder
+aus. Der erste Versuch steht als INFO-Eintrag `Waiting charger is switched on and off` im
+Log. Wartet der Charger beim nächsten Versuch noch immer, folgt einmal die Warnung
+`Charger still waits for the vehicle`: Das Auto könnte trotz Stopp laden. Weitere Versuche
+erscheinen nicht, bis der Charger das Warten verlässt oder die Energiezentrale das Laden
+neu freigibt. Im Probebetrieb entfallen beide Einträge.
+
 Gibt die Wallbox seit drei Minuten bestätigt frei, will die Energiezentrale laden und
 nimmt das angeschlossene Fahrzeug höchstens 30 W auf, erscheint der Hinweis
 `vehicle_idle` („Fahrzeug lädt trotz Freigabe nicht“, Kennung `system/vehicle_idle`
@@ -678,6 +686,13 @@ power for 60 seconds (at most two until the vehicle is unplugged or charges with
 power for 60 seconds; a brief "charging" report after a restart does not count) is logged at INFO as
 `go-e simulated unplugging` with attempt number and vehicle state, including whether
 the charger setting `sua` was switched on for it.
+
+To stop a Shelly EV charger that waits for the vehicle (`charger_wait`) while its switch
+already reports "off", the plugin `generic` switches it on and off again. The first attempt
+is logged at INFO as `Waiting charger is switched on and off`. If the charger still waits at
+the next attempt, the warning `Charger still waits for the vehicle` follows once: the vehicle
+may charge despite the stop. Further attempts are not logged until the charger leaves the
+waiting or the Energiezentrale releases the charge again. Shadow mode logs neither.
 
 If the wallbox has confirmed the release for three minutes, the Energiezentrale wants
 to charge and the connected vehicle takes at most 30 W, the warning notice

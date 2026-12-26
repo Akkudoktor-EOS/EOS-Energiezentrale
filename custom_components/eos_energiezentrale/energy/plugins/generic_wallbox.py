@@ -35,6 +35,8 @@ END_WAITING_GAP_S = 30
 class GenericWallbox(EntityWallbox):
     # When the waiting of a charger was last ended (monotonic).
     waiting_ended_at = None
+    # Attempts to end the current waiting, for the log.
+    waiting_attempts = 0
     info = PluginInfo("generic","Generic Home Assistant wallbox","wallbox")
     configuration = (
         PluginField("power","Charging power",domains=("sensor",)),
@@ -93,6 +95,8 @@ class GenericWallbox(EntityWallbox):
                 elif key in {'phases','phase_feedback'} and number(value) not in (1,3): reason='invalid_value'
             if reason: self._control_problems.append({'parameter':key,'reason':reason})
         state = super()._read(states,now)
+        if state.status not in WAITING and self.status_map.get(state.status,"unknown") not in {"unknown","unavailable"}:
+            self.waiting_attempts = 0
         if not self.controlled:
             # Measured only: the status or plug sensor says whether a vehicle is connected.
             raw = states.get(self.ids["status"],{}).get("state","") if self.ids["status"] else ""
@@ -143,6 +147,7 @@ class GenericWallbox(EntityWallbox):
         """
         enable = self.ids["enable"]
         self.waiting_ended_at = monotonic()
+        self._log_end_waiting()
         self._operation_context={'stage':'stop_request','parameter':'enable'}
         self.pending_start.begin()
         try:
@@ -153,10 +158,21 @@ class GenericWallbox(EntityWallbox):
         self._operation_context={'stage':'stop_confirmation','parameter':'enable'}
         self.pending_start.stop(self.ha,enable)
 
+    def _log_end_waiting(self):
+        """Log the first attempt, and once that it did not help; further ones stay silent."""
+        if self._shadowed(): return  # Nothing is switched.
+        self.waiting_attempts += 1
+        if self.waiting_attempts == 1:
+            _LOGGER.info('Waiting charger is switched on and off to stop it: it ignores "off" while its switch is off')
+        elif self.waiting_attempts == 2:
+            _LOGGER.warning('Charger still waits for the vehicle after being switched on and off to stop it; '
+                            'the vehicle may start to charge. Further attempts are not logged')
+
     @plugin_operation('charge')
     def _charge(self,amps,state):
         # A new start may wait again: ending it must not wait for the end of the gap.
         self.waiting_ended_at = None
+        self.waiting_attempts = 0
         if not self.controlled: raise UnsupportedFeature("wallbox control")
         return super()._charge(amps,state)
 
