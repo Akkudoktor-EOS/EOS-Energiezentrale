@@ -1290,8 +1290,8 @@ bleibt alles wie bisher): Der Speicher folgt weiter dem letzten gültigen Plan, 
 bis eine Stunde nach dessen Berechnung, danach greift der
 [Ausfallschutz](#ladestand-halten-und-ausfallschutz). Ein Fahrzeug folgt ihm noch fünf
 Minuten und kann danach wie bei einem Ausfall von EOS ersatzweise laden. Das Panel nennt
-die Ursache. Gibt es noch keinen brauchbaren Plan, etwa direkt nach einem Neustart, wartet
-die Regelung wie bei einem fehlenden Plan.
+die Ursache. Gibt es nach einem Neustart noch keinen Plan mit Ladestand, beginnt die Regelung
+trotzdem: der Speicher im Ausfallschutz, ein Fahrzeug nach seinem Plan.
 
 Die Energiezentrale überträgt deshalb automatisch, was sie selbst geprüft gemessen hat:
 

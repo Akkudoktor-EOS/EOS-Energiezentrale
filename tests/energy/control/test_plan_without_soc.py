@@ -118,15 +118,26 @@ def test_the_next_plan_with_the_state_of_charge_counts_at_once(directory):
     assert site.eos_notices() == []
 
 
-def test_after_a_restart_control_waits_for_a_plan_with_the_state_of_charge(directory):
+def test_after_a_restart_the_storage_starts_in_its_failsafe_and_the_vehicle_on_its_plan(directory):
     site = Site(directory)
-    site.answer = site.empty()
+    site.app.set_control(vehicle=True)
+    site.answer = site.planned('FORCED_CHARGE', car='GRID_SUPPORT_IMPORT', missing=[site.storage])
+    assert site.app.restore_pending
     assert set(site.run(0, 120)) == {None}
-    assert site.view()['control_status'] == 'waiting' and not site.grid_charge_commands()
+    assert not site.app.restore_pending and site.app.live['car_mode'] == 'GRID_SUPPORT_IMPORT'
+    assert site.app.live['battery_failsafe'] == 'plan_expired' and not site.grid_charge_commands()
     assert 'notice.eos_plan_without_soc' in site.messages()
     site.answer = site.planned('NON_EXPORT')
     site.cycle(120)
-    assert site.app.live['battery_mode'] == 'NON_EXPORT' and site.view()['control_status'] == 'active'
+    assert site.app.live['battery_mode'] == 'NON_EXPORT' and site.app.live['battery_failsafe'] == 'off'
+    assert site.view()['control_status'] == 'active'
+
+
+def test_after_a_restart_control_still_waits_without_any_plan(directory):
+    site = Site(directory)
+    site.app.config.eos.plan.side_effect = TimeoutError()
+    site.run(0, 120)
+    assert site.app.restore_pending and site.view()['control_status'] == 'waiting'
 
 
 def test_a_plan_taken_while_the_soc_was_unreadable_stops_counting_once_it_is_readable(directory):

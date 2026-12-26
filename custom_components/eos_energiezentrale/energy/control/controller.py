@@ -1995,7 +1995,11 @@ class Controller:
             battery_reachable, wallbox_reachable, switch_known = self.device_readiness(states, battery, box)
             # Only the enabled areas must be ready; measurements are always needed.
             domains = self.control_domains()
-            ready = ((battery_order is not None and battery_reachable if 'battery' in domains else True)
+            # A storage EOS planned without its state of charge starts in its failsafe: the vehicle
+            # already has its instruction and must not wait for it.
+            battery_ready = 'battery' not in domains or battery_reachable and (
+                battery_order is not None or opts["battery_resource"] in self.plan_without_soc)
+            ready = (battery_ready
                      and all(live[key] is not None for key in
                              ("solar", "grid", "battery_charge", "battery_discharge"))
                      and ('vehicle' not in domains or (switch_known and (self.vehicle_connected is False or
