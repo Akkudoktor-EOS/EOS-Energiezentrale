@@ -324,6 +324,16 @@
           "plugin": "Si tu equipo no está en la lista, elige «Otra batería a través de Home Assistant»."
         }
       },
+      "storage_address": {
+        "title": "Batería: dirección",
+        "description": "¿Dónde está la batería en tu red doméstica? Si la búsqueda ha encontrado un equipo adecuado, la dirección ya está rellenada. Después EOS pregunta al equipo su capacidad y su potencia.\n\nSi el campo está vacío y no hay ningún otro aviso, no se ha encontrado nada. Lo más habitual es que «Modbus TCP» siga desactivado en el equipo.",
+        "data": {
+          "host": "Dirección del equipo en tu red doméstica"
+        },
+        "data_description": {
+          "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante."
+        }
+      },
       "storage_basics": {
         "title": "Batería: datos clave",
         "description": "¿Cuánta electricidad cabe en la batería? Está en la ficha técnica o en la app del fabricante. El nivel mínimo de carga lo ajustas después en la página del dispositivo.",
@@ -2815,7 +2825,8 @@
           "configure_meter_values": "Configurar mediciones",
           "tls_cert": "Certificado TLS (opcional)",
           "tls_key": "Clave TLS (opcional)",
-          "switch": "Interruptor del enchufe"
+          "switch": "Interruptor del enchufe",
+          "shared_wallbox": "Cómo continuar"
         },
         "data_description": {
           "resource": "EOS ya conoce vehículos. La primera entrada crea uno nuevo; las demás son los existentes.",
@@ -2845,7 +2856,8 @@
           "tls_cert": "Ruta del archivo de certificado para una conexión cifrada.",
           "tls_key": "Ruta del archivo con la clave privada.",
           "switch": "Interruptor que enciende y apaga el enchufe.",
-          "max_current_a": "11 kW = 16, 22 kW = 32. Si no lo sabes: 16."
+          "max_current_a": "11 kW = 16, 22 kW = 32. Si no lo sabes: 16.",
+          "shared_wallbox": "Otro coche no necesita un cargador propio: el panel o su sensor de enchufado lo asignan al cargador en el que está."
         },
         "sections": {
           "advanced": {
@@ -3171,10 +3183,16 @@
       "fee_needed": "Introduce el recargo. Está en el contrato o la hoja de precios de tu comercializadora.",
       "feedin_price_needed": "Introduce la compensación por kWh, p. ej. 8,03. Si no recibes nada, elige «Sin compensación».",
       "capacity_missing": "Introduce el tamaño en kWh. Está en la ficha técnica o en la app del fabricante.",
+      "inverter_has_storage": "Este inversor tiene una batería. Añádelo con «Añadir batería»; si no, EOS no planifica la batería. Si solo quieres los valores fotovoltaicos, envía la página otra vez.",
       "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez.",
       "st_needed": "Introduce la tarifa normal (ST). Figura en la hoja de precios de tu operador de red.",
       "state_values_needed": "Con un estado de funcionamiento se necesitan ambas listas de estados; sin él, ambas quedan vacías.",
-      "program_required": "Elige un programa."
+      "program_required": "Elige un programa.",
+      "address_in_use": "Este equipo ya está configurado. Si de verdad hay dos equipos en esta dirección, envía la página otra vez y dales después puertos o direcciones Modbus distintos.",
+      "address_duplicate": "Ya hay otro equipo configurado con esta dirección, este puerto y esta dirección Modbus. Cambia uno de estos datos.",
+      "device_configured": "El equipo encontrado ya está configurado. Lo encuentras en la página de la integración. Para añadir otro, introduce su dirección.",
+      "wallbox_shared": "Este cargador ya está asignado a «{other}». Cada cargador pertenece a un solo coche eléctrico. Cambia los campos o elige abajo cómo continuar.",
+      "wallbox_shared_advanced": "Un valor en «Avanzado» ya pertenece al cargador de «{other}». Cada cargador pertenece a un solo coche eléctrico. Cámbialo allí o elige abajo cómo continuar."
     },
     "abort": {
       "already_configured": "Ya configurado",
@@ -4291,6 +4309,7 @@
         "fronius_modbus": "Fronius GEN24 – directamente en el equipo (Modbus)",
         "generic": "Otra batería a través de Home Assistant",
         "huawei_modbus": "Huawei SUN2000/LUNA2000 (Modbus)",
+        "sma_modbus": "Batería o inversor híbrido SMA (Modbus)",
         "solarassistant": "Deye, Sunsynk, Sol-Ark – mediante SolarAssistant en Home Assistant",
         "victron_gx": "Victron – mediante la integración «Victron GX»",
         "victron_ha": "Victron – mediante la integración «Victron MQTT» (HACS)",
@@ -4303,7 +4322,8 @@
         "deye_modbus": "Deye (Modbus)",
         "fronius_modbus": "Fronius (Modbus)",
         "generic": "Otro inversor mediante Home Assistant",
-        "huawei_modbus": "Huawei SUN2000 (Modbus)"
+        "huawei_modbus": "Huawei SUN2000 (Modbus)",
+        "sma_modbus": "SMA (Modbus)"
       }
     },
     "plugin_choice_wallbox": {
@@ -4444,6 +4464,7 @@
         "manual": "Introducir otro a mano",
         "manual_storage": "Introducir una batería a mano",
         "manual_vehicle": "Introducir un coche eléctrico a mano",
+        "manual_vehicle_more": "Introducir otro coche eléctrico a mano",
         "manual_appliance": "Introducir un electrodoméstico a mano (p. ej. lavavajillas)",
         "found": "Home Assistant ya conoce estos dispositivos.",
         "nothing_found": "Home Assistant no ha encontrado dispositivos adecuados; puedes introducirlos a mano.",
@@ -4482,6 +4503,7 @@
         "deye": "Deye",
         "fronius": "Fronius",
         "huawei": "Huawei",
+        "sma": "SMA",
         "victron": "Victron",
         "other": "Otro fabricante (a través de Home Assistant)",
         "solaredge": "SolarEdge"
@@ -4547,6 +4569,13 @@
         "solar_only": "Detener la batería",
         "discharge_limit": "Límite de descarga 0 W"
       }
+    },
+    "shared_wallbox": {
+      "options": {
+        "change": "Cambiar los campos de arriba (otro cargador)",
+        "no_wallbox": "Guardar este coche sin cargador propio",
+        "skip": "Es el mismo coche: no añadirlo otra vez"
+      }
     }
   },
   "exceptions": {
@@ -4577,6 +4606,16 @@
           },
           "data_description": {
             "plugin": "Si tu equipo no está en la lista, elige «Otra batería a través de Home Assistant»."
+          }
+        },
+        "address": {
+          "title": "Batería: dirección",
+          "description": "¿Dónde está la batería en tu red doméstica? Si la búsqueda ha encontrado un equipo adecuado, la dirección ya está rellenada. Después EOS pregunta al equipo su capacidad y su potencia.\n\nSi el campo está vacío y no hay ningún otro aviso, no se ha encontrado nada. Lo más habitual es que «Modbus TCP» siga desactivado en el equipo.",
+          "data": {
+            "host": "Dirección del equipo en tu red doméstica"
+          },
+          "data_description": {
+            "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante."
           }
         },
         "reconfigure": {
@@ -7055,7 +7094,10 @@
         "advanced_invalid": "Un valor en «Avanzado» no encaja. Revísalo allí; los campos vacíos y los valores predefinidos funcionan.",
         "other_page_invalid": "Falta un valor en otra página (mediciones o control). Añádelo allí.",
         "capacity_missing": "Introduce el tamaño en kWh. Está en la ficha técnica o en la app del fabricante.",
-        "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez."
+        "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez.",
+        "address_in_use": "Este equipo ya está configurado. Si de verdad hay dos equipos en esta dirección, envía la página otra vez y dales después puertos o direcciones Modbus distintos.",
+        "address_duplicate": "Ya hay otro equipo configurado con esta dirección, este puerto y esta dirección Modbus. Cambia uno de estos datos.",
+        "device_configured": "El equipo encontrado ya está configurado. Lo encuentras en la página de la integración. Para añadir otro, introduce su dirección."
       },
       "abort": {
         "invalid_plugin": "Este plugin no existe.",
@@ -7203,7 +7245,9 @@
         "value_rejected": "Este valor no encaja con el equipo. Revísalo.",
         "other_page_invalid": "Falta un valor en otra página (mediciones o control). Añádelo allí.",
         "capacity_missing": "Introduce el tamaño en kWh. Está en la ficha técnica o en la app del fabricante.",
-        "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez."
+        "inverter_has_storage": "Este inversor tiene una batería. Añádelo con «Añadir batería»; si no, EOS no planifica la batería. Si solo quieres los valores fotovoltaicos, envía la página otra vez.",
+        "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez.",
+        "address_duplicate": "Ya hay otro equipo configurado con esta dirección, este puerto y esta dirección Modbus. Cambia uno de estos datos."
       },
       "abort": {
         "invalid_plugin": "Este plugin no existe.",
@@ -7294,7 +7338,8 @@
             "configure_meter_values": "Configurar mediciones",
             "tls_cert": "Certificado TLS (opcional)",
             "tls_key": "Clave TLS (opcional)",
-            "switch": "Interruptor del enchufe"
+            "switch": "Interruptor del enchufe",
+            "shared_wallbox": "Cómo continuar"
           },
           "data_description": {
             "resource": "EOS ya conoce vehículos. La primera entrada crea uno nuevo; las demás son los existentes.",
@@ -7324,7 +7369,8 @@
             "tls_cert": "Ruta del archivo de certificado para una conexión cifrada.",
             "tls_key": "Ruta del archivo con la clave privada.",
             "switch": "Interruptor que enciende y apaga el enchufe.",
-            "max_current_a": "11 kW = 16, 22 kW = 32. Si no lo sabes: 16."
+            "max_current_a": "11 kW = 16, 22 kW = 32. Si no lo sabes: 16.",
+            "shared_wallbox": "Otro coche no necesita un cargador propio: el panel o su sensor de enchufado lo asignan al cargador en el que está."
           },
           "sections": {
             "advanced": {
@@ -7485,14 +7531,17 @@
         "value_rejected": "Este valor no encaja con el equipo. Revísalo.",
         "other_page_invalid": "Falta un valor en otra página (mediciones o control). Añádelo allí.",
         "capacity_missing": "Introduce el tamaño en kWh. Está en la ficha técnica o en la app del fabricante.",
-        "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez."
+        "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez.",
+        "wallbox_shared": "Este cargador ya está asignado a «{other}». Cada cargador pertenece a un solo coche eléctrico. Cambia los campos o elige abajo cómo continuar.",
+        "wallbox_shared_advanced": "Un valor en «Avanzado» ya pertenece al cargador de «{other}». Cada cargador pertenece a un solo coche eléctrico. Cámbialo allí o elige abajo cómo continuar."
       },
       "abort": {
         "invalid_plugin": "Este plugin no existe.",
         "reconfigure_successful": "Guardado.",
         "no_wallbox": "Este vehículo no tiene wallbox propia.",
         "no_control": "Este equipo no tiene nada que controlar.",
-        "eos_unreadable": "El coche no se añadió porque no se pudo leer EOS. No se cambió nada en EOS. Inténtalo de nuevo cuando EOS responda."
+        "eos_unreadable": "El coche no se añadió porque no se pudo leer EOS. No se cambió nada en EOS. Inténtalo de nuevo cuando EOS responda.",
+        "same_vehicle": "No se añadió nada: el coche ya está configurado."
       }
     },
     "appliance": {

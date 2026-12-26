@@ -22,6 +22,13 @@ def test_import_above_the_grid_limit_is_still_covered():
     assert discharge(.2, 20000, 1000) == 2750
 
 
+def test_a_threshold_of_eos_above_the_grid_limit_leaves_no_import_above_the_limit_uncovered():
+    # EOS may plan with a higher limit than the connection has: the share is raised for 20 kW
+    # house load above the threshold as well as for 19 kW below it.
+    assert discharge(.2, 20000, 18000) == 2750
+    assert discharge(.1, 19000, 20000) == 1750
+
+
 def test_an_unrestricted_discharge_and_a_held_storage_are_unchanged():
     assert discharge(1, 6000, 1000) == 10000
     assert discharge(1, 6000, 1000, mode='NON_EXPORT') == 5000
