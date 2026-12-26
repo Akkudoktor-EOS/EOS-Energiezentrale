@@ -750,8 +750,9 @@ Grenzen:
   Steuervorgaben zyklisch und nie andere Einstellungen, auch nicht das Rückfallverhalten 41193/41195.
   SMA kennzeichnet die gefährdeten Parameter in den Registerlisten der Geräte. In der Liste des
   [Sunny Boy Storage 3.7–6.0 (V13)](https://files.sma.de/downloads/MODBUS-HTML_SBS3.7-6.0-10-V13.zip)
-  stehen alle acht Steuerregister als reine Sollwerte (WO) ohne diese Warnung, 41193 und 40210 dagegen
-  mit. Die Liste des [Sunny Tripower Smart Energy (V11)](https://files.sma.de/downloads/PARAMETER-HTML_STPxx-3SE-40_30109R_V11.zip)
+  stehen alle acht Steuerregister als reine Sollwerte (WO) ohne diese Warnung und sind als
+  „Anlagensteuerobjekt“ gekennzeichnet, 41193 und 40210 tragen dagegen die Warnung.
+  Die Liste des [Sunny Tripower Smart Energy (V11)](https://files.sma.de/downloads/PARAMETER-HTML_STPxx-3SE-40_30109R_V11.zip)
   führt nur 40149, 40151, 40795 und 40799, ebenfalls ohne Warnung. Dass die Werte nicht im Flash
   liegen, sagt SMA nicht ausdrücklich.
   Der Schreibmonitor zählt sie deshalb mit und warnt im Log, weil sie öfter als 48 Mal am Tag kommen.

@@ -602,6 +602,32 @@ def test_a_battery_that_charged_and_then_discharges_ends_the_grid_charge_sooner_
             assert driver.grid_charge_available
 
 
+def test_only_failed_grid_charges_in_a_row_count():
+    with charger() as (driver, server), frozen_clock() as advance:
+        command = BatteryCommand('grid_charge', 3000)
+
+        def fail():
+            server.reaction = 0
+            server.values.update({31393: 0, 31395: 0})
+            driver.apply(command, {})
+            driver.read({}, NOW)
+            advance(sma_modbus.START_S)
+            with pytest.raises(GridChargeUnavailable): driver.apply(command, {})
+            advance(sma_modbus.RETRY_S)
+
+        for _ in range(sma_modbus.ATTEMPTS - 1): fail()
+        # A charge that works and ends normally starts the count again.
+        driver.apply(command, {})
+        server.values.update({31393: 3000, 31395: 0})
+        driver.read({}, NOW)
+        driver.apply(BatteryCommand('block_discharge', 3000), {})
+        for _ in range(sma_modbus.ATTEMPTS - 1):
+            fail()
+            assert driver.grid_charge_available
+        fail()
+        assert not driver.grid_charge_available
+
+
 def test_a_nearly_full_battery_may_stop_charging():
     with charger({**HYBRID, 30845: sma_modbus.FULL_SOC, 31393: 0}) as (driver, server), frozen_clock() as advance:
         server.reaction = 0

@@ -365,7 +365,9 @@ class SmaModbus(BatteryDriver):
         kind=None
         if watts is not None and self.charging is not None:
             # Charging from PV before the setpoint counts is no proof, unless it is the same power.
-            if watts>=IDLE_W and abs(watts-self.charging)<=EFFECT_MARGIN_W: self.followed=True
+            if watts>=IDLE_W and abs(watts-self.charging)<=EFFECT_MARGIN_W:
+                self.followed=True
+                self.failures=0
             if watts<-EFFECT_MARGIN_W: kind='discharging'
             elif watts>self.charging+EFFECT_MARGIN_W: kind='excess'
             # A nearly full battery takes little power; that is no failure.
@@ -404,7 +406,7 @@ class SmaModbus(BatteryDriver):
         connection=self.connection
         if self.charging is not None and self._without_effect():
             # Control holds the charge instead until the next attempt.
-            self.failures=1 if self.followed else self.failures+1
+            if not self.followed: self.failures+=1
             self._stop_charging()
             self.retry_at=monotonic()+RETRY_S
             if self.failures>=ATTEMPTS: self.grid_charge=False  # Until the integration is reloaded.
