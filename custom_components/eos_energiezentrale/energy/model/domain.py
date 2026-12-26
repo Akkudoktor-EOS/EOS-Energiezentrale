@@ -147,16 +147,19 @@ def within_import_limit(command, limit, grid, discharge, charge, reserved=0, cur
     return replace(command, charge_w=target) if target > 0 else BatteryCommand("limits")
 
 
-def battery_command(order, soc, settings, pv_car, grid, discharge, charge, permit=None):
+def battery_command(order, soc, settings, pv_car, grid, discharge, charge, permit=None, shaving_discharge=None):
     """Storage command for an EOS instruction, including peak shaving requested with it.
 
     ``import_reserve_w`` in ``settings`` is load switched on but not measured yet; it counts
     against the peak shaving threshold. ``permit`` turns the power above the threshold into the
-    permitted discharge (see PeakShavingHold), by default exactly that power.
+    permitted discharge (see PeakShavingHold), by default exactly that power. ``shaving_discharge``
+    is the discharge that counts for it, by default ``discharge``.
     """
+    if shaving_discharge is None:
+        shaving_discharge = discharge
     threshold = order.peak_shaving_w if order is not None else None
     permit = permit or (lambda required: max(0, required))
-    command = mode_command(order, soc, settings, pv_car, grid, discharge, charge,
+    command = mode_command(order, soc, settings, pv_car, grid, shaving_discharge, charge,
                            permit if threshold is None else None)
     if (command is None or threshold is None
             or any(value is None for value in (grid, discharge, charge))):
@@ -166,7 +169,8 @@ def battery_command(order, soc, settings, pv_car, grid, discharge, charge, permi
         # planned share, whether it is below or above the limit of the grid connection. Only
         # import above that limit does.
         threshold = settings["grid_limit_w"]
-    excess = grid + discharge - charge - threshold
+    demand = grid + shaving_discharge - charge
+    excess = demand - threshold
     low = soc <= settings["battery_min_soc"]
     shaving = 0 if low else permit(excess)
     if excess <= 0 and shaving <= 0:
@@ -174,10 +178,17 @@ def battery_command(order, soc, settings, pv_car, grid, discharge, charge, permi
         return within_import_limit(command, threshold, grid, discharge, charge, settings.get("import_reserve_w", 0),
                                    current=command.charge_w)
     if command.mode == "grid_discharge":
+        if shaving > demand:
+            # A forced discharge is no upper bound: what the house no longer needs would be exported.
+            shaving = max(0, excess)
         return replace(command, discharge_w=max(command.discharge_w, min(settings["battery_discharge_w"], shaving)))
+    charging = command.charge_w
+    if command.mode == "grid_charge":
+        # Charging from the grid waits for the end of peak shaving, PV surplus is stored meanwhile.
+        charging = settings["battery_charge_w"] if demand < 0 else 0
     if low:
-        return BatteryCommand("limits", 0 if command.mode == "grid_charge" else command.charge_w)
-    return BatteryCommand("limits", 0 if command.mode == "grid_charge" else command.charge_w,
+        return BatteryCommand("limits", charging)
+    return BatteryCommand("limits", charging,
                           max(command.discharge_w, min(settings["battery_discharge_w"], shaving)))
 
 

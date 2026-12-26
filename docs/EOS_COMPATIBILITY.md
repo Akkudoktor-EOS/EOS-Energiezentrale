@@ -146,7 +146,10 @@ Obergrenze; nur Bezug über `grid_limit_w` deckt der Speicher darüber hinaus. M
 gedeckt, die erlaubte Entladeleistung dabei auf volle 100 W aufgerundet; verringert oder beendet wird
 die Kappung erst 300 s nach der letzten Änderung, damit eine um die Grenze schwankende Hauslast nicht
 in jedem Zyklus einen Gerätebefehl auslöst. So lange deckt der Speicher auch Bezug unterhalb der
-Grenze. `grid_limit_w` gilt unabhängig davon weiter.
+Grenze, und geplantes Netzladen wartet; PV-Überschuss lädt er weiter. Bei einer geplanten Einspeisung
+aus dem Speicher endet die Kappung sofort, wenn das Haus die Leistung nicht mehr braucht. Meldet der
+Speicher seine Leistung später als der Netzzähler, zählt nach einer Kürzung höchstens die noch
+erlaubte Entladung. `grid_limit_w` gilt unabhängig davon weiter.
 
 Anonymisierte Antworten eines echten Laufs mit zwei Speichern und zwei Fahrzeugen liegen
 in `tests/fixtures/eos/` (`solution_OHMRAKEL42.json`, `solution.json`,
@@ -391,7 +394,10 @@ empty `grid_export_rates` for the storage in EOS the plan has none either. If EO
 the storage in every mode, within its SoC and `battery_discharge_w`. A planned share of the discharge
 power (`SELF_CONSUMPTION`) stays the upper bound; only import above `grid_limit_w` is covered beyond it.
 More import is covered at once, rounded up to 100 W; less discharge follows 300 s after the last change,
-so that a load around the threshold is no command in every cycle.
+so that a load around the threshold is no command in every cycle. Planned grid charging waits that
+long, PV surplus is still stored. With a planned export from the storage, peak shaving ends at once when
+the house no longer needs the power. If the storage reports later than the grid meter, no more than the
+permitted discharge counts after a cut.
 
 ### Chart forecast from the GENETIC solution
 

@@ -870,6 +870,13 @@ class Controller:
         return (self.storage_power.metered_discharge(discharge, sample, charge, grid),
                 self.storage_power.metered_charge(charge, sample, grid))
 
+    def shaving(self, battery, grid, clock):
+        """Hold time and metered discharge of peak shaving, as arguments of ``battery_command``."""
+        # In shadow mode the storage does not follow the commands: only its own reading counts.
+        discharge = (battery.discharge if 'battery' in self.shadow_domains() else
+                     self.storage_power.shaving_discharge(battery.discharge, self.grid_sample(), battery.charge, grid))
+        return {'permit': partial(self.peak_shaving.permit, clock=clock), 'shaving_discharge': discharge}
+
     def held_charge_unsafe(self, grid):
         """Grid charging goes on during a held storage reading although the grid forbids it."""
         return self.storage_power.charge_w > 0 and (grid is None or grid > self.import_limit())
@@ -2035,8 +2042,8 @@ class Controller:
                                   daily["battery_pv_support"] and box.charging and self.pv_session,
                                   live["grid"], *self.metered_storage(battery.discharge, battery.charge, live["grid"]),
                                   # In a fleet only the common command holds, on the common meter.
-                                  None if getattr(self.config.battery, 'meter_only', False) is True
-                                  else partial(self.peak_shaving.permit, clock=clock))
+                                  **({} if getattr(self.config.battery, 'meter_only', False) is True
+                                     else self.shaving(battery, live["grid"], clock)))
         planned_command = command
         command = self.limit_import(command, live["grid"], battery.discharge, battery.charge, increase, now)
         if self.pv_support.active:

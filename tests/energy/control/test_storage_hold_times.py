@@ -1,10 +1,12 @@
 """Storage commands near a threshold: more import is covered at once, everything else waits."""
+from functools import partial
 from random import Random
+from types import SimpleNamespace
 
 import pytest
 
 from custom_components.eos_energiezentrale.energy.control.storage_power import PeakShavingHold
-from custom_components.eos_energiezentrale.energy.model.domain import GRID_CHARGE_HOLD_S
+from custom_components.eos_energiezentrale.energy.model.domain import GRID_CHARGE_HOLD_S, battery_command
 from helpers.plant import Plant, STORAGE, writes
 
 
@@ -70,3 +72,63 @@ def test_grid_charging_after_a_discharge_is_cut_when_another_load_takes_the_impo
     rows = site.run(60, 9000)
     assert rows[0]['grid'] > 12000
     assert all(row['grid'] <= 12000 for row in rows[1:])
+
+
+class LatePlant(Plant):
+    """The storage or the grid meter reports its power some cycles later than it changed."""
+    late_storage = late_meter = 0
+
+    def powers(self, house, pv):
+        car, charge, discharge, grid = super().powers(house, pv)
+        self.seen = [*getattr(self, 'seen', []), (charge, discharge, grid)]
+        charge, seen, _ = self.seen[max(0, len(self.seen) - 1 - self.late_storage)]
+        return car, charge, seen, self.seen[max(0, len(self.seen) - 1 - self.late_meter)][2]
+
+    def discharged(self, cycles):
+        """Mean power the storage really discharged with in the last ``cycles``."""
+        return sum(discharge for _, discharge, _ in self.seen[-cycles:]) / cycles
+
+
+@pytest.mark.parametrize('late', [{'late_storage': 1}, {'late_storage': 6}, {'late_meter': 1}])
+@pytest.mark.parametrize('house, needed', [(4900, 0), (6000, 1000)])
+def test_a_late_reading_does_not_keep_the_storage_discharging(tmp_path, late, house, needed):
+    site = LatePlant(tmp_path / 'site')
+    vars(site).update(late)
+    site.app.set_armed(True)
+    site.battery_plan, site.threshold = ('NON_EXPORT', 1), 5000
+    site.run(60, 4900)
+    site.run(30, 7000)
+    site.run(3600, house)
+    assert needed <= site.discharged(360) <= needed + 100
+
+
+SETTINGS = {'battery_charge_w': 5000, 'battery_discharge_w': 5000, 'battery_min_soc': 10, 'battery_max_soc': 95,
+            'grid_limit_w': 17250, 'allow_battery_export': True}
+
+
+@pytest.fixture
+def shave():
+    """Commands of one instruction with a threshold of 5000 W, on given readings and times."""
+    hold = PeakShavingHold()
+
+    def command(mode, factor, clock, grid, discharge=0, charge=0, soc=50):
+        order = SimpleNamespace(mode=mode, factor=factor, native=False, peak_shaving_w=5000, discharge_ceiling=1)
+        sent = battery_command(order, soc, SETTINGS, False, grid, discharge, charge, partial(hold.permit, clock=clock))
+        return sent.mode, sent.charge_w, sent.discharge_w
+    return command
+
+
+def test_a_forced_discharge_exports_no_more_than_planned_after_a_peak(shave):
+    assert shave('FORCED_DISCHARGE', .2, 0, 9000) == ('grid_discharge', 0, 4000)
+    # The house still needs the held power: it stays.
+    assert shave('FORCED_DISCHARGE', .2, 5, 500, discharge=4000) == ('grid_discharge', 0, 4000)
+    assert shave('FORCED_DISCHARGE', .2, 10, -3500, discharge=4000) == ('grid_discharge', 0, 1000)
+
+
+def test_pv_is_stored_while_grid_charging_waits_for_the_end_of_peak_shaving(shave):
+    assert shave('FORCED_CHARGE', 1, 0, 5050) == ('limits', 0, 100)
+    assert shave('FORCED_CHARGE', 1, 5, 4900) == ('limits', 0, 100)
+    assert shave('FORCED_CHARGE', 1, 10, -3000) == ('limits', 5000, 100)
+    # The storage takes the surplus by now.
+    assert shave('FORCED_CHARGE', 1, GRID_CHARGE_HOLD_S - 1, 0, charge=3000) == ('limits', 5000, 100)
+    assert shave('FORCED_CHARGE', 1, GRID_CHARGE_HOLD_S, 0, charge=3000)[0] == 'grid_charge'

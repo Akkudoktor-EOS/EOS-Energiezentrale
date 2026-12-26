@@ -175,6 +175,22 @@ class StoragePower:
                 return discharge
         return max(discharge, self.discharge_before_w)
 
+    def shaving_discharge(self, discharge, sample, charge=None, grid=None):
+        """Discharge in the grid reading for peak shaving, which holds a value that is too high.
+
+        A storage that reports later than the meter still names its former power after a cut. Once
+        the meter can show the cut, no more than the permitted discharge counts; otherwise the end
+        of a discharge would look like new import and start the next one."""
+        metered = self.metered_discharge(discharge, sample, charge, grid)
+        if metered is None or self.allowed_w is None or metered <= self.allowed_w + GRID_RISE_MARGIN_W:
+            return metered
+        shown = reflects(sample, self.discharge_since)
+        if not shown and None not in (grid, self.discharge_grid_w, sample) and sample >= self.discharge_since:
+            change = (self.discharge_before_w - self.allowed_w
+                      + max(0, max(charge or 0, self.charge_w) - self.discharge_charge_w))
+            shown = grid - self.discharge_grid_w >= change - GRID_RISE_MARGIN_W
+        return self.allowed_w if shown else metered
+
 
 # The discharge permitted for peak shaving is a multiple of this.
 PEAK_SHAVING_STEP_W = 100
