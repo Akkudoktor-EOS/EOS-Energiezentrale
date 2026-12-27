@@ -407,6 +407,7 @@ class FleetController(Controller):
         balance["consumers"].update({"car/"+identity:value for identity,value in
             split_vehicles(balance["consumers"]["car"],actual,self.targets).items()})
         apply_balance(self.live,balance,True,bool(opts["heat_entity"]))
+        self.count_load(rows,balance,now,all(actual[key] is not None or app.car_idle(actual[key]) for key,app,_ in self.controllers))
         self.display.pop("car",None)
         self.display.pop("house",None)
         if complete:
@@ -587,7 +588,7 @@ class FleetController(Controller):
 
     def eos_measurement_samples(self,battery,box):
         """The fleet owns the shared battery: it reports its SoC and power once, with the first vehicle,
-        and the energy meter of the house.
+        and the consumption of the house.
 
         Every vehicle controller, including the first, only reads the battery (MeterOnlyBattery).
         """

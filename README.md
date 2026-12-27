@@ -754,7 +754,7 @@ Lücken, fehlende Preise und abgelaufene Intervalle bleiben unbewertet:
 |---|---|---|
 | PV-Leistung / `pv_entity` | `sensor.pv_power` | Positive Leistung in W oder kW. |
 | Gesamter Hausverbrauch / `house_entity` | `sensor.house_power` | Positive Leistung in W oder kW, einschließlich Auto und Wärmepumpe. |
-| Verbrauchszähler des Hauses / `house_energy_entity` | `sensor.house_energy` | Optional, nur für die Verbrauchsprognose von EOS. Fortlaufender Zählerstand in `Wh`, `kWh` oder `MWh` für den gesamten Hausverbrauch, siehe [Messwerte an EOS übertragen](#messwerte-an-eos-übertragen). |
+| Eigener Verbrauchszähler / `house_energy_entity` | `sensor.house_energy` | Optional, nur für die Verbrauchsprognose von EOS. Leer: Die Energiezentrale zählt selbst, siehe [Messwerte an EOS übertragen](#messwerte-an-eos-übertragen). Sonst ein fortlaufender Zählerstand in `Wh`, `kWh` oder `MWh`, mit Wärmepumpe, ohne E-Auto. |
 | Netzleistung / `grid_entity` | `sensor.grid_power` | W oder kW; positiv = Bezug, negativ = Einspeisung. Zählt der Zähler andersherum, stellt **Vorzeichen der Netzleistung** (`grid_power_sign`, siehe [Prüfung der Messwerte](#prüfung-der-messwerte)) auf „Einspeisung positiv“ um. |
 | Wärmepumpenleistung / `heat_entity` | `sensor.heat_pump_power` | Positive Leistung in W oder kW, einschließlich Standby-Verbrauch. |
 | Bezugspreis / `price_entity` | `sensor.electricity_price` | Optional. `EUR/kWh`, `€/kWh`, `ct/kWh` oder `c/kWh`. Ohne Sensor oder Plugin-Preis automatisch aus EOS. |
@@ -1294,7 +1294,7 @@ Die Energiezentrale überträgt deshalb automatisch, was sie selbst geprüft gem
 | `<Speicherressource>-charge-power-w`, `-discharge-power-w` | Lade- und Entladeleistung des Speichers in W |
 | `<Fahrzeugressource>-soc-factor` | Fahrzeug-SoC, wie ihn Panel und Regelung verwenden |
 | `<Fahrzeugressource>-charge-power-w` | Ladeleistung der Wallbox in W |
-| `energiezentrale-load-emr` | Zählerstand des Hauses in kWh, wenn ein **Verbrauchszähler** (`house_energy_entity`) gewählt ist |
+| `energiezentrale-load-emr` | Verbrauch des Hauses ohne E-Autos als Zähler in kWh, ab dem Start der Energiezentrale |
 
 Gesendet wird über `PUT /v1/measurement/value` mindestens einmal pro Minute,
 eine SoC-Änderung ab einem Prozentpunkt sofort, neben der Regelung: Ein langsames EOS
@@ -1310,23 +1310,34 @@ Mess-API bleiben unberührt (Hinweis im Log). Ein eigener EOS-Messeingang für
 dieselben Schlüssel ist damit nicht mehr nötig; die Werte stimmen überein.
 
 **Verbrauchsprognose aus dem gemessenen Verbrauch:** Ohne Messwerte verteilt EOS den
-Jahresverbrauch nach einem allgemeinen Haushaltsprofil. Mit einem Verbrauchszähler passt
-EOS dieses Profil an die letzten sieben Tage an, getrennt nach Werktagen und Wochenende:
+Jahresverbrauch nach einem allgemeinen Haushaltsprofil. Mit dem gezählten Verbrauch passt
+EOS dieses Profil an die letzten sieben Tage an, getrennt nach Werktagen und Wochenende.
 
-1. Unter **Konfigurieren → Messwerte des Hauses** den **Verbrauchszähler für EOS** wählen:
-   einen fortlaufenden Zählerstand für alles, was das Haus verbraucht, einschließlich
-   Auto und Wärmepumpe. Der Zähler des Netzbezugs ist dafür nicht geeignet.
-2. **Einrichtung erneut ausführen** (oder den EOS-Assistenten im Panel). Dabei wird in EOS
-   `load.provider` auf `LoadAkkudoktorAdjusted` gesetzt und der Schlüssel in
-   `measurement.load_emr_keys` eingetragen. Vorher nimmt EOS den Zählerstand nicht an.
+- **Zählen:** In jedem Regelzyklus rechnet die Energiezentrale den Hausverbrauch aus
+  Solarleistung, Netz und Speicher aus, sonst nimmt sie den Hausverbrauchssensor
+  (`house_entity`), und summiert ihn zu kWh. Die Ladeleistung der E-Autos zieht sie ab,
+  weil EOS deren Laden selbst plant. Weichen Berechnung und Hausverbrauchssensor deutlich
+  voneinander ab, etwa durch einen nicht eingerichteten Speicher, zählt sie nicht. Haushaltsgeräte, die EOS plant, zieht sie nicht ab.
+- **Eigener Zähler:** Ist unter **Konfigurieren → Messwerte des Hauses** ein Zähler
+  (`house_energy_entity`) gewählt, gilt nur er. Er soll die Wärmepumpe enthalten, nicht aber
+  E-Autos, deren Laden EOS plant. Der Zähler des Netzbezugs ist nicht geeignet.
+- **In EOS:** Die Ersteinrichtung, **Einrichtung erneut ausführen** und der EOS-Assistent im
+  Panel setzen `load.provider` auf `LoadAkkudoktorAdjusted` und tragen den Schlüssel in
+  `measurement.load_emr_keys` ein. Bestehende Installationen führen die Einrichtung dafür
+  einmal erneut aus; vorher nimmt EOS den Zähler nicht an.
 
 Die Anpassung beginnt nach der ersten vollen Stunde und umfasst nach sieben Tagen alle
-Stunden. Beginnt ein Zähler neu bei null, lässt EOS diese Stunde aus. Stehen in
-`load_emr_keys` schon andere Zähler, ändert die Einrichtung dort nichts, weil EOS alle
-Zähler addiert und das Haus sonst doppelt zählt; zum Umstieg diese zuerst in EOS entfernen
-und nicht weiter senden. Auch eine Verbrauchsprognose aus anderer Quelle (Import, VRM)
-bleibt; nur die Ersteinrichtung und **Einrichtung erneut ausführen** stellen sie wie bisher
-auf das Profil um.
+Stunden. Der Zähler beginnt nach jedem Start, nach mehr als fünf Minuten ohne bekannten
+Verbrauch und bei einem Neubeginn des eigenen Zählers wieder bei null. EOS lässt diese
+Stunde aus, statt sie als Zeit ohne Verbrauch zu werten.
+
+Stehen in `load_emr_keys` schon andere Zähler, etwa aus einer eigenen Automation, ändert die
+Einrichtung dort nichts, weil EOS alle Zähler addiert und das Haus sonst doppelt zählt. Zum
+Umstieg diese Automation abschalten, ihren Schlüssel in EOS entfernen und die Einrichtung
+erneut ausführen. Zähler, die EOS über seinen eigenen Home-Assistant-Adapter gelesen hat,
+ersetzt die Einrichtung, weil sie diesen Adapter abschaltet. Eine Verbrauchsprognose aus
+anderer Quelle (Import, VRM) bleibt im EOS-Assistenten erhalten; die geführte Einrichtung
+stellt sie wie bisher auf das Profil um.
 
 Die übrigen Zählerstände (`pv_production_emr_keys`, Netzbezug/-einspeisung) werden nicht
 gesendet: EOS erwartet dort echte, fortlaufende Zählerstände in kWh, die Energiezentrale

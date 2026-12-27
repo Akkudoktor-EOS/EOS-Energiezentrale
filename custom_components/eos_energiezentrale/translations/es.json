@@ -3229,7 +3229,7 @@
         "data": {
           "pv_entity": "Potencia PV",
           "house_entity": "Potencia total de la casa, incluidos coche y bomba de calor",
-          "house_energy_entity": "Casa: contador de consumo para EOS (opcional)",
+          "house_energy_entity": "Casa: contador de consumo propio para EOS (opcional)",
           "grid_entity": "Potencia de red",
           "grid_power_sign": "Signo de la potencia de red",
           "price_entity": "Precio de compra (opcional; vacío = plugin o EOS)",
@@ -3243,7 +3243,7 @@
           "backup_inactive_state": "Estado para funcionamiento en red"
         },
         "data_description": {
-          "house_energy_entity": "Contador de todo lo que consume tu casa, en Wh, kWh o MWh, incluidos coche y bomba de calor. Con él, EOS adapta su previsión de consumo a los últimos siete días. Después elige **Volver a ejecutar la configuración** para que EOS use el contador.",
+          "house_energy_entity": "Solo hace falta si tienes un contador preciso (Wh, kWh o MWh). Vacío: la Energiezentrale cuenta el consumo por sí misma a partir de la red, la instalación solar y la batería, o del consumo de la casa. El contador debe incluir todo lo que consume tu casa, también la bomba de calor, pero no el coche eléctrico cuya carga planifica EOS.",
           "grid_power_sign": "Por defecto: consumo de red positivo, inyección negativa. Si tu contador cuenta al revés, elige «Inyección positiva»: la Energiezentrale invierte entonces el valor por sí misma, y la visualización, el control y la contabilidad siguen igual."
         }
       },

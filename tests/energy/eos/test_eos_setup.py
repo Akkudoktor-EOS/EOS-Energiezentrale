@@ -647,9 +647,8 @@ def apply(setup, **changes):
     return {row['path']: row['after'] for row in preview['changes']}
 
 
-def test_a_chosen_house_meter_lets_eos_adapt_its_load_forecast(setup_backend):
+def test_the_setup_lets_eos_adapt_its_load_forecast_to_the_counted_consumption(setup_backend):
     setup, backend = setup_backend
-    setup.load_meter = True
     changes = apply(setup, load_provider='LoadAkkudoktor', annual_kwh=5500)
     # The review shows what is written.
     assert changes['load/provider'] == 'LoadAkkudoktorAdjusted' and changes['measurement/load_emr_keys'] == [LOAD_METER_KEY]
@@ -660,10 +659,14 @@ def test_a_chosen_house_meter_lets_eos_adapt_its_load_forecast(setup_backend):
     assert not {'load/provider', 'measurement/load_emr_keys'} & apply(setup).keys()
 
 
-def test_without_a_house_meter_the_load_forecast_stays_as_before(setup_backend):
+def test_meters_eos_read_itself_until_the_setup_are_replaced(setup_backend):
     setup, backend = setup_backend
-    apply(setup, load_provider='LoadAkkudoktor', annual_kwh=5500)
-    assert backend.current['load']['provider'] == 'LoadAkkudoktor' and 'measurement' not in backend.current
+    backend.current['adapter']['homeassistant']['load_emr_entity_ids'] = ['sensor.house_meter']
+    backend.current['measurement'] = {'load_emr_keys': ['sensor.house_meter']}
+    apply(setup)
+    # The setup turns the EOS adapter off: without a new reading of its meter EOS would not adapt anything.
+    assert backend.current['adapter']['provider'] == []
+    assert backend.current['measurement'] == {'load_emr_keys': [LOAD_METER_KEY]}
 
 
 @pytest.mark.parametrize('current', [
@@ -674,7 +677,6 @@ def test_without_a_house_meter_the_load_forecast_stays_as_before(setup_backend):
 ])
 def test_meters_and_forecasts_from_elsewhere_stay_in_eos(setup_backend, current):
     setup, backend = setup_backend
-    setup.load_meter = True
     backend.current.update(deepcopy(current))
     before = deepcopy({key: backend.current.get(key) for key in ('load', 'measurement')})
     apply(setup)

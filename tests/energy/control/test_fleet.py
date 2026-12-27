@@ -36,16 +36,23 @@ class FleetRequirements(FleetCase):
         self.assertEqual(sorted(sent),sorted(keys))
         self.assertEqual(len(writes),len(keys))
 
-    def test_the_house_meter_reaches_eos_once_for_all_vehicles(self):
+    def test_the_consumption_reaches_eos_once_and_without_any_of_the_cars(self):
         app,ha,_,_=self.setup_fleet()
-        ha.rows['sensor.house_meter']={"state":"100500","attributes":{"unit_of_measurement":"Wh"}}
         writes=[]
         for _,controller,_ in app.controllers:
-            controller.config.options['house_energy_entity']='sensor.house_meter'
             controller.config.eos.measurement_keys=Mock(return_value=frozenset({LOAD_METER_KEY}))
             controller.config.eos.put_measurement=Mock(side_effect=lambda key,value,when:writes.append((key,value)))
-        app.tick(NOW,0)
-        self.assertEqual(writes,[(LOAD_METER_KEY,100.5)])
+        # PV 7500 W, 1500 W export and 5000 W into both cars: 1000 W for the house.
+        ha.rows[DEFAULTS["grid_entity"]]["state"]="-1500"
+        ha.rows[DEFAULTS["house_entity"]]["state"]="6000"
+        for row,watts in zip(definitions(),(3000,2000)):
+            ha.rows[row["wallbox_parameters"]["power"]]["state"]=str(watts)
+        for second in (0,60):
+            now=NOW+timedelta(seconds=second)
+            for row in ha.rows.values():
+                row.update(last_reported=now.isoformat(),last_updated=now.isoformat())
+            app.tick(now,second)
+        self.assertEqual(writes,[(LOAD_METER_KEY,0),(LOAD_METER_KEY,round(1/60,4))])
 
     def test_eos_price_is_shared_by_all_vehicles_and_their_persisted_history(self):
         app, _, _, _ = self.setup_fleet()

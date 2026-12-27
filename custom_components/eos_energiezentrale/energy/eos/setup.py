@@ -307,10 +307,8 @@ def contains(actual, expected):
 
 
 class EOSSetup:
-    def __init__(self, eos, load_meter=False):
-        """``load_meter``: an energy meter of the house is chosen, whose readings EOS gets."""
+    def __init__(self, eos):
         self.eos = eos
-        self.load_meter = load_meter
         self.pending = None
 
     def get(self, path):
@@ -530,8 +528,7 @@ class EOSSetup:
         self.feedin(d, current, patch)
         if 'load' in patch:
             patch['load']['loadakkudoktor'] = {'loadakkudoktor_year_energy_kwh': numeric(d['annual_kwh'], 1, 1000000, 'annual_kwh')}
-        if self.load_meter:
-            self.measured_load(current, patch)
+        self.measured_load(current, patch)
         if not isinstance(d['devices'], list) or len(d['devices']) != len(hardware):
             rejected('invalid_type', 'resource')
         for row, supplied in zip(d['devices'], hardware):
@@ -591,13 +588,16 @@ class EOSSetup:
 
     @staticmethod
     def measured_load(current, patch):
-        """Let EOS adapt its load forecast to the readings of the house's energy meter.
+        """Let EOS adapt its load forecast to the consumption the Energiezentrale counts.
 
         EOS adds up all its load meters: with one from another source the house would count twice, so EOS
-        then keeps its own. A forecast from elsewhere (import, VRM) does not use the meter and stays too.
+        then keeps its own. Meters EOS read from Home Assistant itself are no such source: the setup turns that
+        off. A forecast from elsewhere (import, VRM) does not use the consumption and stays too. Without readings
+        EOS works with the yearly profile as before.
         """
         load = current.get('load', {})
-        meters = (current.get('measurement') or {}).get('load_emr_keys') or []
+        former = (current.get('adapter', {}).get('homeassistant') or {}).get('load_emr_entity_ids') or []
+        meters = [key for key in (current.get('measurement') or {}).get('load_emr_keys') or [] if key not in former]
         provider = patch.get('load', {}).get('provider', load.get('provider'))
         if (any(key != LOAD_METER_KEY for key in meters) or provider not in (*PROVIDERS['load'], ADJUSTED_LOAD)
                 or ADJUSTED_LOAD not in load.get('providers', (ADJUSTED_LOAD,))):

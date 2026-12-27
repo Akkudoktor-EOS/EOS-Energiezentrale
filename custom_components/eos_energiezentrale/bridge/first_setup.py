@@ -38,5 +38,4 @@ def setup_hardware(options):
 
 def eos_setup(options):
     """``EOSSetup`` for the EOS of ``options``."""
-    return EOSSetup(EOS(options['eos_url'], options.get('eos_timeout_s'), external_planning(options)),
-                    bool(options.get('house_energy_entity')))
+    return EOSSetup(EOS(options['eos_url'], options.get('eos_timeout_s'), external_planning(options)))
