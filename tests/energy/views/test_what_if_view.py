@@ -156,6 +156,18 @@ def test_an_assumed_fee_that_both_tariffs_hold_changes_nothing():
         'cheaper', 'section14a', 100, ['section14a', 'marketing'])
 
 
+def test_no_tariff_is_the_cheapest_while_the_assumed_fee_decides_between_two():
+    # Who sells at a fixed price pays less with the dynamic one whatever the fee is. With the assumed 140 € the fixed price
+    # without selling would be cheaper still, without a fee it would not.
+    stored = last(kind='fixed', selling=True, steerable=False)
+    costs = {'fixed': (400, 40), 'dynamic': (600, 60), 'marketing': (440, 44), 'own': (500, 50)}
+    assert tiles(stored, 'own', **costs) == {'year': tile('fee', 'own', good=[]), 'month': tile('fee', 'own', good=[])}
+    assert tiles(stored, 'own', {'marketing_fee_eur': 140.}, **costs)['year'] == tile(
+        'cheaper', 'fixed', 100, ['fixed', 'marketing'], 'marketing')
+    # Neither does it depend on the fee when the dynamic price is the cheapest with it as well.
+    assert tiles(stored, 'own', **{**costs, 'fixed': (450, 45)})['year'] == tile('cheaper', 'dynamic', 60, ['marketing'])
+
+
 def sold(there, instead, chosen=None, **house):
     """What the view says of selling at the exchange; ``there`` and ``instead``: ``(EUR paid, EUR earned)`` of the year."""
     stored = last(days=40, **house)

@@ -135,7 +135,8 @@ def _tariff_tile(last, span, fee_known):
     today's is unknown. ``value``: the difference in EUR; ``good``: the tariffs the bars mark. What only comes of knowing
     weather and prices (``_foreseen``) makes no tariff clearly cheaper, and of several the one counts that is the cheapest
     without it. While nobody entered the fee of selling at the exchange (``fee_known``), nothing is called cheaper that
-    would cost more without the assumed one: 'fee' then says that it depends on it, and no bar is marked."""
+    would cost more without the assumed one, nor the cheapest while the fixed price without selling would be cheaper still
+    with it: 'fee' then says that it depends on it, and no bar is marked."""
     result = last['result']
     # Without a device to dim, section 14a is only shown, never named.
     costs = {row['key']: row[span] for row in result['tariffs'] if result['steerable'] or row['key'] != 'section14a'}
@@ -159,12 +160,12 @@ def _tariff_tile(last, span, fee_known):
     # What of it is only the assumed fee of today's tariff.
     assumed = {key: fee * (result['tables'][own]['exchange'] - result['tables'][key]['exchange']) for key in less}
     good = [key for key in less if less[key] >= assumed[key]]
+    if less and (not good or 'fixed' not in good and min(less, key=everyday.get) == 'fixed'):
+        return tile('fee', own, good=[])
     if good:
         cheapest = min(good, key=everyday.get)
         key, without = _named(last, cheapest)
         return tile('cheaper', key, less[cheapest], good, without)
-    if less:
-        return tile('fee', own, good=[])
     ahead = costs['fixed'] - costs[own]
     return tile('beats_fixed', own, ahead) if ahead >= limit + foreseen[own] else tile('fits', own)
 
