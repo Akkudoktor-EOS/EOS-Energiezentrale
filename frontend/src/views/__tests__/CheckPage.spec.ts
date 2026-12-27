@@ -787,7 +787,7 @@ describe('my tariff', () => {
     const view = VIEWS.year!
     const result = view.result!
     const page = await tariff(view)
-    expect(page.text('[data-block="tariff"] h2')).toBe('Mit §14a wäre es am günstigsten gewesen')
+    expect(page.text('[data-block="tariff"] h2')).toBe('Mit §14a wäre es günstiger gewesen')
     expect(page.$('[data-reason]')).toBeNull()
     expect(page.text('[data-block="tariff"] > div p')).toBe('Stromkosten im letzten Jahr mit deinem Haus, je nach Tarif.')
     const rows = page.all('.ck-bars li')

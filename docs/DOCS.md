@@ -574,7 +574,8 @@ Energie-Dashboard wohl eine Solaranlage fehlt, etwa am Balkon.
   ändern, lebt der Speicher davon, dass der Planer Wetter und Preise im Voraus kennt. Im Alltag fehlt ein
   Teil davon, angenommen sind 15 % dessen, was der Speicher bei diesem Tarif bringt, höchstens aber, was
   er dort mehr bringt als beim festen Preis (den Überschuss für den Abend aufzuheben, geht ohne
-  Vorhersage). Um so viel weiter muss ein solcher Tarif gegenüber dem festen Preis vorn liegen,
+  Vorhersage). Mit Verkauf an der Börse ist es nie weniger als beim gleichen Preis ohne Verkauf. Um so
+  viel weiter muss ein solcher Tarif gegenüber dem festen Preis vorn liegen,
   gegenüber einem anderen um den Unterschied; ohne Speicher entfällt das. Die Balken zeigen den Plan ohne
   diesen Abzug.
   Unter den Balken steht, was der Verkauf an der Börse dem heutigen Haus gegenüber der Vergütung bringt:

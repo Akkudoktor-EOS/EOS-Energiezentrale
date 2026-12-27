@@ -119,12 +119,18 @@ def _named(last, cheapest):
     return cheapest, 'section14a' if own in ('section14a', 'marketing') and cheapest == 'dynamic' else None
 
 
-def _foreseen(result, span):
+def _foreseen(last, span):
     """``{tariff: EUR}``: what today's storage brings only because the plan knew weather and prices: a share of all it brings
     (``FORESIGHT``), at most what it brings more than at the fixed price. There it just keeps the surplus for the evening,
-    which takes no foresight and can be done at every price."""
+    which takes no foresight and can be done at every price. Selling at the exchange takes no less than the same price does
+    without it: the storage may bring less there, but for the premium it loses, and it still plans with changing prices."""
+    result = last['result']
     brings = {key: -table[span][0][0] for key, table in result['tables'].items()}
-    return {key: max(0., min(FORESIGHT * value, value - brings['fixed'])) for key, value in brings.items()}
+    foreseen = {key: max(0., min(FORESIGHT * value, value - brings['fixed'])) for key, value in brings.items()}
+    for sells, price in (('marketing', 'section14a' if result['steerable'] else 'dynamic'), ('own', last['own']['kind'])):
+        if sells in foreseen:
+            foreseen[sells] = max(foreseen[sells], foreseen.get(price, 0.))
+    return foreseen
 
 
 def _tariff_tile(last, span, fee_known):
@@ -146,7 +152,7 @@ def _tariff_tile(last, span, fee_known):
     def tile(case, key, value=None, good=None, without=None):
         return {'case': case, 'key': key, 'value': value, 'without': without, 'good': [key] if good is None else good}
 
-    foreseen = _foreseen(result, span)
+    foreseen = _foreseen(last, span)
     everyday = {key: cost + foreseen[key] for key, cost in costs.items()}
     own = result['own']
     if own is None:
@@ -299,7 +305,7 @@ def _result(last, price_ct, fee_known, base_w, findings):
             'export_missing': last['curtailed'].get('reason') == 'no_export',
             'saved': _money(last, price_ct, findings), 'proof': result['proof'], 'exchange': _exchange(last, fee_known),
             # A storage that is planned at changing prices brings less in everyday life than in the bars.
-            'foreseen': any(_foreseen(result, 'year').values()),
+            'foreseen': any(_foreseen(last, 'year').values()),
             'tables': {key: _table(value, known) for key, value in result['tables'].items()},
             'storage': _storage(last['storage']),
             'work': result['work'] if has_storage else [],

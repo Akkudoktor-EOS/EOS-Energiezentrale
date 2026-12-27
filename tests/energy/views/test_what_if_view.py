@@ -91,6 +91,21 @@ def test_between_two_changing_prices_only_the_difference_counts():
     assert answer['year'] == tile('unknown', 'section14a')
 
 
+def test_selling_at_the_exchange_takes_no_less_foresight_than_the_same_price_without_it():
+    # A storage that mixes loses the premium, so it hardly brings more than at the fixed price. It still plans with
+    # changing prices: the 100 € are not named here, as 50 € and the 63 € of section 14a are more.
+    storage = {'fixed': (300, 30), 'dynamic': (400, 40), 'section14a': (420, 42), 'marketing': (310, 31), 'own': (305, 30)}
+    costs = {'fixed': (1000, 100), 'dynamic': (1010, 101), 'section14a': (890, 90), 'marketing': (900, 91)}
+    assert tiles(last(), 'fixed', storage=storage, **costs) == {'year': tile('fits', 'fixed'), 'month': tile('fits', 'fixed')}
+    # Without a device to dim it is the dynamic price that counts, 50 and 60 €.
+    costs['marketing'] = (889, 88)
+    assert tiles(last(steerable=False), 'fixed', storage=storage, **costs)['year'] == tile('cheaper', 'marketing', 111)
+    # Today's tariff is no different: who sells at the dynamic price already lacks only the 3 € between the two.
+    costs.update(marketing=(947, 94), section14a=(1200, 120), own=(1000, 100))
+    assert tiles(last(kind='dynamic', selling=True), 'own', storage=storage, **costs)['year'] == tile(
+        'cheaper', 'section14a', 53, ['marketing'])
+
+
 @pytest.mark.parametrize('storage, foreseen', (
     ({'dynamic': (400, 40), 'fixed': (300, 30)}, True), ({'dynamic': (400, 40), 'fixed': (400, 40)}, False), ({}, False)))
 def test_the_view_says_whether_the_storage_lives_on_knowing_weather_and_prices(storage, foreseen):
