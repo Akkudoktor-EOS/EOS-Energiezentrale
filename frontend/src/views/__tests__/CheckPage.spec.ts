@@ -6,7 +6,7 @@ import { mountPlantCheck } from '@/test/mount'
 import type { BackendRequest, PanelSnapshot } from '@/types/host'
 import type { PlantCheckReport } from '@/types/plantCheck'
 import type { WhatIfReport, WhatIfTariffTile } from '@/types/whatIf'
-import { roundedMoney } from '@/utils/whatIf'
+import { roundedAbout } from '@/utils/whatIf'
 
 const NOW = Date.parse('2026-05-02T07:00:00Z')
 const MOUNT_ID = 'check-page-root'
@@ -35,6 +35,13 @@ const VIEWS = backend<Record<string, WhatIfReport>>('whatIf', {
   solarOnly: { run: { storage: false } },
   counted: { findings: [{ code: 'storage_in_yield', subject: 'Balkon', numbers: { until: '2026-03-10' } }] },
   countedNow: { findings: [{ code: 'storage_on_meter', subject: 'Dach', numbers: {} }] },
+  curtailed: { run: { curtailed: { state: 'unwanted', needs: null, kwh: 312.4 } } },
+  curtailedMonths: { run: { days: 150, curtailed: { state: 'limited', needs: null, kwh: 818 } } },
+  uncounted: { run: { curtailed: { state: 'uncounted', needs: 'sun', kwh: 8 }, market: false }, market: { consent: false, loaded: false } },
+  uncountedSize: { run: { curtailed: { state: 'uncounted', needs: 'size', kwh: 8 } } },
+  uncountedStorage: { run: { curtailed: { state: 'unknown', reason: 'own_storage' }, never: true } },
+  uncountedAbroad: { run: { curtailed: { state: 'uncounted', needs: 'sun', kwh: 0 }, market: false, germany: false }, market: { consent: false, loaded: false }, germany: false },
+  noExport: { run: { curtailed: { state: 'unknown', reason: 'no_export' } } },
   failedMarket: { market: { failed: true } },
   running: { first: true, checking: true },
   never: { first: true },
@@ -79,9 +86,9 @@ async function open(answers: (WhatIfReport | Error)[], checks: PlantCheckReport 
 
 describe('money at the top', () => {
   it('rounds coarser the larger the amount is', () => {
-    expect([roundedMoney(2374), roundedMoney(1001), roundedMoney(999), roundedMoney(104), roundedMoney(99.4), roundedMoney(-0.4)])
+    expect([roundedAbout(2374), roundedAbout(1001), roundedAbout(999), roundedAbout(104), roundedAbout(99.4), roundedAbout(-0.4)])
       .toEqual([2350, 1000, 1000, 100, 99, 0])
-    expect(Object.is(roundedMoney(-0.4), 0)).toBe(true)
+    expect(Object.is(roundedAbout(-0.4), 0)).toBe(true)
   })
 
   it('shows what was saved and lets the person choose the time', async () => {
@@ -89,13 +96,13 @@ describe('money at the top', () => {
     const saved = view.result!.saved!
     const page = await open([view])
     expect(page.text('[data-block="money"] p')).toBe('Deine Anlage spart dir')
-    expect(page.text('.ck-big')).toBe(`rund ${roundedMoney(saved.year).toLocaleString('de-DE')} €`)
+    expect(page.text('.ck-big')).toBe(`rund ${roundedAbout(saved.year).toLocaleString('de-DE')} €`)
     expect(page.text('[data-block="money"] .ck-small'))
       .toBe('Gemessen: So viel mehr hätte dein Strom ohne Solar und Speicher gekostet, zum Preis von heute.')
     expect(page.all('[data-block="money"] .ck-switch button')).toEqual(['Letzter Monat', 'Letztes Jahr'])
     expect(page.$('[data-span="year"]')?.getAttribute('aria-pressed')).toBe('true')
     await page.click('[data-span="month"]')
-    expect(page.text('.ck-big')).toBe(`rund ${roundedMoney(saved.month)} €`)
+    expect(page.text('.ck-big')).toBe(`rund ${roundedAbout(saved.month)} €`)
     expect(page.$('[data-span="month"]')?.getAttribute('aria-pressed')).toBe('true')
   })
 
@@ -118,6 +125,13 @@ describe('money at the top', () => {
     const still = await open([VIEWS.countedNow!])
     await still.click('[data-span="month"]')
     expect(still.text('[data-note="too_high"]')).toBe('Etwas zu hoch: Bei „Dach“ zählt ein Speicher als Solarertrag mit.')
+  })
+
+  it('says when the saving is only right without feed-in, because the dashboard has none', async () => {
+    const page = await open([VIEWS.noExport!])
+    expect(page.text('[data-note="no_export"]')).toBe('Nur richtig, wenn deine Anlage nichts einspeist: Im Energie-Dashboard steht keine Einspeisung.')
+    page.page.app.unmount()
+    expect((await open([VIEWS.year!])).$('[data-note="no_export"]')).toBeNull()
   })
 
   it('asks again once a finding is hidden, so that the note goes with it', async () => {
@@ -155,10 +169,10 @@ describe('tiles', () => {
     expect(page.tile('health')).toEqual({ value: '3 Sachen', line: 'solltest du dir ansehen', pressed: 'true' })
     expect(page.tile('base')).toEqual({ value: '310 W', line: 'laufen immer', pressed: 'false' })
     const best = view.result!.tiles.what_if
-    expect(page.tile('whatif').value).toBe(best ? `+${roundedMoney(best.year).toLocaleString('de-DE')} €` : 'Passt so')
+    expect(page.tile('whatif').value).toBe(best ? `+${roundedAbout(best.year).toLocaleString('de-DE')} €` : 'Passt so')
     const cheaper = view.result!.tiles.tariff.year!
     expect(cheaper).toMatchObject({ case: 'cheaper', key: 'section14a', without: null })
-    expect(page.tile('tariff')).toMatchObject({ value: `−${roundedMoney(cheaper.value!)} €`, line: 'im Jahr durch §14a' })
+    expect(page.tile('tariff')).toMatchObject({ value: `−${roundedAbout(cheaper.value!)} €`, line: 'im Jahr durch §14a' })
   })
 
   it.each([
@@ -178,7 +192,7 @@ describe('tiles', () => {
 
   it('open the checks only with warnings, else what would pay off', async () => {
     const page = await open([VIEWS.year!])
-    expect(page.tile('health')).toEqual({ value: 'Alles gut', line: '8 von 9 geprüft', pressed: 'false' })
+    expect(page.tile('health')).toEqual({ value: 'Alles gut', line: '9 von 10 geprüft', pressed: 'false' })
     expect(page.tile('whatif').pressed).toBe('true')
     await page.click('[data-area="health"]')
     expect(page.tile('health').pressed).toBe('true')
@@ -277,7 +291,7 @@ describe('more solar and storage', () => {
     const output = (name: string) => page.text(`[data-slider="${name}"] output`)
     return { ...page, slider, slide, output }
   }
-  const euro = (value: number) => `${roundedMoney(Math.max(0, value)).toLocaleString('de-DE')} €`
+  const euro = (value: number) => `${roundedAbout(Math.max(0, value)).toLocaleString('de-DE')} €`
 
   it('opens at what pays off soonest with the figure of the calculated step', async () => {
     const view = VIEWS.year!
@@ -359,7 +373,7 @@ describe('more solar and storage', () => {
     const table = result.tables[result.selected]!
     const page = await comparison(view)
     const [now, more] = page.all('.ck-curve .ck-mark')
-    expect(now).toBe(`${roundedMoney(table.curve_year[0]![table.now]!).toLocaleString('de-DE')} €dein Speicher heute`)
+    expect(now).toBe(`${roundedAbout(table.curve_year[0]![table.now]!).toLocaleString('de-DE')} €dein Speicher heute`)
     expect(more).toContain('mit 5 kWh mehr')
     expect(page.$('.ck-curve svg')?.getAttribute('aria-label')).toContain('mit 5 kWh mehr')
     // The curve of the chosen row fills four fifths of the height, however much more solar would make a storage bring.
@@ -457,6 +471,68 @@ describe('more solar and storage', () => {
     expect(root.querySelectorAll('.ck-market button.primary')).toHaveLength(offers)
     expect(page.$('[data-slider="solar"]')).toBeNull()
     expect(page.$('[data-slider="storage"]')).not.toBeNull()
+  })
+
+  it.each([
+    ['curtailed', 'Im letzten Jahr blieben rund 310 kWh Solarstrom ungenutzt, weil deine Anlage abgeregelt wurde. Sie sind hier mitgerechnet.'],
+    ['curtailedMonths', 'In den letzten 5 Monaten blieben rund 820 kWh Solarstrom ungenutzt, weil deine Anlage abgeregelt wurde. Sie sind hier mitgerechnet.'],
+  ])('says how much solar power was curtailed and that it counts (%s)', async (name, sentence) => {
+    const page = await comparison(VIEWS[name]!)
+    expect(page.text('[data-note="curtailed"]')).toBe(sentence)
+    expect(page.slider('storage')).not.toBeNull()
+    page.page.app.unmount()
+    expect((await comparison(VIEWS.year!)).$('[data-note="curtailed"]')).toBeNull()
+  })
+
+  it('says for what a storage was enough next to solar power that stayed unused', async () => {
+    const view = structuredClone(VIEWS.curtailed!)
+    ;(view.result!.too_small as number[][])[0]!.fill(0)
+    const page = await comparison(view)
+    expect(page.text('[data-days]')).toBe('Für deinen Verbrauch hat dein Speicher immer gereicht')
+  })
+
+  it.each([
+    ['uncounted', 'kann die Seite erst mit den Sonnendaten schätzen', 'Börsenpreise fehlen', 1],
+    ['uncountedAbroad', 'kann die Seite außerhalb Deutschlands noch nicht schätzen', 'noch keine Zahlen', 0],
+    // The sun data would not help here.
+    ['uncountedSize', 'erst schätzen, wenn in EOS die richtige Größe deiner Solaranlage steht', 'noch keine Zahlen', 0],
+    ['uncountedStorage', 'Was mehr Speicher bringt, kann die Seite deshalb nicht schätzen', 'noch keine Zahlen', 0],
+  ])('says nothing about a storage while nobody knows what stayed unused (%s)', async (name, sentence, tile, offers) => {
+    const view = structuredClone(VIEWS[name]!)
+    ;(view.result as { best: unknown }).best = null
+    ;(view.result!.tiles as Record<string, unknown>).what_if = null
+    const page = await comparison(view)
+    expect(page.tile('whatif')).toMatchObject({ value: '–', line: tile })
+    expect(page.text('[data-note="uncounted"]')).toContain(sentence)
+    expect(root.querySelectorAll('.ck-market button.primary')).toHaveLength(offers)
+    expect([page.slider('storage'), page.$('.ck-curve'), page.$('.ck-days'), page.$('[data-note="curtailed"]')]).toEqual([null, null, null, null])
+    // What more solar brings is known: it starts at a usual size.
+    expect(page.output('solar')).toBe('+4 kWp, rund 9 Module')
+    await page.slide('solar', 0)
+    expect(page.text('.ck-sentence')).toBe('Schieb an den Reglern.')
+  })
+
+  it('names the season of more solar only where its surplus is paid', async () => {
+    const view = structuredClone(VIEWS.year!)
+    const table = view.result!.tables[view.result!.selected]!
+    const page = await comparison(view)
+    await page.slide('storage', 0)
+    await page.slide('solar', 2)
+    expect(page.text('.ck-sentence')).toContain('Das meiste kommt im Frühling und Sommer.')
+    page.page.app.unmount()
+    ;(table as { surplus_paid: boolean }).surplus_paid = false
+    const unpaid = await comparison(view)
+    await unpaid.slide('storage', 0)
+    await unpaid.slide('solar', 2)
+    expect(unpaid.text('.ck-sentence')).not.toContain('Frühling')
+  })
+
+  it('asks for the missing feed-in before the figures, and only then', async () => {
+    const page = await comparison(VIEWS.noExport!)
+    expect(page.text('[data-note="export_missing"] p')).toContain('Im Energie-Dashboard steht keine Einspeisung.')
+    expect(page.$('[data-note="export_missing"] a')?.getAttribute('href')).toBe('/config/energy')
+    page.page.app.unmount()
+    expect((await comparison(VIEWS.year!)).$('[data-note="export_missing"]')).toBeNull()
   })
 
   it('asks for a missing solar system before the figures, and only then', async () => {

@@ -3,7 +3,7 @@ import pytest
 
 from custom_components.eos_energiezentrale.energy.views.what_if import what_if_summary, what_if_view
 
-from helpers.whatif import last_run as last
+from helpers.whatif import NOT_CURTAILED, last_run as last
 
 MARKET = {'consent': True, 'loaded': True, 'failed': False}
 
@@ -210,3 +210,37 @@ def test_a_storage_counted_as_yield_is_named_for_the_spans_with_its_days():
     assert answer == {'year': shed, 'month': {'name': 'Dach', 'until': None}}
     # Days before the year and other findings change nothing.
     assert too_high(finding('Dach', until='2025-04-30'), finding('Dach', 'peak_low')) == {'year': None, 'month': None}
+
+
+@pytest.mark.parametrize('state, kwh, shown', (
+    ('none', 3., None), ('unknown', 0., None), ('unwanted', 120., {'counted': True, 'kwh': 120., 'needs': None}),
+    ('limited', 80., {'counted': True, 'kwh': 80., 'needs': None}),
+    ('uncounted', 0., {'counted': False, 'kwh': 0., 'needs': 'sun'})))
+def test_the_view_says_how_much_solar_power_nothing_took(state, kwh, shown):
+    needs = 'sun' if state == 'uncounted' else None
+    answer = view(last(curtailed={**NOT_CURTAILED, 'state': state, 'needs': needs, 'kwh': kwh}))['result']
+    assert answer['curtailed'] == shown and not answer['export_missing']
+
+
+@pytest.mark.parametrize('state, best, shown', (
+    ('uncounted', {'solar': 0, 'storage': 10}, False), ('uncounted', {'solar': 4, 'storage': 0}, True),
+    ('limited', {'solar': 0, 'storage': 10}, True), ('none', {'solar': 0, 'storage': 10}, True)))
+def test_no_storage_is_recommended_while_nobody_knows_what_it_would_bring(state, best, shown):
+    stored = last(curtailed={**NOT_CURTAILED, 'state': state, 'kwh': 80.})
+    stored['result']['best'] = {**best, 'year': 100, 'paid': 9.}
+    answer = view(stored)['result']
+    assert (answer['best'] is not None, answer['tiles']['what_if'] is not None) == (shown, shown)
+
+
+@pytest.mark.parametrize('never, shown', ((True, {'counted': False, 'kwh': 0., 'needs': 'storage'}), (False, None)))
+def test_a_storage_behind_the_modules_hides_what_stays_unused_only_in_a_house_that_never_feeds_in(never, shown):
+    stored = last(curtailed={'state': 'unknown', 'reason': 'own_storage'}, never=never)
+    stored['result']['best'] = {'solar': 0, 'storage': 10, 'year': 100, 'paid': 9.}
+    answer = view(stored)['result']
+    assert answer['curtailed'] == shown and (answer['best'] is None) == never
+
+
+@pytest.mark.parametrize('reason, missing', (('no_export', True), ('no_grid', False)))
+def test_the_view_says_when_the_dashboard_lacks_the_feed_in(reason, missing):
+    answer = view(last(curtailed={'state': 'unknown', 'reason': reason}))['result']
+    assert answer['export_missing'] == missing and answer['curtailed'] is None

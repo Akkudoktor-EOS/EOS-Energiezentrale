@@ -2,8 +2,8 @@
 import type { Host } from '@/types/host'
 import type { Span, TariffKey, WhatIfResult } from '@/types/whatIf'
 
-/** Rounded for "about": from 1,000 € to 50, from 100 € to 10, below to 1. */
-export function roundedMoney(value: number): number {
+/** Rounded for "about", euros or kWh: from 1,000 to 50, from 100 to 10, below to 1. */
+export function roundedAbout(value: number): number {
   const size = Math.abs(value)
   const step = size >= 1000 ? 50 : size >= 100 ? 10 : 1
   return Math.sign(value) * Math.round(size / step) * step || 0
@@ -16,7 +16,7 @@ export function createWhatIfTexts(host: Host) {
   const { t, decimal } = host
   // A real minus sign, as the tiles use it.
   const minus = (text: string) => text.replace('-', '−')
-  const money = (value: number) => minus(decimal(roundedMoney(value), 0))
+  const money = (value: number) => minus(decimal(roundedAbout(value), 0))
   return {
     money,
     /** To the whole euro, as measured or calculated: "−7". */

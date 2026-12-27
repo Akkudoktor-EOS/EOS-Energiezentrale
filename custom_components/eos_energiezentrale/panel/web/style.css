@@ -981,6 +981,8 @@
 #eos-energy-design .pc-system.pc-is-warning .pc-months u,#eos-energy-design .pc-system.pc-is-info .pc-months u {background:var(--sun-fill);}
 #eos-energy-design .pc-findings {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
 #eos-energy-design .pc-finding {display:flex;flex-direction:column;scroll-margin-top:90px;}
+/* Without a neighbour a card takes the whole row. */
+#eos-energy-design .pc-finding:last-child:nth-child(odd) {grid-column:1/-1;}
 #eos-energy-design .pc-finding:focus {outline:2px solid color-mix(in srgb,var(--tone) 60%,transparent);outline-offset:1px;}
 #eos-energy-design .pc-finding h3 {display:flex;gap:8px;align-items:flex-start;}
 #eos-energy-design .pc-finding .pc-money {color:var(--ink);font-weight:600;}
@@ -1000,6 +1002,16 @@
 #eos-energy-design .pc-columns.pc-nights i {border-bottom:1px solid var(--edge);}
 #eos-energy-design .pc-columns .pc-draw {background:var(--fill);border-radius:2px 2px 0 0;}
 #eos-energy-design .pc-key.pc-draw {--key:var(--fill);}
+/* Solar power that nothing took: what was not meant to be in the colour of the finding, what was meant to be grey. */
+#eos-energy-design .pc-columns.pc-curtailed i {border-bottom:1px solid var(--edge);}
+#eos-energy-design .pc-columns .pc-meant {background:var(--fill);border-radius:2px 2px 0 0;}
+#eos-energy-design .pc-columns.pc-both .pc-meant {background:color-mix(in srgb,var(--dim) 45%,transparent);}
+#eos-energy-design .pc-key.pc-meant {--key:color-mix(in srgb,var(--dim) 45%,transparent);}
+#eos-energy-design .pc-chart h4 {margin:10px 0 0;font-size:13px;font-weight:600;}
+#eos-energy-design .pc-times {display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:4px 14px;margin:4px 0 0;padding:0;list-style:none;font-size:12px;line-height:1.45;color:var(--dim);}
+#eos-energy-design .pc-times li {display:contents;}
+#eos-energy-design .pc-times b {font-weight:600;color:var(--ink);}
+#eos-energy-design .pc-times b + span {text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
 #eos-energy-design .pc-box .pc-axis {position:relative;display:flex;justify-content:space-between;gap:6px;min-height:1.5em;font-size:11px;white-space:nowrap;}
 /* The day of a change stands where it happened. */
 #eos-energy-design .pc-split {position:absolute;top:0;transform:translateX(-50%);color:var(--ink);}

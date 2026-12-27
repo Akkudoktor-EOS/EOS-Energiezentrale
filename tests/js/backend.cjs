@@ -115,8 +115,8 @@ elif op=='plantCheck':
         return {'checked_at':data.now.isoformat(),'duration_s':.2,'problems':[],
                 'items':[item.to_dict() for item in checked.items],'tips':[tip.to_dict() for tip in checked.tips],
                 'potential':checked.potential,'systems':checked.systems}
-    # One call answers every view of a test file: {name: {site, dismissed, checking, problems, summary}}; a summary is
-    # the short form every snapshot carries.
+    # One call answers every view of a test file: {name: {site, dismissed, checking, problems, curtailed, summary}}; a
+    # summary is the short form every snapshot carries, curtailed what the yearly calculation found out.
     # One system stopped at zero, one without any value since.
     first,today=date(2026,6,1),date(2026,8,20)
     stopped=Data(now,ZONE,latitude=50.,producers=(system('Dach',12.,first,today),
@@ -125,7 +125,7 @@ elif op=='plantCheck':
     found={'example':run(example()),'stopped':run(stopped),'empty':run(Data(now,ZONE)),'none':None}
     result={}
     for name,wanted in args['data'].items():
-        last=found[wanted['site']]
+        last=run(Data(now,ZONE,curtailed=wanted['curtailed'])) if 'curtailed' in wanted else found[wanted['site']]
         if last: last={**last,'problems':wanted.get('problems',[])}
         hidden={item['signature']:item['check'] for item in (last or {}).get('items',[])
                 if item['check'] in wanted.get('dismissed',[])}

@@ -4,6 +4,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, tzinfo
 
+from .curtailed import check_curtailed
 from .gaps import check_gaps
 from .items import FINDING, UNKNOWN, WARNING, fine, finding, unknown
 from .nights import check_baseload, check_battery_import, grid_share, standby_potential
@@ -12,7 +13,7 @@ from .producers import check_jumps, check_peaks, daily
 from .storage import find_storage
 
 # The checks in the order the page shows them.
-CHECKS = ('M1', 'M2', 'M5', 'W2', 'S1', 'S5', 'M9', 'G1', 'A13')
+CHECKS = ('M1', 'M2', 'M5', 'W2', 'S1', 'S5', 'M9', 'D13', 'G1', 'A13')
 # The months of yield the card of a system shows, the running one last.
 MONTHS = 12
 # Findings of the measurement check that make the night checks meaningless until they are fixed.
@@ -51,6 +52,8 @@ class Data:
     price: float | None = None
     # The heating has its own sensor, so ``house`` is without it.
     heat_metered: bool = False
+    # What the yearly calculation found out about curtailing, None before the first one.
+    curtailed: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -119,7 +122,8 @@ def report(data):
                             data.night_hours, judged)
     # A system without yield, however long already, says nothing about shade or its size and is no yardstick.
     stopped = {item.system for item in outages if item.state == FINDING or item.code == 'long_silent'}
-    peaks = check_peaks(data.producers, data.planes, today, data.zone, data.latitude, storages, judged, stopped)
+    peaks = check_peaks(data.producers, data.planes, today, data.zone, data.latitude, storages, judged, stopped,
+                        grid)
     # A deviation of one system says more than the one of the total.
     covered = MEASUREMENT_PEAKS if any(item.state == FINDING for item in peaks) else frozenset()
     if storage_items:
@@ -130,6 +134,7 @@ def report(data):
     items += check_jumps(data.producers, today, data.zone, data.latitude, grid, storages, data.night_hours, judged,
                          stopped, data.planes)
     items += peaks
+    items.append(check_curtailed(data.curtailed))
     tips = []
     share = grid_share(data.grid, data.total or data.house)
     if broken:

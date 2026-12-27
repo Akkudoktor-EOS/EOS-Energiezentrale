@@ -33,7 +33,9 @@ def _added(table):
 
 def _table(table):
     now = table['now']
-    result = {'solar': table['solar'], 'sizes': table['sizes'], 'now': now, 'added': _added(table)}
+    result = {'solar': table['solar'], 'sizes': table['sizes'], 'now': now, 'added': _added(table),
+              # Only then most of what more solar brings comes in spring and summer.
+              'surplus_paid': table['surplus_paid']}
     for span in SPANS:
         # Rounded first, so that the numbers on the page add up.
         saved = [[round(value) for value in row] for row in table[span]]
@@ -50,10 +52,18 @@ def _too_small(work, table):
     return [[sum(value > size + ROUNDING for value in days) for size in table['sizes'][table['now']:]] for days in work]
 
 
-def _what_if_tile(result, table):
-    """The recommendation with what it brings, None without one or without a whole year of measurements."""
+def _best(result, curtailed):
+    """The recommendation, None without one or without a whole year of measurements. Nor is a storage recommended while
+    nobody can say what it would bring."""
     best = result['best']
-    if best is None or not result['period']['whole_year']:
+    if best is None or not result['period']['whole_year'] or (best['storage'] and curtailed and not curtailed['counted']):
+        return None
+    return best
+
+
+def _what_if_tile(best, table):
+    """The recommendation with what it brings."""
+    if best is None:
         return None
     row = table['solar'].index(best['solar']) if best['solar'] else 0
     column = table['now'] + (_added(table).index(best['storage']) if best['storage'] else 0)
@@ -141,6 +151,17 @@ def _money(last, price_ct, findings):
             'too_high': _too_high(last['result']['period'], findings)}
 
 
+def _curtailed(found, never_feeds_in):
+    """``{counted, kwh, needs}`` of the solar power that nothing took and the figures count, None without any worth a
+    word. ``counted``: False when nobody can say how much it was, so what a storage brings is unknown; ``needs`` says what
+    is missing for it: 'sun', 'size' or 'storage', the counter of a storage behind the modules."""
+    if found.get('reason') == 'own_storage' and never_feeds_in:
+        return {'counted': False, 'kwh': 0., 'needs': 'storage'}
+    if found['state'] in ('unknown', 'none'):
+        return None
+    return {'counted': found['state'] != 'uncounted', 'kwh': found['kwh'], 'needs': found['needs']}
+
+
 def _has_storage(result):
     table = result['tables'][result['own'] or 'fixed']
     return table['sizes'][table['now']] > 0
@@ -156,19 +177,23 @@ def _result(last, price_ct, germany, base_w, findings):
     selected = result['own'] or 'fixed'
     table = result['tables'][selected]
     has_storage = _has_storage(result)
+    curtailed = _curtailed(last['curtailed'], last['usual']['never_feeds_in'])
+    best = _best(result, curtailed)
     selling = ['marketing'] + (['own'] if last['selling'] else [])
     return {'period': result['period'], 'months': round(result['period']['days'] / DAYS_PER_MONTH),
             'own': result['own'], 'selected': selected, 'load': result['load'], 'solar': result['solar'],
             'has_solar': result['solar'] > 0, 'has_storage': has_storage, 'tariffs': _bars(result),
             'steerable': result['steerable'], 'sun_unknown': result['sun_unknown'],
-            'solar_missing': result['solar_missing'],
+            'solar_missing': result['solar_missing'], 'curtailed': curtailed,
+            # Without the feed-in in the dashboard the surplus passes for consumption.
+            'export_missing': last['curtailed'].get('reason') == 'no_export',
             'saved': _money(last, price_ct, findings), 'proof': result['proof'],
             'tables': {key: _table(value) for key, value in result['tables'].items()},
             'work': result['work'] if has_storage else [],
             'too_small': _too_small(result['work'], table) if has_storage else [],
-            'tiles': {'what_if': _what_if_tile(result, table),
+            'tiles': {'what_if': _what_if_tile(best, table),
                       'tariff': {span: _tariff_tile(result, span) for span in SPANS}},
-            'best': result['best'] if result['period']['whole_year'] else None, 'feed': _feed(result['feed']),
+            'best': best, 'feed': _feed(result['feed']),
             'base_share': _base_share(result, base_w),
             'selling_keys': [key for key in selling if germany and key in result['tables']]}
 

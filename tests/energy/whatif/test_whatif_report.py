@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -215,3 +216,32 @@ def test_without_a_basis_there_is_no_more_solar():
                       Plant(None, .94, None, False), y.Tariff('unknown'), y.Assumptions())
     assert nothing['feed']['balcony'] is None
     assert all(table['solar'] == [0] and len(table['year']) == 1 for table in nothing['tables'].values())
+
+
+def never_feeding_in():
+    """A house whose surplus was curtailed instead of fed in, and the same hours with what was lost."""
+    year = house(130)
+    solar = tuple(sun - surplus for sun, surplus in zip(year.solar, year.exported))
+    metered = replace(year, solar=solar, exported=(0.,) * len(year.load))
+    return metered, replace(metered, lost=year.exported)
+
+
+def test_more_storage_brings_more_with_the_curtailed_power():
+    metered, lost = never_feeding_in()
+    nothing = y.Assumptions(feed_in=0., new_feed_in=0.)
+    gains = []
+    for year in (metered, lost):
+        table = answer(year=year, assumptions=nothing)['tables']['fixed']
+        gains.append(table['year'][0][-1])
+    assert gains[1] > gains[0]
+
+
+@pytest.mark.parametrize('rate, paid', ((0., False), (.078, True)))
+def test_the_table_says_whether_the_surplus_of_new_modules_earns_anything(rate, paid):
+    result = answer(days=40, assumptions=y.Assumptions(new_feed_in=rate))
+    assert {table['surplus_paid'] for table in result['tables'].values()} == {paid}
+
+
+def test_the_proof_against_the_meter_leaves_the_curtailed_power_out():
+    metered, lost = never_feeding_in()
+    assert answer(year=lost)['proof'] == answer(year=metered)['proof']

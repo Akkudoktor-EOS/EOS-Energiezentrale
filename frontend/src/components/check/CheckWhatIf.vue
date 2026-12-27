@@ -4,7 +4,7 @@ import CheckMarket from '@/components/check/CheckMarket.vue'
 import CheckWhatIfNote from '@/components/check/CheckWhatIfNote.vue'
 import { useWhatIfStore } from '@/stores/whatIf'
 import type { Span, TariffKey } from '@/types/whatIf'
-import { createWhatIfTexts, MODULE_KWP } from '@/utils/whatIf'
+import { createWhatIfTexts, MODULE_KWP, roundedAbout } from '@/utils/whatIf'
 
 /**
  * What more solar or more storage would bring: sliders over the calculated steps, what a storage brings by its size and
@@ -26,15 +26,36 @@ const selected = computed<TariffKey | null>(() => {
 })
 const table = computed(() => (selected.value ? result.value?.tables[selected.value] ?? null : null))
 
-/** The sliders start at the recommendation, without one at 10 kWh more storage, and then stay where the person puts them. */
+/** The house never feeds in and nobody can say how much of its solar power stays unused: so what a storage brings is
+ * unknown, and there is no slider for it. */
+const uncounted = computed(() => result.value?.curtailed?.counted === false)
+/** What the page cannot answer yet and what is missing for it, mostly the sun data, which come with the exchange prices;
+ * empty when nothing is missing. */
+const needs = computed(() => {
+  if (!result.value || (!result.value.sun_unknown && !uncounted.value)) return ''
+  const lacks = result.value.curtailed?.needs
+  if (lacks === 'size' || lacks === 'storage') return t(`check.what.uncounted_${lacks}`)
+  const what = uncounted.value ? 'check.what.uncounted' : 'check.what.no_sun'
+  return t(report.value!.germany ? what : `${what}_abroad`)
+})
+const curtailed = computed(() => {
+  const data = result.value
+  if (!data?.curtailed?.counted) return ''
+  const kwh = decimal(roundedAbout(data.curtailed.kwh), 0)
+  return data.period.whole_year ? t('check.what.curtailed_year', { kwh }) : t('check.what.curtailed_months', { count: data.months, kwh })
+})
+
+/** The sliders start at the recommendation, without one at 10 kWh more storage or, where that is unknown, at 4 kWp more
+ * solar, and then stay where the person puts them. */
 const solarStep = ref<number | null>(null)
 const storageStep = ref<number | null>(null)
 const row = computed(() => {
   const best = result.value?.best
-  const start = best ? Math.max(0, table.value?.solar.indexOf(best.solar) ?? 0) : 0
+  const start = Math.max(0, table.value?.solar.indexOf(best ? best.solar : uncounted.value ? 4 : 0) ?? 0)
   return Math.min(solarStep.value ?? start, (table.value?.solar.length ?? 1) - 1)
 })
 const add = computed(() => {
+  if (uncounted.value) return 0
   const added = table.value?.added ?? [0]
   const wantedKwh = result.value?.best?.storage ?? 10
   const start = added.findIndex(value => value >= wantedKwh - 0.05)
@@ -81,7 +102,7 @@ const sentence = computed(() => {
   if (kwp.value && kwh.value) {
     return t('check.what.from_storage', { value: texts.money(Math.max(0, current[`storage_${props.span}`][row.value]![add.value]!)) })
   }
-  if (!kwh.value) return t('check.what.spring')
+  if (!kwh.value) return current.surplus_paid ? t('check.what.spring') : ''
   if (current[`enough_${props.span}`][row.value]) return t('check.what.enough')
   if (!data.has_storage) return t('check.what.first')
   // Calling more storage worthwhile is a recommendation: it needs a year of measurements and has to pay for itself.
@@ -100,7 +121,7 @@ const paid = computed(() => {
 const curve = computed(() => {
   const data = result.value
   const current = table.value
-  if (!data || !current) return null
+  if (!data || !current || uncounted.value) return null
   const rows = current[`curve_${props.span}`]
   const values = rows[row.value]!
   // A flat line at nothing tells nothing; the sentence above says it.
@@ -158,7 +179,7 @@ const curve = computed(() => {
 const days = computed(() => {
   const data = result.value
   const current = table.value
-  if (!data || !current || !data.has_storage || !data.work.length) return null
+  if (!data || !current || !data.has_storage || !data.work.length || uncounted.value) return null
   const work = data.work[row.value]!
   const today = current.sizes[current.now]!
   const more = current.sizes[column.value]!
@@ -180,7 +201,8 @@ const days = computed(() => {
   const small = !add.value ? (sun ? (before ? 'check.what.days_solar' : 'check.what.days_solar_fine_today') : 'check.what.days_small')
     : left ? (sun ? 'check.what.days_solar_more' : 'check.what.days_small_more')
       : sun ? 'check.what.days_solar_none' : 'check.what.days_small_none'
-  const enough = !sun ? 'check.what.days_enough' : before ? 'check.what.days_solar_enough' : 'check.what.days_solar_enough_too'
+  // Next to the solar power that stayed unused it says for what the storage was enough.
+  const enough = !sun ? (curtailed.value ? 'check.what.days_enough_use' : 'check.what.days_enough') : before ? 'check.what.days_solar_enough' : 'check.what.days_solar_enough_too'
   const title = t(count ? small : enough, values)
   const first = Date.parse(`${data.period.from}T12:00:00Z`)
   const month = new Intl.DateTimeFormat(host.locale(), { month: 'short', timeZone: 'UTC' })
@@ -220,8 +242,8 @@ const slide = (event: Event) => Number((event.target as HTMLInputElement).value)
     <h2>{{ t('check.what.title') }}</h2>
     <CheckWhatIfNote />
     <template v-if="result && table">
-      <template v-if="result.sun_unknown">
-        <p data-note="sun">{{ t(report!.germany ? 'check.what.no_sun' : 'check.what.no_sun_abroad') }}</p>
+      <template v-if="needs">
+        <p :data-note="uncounted ? 'uncounted' : 'sun'">{{ needs }}</p>
         <CheckMarket />
       </template>
       <div v-if="keys.length > 1" class="ck-switch" role="group" :aria-label="t('check.what.tariff_label')">
@@ -232,7 +254,7 @@ const slide = (event: Event) => Number((event.target as HTMLInputElement).value)
         <input type="range" min="0" :max="table.solar.length - 1" step="1" :value="row" :aria-valuetext="solarText(kwp)" @input="solarStep = slide($event)">
         <output>{{ solarText(kwp) }}</output>
       </label>
-      <label class="ck-slider" data-slider="storage">
+      <label v-if="!uncounted" class="ck-slider" data-slider="storage">
         <span>{{ t(result.has_storage ? 'check.what.more_storage' : 'check.what.storage') }}</span>
         <input type="range" min="0" :max="table.added.length - 1" step="1" :value="add" :aria-valuetext="storageText(kwh)" @input="storageStep = slide($event)">
         <output>{{ storageText(kwh) }}</output>
@@ -274,6 +296,7 @@ const slide = (event: Event) => Number((event.target as HTMLInputElement).value)
           <span v-for="mark in curve.marks" :key="mark.kind" class="pc-key" :class="mark.kind === 'now' ? 'ck-key-always' : 'ck-key-sun'">{{ mark.value }} {{ mark.label }}</span>
         </p>
       </template>
+      <p v-if="curtailed" class="ck-small" data-note="curtailed">{{ curtailed }}</p>
       <p v-if="selling" class="ck-small" data-note="selling">{{ t('check.what.selling_rule') }}</p>
 
       <template v-if="days">
@@ -300,6 +323,6 @@ const slide = (event: Event) => Number((event.target as HTMLInputElement).value)
         <p>{{ how.basis }}</p>
       </details>
     </template>
-    <CheckMarket v-if="report?.result && report.tariff.state !== 'needs_market' && !result?.sun_unknown" />
+    <CheckMarket v-if="report?.result && report.tariff.state !== 'needs_market' && !needs" />
   </article>
 </template>

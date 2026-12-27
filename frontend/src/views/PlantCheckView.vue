@@ -80,6 +80,7 @@ const money = computed(() => {
     high: !high ? '' : high.until ? t('check.money.too_high', { name: high.name, date: day(high.until) })
       : t('check.money.too_high_now', { name: high.name }),
     note: t('check.money.note', { parts: t(`check.money.${parts}`), price }),
+    unsure: data.export_missing ? t('check.money.no_export') : '',
     year: data.period.whole_year ? t('check.money.year') : t('check.money.months', { count: data.months }),
   }
 })
@@ -99,6 +100,7 @@ const span = computed<Span>(() => (money.value ? wanted.value : 'year'))
         <p class="ck-big" aria-live="polite" aria-atomic="true">{{ money.amount }}</p>
         <p class="ck-small">{{ money.note }}</p>
         <p v-if="money.high" class="ck-small" data-note="too_high">{{ money.high }}</p>
+        <p v-if="money.unsure" class="ck-small" data-note="no_export">{{ money.unsure }}</p>
       </div>
       <div class="ck-switch" role="group" :aria-label="t('check.money.span_label')">
         <button type="button" data-span="month" :aria-pressed="span === 'month'" @click="wanted = 'month'">{{ t('check.money.month') }}</button>

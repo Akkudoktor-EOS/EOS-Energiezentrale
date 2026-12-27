@@ -189,12 +189,14 @@ def checked_assumptions(values):
     return result
 
 
-def assumptions(chosen, solar=True, storage=True, feed_in_ct=None, never_feeds_in=False, price_ct=None):
+def assumptions(chosen, solar=True, storage=True, feed_in_ct=None, never_feeds_in=False, price_ct=None,
+                curtailed=False):
     """The usual values of the house with what the person set themselves.
 
     ``solar`` and ``storage``: whether it has one; ``feed_in_ct``: the feed-in rate EOS knows; ``never_feeds_in``: none
     of the yield went into the grid (``feeds_in``), so new modules earn nothing either while the rate is 0;
-    ``price_ct``: the mean of the own prices, where it stands in for the fixed price."""
+    ``price_ct``: the mean of the own prices, where it stands in for the fixed price; ``curtailed``: the house may not
+    feed in, so its surplus brings nothing."""
     usual = {} if solar else {'solar_cost': y.FIRST_SOLAR_COST}
     if not storage:
         usual['storage_cost'] = y.FIRST_STORAGE_COST
@@ -202,6 +204,8 @@ def assumptions(chosen, solar=True, storage=True, feed_in_ct=None, never_feeds_i
         usual['feed_in'] = feed_in_ct / 100
         if feed_in_ct == 0 and never_feeds_in:
             usual['new_feed_in'] = 0.
+    if curtailed:
+        usual['feed_in'] = usual['new_feed_in'] = 0.
     if price_ct is not None:
         usual['fixed_price'] = price_ct / 100
     changed = {FIELDS[name][0]: value * FIELDS[name][1] for name, value in chosen.items()}
@@ -242,15 +246,19 @@ def year_hours(facts, now, zone):
     return [hour for date, hours in local_days(now, zone) if facts['from'] <= date <= facts['to'] for hour in hours]
 
 
-def country_share(hours, generation, now):
-    """The part of a year's solar generation of the whole country that falls into every hour of the house's year, None
-    without nearly a whole year of it or with more than 1 % of the hours missing. ``generation``: ``{hour: MWh}``."""
+def sun_by_hour(generation, now):
+    """``{hour: part of a year's solar generation of the whole country}``, None without nearly a whole year of it.
+    ``generation``: ``{hour: MWh}``."""
     last_year = [value for hour, value in (generation or {}).items() if now - timedelta(days=365) <= hour < now]
     if len(last_year) < .98 * 8760:
         return None
     total = sum(last_year) * 8760 / len(last_year)
-    values = priced(hours, generation, 1.)[0] if total > 0 else None
-    return values and tuple(value / total for value in values)
+    return {hour: value / total for hour, value in generation.items()} if total > 0 else None
+
+
+def country_share(hours, sun):
+    """``sun`` (``sun_by_hour``) for every hour of the house's year, None with more than 1 % of the hours missing."""
+    return priced(hours, sun, 1.)[0] if sun else None
 
 
 def market_value_of(prices, generation, now):

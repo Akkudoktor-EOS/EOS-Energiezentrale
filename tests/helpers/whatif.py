@@ -8,11 +8,16 @@ from custom_components.eos_energiezentrale.energy.whatif.planner import Battery
 from custom_components.eos_energiezentrale.energy.whatif.report import Plant, what_if
 from custom_components.eos_energiezentrale.energy.whatif.year import Tariff, Year
 
+# What the yearly calculation says about a house that was never curtailed.
+NOT_CURTAILED = {'state': 'none', 'needs': None, 'no_feed_in': False, 'storage': True, 'from': '2025-05-01', 'whole_year': True,
+                 'days': 0, 'recent_days': 0, 'blind_days': 0, 'kwh': 0., 'recent_kwh': 0., 'unwanted_kwh': 0.,
+                 'eur': 0., 'recent_since': None, 'unwanted_since': None, 'weeks': [], 'periods': []}
 OWN = {'fixed': Tariff('fixed', (.35,) * 24), 'unknown': Tariff('unknown'), 'dynamic': Tariff('dynamic', (.185,) * 24)}
 
 
 def last_run(days=365, state='recognised', kind='fixed', solar=True, storage=True, selling=False, germany=True,
-             market=True, missing=None, problems=(), price_ct=None, steerable=True, sun=True):
+             market=True, missing=None, problems=(), price_ct=None, steerable=True, sun=True, curtailed=NOT_CURTAILED,
+             never=False):
     """The stored form of a run for the invented house, as the background run keeps it."""
     own = OWN[kind]
     year = house(days, solar)
@@ -27,7 +32,8 @@ def last_run(days=365, state='recognised', kind='fixed', solar=True, storage=Tru
         result = what_if(year, facts, plant, own, assumptions({}, solar, storage), [300., 900.], share)
     return {'computed_at': '2026-05-01T00:00:00+00:00', 'missing': missing, 'tariff': state, 'problems': list(problems),
             'own': {'kind': own.kind, 'by_hour': list(own.by_hour)}, 'germany': germany, 'selling': selling,
-            'usual': {'feed_in_ct': None, 'never_feeds_in': False, 'price_ct': price_ct}, 'result': result}
+            'curtailed': dict(curtailed), 'usual': {'feed_in_ct': None, 'never_feeds_in': never, 'price_ct': price_ct},
+            'result': result}
 
 
 def house(days=20, solar=True):

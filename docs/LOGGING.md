@@ -399,10 +399,11 @@ die Steuerung wird nie gesperrt. Gespeichert wird nur, welche Befunde bestätigt
 Log noch im Hinweis.
 
 Der Anlagen-Check (Seite `#check`) prüft fünf Minuten nach dem Start, dann täglich und beim
-Öffnen der Seite, wenn der Stand älter als eine Stunde ist. Jeder Befund erscheint einmal als
-`EOS issue active` mit dem Code `plant_<Befund>` im Log (Warnungen als WARNING, Hinweise als INFO)
-und in den Diagnosedaten, ohne Sensornamen, Zahlen und Werte; verschwindet er oder wird er
-ausgeblendet, folgt `EOS issue resolved`. Seine Kennung bleibt gleich, wenn mehr Daten den Tag
+Öffnen der Seite, wenn der Stand älter als eine Stunde ist, und schon nach einer Stunde erneut,
+solange die Prüfung der Messwerte oder die Rechnung hinter **Was wäre, wenn?** noch fehlte. Jeder
+Befund erscheint einmal als `EOS issue active` mit dem Code `plant_<Befund>` im Log (Warnungen als
+WARNING, Hinweise als INFO) und in den Diagnosedaten, ohne Sensornamen, Zahlen und Werte;
+verschwindet er oder wird er ausgeblendet, folgt `EOS issue resolved`. Seine Kennung bleibt gleich, wenn mehr Daten den Tag
 eines Rückgangs oder Ausfalls anders schätzen; ein weiterer Rückgang derselben Anlage bekommt eine
 eigene. Fehler erscheinen nur als WARNING
 `plant_check <Schritt>_failed: <Ausnahmetyp>` (Schritte `schedule`, `run`, `read`, `dashboard`,
@@ -748,9 +749,10 @@ the control is never locked. Only which findings were confirmed is stored
 neither in the log nor in the notice.
 
 The plant check (page `#check`) runs five minutes after the start, then daily and when the page
-is opened and the result is older than an hour. Each finding appears once as `EOS issue active`
-with the code `plant_<finding>` in the log (warnings as WARNING, notes as INFO) and in the
-diagnostics, without sensor names, numbers or values; when it is gone or dismissed,
+is opened and the result is older than an hour, and again after an hour while the measurement check
+or the calculation behind **Was wäre, wenn?** was still missing. Each finding appears once as
+`EOS issue active` with the code `plant_<finding>` in the log (warnings as WARNING, notes as INFO)
+and in the diagnostics, without sensor names, numbers or values; when it is gone or dismissed,
 `EOS issue resolved` follows. Its id stays the same when more data moves the estimated day of a
 drop or an outage; a further drop of the same system gets its own. Failures only appear as the WARNING
 `plant_check <step>_failed: <exception type>` (steps `schedule`, `run`, `read`, `dashboard`,

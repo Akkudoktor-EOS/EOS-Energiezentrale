@@ -189,3 +189,24 @@ def test_the_night_of_a_clock_change_at_midnight():
     year, facts = build_year(flows, datetime(2026, 11, 10, 12, tzinfo=timezone.utc), zone)
     assert facts['measured'] == facts['days'] - 2
     assert len(year.load) == facts['days'] * 24 - 1 and set(year.load) == {1.}
+
+
+def test_the_curtailed_power_goes_to_its_hours():
+    noon, night = datetime(2026, 3, 3, 12, tzinfo=timezone.utc), datetime(2026, 3, 3, 1, tzinfo=timezone.utc)
+    year, _ = build_year(counters(), NOW, ZONE, lost={noon: 1.5})
+    index = year.lost.index(1.5)
+    assert sum(year.lost) == 1.5 and year.local[index] == ((2026, 3), noon.astimezone(ZONE).hour)
+    assert year.solar[index] == 2. and year.available[index] == 3.5 and year.roof is None
+    assert not any(build_year(counters(), NOW, ZONE)[0].lost)
+    assert not any(build_year(counters(), NOW, ZONE, lost={night - timedelta(days=400): 1.})[0].lost)
+
+
+def test_a_replaced_day_takes_the_curtailed_power_of_its_stand_in():
+    flows = counters()
+    charged = flows['charged'][0]
+    gap = [hour for hour in charged if date(2026, 4, 1) <= hour.astimezone(ZONE).date() <= date(2026, 4, 6)]
+    charged[max(gap) + timedelta(hours=1)] += sum(charged.pop(hour) for hour in gap)
+    # Only the last day before the gap was curtailed; what was found inside the gap does not count.
+    before = datetime(2026, 3, 31, 10, tzinfo=timezone.utc)
+    year, _ = build_year(flows, NOW, ZONE, lost={before: 1., before + timedelta(days=2): 7.})
+    assert set(year.lost) == {0., 1.} and sum(year.lost) == 2.

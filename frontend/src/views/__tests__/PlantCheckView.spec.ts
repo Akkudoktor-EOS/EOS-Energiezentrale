@@ -11,6 +11,19 @@ const NOW = Date.parse('2026-08-20T07:00:00Z')
 const MOUNT_ID = 'plant-check-root'
 let root: HTMLElement
 
+// What the yearly calculation found out about solar power that nothing took.
+const CURTAILED = {
+  state: 'unwanted', no_feed_in: false, storage: true, from: '2025-08-20', whole_year: true, days: 41, recent_days: 4, blind_days: 0,
+  kwh: 312.4, recent_kwh: 52.3, unwanted_kwh: 187, eur: 13, recent_since: '2026-08-13', unwanted_since: '2026-08-03',
+  weeks: [['2026-07-27', 0, 0], ['2026-08-03', 150, 0], ['2026-08-10', 3, 27]],
+  periods: [
+    { from: '2026-08-03', to: '2026-08-09', kwh: 151.2, why: 'silent' }, { from: '2026-07-30', to: '2026-08-01', kwh: 88.6, why: 'price' },
+    { from: '2025-10-04', to: '2025-10-04', kwh: 6.2, why: 'full' },
+  ],
+}
+
+const WHOLE_YEAR = Array.from({ length: 53 }, (_, week) => [new Date(Date.UTC(2025, 7, 18 + 7 * week)).toISOString().slice(0, 10), 5, 40])
+
 // Every view the page shows in these tests, built by the real checks of the backend in one call.
 const VIEWS = backend<Record<string, PlantCheckReport>>('plantCheck', {
   full: { site: 'example' },
@@ -19,6 +32,14 @@ const VIEWS = backend<Record<string, PlantCheckReport>>('plantCheck', {
   stopped: { site: 'stopped' },
   first: { site: 'none', checking: true },
   failed: { site: 'none' },
+  curtailed: { curtailed: CURTAILED },
+  unmeant: { curtailed: { ...CURTAILED, unwanted_kwh: 300, eur: 0.4, storage: false, weeks: [['2026-08-03', 300, 0]] } },
+  recent: { curtailed: { ...CURTAILED, state: 'recent' } },
+  meant: { curtailed: { ...CURTAILED, state: 'wanted', whole_year: false } },
+  neverIn: { curtailed: { ...CURTAILED, state: 'limited', kwh: 3389.6, days: 233, periods: [], weeks: WHOLE_YEAR } },
+  uncounted: { curtailed: { ...CURTAILED, state: 'uncounted', blind_days: 272 } },
+  never: { curtailed: { ...CURTAILED, state: 'none' } },
+  noExport: { curtailed: { state: 'unknown', reason: 'no_export' } },
 }, { now: NOW })
 
 const SNAPSHOT = { zone: 'Europe/Berlin' }
@@ -67,9 +88,9 @@ describe('plant check page', () => {
     expect(page.request).toHaveBeenCalledWith('plant_check', {})
     expect(page.text('[data-block="head"] h2')).toBe('3 Dinge solltest du dir ansehen')
     expect(page.text('.pc-stand')).toBe('Stand 20.08.2026 · Schaut nur zu und ändert nichts.')
-    expect(page.all('[data-block="head"] .pc-key')).toEqual(['4 in Ordnung', '3 auffällig', '2 zur Info'])
-    expect(page.$('[data-block="head"] .pc-ring')?.getAttribute('aria-label')).toBe('4 von 9 Prüfungen in Ordnung')
-    expect(root.querySelectorAll('[data-block="head"] .pc-ring circle')).toHaveLength(9)
+    expect(page.all('[data-block="head"] .pc-key')).toEqual(['4 in Ordnung', '3 auffällig', '2 zur Info', '1 noch offen'])
+    expect(page.$('[data-block="head"] .pc-ring')?.getAttribute('aria-label')).toBe('4 von 10 Prüfungen in Ordnung')
+    expect(root.querySelectorAll('[data-block="head"] .pc-ring circle')).toHaveLength(10)
   })
 
   it('shows one card per system and leads to what stands out about it', async () => {
@@ -216,6 +237,57 @@ describe('plant check page', () => {
       + 'kannst du das bei der PV-Fläche in EOS eintragen.')
   })
 
+  it('shows when the solar system was curtailed and what of it was not meant to be', async () => {
+    const page = await open([VIEWS.curtailed!])
+    const finding = page.text('[data-block="findings"] article')
+    expect(page.titles('findings')).toEqual(['Deine Solaranlage wurde abgeregelt'])
+    expect(finding).toContain('Im letzten Jahr hat sie an 41 Tagen zusammen rund 310 kWh weniger geliefert, als die Sonne hergab')
+    expect(finding).toContain('Rund 190 kWh davon waren vermutlich nicht gewollt. Eingespeist hätte das etwa 13 € gebracht.')
+    const bars = [...root.querySelectorAll<HTMLElement>('.pc-curtailed i')]
+    expect(bars.map(bar => [...bar.querySelectorAll('u')].map(part => part.style.height))).toEqual([['0%', '0%'], ['100%', '0%'], ['2%', '18%']])
+    expect(bars[1]!.title).toBe('Woche ab 3. August: 150 kWh vermutlich nicht gewollt, 0 kWh vermutlich gewollt')
+    expect(page.$('.pc-curtailed')?.getAttribute('aria-label')).toBe('Solarstrom, der je Woche ungenutzt blieb: höchstens 150 kWh.')
+    expect(page.all('.pc-chart .pc-legend .pc-key')).toEqual(['vermutlich nicht gewollt', 'vermutlich gewollt'])
+    expect(page.text('.pc-chart h4')).toBe('Wann am meisten')
+    // Days that belong together as one time, the largest first; an earlier year is named.
+    expect([...root.querySelectorAll('.pc-times li')].map(row => [...row.children].map(part => part.textContent?.replace(/\s/g, ' ')))).toEqual([
+      ['3.–9. August', '150 kWh', 'Speicher ohne Messwerte'], ['30. Juli – 1. August', '89 kWh', 'Börsenpreis bei null oder darunter'],
+      ['4. Oktober 2025', '6 kWh', 'Speicher voll, nichts eingespeist'],
+    ])
+  })
+
+  it('names one kind only once and leaves out money of less than a euro', async () => {
+    const page = await open([VIEWS.unmeant!])
+    const finding = page.text('[data-block="findings"] article')
+    expect(finding).toContain('Das war vermutlich nicht gewollt.')
+    expect(finding).toContain('Hast du einen Speicher, der im Energie-Dashboard fehlt?')
+    expect(finding).not.toContain('€')
+    expect(page.all('.pc-chart .pc-legend .pc-key')).toEqual([])
+  })
+
+  it.each([
+    ['recent', 'Deine Solaranlage wird abgeregelt', 'In den letzten 30 Tagen hat sie an 4 Tagen zusammen rund 52 kWh weniger geliefert', ['Jul', 'Aug', 'Aug']],
+    ['meant', 'Deine Solaranlage wurde abgeregelt', 'Seit dem 20. August 2025 hat sie an 41 Tagen', ['Jul', 'Aug', 'Aug']],
+    // Over a whole year the axis names a month every quarter.
+    ['neverIn', 'Ohne Einspeisung bleibt Solarstrom ungenutzt', 'an 233 Tagen zusammen rund 3.400 kWh ungenutzt, weil deine Anlage nichts einspeist', ['Aug', 'Nov', 'Feb', 'Mai', 'Aug']],
+    ['uncounted', 'Ohne Einspeisung bleibt Solarstrom ungenutzt', 'wurde an bis zu 272 Tagen abgeregelt', []],
+  ])('words the other kinds of curtailing (%s)', async (name, title, sentence, axis) => {
+    const page = await open([VIEWS[name]!])
+    expect(page.titles('findings')).toEqual([title])
+    expect(page.text('[data-block="findings"] article')).toContain(sentence)
+    expect(page.$('.pc-curtailed') !== null).toBe(axis.length > 0)
+    expect(page.all('.pc-axis span')).toEqual(axis)
+    expect(page.$('.pc-times') !== null).toBe(axis.length > 0 && name !== 'neverIn')
+  })
+
+  it('says that a system was hardly curtailed, or what is missing to tell', async () => {
+    const fine = await open([VIEWS.never!])
+    expect(fine.text('[data-block="ok"]')).toContain('Deine Solaranlage wurde kaum abgeregelt.')
+    fine.page.app.unmount()
+    const page = await open([VIEWS.noExport!])
+    expect(page.text('[data-block="unknown"]')).toContain('Im Energie-Dashboard steht keine Einspeisung.')
+  })
+
   it('lists what is in order, what is still open and a few notices', async () => {
     const snapshot = {
       ...SNAPSHOT,
@@ -225,6 +297,7 @@ describe('plant check page', () => {
     const page = await open([VIEWS.full!], 'de', snapshot)
     expect(page.titles('ok')).toEqual(['Messwerte des Hauses', 'Solarleistung in der Nacht', 'Aussetzer am Tag', 'Ausfall einer Solaranlage'])
     expect(page.text('[data-block="unknown"]')).toContain('Zu „Werkstatt“ passt kein Eintrag in EOS.')
+    expect(page.text('[data-block="unknown"]')).toContain('etwa zehn Minuten nach dem Start von Home Assistant')
     expect(root.querySelectorAll('[data-block="notices"] .pc-notice:not(.pc-resolved)')).toHaveLength(3)
     expect(root.querySelectorAll('[data-block="notices"] .pc-resolved')).toHaveLength(2)
     expect(page.$('[data-block="notices"] a')?.getAttribute('href')).toBe('#notices')
@@ -292,10 +365,10 @@ describe('plant check page', () => {
     const page = await open([VIEWS.empty!])
     expect(page.text('.pc-problem')).toContain('weil der Recorder nicht läuft')
     expect(page.text('[data-block="head"] h2')).toBe('Noch nicht genug Werte zum Prüfen')
-    expect(page.all('[data-block="head"] .pc-key')).toEqual(['9 noch offen'])
+    expect(page.all('[data-block="head"] .pc-key')).toEqual(['10 noch offen'])
     expect(page.text('.pc-ring')).toBe('')
     expect([page.$('[data-block="ok"]'), page.$('[data-block="findings"]'), page.$('.pc-system')]).toEqual([null, null, null])
-    expect(page.titles('unknown')).toHaveLength(9)
+    expect(page.titles('unknown')).toHaveLength(10)
     expect(page.text('[data-block="unknown"]')).toContain('Es gibt keinen Sensor für den Ertrag der Solaranlage.')
     expect(page.text('[data-block="notices"] .pc-notice')).toBe('Keine offenen Meldungen.')
     await page.show('base')
@@ -311,5 +384,14 @@ describe('plant check page', () => {
     expect(page.all('.pc-system')).toHaveLength(4)
     expect(root.textContent).not.toContain('{')
     expect([...root.querySelectorAll('[aria-label]')].map(element => element.getAttribute('aria-label')).join(' ')).not.toContain('{')
+  })
+
+  it.each(['en', 'es'] as const)('words what it says about curtailing in %s', async code => {
+    for (const name of ['curtailed', 'unmeant', 'recent', 'meant', 'neverIn', 'uncounted', 'never', 'noExport']) {
+      const page = await open([VIEWS[name]!], code)
+      expect(root.textContent).not.toMatch(/\{|plant_check\./)
+      expect([...root.querySelectorAll('[aria-label],[title]')].map(element => `${element.getAttribute('aria-label')} ${element.getAttribute('title')}`).join(' ')).not.toMatch(/\{|plant_check\./)
+      page.page.app.unmount()
+    }
   })
 })

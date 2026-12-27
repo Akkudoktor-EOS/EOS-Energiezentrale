@@ -238,12 +238,29 @@ def test_the_share_of_a_years_sun_of_the_country():
     year = [NOW - timedelta(hours=index) for index in range(1, 365 * 24 + 1)]
     generation = {hour: 1000. if hour.hour == 12 else 0. for hour in year}
     hours = sorted(year)[-48:]
-    share = inputs.country_share(hours, generation, NOW)
+    share = inputs.country_share(hours, inputs.sun_by_hour(generation, NOW))
     assert len(share) == 48 and sum(share) == pytest.approx(2 / 365)
-    assert inputs.country_share(hours, {}, NOW) is None and inputs.country_share(hours, None, NOW) is None
+    assert inputs.country_share(hours, None) is None
+    some = dict.fromkeys(hours[:20], .001)
+    assert inputs.country_share(hours, some) is None
+
+
+def test_the_sun_of_the_country_needs_nearly_a_whole_year():
+    generation = {NOW - timedelta(hours=index): 1000. if index % 24 < 6 else 0. for index in range(1, 365 * 24 + 1)}
+    sun = inputs.sun_by_hour(generation, NOW)
+    assert set(sun) == set(generation) and sum(sun.values()) == pytest.approx(1.)
+    # An older hour is told too, as a part of the last year.
+    older = NOW - timedelta(days=400)
+    assert inputs.sun_by_hour({**generation, older: 1000.}, NOW)[older] == pytest.approx(max(sun.values()))
     half = {hour: value for hour, value in generation.items() if hour > NOW - timedelta(days=182)}
-    assert inputs.country_share(hours, half, NOW) is None
-    assert inputs.country_share(hours, dict.fromkeys(generation, 0.), NOW) is None
+    for useless in (None, {}, half, dict.fromkeys(generation, 0.)):
+        assert inputs.sun_by_hour(useless, NOW) is None
+
+
+@pytest.mark.parametrize('chosen, rate, new_rate', (({}, 0., 0.), ({'feed_in_ct': 6., 'new_feed_in_ct': 5.}, .06, .05)))
+def test_the_surplus_of_a_curtailed_house_that_may_not_feed_in_is_worth_nothing(chosen, rate, new_rate):
+    assumed = inputs.assumptions(chosen, feed_in_ct=8.2, curtailed=True)
+    assert (assumed.feed_in, assumed.new_feed_in) == (pytest.approx(rate), pytest.approx(new_rate))
 
 
 def test_the_market_value_of_solar_power_is_that_of_the_last_year():

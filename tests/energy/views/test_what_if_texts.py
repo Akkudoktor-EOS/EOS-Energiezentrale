@@ -33,7 +33,10 @@ def test_every_code_has_a_text(language):
               + [f'check.assume.{name}' for name in LIMITS]
               + [f'check.base.fraction.{name}' for name, _ in FRACTIONS]
               + [f'check.base.{code}' for code in ('over', 'under', 'even', 'good', 'part', 'much')]
-              + [f'check.money.{part}' for part in ('both', 'solar', 'storage')])
+              + [f'check.money.{part}' for part in ('both', 'solar', 'storage')]
+              + ['check.note.export_missing']
+              + [f'check.what.{key}' for key in ('curtailed_year', 'curtailed_months', 'uncounted', 'uncounted_abroad',
+                                                    'uncounted_size', 'uncounted_storage')])
     assert [key for key in needed if not messages.get(key, '').strip()] == []
 
 

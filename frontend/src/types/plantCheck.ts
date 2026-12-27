@@ -38,7 +38,21 @@ export interface CheckChartNights {
   readonly values: readonly (readonly [string, number | null])[]
 }
 
-export type CheckChartData = CheckChartDays | CheckChartWeeks | CheckChartCompare | CheckChartGap | CheckChartNights
+/** Why nothing took the solar power: the storage sent no values, had room and did not charge, was full, did not charge
+ * without saying how full it was, is not there, or the exchange paid nothing. */
+export type CurtailedWhy = 'silent' | 'blocked' | 'full' | 'idle' | 'open' | 'price'
+
+/** Solar power that nothing took, per week, and the times with the most of it. */
+export interface CheckChartCurtailed {
+  readonly type: 'curtailed'
+  /** `[monday, kWh probably not meant to be, kWh meant to be]`. */
+  readonly values: readonly (readonly [string, number, number])[]
+  /** The largest first. */
+  readonly periods: readonly { readonly from: string, readonly to: string, readonly kwh: number, readonly why: CurtailedWhy }[]
+}
+
+export type CheckChartData =
+  | CheckChartDays | CheckChartWeeks | CheckChartCompare | CheckChartGap | CheckChartNights | CheckChartCurtailed
 
 export interface CheckItem {
   /** Number of the check, for example `S5`. */

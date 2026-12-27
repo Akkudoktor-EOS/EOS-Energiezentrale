@@ -1,5 +1,5 @@
 """Everything the areas "Was wäre, wenn?" and "Mein Tarif" show, worked out in one go; the page only looks it up."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from . import year as y
 
@@ -54,6 +54,14 @@ def proof(calculated, real, moved):
     """The calculation of the last month against the meter."""
     return {'calculated': round(calculated), 'metered': round(real),
             'close': abs(real - calculated) <= CLOSE * max(moved, LEAST_MOVED)}
+
+
+def as_measured(year, table, now, plant, tariff):
+    """What today's system costs in the calculation with the solar power that the meters counted: the proof against the
+    meter needs it without what was curtailed."""
+    if not any(year.lost):
+        return table['costs'][0][now]
+    return y.table(replace(year, lost=()), plant.battery, tariff, None, plant.usable)['costs'][0][now]
 
 
 def savings(costs, now):
@@ -154,7 +162,8 @@ def what_if(year, facts, plant, own, assumptions, short_load=(), share=None, pau
             table = y.table(part, plant.battery, tariff, part_new, plant.usable, pause, roof)
             today_size = plant.battery.size / plant.usable if plant.battery else 0.
             now = table['sizes'].index(y.battery_sizes(today_size)[-len(y.STORAGE_STEPS)])
-            entry = tables.setdefault(key, {'solar': table['solar'], 'sizes': table['sizes'], 'now': now})
+            entry = tables.setdefault(key, {'solar': table['solar'], 'sizes': table['sizes'], 'now': now,
+                                            'surplus_paid': any(rate > 0 for rate in tariff[3])})
             entry[span] = savings(table['costs'], now)
             entry['enough_' + span] = [enough(row, table['sizes'], now) for row in entry[span]]
             share_of_year = len(part.load) / 8760
@@ -165,7 +174,7 @@ def what_if(year, facts, plant, own, assumptions, short_load=(), share=None, pau
                 # out: a wallbox or a heat pump brings it too.
                 result['saved'] = {**(result['saved'] or {}), span: round(y.saved(part, tariff[0], tariff[1]) - fee)}
                 if span == 'month' and today:
-                    result['proof'] = proof(table['costs'][0][now], *metered(part, tariff))
+                    result['proof'] = proof(as_measured(part, table, now, plant, tariff), *metered(part, tariff))
                 if span == 'year':
                     result['work'] = [
                         [round(kwh / plant.usable, 1) for kwh in

@@ -57,8 +57,11 @@ const whatIf = computed(() => {
   if (!result.period.whole_year) return { value: t('check.tile.what_months', { count: result.months }), line: t('check.tile.what_months_line') }
   const best = result.tiles.what_if
   if (!best) {
-    // Without the sun data, solar was not looked at: nothing may be called fine yet.
-    if (result.sun_unknown) return { value: '–', line: t(props.report!.germany ? 'check.tile.market' : 'check.tile.missing') }
+    // Solar or a storage was not looked at, mostly without the sun data: nothing may be called fine yet.
+    if (result.sun_unknown || result.curtailed?.counted === false) {
+      const market = props.report!.germany && (result.curtailed?.needs ?? 'sun') === 'sun'
+      return { value: '–', line: t(market ? 'check.tile.market' : 'check.tile.missing') }
+    }
     return { value: t('check.tile.what_fine'), line: t('check.tile.what_fine_line') }
   }
   // The tip is solar or storage, never both; what the house has none of yet is not "more".

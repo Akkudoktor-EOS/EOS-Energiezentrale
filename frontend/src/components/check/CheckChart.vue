@@ -5,7 +5,8 @@ import type { PlantCheckTexts } from '@/utils/plantCheck'
 
 /**
  * The picture of a finding: the yield of days in the light and in the dark, the best hour of each week against the entry
- * in EOS, two powers side by side, the time of day that is missing, or the grid draw of each night.
+ * in EOS, two powers side by side, the time of day that is missing, the grid draw of each night, or the solar power that
+ * nothing took per week with the times of the most.
  */
 const props = defineProps<{
   chart: CheckChartData
@@ -57,6 +58,27 @@ const weeks = computed(() => {
     line: percent(chart.entered, top),
     axis: axis.map(date => (date ? texts.month(date) : '')),
     entry: texts.entryLine(chart.entered),
+  }
+})
+
+const curtailed = computed(() => {
+  const { chart, texts } = props
+  if (chart.type !== 'curtailed') return null
+  const top = Math.max(...chart.values.map(([, unwanted, meant]) => unwanted + meant), 0) || 1
+  // Over a year a month every quarter tells when it was.
+  const parts = chart.values.length > 40 ? 4 : 2
+  const axis = Array.from({ length: parts + 1 }, (_, part) => chart.values[Math.round((part / parts) * (chart.values.length - 1))]?.[0])
+  return {
+    bars: chart.values.map(([date, unwanted, meant]) => ({
+      date,
+      unwanted: percent(unwanted, top),
+      meant: percent(meant, top),
+      title: texts.curtailedValue(date, unwanted, meant),
+    })),
+    axis: axis.map(date => (date ? texts.month(date) : '')),
+    // A single kind needs no telling apart: the text above names it.
+    both: chart.values.some(([, unwanted]) => unwanted > 0) && chart.values.some(([, , meant]) => meant > 0),
+    times: chart.periods.map(texts.curtailedTime),
   }
 })
 
@@ -124,6 +146,26 @@ const nights = computed(() => {
     <p class="pc-legend">
       <span class="pc-key pc-light">{{ texts.words.weekBest }}</span><span class="pc-key pc-dashed">{{ weeks.entry }}</span>
     </p>
+  </div>
+  <div v-else-if="curtailed" class="pc-chart">
+    <div class="pc-columns pc-curtailed" :class="{ 'pc-both': curtailed.both }" role="img" :aria-label="label">
+      <i v-for="bar in curtailed.bars" :key="bar.date" :title="bar.title">
+        <u class="pc-draw" :style="{ height: bar.unwanted }" /><u class="pc-meant" :style="{ height: bar.meant }" />
+      </i>
+    </div>
+    <p class="pc-axis"><span v-for="(tick, index) in curtailed.axis" :key="index">{{ tick }}</span></p>
+    <p class="pc-legend">
+      <template v-if="curtailed.both">
+        <span class="pc-key pc-draw">{{ texts.words.unwanted }}</span><span class="pc-key pc-meant">{{ texts.words.meant }}</span>
+      </template>
+      <span>{{ texts.words.kwhWeek }}</span>
+    </p>
+    <template v-if="curtailed.times.length">
+      <h4>{{ texts.words.times }}</h4>
+      <ul class="pc-times">
+        <li v-for="time in curtailed.times" :key="time.key"><b>{{ time.days }}</b><span>{{ time.kwh }}</span><span>{{ time.why }}</span></li>
+      </ul>
+    </template>
   </div>
   <div v-else-if="gap" class="pc-chart">
     <div class="pc-day" role="img" :aria-label="label">

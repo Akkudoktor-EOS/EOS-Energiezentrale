@@ -154,9 +154,10 @@ async def collect(coordinator, now):
 
     flows = inputs.flow_statistics(await energy_sources(hass))
     meters = await reader.year(statistic for statistics in flows.values() for statistic in statistics)
-    house, price = own('house_total'), own('price')
+    house, price, charge = own('house_total'), own('price'), own('battery_soc')
     short = await reader.read([house], reader.end - timedelta(days=SHORT_DAYS), period='5minute')
     prices = await reader.read([price], reader.end - timedelta(days=PRICE_DAYS))
+    soc = await reader.read([charge], reader.end - timedelta(days=YEAR_DAYS))
     eos = getattr(config, 'eos', None)
     configured, capacity = await storage_values(coordinator, eos)
     germany = in_germany(hass)
@@ -168,7 +169,7 @@ async def collect(coordinator, now):
     raw = {
         'now': now, 'zone': config.zone, 'germany': germany, 'latitude': number(getattr(hass.config, 'latitude', None)),
         'flows': flows, 'meters': meters,
-        'short': short.get(house), 'prices': prices.get(price),
+        'short': short.get(house), 'prices': prices.get(price), 'soc': soc.get(charge),
         'storage': configured, 'capacity_wh': capacity,
         'min_soc': daily.get('battery_min_soc', options.get('battery_min_soc')),
         'charge_w': options.get('battery_charge_w'), 'discharge_w': options.get('battery_discharge_w'),

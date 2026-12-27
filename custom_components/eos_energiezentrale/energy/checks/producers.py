@@ -583,9 +583,11 @@ def _light(entry, days, latitude):
     return min(1., highest / sum(kw for kw, _, _ in entry.surfaces))
 
 
-def check_peaks(producers, planes, today, zone, latitude=None, storages=None, judged=None, stopped=frozenset()):
+def check_peaks(producers, planes, today, zone, latitude=None, storages=None, judged=None, stopped=frozenset(),
+                grid=None):
     """M9; ``planes`` is None when the entry of the plant could not be read. The keys of the systems looked at are added
-    to ``judged``. A system in ``stopped`` yields nothing any more: that it stays below its entry says nothing more."""
+    to ``judged``. A system in ``stopped`` yields nothing any more: that it stays below its entry says nothing more.
+    ``grid``: ``{hour: W}``, feed-in negative."""
     if not producers:
         return [unknown('M9', 'no_producers')]
     if planes is None:
@@ -602,6 +604,7 @@ def check_peaks(producers, planes, today, zone, latitude=None, storages=None, ju
     recent = today - timedelta(days=PEAK_RECENT_DAYS)
     sunny = sorted((day for day in totals if recent <= day < today and _summer(day, latitude)),
                    key=lambda day: -totals[day])[:SUNNY_DAYS]
+    by_day = grid_by_day(grid or {}, zone)
     items, looked_at, fine_ones = [], [], 0
     for producer in producers:
         entry = entered_by.get(producer.key)
@@ -651,10 +654,15 @@ def check_peaks(producers, planes, today, zone, latitude=None, storages=None, ju
             if left_out and len(seen) < SUNNY_DAYS and producer.key not in stopped:
                 items.append(unknown('M9', 'storage_days', producer.name))
             continue
+        measured = max(best[day] for day in seen)
+        low = measured < PEAK_LOW * entry.reachable * _light(entry, seen, latitude)
+        # Where nothing is fed in, a system is held back to what the house and its storage take.
+        if low and fed_nothing(by_day, {'': totals}, seen):
+            items.append(unknown('M9', 'held_back', producer.name))
+            continue
         looked_at.append(producer.key)
         fine_ones += 1
-        if max(best[day] for day in seen) < PEAK_LOW * entry.reachable * _light(entry, seen, latitude):
-            measured = max(best[day] for day in seen)
+        if low:
             numbers = {'rated_kw': round(entry.entered, 2), 'peak_kw': round(measured, 2)}
             if entry.reachable >= INVERTER_LIMITS * entry.entered:
                 numbers['inverter_hint'] = True

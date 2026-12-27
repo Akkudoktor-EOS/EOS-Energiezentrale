@@ -45,6 +45,10 @@ const standIn = computed(() => {
       <p>{{ t('check.note.solar_missing') }}</p>
       <a class="plan-link" href="/config/energy">{{ t('check.note.dashboard') }}</a>
     </div>
+    <div v-if="report.result?.export_missing" class="ck-note" data-note="export_missing">
+      <p>{{ t('check.note.export_missing') }}</p>
+      <a class="plan-link" href="/config/energy">{{ t('check.note.dashboard') }}</a>
+    </div>
     <CheckMarket v-if="report.result && report.tariff.state === 'needs_market'" />
     <p v-if="standIn" class="ck-note" :data-note="standIn.name">{{ standIn.text }}</p>
     <p v-if="report.market.failed" class="ck-note" data-note="market_failed">{{ t('check.market.failed') }}</p>

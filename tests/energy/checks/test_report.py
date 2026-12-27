@@ -27,8 +27,14 @@ def test_without_any_data_every_check_says_why_and_none_is_in_order():
     items, tips = evaluate(Data(NOW, ZONE))
     assert [(item.check, item.code) for item in items] == [
         ('M1', 'not_checked_yet'), ('M2', 'not_checked_yet'), ('M5', 'no_sensors'), ('W2', 'no_sensors'),
-        ('S1', 'no_producers'), ('S5', 'no_producers'), ('M9', 'no_producers'), ('G1', 'no_house'), ('A13', 'no_battery')]
+        ('S1', 'no_producers'), ('S5', 'no_producers'), ('M9', 'no_producers'), ('D13', 'not_calculated'),
+        ('G1', 'no_house'), ('A13', 'no_battery')]
     assert {item.state for item in items} == {'unknown'} and tips == []
+
+
+def test_what_the_yearly_calculation_found_is_one_of_the_checks():
+    items, _ = evaluate(Data(NOW, ZONE, curtailed={'state': 'none'}))
+    assert states(items)[('D13', 'not_curtailed')] == 'ok'
 
 
 def test_a_clean_measurement_check_counts_as_in_order():

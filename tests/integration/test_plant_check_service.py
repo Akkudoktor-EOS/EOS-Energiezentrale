@@ -136,7 +136,7 @@ class PlantCheckTests(HomeAssistantCase):
         self.start()
         result = await self.ready()
         self.assertEqual([entry['check'] for entry in result['ring']],
-                         ['M1', 'M2', 'M5', 'W2', 'S1', 'S5', 'M9', 'G1', 'A13'])
+                         ['M1', 'M2', 'M5', 'W2', 'S1', 'S5', 'M9', 'D13', 'G1', 'A13'])
         roof, carport = result['systems']
         self.assertEqual((roof['name'], roof['state'], carport['name']), ('Dach', 'ok', 'Carport'))
         # The drop of the carport is only a note: the invented house never feeds in.
@@ -213,6 +213,8 @@ class PlantCheckTests(HomeAssistantCase):
 
     async def test_a_run_before_the_measurement_check_is_repeated_once_that_has_a_result(self):
         coordinator = self.start()
+        # The yearly calculation is done, so only the measurement check is missing.
+        self.calculated(coordinator, {'state': 'none'})
         service = coordinator.plant_check
         result = await self.ready()
         self.assertIn(('M1', 'not_checked_yet'), [(item['check'], item['code']) for item in result['unknown']])
@@ -236,6 +238,48 @@ class PlantCheckTests(HomeAssistantCase):
         result = await self.check()
         self.assertIn(('M1', 'measurements_ok'), [(item['check'], item['code']) for item in result['ok']])
         self.assertAlmostEqual(service.next_run - service.checked, plant_check.INTERVAL_S, places=3)
+
+    def calculated(self, coordinator, curtailed):
+        """As after a run of the yearly calculation."""
+        coordinator.what_if.last, coordinator.what_if.loaded = {'curtailed': curtailed}, True
+
+    async def test_what_the_yearly_calculation_found_is_shown(self):
+        coordinator = self.start()
+        weeks, periods = [['2026-06-29', 40., 0.]], [{'from': '2026-07-01', 'to': '2026-07-02', 'kwh': 40., 'why': 'full'}]
+        self.calculated(coordinator, {
+            'state': 'unwanted', 'storage': True, 'from': '2025-07-01', 'whole_year': True, 'days': 2, 'recent_days': 0,
+            'blind_days': 0, 'kwh': 40., 'recent_kwh': 0., 'unwanted_kwh': 40., 'eur': 3.1, 'recent_since': '2026-07-01',
+            'unwanted_since': '2026-07-01', 'weeks': weeks, 'periods': periods})
+        result = await self.ready()
+        [found] = [item for item in result['findings'] if item['check'] == 'D13']
+        self.assertEqual((found['code'], found['numbers']['kwh']), ('curtailed_unwanted', 40.))
+        self.assertEqual(found['chart'], {'type': 'curtailed', 'values': weeks, 'periods': periods})
+
+    async def test_opening_the_page_checks_again_once_the_yearly_calculation_has_something_new(self):
+        coordinator = self.start()
+        coordinator.measurement_check.result = {'status': 'ok', 'findings': [], 'checks': ['balance', 'night'],
+                                                'hours': 168}
+        service = coordinator.plant_check
+        result = await self.ready()
+        self.assertIn(('D13', 'not_calculated'), [(item['check'], item['code']) for item in result['unknown']])
+        # The first yearly calculation comes within the hour.
+        self.assertAlmostEqual(service.next_run - service.checked, plant_check.STALE_S, places=3)
+        for curtailed, expected in (({'state': 'none'}, ('D13', 'not_curtailed')),
+                                    ({'state': 'unknown', 'reason': 'no_export'}, ('D13', 'no_export'))):
+            self.calculated(coordinator, curtailed)
+            service.attempted -= plant_check.RETRY_S
+            task = service.task
+            await self.check()
+            self.assertIsNot(service.task, task)
+            await self.settle()
+            result = await self.check()
+            self.assertIn(expected, [(item['check'], item['code']) for item in result['ok'] + result['unknown']])
+            self.assertAlmostEqual(service.next_run - service.checked, plant_check.INTERVAL_S, places=3)
+        # Nothing new: the page shows what there is.
+        task = service.task
+        service.attempted -= plant_check.RETRY_S
+        await self.check()
+        self.assertIs(service.task, task)
 
     async def test_unreadable_statistics_are_named_and_count_as_not_checkable(self):
         self.statistics.failure = KeyError('recorder')

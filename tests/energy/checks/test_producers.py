@@ -283,6 +283,22 @@ def test_without_grid_values_or_with_feed_in_a_drop_stays_a_warning(grid):
     assert (item.code, item.severity) == ('yield_drop', 'warning') and 'curtailed' not in item.numbers
 
 
+@pytest.mark.parametrize('grid, state, code', (
+    # Held back to what the house takes: its power says nothing about its size.
+    (throttled(0.), 'unknown', 'held_back'), (throttled(500.), 'finding', 'peak_low'), (None, 'finding', 'peak_low'),
+), ids=('nothing fed in', 'feeding in', 'no grid'))
+def test_a_low_peak_says_nothing_about_the_size_while_nothing_is_fed_in(grid, state, code):
+    judged = set()
+    [item] = check_peaks([system('Dach', 6, FIRST, TODAY)], [Plane('Dach', 5.)], TODAY, ZONE, judged=judged, grid=grid)
+    assert (item.state, item.code, item.subject) == (state, code, 'Dach')
+    assert judged == ({'dach'} if state == 'finding' else set())
+
+
+def test_a_peak_that_fits_the_entry_is_in_order_without_feed_in_too():
+    [item] = check_peaks([system('Dach', 12, FIRST, TODAY)], [Plane('Dach', 2.)], TODAY, ZONE, grid=throttled(0.))
+    assert item.code == 'peak_ok'
+
+
 def test_the_winter_sun_does_not_make_an_entry_look_too_large():
     first, today = date(2025, 11, 1), date(2026, 1, 1)
     [item] = check_peaks([system('Dach', 1, first, today)], [Plane('Dach', 5.)], today, ZONE)

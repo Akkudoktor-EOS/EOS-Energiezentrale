@@ -32,6 +32,11 @@ def energy(hour):
             'sensor.sun': sun, 'sensor.charged': charged, 'sensor.discharged': discharged}
 
 
+def fine_meters(hour, usual=energy):
+    """``energy`` with decimals: meters that only show whole kWh say nothing about curtailing."""
+    return {entity: 1.1 * kwh for entity, kwh in usual(hour).items()}
+
+
 class Statistics:
     def __init__(self):
         self.failure = None
@@ -166,6 +171,40 @@ class WhatIfTests(HomeAssistantCase):
         answer = await self.ask()
         self.assertEqual((answer['checking'], answer['computed_at']), (False, first['computed_at']))
         self.assertEqual(coordinator.what_if.summary, {'saved_year': first['result']['saved']['year']})
+
+    async def test_what_was_found_out_about_curtailing_is_there_after_the_first_run(self):
+        coordinator = self.start()
+        self.assertIsNone(coordinator.what_if.curtailed())
+        with patch.object(sys.modules[__name__], 'energy', fine_meters):
+            await self.ready()
+        found = coordinator.what_if.curtailed()
+        self.assertEqual((found['state'], found['kwh'], found['storage']), ('none', 0., True))
+        self.assertEqual(self.stored()['last']['curtailed'], found)
+
+    async def test_a_stored_result_of_the_form_before_is_calculated_again(self):
+        self.start()
+        await self.ready()
+        old = self.stored()
+        old['version'] = 2
+        del old['last']['curtailed']
+        (self.directory / 'what_if.json').write_text(json.dumps(old), encoding='utf-8')
+        coordinator = self.start()
+        self.assertTrue((await self.ask())['checking'])
+        await self.settle()
+        self.assertEqual(self.stored()['version'], 3)
+        self.assertIsNotNone(coordinator.what_if.curtailed())
+
+    async def test_meters_of_whole_kwh_say_nothing_about_curtailing(self):
+        coordinator = self.start()
+        await self.ready()
+        self.assertEqual(coordinator.what_if.curtailed(), {'state': 'unknown', 'reason': 'whole_kwh'})
+
+    async def test_without_a_meter_of_the_feed_in_nobody_can_tell_about_curtailing(self):
+        await self.manager.async_update({'energy_sources': [{**GRID, 'stat_energy_to': None}, *SOURCES[1:]]})
+        coordinator = self.start()
+        answer = await self.ready()
+        self.assertEqual(coordinator.what_if.curtailed(), {'state': 'unknown', 'reason': 'no_export'})
+        self.assertEqual((answer['result']['export_missing'], answer['result']['curtailed']), (True, None))
 
     async def test_an_unreadable_file_is_ignored(self):
         (self.directory / 'what_if.json').write_text('{"version": 1, "assumptions": {"solar_cost_eur": 1}, "last": 5}',

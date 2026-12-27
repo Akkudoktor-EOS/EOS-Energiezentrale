@@ -37,7 +37,7 @@ class WhatIfDataTests(HomeAssistantCase):
         await super().asyncSetUp()
         self.hass.config.country = 'DE'
         registry = er.async_get(self.hass)
-        for key in ('house_total', 'price'):
+        for key in ('house_total', 'price', 'battery_soc'):
             registry.async_get_or_create('sensor', DOMAIN, f'{self.entry.entry_id}_{key}',
                                          suggested_object_id=f'eos_{key}')
         manager = await async_get_manager(self.hass)
@@ -78,7 +78,9 @@ class WhatIfDataTests(HomeAssistantCase):
         self.assertEqual((raw['germany'], raw['selling'], raw['pv_entity'], raw['fixed_ct']), (True, True, True, None))
         self.assertEqual(raw['planes'], [('Dach', 5., None)])
         # A year of meters, the short values in five minutes.
-        year, short, prices = self.statistics.calls
+        year, short, prices, soc = self.statistics.calls
+        self.assertEqual(len(raw['soc']), 366 * 24)
+        self.assertEqual((soc[0], soc[2] - soc[1], soc[3]), (('sensor.eos_battery_soc',), timedelta(days=366), 'hour'))
         self.assertEqual((year[2] - year[1], year[3], year[4]), (timedelta(days=366), 'hour', ('change',)))
         self.assertEqual((short[0], short[3]), (('sensor.eos_house_total',), '5minute'))
         self.assertEqual((prices[0], prices[2] - prices[1]), (('sensor.eos_price',), timedelta(days=365)))
@@ -120,9 +122,10 @@ class WhatIfDataTests(HomeAssistantCase):
         self.assertEqual((raw['meters'], problems), ({}, {'timeout'}))
 
     async def test_without_a_recorder_the_parts_stay_empty(self):
-        self.statistics.failures = [KeyError('recorder'), KeyError('recorder'), KeyError('recorder')]
+        self.statistics.failures = [KeyError('recorder')] * 4
         raw, problems = await what_if_data.collect(self.start(), NOW)
         self.assertEqual((raw['meters'], raw['short'], raw['prices'], problems), ({}, None, None, {'recorder_missing'}))
+        self.assertIsNone(raw['soc'])
 
     async def test_the_side_of_the_equator_comes_with_the_data(self):
         self.hass.config.latitude = -33.9

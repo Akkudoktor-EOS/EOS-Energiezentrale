@@ -1,8 +1,9 @@
 /** Wording of the plant check page: the backend finds and calculates, this only formats. */
 import type { Host } from '@/types/host'
-import type { CheckItem, CheckPotential, CheckState, CheckSystem, CheckTip } from '@/types/plantCheck'
+import type { CheckItem, CheckPotential, CheckState, CheckSystem, CheckTip, CurtailedWhy } from '@/types/plantCheck'
 import type { CheckFinding } from '@/types/status'
 import { createMeasurementCheck } from '@/utils/measurementCheck'
+import { roundedAbout } from '@/utils/whatIf'
 
 export interface CheckRow {
   readonly title: string
@@ -29,6 +30,10 @@ const HINTS = [
   ['heating', 'plant_check.heating_hint'],
   ['curtailed', 'plant_check.curtailed_hint'],
   ['inverter_hint', 'plant_check.inverter_hint'],
+  ['curtailed_whole', 'plant_check.curtailed.whole_hint'],
+  ['curtailed_part', 'plant_check.curtailed.part_hint'],
+  ['curtailed_money', 'plant_check.curtailed.money_hint'],
+  ['curtailed_storage', 'plant_check.curtailed.storage_hint'],
 ] as const
 
 /** The same formula as in the backend: watts × 8.76 × share from the grid × price, shown as a range. */
@@ -51,7 +56,15 @@ export function createPlantCheckTexts(host: Host) {
   }
   const shortDay = (value: string) => date(value, { day: 'numeric', month: 'short' })
   const month = (value: string) => date(value, { month: 'short' })
+  /** From the first to the last day, as short as the language allows: "17.–31. August". */
+  const days = (from: string, to: string) => {
+    const year = new Date(host.now()).getUTCFullYear()
+    return new Intl.DateTimeFormat(host.locale(), {
+      timeZone: 'UTC', day: 'numeric', month: 'long', ...(Number(from.slice(0, 4)) === year ? {} : { year: 'numeric' }),
+    }).formatRange(new Date(`${from}T12:00:00Z`), new Date(`${to}T12:00:00Z`))
+  }
   const number = (item: CheckItem, key: string, digits = 0) => decimal(Number(item.numbers[key] ?? 0), digits)
+  const about = (value: unknown) => decimal(roundedAbout(Number(value ?? 0)), 0)
   const money = (numbers: CheckTip['numbers']) =>
     typeof numbers['eur_low'] === 'number'
       ? t('plant_check.range', { low: decimal(numbers['eur_low'] ?? 0, 0), high: decimal(numbers['eur_high'] ?? 0, 0) })
@@ -60,6 +73,20 @@ export function createPlantCheckTexts(host: Host) {
   /** The numbers of a finding as they are named in its text. */
   function values(item: CheckItem): Record<string, string> {
     const name = item.subject
+    if (item.check === 'D13') {
+      return {
+        name,
+        period: item.numbers['whole_year'] === true
+          ? t('plant_check.curtailed.year') : t('plant_check.curtailed.since', { day: day(String(item.numbers['from'])) }),
+        days: number(item, 'days'),
+        kwh: about(item.numbers['kwh']),
+        unwanted: about(item.numbers['unwanted_kwh']),
+        eur: about(item.numbers['eur']),
+        recent_days: number(item, 'recent_days'),
+        recent_kwh: about(item.numbers['recent_kwh']),
+        blind_days: number(item, 'blind_days'),
+      }
+    }
     switch (item.code) {
       case 'no_yield':
         return { name, since: day(String(item.numbers['since'])), before: number(item, 'before_kwh', 1) }
@@ -107,6 +134,10 @@ export function createPlantCheckTexts(host: Host) {
     weekBest: t('plant_check.week_best'),
     nightDraw: t('plant_check.nights_legend'),
     axisStart: t('plant_check.axis_start'),
+    unwanted: t('plant_check.curtailed.unwanted'),
+    meant: t('plant_check.curtailed.meant'),
+    kwhWeek: t('plant_check.curtailed.kwh_week'),
+    times: t('plant_check.curtailed.times'),
   }
 
   return {
@@ -127,12 +158,25 @@ export function createPlantCheckTexts(host: Host) {
       watts === null
         ? t('plant_check.night_empty', { day: day(evening) })
         : t('plant_check.night_value', { day: day(evening), value: decimal(watts, 0) }),
+    curtailedValue: (monday: string, unwanted: number, meant: number) =>
+      t('plant_check.curtailed.week', { day: day(monday), unwanted: decimal(unwanted, 0), meant: decimal(meant, 0) }),
+    /** A time in which the system was curtailed: when, how much and why nothing took the power. */
+    curtailedTime: (time: { from: string, to: string, kwh: number, why: CurtailedWhy }) => ({
+      key: time.from,
+      days: days(time.from, time.to),
+      kwh: t('plant_check.kwh', { kwh: about(time.kwh) }),
+      why: t(`plant_check.curtailed.why.${time.why}`),
+    }),
     /** What the picture of a finding shows, for screen readers. */
     chartLabel(item: CheckItem): string {
       const chart = item.chart
       if (!chart) return ''
       if (chart.type === 'gap') {
         return t('plant_check.gap_label', { start: String(item.numbers['start']), end: String(item.numbers['end']) })
+      }
+      if (chart.type === 'curtailed') {
+        const highest = Math.max(...chart.values.map(([, unwanted, meant]) => unwanted + meant), 0)
+        return t('plant_check.curtailed.label', { max: decimal(highest, 0) })
       }
       if (chart.type === 'nights') {
         const highest = Math.max(...chart.values.map(([, watts]) => watts ?? 0), 0)

@@ -6,15 +6,21 @@ import pytest
 
 from helpers.common import ROOT
 
-CHECKS = ('M1', 'M2', 'M5', 'W2', 'S1', 'S5', 'M9', 'G1', 'A13')
+CHECKS = ('M1', 'M2', 'M5', 'W2', 'S1', 'S5', 'M9', 'D13', 'G1', 'A13')
 IN_ORDER = ('measurements_ok', 'night_ok', 'no_daily_gap', 'no_drops', 'yielding', 'no_drop', 'peak_ok',
-            'baseload_ok', 'no_standby_import')
+            'baseload_ok', 'no_standby_import', 'not_curtailed')
 NOT_CHECKABLE = ('not_checked_yet', 'no_data', 'too_few_hours', 'no_sensors', 'no_statistics', 'too_few_days',
                  'single_sensor', 'no_producers', 'one_producer', 'winter', 'planes_unreadable', 'no_planes',
                  'entry_unknown', 'coarse_yield', 'no_house', 'charging_at_night', 'too_few_nights', 'measurements', 'no_battery',
-                 'no_soc', 'no_grid', 'discharge_limited', 'fluctuating', 'storage_days', 'no_partner')
+                 'no_soc', 'no_grid', 'discharge_limited', 'fluctuating', 'storage_days', 'no_partner',
+                 'not_calculated', 'no_export', 'whole_kwh', 'held_back',
+                 'own_storage')
 FINDINGS = ('gap_daily', 'drops', 'no_yield', 'yield_drop', 'peak_high', 'peak_low', 'baseload_up', 'standby_import',
-            'storage_in_yield', 'storage_on_meter')
+            'storage_in_yield', 'storage_on_meter',
+            'curtailed_recent', 'curtailed_unwanted', 'curtailed_wanted', 'curtailed_limited', 'curtailed_uncounted')
+# The parts of the finding about curtailing: its sentences, its chart and the reasons of the times it names.
+CURTAILED = ('year', 'since', 'whole_hint', 'part_hint', 'money_hint', 'storage_hint', 'unwanted', 'meant', 'kwh_week',
+             'week', 'label', 'times', *(f'why.{why}' for why in ('silent', 'blocked', 'full', 'idle', 'open', 'price')))
 PROBLEMS = ('recorder_missing', 'timeout', 'recorder_failed')
 # The findings of one system are named shortly on its card.
 SHORT = ('no_yield', 'yield_drop', 'peak_high', 'peak_low', 'storage_in_yield', 'storage_on_meter')
@@ -39,6 +45,7 @@ def test_every_check_message_has_a_text(language):
               + [f'plant_check.unknown.{code}' for code in NOT_CHECKABLE]
               + [f'plant_check.{part}_of.{code}' for part in ('title', 'text') for code in FINDINGS]
               + [f'plant_check.problem.{code}' for code in PROBLEMS]
+              + [f'plant_check.curtailed.{key}' for key in CURTAILED]
               + [f'plant_check.short_of.{code}' for code in SHORT]
               + [f'plant_check.{hint}_hint' for hint in HINTS]
               + [f'plant_check.{key}' for key in POTENTIAL + CARD]

@@ -265,3 +265,27 @@ def test_a_solar_system_that_no_meter_counts_shows_at_noon():
     both = y.Year(*(getattr(usual, part) + getattr(away, part)
                     for part in ('local', 'load', 'solar', 'imported', 'exported', 'discharged')))
     assert not y.solar_missing(both)
+
+
+def curtailed(days=20):
+    """The house with 1 kWh that nothing took in every sunny noon."""
+    year = house(days)
+    return replace(year, lost=tuple(float(10 <= hour < 14) for _, hour in year.local))
+
+
+def test_the_available_solar_power_counts_what_was_curtailed():
+    year = curtailed()
+    assert sum(year.available) == pytest.approx(sum(year.solar) + 4 * 20)
+    assert house().available == house().solar
+    assert replace(year, lost=(0.,) * len(year.load)).available == year.solar
+    assert year.last(48).lost == year.lost[-48:] and house().last(48).lost == ()
+
+
+def test_more_solar_and_the_roof_of_today_count_what_was_curtailed():
+    year = curtailed()
+    kwp = sum(year.available) / (950 * 20 / 365)
+    assert y.installed_kwp(year, None) == pytest.approx(kwp) and kwp > y.installed_kwp(house(), None)
+    assert y.solar_per_kwp(year, 6.) == pytest.approx([sun / 6 for sun in year.available])
+    assert y.with_solar(year, 0, None) == list(year.available)
+    new = [1.] * len(year.load)
+    assert y.with_solar(year, 2, new) == pytest.approx([sun + 2 for sun in year.available])

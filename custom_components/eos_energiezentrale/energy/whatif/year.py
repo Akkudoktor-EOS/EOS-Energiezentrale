@@ -143,7 +143,8 @@ def _fitting(prices, times, market, share, rest):
 @dataclass(frozen=True)
 class Year:
     """The hours of up to a year without gaps. ``local``: ``((year, month), local hour)`` per hour; the rest in kWh.
-    ``roof``: the part of ``solar`` of the meters that counted no storage, None where all of them count only solar."""
+    ``roof``: the part of ``solar`` of the meters that counted no storage, None where all of them count only solar.
+    ``lost``: what the systems could have given besides (``curtailment``), empty where nothing was looked for."""
     local: tuple
     load: tuple
     solar: tuple
@@ -157,11 +158,17 @@ class Year:
     # The ``day_kind`` of each hour, for a price by weekday.
     day_kinds: tuple = ()
     roof: tuple | None = None
+    lost: tuple = ()
 
     def last(self, hours):
         parts = (self.local, self.load, self.solar, self.imported, self.exported, self.discharged, self.market)
         return Year(*(None if values is None else values[-hours:] for values in parts), self.market_value,
-                    self.day_kinds[-hours:], None if self.roof is None else self.roof[-hours:])
+                    self.day_kinds[-hours:], None if self.roof is None else self.roof[-hours:], self.lost[-hours:])
+
+    @property
+    def available(self):
+        """The solar power that was there: what the meters counted and what was curtailed."""
+        return tuple(map(sum, zip(self.solar, self.lost))) if any(self.lost) else self.solar
 
     @property
     def months(self):
@@ -252,7 +259,7 @@ def feeds_in(year):
 def installed_kwp(year, kwp, share=None, germany=True):
     """The kWp of today's roof, 0 without solar: the entered ``kwp`` while that fits the yield, else as many usual kWp
     as the yield takes."""
-    produced = sum(year.solar)
+    produced = sum(year.available)
     if produced <= 0:
         return 0.
     if kwp and _plausible(year, produced / kwp, share, germany):
@@ -273,11 +280,11 @@ def solar_per_kwp(year, kwp, share=None, germany=True, storage_kwp=0.):
     if year.roof is not None and (share or any(year.roof)):
         others = kwp - storage_kwp if kwp else 0.
         year, kwp = replace(year, solar=year.roof), others if others > 0 else None
-    produced = sum(year.solar)
+    produced = sum(year.available)
     balcony = share and 0 < installed_kwp(year, kwp, share, germany) <= BALCONY_KWP
     if produced > 0 and not balcony and (share or kwp and _plausible(year, produced / kwp, share, germany)):
         own = installed_kwp(year, kwp, share, germany)
-        return tuple(value / own for value in year.solar)
+        return tuple(value / own for value in year.available)
     return tuple(USUAL_YIELD * value for value in share) if share else None
 
 
@@ -296,10 +303,11 @@ def _plausible(year, yielded, share, germany):
 
 
 def with_solar(year, kwp, new):
-    """``solar`` with ``kwp`` more; ``new``: the kWh of one more kWp in every hour (``solar_per_kwp``)."""
+    """The available solar power with ``kwp`` more; ``new``: the kWh of one more kWp in every hour
+    (``solar_per_kwp``)."""
     if not kwp:
-        return list(year.solar)
-    return [value + kwp * one for value, one in zip(year.solar, new)]
+        return list(year.available)
+    return [value + kwp * one for value, one in zip(year.available, new)]
 
 
 def battery_sizes(now):

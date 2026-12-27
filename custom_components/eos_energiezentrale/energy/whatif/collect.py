@@ -87,12 +87,13 @@ def stand_ins(rows):
     return result
 
 
-def build_year(flows, now, zone, market=None, market_value=None):
+def build_year(flows, now, zone, market=None, market_value=None, lost=None):
     """``(Year, facts)`` of the counters ``{flow: [{hour: kWh}, ...]}``, one dictionary per counter.
 
     ``facts``: ``from`` and ``to`` (dates), ``days`` and how many of them were ``measured``. ``(None, facts)`` with too
     few days, then with ``mismatch``: mostly because the meters do not fit each other. ``market``: ``{hour: EUR/kWh}``.
-    ``flows['roof']``, if given, is a part of the solar counters; its hours are kept in ``Year.roof``."""
+    ``flows['roof']``, if given, is a part of the solar counters; its hours are kept in ``Year.roof``. ``lost``:
+    ``{hour: kWh}`` that the systems could have given besides, kept in ``Year.lost``."""
     names = FLOWS + (('roof',) if 'roof' in flows else ())
     unusable, sums = set(), {}
     for flow in names:
@@ -114,7 +115,7 @@ def build_year(flows, now, zone, market=None, market_value=None):
             load = solar + imported - exported + discharged - charged
             if load > HIGHEST:
                 break
-            rows.append((load, solar, imported, exported, discharged, *roof))
+            rows.append((load, solar, imported, exported, discharged, lost.get(hour, 0.) if lost else 0., *roof))
         else:
             loads = settle([row[0] for row in rows], sum(row[1] + row[2] + row[4] for row in rows))
             if loads is None:
@@ -151,9 +152,9 @@ def build_year(flows, now, zone, market=None, market_value=None):
         kinds.extend([day_kind(date)] * len(clocks))
         columns.extend(rows)
         stamps.extend(hours)
-    load, solar, imported, exported, discharged, *roof = (tuple(column) for column in zip(*columns))
+    load, solar, imported, exported, discharged, missed, *roof = (tuple(column) for column in zip(*columns))
     return Year(tuple(local), load, solar, imported, exported, discharged, *priced(stamps, market, market_value),
-                tuple(kinds), *roof), facts
+                tuple(kinds), *(roof or (None,)), missed), facts
 
 
 def priced(stamps, market, value):

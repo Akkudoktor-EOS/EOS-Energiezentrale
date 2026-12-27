@@ -21,8 +21,8 @@ def card(name, findings=(), judged=True):
 
 
 ITEMS = [SILENT, DROP, fine('M1', 'measurements_ok'), fine('M2', 'night_ok'), fine('M5', 'no_gap'),
-         fine('S1', 'yielding'), fine('M9', 'peak_ok'), unknown('M9', 'no_entry', 'Schuppen'), fine('G1', 'baseload_ok'),
-         fine('A13', 'no_import')]
+         fine('S1', 'yielding'), fine('M9', 'peak_ok'), unknown('M9', 'no_entry', 'Schuppen'), fine('D13', 'not_curtailed'),
+         fine('G1', 'baseload_ok'), fine('A13', 'no_import')]
 
 
 def states(view):
@@ -32,10 +32,10 @@ def states(view):
 def test_the_ring_has_one_part_per_check_with_its_worst_state():
     view = plant_check_view(result(ITEMS), {}, False)
     assert states(view) == {'M1': 'ok', 'M2': 'ok', 'M5': 'ok', 'W2': 'warning', 'S1': 'ok', 'S5': 'info', 'M9': 'unknown',
-                            'G1': 'ok', 'A13': 'ok'}
-    assert [entry['check'] for entry in view['ring']] == ['M1', 'M2', 'M5', 'W2', 'S1', 'S5', 'M9', 'G1', 'A13']
+                            'D13': 'ok', 'G1': 'ok', 'A13': 'ok'}
+    assert [entry['check'] for entry in view['ring']] == ['M1', 'M2', 'M5', 'W2', 'S1', 'S5', 'M9', 'D13', 'G1', 'A13']
     assert (view['counts'], view['warnings'], view['checked']) == (
-        {'ok': 6, 'warning': 1, 'info': 1, 'unknown': 1}, 1, True)
+        {'ok': 7, 'warning': 1, 'info': 1, 'unknown': 1}, 1, True)
 
 
 def test_a_dismissed_finding_counts_as_in_order_and_takes_its_money_tip_along():
@@ -78,7 +78,7 @@ def test_a_system_without_any_month_has_no_total():
 def test_nothing_looked_at_is_not_the_same_as_nothing_found():
     view = plant_check_view(result([unknown('M5', 'no_data')], tips=[]), {}, False)
     assert (view['checked'], view['warnings'], view['counts']) == (
-        False, 0, {'ok': 0, 'warning': 0, 'info': 0, 'unknown': 9})
+        False, 0, {'ok': 0, 'warning': 0, 'info': 0, 'unknown': 10})
 
 
 def test_the_summary_names_only_the_warnings_and_the_largest_potential():

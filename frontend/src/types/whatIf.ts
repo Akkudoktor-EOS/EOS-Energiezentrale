@@ -37,6 +37,8 @@ export interface WhatIfTable {
   /** Per row: today's storage is big enough. */
   readonly enough_year: readonly boolean[]
   readonly enough_month: readonly boolean[]
+  /** What new modules feed in earns something: only then most of what they bring comes in spring and summer. */
+  readonly surplus_paid: boolean
 }
 
 export interface WhatIfTariffCost {
@@ -92,6 +94,12 @@ export interface WhatIfResult {
   readonly sun_unknown: boolean
   /** Sunny days show less consumption at noon than at night: a solar system is probably missing in the dashboard. */
   readonly solar_missing: boolean
+  /** The energy dashboard has no feed-in, so a surplus passes for consumption. */
+  readonly export_missing: boolean
+  /** Solar power that nothing took in the whole time, which the figures count; `counted` is false when nobody can say how
+   * much it was, so what a storage brings is unknown, and `needs` names what is missing for it: the sun data, the right
+   * size of the system in EOS or the counter of a storage behind the modules. Null without any worth a word. */
+  readonly curtailed: { readonly counted: boolean, readonly kwh: number, readonly needs: 'sun' | 'size' | 'storage' | null } | null
   /** What the system saves, null without a saving or without today's price. `price_ct`: the price used for an unknown tariff. */
   readonly saved: {
     readonly year: number

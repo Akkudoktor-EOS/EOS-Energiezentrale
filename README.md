@@ -350,7 +350,8 @@ Der Reiter **Check** (auch über die Karte auf der Übersicht und aus den Einste
 die Anlage spart, darunter vier Bereiche:
 
 - **Läuft alles?** Was auffällt (meist mit einem Bild je Befund), was in Ordnung ist, was noch nicht
-  prüfbar ist und die offenen Meldungen.
+  prüfbar ist und die offenen Meldungen. Hier steht auch, wann die Solaranlage abgeregelt wurde und was
+  davon vermutlich nicht gewollt war.
 - **Grundlast:** was immer läuft und was weniger Verbrauch, Einspeisen oder Balkonsolar bringt.
 - **Was wäre, wenn?** Was mehr Solar oder mehr Speicher gebracht hätte, mit den Jahren, bis es
   bezahlt ist.

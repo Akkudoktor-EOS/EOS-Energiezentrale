@@ -17,7 +17,7 @@ from time import monotonic, perf_counter, sleep
 from ..energy.adapters.storage import save_json
 from ..energy.sdk.values import instant
 from ..energy.views.what_if import what_if_summary, what_if_view
-from ..energy.whatif import inputs
+from ..energy.whatif import curtailment, inputs
 from ..energy.whatif.collect import build_year
 from ..energy.whatif.report import Plant, what_if
 from ..energy.whatif.year import feeds_in
@@ -37,7 +37,7 @@ CHECK_WAIT_S = 300
 PAUSE_S = .005
 FILE = 'what_if.json'
 # Of the stored result; an older form is calculated again.
-VERSION = 2
+VERSION = 3
 # A new storage in a house without one can use this share of its size.
 USUAL_USABLE = .9
 
@@ -46,8 +46,25 @@ class Stopped(Exception):
     """The integration is unloaded: the calculation ends between two rows."""
 
 
+def look_for_curtailing(raw, flows, storage, chosen, prices, sun, pause):
+    """``(lost, described)``: what the systems could have given besides, ``{hour: kWh}``, and what the pages say about it.
+    ``storage``: whether the house has one."""
+    reason = 'no_data' if raw['failed'] and not raw['meters'] else curtailment.unusable(flows, storage, raw['zone'])
+    if reason:
+        return {}, {'state': 'unknown', 'reason': reason}
+    found = curtailment.find(flows, raw['zone'], sun, inputs.entered_power(raw['planes'], raw['check_items']), pause)
+    feed_in = inputs.assumptions(chosen, feed_in_ct=raw['feed_in_ct']).feed_in
+    return found.lost, curtailment.describe(found, flows, raw['now'], raw['zone'], prices, hourly(raw['soc']), feed_in,
+                                            raw['selling'], bool(sun))
+
+
 def calculate(raw, chosen, market, stop):
     """The stored form of one run (executor; only calculation). ``market``: ``(prices, generation)``."""
+    def pause():
+        if stop.is_set():
+            raise Stopped
+        sleep(PAUSE_S)
+
     now, zone = raw['now'], raw['zone']
     prices, generation = market
     flows = {flow: [hourly_energy(raw['meters'].get(statistic)) for statistic in statistics]
@@ -57,10 +74,12 @@ def calculate(raw, chosen, market, stop):
     solar = raw['flows'].get('solar', [])
     if any(statistic in stored_too for statistic in solar):
         flows['roof'] = [hours for statistic, hours in zip(solar, flows['solar']) if statistic not in stored_too]
-    year, facts = build_year(flows, now, zone, prices or None, inputs.market_value_of(prices, generation, now))
     storage = inputs.battery(raw['capacity_wh'], raw['min_soc'], raw['charge_w'], raw['discharge_w']) \
         if raw['storage'] else None
     present = raw['storage'] or bool(raw['flows']['charged'] or raw['flows']['discharged'])
+    sun = inputs.sun_by_hour(generation, now)
+    lost, curtailed = look_for_curtailing(raw, flows, present, chosen, prices, sun, pause)
+    year, facts = build_year(flows, now, zone, prices or None, inputs.market_value_of(prices, generation, now), lost)
     recorded = hourly(raw['prices'])
     own, state = inputs.own_tariff(raw['fixed_ct'], recorded, prices, zone, now)
     # Outside Germany there are no exchange prices: a tariff that follows them cannot be calculated.
@@ -77,23 +96,17 @@ def calculate(raw, chosen, market, stop):
         missing = {'code': 'full_feed_in'}
     stored = {'computed_at': now.isoformat(), 'missing': missing, 'tariff': state, 'germany': raw['germany'],
               'own': {'kind': own.kind, 'by_hour': [round(value, 5) for value in own.by_hour]},
-              'selling': raw['selling'], 'result': None,
+              'selling': raw['selling'], 'curtailed': curtailed, 'result': None,
               'usual': {'feed_in_ct': raw['feed_in_ct'],
                         'price_ct': inputs.mean_price(recorded) if stands_in else None}}
     if missing:
         return stored
-
-    def pause():
-        if stop.is_set():
-            raise Stopped
-        sleep(PAUSE_S)
-
     plant = Plant(storage[0] if storage else None, storage[1] if storage else USUAL_USABLE,
                   inputs.entered_power(raw['planes'], raw['check_items']), raw['selling'], raw['germany'],
                   inputs.steerable(own, raw['charge_w'] if raw['storage'] else None, raw.get('controllable')),
                   (raw.get('latitude') or 0) < 0, sum(stored_too.get(statistic, 0.) for statistic in solar))
-    share = inputs.country_share(inputs.year_hours(facts, now, zone), generation, now)
-    stored['usual']['never_feeds_in'] = not feeds_in(year)
+    share = inputs.country_share(inputs.year_hours(facts, now, zone), sun)
+    stored['usual'].update(never_feeds_in=not feeds_in(year), curtailed=curtailment.worthless(curtailed))
     assumed = inputs.assumptions(chosen, any(year.solar), plant.battery is not None, **stored['usual'])
     stored['result'] = what_if(year, facts, plant, inputs.chosen_tariff(own, chosen), assumed,
                                list(hourly(raw['short']).values()), share, pause)
@@ -250,6 +263,10 @@ class WhatIf:
         await self.save()
         self.log_problems()
         self.summarize()
+
+    def curtailed(self):
+        """What the last calculation found out about curtailing, None before the first one."""
+        return self.last and self.last['curtailed']
 
     def market_state(self):
         market = self.market

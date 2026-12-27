@@ -78,7 +78,8 @@ def build(raw):
                 house=hourly(raw['house']),
                 total=hourly(raw['total']), grid=hourly(raw['grid'], grid_sign), battery=hourly(raw['battery']),
                 soc=hourly(raw['soc']), min_soc=raw['min_soc'], max_discharge_w=raw['max_discharge_w'],
-                measurement=raw['measurement'], price=price, heat_metered=raw.get('heat_metered', False))
+                measurement=raw['measurement'], price=price, heat_metered=raw.get('heat_metered', False),
+                curtailed=raw.get('curtailed'))
 
 
 def hourly_energy(rows):
@@ -133,6 +134,8 @@ class PlantCheck:
         self.attempted = self.checked = None
         # Whether the last complete run came before the measurement check had a result (first minutes after the start).
         self.unmeasured = False
+        # What the yearly calculation had found out about curtailing by then, None before the first one.
+        self.curtailed = None
         # {signature: check} of the findings the person said are fine, loaded on first use.
         self.dismissed = None
         # The short form for the snapshot, None before the first result.
@@ -155,9 +158,10 @@ class PlantCheck:
 
     def due(self):
         """Whether opening the page starts a run: never checked, older than an hour, or run without a result of the
-        measurement check that is there now; and not just tried."""
+        measurement check or the yearly calculation that is there now; and not just tried."""
         now = monotonic()
-        arrived = self.unmeasured and self.coordinator.measurement_check.result is not None
+        arrived = (self.unmeasured and self.coordinator.measurement_check.result is not None
+                   or self.coordinator.what_if.curtailed() != self.curtailed)
         return ((self.checked is None or now - self.checked >= STALE_S or arrived)
                 and (self.attempted is None or now - self.attempted >= RETRY_S))
 
@@ -180,8 +184,9 @@ class PlantCheck:
                        'tips': [tip.to_dict() for tip in checked.tips], 'potential': checked.potential,
                        'systems': checked.systems}
         self.checked = monotonic()
-        self.unmeasured = raw['measurement'] is None
-        self.next_run = self.checked + (STALE_S if problems or self.unmeasured else INTERVAL_S)
+        self.unmeasured, self.curtailed = raw['measurement'] is None, raw['curtailed']
+        early = self.unmeasured or self.curtailed is None
+        self.next_run = self.checked + (STALE_S if problems or early else INTERVAL_S)
         try:
             await self.load_dismissed()
             await self.prune(items)
@@ -263,7 +268,7 @@ class PlantCheck:
             'min_soc': number(daily.get('battery_min_soc', options.get('battery_min_soc'))),
             'max_discharge_w': number(options.get('battery_discharge_w')),
             'measurement': coordinator.measurement_check.result,
-            'heat_metered': bool(options.get('heat_entity')),
+            'heat_metered': bool(options.get('heat_entity')), 'curtailed': coordinator.what_if.curtailed(),
         }
         return raw, problems
 
