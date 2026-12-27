@@ -10,7 +10,7 @@ Für die anschließende EOS-Konfiguration steht unter **Einstellungen → EOS-As
 ein geführter Ablauf bereit: Standort mit optionaler Smartphone-Ortung, PV-Flächen,
 Geräteprofile, Tarife, Verbrauch und Planung. Er zeigt eine Vorschau und speichert
 die bestätigten Änderungen dauerhaft in EOS. Neue Hardware vorher in der
-Home-Assistant-Konfiguration der Integration hinzufügen. [Anleitung und Voraussetzungen](../EOS_SETUP.md).
+Home-Assistant-Konfiguration der Integration hinzufügen. [Anleitung und Voraussetzungen](eos-setup.md).
 
 Voraussetzung: Home Assistant **2026.12.2 oder neuer** und ein erreichbarer
 EOS-Server. Ältere Versionen laden die JSON-Bibliothek `orjson` 3.13.0 mit bekannten
@@ -100,7 +100,7 @@ Steuerung für ein Gerät eingeschaltet wird.
 | Einspeisung | feste Vergütung, Direktvermarktung, keine Vergütung | Nur mit Solaranlage. Die feste Vergütung ist aus dem Energie-Dashboard vorbelegt, wenn dort eine steht. |
 | Messwerte geprüft | – | Nur wenn Sensoren für PV, Netz oder Hausverbrauch gesetzt sind. Die Seite steht zuletzt, weil erst dann die Größe der Anlage und der Jahresverbrauch bekannt sind, und sagt in ein bis drei Sätzen, was die Prüfung der letzten Tage fand oder dass sie nach 24 Stunden folgt. Sie ändert nichts und hält die Einrichtung nie auf. Siehe [Prüfung der Messwerte](#prüfung-der-messwerte). |
 | Zusammenfassung | – | Zeigt in ganzen Sätzen, was in EOS eingetragen wird. |
-| Ergebnis | – | Die Einrichtung schreibt die Einstellungen über den [EOS-Einrichtungsassistenten](../EOS_SETUP.md) in EOS und lässt EOS einmal planen. Die Seite nennt je Gerät, ob es im Plan ist oder warum nicht (etwa „wird nur angezeigt“ bei einem E-Auto ohne Wallbox), sagt, dass der letzte Knopf den Eintrag anlegt, wo der Plan zu sehen ist (Seitenleiste **EOS Energiezentrale**) und dass noch nichts geschaltet wird. Hat EOS keinen Plan, nennt sie den Grund und bietet **Noch einmal versuchen**, **Angaben ändern** (Zuhause, Solaranlage, Geräte hinzufügen oder entfernen, Strompreis) und **Trotzdem fertigstellen**. |
+| Ergebnis | – | Die Einrichtung schreibt die Einstellungen über den [EOS-Einrichtungsassistenten](eos-setup.md) in EOS und lässt EOS einmal planen. Die Seite nennt je Gerät, ob es im Plan ist oder warum nicht (etwa „wird nur angezeigt“ bei einem E-Auto ohne Wallbox), sagt, dass der letzte Knopf den Eintrag anlegt, wo der Plan zu sehen ist (Seitenleiste **EOS Energiezentrale**) und dass noch nichts geschaltet wird. Hat EOS keinen Plan, nennt sie den Grund und bietet **Noch einmal versuchen**, **Angaben ändern** (Zuhause, Solaranlage, Geräte hinzufügen oder entfernen, Strompreis) und **Trotzdem fertigstellen**. |
 
 **Einrichtung erneut ausführen** (Optionen) zeigt dieselben Seiten ohne die Geräte und nennt, was
 zurzeit gilt.
@@ -110,7 +110,7 @@ stehen nur in den Optionen unter **Sprache & Wartezeit (Experte)**.
 
 #### Strompreis und Einspeisung
 
-Die Einrichtung schreibt den Tarif über den [EOS-Einrichtungsassistenten](../EOS_SETUP.md) in EOS
+Die Einrichtung schreibt den Tarif über den [EOS-Einrichtungsassistenten](eos-setup.md) in EOS
 (Schlüssel aus `elecprice`, `elecfee`, `feedintariff` von EOS):
 
 | Auswahl | Fragt | In EOS |

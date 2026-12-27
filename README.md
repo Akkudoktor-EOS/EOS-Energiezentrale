@@ -51,7 +51,7 @@ up to three minutes on a new EOS server.
 - In Home Assistant, open **Settings → Marketplace**, add
   `https://github.com/Akkudoktor-EOS/EOS-Energiezentrale` by link and download the integration.
 - Restart, then add **EOS Energiezentrale** under **Settings → Devices & services → Add integration**.
-- To install without the Marketplace, see [manual installation](docs/de/setup.md#installation) (German).
+- To install without the Marketplace, see [manual installation](docs/en/setup.md#installation).
 
 </details>
 
@@ -77,17 +77,18 @@ Other batteries, inverters and wallboxes can be connected through their Home Ass
 
 ## Documentation
 
-The detailed documentation is currently in German; an English version is in progress.
-
 | Topic | Page |
 |---|---|
-| Installation, guided setup, sensors | [Setup](docs/de/setup.md) |
-| Batteries, inverters, wallboxes, vehicles, appliances | [Devices](docs/de/devices.md) |
-| Control, shadow mode, limits | [Control](docs/de/control.md) |
-| Consumption, costs, savings | [Costs](docs/de/costs.md) |
-| The panel and its Home Assistant entities | [Panel](docs/de/panel.md) |
-| Wrong or missing values, error messages | [Troubleshooting](docs/de/troubleshooting.md) |
-| Supported EOS versions | [EOS compatibility](docs/EOS_COMPATIBILITY.md) |
+| Installation, guided setup, sensors | [Setup](docs/en/setup.md) |
+| Configuring EOS from the panel | [EOS setup wizard](docs/en/eos-setup.md) |
+| Batteries, inverters, wallboxes, vehicles, appliances | [Devices](docs/en/devices.md) |
+| Control, shadow mode, limits | [Control](docs/en/control.md) |
+| Consumption, costs, savings | [Costs](docs/en/costs.md) |
+| The panel and its Home Assistant entities | [Panel](docs/en/panel.md) |
+| Wrong or missing values, error messages | [Troubleshooting](docs/en/troubleshooting.md) |
+| Supported EOS versions | [EOS compatibility](docs/EOS_COMPATIBILITY.md) (German) |
+
+The other reference pages in `docs/`, such as the plugin page, are still in German.
 
 ## Help and contributing
 

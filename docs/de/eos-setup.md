@@ -5,7 +5,7 @@ Energiezentrale einrichten oder nach Hardwareänderungen abgleichen. Der Assiste
 nutzt die EOS-Konfigurations-API und benötigt keinen Besuch der EOS-Oberfläche.
 Er steht wie das übrige Panel nur Home-Assistant-Administratoren zur Verfügung.
 
-![EOS-Einrichtungsassistent mit Standortübernahme und Schrittfolge](screenshots/wizard.jpg)
+![EOS-Einrichtungsassistent mit Standortübernahme und Schrittfolge](../screenshots/wizard.jpg)
 
 Die geführte Ersteinrichtung der Integration und **Einrichtung erneut ausführen** in
 den Optionen nutzen denselben Assistenten: Sie füllen Standort, Jahresverbrauch,
@@ -126,7 +126,7 @@ verfügbarer Ortung.
 <details>
 <summary>Smartphone-Ansicht mit synthetischen Beispieldaten</summary>
 
-<img src="screenshots/wizard-mobile.jpg" width="375" alt="EOS-Assistent auf einem schmalen Bildschirm mit optionaler Ortung und manuellen Standortfeldern">
+<img src="../screenshots/wizard-mobile.jpg" width="375" alt="EOS-Assistent auf einem schmalen Bildschirm mit optionaler Ortung und manuellen Standortfeldern">
 
 </details>
 

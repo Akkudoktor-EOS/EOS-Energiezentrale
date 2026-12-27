@@ -240,7 +240,7 @@ Datei entfernen** (`DELETE /v1/profile/…`) nach einer Bestätigung, die alle b
 Änderungen zurück. Beim Öffnen und beim Wechsel der Ansicht wird nichts geschrieben; ungespeicherte
 Änderungen bleiben beim Wechsel zwischen Einstellungsbereichen erhalten, ein Gerätewechsel fragt vorher.
 
-Gespeichert wird wie bei den Speichergrenzen oben auch im **Lesemodus**: Es ändert die Konfiguration von EOS, nicht die
+Gespeichert wird wie bei den [Speichergrenzen](control.md#speichergrenzen-an-eos-übergeben) auch im **Lesemodus**: Es ändert die Konfiguration von EOS, nicht die
 Steuerung der Geräte. Beachten Sie, dass ein Kennfeld die Rechnung von EOS für alle folgenden Läufe ändert. (Eine Konstante
 `WRITE_NEEDS_CONTROL` in `bridge/profiles.py` kann das Speichern an die Freigabe der Steuerung binden; dann lassen sich
 Änderungen im Lesemodus nur ausprobieren.) Fehlt eine Funktion in EOS, steht sie in `docs/EOS_COMPATIBILITY.md`.

@@ -83,6 +83,7 @@ Andere Speicher, Wechselrichter und Wallboxen lassen sich über ihre Home-Assist
 | Thema | Seite |
 |---|---|
 | Installation, geführte Einrichtung, Sensoren | [Installation und Einrichtung](docs/de/setup.md) |
+| EOS vom Panel aus konfigurieren | [EOS-Einrichtungsassistent](docs/de/eos-setup.md) |
 | Speicher, Wechselrichter, Wallboxen, Fahrzeuge, Haushaltsgeräte | [Geräte](docs/de/devices.md) |
 | Steuerung, Probebetrieb, Grenzen | [Steuerung](docs/de/control.md) |
 | Verbrauch, Kosten, Ersparnis | [Verbrauch und Kosten](docs/de/costs.md) |
