@@ -398,6 +398,30 @@ die Steuerung wird nie gesperrt. Gespeichert wird nur, welche Befunde bestätigt
 (`measurement_check.json`). Zahlen der Prüfung, Sensornamen und Messwerte stehen weder im
 Log noch im Hinweis.
 
+Der Anlagen-Check (Seite `#check`) prüft fünf Minuten nach dem Start, dann täglich und beim
+Öffnen der Seite, wenn der Stand älter als eine Stunde ist. Jeder Befund erscheint einmal als
+`EOS issue active` mit dem Code `plant_<Befund>` im Log (Warnungen als WARNING, Hinweise als INFO)
+und in den Diagnosedaten, ohne Sensornamen, Zahlen und Werte; verschwindet er oder wird er
+ausgeblendet, folgt `EOS issue resolved`. Seine Kennung bleibt gleich, wenn mehr Daten den Tag
+eines Rückgangs oder Ausfalls anders schätzen; ein weiterer Rückgang derselben Anlage bekommt eine
+eigene. Fehler erscheinen nur als WARNING
+`plant_check <Schritt>_failed: <Ausnahmetyp>` (Schritte `schedule`, `run`, `read`, `dashboard`,
+`store`) und beeinflussen nie die Regelung; lässt sich EOS nicht nach den eingetragenen Anlagen
+fragen, steht das nur als DEBUG `plant_check planes_failed`. Gespeichert wird nur, welche Befunde
+ausgeblendet wurden (`plant_check.json`).
+
+Die Rechnung hinter **Was wäre, wenn?** und **Mein Tarif** läuft zehn Minuten nach dem Start, dann
+täglich, nach geänderten Annahmen oder Börsenpreisen sofort und beim Öffnen der Seite, wenn der Stand
+älter als ein Tag ist. Was fehlt, erscheint einmal als `EOS issue active` mit dem Code
+`recorder_missing`, `recorder_failed`, `timeout` oder `market_prices_unavailable`, eine
+abgebrochene Rechnung als `what_if_failed`; danach folgt `EOS issue resolved`. Einzelne Fehler
+erscheinen als WARNING `what_if <Schritt>_failed: <Ausnahmetyp>` (Schritte `schedule`, `read`,
+`dashboard`, `storage`, `market`, `store`) und beeinflussen nie die Regelung; lässt sich EOS nicht
+nach den eingetragenen Anlagen oder dem Speicher fragen, steht das nur als DEBUG
+`what_if eos_failed`. Gespeichert werden die gesetzten Annahmen, die Zustimmung zu den Börsenpreisen
+und das letzte Ergebnis (`what_if.json`), dazu die geladenen Börsenpreise (`market_prices.json`);
+die Diagnose nennt Zustände, keine Beträge und Verbräuche.
+
 Kann die EOS-Prognose nicht gelesen werden, erscheint `forecast` (Kennung
 `system/forecast`) mit der festen Ursache unter `details.reason`: `timeout` (EOS antwortet
 nicht rechtzeitig), `unreachable` (keine Verbindung), `http_error` (EOS meldet einen
@@ -722,6 +746,28 @@ A clear finding must be confirmed once when the control is switched on (INFO
 the control is never locked. Only which findings were confirmed is stored
 (`measurement_check.json`). Numbers of the check, sensor names and measured values appear
 neither in the log nor in the notice.
+
+The plant check (page `#check`) runs five minutes after the start, then daily and when the page
+is opened and the result is older than an hour. Each finding appears once as `EOS issue active`
+with the code `plant_<finding>` in the log (warnings as WARNING, notes as INFO) and in the
+diagnostics, without sensor names, numbers or values; when it is gone or dismissed,
+`EOS issue resolved` follows. Its id stays the same when more data moves the estimated day of a
+drop or an outage; a further drop of the same system gets its own. Failures only appear as the WARNING
+`plant_check <step>_failed: <exception type>` (steps `schedule`, `run`, `read`, `dashboard`,
+`store`) and never affect control; if EOS cannot be asked for the entered systems, only the DEBUG
+message `plant_check planes_failed` appears. Only which findings were dismissed is stored
+(`plant_check.json`).
+
+The calculation behind **Was wäre, wenn?** and **Mein Tarif** runs ten minutes after the start, then
+daily, at once after changed assumptions or exchange prices, and when the page is opened and the
+result is older than a day. What is missing appears once as `EOS issue active` with the code
+`recorder_missing`, `recorder_failed`, `timeout` or `market_prices_unavailable`, a calculation that
+ended early as `what_if_failed`; `EOS issue resolved` follows. Single failures appear as the WARNING
+`what_if <step>_failed: <exception type>` (steps `schedule`, `read`, `dashboard`, `storage`,
+`market`, `store`) and never affect control; if EOS cannot be asked for the entered systems or the
+storage, only the DEBUG message `what_if eos_failed` appears. Stored are the assumptions set, the
+consent for the exchange prices and the last result (`what_if.json`) and the loaded exchange prices
+(`market_prices.json`); the diagnostics name states, no amounts or consumption.
 
 If the EOS forecast cannot be read, `forecast` (ID `system/forecast`) appears with the
 fixed cause in `details.reason`: `timeout` (EOS did not answer in time), `unreachable`

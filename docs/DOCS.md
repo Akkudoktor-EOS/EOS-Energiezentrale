@@ -329,6 +329,200 @@ Bei `solarassistant` ist das als Angabe von Deye gekennzeichnet, weil dort auch 
 angeschlossen sein können. Die Diagnosedatei enthält die Summen je nummeriertem Gerät ohne Namen und
 Werte.
 
+## Anlagen-Check
+
+Die Seite **Anlagen-Check** (Reiter **Check**, `#check`) wertet nur aus, was Home Assistant schon
+speichert: die 5-Minuten-, Stunden- und Monatswerte des Recorders, die Solaranlagen des
+Energie-Dashboards, die in EOS eingetragenen Anlagen und das Ergebnis der Prüfung der Messwerte. Sie
+ändert keine Einstellung, sendet keinen Befehl, schickt keine Benachrichtigung und legt keine
+Reparaturmeldung an.
+
+Aufbau der Seite, von oben:
+
+- **Kopf:** was die Anlage gespart hat (siehe [Ersparnis](#was-die-anlage-spart)), für den letzten
+  Monat oder das ganze Jahr. Ohne diese Zahl fehlt der Kopf.
+- **Vier Kacheln:** **Läuft alles?**, **Grundlast**, **Was wäre, wenn?** und **Mein Tarif**. Jede
+  zeigt ihre wichtigste Zahl; ein Klick öffnet den Bereich darunter. Zuerst offen ist
+  **Läuft alles?**, wenn der Check warnt, sonst **Was wäre, wenn?**.
+
+**Läuft alles?** zeigt einen Ring mit einem Stück je Prüfung, je Solaranlage den Ertrag der letzten
+12 Monate, je Befund eine Karte mit Text, meist einem passenden Bild und **Das ist bei mir so**,
+**In Ordnung**, **Noch offen** und die offenen und zuletzt behobenen **Meldungen** mit dem Weg zu
+**Alle Meldungen**.
+
+Die Übersicht zeigt die Prüfung kurz als Karte, rechts die Ersparnis im Jahr (solange sie nicht
+gemessen ist, die größte Ersparnis aus den Befunden); die Zahl am Reiter **Check** zählt die
+Warnungen des Checks und die offenen Meldungen ab der Stufe Warnung.
+
+Jede Prüfung endet in einem von drei Zuständen: **auffällig**, **in Ordnung** oder **noch nicht
+prüfbar** (immer mit Grund). „Nicht prüfbar“ zählt nie als „in Ordnung“.
+
+| Prüfung | Meldet, wenn |
+|---|---|
+| Messwerte des Hauses, Solarleistung in der Nacht | die bestehende Prüfung der Messwerte etwas findet |
+| Speicher am Zähler (Teil der Solarleistung in der Nacht) | der Zähler einer Solaranlage an mindestens 5 Tagen auch im Dunkeln Ertrag zeigt und an mindestens 2 dieser Tage (zusammen 3 Stunden) tagsüber über der Eintragung in EOS liegt; nur als Hinweis |
+| Tägliche Lücken | ein Sensor in den letzten 7 Tagen an mindestens 5 Tagen zur selben Zeit mindestens 10 Minuten lang fehlt |
+| Aussetzer am Tag | ein Sensor in den letzten 7 Tagen mehr als dreimal bei Tageslicht ausfällt |
+| Ausfall einer Solaranlage | eine Anlage an mindestens 3 Tagen in Folge bis heute höchstens 2 % ihres üblichen Tagesertrags (Mittel der 60 Tage davor) liefert oder keine Werte mehr sendet; begann das in einem Monat mit Schnee (November bis März, südlich des Äquators Mai bis September), erst ab 10 Tagen; immer als Warnung |
+| Ertrag der Solaranlagen | eine Anlage gegenüber den anderen auf weniger als die Hälfte fällt und das bis heute anhält, jeder weitere Rückgang für sich; wird in den zwei Wochen danach fast nichts eingespeist (unter 2 % des Solarertrags), nur als Hinweis |
+| Größe der Solaranlagen | die Spitzen deutlich über der Eintragung in EOS liegen (ab 1,2-fach) oder an sonnigen Sommertagen unter 40 % bleiben |
+| Verbrauch nachts | die ruhigste Nachtstunde in der letzten Woche um mindestens 50 W und 20 % höher liegt als in den vier Wochen davor und, wenn dort mindestens 14 Nächte Werte haben, als in den vier Wochen vor diesen, und das in fast allen Nächten der Woche |
+| Strom aus dem Netz trotz Speicher | nachts dauerhaft zwischen 50 und 300 W bezogen werden, obwohl der Speicher genug Ladung hat |
+
+Fehlt bei allen Sensoren derselbe Zeitraum, gilt das als Neustart von Home Assistant. Der Vergleich
+der Anlagen setzt aus, solange die Sonne mittags tiefer als 25 Grad steht (in Deutschland etwa von
+November bis Mitte Februar); der Ausfall wird das ganze Jahr geprüft. Eine ausgefallene Anlage wird
+nicht mehr mit den anderen verglichen und nicht auf eine zu kleine Spitze geprüft. Fehlen nach rund
+acht Monaten ohne Ertrag die früheren Werte zum Vergleichen, steht sie unter **Noch offen**, nie unter
+**In Ordnung**. Anlagen werden über den Namen den Einträgen in EOS zugeordnet.
+Bleibt dabei genau eine Anlage ohne Eintrag und sind Einträge übrig, gehören diese zu ihr, etwa die
+zwei Strings eines Wechselrichters. Weil einer davon auch zu einer Anlage gehören kann, die im
+Energie-Dashboard fehlt, gilt für sie nur die obere Grenze. Bei den anderen Anlagen heben diese
+Einträge die obere Grenze dann noch an, falls der Name einen String übersehen hat, aber höchstens
+bis zum Doppelten ihrer eigenen Eintragung.
+
+Die Größe der Solaranlagen heißt erst „in Ordnung“, wenn auch die untere Grenze geprüft ist: an den
+30 sonnigsten Tagen von April bis September aus den letzten 90 Tagen. Von Dezember bis April liegen
+dafür zu wenige Sommertage zurück, dann ist die Größe noch nicht prüfbar. Zu hohe Spitzen werden
+das ganze Jahr gemeldet. Die Tage, an denen ein Speicher am selben Zähler mitgezählt hat, bleiben
+beim Vergleich und bei der Größe außen vor.
+
+Richtung und Neigung aus EOS gehen in den Vergleich der Anlagen und in die Größenprüfung ein: Was
+allein an der Jahreszeit liegt, etwa ein Norddach oder eine steile Fläche im Herbst, ist kein Befund.
+Diese Rechnung kann Warnungen nur wegnehmen. Ohne Richtung und Neigung oder bei Modulen, die der
+Sonne folgen, bleibt es beim einfachen Vergleich.
+
+Damit normales Verhalten keine Meldung auslöst, gilt außerdem:
+
+- Viele Wechselrichter liefern nachts keine Werte. Beim Solarsensor zählt eine Lücke deshalb nicht,
+  wenn sie eine dunkle Stunde oder die zwei Stunden davor oder danach berührt, auch dann nicht, wenn
+  er tagelang ganz fehlt.
+- Als Spitze zählt nur eine Stunde, deren Nachbarstunden je mindestens ein Viertel davon liefern.
+  So zählt ein Portal nicht, das den Tagesertrag auf einmal bucht. Zeigt ein Zähler nur ganze
+  Kilowattstunden, darf eine Stunde außerdem eine Kilowattstunde darüber liegen.
+  Hat eine Anlage Ertrag, aber keine einzige solche Stunde, ist ihre Größe noch nicht prüfbar.
+- Ist in EOS eine Wechselrichterleistung unter der Modulleistung eingetragen, gelten die 40 % für
+  diese kleinere Leistung.
+- Ein Tag, an dem Home Assistant gar nichts aufgezeichnet hat, zählt beim Ausfall weder dafür noch
+  dagegen.
+- Wurde in den Tagen eines Ausfalls fast nichts eingespeist, nennt die Warnung außerhalb der Monate
+  mit Schnee auch das Abregeln bei vollem Speicher als möglichen Grund.
+- Schwanken die Nächte stark, etwa durch elektrisches Heizen, ist der Verbrauch nachts nicht prüfbar.
+  Stunden, in denen der Speicher lädt, zählen nicht.
+- Die Heizzeit wird nur im Oktober und November als möglicher Grund genannt (südlich des Äquators
+  im April und Mai).
+
+Der Bereich **Grundlast** zeigt einen ruhigen Tag (Median je Stunde aus den 14 ruhigsten Nächten
+in Folge der letzten 90 Tage, ab 10 Nächten), was davon immer läuft, wie viele Kilowattstunden das im
+Jahr sind und, mit einem Jahr Messwerte, welcher Teil des Verbrauchs. Drei Möglichkeiten:
+
+- **Weniger verbrauchen:** Der Schieberegler rechnet ab 10 W bis höchstens 200 W aus, was eine
+  Ersparnis rund um die Uhr im Jahr bringt; als Geld zählt nur der Anteil, der aus dem Netz kommt.
+  Läuft weniger als 100 W immer, oder brächte 50 W weniger unter 20 € im Jahr, steht dort, dass kaum
+  etwas zu holen ist.
+- **Dauernd einspeisen:** welcher Anteil einer gleichbleibenden Leistung zwischen 100 und 1.200 W im
+  Haus bleibt, etwa aus einem Balkonspeicher, gerechnet mit den 5-Minuten-Werten des Hausverbrauchs.
+- **Balkonsolar:** welcher Anteil einer Balkonanlage mit 400 bis 2.000 Wp (höchstens 800 W
+  Einspeisung) das Haus direkt nutzt, wenn es sonst keine Solaranlage hat.
+
+Beim Netzbezug trotz geladenem
+Speicher steht die Summe im Jahr (aus den letzten 30 Tagen) auf der Karte des Befunds. Geld steht nur
+als Spanne von plus und minus 30 Prozent; als Ersparnis oben auf der Seite, auf der Übersicht und beim
+Netzbezug erst ab 20 € im Jahr. Ohne Strompreis stehen Kilowattstunden.
+
+Elektrisches Heizen läuft in jeder Winternacht mit und soll den Dauerverbrauch nicht hochtreiben.
+Außerhalb von Mai bis September (südlich des Äquators November bis März) zählen darum die ruhigsten
+Nächte der warmen Monate des letzten Jahres, wenn sie klar darunter liegen; die Prüfung liest dafür
+den Hausverbrauch über ein Jahr. Darunter steht dann, was zurzeit nachts läuft, meist wegen der
+Heizung. Ohne warme Messwerte und ohne eingetragenen Sensor der Wärmepumpe steht dort, dass
+elektrisches Heizen mit drinsteckt.
+
+Geprüft wird fünf Minuten nach dem Start, dann einmal am Tag und beim Öffnen der Seite, wenn der
+Stand älter als eine Stunde ist. Lag dabei die Prüfung der Messwerte noch nicht vor, etwa kurz nach
+einem Neustart, wird schon nach einer Stunde erneut geprüft, und beim Öffnen der Seite, sobald ihr
+Ergebnis da ist. **Das ist bei mir so** blendet eine Meldung aus, bis sie sich ändert: Ein weiterer
+Rückgang oder Ausfall derselben Anlage erscheint als neue Meldung, derselbe, den mehr Daten bis zu
+21 Tage früher oder später datieren, bleibt ausgeblendet. Gespeichert wird nur die Kennung der
+ausgeblendeten Meldung (`plant_check.json` im Datenverzeichnis der Integration).
+
+### Was die Anlage spart
+
+Die Zahl im Kopf ist gemessen: Was der Verbrauch ohne Solar und Speicher zum Preis jeder Stunde
+gekostet hätte, minus dem, was Bezug und Einspeisung tatsächlich gekostet haben, gerechnet mit dem
+heutigen Tarif. Verkauft der an der Börse, ist die Gebühr dafür abgezogen (anteilig nach Tagen), denn
+ohne die Anlage gäbe es sie nicht; die Minderung nach §14a zählt nicht mit, die bekommt man auch für
+Wallbox oder Wärmepumpe. Ist der Tarif unbekannt, oder folgt er außerhalb Deutschlands der Börse,
+gilt als fester Preis das Mittel der eigenen aufgezeichneten Preise des letzten Jahres, ohne genug
+Preise (72 Stunden) 35 ct; das steht dabei. Für den letzten Monat steht nie weniger als 0 € dort, auch wenn die Verluste des Speichers
+größer waren.
+Hat im gezeigten Zeitraum laut Anlagen-Check ein Solarzähler einen Speicher als Ertrag mitgezählt,
+steht darunter, dass die Zahl etwas zu hoch ist, bis der Befund ausgeblendet wird.
+
+### Was wäre, wenn? und Mein Tarif
+
+Beide Bereiche rechnen mit den Stundenwerten des Energie-Dashboards (Netzbezug, Einspeisung, Solar,
+Speicher) der letzten 365 Tage; dafür müssen mindestens 90 Tage vorliegen und davon drei Viertel
+gemessen sein. Lücken bis zu einem Tag werden verteilt. Tage mit längeren Lücken oder unmöglichen
+Werten ersetzen gute Tage daneben: die erste Hälfte einer solchen Zeit die Tage davor (rückwärts),
+die zweite die Tage danach, jeden nur einmal. Unter 335 Tagen steht nirgends „im Jahr“, sondern „in N
+Monaten“, ohne Empfehlung und ohne Jahre bis zur Bezahlung. Fehlt etwas, sagt der Bereich, was.
+Kleine Widersprüche zwischen den Zählern, etwa bei Zählern in ganzen Kilowattstunden oder bei
+verspäteten Werten, gleichen die Nachbarstunden aus; ein Tag fällt erst weg, wenn mehr als 15 %
+seiner Energie (mindestens 1 kWh) nicht passen. Reichen die Tage vor allem deshalb nicht, heißt es,
+dass die Messwerte nicht zusammenpassen, mit dem Weg zum Energie-Dashboard. Geht fast der ganze
+Solarstrom ins Netz (Volleinspeisung), rechnet die Seite nicht. Liegt der Verbrauch an mehr als jedem
+vierten sonnigen Tag mittags deutlich unter dem der Nacht, weist sie darauf hin, dass im
+Energie-Dashboard wohl eine Solaranlage fehlt, etwa am Balkon.
+
+- **Was wäre, wenn?** plant jede Stunde mit 0 bis 8 kWp mehr Solar und 0 bis 15 kWh mehr Speicher
+  und zeigt den Unterschied zum heutigen Stand beim gewählten Tarif, was ein Speicher je nach Größe
+  bringt und an wie vielen Tagen der heutige zu klein war (mit gewähltem Solar: wie oft er mit der
+  größeren Anlage zu klein wäre). Aus den Kosten ergibt sich, nach wie vielen
+  Jahren sich eine Vergrößerung bezahlt hat; die Regler beginnen bei der, die sich am schnellsten
+  bezahlt (mindestens 20 € im Jahr, höchstens 20 Jahre). Neue Module liefern je kWp so viel wie die
+  eigenen, solange die eingetragene Leistung dazu passt (600 bis 1.300 kWh je kWp im Jahr, außerhalb
+  Deutschlands bis 2.000, in kürzerer Zeit entsprechend; wo nichts eingespeist wird, auch weniger).
+  Sonst rechnet die Seite mit 950 kWh je kWp im Jahr, verteilt wie der Ertrag der eigenen Anlage, ohne
+  eigene wie der deutsche Solarstrom (nur mit Börsenpreisen; ohne beides gibt es den Regler nicht).
+  Zählt laut Anlagen-Check ein Solarzähler auch einen Speicher mit (auch bei ausgeblendetem Befund),
+  richten sich neue Module nur nach den übrigen Zählern und ihrer eingetragenen Leistung; gibt es keine
+  übrigen, nach dem deutschen Solarstrom (nur mit Börsenpreisen, sonst wie ohne Befund).
+  Eine Anlage bis 2 kWp, etwa am Balkon, sagt über ein Dach wenig: Mit Börsenpreisen rechnet die Seite
+  dann mit den 950 kWh, verteilt wie der deutsche Solarstrom. Neue Module bekommen ihre eigene
+  Einspeisevergütung; mit mehr Solar gilt für jede eingespeiste Kilowattstunde das nach Leistung
+  gewichtete Mittel aus heutiger und neuer. Der Planer kennt Wetter und Preise im Voraus; in der Praxis
+  wird es etwas weniger.
+- **Mein Tarif** vergleicht die Stromkosten bei festem Preis, dynamischem Tarif, dynamischem Tarif mit
+  Netzentgelt nach §14a (Modul 3, dazu die pauschale Minderung nach Modul 1) und mit Verkauf an der
+  Börse (abzüglich Gebühr), dazu beim eigenen Tarif mit festen Uhrzeiten oder mit anderen Preisen am
+  Wochenende diesen. Den eigenen Tarif liest die Seite aus den aufgezeichneten Preisen der letzten 3 bis
+  60 Tage, eine Preisänderung ist nach wenigen Tagen erkannt; liefert der Preis-Sensor seit Monaten
+  nichts, gilt der Tarif als unbekannt. §14a und Direktvermarktung gibt es nur in
+  Deutschland. §14a empfiehlt die Seite nur mit etwas, das der Netzbetreiber dimmen kann (Speicher mit
+  mehr als 4,2 kW Ladeleistung, Wallbox oder Wärmepumpe in der Energiezentrale, oder schon ein Tarif
+  mit den Zeitfenstern); sonst steht sein Balken am Ende, und die Direktvermarktung rechnet mit dem
+  einfachen dynamischen Preis. Günstiger nennt die Seite einen anderen Tarif erst ab
+  3 % der heutigen Kosten, mindestens ab 50 € im Jahr (in kürzeren Zeiten anteilig); sonst sagt sie,
+  was der heutige gegenüber dem festen Preis spart, oder dass er passt. Die Annahmen lassen sich
+  ändern; die üblichen Werte sind 35 ct fester Preis, 7,8 ct Einspeisevergütung heute (die von EOS,
+  wenn dort ein gleichbleibender Satz steht), 7 ct für neue Module (0 ct, wenn heute nichts vergütet
+  und nichts eingespeist wird), 18,5 ct Aufschlag auf den Börsenpreis, 125 € Minderung, 140 € Gebühr, je kWp 1.000 € mit vorhandener Solaranlage,
+  sonst 1.400 €, und je kWh 300 € mit vorhandenem Speicher, sonst 500 € (eine erste Anlage braucht
+  auch Wechselrichter, Gerüst und Anschluss). Erkannter Preis und Aufschlag ersetzen die üblichen.
+
+**Börsenpreise** (nur in Deutschland) lädt die Integration erst nach einem Klick von
+[SMARD.de](https://www.smard.de) der Bundesnetzagentur und danach einmal am Tag; dabei wird nichts von
+der Anlage übertragen. **Nicht mehr laden** löscht sie wieder. Ein dynamischer Tarif ist ohne sie
+nicht berechenbar. Ohne eigene Solaranlage und ohne diese Preise kennt die Seite die Sonne nicht und
+sagt dann nicht, dass alles passt. Ist in Home Assistant kein Land eingestellt, gilt die Zeitzone
+Europe/Berlin als Deutschland.
+
+Gerechnet wird zehn Minuten nach dem Start, dann einmal am Tag, nach geänderten Annahmen oder
+Börsenpreisen sofort. Gibt es noch kein Ergebnis des Anlagen-Checks, startet er zuerst, und die
+Rechnung wartet bis zu fünf Minuten darauf. Die Rechnung läuft im Hintergrund und ändert nichts an
+der Anlage. Gespeichert werden Annahmen, die Zustimmung zu den Börsenpreisen und das letzte Ergebnis
+(`what_if.json` im Datenverzeichnis der Integration).
+
 ## Sprache
 
 `auto` übernimmt die Frontend-Sprache von Home Assistant; nicht unterstützte

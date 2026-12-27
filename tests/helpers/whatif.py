@@ -1,0 +1,43 @@
+"""Invented hours of a house, for the calculations behind "Was wäre, wenn?"."""
+import random
+from dataclasses import replace
+from datetime import date
+
+from custom_components.eos_energiezentrale.energy.whatif.inputs import assumptions
+from custom_components.eos_energiezentrale.energy.whatif.planner import Battery
+from custom_components.eos_energiezentrale.energy.whatif.report import Plant, what_if
+from custom_components.eos_energiezentrale.energy.whatif.year import Tariff, Year
+
+OWN = {'fixed': Tariff('fixed', (.35,) * 24), 'unknown': Tariff('unknown'), 'dynamic': Tariff('dynamic', (.185,) * 24)}
+
+
+def last_run(days=365, state='recognised', kind='fixed', solar=True, storage=True, selling=False, germany=True,
+             market=True, missing=None, problems=(), price_ct=None, steerable=True, sun=True):
+    """The stored form of a run for the invented house, as the background run keeps it."""
+    own = OWN[kind]
+    year = house(days, solar)
+    if not market:
+        year = replace(year, market=None)
+    result = None
+    if not missing:
+        facts = {'from': date(2025, 5, 1), 'to': date(2026, 4, 30), 'days': days, 'measured': days - days // 30}
+        share = tuple(max(0., 4 - abs(hour - 12)) / (16 * 365) for _, hour in year.local) if sun else None
+        # 5.8 MWh a year from 6 kWp: about what a new kWp is usually expected to deliver.
+        plant = Plant(Battery(9.4, 5., 5.) if storage else None, .94, 6. if solar else None, selling, germany, steerable)
+        result = what_if(year, facts, plant, own, assumptions({}, solar, storage), [300., 900.], share)
+    return {'computed_at': '2026-05-01T00:00:00+00:00', 'missing': missing, 'tariff': state, 'problems': list(problems),
+            'own': {'kind': own.kind, 'by_hour': list(own.by_hour)}, 'germany': germany, 'selling': selling,
+            'usual': {'feed_in_ct': None, 'never_feeds_in': False, 'price_ct': price_ct}, 'result': result}
+
+
+def house(days=20, solar=True):
+    """A house with a midday yield, dearer evenings at the exchange and a fixed seed."""
+    rng = random.Random(5)
+    # Ten days to a month, so that a short house has several of them.
+    local = tuple(((2025 + day // 120, 1 + day // 10 % 12), hour) for day in range(days) for hour in range(24))
+    load = tuple(.3 + rng.uniform(0, .6) for _ in local)
+    sun = tuple(max(0., 4 - abs(hour - 12)) * solar for _, hour in local)
+    market = tuple(.08 + .04 * (hour in (18, 19, 20)) - .05 * (hour in (12, 13)) for _, hour in local)
+    imported = tuple(max(0., a - b) for a, b in zip(load, sun))
+    exported = tuple(max(0., b - a) for a, b in zip(load, sun))
+    return Year(local, load, sun, imported, exported, (0.,) * len(local), market, .06)

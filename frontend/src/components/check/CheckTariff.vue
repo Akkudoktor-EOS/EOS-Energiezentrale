@@ -1,0 +1,106 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import CheckAssumptions from '@/components/check/CheckAssumptions.vue'
+import CheckMarket from '@/components/check/CheckMarket.vue'
+import CheckWhatIfNote from '@/components/check/CheckWhatIfNote.vue'
+import { useWhatIfStore } from '@/stores/whatIf'
+import type { Span, TariffKey } from '@/types/whatIf'
+import { createWhatIfTexts } from '@/utils/whatIf'
+
+/** The electricity costs of the house at each tariff, the one of today marked, and whether it fits. */
+const props = defineProps<{ span: Span }>()
+const { host, report } = useWhatIfStore()
+const { t, decimal } = host
+const texts = createWhatIfTexts(host)
+
+const result = computed(() => (report.value?.tariff.state === 'needs_market' ? null : report.value?.result ?? null))
+const verdict = computed(() => result.value?.tiles.tariff[props.span] ?? null)
+/** A past time is told as it was: a winter month is no advice. */
+const heading = computed(() => {
+  const value = verdict.value
+  if (!value) return t('check.tile.tariff')
+  if (value.case === 'unknown') return t(`check.tariff.best.${value.key}`)
+  if (value.case !== 'cheaper') return t('check.tariff.fits')
+  return value.without ? t(`check.tariff.without.${value.without}`) : t(`check.tariff.was.${value.key}`)
+})
+/** Why today's tariff fits. */
+const reason = computed(() => {
+  const data = result.value
+  const value = verdict.value
+  if (!data || !value) return ''
+  if (value.case === 'beats_fixed') return t('check.tariff.fits_fixed', { value: texts.euro(value.value!), when: texts.when(props.span, data) })
+  return value.case === 'fits' ? t('check.tariff.fits_even') : ''
+})
+const sub = computed(() => {
+  const data = result.value
+  if (!data) return ''
+  if (props.span === 'month') return t('check.tariff.sub_month')
+  return data.period.whole_year ? t('check.tariff.sub_year') : t('check.tariff.sub_months', { count: data.months })
+})
+
+/** Without a device to dim there is no "plus": section 14a stands last and direct marketing goes without it. */
+function label(key: TariffKey): string {
+  const data = result.value!
+  if (key === 'fixed') return t('check.bar.fixed', { price: decimal(report.value!.assumptions.fixed_price_ct.value, 1) })
+  if (!data.steerable && key === 'section14a') return t('check.name.section14a')
+  if (!data.steerable && key === 'marketing') return t('check.bar.marketing_alone')
+  return t(`check.bar.${key}`)
+}
+/** All bars share one zero line, placed in percent of the track: costs go to the right of it, and where the house gets
+ *  more than it pays, the bar goes to the left. */
+const axis = computed(() => {
+  const values = result.value?.tariffs.map(row => row[props.span]) ?? []
+  const low = Math.min(0, ...values)
+  const length = Math.max(Math.max(0, ...values) - low, 1)
+  return { signed: low < 0, zero: (-low * 100) / length, length }
+})
+/** A bar from the zero line, at least 1 % long and never out of the track. */
+function place(value: number) {
+  const { zero, length } = axis.value
+  const width = Math.max(1, Math.round((1000 * Math.abs(value)) / length) / 10)
+  const left = Math.round(10 * Math.max(0, Math.min(value < 0 ? zero - width : zero, 100 - width))) / 10
+  return { width: `${width}%`, marginLeft: left ? `${left}%` : undefined }
+}
+/** The tariffs the backend marks are green, the others grey; the bars are as long as the costs are high. */
+const bars = computed(() => {
+  const data = result.value
+  if (!data) return []
+  return data.tariffs.map(row => ({
+    key: row.key,
+    label: label(row.key),
+    today: row.key === data.own,
+    good: verdict.value?.good.includes(row.key) ?? false,
+    minus: row[props.span] < 0,
+    style: place(row[props.span]),
+    value: t('check.what.eur', { value: texts.exact(row[props.span]) }),
+  }))
+})
+const included = computed(() => bars.value.some(bar => bar.key === 'section14a' || bar.key === 'marketing'))
+const limited = computed(() => result.value?.steerable === false && bars.value.some(bar => bar.key === 'section14a'))
+</script>
+
+<template>
+  <article class="pc-box ck-area" data-block="tariff">
+    <div>
+      <h2>{{ heading }}</h2>
+      <p v-if="reason" data-reason>{{ reason }}</p>
+      <p v-if="sub">{{ sub }}</p>
+    </div>
+    <CheckWhatIfNote />
+    <template v-if="result">
+      <ul class="ck-bars" :class="{ 'ck-signed': axis.signed }" :style="axis.signed ? { '--ck-zero': `${axis.zero}%` } : undefined">
+        <li v-for="bar in bars" :key="bar.key" :data-tariff="bar.key" :class="{ 'ck-is-today': bar.today, 'ck-is-good': bar.good }">
+          <span>{{ bar.label }} <em v-if="bar.today">{{ t('check.tariff.today') }}</em></span>
+          <i aria-hidden="true"><u :class="{ 'ck-minus': bar.minus }" :style="bar.style" /></i>
+          <b>{{ bar.value }}</b>
+        </li>
+      </ul>
+      <p v-if="axis.signed" class="ck-small" data-note="minus">{{ t('check.tariff.minus') }}</p>
+      <p v-if="limited" class="ck-small" data-note="steerable">{{ t('check.tariff.not_steerable') }}</p>
+      <p class="ck-small">{{ t('check.tariff.steered') }}</p>
+      <p v-if="included" class="ck-small">{{ t('check.tariff.included') }}</p>
+    </template>
+    <CheckAssumptions v-if="result" />
+    <CheckMarket v-if="report?.result && report.tariff.state !== 'needs_market'" />
+  </article>
+</template>

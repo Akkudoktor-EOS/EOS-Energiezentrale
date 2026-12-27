@@ -69,6 +69,51 @@ const base = (values: Record<string, unknown> = {}) => ({
   ...values,
 })
 
+/** The short form of the plant check as the snapshot carries it, from the real checks. */
+const CHECKS = backend<Record<string, unknown>>('plantCheck', {
+  full: { site: 'example', summary: true },
+  quiet: { site: 'example', dismissed: ['S5', 'M9', 'A13'], summary: true },
+  empty: { site: 'empty', summary: true },
+}, { now: Date.parse('2026-08-20T07:00:00Z') })
+
+describe('the card of the plant check', () => {
+  const card = (summary: unknown, more: Record<string, unknown> = {}) =>
+    open(base({ plant_check: summary, overview: { layout: [{ id: 'check' }] }, ...more }))
+
+  it('says how much there is to look at, names it and the largest saving, and leads to the check', async () => {
+    const { text } = card(CHECKS.full)
+    await flush()
+    expect(root.querySelector('a.pc-card')?.getAttribute('href')).toBe('#check')
+    expect(root.querySelectorAll('.pc-card .pc-ring circle')).toHaveLength(9)
+    expect(text('.pc-card h2')).toBe('Anlagen-Check: 3 Dinge ansehen')
+    expect(text('.pc-card p')).toBe('Carport, Anbau, Strom aus dem Netz trotz Speicher')
+    expect(text('.pc-card-money')).toBe('57–107 €im Jahr')
+  })
+
+  it('says what the system saves in a year instead of the largest tip, once that is measured', async () => {
+    const { text } = card(CHECKS.full, { what_if: { saved_year: 2374 } })
+    await flush()
+    expect(text('.pc-card-money')).toBe('spart dir rund 2.350 € im Jahr')
+    expect(text('.pc-card h2')).toBe('Anlagen-Check: 3 Dinge ansehen')
+  })
+
+  it('keeps the largest tip while the saving is unknown', async () => {
+    const { text } = card(CHECKS.full, { what_if: null })
+    await flush()
+    expect(text('.pc-card-money')).toBe('57–107 €im Jahr')
+  })
+
+  it.each([
+    ['quiet', 'Anlagen-Check: nichts Auffälliges', '6 in Ordnung, 2 zur Info, 1 noch offen'],
+    ['empty', 'Anlagen-Check: noch nicht genug Werte', '9 noch offen'],
+    ['none', 'Anlagen-Check: Die erste Prüfung läuft noch', ''],
+  ])('says where it stands: %s', async (name, heading, detail) => {
+    const { text } = card(CHECKS[name] ?? null)
+    await flush()
+    expect([text('.pc-card h2'), text('.pc-card p')]).toEqual([heading, detail])
+  })
+})
+
 describe('energy flow', () => {
   it('links PV to its report and the weather symbol to PV and weather', async () => {
     const { node } = open(base({ live: { ...base().live, weather: { condition: 'sunny', temperature: 7, unit: '°C' } } }))
@@ -648,6 +693,18 @@ describe('arranging the overview in place', () => {
     await click('[data-layout-action="save"]')
     expect(calls.find(([, values]) => values['layout'])).toEqual(['overview', { layout: [{ id: 'flow' }, { id: 'grid' }, { id: 'cost', period: 'month', consumer: 'heat' }] }])
     expect(location.hash).toBe('#overview')
+  })
+
+  it('offers the card of the plant check again after it was removed', async () => {
+    const page = open(base({ overview: { layout: [{ id: 'check' }, { id: 'flow' }], consumers } }), 'de')
+    await page.edit(true)
+    await click('[data-item="check::"] [data-layout-action="remove"]')
+    expect(items()).toEqual(['flow::'])
+    await click('[data-layout-action="open-picker"]')
+    await choose('overview_kind', 'check')
+    await click('[data-layout-action="add"]')
+    expect(items()).toEqual(['flow::', 'check::'])
+    expect(root.querySelector('.edit-block [href="#check"]')).not.toBeNull()
   })
 
   it('cancels without saving and restores the stored arrangement', async () => {
