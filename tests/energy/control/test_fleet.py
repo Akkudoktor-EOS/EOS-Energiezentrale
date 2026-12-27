@@ -8,6 +8,7 @@ from unittest.mock import Mock
 import pytest
 
 from custom_components.eos_energiezentrale.bridge.adapter import StateSnapshot
+from custom_components.eos_energiezentrale.energy.eos.measurements import LOAD_METER_KEY
 from custom_components.eos_energiezentrale.energy.plugins.fronius import Fronius
 from custom_components.eos_energiezentrale.energy.sdk.contracts import Measurement
 from custom_components.eos_energiezentrale.energy.control.fleet import (
@@ -34,6 +35,17 @@ class FleetRequirements(FleetCase):
         self.assertEqual(sent["battery1-soc-factor"],.6)
         self.assertEqual(sorted(sent),sorted(keys))
         self.assertEqual(len(writes),len(keys))
+
+    def test_the_house_meter_reaches_eos_once_for_all_vehicles(self):
+        app,ha,_,_=self.setup_fleet()
+        ha.rows['sensor.house_meter']={"state":"100500","attributes":{"unit_of_measurement":"Wh"}}
+        writes=[]
+        for _,controller,_ in app.controllers:
+            controller.config.options['house_energy_entity']='sensor.house_meter'
+            controller.config.eos.measurement_keys=Mock(return_value=frozenset({LOAD_METER_KEY}))
+            controller.config.eos.put_measurement=Mock(side_effect=lambda key,value,when:writes.append((key,value)))
+        app.tick(NOW,0)
+        self.assertEqual(writes,[(LOAD_METER_KEY,100.5)])
 
     def test_eos_price_is_shared_by_all_vehicles_and_their_persisted_history(self):
         app, _, _, _ = self.setup_fleet()

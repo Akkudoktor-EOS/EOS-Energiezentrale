@@ -19,7 +19,7 @@ ALLOWED_FIELDS = {'load': {'operation'}, 'preview': {'operation', 'draft'},
 class Commissioning:
     def __init__(self, coordinator):
         self.coordinator = coordinator
-        self.setup = EOSSetup(coordinator.app.config.eos)
+        self.setup = EOSSetup(coordinator.app.config.eos, bool(coordinator.app.config.options.get('house_energy_entity')))
 
     def storage(self):
         """Capacity and power limits of the configured storage, or None without one.

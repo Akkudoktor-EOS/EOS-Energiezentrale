@@ -4,11 +4,16 @@ EOS takes the initial SoC of every battery and electric vehicle for its optimisa
 measurement "<device_id>-soc-factor" and assumes 0 % without a fresh value. Charge and
 discharge power describe the device's operating point. Only values this integration has
 validated are sent; a missing or invalid value is never replaced by zero.
+
+The energy meter of the house, if one is chosen, lets EOS adapt its load forecast to the last
+seven days (load provider LoadAkkudoktorAdjusted).
 """
 from dataclasses import dataclass
 import logging
 from math import inf, isfinite
 from urllib.error import HTTPError
+
+from ..sdk.values import number
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -20,6 +25,9 @@ SOC_STEP = 0.01
 KEYS_INTERVAL_S = 900
 # While EOS computes, a slow EOS may not answer; a write then waits at most this long.
 CALCULATING_TIMEOUT_S = 5
+# Meter of the house consumption in EOS (``measurement.load_emr_keys``), written there by the setup.
+LOAD_METER_KEY = 'energiezentrale-load-emr'
+METER_UNITS = {'Wh': .001, 'kWh': 1, 'MWh': 1000}
 
 
 @dataclass(frozen=True)
@@ -42,6 +50,21 @@ def device_samples(resource, *, soc=None, charge_w=None, discharge_w=None):
         if _finite(watts) and watts >= 0:
             result.append(Sample(f'{resource}-{suffix}', round(watts, 1)))
     return result
+
+
+def load_meter_samples(states, entity):
+    """The reading of the house's energy meter in kWh, as EOS expects it; nothing without a valid one.
+
+    EOS takes the difference of two readings, and leaves out the hour in which a meter starts again at zero.
+    """
+    row = states.get(entity) if entity else None
+    if not row:
+        return []
+    value = number(row.get('state'))
+    scale = METER_UNITS.get((row.get('attributes') or {}).get('unit_of_measurement'))
+    if value is None or value < 0 or scale is None:
+        return []
+    return [Sample(LOAD_METER_KEY, round(value * scale, 4))]
 
 
 def _finite(value):

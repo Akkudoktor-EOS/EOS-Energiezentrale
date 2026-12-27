@@ -103,6 +103,16 @@
               }
             ]
           },
+          "measurement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MeasurementCommonSettings-Input"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "load": {
             "anyOf": [
               {
@@ -683,6 +693,24 @@
         "properties": {
           "feed_in_tariff_amt_kwh": {
             "$ref": "#/components/schemas/ValueTimeWindowSequence-Input"
+          }
+        },
+        "type": "object"
+      },
+      "MeasurementCommonSettings-Input": {
+        "properties": {
+          "load_emr_keys": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object"

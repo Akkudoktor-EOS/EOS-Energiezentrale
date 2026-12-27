@@ -24,6 +24,9 @@ def validate_options(options):
     weather = options.get("weather_entity", "")
     if not isinstance(weather, str) or (weather and (not ENTITY.fullmatch(weather) or not weather.startswith("weather."))):
         raise ValueError("Invalid weather entity")
+    meter = options.get("house_energy_entity", "")
+    if not isinstance(meter, str) or (meter and (not ENTITY.fullmatch(meter) or not meter.startswith("sensor."))):
+        raise ValueError("Invalid house energy meter")
     env_name = options.get("influx_password_env", "")
     if not isinstance(env_name, str) or (env_name and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", env_name)):
         raise ValueError("Invalid external secret name")

@@ -37,7 +37,7 @@ from .late_charging import LateCharging, charge_power, latest_start
 from .export_block import FEEDIN_REFRESH_S, ExportBlock
 from .failsafe import failsafe_inputs, failsafe_state
 from .plan_fallback import FALLBACK_AFTER_S, PlanFallback, charge_seconds
-from ..eos.measurements import MeasurementSync, device_samples
+from ..eos.measurements import MeasurementSync, device_samples, load_meter_samples
 from ..sdk.failures import (
     BackendError, DeviceReadError, GridChargeUnavailable, brief_device_failure, connection_lost, forecast_failure_reason,
 )
@@ -172,6 +172,7 @@ class Controller:
         self.valid_reads = {}
         self.read_hold = set()
         self.logged_holds = set()
+        self.load_meter = []  # The house's energy meter as read in this cycle, for EOS.
         # Arguments of the EOS measurement exchange of the last cycle, sent after control.
         self.unsent_measurements = None
         self.external_measurement_sync = False
@@ -1576,13 +1577,14 @@ class Controller:
         return goal is not None and goal == self.goal and self.goal_at is not None
 
     def eos_measurement_samples(self, battery, box):
-        """Validated SoC and power of the battery and the vehicle this controller owns.
+        """Validated SoC and power of the battery and the vehicle this controller owns, and the house's meter.
 
-        A fleet's vehicle controllers only read the shared battery; its owner sends it.
+        A fleet's vehicle controllers only read the shared battery; its owner sends it and the meter.
         """
         opts = self.config.options
-        samples = []
-        if getattr(self.config.battery, 'meter_only', False) is not True and not self.storage_absent():
+        shared = getattr(self.config.battery, 'meter_only', False) is True
+        samples = [] if shared else list(self.load_meter)
+        if not shared and not self.storage_absent():
             samples += device_samples(opts.get('battery_resource'), soc=battery.soc,
                                       charge_w=battery.charge, discharge_w=battery.discharge)
         if opts.get('wallbox_type') != 'none':
@@ -1850,6 +1852,7 @@ class Controller:
         self.control_step = "read_inputs"
         self.begin_cycle(now)
         self.unsent_measurements = None
+        self.load_meter = []
         self.read_hold = set()
         self.vehicle_idle.begin()
         self.error_details.pop(VEHICLE_IDLE, None)
@@ -1860,6 +1863,7 @@ class Controller:
         now = snapshot_time(states, now)
         self.errors.pop("ha", None)
         opts, daily = self.config.options, self.config.daily
+        self.load_meter = load_meter_samples(states, opts.get('house_energy_entity'))
         self.power_supply = (configured_supply(opts, states, now) if opts.get('backup_mode_entity') else
                              PowerSupplyReading('unknown', None) if self.power_supply is not None else None)
         # A configured status is known before any device read: latch first, so a

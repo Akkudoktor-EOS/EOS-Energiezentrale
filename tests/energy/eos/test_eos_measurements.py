@@ -11,7 +11,8 @@ import pytest
 from custom_components.eos_energiezentrale.energy.adapters.eos_api import EOS
 from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryReading
 from custom_components.eos_energiezentrale.energy.eos.measurements import (
-    CALCULATING_TIMEOUT_S, KEYS_INTERVAL_S, SYNC_INTERVAL_S, MeasurementSync, Sample, device_samples,
+    CALCULATING_TIMEOUT_S, KEYS_INTERVAL_S, LOAD_METER_KEY, SYNC_INTERVAL_S, MeasurementSync, Sample, device_samples,
+    load_meter_samples,
 )
 from custom_components.eos_energiezentrale.energy.sdk.http import MAX_RESPONSE
 from custom_components.eos_energiezentrale.energy.sdk.issues import EOS_ISSUE_GRACE_S
@@ -57,6 +58,18 @@ def test_samples_carry_the_soc_as_factor_and_skip_invalid_values():
         assert device_samples('ev1', soc=soc) == []
     assert device_samples('ev1', soc=50, charge_w=-5) == [Sample('ev1-soc-factor', .5)]
     assert device_samples('', soc=50) == []
+
+
+def test_the_house_meter_is_sent_in_kwh_and_only_with_a_valid_reading():
+    def samples(state, unit):
+        return load_meter_samples({'sensor.meter': {'state': state, 'attributes': {'unit_of_measurement': unit}}}, 'sensor.meter')
+    assert samples('3029.4567', 'kWh') == [Sample(LOAD_METER_KEY, 3029.4567)]
+    assert samples('3029456.7', 'Wh') == [Sample(LOAD_METER_KEY, 3029.4567)]
+    assert samples('3.5', 'MWh') == [Sample(LOAD_METER_KEY, 3500)]
+    # A power, a missing unit or a sensor that is not available is no meter reading, and never zero.
+    for state, unit in (('500', 'W'), ('500', None), ('unavailable', 'kWh'), ('unknown', 'kWh'), ('nan', 'kWh'), ('-1', 'kWh')):
+        assert samples(state, unit) == []
+    assert load_meter_samples({}, 'sensor.meter') == [] and load_meter_samples({}, '') == []
 
 
 def test_only_keys_eos_knows_are_sent_and_unknown_keys_are_reported_once(caplog):
@@ -286,6 +299,34 @@ def test_a_missing_battery_soc_is_not_sent_and_a_failure_is_a_notice(control):
     control.eos.fail = None
     tick(control, 2 * SYNC_INTERVAL_S + EOS_ISSUE_GRACE_S)
     assert 'eos_measurements' not in control.app.errors
+
+
+def metered_tick(control, second, state):
+    now = NOW + timedelta(seconds=second)
+    control.ha.states.return_value = {**control.states(soc=.4, when=now),
+        'sensor.house_meter': {'state': state, 'attributes': {'unit_of_measurement': 'kWh'}}}
+    control.app.tick(now, second)
+
+
+def test_the_control_cycle_sends_the_house_meter_every_minute(control):
+    control.eos.keys |= {LOAD_METER_KEY}
+    control.config.options['house_energy_entity'] = 'sensor.house_meter'
+    for second, state in ((0, '100.5'), (20, '100.6'), (SYNC_INTERVAL_S, '100.7'), (2 * SYNC_INTERVAL_S, 'unavailable')):
+        metered_tick(control, second, state)
+    assert [value for key, value, _ in control.eos.writes if key == LOAD_METER_KEY] == [100.5, 100.7]
+
+
+def test_without_a_chosen_meter_nothing_of_it_is_sent(control):
+    control.eos.keys |= {LOAD_METER_KEY}
+    metered_tick(control, 0, '100.5')
+    assert LOAD_METER_KEY not in {key for key, *_ in control.eos.writes}
+
+
+def test_a_fleet_vehicle_controller_does_not_send_the_house_meter(control):
+    control.app.load_meter = [Sample(LOAD_METER_KEY, 100.5)]
+    control.config.battery = SimpleNamespace(meter_only=True, read=control.battery.read, ids={})
+    samples = control.app.eos_measurement_samples(BatteryReading(62, 0, 0), requirements.wallbox(watts=0))
+    assert LOAD_METER_KEY not in [sample.key for sample in samples]
 
 
 def test_a_fleet_vehicle_controller_does_not_send_the_shared_battery(control):
