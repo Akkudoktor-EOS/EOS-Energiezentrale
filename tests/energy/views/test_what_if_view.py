@@ -106,6 +106,28 @@ def test_selling_at_the_exchange_takes_no_less_foresight_than_the_same_price_wit
         'cheaper', 'section14a', 53, ['marketing'])
 
 
+def test_the_flat_reduction_is_worth_a_word_while_nobody_said_whether_the_house_gets_it():
+    def flat(chosen=None, **run):
+        return view(last(**run), chosen)['result']['flat']
+
+    assert flat() == flat(kind='dynamic') == flat(kind='unknown') == flat(market=False) == {'case': 'open', 'eur': 125.}
+    assert flat({'reduction_eur': 160.}) == {'case': 'open', 'eur': 160.}
+    assert flat(grid_fee='modul1') == flat({'reduced': True}) == {'case': 'known', 'eur': 125.}
+    # Nothing to say without a device to dim, abroad, with the other reduction of module 2 and without an amount.
+    assert flat(steerable=False) is flat(germany=False) is flat(grid_fee='modul2') is flat({'reduction_eur': 0.}) is None
+    stored = last(kind='dynamic')
+    stored['own']['by_hour'][:6] = [.12] * 6
+    assert view(stored)['result']['flat'] == {'case': 'sure', 'eur': 125.}
+
+
+def test_a_house_with_the_flat_reduction_is_not_told_that_section_14a_brings_it():
+    def costs(**run):
+        return {row['key']: row['year'] for row in last(**run)['result']['tariffs']}
+
+    open_, there = costs(), costs(grid_fee='modul1')
+    assert there == {key: value - (125 if key in ('fixed', 'dynamic') else 0) for key, value in open_.items()}
+
+
 @pytest.mark.parametrize('storage, foreseen', (
     ({'dynamic': (400, 40), 'fixed': (300, 30)}, True), ({'dynamic': (400, 40), 'fixed': (400, 40)}, False), ({}, False)))
 def test_the_view_says_whether_the_storage_lives_on_knowing_weather_and_prices(storage, foreseen):

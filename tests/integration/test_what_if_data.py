@@ -6,6 +6,7 @@ from homeassistant.components.energy.data import async_get_manager
 from homeassistant.helpers import entity_registry as er
 
 from custom_components.eos_energiezentrale.bridge import what_if_data
+from custom_components.eos_energiezentrale.bridge.configuration import GUIDED_TARIFF
 from custom_components.eos_energiezentrale.const import DEFAULTS, DOMAIN
 from helpers.homeassistant import HomeAssistantCase
 
@@ -116,6 +117,15 @@ class WhatIfDataTests(HomeAssistantCase):
         coordinator.app.config.options['heat_entity'] = ''
         with patch.object(coordinator.commissioning, 'hardware', return_value=[{'kind': 'electric_vehicles'}]):
             self.assertTrue((await what_if_data.collect(coordinator, NOW))[0]['controllable'])
+
+    async def test_the_module_of_section_14a_comes_from_the_setup(self):
+        coordinator = self.start()
+        self.assertIsNone((await what_if_data.collect(coordinator, NOW))[0]['grid_fee'])
+        for stored, module in (({'grid_fee': {'module': 'modul1'}}, 'modul1'), ({'grid_fee': {'module': 'none'}}, None),
+                               ({'grid_fee': {'module': 'modul3', 'later': True}}, 'modul3'), ({'grid_fee': 'modul1'}, None),
+                               ('broken', None)):
+            self.hass.config_entries.async_update_entry(self.entry, options={GUIDED_TARIFF: stored})
+            self.assertEqual((await what_if_data.collect(coordinator, NOW))[0]['grid_fee'], module)
 
     async def test_a_slow_database_is_read_in_quarters(self):
         self.statistics.failures = [TimeoutError()]

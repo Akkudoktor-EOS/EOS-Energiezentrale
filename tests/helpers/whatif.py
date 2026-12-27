@@ -5,7 +5,7 @@ from dataclasses import replace
 from datetime import date
 from functools import lru_cache
 
-from custom_components.eos_energiezentrale.energy.whatif.inputs import assumptions, usual_modes
+from custom_components.eos_energiezentrale.energy.whatif.inputs import assumptions, flat_reduction, usual_modes
 from custom_components.eos_energiezentrale.energy.whatif.planner import Battery
 from custom_components.eos_energiezentrale.energy.whatif.report import Plant, what_if
 from custom_components.eos_energiezentrale.energy.whatif.year import Tariff, Year
@@ -20,7 +20,7 @@ OWN = {'fixed': Tariff('fixed', (.35,) * 24), 'unknown': Tariff('unknown'), 'dyn
 
 def last_run(days=365, state='recognised', kind='fixed', solar=True, storage=True, selling=False, germany=True,
              market=True, missing=None, problems=(), price_ct=None, steerable=True, sun=True, curtailed=NOT_CURTAILED,
-             never=False, mode=None):
+             never=False, mode=None, grid_fee=None):
     """The stored form of a run for the invented house, as the background run keeps it."""
     own = OWN[kind]
     battery, window = _storage(storage)
@@ -28,10 +28,11 @@ def last_run(days=365, state='recognised', kind='fixed', solar=True, storage=Tru
     result = None
     if not missing:
         # The calculation takes seconds; every caller gets a copy of its own to change.
-        result = deepcopy(_calculated(days, kind, solar, storage, selling, germany, market, steerable, sun, modes))
+        reduced = flat_reduction(own, grid_fee, {}) in ('sure', 'known')
+        result = deepcopy(_calculated(days, kind, solar, storage, selling, germany, market, steerable, sun, modes, reduced))
     return {'computed_at': '2026-05-01T00:00:00+00:00', 'missing': missing, 'tariff': state, 'problems': list(problems),
             'own': {'kind': own.kind, 'by_hour': list(own.by_hour)}, 'germany': germany, 'selling': selling,
-            'curtailed': dict(curtailed), 'usual': {'feed_in_ct': None, 'never_feeds_in': never, 'price_ct': price_ct},
+            'grid_fee': grid_fee, 'curtailed': dict(curtailed), 'usual': {'feed_in_ct': None, 'never_feeds_in': never, 'price_ct': price_ct},
             'storage': {'window': list(window), 'charge_kw': 5., 'discharge_kw': 5., 'grid_kw': 5.,
                         'assumed': []} if storage else None,
             'result': result}
@@ -42,14 +43,14 @@ def _storage(storage):
 
 
 @lru_cache(maxsize=None)
-def _calculated(days, kind, solar, storage, selling, germany, market, steerable, sun, modes):
+def _calculated(days, kind, solar, storage, selling, germany, market, steerable, sun, modes, reduced):
     year = house(days, solar)
     if not market:
         year = replace(year, market=None)
     facts = {'from': date(2025, 5, 1), 'to': date(2026, 4, 30), 'days': days, 'measured': days - days // 30}
     share = tuple(max(0., 4 - abs(hour - 12)) / (16 * 365) for _, hour in year.local) if sun else None
     # 5.8 MWh a year from 6 kWp: about what a new kWp is usually expected to deliver.
-    plant = Plant(*_storage(storage), 6. if solar else None, selling, germany, steerable, modes=modes)
+    plant = Plant(*_storage(storage), 6. if solar else None, selling, germany, steerable, modes=modes, reduced=reduced)
     return what_if(year, facts, plant, OWN[kind], assumptions({}, solar, storage), [300., 900.], share)
 
 

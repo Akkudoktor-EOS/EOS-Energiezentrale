@@ -30,8 +30,11 @@ FIELDS = {'fixed_price_ct': ('fixed_price', .01), 'feed_in_ct': ('feed_in', .01)
           'new_feed_in_ct': ('new_feed_in', .01), 'surcharge_ct': ('surcharge', .01),
           'reduction_eur': ('reduction', 1.), 'marketing_fee_eur': ('marketing_fee', 1.),
           'solar_cost_eur': ('solar_cost', 1.), 'storage_cost_eur': ('storage_cost', 1.)}
-# What the person can choose besides: what the storage may do, one of ``year.MODES``.
-MODE = 'storage_mode'
+# What the person can choose besides: what the storage may do, one of ``year.MODES``, and whether the house already gets
+# the flat reduction of section 14a.
+MODE, REDUCED = 'storage_mode', 'reduced'
+# The modules of section 14a that bring it: the third only comes together with the first.
+REDUCED_MODULES = ('modul1', 'modul3')
 # A storage sold to the grid when more than this share of what it gave went there beyond the sun of the hour: less can
 # come from meters that count at other moments than each other.
 SOLD_SHARE = .05
@@ -112,6 +115,17 @@ def steerable(own, charge_w, device):
     """Whether the house may take section 14a: with a storage that charges with more than 4.2 kW, another device to dim
     (``device``: a wallbox or a heat pump) or a tariff of today that already has its windows."""
     return bool(device or (number(charge_w) or 0) > STEERABLE_W or own.kind == 'dynamic' and own.windows)
+
+
+def flat_reduction(own, module, chosen):
+    """Whether today's tariff has the flat reduction of section 14a, which goes with the device to dim and not with the
+    price: 'sure' with the windows of the network fee, which only come together with it; 'known' when the person says so
+    or else the setup (``module``); None with the reduction of module 2 instead; 'open' while nobody said it."""
+    if own.kind == 'dynamic' and own.windows:
+        return 'sure'
+    if chosen.get(REDUCED, module in REDUCED_MODULES):
+        return 'known'
+    return None if module == 'modul2' else 'open'
 
 
 def mean_price(prices_ct):
@@ -197,14 +211,20 @@ def own_tariff(fixed_ct, prices_ct, market, zone, now):
 
 
 def checked_assumptions(values):
-    """``{name: number}`` as set on the page, and what the storage may do; unknown names and values are refused."""
-    if not isinstance(values, dict) or values.keys() - LIMITS.keys() - {MODE}:
+    """``{name: number}`` as set on the page, what the storage may do and whether the house gets the flat reduction;
+    unknown names and values are refused."""
+    if not isinstance(values, dict) or values.keys() - LIMITS.keys() - {MODE, REDUCED}:
         raise ValueError('Invalid assumptions')
     result = {}
     for name, value in values.items():
         if name == MODE:
             if value not in tuple(y.MODES):
                 raise ValueError('Invalid use of the storage')
+            result[name] = value
+            continue
+        if name == REDUCED:
+            if not isinstance(value, bool):
+                raise ValueError('Invalid answer about the flat reduction')
             result[name] = value
             continue
         parsed = None if isinstance(value, bool) else number(value)

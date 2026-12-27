@@ -1139,6 +1139,8 @@
 #eos-energy-design .ck-bars.ck-signed i::after {content:'';position:absolute;top:-3px;bottom:-3px;left:min(var(--ck-zero),calc(100% - 1px));width:1px;background:var(--edge);}
 #eos-energy-design .ck-bars .ck-is-today span {font-weight:600;}
 #eos-energy-design .ck-bars b {text-align:right;font-variant-numeric:tabular-nums;}
+/* A tip that brings money without another tariff. */
+#eos-energy-design .ck-tip {display:grid;gap:2px;justify-items:start;border-left:3px solid var(--ck-good);padding-left:12px;}
 /* The assumptions as number fields. */
 #eos-energy-design .ck-fields {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:8px 14px;margin:8px 0;}
 #eos-energy-design .ck-fields label {display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--dim);}

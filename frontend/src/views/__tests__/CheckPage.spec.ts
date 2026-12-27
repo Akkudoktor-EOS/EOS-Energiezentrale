@@ -19,6 +19,7 @@ const FINE: PlantCheckReport = { ...CHECKS, warnings: 0, counts: { ok: 7, info: 
 const VIEWS = backend<Record<string, WhatIfReport>>('whatIf', {
   year: { base_w: 310 },
   limited: { run: { steerable: false } },
+  reduced: { run: { grid_fee: 'modul1' } },
   dark: { run: { solar: false, storage: false, sun: false }, market: { consent: false, loaded: false } },
   darkAbroad: { run: { solar: false, storage: false, sun: false, germany: false }, market: { consent: false, loaded: false }, germany: false },
   selling: { run: { selling: true } },
@@ -944,6 +945,43 @@ describe('my tariff', () => {
     const usual = await tariff(VIEWS.year!)
     expect(usual.$('[data-note="steerable"]')).toBeNull()
     expect(usual.all('.ck-bars li > span')[2]).toBe('dazu §14a')
+  })
+
+  it('says that the flat reduction needs no other tariff until somebody said that the house gets it', async () => {
+    const page = await tariff(VIEWS.year!)
+    expect(page.text('[data-note="flat"] p')).toBe('Tipp: Die pauschale Minderung nach §14a, rund 125 € im Jahr, gibt es meist auch ohne neuen Tarif. '
+      + 'Dafür muss dein Speicher, deine Wallbox oder deine Wärmepumpe beim Netzbetreiber als steuerbar angemeldet sein. Fehlt sie auf deiner Stromrechnung, frag deinen Stromanbieter.')
+    expect(page.text('[data-note="included"]')).toBe('Die Gebühr der Direktvermarktung ist schon verrechnet. '
+      + 'Die pauschale Minderung nach §14a ist nur in den Balken mit §14a abgezogen.')
+    expect(page.text('[data-note="flat"] button')).toBe('Die bekomme ich schon')
+    await page.click('[data-note="flat"] button')
+    expect(page.request).toHaveBeenLastCalledWith('what_if', { assumptions: { reduced: true } })
+    page.page.app.unmount()
+    // Without the exchange prices the fixed price stands alone, and the tip is just as true.
+    const alone = await tariff(VIEWS.offer!)
+    expect([alone.all('.ck-bars li').length, alone.$('[data-note="flat"]') === null, alone.$('[data-note="included"]')]).toEqual([1, false, null])
+    alone.page.app.unmount()
+    for (const view of [VIEWS.limited!, VIEWS.foreign!]) {
+      const other = await tariff(view)
+      expect(other.$('[data-note="flat"]')).toBeNull()
+      other.page.app.unmount()
+    }
+  })
+
+  it('counts the flat reduction in every bar of a house that gets it, and lets the person say otherwise', async () => {
+    const page = await tariff(VIEWS.reduced!)
+    expect(page.$('[data-note="flat"]')).toBeNull()
+    expect(page.text('[data-note="included"]')).toBe('Die Gebühr der Direktvermarktung ist schon verrechnet. '
+      + 'Die pauschale Minderung nach §14a ist in jedem Balken schon abgezogen. Die bekomme ich nicht')
+    await page.click('[data-note="included"] button')
+    expect(page.request).toHaveBeenLastCalledWith('what_if', { assumptions: { reduced: false } })
+    page.page.app.unmount()
+    // The windows of today's tariff only come together with it: nothing to say otherwise, and without selling no fee.
+    const view = structuredClone(VIEWS.reduced!)
+    Object.assign(view.result!, { flat: { case: 'sure', eur: 125 }, tariffs: view.result!.tariffs.filter(row => row.key !== 'marketing') })
+    const sure = await tariff(view)
+    expect(sure.text('[data-note="included"]')).toBe('Die pauschale Minderung nach §14a ist in jedem Balken schon abgezogen.')
+    expect(sure.$('[data-note="included"] button')).toBeNull()
   })
 
   it('names direct marketing and the own tariff plainly', async () => {

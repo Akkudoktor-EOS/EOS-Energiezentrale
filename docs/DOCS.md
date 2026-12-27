@@ -566,18 +566,24 @@ Energie-Dashboard wohl eine Solaranlage fehlt, etwa am Balkon.
   60 Tage, eine Preisänderung ist nach wenigen Tagen erkannt; liefert der Preis-Sensor seit Monaten
   nichts, gilt der Tarif als unbekannt. §14a und Direktvermarktung gibt es nur in
   Deutschland. §14a empfiehlt die Seite nur mit etwas, das der Netzbetreiber dimmen kann (Speicher mit
-  mehr als 4,2 kW Ladeleistung, Wallbox oder Wärmepumpe in der Energiezentrale, oder schon ein Tarif
-  mit den Zeitfenstern); sonst steht sein Balken am Ende, und die Direktvermarktung rechnet mit dem
-  einfachen dynamischen Preis. Günstiger nennt die Seite einen anderen Tarif erst ab
-  3 % der heutigen Kosten, mindestens ab 50 € im Jahr (in kürzeren Zeiten anteilig); sonst sagt sie,
-  was der heutige gegenüber dem festen Preis spart, oder dass er passt. Bei Preisen, die sich stündlich
-  ändern, lebt der Speicher davon, dass der Planer Wetter und Preise im Voraus kennt. Im Alltag fehlt ein
-  Teil davon, angenommen sind 15 % dessen, was der Speicher bei diesem Tarif bringt, höchstens aber, was
-  er dort mehr bringt als beim festen Preis (den Überschuss für den Abend aufzuheben, geht ohne
-  Vorhersage). Mit Verkauf an der Börse ist es nie weniger als beim gleichen Preis ohne Verkauf. Um so
-  viel weiter muss ein solcher Tarif gegenüber dem festen Preis vorn liegen,
-  gegenüber einem anderen um den Unterschied; ohne Speicher entfällt das. Die Balken zeigen den Plan ohne
-  diesen Abzug.
+  mehr als 4,2 kW Ladeleistung, Wallbox oder Wärmepumpe in der Energiezentrale, ein Modul nach §14a in
+  der Einrichtung oder schon ein Tarif mit den Zeitfenstern); sonst steht sein Balken am Ende, und die
+  Direktvermarktung rechnet mit dem einfachen dynamischen Preis. Die pauschale Minderung (Modul 1) hängt
+  am Gerät, nicht am Tarif. Hat das Haus sie schon, ist sie in jedem Balken abgezogen: wenn der heutige
+  Tarif die Zeitfenster hat (Modul 3 gibt es nur zusammen mit Modul 1), wenn die Einrichtung Modul 1
+  oder 3 kennt oder nach einem Klick auf **Die bekomme ich schon**. Sonst steckt sie nur in den Balken
+  mit §14a, und ein Tipp sagt, dass es sie meist auch ohne neuen Tarif gibt. Dafür muss das Gerät beim
+  Netzbetreiber als steuerbar angemeldet sein; Geräte von vor 2024 können freiwillig wechseln. Der
+  Stromanbieter muss die Minderung auf der Rechnung zeigen, aber nicht in jedem Fall weitergeben. Bei
+  Modul 2 entfällt der Tipp. Günstiger nennt die Seite einen anderen Tarif erst ab 3 % der heutigen
+  Kosten, mindestens ab 50 € im Jahr (in kürzeren Zeiten anteilig); sonst sagt sie, was der heutige
+  gegenüber dem festen Preis spart, oder dass er passt. Bei Preisen, die sich stündlich ändern, lebt der
+  Speicher davon, dass der Planer Wetter und Preise im Voraus kennt. Im Alltag fehlt ein Teil davon,
+  angenommen sind 15 % dessen, was der Speicher bei diesem Tarif bringt, höchstens aber, was er dort
+  mehr bringt als beim festen Preis (den Überschuss für den Abend aufzuheben, geht ohne Vorhersage). Mit
+  Verkauf an der Börse ist es nie weniger als beim gleichen Preis ohne Verkauf. Um so viel weiter muss
+  ein solcher Tarif gegenüber dem festen Preis vorn liegen, gegenüber einem anderen um den Unterschied;
+  ohne Speicher entfällt das. Die Balken zeigen den Plan ohne diesen Abzug.
   Unter den Balken steht, was der Verkauf an der Börse dem heutigen Haus gegenüber der Vergütung bringt:
   der Erlös, was Strom aus dem Netz dafür mehr kostet und was höchstens bleibt, noch ohne die Gebühr.
   Das lässt sich neben die Abrechnung des Vermarkters legen, der seine Gebühr dort schon abzieht. Der

@@ -185,6 +185,10 @@ export interface WhatIfResult {
   readonly proof: { readonly calculated: number, readonly metered: number, readonly close: boolean } | null
   /** Null where no tariff sells at the exchange. */
   readonly exchange: WhatIfExchange | null
+  /** The flat reduction of section 14a in EUR a year, which goes with the device to dim and not with the tariff. 'open':
+   * nobody said whether the house gets it, so only the tariffs of section 14a count it; 'known' by what the setup or the
+   * person says and 'sure' by the windows of today's tariff, every tariff counts it. Null for a house that gets none. */
+  readonly flat: { readonly case: 'open' | 'known' | 'sure', readonly eur: number } | null
   /** A storage is planned at changing prices, with weather and prices known: in everyday life it brings a little less. */
   readonly foreseen: boolean
   readonly tables: Readonly<Partial<Record<TariffKey, WhatIfTable>>>

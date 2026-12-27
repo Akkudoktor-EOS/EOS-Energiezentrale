@@ -26,7 +26,8 @@ class Plant:
     ``kwp``: the entered solar power or None; ``selling``: whether feed-in is paid by the market; ``steerable``: whether
     the house has a device that section 14a may dim; ``south``: south of the equator; ``storage_kwp``: what of ``kwp`` is
     entered for meters that also counted a storage; ``modes``: what the storage may do (``year.MODES``), of several the
-    cheapest counts (``offered``); ``locked``: the house may not feed in."""
+    cheapest counts (``offered``); ``locked``: the house may not feed in; ``reduced``: it gets the flat reduction of
+    section 14a already."""
     battery: object
     window: tuple
     kwp: float | None
@@ -37,6 +38,7 @@ class Plant:
     storage_kwp: float = 0.
     modes: tuple = ('both', 'sell')
     locked: bool = False
+    reduced: bool = False
 
     @property
     def usable(self):
@@ -188,7 +190,9 @@ def what_if(year, facts, plant, own, assumptions, short_load=(), share=None, pau
     result = {'period': period, 'own': today, 'load': round(sum(year.load)), 'solar': round(sum(year.solar)),
               'sun_unknown': new is None and not any(year.solar), 'solar_missing': y.solar_missing(year, plant.south),
               'steerable': plant.steerable, 'saved': {}, 'proof': None, 'exchange': None}
-    flat = {'section14a': -assumptions.reduction, 'marketing': -assumptions.reduction if plant.steerable else 0.}
+    # Who has the flat reduction keeps it at every tariff; else it comes with those of section 14a.
+    flat = dict.fromkeys(offers, -assumptions.reduction) if plant.reduced else \
+        {'section14a': -assumptions.reduction, 'marketing': -assumptions.reduction if plant.steerable else 0.}
     tables = {}
     for key, offer in offers.items():
         made = y.table(year, plant.battery, offer, new, plant.usable, plant.high, pause, roof, plant.locked)

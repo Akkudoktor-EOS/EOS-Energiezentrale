@@ -169,6 +169,21 @@ def test_section_14a_needs_a_device_to_dim():
     assert not inputs.steerable(plain, 4200, False) and not inputs.steerable(plain, None, None)
 
 
+def test_the_flat_reduction_of_section_14a_goes_with_the_device_and_not_with_the_price():
+    plain, hours = y.Tariff('dynamic', (.19,) * 24), y.Tariff('hours', (.28,) * 6 + (.36,) * 18)
+    windows = y.Tariff('dynamic', (.12,) * 6 + (.19,) * 18)
+    # The windows of the network fee come only together with it, whatever was said.
+    assert inputs.flat_reduction(windows, None, {'reduced': False}) == 'sure'
+    for tariff in (plain, hours, y.Tariff('unknown')):
+        assert inputs.flat_reduction(tariff, None, {}) == 'open'
+        assert [inputs.flat_reduction(tariff, f'modul{number}', {}) for number in (1, 2, 3)] == ['known', None, 'known']
+        # What the person says on the page counts more than what the setup was told.
+        assert inputs.flat_reduction(tariff, 'modul1', {'reduced': False}) == 'open'
+        assert inputs.flat_reduction(tariff, None, {'reduced': True}) == 'known'
+    assert inputs.checked_assumptions({'reduced': True}) == {'reduced': True}
+    assert inputs.assumptions({'reduced': True}) == inputs.assumptions({})
+
+
 def test_the_mean_of_the_own_prices_needs_three_days_of_them():
     prices = {hour: 20. + 10 * (index % 2) for index, hour in enumerate(HOURS[:72])}
     assert inputs.mean_price(prices) == 25.
@@ -220,7 +235,8 @@ def test_assumptions_are_checked_and_only_the_set_ones_change():
 @pytest.mark.parametrize('values', [{'windows': 1}, {'fixed_price_ct': 1.}, {'feed_in_ct': True},
                                     {'reduction_eur': 'much'}, {'solar_cost_eur': float('nan')}, ['fixed_price_ct'],
                                     {'storage_mode': 'monthly'}, {'storage_mode': None}, {'storage_mode': 1},
-                                    {'storage_mode': ['grid']}, {'storage_mode': {}}])
+                                    {'storage_mode': ['grid']}, {'storage_mode': {}}, {'reduced': 1},
+                                    {'reduced': 'yes'}, {'reduced': None}])
 def test_wrong_assumptions_are_refused(values):
     with pytest.raises(ValueError):
         inputs.checked_assumptions(values)

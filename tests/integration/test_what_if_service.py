@@ -10,6 +10,7 @@ from homeassistant.components.energy.data import async_get_manager
 from homeassistant.helpers import entity_registry as er
 
 from custom_components.eos_energiezentrale.bridge import market_prices, what_if, what_if_data
+from custom_components.eos_energiezentrale.bridge.configuration import GUIDED_TARIFF
 from custom_components.eos_energiezentrale.const import DEFAULTS, DOMAIN
 from custom_components.eos_energiezentrale.diagnostics import async_get_config_entry_diagnostics
 from helpers.homeassistant import HomeAssistantCase, WebSocketClient
@@ -197,15 +198,16 @@ class WhatIfTests(HomeAssistantCase):
         self.start()
         await self.ready()
         old = self.stored()
-        old.update(version=3, market=True, assumptions={'storage_cost_eur': 400., 'storage_mode': 'solar'})
-        del old['last']['curtailed']
+        old.update(version=what_if.VERSION - 1, market=True,
+                   assumptions={'storage_cost_eur': 400., 'storage_mode': 'solar'})
+        del old['last']['grid_fee']
         (self.directory / 'what_if.json').write_text(json.dumps(old), encoding='utf-8')
         coordinator = self.start()
         first = await self.ask()
         self.assertEqual((first['checking'], first['result']), (True, None))
         await self.settle()
         stored = self.stored()
-        self.assertEqual((stored['version'], stored['market']), (4, True))
+        self.assertEqual((stored['version'], stored['market']), (what_if.VERSION, True))
         self.assertEqual(stored['assumptions'], {'storage_cost_eur': 400., 'storage_mode': 'solar'})
         self.assertIsNotNone(coordinator.what_if.curtailed())
 
@@ -426,6 +428,30 @@ class WhatIfTests(HomeAssistantCase):
             self.assertEqual(refused['error']['code'], 'invalid_what_if', values)
         answer = await self.ready({'assumptions': None})
         self.assertEqual((answer['assumptions']['fixed_price_ct']['value'], self.stored()['assumptions']), (32., {}))
+
+    async def test_who_gets_the_flat_reduction_of_section_14a_has_it_taken_off_every_tariff(self):
+        self.start()
+        before = await self.ready({'assumptions': {'reduction_eur': 100}})
+        answer = await self.ready({'assumptions': {'reduced': True}})
+        self.assertEqual([view['result']['flat'] for view in (before, answer)],
+                         [{'case': 'open', 'eur': 100.}, {'case': 'known', 'eur': 100.}])
+        self.assertEqual(self.stored()['assumptions'], {'reduction_eur': 100., 'reduced': True})
+        costs = [view['result']['tariffs'][0]['year'] for view in (before, answer)]
+        self.assertAlmostEqual(costs[0] - costs[1], 100 * answer['result']['period']['days'] / 365.25, delta=1)
+        refused = await self.client.request('what_if', {'assumptions': {'reduced': 'yes'}})
+        self.assertEqual(refused['error']['code'], 'invalid_what_if')
+
+    async def test_a_module_of_section_14a_in_the_setup_stands_for_a_device(self):
+        coordinator = self.start()
+        coordinator.app.config.options.update(battery_charge_w=3000)
+        self.assertEqual((await self.ready())['result']['flat'], None)
+        self.hass.config_entries.async_update_entry(
+            self.entry, options={**self.entry.options, GUIDED_TARIFF: {'grid_fee': {'module': 'modul1'}}})
+        answer = await self.ready({'assumptions': {'reduction_eur': 100}})
+        self.assertEqual((answer['result']['steerable'], answer['result']['flat']), (True, {'case': 'known', 'eur': 100.}))
+        # Whoever says that the module is not there after all keeps the device, and nobody knows about the reduction.
+        answer = await self.ready({'assumptions': {'reduced': False}})
+        self.assertEqual(answer['result']['flat'], {'case': 'open', 'eur': 100.})
 
     async def test_a_change_during_a_run_is_calculated_after_it(self):
         coordinator, gate = self.start(), self.hold_the_reading()

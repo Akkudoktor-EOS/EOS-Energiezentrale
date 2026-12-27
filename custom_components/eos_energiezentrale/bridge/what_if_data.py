@@ -13,6 +13,7 @@ from ..const import DOMAIN
 from ..energy.accounting.base_prices import fixed_grid_price
 from ..energy.sdk.values import number
 from ..energy.whatif import inputs
+from .configuration import GUIDED_TARIFF, global_options
 from .measurement_check import read_statistics
 
 _LOGGER = logging.getLogger(__name__)
@@ -133,6 +134,14 @@ def controllable_device(coordinator):
         return False
 
 
+def grid_fee_module(entry):
+    """The module of section 14a the setup was told, 'modul1' to 'modul3', None without one."""
+    answers = global_options(entry).get(GUIDED_TARIFF)
+    fee = answers.get('grid_fee') if isinstance(answers, dict) else None
+    module = fee.get('module') if isinstance(fee, dict) else None
+    return module if module in ('modul1', 'modul2', 'modul3') else None
+
+
 def today_fixed_price(coordinator, now):
     """The fixed price in ct/kWh set in the integration for today, None for the price of the sensor."""
     ledger = coordinator.accounting.current
@@ -180,6 +189,7 @@ async def collect(coordinator, now):
         'pv_entity': bool(options.get('pv_entity')), 'planes': await eos_call(hass, eos, 'pv_planes'),
         'check_items': (check or {}).get('items', ()),
         'selling': selling, 'feed_in_ct': feed_in, 'controllable': controllable_device(coordinator),
+        'grid_fee': grid_fee_module(coordinator.entry),
         'fixed_ct': today_fixed_price(coordinator, now),
     }
     return raw, reader.problems

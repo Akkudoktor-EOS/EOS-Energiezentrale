@@ -9,7 +9,8 @@ import { createWhatIfTexts } from '@/utils/whatIf'
 
 /** The electricity costs of the house at each tariff, the one of today marked, and whether it fits. */
 const props = defineProps<{ span: Span }>()
-const { host, report } = useWhatIfStore()
+const store = useWhatIfStore()
+const { host, report, loading } = store
 const { t, decimal } = host
 const texts = createWhatIfTexts(host)
 
@@ -79,7 +80,21 @@ const bars = computed(() => {
     value: t('check.what.eur', { value: texts.exact(row[props.span]) }),
   }))
 })
-const included = computed(() => bars.value.some(bar => bar.key === 'section14a' || bar.key === 'marketing'))
+/** What of the fee and of the flat reduction the bars already count; the button about the reduction follows it. */
+const included = computed(() => {
+  const flat = result.value?.flat
+  const [reduced, sold] = (['section14a', 'marketing'] as const).map(key => bars.value.some(bar => bar.key === key))
+  if (!flat) return reduced || sold ? t('check.tariff.included') : ''
+  const parts = sold ? [t('check.tariff.fee_included')] : []
+  if (flat.case !== 'open') parts.push(t('check.tariff.flat_every'))
+  else if (reduced) parts.push(t('check.tariff.flat_only'))
+  return parts.join(' ')
+})
+/** The flat reduction goes with the device: worth a word while nobody said whether the house gets it. */
+const tip = computed(() => {
+  const flat = result.value?.flat
+  return flat?.case === 'open' ? t('check.tariff.flat_open', { value: t('check.what.eur', { value: texts.exact(flat.eur) }) }) : ''
+})
 const limited = computed(() => result.value?.steerable === false && bars.value.some(bar => bar.key === 'section14a'))
 
 /** What selling at the exchange brings against the feed-in payment, to hold against the own bill; the fee stands apart,
@@ -116,6 +131,10 @@ const assumptions = ref<InstanceType<typeof CheckAssumptions> | null>(null)
           <b>{{ bar.value }}</b>
         </li>
       </ul>
+      <div v-if="tip" class="ck-tip" data-note="flat">
+        <p>{{ tip }}</p>
+        <button type="button" class="ck-link" :disabled="loading" @click="store.assume({ reduced: true })">{{ t('check.tariff.flat_yes') }}</button>
+      </div>
       <p v-if="exchange" data-note="exchange">{{ exchange }}</p>
       <p v-if="fee" class="ck-small" data-note="fee">
         {{ fee }} <button type="button" class="ck-link" @click="assumptions?.enter('marketing_fee_eur')">{{ t('check.tariff.fee_enter') }}</button>
@@ -123,7 +142,9 @@ const assumptions = ref<InstanceType<typeof CheckAssumptions> | null>(null)
       <p v-if="axis.signed" class="ck-small" data-note="minus">{{ t('check.tariff.minus') }}</p>
       <p v-if="limited" class="ck-small" data-note="steerable">{{ t('check.tariff.not_steerable') }}</p>
       <p class="ck-small" data-note="steered">{{ t(result.foreseen ? 'check.tariff.steered_foreseen' : 'check.tariff.steered') }}</p>
-      <p v-if="included" class="ck-small">{{ t('check.tariff.included') }}</p>
+      <p v-if="included" class="ck-small" data-note="included">
+        {{ included }} <button v-if="result.flat?.case === 'known'" type="button" class="ck-link" :disabled="loading" @click="store.assume({ reduced: false })">{{ t('check.tariff.flat_no') }}</button>
+      </p>
     </template>
     <CheckAssumptions v-if="result" ref="assumptions" />
     <CheckMarket v-if="report?.result && report.tariff.state !== 'needs_market'" />

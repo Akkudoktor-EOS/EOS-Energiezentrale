@@ -27,7 +27,8 @@ def answer(own=y.Tariff('fixed', (.35,) * 24), battery=Battery(9.4, 5., 5.), sol
         year = y.Year(year.local, year.load, year.solar, year.imported, year.exported, year.discharged)
     facts = {'from': date(2026, 1, 1), 'to': date(2026, 5, 10), 'days': days, 'measured': days - 2}
     home = Plant(battery, WINDOW, plant.get('kwp'), plant.get('selling', False), plant.get('germany', True),
-                 plant.get('steerable', True), modes=plant.get('modes', ('both', 'sell')))
+                 plant.get('steerable', True), modes=plant.get('modes', ('both', 'sell')),
+                 reduced=plant.get('reduced', False))
     return what_if(year, facts, home, own, assumptions or y.Assumptions(), [300., 400., 1500., 300.],
                    sun_of_the_country(year) if sun else None)
 
@@ -41,6 +42,19 @@ def test_without_a_device_to_dim_direct_marketing_goes_without_section_14a():
     year = house(130)
     offers = y.tariffs(year, y.Tariff('unknown'), y.Assumptions(), steerable=False)
     assert offers['marketing'][0] == offers['dynamic'][0]
+
+
+@pytest.mark.parametrize('own', (y.Tariff('fixed', (.35,) * 24), y.Tariff('hours', (.28,) * 6 + (.36,) * 18)))
+def test_who_has_the_flat_reduction_of_section_14a_keeps_it_at_every_tariff(own):
+    open_, there = answer(own), answer(own, reduced=True)
+    assert {row['key'] for row in open_['tariffs']} == {'fixed', 'dynamic', 'section14a', 'marketing', open_['own']}
+    costs = [{row['key']: (row['year'], row['month']) for row in result['tariffs']} for result in (open_, there)]
+    # 125 € a year are 44.52 € in 130 days and 10.27 € in a month, only with section 14a while nobody has it.
+    for key, (year, month) in costs[0].items():
+        less = (0, 0) if key in ('section14a', 'marketing') else (45, 10)
+        assert (year - costs[1][key][0], month - costs[1][key][1]) == pytest.approx(less, abs=1)
+    # What the system saves does not depend on it.
+    assert there['saved'] == open_['saved'] and there['tables']['fixed']['year'] == open_['tables']['fixed']['year']
 
 
 def test_today_is_the_zero_of_every_table():

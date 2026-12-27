@@ -38,7 +38,7 @@ CHECK_WAIT_S = 300
 PAUSE_S = .005
 FILE = 'what_if.json'
 # Of the stored result; an older form is calculated again.
-VERSION = 4
+VERSION = 5
 # A new storage in a house without one is used between these charges, in percent.
 USUAL_WINDOW = (10., 100.)
 
@@ -97,7 +97,8 @@ def calculate(raw, chosen, market, stop):
         missing = {'code': 'full_feed_in'}
     stored = {'computed_at': now.isoformat(), 'missing': missing, 'tariff': state, 'germany': raw['germany'],
               'own': {'kind': own.kind, 'by_hour': [round(value, 5) for value in own.by_hour]},
-              'selling': raw['selling'], 'curtailed': curtailed, 'storage': None, 'result': None,
+              'selling': raw['selling'], 'grid_fee': raw.get('grid_fee'), 'curtailed': curtailed, 'storage': None,
+              'result': None,
               'usual': {'feed_in_ct': raw['feed_in_ct'],
                         'price_ct': inputs.mean_price(recorded) if stands_in else None}}
     if missing:
@@ -114,8 +115,11 @@ def calculate(raw, chosen, market, stop):
             battery = replace(battery, grid_power=battery.power)
     locked = curtailment.worthless(curtailed)
     plant = Plant(battery, window, inputs.entered_power(raw['planes'], raw['check_items']), raw['selling'], raw['germany'],
-                  inputs.steerable(own, raw['charge_w'] if raw['storage'] else None, raw.get('controllable')),
-                  (raw.get('latitude') or 0) < 0, sum(stored_too.get(statistic, 0.) for statistic in solar), modes, locked)
+                  # A module of section 14a and its reduction are only there for a device.
+                  inputs.steerable(own, raw['charge_w'] if raw['storage'] else None,
+                                   raw.get('controllable') or raw.get('grid_fee') or chosen.get(inputs.REDUCED)),
+                  (raw.get('latitude') or 0) < 0, sum(stored_too.get(statistic, 0.) for statistic in solar), modes, locked,
+                  inputs.flat_reduction(own, raw.get('grid_fee'), chosen) in ('sure', 'known'))
     share = inputs.country_share(inputs.year_hours(facts, now, zone), sun)
     stored['usual'].update(never_feeds_in=not feeds_in(year), curtailed=locked)
     assumed = inputs.assumptions(chosen, any(year.solar), plant.battery is not None, **stored['usual'])

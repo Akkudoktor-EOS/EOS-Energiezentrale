@@ -15,8 +15,8 @@ export interface WhatIfStore {
   readonly error: ShallowRef<boolean>
   /** Load the answer; without force one younger than WHAT_IF_MAX_AGE_MS is kept. */
   load(force?: boolean): Promise<void>
-  /** Set assumptions, or with null go back to the usual ones. */
-  assume(values: (Partial<Record<AssumptionName, number>> & { storage_mode?: StorageMode }) | null): Promise<void>
+  /** Set assumptions, or with null go back to the usual ones; `reduced`: the house gets the flat reduction already. */
+  assume(values: (Partial<Record<AssumptionName, number>> & { storage_mode?: StorageMode, reduced?: boolean }) | null): Promise<void>
   /** Load the exchange prices, or delete them and load them no more. */
   market(load: boolean): Promise<void>
 }

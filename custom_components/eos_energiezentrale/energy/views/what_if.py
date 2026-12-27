@@ -286,8 +286,19 @@ def _bars(result):
     return sorted(result['tariffs'], key=lambda row: order.index(row['key']))
 
 
-def _result(last, price_ct, fee_known, base_w, findings):
-    result = last['result']
+def _flat(last, chosen, eur):
+    """``{case, eur}`` of the flat reduction of section 14a in a year, with ``case`` as ``inputs.flat_reduction`` tells
+    it: only while that is 'open' the bars count it at the tariffs of section 14a alone, else at every one. None without
+    a device to dim, outside Germany and without an amount."""
+    own = Tariff(last['own']['kind'], tuple(last['own']['by_hour']))
+    case = inputs.flat_reduction(own, last['grid_fee'], chosen)
+    if not (case and eur and last['germany'] and last['result']['steerable']):
+        return None
+    return {'case': case, 'eur': eur}
+
+
+def _result(last, chosen, fields, base_w, findings):
+    result, fee_known = last['result'], 'marketing_fee_eur' in chosen
     selected = result['own'] or 'fixed'
     table = result['tables'][selected]
     has_storage, days = _has_storage(result), result['period']['days']
@@ -303,7 +314,8 @@ def _result(last, price_ct, fee_known, base_w, findings):
             'curtailed_open': unclear,
             # Without the feed-in in the dashboard the surplus passes for consumption.
             'export_missing': last['curtailed'].get('reason') == 'no_export',
-            'saved': _money(last, price_ct, findings), 'proof': result['proof'], 'exchange': _exchange(last, fee_known),
+            'saved': _money(last, fields['fixed_price_ct']['value'], findings), 'proof': result['proof'],
+            'exchange': _exchange(last, fee_known), 'flat': _flat(last, chosen, fields['reduction_eur']['value']),
             # A storage that is planned at changing prices brings less in everyday life than in the bars.
             'foreseen': any(_foreseen(last, 'year').values()),
             'tables': {key: _table(value, known) for key, value in result['tables'].items()},
@@ -327,8 +339,7 @@ def what_if_view(last, chosen, market, germany, checking, base_w=None, findings=
     # What is usual to pay depends on what the house has today.
     house = (result['solar'] > 0, _has_storage(result)) if result else (True, True)
     fields = inputs.assumption_view(own, chosen, *house, **(last['usual'] if last else {}))
-    shown = _result(last, fields['fixed_price_ct']['value'], 'marketing_fee_eur' in chosen, base_w, findings) \
-        if status == 'ready' else None
+    shown = _result(last, chosen, fields, base_w, findings) if status == 'ready' else None
     return {'status': status, 'checking': checking, 'computed_at': last and last['computed_at'],
             'missing': last and last['missing'], 'problems': last['problems'] if last else [], 'germany': germany,
             'market': market, 'tariff': {'state': last['tariff'] if last else 'unknown', 'kind': own.kind},
