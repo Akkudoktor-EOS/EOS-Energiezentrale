@@ -172,7 +172,11 @@ async def collect(coordinator, now):
         'short': short.get(house), 'prices': prices.get(price), 'soc': soc.get(charge),
         'storage': configured, 'capacity_wh': capacity,
         'min_soc': daily.get('battery_min_soc', options.get('battery_min_soc')),
+        'max_soc': daily.get('battery_max_soc', options.get('battery_max_soc')),
         'charge_w': options.get('battery_charge_w'), 'discharge_w': options.get('battery_discharge_w'),
+        # What EOS lets the storage take from the grid, 0 for nothing; unknown before the first plan was read.
+        'grid_charge_w': (getattr(coordinator.app, 'eos_powers', None) or {}).get('eos_grid_charge_w'),
+        'export_allowed': options.get('allow_battery_export') is True,
         'pv_entity': bool(options.get('pv_entity')), 'planes': await eos_call(hass, eos, 'pv_planes'),
         'check_items': (check or {}).get('items', ()),
         'selling': selling, 'feed_in_ct': feed_in, 'controllable': controllable_device(coordinator),

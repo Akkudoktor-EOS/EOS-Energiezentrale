@@ -1,10 +1,12 @@
 import random
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import pytest
 
 from custom_components.eos_energiezentrale.energy.whatif import year as y
+from custom_components.eos_energiezentrale.energy.whatif.collect import FLOWS, build_year
 from custom_components.eos_energiezentrale.energy.whatif.planner import Battery
 
 from helpers.whatif import house
@@ -85,9 +87,9 @@ def test_table_falls_with_more_solar_and_more_storage():
     offer = y.tariffs(year, y.Tariff('unknown'), y.Assumptions())['marketing']
     result = y.table(year, Battery(10., 5., 5.), offer, y.solar_per_kwp(year, 4.), 1.)
     assert result['sizes'] == [0, 5, 10, 15, 20, 25]
-    assert all(a >= b - 1e-9 for row in result['costs'] for a, b in zip(row, row[1:]))
-    assert all(a >= b - 1e-9 for above, below in zip(result['costs'], result['costs'][1:])
-               for a, b in zip(above, below))
+    costs = [[flows.cost for flows in row] for row in result['year']]
+    assert all(a >= b - 1e-9 for row in costs for a, b in zip(row, row[1:]))
+    assert all(a >= b - 1e-9 for above, below in zip(costs, costs[1:]) for a, b in zip(above, below))
 
 
 def test_new_modules_get_their_own_rate_by_their_share_of_the_roof():
@@ -98,7 +100,7 @@ def test_new_modules_get_their_own_rate_by_their_share_of_the_roof():
     net = [load - solar for load, solar in zip(year.load, y.with_solar(year, 4, new))]
     # As many new modules as today's roof has: every kWh fed in gets the mean of both rates.
     expected = sum(need * (.35 if need > 0 else .3) for need in net)
-    assert table['costs'][table['solar'].index(4)][0] == pytest.approx(expected)
+    assert table['year'][table['solar'].index(4)][0].cost == pytest.approx(expected)
 
 
 def test_the_roof_of_today_is_the_entered_one_while_it_fits_the_yield():
@@ -131,18 +133,114 @@ def test_the_work_pauses_after_every_row_and_stops_when_the_pause_raises():
     assert pauses == [2]
 
 
-def test_daily_work_sees_surplus_and_dear_hours():
+@pytest.mark.parametrize('mode', list(y.MODES))
+def test_daily_work_sees_the_surplus_and_the_dear_hours_that_the_storage_may_use(mode):
     year = house()
     buy = [.10 if hour < 6 else .30 for _, hour in year.local]
-    first = list(zip(year.solar[:24], year.load[:24], year.local))
+    offer = y.Offer(buy, buy, buy, mode)
+    # So much sun that there is more surplus than the house needs itself.
+    solar = [value * 2 for value in year.solar]
+    first = list(zip(solar[:24], year.load[:24], year.local))
     surplus = sum(max(0., sun - load) for sun, load, _ in first) * .93
+    needed = sum(max(0., load - sun) for sun, load, _ in first) / .93
     dear = sum(max(0., load - sun) for sun, load, (_, hour) in first if hour >= 6) / .93
-    assert len(y.daily_work(year, year.solar, buy, True)) == 20
-    assert y.daily_work(year, year.solar, buy, True)[0] == pytest.approx(max(dear, surplus))
-    # One price all day: only the surplus counts, and no more of it than the house needs itself.
-    doubled = [value * 2 for value in year.solar]
-    needed = sum(max(0., load - sun) for sun, load in zip(doubled[:24], year.load[:24])) / .93
-    assert y.daily_work(year, doubled, [.3] * len(buy), False)[0] == pytest.approx(needed)
+    expected = {'solar': min(surplus, needed), 'grid': max(dear, min(surplus, needed)), 'sell': surplus,
+                'both': max(dear, surplus)}[mode]
+    work = y.daily_work(year, solar, offer)
+    assert len(work) == 20 and work[0] == pytest.approx(expected)
+    assert surplus > needed
+
+
+@pytest.mark.parametrize('size, now, power, grid, give', [(20., Battery(10., 3., 1., discharge_power=2.), 3., 1., 2.),
+                                                          (5., Battery(10., 3., 0., discharge_power=0.), 3., 0., 0.),
+                                                          (5., None, 2.5, 2.5, None), (12., None, 6., 6., None),
+                                                          (30., None, 10., 10., None)])
+def test_more_kwh_bring_no_more_power_and_a_first_storage_a_usual_one(size, now, power, grid, give):
+    battery = y.enlarged(now, size)
+    assert (battery.size, battery.power, battery.grid_power, battery.discharge_power) == (size, power, grid, give)
+    assert y.enlarged(now, 0.) is None
+
+
+@pytest.mark.parametrize('mode', list(y.MODES))
+def test_a_tariff_without_sale_at_the_exchange_never_sells_from_the_storage(mode):
+    year = house()
+    offers = y.tariffs(year, y.Tariff('unknown'), y.Assumptions(), selling=False, mode=mode)
+    for name, offer in offers.items():
+        if offer.exchange:
+            continue
+        assert offer.mode == y.without_sale(mode) and not y.MODES[offer.mode].sell
+        without, *storages = y.table(year, Battery(10., 5., 5.), offer, None)['year'][0]
+        assert all(flows.sold <= without.sold + 1e-9 for flows in storages), name
+    assert offers['marketing'].mode == mode
+
+
+@pytest.mark.parametrize('rate, premium, expected', [
+    # 8 ct and 0.4 ct more, of which the sun brought 6 ct on average: 2.4 ct for every kWh, unless the price is below zero.
+    (.08, True, [.104, 0., .034]), (.08, False, [.08, 0., .01]),
+    # The sun already brought more than that, and a house without a rate sells nothing.
+    (.05, True, [.08, 0., .01]), (0., True, [0.] * 3)])
+def test_the_premium_fills_up_to_the_feed_in_rate(rate, premium, expected):
+    year = replace(house(1), market=(.08, -.02, .01), market_value=.06)
+    assert y.marketing_prices(year, rate, premium) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize('mode', list(y.MODES))
+def test_a_storage_that_mixes_power_of_the_grid_and_the_roof_gets_no_premium(mode):
+    year = house()
+    offers = y.tariffs(year, y.Tariff('unknown'), y.Assumptions(feed_in=.12, new_feed_in=.07), mode=mode)
+    offer = offers['marketing']
+    full = [y.marketing_prices(year, rate) for rate in (.12, .07)]
+    assert min(year.market) > 0 and full[0] > full[1] > list(year.market)
+    assert [offer.of(None).sell, offer.of(None).later] == full
+    assert offer.of(None).mode == offer.mode == mode
+    # Of the four only the storage that charges from the grid and also sells mixes both.
+    expected = [list(year.market)] * 2 if mode == 'both' else full
+    battery = Battery(10., 5., 5.)
+    assert [offer.of(battery).sell, offer.of(battery).later] == expected
+    new = y.solar_per_kwp(year, 4.)
+    table, alone = y.table(year, battery, offer, new, own=4.), y.table(year, None, offer.of(None), new, own=4.)
+    for row, bare in zip(table['year'], alone['year']):
+        assert row[0] == bare[0]
+        # A kWh from the roof is worth what it brings with the storage in this mode.
+        assert row[1].earned > 0 and (row[1].earned / row[1].sold < bare[0].earned / bare[0].sold) == (mode == 'both')
+
+
+def surplus_noons(spot):
+    """Two hours without consumption and with 3 kWh of sun, the market price ``spot`` in the second one."""
+    return y.Year((((2026, 6), 12), ((2026, 6), 13)), (0., 0.), (3., 3.), (0., 0.), (3., 3.), (0., 0.), (.08, spot), .06)
+
+
+@pytest.mark.parametrize('locked, rate, exchange, spot, sold, unused, earned', [
+    (True, 0., False, .08, 0., 6., 0.),        # the house may not feed in
+    (False, 0., False, .08, 6., 0., 0.),       # it may, for nothing
+    (True, .08, False, .08, 6., 0., .48),      # a rate of the person's own lifts the lock
+    (False, .08, True, -.05, 3., 3., .24),     # nothing goes to the exchange below zero, and nothing is paid
+    (False, .08, False, -.05, 6., 0., .48),    # a steady rate does not care
+], ids=['locked', 'free for 0 ct', 'own rate', 'negative price', 'steady rate'])
+def test_what_must_not_be_fed_in_stays_unused(locked, rate, exchange, spot, sold, unused, earned):
+    offer = y.Offer([.3] * 2, [rate] * 2, [rate] * 2, 'solar', exchange)
+    flows = y.market(surplus_noons(spot), offer, locked=locked).plan().flows()
+    assert (flows.sold, flows.unused, flows.earned) == pytest.approx((sold, unused, earned))
+
+
+def test_the_days_of_the_clock_change():
+    zone, now = ZoneInfo('Europe/Berlin'), datetime(2026, 11, 10, 12, tzinfo=timezone.utc)
+    stamps = [now - timedelta(hours=index) for index in range(1, 366 * 24)]
+    flows = {flow: [dict.fromkeys(stamps, kwh)] for flow, kwh in zip(FLOWS, (1., 0., 0., 0., 0.))}
+    year, facts = build_year(flows, now, zone)
+    spans = y.days(year)
+    lengths = [len(day) for day in spans]
+    assert len(spans) == facts['days'] and sorted(set(lengths)) == [23, 24, 25]
+    assert (lengths.count(23), lengths.count(25)) == (1, 1) and sum(lengths) == len(year.load)
+    offer = y.Offer([.2 if hour < 6 else .4 for _, hour in year.local], [0.] * len(year.load), [0.] * len(year.load))
+    assert len(y.daily_work(year, year.solar, offer)) == len(spans)
+    plan = y.market(year, offer).plan(Battery(10., 5., 5.))
+    whole, stored, parts = plan.flows(), 0., []
+    for day in spans:
+        parts.append(plan.flows(day.start, day.stop, stored))
+        stored = parts[-1].stored
+    for name in ('bought', 'spent', 'given'):
+        assert sum(getattr(flows, name) for flows in parts) == pytest.approx(getattr(whole, name))
 
 
 def test_saved_without_a_system_is_nothing():

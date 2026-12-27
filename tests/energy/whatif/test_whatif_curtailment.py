@@ -310,19 +310,29 @@ def describe(lost, flows=None, blind=(), zone=UTC, **values):
     (lost_on(98, 99, kwh=50.), 10., 0, .1, 'unwanted'),
     (lost_on(97, 98, 99, kwh=35.), 10., 0, 0., 'wanted'),
     (lost_on(10, 11, 12), 0., 0, .1, 'limited'),
-    (lost_on(10, kwh=40.), 0., 21, .1, 'uncounted'),
-    (lost_on(10, kwh=40.), 0., 20, .1, 'limited'),
-    ({}, 10., 30, .1, 'none'),
+    (lost_on(10, kwh=40.), 0., 11, .1, 'uncounted'),
+    (lost_on(10, kwh=40.), 0., 10, .1, 'limited'),
+    ({}, 10., 11, .1, 'unclear'),
+    ({}, 10., 10, .1, 'none'),
+    ({}, 0., 0, .1, 'unclear'),
 ))
 def test_the_state_of_what_was_found(lost, exported, blind, price, state):
     blind_hours = [at(day, 11) for day in range(blind)]
     assert describe(lost, counted(exported), blind_hours, prices=dict.fromkeys(lost, price))['state'] == state
 
 
-@pytest.mark.parametrize('blind, sun, needs', ((21, False, 'sun'), (21, True, 'size'), (20, False, None)))
-def test_what_is_missing_for_an_amount(blind, sun, needs):
-    blind_hours = [at(day, 11) for day in range(blind)]
-    assert describe(lost_on(10, kwh=40.), counted(0.), blind_hours, sun=sun)['needs'] == needs
+@pytest.mark.parametrize('lost, exported, blind, sun, state, needs', (
+    (lost_on(10, kwh=40.), 0., 11, False, 'uncounted', 'sun'), (lost_on(10, kwh=40.), 0., 11, True, 'uncounted', 'size'),
+    (lost_on(10, kwh=40.), 0., 10, False, 'limited', None),
+    ({}, 10., 11, False, 'unclear', 'sun'), ({}, 10., 11, True, 'unclear', 'size'),
+    # Without the sun of the country a house that never feeds in is never said to lose nothing.
+    ({}, 0., 0, False, 'unclear', 'sun'), ({}, 0., 0, True, 'none', None),
+))
+def test_without_an_amount_no_number_is_given_but_what_is_missing(lost, exported, blind, sun, state, needs):
+    result = describe(lost, counted(exported), [at(day, 11) for day in range(blind)], sun=sun)
+    assert (result['state'], result['needs']) == (state, needs)
+    amounts = [result[name] for name in ('kwh', 'recent_kwh', 'unwanted_kwh', 'eur')]
+    assert all(value is None for value in amounts) if needs else None not in amounts
 
 
 def test_the_numbers_of_what_was_found():
@@ -415,3 +425,65 @@ def test_nothing_found_says_nothing_about_the_worth(described):
 def test_the_days_are_those_of_the_time_zone(zone, day):
     [period] = describe(lost_on(10, hour=23), zone=zone)['periods']
     assert (period['from'], period['to']) == (day, day)
+
+
+def flat(noon_solar=1., noon_exported=0., charged=0.):
+    """A house taking 1 kW all day, its roof giving up to 1 kW around noon; the export meter shows a trace once."""
+    hours = [at(day, clock) for day in range(70) for clock in range(24)]
+    sunny = lambda hour: 9 <= hour.hour < 15
+    solar = {hour: noon_solar if sunny(hour) else 0. for hour in hours}
+    exported = {hour: noon_exported if sunny(hour) else 0. for hour in hours}
+    exported[at(0, 0)] = .001
+    taken = {hour: charged if sunny(hour) else 0. for hour in hours}
+    return {'solar': [solar], 'imported': [{hour: max(0., 1. - solar[hour]) for hour in hours}],
+            'exported': [exported], 'charged': [taken],
+            'discharged': [{**dict.fromkeys(hours, 0.), at(0, 20): 1.}]}
+
+
+@pytest.mark.parametrize('sun', (False, True))
+def test_a_roof_that_just_covers_the_house_is_never_said_to_lose_nothing_without_a_comparison(sun):
+    flows = flat()
+    shares = {hour: (9 <= hour.hour < 15) / (6 * 365) for hour in flows['solar'][0]} if sun else None
+    found = curtailment.find(flows, UTC, shares, 6. if sun else None)
+    result = describe(found.lost, flows, found.blind, sun=sun)
+    if sun:
+        assert result['state'] == 'limited' and result['kwh'] > 100
+    else:
+        assert (result['state'], result['kwh'], result['eur'], result['needs']) == ('uncounted', None, None, 'sun')
+
+
+def test_a_storage_charging_at_full_power_is_no_curtailing_although_there_is_room():
+    # 3 kW charge and 1 kW taken by the house: whatever the roof could have given besides stays unsaid.
+    flows = flat(noon_solar=4., charged=3.)
+    assert curtailment.find(flows, UTC) == Curtailed({})
+
+
+@pytest.mark.parametrize('top, level, why', ((80., 80., 'full'), (80., 40., 'blocked')))
+def test_a_storage_that_only_charges_to_80_percent_is_full_there(top, level, why):
+    levels = {**{at(day, 20): top for day in range(5)}, at(10, 12): level}
+    assert [period['why'] for period in describe({at(10, 12): 50.}, soc=levels)['periods']] == [why]
+
+
+def test_curtailing_at_noon_is_found_although_the_storage_sells_in_the_evening():
+    flows, sun, lost = house(throttled=WEEK)
+    for day in range(40, 47):
+        for flow in ('exported', 'discharged'):
+            flows[flow][0][at(day, 20)] += 1.
+    found = curtailment.find(flows, UTC, sun)
+    assert set(found.lost) <= set(lost) and total(found.lost) == pytest.approx(total(lost), rel=.15)
+
+
+def test_a_throttled_roof_is_found_while_the_balcony_feeds_in():
+    flows, _, lost = house(systems=(6., .8), capacity=0, throttled=WEEK, which=(0,))
+    assert any(flows['exported'][0][hour] > .1 for hour in WEEK)
+    found = curtailment.find(flows, UTC)
+    assert set(found.lost) <= set(lost) and total(found.lost) == pytest.approx(total(lost), rel=.15)
+
+
+@pytest.mark.parametrize('hours, unclear', ((range(10, 12), False), (range(9, 15), True)))
+def test_short_stretches_that_say_nothing_alone_make_no_house_unclear(hours, unclear):
+    # Throttled every day, so that no day around says what is usual, and nothing else to compare with.
+    flows, _, _ = house(throttled=noons(*range(70), hours=hours))
+    found = curtailment.find(flows, UTC)
+    assert bool(found.blind) == unclear
+    assert (describe(found.lost, flows, found.blind)['state'] == 'unclear') == unclear

@@ -97,6 +97,17 @@ class WhatIfDataTests(HomeAssistantCase):
         raw, _ = await what_if_data.collect(coordinator, NOW)
         self.assertIsNone(raw['feed_in_ct'])
 
+    async def test_the_window_the_grid_power_and_the_permission_to_export_are_read(self):
+        coordinator = self.start()
+        coordinator.app.eos_powers = {}
+        raw, _ = await what_if_data.collect(coordinator, NOW)
+        self.assertEqual((raw['max_soc'], raw['grid_charge_w'], raw['export_allowed']), (100, None, False))
+        coordinator.app.config.daily['battery_max_soc'] = 90
+        coordinator.app.config.options['allow_battery_export'] = True
+        coordinator.app.eos_powers = {'eos_grid_charge_w': 0}
+        raw, _ = await what_if_data.collect(coordinator, NOW)
+        self.assertEqual((raw['max_soc'], raw['grid_charge_w'], raw['export_allowed']), (90, 0, True))
+
     async def test_a_heat_pump_or_a_wallbox_is_a_device_to_dim(self):
         coordinator = self.start()
         self.assertFalse((await what_if_data.collect(coordinator, NOW))[0]['controllable'])

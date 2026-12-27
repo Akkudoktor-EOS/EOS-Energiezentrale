@@ -1,7 +1,7 @@
 /** The money, comparison and tariff parts of the check page: the last answer of the backend and the requests of the page. */
 import { inject, shallowRef, type InjectionKey, type ShallowRef } from 'vue'
 import type { Host } from '@/types/host'
-import type { AssumptionName, WhatIfReport } from '@/types/whatIf'
+import type { AssumptionName, StorageMode, WhatIfReport } from '@/types/whatIf'
 
 /** A shown answer is reloaded at most this often while the page follows the panel refreshes. */
 export const WHAT_IF_MAX_AGE_MS = 60_000
@@ -16,7 +16,7 @@ export interface WhatIfStore {
   /** Load the answer; without force one younger than WHAT_IF_MAX_AGE_MS is kept. */
   load(force?: boolean): Promise<void>
   /** Set assumptions, or with null go back to the usual ones. */
-  assume(values: Partial<Record<AssumptionName, number>> | null): Promise<void>
+  assume(values: (Partial<Record<AssumptionName, number>> & { storage_mode?: StorageMode }) | null): Promise<void>
   /** Load the exchange prices, or delete them and load them no more. */
   market(load: boolean): Promise<void>
 }

@@ -6,6 +6,7 @@ import pytest
 
 from custom_components.eos_energiezentrale.energy.whatif import inputs
 from custom_components.eos_energiezentrale.energy.whatif import year as y
+from custom_components.eos_energiezentrale.energy.whatif.planner import Battery
 
 from helpers.whatif import house
 
@@ -34,13 +35,49 @@ def test_at_most_ten_meters_of_a_kind():
     assert len(inputs.flow_statistics(sources)['solar']) == 10
 
 
-@pytest.mark.parametrize('capacity, min_soc, charge, discharge, size, power', [
-    (10000, 10, 5000, 3000, 9., 3.), (20000, None, 4000, 4000, 20., 4.), (8000, 80, 0, None, 4., 2.5),
-    (40000, 0, None, None, 40., 10.)])
-def test_the_storage_of_the_installation(capacity, min_soc, charge, discharge, size, power):
-    battery, usable = inputs.battery(capacity, min_soc, charge, discharge)
-    assert (battery.size, battery.power, battery.grid_power) == (pytest.approx(size), power, power)
-    assert usable == pytest.approx(size / (capacity / 1000))
+@pytest.mark.parametrize('capacity, low, high, size, window', [
+    (10000, 10, 100, 9., (10., 100.)), (10000, 10, 90, 8., (10., 90.)), (20000, 0, 100, 20., (0., 100.))])
+def test_the_charge_window_of_the_settings_says_what_can_be_used(capacity, low, high, size, window):
+    battery, used, assumed = inputs.battery(capacity, low, high, 5000, 3000, 2000)
+    assert (battery.size, used, assumed) == (pytest.approx(size), window, [])
+
+
+@pytest.mark.parametrize('low, high', [(None, 90), (10, None), (80, 80), (90, 10), (-5, 90), (10, 120)])
+def test_a_missing_or_contradicting_window_counts_the_whole_storage_and_says_so(low, high):
+    battery, window, assumed = inputs.battery(10000, low, high, 5000, 3000, 2000)
+    assert (battery.size, window, assumed) == (10., (0., 100.), ['window'])
+
+
+@pytest.mark.parametrize('charge, give, grid, powers, assumed', [
+    (5000, 3000, 2000, (5., 3., 2.), []),
+    # 0 W is a setting: such a storage does not charge, give or take anything from the grid.
+    (0, 3000, 2000, (0., 3., 0.), []), (5000, 0, 2000, (5., 0., 2.), []), (5000, 3000, 0, (5., 3., 0.), []),
+    # The grid never charges faster than the storage can.
+    (2000, 3000, 9000, (2., 3., 2.), []),
+    # What is missing or impossible is something usual: full in two hours, and from the grid as fast as from the sun.
+    (None, 3000, 2000, (4.5, 3., 2.), ['power']), (5000, None, 2000, (5., 4.5, 2.), ['power']),
+    (-1, 'much', 2000, (4.5, 4.5, 2.), ['power']), (5000, 3000, None, (5., 3., 5.), ['grid']),
+    (None, None, None, (4.5, 4.5, 4.5), ['power', 'grid'])])
+def test_charging_giving_and_the_grid_come_from_the_settings(charge, give, grid, powers, assumed):
+    battery, _, named = inputs.battery(10000, 10, 100, charge, give, grid)
+    assert (battery.power, battery.discharge_power, battery.grid_power) == pytest.approx(powers)
+    assert named == assumed
+
+
+@pytest.mark.parametrize('grid, sells, modes', [
+    (None, True, ('both', 'sell')), (None, False, ('grid',)), (5., True, ('both', 'sell')), (5., False, ('grid',)),
+    (0., True, ('sell',)), (0., False, ('solar',))])
+def test_what_the_storage_probably_may_do(grid, sells, modes):
+    battery = None if grid is None else Battery(10., 5., grid)
+    assert inputs.usual_modes(battery, sells) == modes
+
+
+@pytest.mark.parametrize('discharged, sold_beyond_sun, sold', [(100., 6., True), (100., 4., False), (0., 0., False)])
+def test_a_storage_that_evidently_fed_into_the_grid(discharged, sold_beyond_sun, sold):
+    year = house(1)
+    year = replace(year, exported=(year.solar[0] + sold_beyond_sun, *year.solar[1:]),
+                   discharged=(discharged, *year.discharged[1:]))
+    assert inputs.sold_from_storage(year) == sold
 
 
 @pytest.mark.parametrize('capacity', (None, 'unknown', 0, 400))
@@ -166,6 +203,12 @@ def test_a_house_that_never_feeds_in_gets_nothing_for_new_modules_either():
     assert view['new_feed_in_ct'] == {'value': 7., 'usual': 7., 'recognised': False}
 
 
+@pytest.mark.parametrize('mode', ['solar', 'grid', 'sell', 'both'])
+def test_what_the_storage_may_do_can_be_chosen(mode):
+    assert inputs.checked_assumptions({'storage_mode': mode}) == {'storage_mode': mode}
+    assert inputs.assumptions({'storage_mode': mode}) == inputs.assumptions({})
+
+
 def test_assumptions_are_checked_and_only_the_set_ones_change():
     assert inputs.checked_assumptions({'fixed_price_ct': 40, 'storage_cost_eur': '300'}) == {
         'fixed_price_ct': 40., 'storage_cost_eur': 300.}
@@ -175,7 +218,9 @@ def test_assumptions_are_checked_and_only_the_set_ones_change():
 
 
 @pytest.mark.parametrize('values', [{'windows': 1}, {'fixed_price_ct': 1.}, {'feed_in_ct': True},
-                                    {'reduction_eur': 'much'}, {'solar_cost_eur': float('nan')}, ['fixed_price_ct']])
+                                    {'reduction_eur': 'much'}, {'solar_cost_eur': float('nan')}, ['fixed_price_ct'],
+                                    {'storage_mode': 'monthly'}, {'storage_mode': None}, {'storage_mode': 1},
+                                    {'storage_mode': ['grid']}, {'storage_mode': {}}])
 def test_wrong_assumptions_are_refused(values):
     with pytest.raises(ValueError):
         inputs.checked_assumptions(values)

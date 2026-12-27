@@ -37,9 +37,18 @@ def fine_meters(hour, usual=energy):
     return {entity: 1.1 * kwh for entity, kwh in usual(hour).items()}
 
 
+def dull_days(hour):
+    """``energy`` with little sun, which never fills the storage."""
+    sun = .6 if 10 <= hour < 16 else 0.
+    return {'sensor.in': max(0., .5 - sun), 'sensor.out': max(0., sun - .5), 'sensor.sun': sun,
+            'sensor.charged': .1 if hour == 12 else 0., 'sensor.discharged': .08 if hour == 19 else 0.}
+
+
 class Statistics:
     def __init__(self):
         self.failure = None
+        # The price in ct/kWh of a local hour.
+        self.price = lambda hour: 32.
         # The meters count only from this moment on.
         self.since = None
 
@@ -51,7 +60,8 @@ class Statistics:
         moment = start
         while moment < end:
             values = energy(moment.astimezone(ZONE).hour)
-            values.update({'sensor.eos_house_total': 500., 'sensor.eos_price': 32.})
+            values.update({'sensor.eos_house_total': 500.,
+                           'sensor.eos_price': self.price(moment.astimezone(ZONE).hour)})
             for entity, rows in result.items():
                 if not self.since or moment >= self.since:
                     rows.append({'start': moment.timestamp(), types[0]: values[entity]})
@@ -78,6 +88,8 @@ class WhatIfTests(HomeAssistantCase):
 
     def start(self):
         coordinator, app = self.controller()
+        # What the last plan of EOS said about powers; empty before the first one.
+        app.eos_powers = {}
         app.config.options = {**DEFAULTS, 'battery_min_soc': 10, 'battery_charge_w': 5000, 'battery_discharge_w': 5000,
                               'pv_entity': 'sensor.pv'}
         app.config.daily['battery_min_soc'] = 10
@@ -185,14 +197,47 @@ class WhatIfTests(HomeAssistantCase):
         self.start()
         await self.ready()
         old = self.stored()
-        old['version'] = 2
+        old.update(version=3, market=True, assumptions={'storage_cost_eur': 400., 'storage_mode': 'solar'})
         del old['last']['curtailed']
         (self.directory / 'what_if.json').write_text(json.dumps(old), encoding='utf-8')
         coordinator = self.start()
-        self.assertTrue((await self.ask())['checking'])
+        first = await self.ask()
+        self.assertEqual((first['checking'], first['result']), (True, None))
         await self.settle()
-        self.assertEqual(self.stored()['version'], 3)
+        stored = self.stored()
+        self.assertEqual((stored['version'], stored['market']), (4, True))
+        self.assertEqual(stored['assumptions'], {'storage_cost_eur': 400., 'storage_mode': 'solar'})
         self.assertIsNotNone(coordinator.what_if.curtailed())
+
+    async def cheap_nights(self, powers):
+        """A run with a cheap night price, so that charging from the grid pays; ``powers``: what EOS planned with."""
+        self.statistics.price = lambda hour: 10. if hour < 6 else 40.
+        coordinator = self.start()
+        coordinator.app.eos_powers = powers
+        with patch.object(sys.modules[__name__], 'energy', dull_days):
+            return await self.ready()
+
+    def spent(self, answer):
+        return answer['result']['tables']['own']['use_year'][0][0]['spent']
+
+    async def test_without_grid_charging_in_eos_the_storage_takes_nothing_from_the_grid_unless_chosen(self):
+        answer = await self.cheap_nights({'eos_grid_charge_w': 0})
+        self.assertEqual((answer['result']['storage']['grid_kw'], answer['result']['storage']['assumed']), (0., []))
+        self.assertEqual((answer['mode']['value'], answer['result']['tables']['own']['mode']), ('solar', 'solar'))
+        chosen = await self.ready({'assumptions': {'storage_mode': 'grid'}})
+        self.assertEqual(chosen['mode']['value'], 'grid')
+        self.assertLess(self.spent(chosen), self.spent(answer) - 100)
+        coordinator = self.start()
+        coordinator.app.eos_powers = {'eos_grid_charge_w': 0}
+        restarted = await self.ask()
+        self.assertEqual((restarted['checking'], restarted['mode']['value']), (False, 'grid'))
+        self.assertEqual(self.spent(restarted), self.spent(chosen))
+
+    async def test_before_the_first_plan_the_grid_power_is_assumed(self):
+        answer = await self.cheap_nights({})
+        storage = answer['result']['storage']
+        self.assertEqual((storage['grid_kw'], storage['charge_kw'], storage['assumed']), (5., 5., ['grid']))
+        self.assertEqual(answer['mode']['value'], 'grid')
 
     async def test_meters_of_whole_kwh_say_nothing_about_curtailing(self):
         coordinator = self.start()
@@ -408,6 +453,20 @@ class WhatIfTests(HomeAssistantCase):
         self.assertFalse((self.directory / 'market_prices.json').exists())
         self.assertFalse(coordinator.what_if.consent)
 
+    async def test_at_the_exchange_a_storage_that_may_not_charge_from_the_grid_sells_solar_power_with_the_premium(self):
+        coordinator = self.start()
+        coordinator.app.eos_powers = {'eos_grid_charge_w': 0}
+        # A rate above what the exchange pays on average, so that there is a premium.
+        await self.ready({'assumptions': {'feed_in_ct': 30}})
+        answer = await self.ready({'market': True})
+        self.assertEqual(answer['mode'], {'value': 'sell', 'options': ['solar', 'grid', 'sell', 'both']})
+        said = [answer['result']['exchange'][name] for name in ('sells_today', 'fee_known', 'premium')]
+        self.assertEqual(said, [False, False, True])
+        chosen = await self.ready({'assumptions': {'storage_mode': 'both', 'marketing_fee_eur': 60}})
+        self.assertEqual((chosen['mode']['value'], chosen['result']['tables']['marketing']['mode']), ('both', 'both'))
+        said = [chosen['result']['exchange'][name] for name in ('sells_today', 'fee_known', 'premium')]
+        self.assertEqual(said, [False, True, False])
+
     async def test_a_failed_load_is_named_and_logged(self):
         coordinator = self.start()
         self.smard.replaced['index_hour'] = type(self.smard.get('x/index_hour.json'))({}, status=503)
@@ -439,6 +498,9 @@ class WhatIfTests(HomeAssistantCase):
         self.assertEqual(len(pauses), 1)
         self.assertIsNone(coordinator.what_if.last)
         self.assertFalse((self.directory / 'what_if.json').exists())
+        # The next start calculates from the beginning.
+        self.start()
+        self.assertEqual((await self.ready())['status'], 'ready')
 
     async def test_cancel_ends_the_run(self):
         coordinator, _ = self.start(), self.hold_the_reading()

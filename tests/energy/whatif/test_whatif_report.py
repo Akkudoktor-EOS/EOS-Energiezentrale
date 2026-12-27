@@ -11,6 +11,10 @@ from custom_components.eos_energiezentrale.energy.whatif.report import Plant, be
 from helpers.whatif import house
 
 
+# What can be used of the invented storage, in percent.
+WINDOW = (6., 100.)
+
+
 def sun_of_the_country(year):
     """An invented share of the generation of the country per hour, a year of it being 1."""
     return tuple(max(0., 4 - abs(hour - 12)) / (16 * 365) for _, hour in year.local)
@@ -22,8 +26,8 @@ def answer(own=y.Tariff('fixed', (.35,) * 24), battery=Battery(9.4, 5., 5.), sol
     if not market:
         year = y.Year(year.local, year.load, year.solar, year.imported, year.exported, year.discharged)
     facts = {'from': date(2026, 1, 1), 'to': date(2026, 5, 10), 'days': days, 'measured': days - 2}
-    home = Plant(battery, .94, plant.get('kwp'), plant.get('selling', False), plant.get('germany', True),
-                 plant.get('steerable', True))
+    home = Plant(battery, WINDOW, plant.get('kwp'), plant.get('selling', False), plant.get('germany', True),
+                 plant.get('steerable', True), modes=plant.get('modes', ('both', 'sell')))
     return what_if(year, facts, home, own, assumptions or y.Assumptions(), [300., 400., 1500., 300.],
                    sun_of_the_country(year) if sun else None)
 
@@ -92,6 +96,9 @@ def test_the_tip_is_only_what_pays_for_itself():
     assert best_step(table, 1, y.Assumptions()) is None
     table['saved'][0][2] = 500.
     assert best_step(table, 1, y.Assumptions())['storage'] == 10.
+    # What costs money is never a tip.
+    table['saved'] = [[-300., 0., -19.], [-250., -40., -10.], [-50., -30., -20.]]
+    assert best_step(table, 1, y.Assumptions()) is None
 
 
 def test_constant_feed_in_and_balcony():
@@ -137,7 +144,7 @@ def test_the_last_month_is_a_part_of_the_year():
     covered = sun_of_the_country(year)[:dark] + (0.,) * (30 * 24)
     result = what_if(y.Year(year.local, year.load, sun, imported, exported, year.discharged, year.market, .06),
                      {'from': date(2026, 1, 1), 'to': date(2026, 5, 10), 'days': 130, 'measured': 130},
-                     Plant(Battery(9.4, 5., 5.), .94, 5., True), y.Tariff('unknown'), y.Assumptions(), share=covered)
+                     Plant(Battery(9.4, 5., 5.), WINDOW, 5., True), y.Tariff('unknown'), y.Assumptions(), share=covered)
     assert set(result['tables']) == {'fixed', 'dynamic', 'section14a', 'marketing'}
     for table in result['tables'].values():
         assert [row[table['now']] for row in table['month']] == [0.] * 5
@@ -190,7 +197,7 @@ def test_more_solar_in_autumn_brings_what_the_own_roof_does(kwp):
     new = y.solar_per_kwp(year, kwp, AUTUMN_SHARE)
     extra = sum(y.with_solar(year, 4, new)) - sum(year.solar)
     assert extra == pytest.approx(sum(year.solar) * 4 / 5, rel=.2)
-    result = what_if(year, AUTUMN, Plant(Battery(9.4, 5., 5.), .94, kwp, False), y.Tariff('fixed', (.35,) * 24),
+    result = what_if(year, AUTUMN, Plant(Battery(9.4, 5., 5.), WINDOW, kwp, False), y.Tariff('fixed', (.35,) * 24),
                      y.Assumptions(), share=AUTUMN_SHARE)
     assert not result['period']['whole_year'] and result['tables']['fixed']['solar'] == [0, 2, 4, 6, 8]
 
@@ -202,7 +209,7 @@ def test_a_house_without_solar_gets_the_season_of_the_country():
     october, december = (sum(sun for sun, (key, _) in zip(new, bare.local) if key == (2025, month))
                          for month in (10, 12))
     assert october > 2 * december
-    result = what_if(bare, AUTUMN, Plant(None, .94, None, False), y.Tariff('unknown'), y.Assumptions(),
+    result = what_if(bare, AUTUMN, Plant(None, WINDOW, None, False), y.Tariff('unknown'), y.Assumptions(),
                      share=AUTUMN_SHARE)
     assert result['tables']['fixed']['solar'] == [0, 2, 4, 6, 8]
     assert result['feed']['balcony'] is not None
@@ -213,7 +220,7 @@ def test_without_a_basis_there_is_no_more_solar():
     assert result['feed']['balcony'] is not None
     year = house(20, solar=False)
     nothing = what_if(year, {'from': date(2026, 1, 1), 'to': date(2026, 1, 20), 'days': 20, 'measured': 20},
-                      Plant(None, .94, None, False), y.Tariff('unknown'), y.Assumptions())
+                      Plant(None, WINDOW, None, False), y.Tariff('unknown'), y.Assumptions())
     assert nothing['feed']['balcony'] is None
     assert all(table['solar'] == [0] and len(table['year']) == 1 for table in nothing['tables'].values())
 
@@ -245,3 +252,81 @@ def test_the_table_says_whether_the_surplus_of_new_modules_earns_anything(rate, 
 def test_the_proof_against_the_meter_leaves_the_curtailed_power_out():
     metered, lost = never_feeding_in()
     assert answer(year=lost)['proof'] == answer(year=metered)['proof']
+
+
+@pytest.mark.parametrize('own, selling', ((y.Tariff('fixed', (.35,) * 24), False),
+                                          (y.Tariff('dynamic', (.12,) * 6 + (.185,) * 18), True)))
+def test_twice_the_power_is_never_worse_and_says_nothing_without_a_storage(own, selling):
+    faster = [table['faster'] for table in answer(own, Battery(9.4, 1., 1.), selling=selling)['tables'].values()]
+    assert all(value >= 0 for table in faster for value in table.values())
+    assert any(table['year'] > 0 for table in faster)
+    assert all(table['faster'] is None for table in answer(own, None, selling=selling)['tables'].values())
+
+
+# The surcharge of the dynamic tariff that the invented house has besides its windows, and the one with them.
+PLAIN, WINDOWS = y.Tariff('dynamic', (.185,) * 24), y.Tariff('dynamic', (.12,) * 6 + (.185,) * 18)
+
+
+def cost(result):
+    return result['tables']['marketing']['cost_year']
+
+
+def today(result, key, span):
+    """What today's house pays and earns at the meter with this tariff."""
+    _, spent, _, earned, *_ = result['tables'][key]['use_' + span][0][0]
+    return {'spent': spent, 'earned': earned}
+
+
+@pytest.mark.parametrize('rate, mode', ((.05, 'both'), (.078, 'sell')))
+def test_the_use_of_the_storage_that_costs_the_house_least_counts_for_the_whole_table(rate, mode):
+    # The sun brought 6 ct on average: at 5 ct there is no premium that charging from the grid and selling would give away.
+    rates = y.Assumptions(feed_in=rate, new_feed_in=rate)
+    result = answer(assumptions=rates)
+    single = {one: answer(assumptions=rates, modes=(one,)) for one in ('both', 'sell')}
+    assert min(single, key=lambda one: cost(single[one])) == mode
+    assert result['tables']['marketing'] == single[mode]['tables']['marketing']
+    assert result['tables']['marketing']['mode'] == mode
+    # Where nothing is sold the storage may still charge from the grid.
+    assert {result['tables'][key]['mode'] for key in ('fixed', 'dynamic', 'section14a')} == {'grid'}
+
+
+def test_without_a_storage_the_smallest_new_one_decides_what_it_does():
+    rates = y.Assumptions(feed_in=.12, new_feed_in=.12)
+    result = answer(battery=None, assumptions=rates)
+    single = {one: answer(battery=None, assumptions=rates, modes=(one,))['tables']['marketing'] for one in ('both', 'sell')}
+    first = {one: table['year'][0][1] for one, table in single.items()}
+    assert first['both'] != first['sell']
+    assert result['tables']['marketing'] == single[max(first, key=first.get)]
+    # Whatever a storage would do, the house of today gets its premium.
+    assert single['both']['cost_year'] == single['sell']['cost_year']
+
+
+def test_what_the_person_chose_counts_even_if_it_costs_more():
+    chosen = answer(modes=('both',))
+    assert chosen['tables']['marketing']['mode'] == 'both' and cost(chosen) > cost(answer())
+
+
+@pytest.mark.parametrize('own, selling, key, instead', (
+    # Sold at the prices of today's tariff, or else as the direct marketing of the comparison.
+    (y.Tariff('fixed', (.35,) * 24), False, 'marketing', 'section14a'), (WINDOWS, True, 'marketing', 'section14a'),
+    (PLAIN, True, 'own', 'dynamic')))
+def test_selling_at_the_exchange_is_compared_with_the_rate_at_the_same_prices_of_the_grid(own, selling, key, instead):
+    result = answer(own, selling=selling)
+    exchange = result['exchange']
+    assert exchange['key'] == key and exchange['fee'] == {'year': round(140 * 130 / 365), 'month': round(140 * 30 / 365)}
+    for span in ('year', 'month'):
+        assert exchange['instead'][span] == today(result, instead, span)
+
+
+def test_without_a_sale_at_the_exchange_there_is_nothing_to_compare():
+    assert answer(market=False, selling=True)['exchange'] is None and answer(germany=False)['exchange'] is None
+    assert answer(solar=False)['exchange'] is None
+    # Without a device to dim the plain dynamic price is the one of both.
+    steady = answer(steerable=False)
+    assert steady['exchange']['instead']['year'] == today(steady, 'dynamic', 'year')
+
+
+def test_a_storage_of_an_odd_size_gains_nothing_by_the_rounding_of_its_table():
+    # 10.234 kWh stand in the table as 10.2. Its power is never short, so that twice as much brings nothing at all.
+    for table in answer(battery=Battery(9.62, 50., 50.))['tables'].values():
+        assert table['sizes'][table['now']] == 10.2 and table['faster'] == {'year': 0., 'month': 0.}

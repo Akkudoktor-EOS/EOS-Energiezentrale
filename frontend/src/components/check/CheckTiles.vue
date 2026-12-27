@@ -67,7 +67,7 @@ const whatIf = computed(() => {
   // The tip is solar or storage, never both; what the house has none of yet is not "more".
   const key = best.solar ? (result.has_solar ? 'solar' : 'first_solar') : (result.has_storage ? 'storage' : 'first_storage')
   return {
-    value: `+${texts.euro(best[props.span])}`,
+    value: texts.gain(best[props.span]),
     line: t(`check.tile.what_${key}`, { when: texts.when(props.span, result), kwp: decimal(best.solar, 1), kwh: decimal(best.storage, 1) }),
   }
 })
@@ -79,6 +79,7 @@ const tariff = computed(() => {
   if (!tile) return { value: '–', line: t('check.tile.no_comparison') }
   if (tile.case === 'unknown') return { value: texts.name(tile.key), line: t('check.tile.cheapest_other') }
   if (tile.case === 'fits') return { value: t('check.tile.tariff_fine'), line: t('check.tile.tariff_fine_line') }
+  if (tile.case === 'fee') return { value: t('check.tile.tariff_fee'), line: t('check.tile.tariff_fee_line') }
   const line = tile.case === 'beats_fixed' ? 'check.tile.against_fixed'
     : tile.without ? `check.tile.without.${tile.without}` : `check.tile.by.${tile.key}`
   return { value: `−${texts.euro(tile.value!)}`, line: t(line, { when: texts.when(props.span, result) }) }

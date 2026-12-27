@@ -60,8 +60,8 @@ WANTED = frozenset({'price', 'limit'})
 # is a warning: from the yield of so many usual days on, on at least so many days.
 NOTICEABLE = .01
 RECENT_DAYS, RECENT_YIELD, RECENT_LEAST = 30, 3, 3
-# A house that never feeds in is curtailed without an amount from this many days on.
-BLIND_DAYS = 20
+# From this many days without an amount on, nobody can say how much was curtailed.
+BLIND_DAYS = 10
 WHOLE_YEAR = 335
 
 
@@ -311,6 +311,8 @@ class _System:
                 if missing := self._missing(other):
                     lost[other] = missing
         lost = {hour: kwh for hour, kwh in lost.items() if self._run(hour, lost) >= self.least_hours}
+        # A few hours alone, in which the house just takes what the systems give, happen on any day.
+        blind = {hour for hour in blind if self._run(hour, blind) >= self.least_hours}
         taken, unclear = self._surplus_taken(lost, full), self._surplus_taken(blind, full)
         return ({hour: kwh for hour, kwh in lost.items() if self.dates[hour] not in taken},
                 {hour for hour in blind if self.dates[hour] not in unclear})
@@ -419,21 +421,27 @@ def describe(found, flows, now, zone, prices=None, soc=None, feed_in=0., selling
               'unwanted_since': max(times, key=lambda time: time['kwh'])['from'] if times else None,
               'weeks': _weeks(days, unwanted, first, today),
               'periods': sorted(named, key=lambda time: -time['kwh'])[:PERIODS]}
-    state = _state(result, sum(made.values()), len(made))
-    return {'state': state, 'needs': None if state != 'uncounted' else 'size' if sun else 'sun', **result}
+    state = _state(result, sum(made.values()), len(made), sun)
+    if state in ('uncounted', 'unclear'):
+        # A part of it is no amount, and nothing found on days that say nothing is not nothing.
+        result.update(kwh=None, recent_kwh=None, unwanted_kwh=None, eur=None)
+        return {'state': state, 'needs': 'size' if sun else 'sun', **result}
+    return {'state': state, 'needs': None, **result}
 
 
-def _state(numbers, made, days):
+def _state(numbers, made, days, sun):
     """'uncounted' (the house never feeds in and is curtailed without an amount), 'recent' (not meant to be, in the last
-    days), 'none' (nothing worth a word), 'limited' (the house never feeds in), 'unwanted' or 'wanted'. ``made``: the kWh
-    of all ``days`` with yield."""
+    days), 'none' (nothing worth a word), 'unclear' (nobody can say whether there was any), 'limited' (the house never
+    feeds in), 'unwanted' or 'wanted'. ``made``: the kWh of all ``days`` with yield."""
     if numbers['no_feed_in'] and numbers['blind_days'] > max(BLIND_DAYS, numbers['days']):
         return 'uncounted'
     if numbers['recent_days'] >= RECENT_LEAST and numbers['recent_kwh'] >= RECENT_YIELD * made / days > 0:
         return 'recent'
     much = NOTICEABLE * made
     if not numbers['kwh'] or numbers['kwh'] < much:
-        return 'none'
+        # Without the sun of the country a house that uses all of its solar power looks like one that is held back.
+        silent = numbers['blind_days'] > BLIND_DAYS or numbers['no_feed_in'] and not sun
+        return 'unclear' if silent else 'none'
     if numbers['no_feed_in']:
         return 'limited'
     return 'unwanted' if numbers['unwanted_kwh'] >= min(much, numbers['kwh'] / 2) else 'wanted'
@@ -441,4 +449,4 @@ def _state(numbers, made, days):
 
 def worthless(described):
     """Whether the surplus brings nothing: the house may not feed in and is curtailed for it."""
-    return described['state'] not in ('unknown', 'none') and described['no_feed_in']
+    return described['state'] not in ('unknown', 'none', 'unclear') and described['no_feed_in']

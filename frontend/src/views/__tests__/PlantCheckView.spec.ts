@@ -22,6 +22,9 @@ const CURTAILED = {
   ],
 }
 
+// While nobody can say how much it was.
+const NO_AMOUNT = { needs: 'sun', kwh: null, recent_kwh: null, unwanted_kwh: null, eur: null }
+
 const WHOLE_YEAR = Array.from({ length: 53 }, (_, week) => [new Date(Date.UTC(2025, 7, 18 + 7 * week)).toISOString().slice(0, 10), 5, 40])
 
 // Every view the page shows in these tests, built by the real checks of the backend in one call.
@@ -37,7 +40,8 @@ const VIEWS = backend<Record<string, PlantCheckReport>>('plantCheck', {
   recent: { curtailed: { ...CURTAILED, state: 'recent' } },
   meant: { curtailed: { ...CURTAILED, state: 'wanted', whole_year: false } },
   neverIn: { curtailed: { ...CURTAILED, state: 'limited', kwh: 3389.6, days: 233, periods: [], weeks: WHOLE_YEAR } },
-  uncounted: { curtailed: { ...CURTAILED, state: 'uncounted', blind_days: 272 } },
+  uncounted: { curtailed: { ...CURTAILED, ...NO_AMOUNT, state: 'uncounted', blind_days: 272 } },
+  unclear: { curtailed: { ...CURTAILED, ...NO_AMOUNT, state: 'unclear', blind_days: 40 } },
   never: { curtailed: { ...CURTAILED, state: 'none' } },
   noExport: { curtailed: { state: 'unknown', reason: 'no_export' } },
 }, { now: NOW })
@@ -241,14 +245,14 @@ describe('plant check page', () => {
     const page = await open([VIEWS.curtailed!])
     const finding = page.text('[data-block="findings"] article')
     expect(page.titles('findings')).toEqual(['Deine Solaranlage wurde abgeregelt'])
-    expect(finding).toContain('Im letzten Jahr hat sie an 41 Tagen zusammen rund 310 kWh weniger geliefert, als die Sonne hergab')
+    expect(finding).toContain('Im letzten Jahr hat sie an 41 Tagen zusammen geschätzt 310 kWh weniger geliefert, als die Sonne hergab')
     expect(finding).toContain('Rund 190 kWh davon waren vermutlich nicht gewollt. Eingespeist hätte das etwa 13 € gebracht.')
     const bars = [...root.querySelectorAll<HTMLElement>('.pc-curtailed i')]
     expect(bars.map(bar => [...bar.querySelectorAll('u')].map(part => part.style.height))).toEqual([['0%', '0%'], ['100%', '0%'], ['2%', '18%']])
     expect(bars[1]!.title).toBe('Woche ab 3. August: 150 kWh vermutlich nicht gewollt, 0 kWh vermutlich gewollt')
     expect(page.$('.pc-curtailed')?.getAttribute('aria-label')).toBe('Solarstrom, der je Woche ungenutzt blieb: höchstens 150 kWh.')
     expect(page.all('.pc-chart .pc-legend .pc-key')).toEqual(['vermutlich nicht gewollt', 'vermutlich gewollt'])
-    expect(page.text('.pc-chart h4')).toBe('Wann am meisten')
+    expect(page.text('.pc-chart h4')).toBe('Wann am meisten, mit der vermuteten Ursache')
     // Days that belong together as one time, the largest first; an earlier year is named.
     expect([...root.querySelectorAll('.pc-times li')].map(row => [...row.children].map(part => part.textContent?.replace(/\s/g, ' ')))).toEqual([
       ['3.–9. August', '150 kWh', 'Speicher ohne Messwerte'], ['30. Juli – 1. August', '89 kWh', 'Börsenpreis bei null oder darunter'],
@@ -266,10 +270,10 @@ describe('plant check page', () => {
   })
 
   it.each([
-    ['recent', 'Deine Solaranlage wird abgeregelt', 'In den letzten 30 Tagen hat sie an 4 Tagen zusammen rund 52 kWh weniger geliefert', ['Jul', 'Aug', 'Aug']],
+    ['recent', 'Deine Solaranlage wird abgeregelt', 'In den letzten 30 Tagen hat sie an 4 Tagen zusammen geschätzt 52 kWh weniger geliefert', ['Jul', 'Aug', 'Aug']],
     ['meant', 'Deine Solaranlage wurde abgeregelt', 'Seit dem 20. August 2025 hat sie an 41 Tagen', ['Jul', 'Aug', 'Aug']],
     // Over a whole year the axis names a month every quarter.
-    ['neverIn', 'Ohne Einspeisung bleibt Solarstrom ungenutzt', 'an 233 Tagen zusammen rund 3.400 kWh ungenutzt, weil deine Anlage nichts einspeist', ['Aug', 'Nov', 'Feb', 'Mai', 'Aug']],
+    ['neverIn', 'Ohne Einspeisung bleibt Solarstrom ungenutzt', 'an 233 Tagen zusammen geschätzt 3.400 kWh ungenutzt, weil deine Anlage nichts einspeist', ['Aug', 'Nov', 'Feb', 'Mai', 'Aug']],
     ['uncounted', 'Ohne Einspeisung bleibt Solarstrom ungenutzt', 'wurde an bis zu 272 Tagen abgeregelt', []],
   ])('words the other kinds of curtailing (%s)', async (name, title, sentence, axis) => {
     const page = await open([VIEWS[name]!])
@@ -282,10 +286,15 @@ describe('plant check page', () => {
 
   it('says that a system was hardly curtailed, or what is missing to tell', async () => {
     const fine = await open([VIEWS.never!])
-    expect(fine.text('[data-block="ok"]')).toContain('Deine Solaranlage wurde kaum abgeregelt.')
+    expect(fine.text('[data-block="ok"]')).toContain('Deine Solaranlage wurde nach der Schätzung kaum abgeregelt.')
     fine.page.app.unmount()
     const page = await open([VIEWS.noExport!])
     expect(page.text('[data-block="unknown"]')).toContain('Im Energie-Dashboard steht keine Einspeisung.')
+    page.page.app.unmount()
+    // Nothing tells whether there was any: neither a finding nor in order, and no amount.
+    const unclear = await open([VIEWS.unclear!])
+    expect(unclear.text('[data-block="unknown"]')).toContain('Ob deine Solaranlage abgeregelt wurde, lässt sich an deinen Zählern nicht ablesen.')
+    expect(root.textContent).not.toContain('0 kWh')
   })
 
   it('lists what is in order, what is still open and a few notices', async () => {
@@ -387,7 +396,7 @@ describe('plant check page', () => {
   })
 
   it.each(['en', 'es'] as const)('words what it says about curtailing in %s', async code => {
-    for (const name of ['curtailed', 'unmeant', 'recent', 'meant', 'neverIn', 'uncounted', 'never', 'noExport']) {
+    for (const name of ['curtailed', 'unmeant', 'recent', 'meant', 'neverIn', 'uncounted', 'unclear', 'never', 'noExport']) {
       const page = await open([VIEWS[name]!], code)
       expect(root.textContent).not.toMatch(/\{|plant_check\./)
       expect([...root.querySelectorAll('[aria-label],[title]')].map(element => `${element.getAttribute('aria-label')} ${element.getAttribute('title')}`).join(' ')).not.toMatch(/\{|plant_check\./)

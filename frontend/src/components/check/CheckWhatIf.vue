@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import CheckMarket from '@/components/check/CheckMarket.vue'
+import CheckWhatIfChange from '@/components/check/CheckWhatIfChange.vue'
+import CheckWhatIfHow from '@/components/check/CheckWhatIfHow.vue'
 import CheckWhatIfNote from '@/components/check/CheckWhatIfNote.vue'
 import { useWhatIfStore } from '@/stores/whatIf'
 import type { Span, TariffKey } from '@/types/whatIf'
@@ -41,7 +43,7 @@ const needs = computed(() => {
 const curtailed = computed(() => {
   const data = result.value
   if (!data?.curtailed?.counted) return ''
-  const kwh = decimal(roundedAbout(data.curtailed.kwh), 0)
+  const kwh = decimal(roundedAbout(data.curtailed.kwh!), 0)
   return data.period.whole_year ? t('check.what.curtailed_year', { kwh }) : t('check.what.curtailed_months', { count: data.months, kwh })
 })
 
@@ -84,9 +86,10 @@ const figure = computed(() => {
   const current = table.value
   if (!data || !current) return null
   const saved = current[props.span][row.value]![column.value]!
-  const note = props.span === 'month' ? t('check.what.less_month')
-    : data.period.whole_year ? t('check.what.less_year') : t('check.what.less_months', { count: data.months })
-  return { value: texts.euro(Math.max(0, saved)), note }
+  const kind = saved < 0 ? 'more' : 'less'
+  const note = props.span === 'month' ? t(`check.what.${kind}_month`)
+    : data.period.whole_year ? t(`check.what.${kind}_year`) : t(`check.what.${kind}_months`, { count: data.months })
+  return { value: texts.euro(Math.abs(saved)), note }
 })
 
 /** What the chosen step saves in a whole year; decides whether it may be called worthwhile. */
@@ -98,9 +101,11 @@ const sentence = computed(() => {
   const current = table.value
   if (!data || !current) return ''
   if (!kwp.value && !kwh.value) return t('check.what.hint')
+  if (yearSaving.value <= -1) return t('check.what.costs_more')
   if (yearSaving.value < 1) return t('check.what.saves_nothing')
   if (kwp.value && kwh.value) {
-    return t('check.what.from_storage', { value: texts.money(Math.max(0, current[`storage_${props.span}`][row.value]![add.value]!)) })
+    const part = current[`storage_${props.span}`][row.value]![add.value]!
+    return part < 1 ? t('check.what.none_from_storage') : t('check.what.from_storage', { value: texts.money(part) })
   }
   if (!kwh.value) return current.surplus_paid ? t('check.what.spring') : ''
   if (current[`enough_${props.span}`][row.value]) return t('check.what.enough')
@@ -130,13 +135,15 @@ const curve = computed(() => {
   const largest = sizes[sizes.length - 1]! || 1
   // The height follows the chosen row: with more solar a storage brings much more, and a small one would look flat.
   const top = Math.max(1, ...values) * 1.25
+  // Below zero only where a storage costs more than it brings.
+  const bottom = Math.min(0, ...values)
   const x = (size: number) => Math.round((1000 * size) / largest) / 10
-  const y = (value: number) => Math.round(1000 - (1000 * Math.max(0, value)) / top) / 10
+  const y = (value: number) => Math.round(1000 - (1000 * (value - bottom)) / (top - bottom)) / 10
   const points = sizes.map((size, index) => `${x(size)},${y(values[index]!)}`)
   const now = current.now
   const to = column.value
   const area = (first: number, last: number) =>
-    last > first ? [`${x(sizes[first]!)},100`, ...points.slice(first, last + 1), `${x(sizes[last]!)},100`].join(' ') : ''
+    last > first ? [`${x(sizes[first]!)},${y(0)}`, ...points.slice(first, last + 1), `${x(sizes[last]!)},${y(0)}`].join(' ') : ''
   // A label above its point ends there, the curve left of it being lower; one below starts there.
   const mark = (kind: 'now' | 'more', index: number, value: string, label: string) => {
     const left = x(sizes[index]!)
@@ -144,14 +151,13 @@ const curve = computed(() => {
     return { kind, x: left, y: y(values[index]!), above, value, label }
   }
   const marks = []
-  const gain = (value: number) => `${value < 0 ? '' : '+'}${texts.euro(value)}`
   if (sizes[now]) {
     marks.push(mark('now', now, texts.euro(values[now]!), t('check.what.curve_now')))
-    if (to > now) marks.push(mark('more', to, gain(values[to]! - values[now]!), t('check.what.curve_more', { kwh: decimal(kwh.value, 1) })))
+    if (to > now) marks.push(mark('more', to, texts.gain(values[to]! - values[now]!), t('check.what.curve_more', { kwh: decimal(kwh.value, 1) })))
   } else {
     // Without a storage today the curve needs one value to be read by: of the chosen size, else of a usual one.
     const shown = to > now ? to : Math.max(1, sizes.indexOf(10) < 0 ? sizes.length - 1 : sizes.indexOf(10))
-    marks.push(mark('more', shown, gain(values[shown]!), t('check.what.curve_with', { kwh: decimal(sizes[shown]!, 1) })))
+    marks.push(mark('more', shown, texts.gain(values[shown]!), t('check.what.curve_with', { kwh: decimal(sizes[shown]!, 1) })))
   }
   const step = largest > 30 ? 10 : 5
   const ticks = Array.from({ length: Math.floor(largest / step) }, (_, index) => (index + 1) * step)
@@ -216,18 +222,20 @@ const days = computed(() => {
   }
 })
 
-const how = computed(() => {
-  const data = result.value
-  if (!data) return null
-  const proof = data.proof
-  return {
-    text: data.period.whole_year ? t('check.what.how_year') : t('check.what.how_months', { count: data.months }),
-    proof: proof ? t('check.what.proof', { calculated: texts.exact(proof.calculated), metered: texts.exact(proof.metered) }) : '',
-    far: proof && !proof.close ? t('check.what.far') : '',
-    basis: t('check.what.basis', { measured: data.period.measured, days: data.period.days }),
-  }
+/** What the plan of today and of the chosen step does, null while nothing is chosen. */
+const change = computed(() => {
+  const rows = table.value?.[`use_${props.span}`]
+  return rows && (kwp.value || kwh.value) ? { today: rows[0]![0]!, after: rows[row.value]![add.value]! } : null
+})
+/** More storage next to the one the house has. */
+const bigger = computed(() => Boolean(add.value && result.value?.has_storage))
+const work = computed(() => {
+  const value = bigger.value ? change.value?.after.work : null
+  return value ? `${t(`check.what.work_${value.case}`, { percent: decimal(value.value, 0) })} ${t('check.what.ageing_open')}` : ''
 })
 const selling = computed(() => Boolean(report.value?.germany && selected.value && result.value?.selling_keys.includes(selected.value)))
+/** Not every marketer takes a storage that also charges from the grid; who sells already knows theirs. */
+const ask = computed(() => table.value?.mode === 'both' && !result.value?.exchange?.sells_today)
 
 const solarText = (value: number) =>
   value ? t(result.value?.has_solar ? 'check.what.solar_value' : 'check.what.solar_new', { kwp: decimal(value, 1), modules: Math.round(value / MODULE_KWP) })
@@ -271,6 +279,7 @@ const slide = (event: Event) => Number((event.target as HTMLInputElement).value)
           <p class="ck-small">{{ figure.note }}</p>
         </div>
       </div>
+      <p v-if="work" class="ck-small" data-note="use">{{ work }}</p>
 
       <template v-if="curve">
         <h3>{{ curve.title }}</h3>
@@ -297,7 +306,8 @@ const slide = (event: Event) => Number((event.target as HTMLInputElement).value)
         </p>
       </template>
       <p v-if="curtailed" class="ck-small" data-note="curtailed">{{ curtailed }}</p>
-      <p v-if="selling" class="ck-small" data-note="selling">{{ t('check.what.selling_rule') }}</p>
+      <p v-if="result.curtailed_open" class="ck-small" data-note="curtailed_open">{{ t('check.what.curtailed_open') }}</p>
+      <p v-if="selling" class="ck-small" data-note="mode">{{ t(`check.what.mode.${table.mode}`) }} {{ ask ? t('check.what.mode_ask') : '' }}</p>
 
       <template v-if="days">
         <h3 data-days>{{ days.title }}</h3>
@@ -315,13 +325,8 @@ const slide = (event: Event) => Number((event.target as HTMLInputElement).value)
         </p>
       </template>
 
-      <details v-if="how" class="ck-how">
-        <summary>{{ t('check.what.how') }}</summary>
-        <p>{{ how.text }}</p>
-        <p v-if="how.proof">{{ how.proof }}</p>
-        <p v-if="how.far">{{ how.far }}</p>
-        <p>{{ how.basis }}</p>
-      </details>
+      <CheckWhatIfChange v-if="change" :today="change.today" :after="change.after" :ageing="bigger" />
+      <CheckWhatIfHow :span="span" :tariff="selected!" :named="selling" />
     </template>
     <CheckMarket v-if="report?.result && report.tariff.state !== 'needs_market' && !needs" />
   </article>

@@ -1,10 +1,12 @@
 """What more solar, more storage or another tariff would bring, worked out with the measured hours of a house."""
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
+from math import inf
 from statistics import mean, median
+from typing import NamedTuple
 
 from ..sdk.nights import LEAST_BASE_W, SOUTHERN_WARM_MONTHS, WARM_MONTHS
-from .planner import Battery, grid_cost
+from .planner import Battery, Market, Use
 
 VAT = 1.19
 # An hour of the day belongs to a window of the network fee from this difference to the usual surcharge on, in EUR/kWh.
@@ -32,6 +34,10 @@ USUAL_YIELD, GERMAN_RANGE, YEAR_RANGE, PART_RANGE = 950., (600., 1300.), (600., 
 BALCONY_KWP = 2.
 # A house that feeds in less than this share of its yield throttles its roof or uses all of it.
 NO_FEED_SHARE = .02
+# What the storage may do besides storing the surplus and covering the house.
+MODES = {'solar': Use(), 'grid': Use(buy=True), 'sell': Use(sell=True), 'both': Use(buy=True, sell=True)}
+# At the exchange the premium fills up to the feed-in rate and this much more, in EUR/kWh.
+MARKETING_BONUS = .004
 
 
 @dataclass(frozen=True)
@@ -170,12 +176,6 @@ class Year:
         """The solar power that was there: what the meters counted and what was curtailed."""
         return tuple(map(sum, zip(self.solar, self.lost))) if any(self.lost) else self.solar
 
-    @property
-    def months(self):
-        """The first hour of each month and the end."""
-        changes = [i for i in range(1, len(self.local)) if self.local[i][0] != self.local[i - 1][0]]
-        return [0] + changes + [len(self.local)]
-
 
 def buy_prices(year, tariff):
     if tariff.kind == 'dynamic':
@@ -193,11 +193,14 @@ def solar_market_value(market, generation):
     return sum(market[hour] * generation[hour] for hour in hours) / total if total else None
 
 
-def marketing_prices(year, value):
-    """Direct marketing: market price plus premium, nothing at negative prices. The premium fills up to ``value`` (the
-    feed-in rate plus 0.4 ct) what solar power brought on average in the year."""
-    premium = max(0., value - year.market_value)
-    return [spot + premium if spot > 0 else 0. for spot in year.market]
+def marketing_prices(year, rate, premium=True):
+    """Direct marketing of a roof that would get ``rate`` for each kWh without it: the market price, nothing while that is
+    below zero, and with ``premium`` what is missing to the rate and ``MARKETING_BONUS`` from what solar power brought on
+    average in the year."""
+    if rate <= 0:
+        return [0.] * len(year.market)
+    added = max(0., rate + MARKETING_BONUS - year.market_value) if premium else 0.
+    return [spot + added if spot > 0 else 0. for spot in year.market]
 
 
 def own_key(own, selling):
@@ -209,45 +212,81 @@ def own_key(own, selling):
     return 'own' if selling or own.kind in ('hours', 'week') else own.kind
 
 
-def tariffs(year, own, assumptions, selling=False, germany=True, steerable=True):
-    """``{name: (buy, sell, months or None, sell of new modules)}`` of what is compared. Without market prices only
-    'fixed' and a tariff of today that does not follow the market; outside Germany neither section 14a nor direct
-    marketing. Without a device to dim (``steerable``) direct marketing goes with the plain dynamic price."""
-    count = len(year.local)
+class Offer(NamedTuple):
+    """A tariff in EUR/kWh per hour: what a kWh from the grid costs, what one fed in brings and what one of new modules
+    does. ``mode``: what the storage may do (``MODES``); ``exchange``: whether the feed-in is sold at the exchange;
+    ``alone``: the ``Offer`` for a house without a storage, None where that is the same."""
+    buy: list
+    sell: list
+    later: list
+    mode: str = 'grid'
+    exchange: bool = False
+    alone: tuple | None = None
+
+    def of(self, battery):
+        """The ``Offer`` for a house with this ``battery``, None for one without."""
+        return self if battery or self.alone is None else self.alone
+
+    def last(self, hours):
+        return self._replace(buy=self.buy[-hours:], sell=self.sell[-hours:], later=self.later[-hours:])
+
+
+def without_sale(mode):
+    """The one of ``MODES`` that is left of ``mode`` where the storage sells nothing."""
+    return 'grid' if MODES[mode].buy else 'solar'
+
+
+def tariffs(year, own, assumptions, selling=False, germany=True, steerable=True, mode='both'):
+    """``{name: Offer}`` of what is compared. Without market prices only 'fixed' and a tariff of today that does not
+    follow the market; outside Germany neither section 14a nor direct marketing. Without a device to dim (``steerable``)
+    direct marketing goes with the plain dynamic price. A storage sells only where the feed-in goes to the exchange: a
+    steady rate never pays for its losses."""
+    count, rates = len(year.local), (assumptions.feed_in, assumptions.new_feed_in)
     fixed = own.by_hour[0] if own.kind == 'fixed' else assumptions.fixed_price
-    flat, new_flat = [assumptions.feed_in] * count, [assumptions.new_feed_in] * count
 
-    def marketed(rate):
-        """Direct marketing of a roof that would get ``rate`` for each kWh without it."""
-        return marketing_prices(year, rate + .004) if rate > 0 else [0.] * count
+    def steady(buy):
+        """Every kWh fed in gets its rate."""
+        return Offer(buy, *([rate] * count for rate in rates), without_sale(mode))
 
-    result = {'fixed': ([fixed] * count, flat, None, new_flat)}
+    def marketed(buy):
+        """Every kWh fed in is sold at the exchange. A storage that charges from the grid and also sells mixes that power
+        with the one of the roof: then there is no premium, and as one meter does not tell them apart, none for the
+        roof either."""
+        full = Offer(buy, *(marketing_prices(year, rate) for rate in rates), mode, True)
+        if mode != 'both':
+            return full
+        return Offer(buy, *(marketing_prices(year, rate, premium=False) for rate in rates), mode, True, full)
+
+    result = {'fixed': steady([fixed] * count)}
     sells = selling and year.market is not None and year.market_value is not None
     if own_key(own, selling) == 'own' and (own.kind != 'dynamic' or year.market is not None):
-        result['own'] = (buy_prices(year, own), marketed(assumptions.feed_in) if sells else flat,
-                         year.months if sells else None, marketed(assumptions.new_feed_in) if sells else new_flat)
+        result['own'] = (marketed if sells else steady)(buy_prices(year, own))
     if year.market is None:
         return result
     usual = own.usual if own.kind == 'dynamic' else assumptions.surcharge
     windows = own.windows if own.kind == 'dynamic' and own.windows else assumptions.windows
     plain = Tariff('dynamic', (usual,) * 24)
     section14a = Tariff('dynamic', tuple(usual + windows.get(hour, 0.) for hour in range(24)))
-    result['dynamic'] = (buy_prices(year, plain), flat, None, new_flat)
+    result['dynamic'] = steady(buy_prices(year, plain))
     if germany:
-        result['section14a'] = (buy_prices(year, section14a), flat, None, new_flat)
+        result['section14a'] = steady(buy_prices(year, section14a))
         if any(year.solar) and year.market_value is not None:
-            buy = result['section14a' if steerable else 'dynamic'][0]
-            result['marketing'] = (buy, marketed(assumptions.feed_in), year.months, marketed(assumptions.new_feed_in))
+            result['marketing'] = marketed(result['section14a' if steerable else 'dynamic'].buy)
     return result
 
 
+def usual_power(size):
+    """The kW of a storage with ``size`` kWh of which nothing else is known: it is full in two hours."""
+    return min(10., max(2.5, size / 2))
+
+
 def enlarged(battery, size):
-    """The same inverter with ``size`` kWh; a house without a battery gets one that is full in two hours."""
+    """The same inverter with ``size`` kWh: more kWh alone bring no more power. A house without a battery gets a usual
+    one."""
     if size <= 0:
         return None
     if battery is None:
-        power = min(10., max(2.5, size / 2))
-        return Battery(size, power, power)
+        return Battery(size, usual_power(size), usual_power(size))
     return replace(battery, size=size)
 
 
@@ -315,25 +354,47 @@ def battery_sizes(now):
     return sorted({size for size in SIZES if size < now - 1} | {round(now + step, 1) for step in STORAGE_STEPS})
 
 
-def table(year, battery, tariff, new, usable=.94, pause=None, own=0.):
-    """Grid costs for every combination of more solar (rows) and size of the battery (columns); without ``new``
-    (``solar_per_kwp``) only the row without more solar. ``own``: the kWp of today's roof (``installed_kwp``); with more
-    of them every kWh fed in gets the rate of its roof's share.
+def market(year, offer, kwp=0, new=None, own=0., locked=False):
+    """The ``Market`` of the house with ``kwp`` more solar at this ``Offer``; ``new``: see ``with_solar``. ``own``: the
+    kWp of today's roof (``installed_kwp``): with more of them every kWh fed in gets the rate of its roof's share.
+    ``locked``: the house may not feed in.
 
-    ``battery.size`` is what can be used; the sizes returned are those on the label, ``usable`` is the share between.
-    ``pause`` is called after every row: pure Python holds the interpreter, so the caller lets others run there and
-    may stop the work by raising."""
-    buy, sell, months, later = tariff
+    What must not go into the grid stays unused unless the house or the storage takes it: all of the surplus of a locked
+    house, and at the exchange that of the hours with a negative price, in which the marketer stops the system."""
+    net = [load - solar for load, solar in zip(year.load, with_solar(year, kwp, new))]
+    paid = [(own * old + kwp * added) / (own + kwp) for old, added in zip(offer.sell, offer.later)] if kwp else offer.sell
+    limits = None
+    # A rate that the person set for a locked house says that it may feed in after all.
+    if locked and not any(paid):
+        limits = [0.] * len(net)
+    elif offer.exchange:
+        limits = [0. if spot < 0 else inf for spot in year.market]
+    return Market(net, offer.buy, paid, MODES[offer.mode], limits)
+
+
+def table(year, battery, offer, new, usable=.94, high=1., pause=None, own=0., locked=False):
+    """The ``Flows`` of every combination of more solar (rows) and size of the battery (columns), as ``year`` and for the
+    last days alone as ``month``; without ``new`` (``solar_per_kwp``) only the row without more solar. ``own`` and
+    ``locked`` as for ``market``.
+
+    Both come from the plan of the whole year, and in both every battery begins and ends empty: so no charge is left over
+    that would have to be valued. ``battery.size`` is what can be used; the sizes returned are those on the label,
+    ``usable`` is the share between; ``high``: the share of the usable size above which it counts as nearly full.
+    ``pause`` is called after every row: pure Python holds the interpreter, so the caller lets others run there and may
+    stop the work by raising."""
     sizes = battery_sizes(battery.size / usable if battery else 0.)
     rows = SOLAR_STEPS if new else (0,)
-    costs = []
+    result = {'solar': list(rows), 'sizes': sizes, 'year': [], 'month': []}
+    month = max(0, len(year.load) - MONTH_HOURS)
     for kwp in rows:
-        net = [load - solar for load, solar in zip(year.load, with_solar(year, kwp, new))]
-        paid = sell if not kwp else [(own * old + kwp * added) / (own + kwp) for old, added in zip(sell, later)]
-        costs.append([grid_cost(net, buy, paid, enlarged(battery, size * usable), months) for size in sizes])
+        house = market(year, offer, kwp, new, own, locked)
+        bare = market(year, offer.alone, kwp, new, own, locked) if offer.alone else house
+        plans = [((house if size else bare).plan(enlarged(battery, size * usable)), high * size * usable) for size in sizes]
+        result['year'].append([plan.flows(high=above) for plan, above in plans])
+        result['month'].append([plan.flows(month, high=above) for plan, above in plans])
         if pause is not None:
             pause()
-    return {'solar': list(rows), 'sizes': sizes, 'costs': costs}
+    return result
 
 
 def saved(year, buy, sell):
@@ -372,16 +433,17 @@ def solar_missing(year, south=False):
     return len(noon) >= SUNNY_DAYS and sum(value < NOON_BELOW * night for value in noon) > ODD_DAYS * len(noon)
 
 
-def daily_work(year, solar, buy, trade, gain=.93, give=.93):
+def daily_work(year, solar, offer, gain=.93, give=.93):
     """How much a battery of any size would have had to hold on each day, in kWh: either what the house needs beyond the
     sun in hours that are dearer than charging in the cheapest six, or the surplus from the roof, whichever is more.
-    Without direct marketing (``trade``) only the surplus counts that the house needs itself on that day."""
-    result = []
+    Where it does not charge from the grid only the surplus counts, and where it does not sell, only as much of it as the
+    house needs itself on that day."""
+    buy, use, result = offer.buy, MODES[offer.mode], []
     for day in days(year):
         cheapest = sorted(buy[i] for i in day)[:6]
         low = sum(cheapest) / len(cheapest)
         missing = {i: max(0., year.load[i] - solar[i]) for i in day}
-        dear = sum(kwh for i, kwh in missing.items() if buy[i] * gain * give > low) / give
+        dear = sum(kwh for i, kwh in missing.items() if buy[i] * gain * give > low) / give if use.buy else 0.
         surplus = sum(max(0., solar[i] - year.load[i]) for i in day) * gain
-        result.append(max(dear, surplus if trade else min(surplus, sum(missing.values()) / give)))
+        result.append(max(dear, surplus if use.sell else min(surplus, sum(missing.values()) / give)))
     return result

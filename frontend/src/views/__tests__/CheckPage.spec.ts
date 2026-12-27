@@ -5,7 +5,7 @@ import { flush, languagePack, testContext } from '@/test/host'
 import { mountPlantCheck } from '@/test/mount'
 import type { BackendRequest, PanelSnapshot } from '@/types/host'
 import type { PlantCheckReport } from '@/types/plantCheck'
-import type { WhatIfReport, WhatIfTariffTile } from '@/types/whatIf'
+import type { WhatIfExchange, WhatIfReport, WhatIfTable, WhatIfTariffTile, WhatIfUse } from '@/types/whatIf'
 import { roundedAbout } from '@/utils/whatIf'
 
 const NOW = Date.parse('2026-05-02T07:00:00Z')
@@ -152,6 +152,17 @@ describe('money at the top', () => {
     app.unmount()
   })
 
+  it('says that the system costs more than it saves, without a sign, for the chosen time', async () => {
+    const view = structuredClone(VIEWS.year!)
+    Object.assign(view.result!.saved!, { year: 640, month: -7 })
+    const page = await open([view])
+    expect(page.text('[data-block="money"] p')).toBe('Deine Anlage spart dir')
+    await page.click('[data-span="month"]')
+    expect([page.text('[data-block="money"] p'), page.text('.ck-big')]).toEqual(['Deine Anlage kostet dich mehr, als sie spart', 'rund 7 €'])
+    expect(page.text('[data-block="money"] .ck-small'))
+      .toBe('Gemessen: So viel weniger hätte dein Strom ohne Solar und Speicher gekostet, zum Preis von heute.')
+  })
+
   it('has no money without a saving, without today’s price and without measurements', async () => {
     for (const view of [VIEWS.market!, VIEWS.grid!, VIEWS.days!, VIEWS.never!]) {
       const page = await open([view])
@@ -188,6 +199,15 @@ describe('tiles', () => {
     ;(view.result!.tiles as Record<string, unknown>).what_if = { solar: 4, storage: 0, year: 500, month: 40 }
     const page = await open([view])
     expect(page.tile('whatif').line).toBe('im Jahr mit 4 kWp mehr')
+  })
+
+  it('writes a recommendation that costs in the shown month with a minus', async () => {
+    const view = structuredClone(VIEWS.year!)
+    ;(view.result!.tiles as Record<string, unknown>).what_if = { solar: 0, storage: 5, year: 640, month: -7 }
+    const page = await open([view])
+    expect(page.tile('whatif').value).toBe('+640 €')
+    await page.click('[data-span="month"]')
+    expect(page.tile('whatif').value).toBe('−7 €')
   })
 
   it('open the checks only with warnings, else what would pay off', async () => {
@@ -291,7 +311,7 @@ describe('more solar and storage', () => {
     const output = (name: string) => page.text(`[data-slider="${name}"] output`)
     return { ...page, slider, slide, output }
   }
-  const euro = (value: number) => `${roundedAbout(Math.max(0, value)).toLocaleString('de-DE')} €`
+  const euro = (value: number) => `${roundedAbout(Math.abs(value)).toLocaleString('de-DE')} €`
 
   it('opens at what pays off soonest with the figure of the calculated step', async () => {
     const view = VIEWS.year!
@@ -474,8 +494,8 @@ describe('more solar and storage', () => {
   })
 
   it.each([
-    ['curtailed', 'Im letzten Jahr blieben rund 310 kWh Solarstrom ungenutzt, weil deine Anlage abgeregelt wurde. Sie sind hier mitgerechnet.'],
-    ['curtailedMonths', 'In den letzten 5 Monaten blieben rund 820 kWh Solarstrom ungenutzt, weil deine Anlage abgeregelt wurde. Sie sind hier mitgerechnet.'],
+    ['curtailed', 'Im letzten Jahr blieben geschätzt 310 kWh Solarstrom ungenutzt, weil deine Anlage abgeregelt wurde. Sie sind hier mitgerechnet.'],
+    ['curtailedMonths', 'In den letzten 5 Monaten blieben geschätzt 820 kWh Solarstrom ungenutzt, weil deine Anlage abgeregelt wurde. Sie sind hier mitgerechnet.'],
   ])('says how much solar power was curtailed and that it counts (%s)', async (name, sentence) => {
     const page = await comparison(VIEWS[name]!)
     expect(page.text('[data-note="curtailed"]')).toBe(sentence)
@@ -545,28 +565,192 @@ describe('more solar and storage', () => {
     expect((await comparison(VIEWS.year!)).$('[data-note="solar_missing"]')).toBeNull()
   })
 
-  it('tells of the rule from 2027 only for a tariff that sells', async () => {
-    const page = await comparison(VIEWS.selling!)
+  it('says above what the storage does for a tariff that sells, else only how it calculates', async () => {
+    const view = VIEWS.selling!
+    const page = await comparison(view)
+    const note = () => page.text('[data-note="mode"]')
+    const inHow = () => page.all('.ck-how[data-how] p').filter(line => line.startsWith('Gerechnet ist so'))
+    const sentence = (key: 'own' | 'marketing' | 'dynamic') =>
+      languagePack('de').messages[`check.what.mode.${view.result!.tables[key]!.mode}`]
     expect(page.$('[data-tariff="own"]')?.textContent).toContain('Dein Tarif heute')
-    expect(page.text('[data-note="selling"]')).toContain('Ab Oktober 2027')
-    await page.click('[data-tariff="fixed"]')
-    expect(page.$('[data-note="selling"]')).toBeNull()
+    expect([note(), inHow()]).toEqual([sentence('own'), []])
     await page.click('[data-tariff="marketing"]')
-    expect(page.$('[data-note="selling"]')).not.toBeNull()
+    expect([note(), inHow()]).toEqual([sentence('marketing'), []])
+    await page.click('[data-tariff="dynamic"]')
+    expect([note(), inHow()]).toEqual(['', [sentence('dynamic')]])
+    await page.click('[data-tariff="fixed"]')
+    expect([note(), inHow()]).toEqual(['', []])
+    expect(page.all('.ck-how[data-how] p')).toContain('Was der Speicher tun soll, kannst du bei „Mein Tarif“ unter „Annahmen ändern“ wählen.')
+  })
+
+  it.each([
+    ['both', false, true],
+    ['both', true, false],
+    ['sell', false, false],
+  ] as const)('tells who does not sell yet to ask the marketer about a storage that does both (%s, sells today: %s)', async (mode, today, asks) => {
+    const view = structuredClone(VIEWS.year!)
+    Object.assign(view.result!.tables.marketing!, { mode })
+    Object.assign(view.result!.exchange!, { sells_today: today })
+    const page = await comparison(view)
+    await page.click('[data-tariff="marketing"]')
+    const messages = languagePack('de').messages
+    expect(page.text('[data-note="mode"]')).toBe([messages[`check.what.mode.${mode}`], ...asks ? [messages['check.what.mode_ask']] : []].join(' '))
+  })
+
+  /** The year view with its selected table changed. */
+  function changed(edit: (table: WhatIfTable, result: NonNullable<WhatIfReport['result']>) => void, name = 'year') {
+    const view = structuredClone(VIEWS[name]!)
+    edit(view.result!.tables[view.result!.selected]!, view.result!)
+    return view
+  }
+
+  it('says without a sign that a step costs more than today, and names no years', async () => {
+    const view = changed(table => {
+      for (const rows of [table.year, table.month] as number[][][]) rows[0]![table.now + 1] = -7
+    })
+    const page = await comparison(view)
+    expect([page.text('.ck-sentence'), page.text('.ck-figure .ck-big'), page.text('.ck-figure .ck-small')])
+      .toEqual(['Damit zahlst du mehr als heute.', '7 €', 'höhere Stromkosten im Jahr'])
+    await page.click('[data-span="month"]')
+    expect(page.text('.ck-figure .ck-small')).toBe('höhere Stromkosten im letzten Monat')
+  })
+
+  it('stands the areas of the curve on the zero line where a storage costs more than it brings', async () => {
+    const view = changed(table => {
+      (table.curve_year as number[][])[0] = table.sizes.map((_, index) => (index === 1 ? -100 : index * 20))
+    })
+    const page = await comparison(view)
+    const points = (selector: string) => page.$(selector)!.getAttribute('points')!.split(' ').map(point => Number(point.split(',')[1]))
+    const zero = points('.ck-curve-line')[0]!
+    expect(zero).toBeLessThan(100)
+    expect(points('.ck-curve-line')[1]).toBe(100)
+    expect([points('.ck-curve-today')[0], points('.ck-curve-today').at(-1)]).toEqual([zero, zero])
+  })
+
+  it('says when the storage brings nothing next to more solar', async () => {
+    const view = changed(table => {
+      for (const row of table.storage_year as number[][]) row.fill(0)
+    })
+    const page = await comparison(view)
+    await page.slide('solar', 2)
+    expect(page.text('.ck-sentence')).toContain('Vom Speicher kommt dabei nichts.')
+    expect(page.text('.ck-sentence')).not.toContain('Davon kommen')
+  })
+
+  it.each([
+    ['less', 'Jede Kilowattstunde deines Speichers arbeitet dabei rund 12 % weniger.'],
+    ['same', 'Jede Kilowattstunde deines Speichers arbeitet dabei etwa so viel wie heute.'],
+    ['more', 'Jede Kilowattstunde deines Speichers arbeitet dabei rund 12 % mehr.'],
+  ] as const)('says how much more storage makes each kWh work (%s)', async (kind, sentence) => {
+    const view = changed(table => {
+      (table.use_year[0]![1] as { work: WhatIfUse['work'] }).work = { case: kind, value: 12 }
+    })
+    const page = await comparison(view)
+    expect(page.text('[data-note="use"]')).toBe(`${sentence} Was das für die Lebensdauer heißt, ist offen.`)
+    // Without more storage there is nothing to compare.
+    await page.slide('storage', 0)
+    expect(page.$('[data-note="use"]')).toBeNull()
+  })
+
+  const whole = (value: number) => (Math.round(value) || 0).toLocaleString('de-DE').replace('-', '−')
+  const cells = (page: { all: (selector: string) => string[] }, row: string) => page.all(`[data-row="${row}"] td`)
+
+  it('shows next to each other what the plan does today and with the chosen step', async () => {
+    const view = VIEWS.year!
+    const table = view.result!.tables[view.result!.selected]!
+    const [today, after] = [table.use_year[0]![0]!, table.use_year[0]![1]!]
+    const page = await comparison(view)
+    expect(page.all('[data-change] thead th')).toEqual(['heute', 'danach'])
+    expect(cells(page, 'bought')).toEqual([today, after].map(use => `${whole(use.bought)} kWh${whole(use.spent)} €`))
+    expect(cells(page, 'given')).toEqual([today, after].map(use => `${whole(use.given!)} kWh`))
+    expect(cells(page, 'per_kwh')).toEqual([today, after].map(use => `${whole(use.per_kwh!)} kWh`))
+    expect(cells(page, 'high_hours')).toEqual([today, after].map(use => `${whole(use.high_hours!)} Stunden`))
+    expect(page.all('[data-change] p')).toEqual([
+      'Beide Spalten sind gerechnet, als liefe alles nach Plan, nicht gemessen. Fast voll heißt: über 95 % geladen.',
+      languagePack('de').messages['check.what.ageing'],
+    ])
+    await page.slide('storage', 0)
+    expect(page.$('[data-change]')).toBeNull()
+    await page.slide('solar', 2)
+    expect(page.all('[data-change] p')).toHaveLength(1)
+  })
+
+  it('writes unknown and a dash where there is no figure and leaves out what is always nothing', async () => {
+    const unknown = changed(table => {
+      for (const use of [table.use_year[0]![0]!, table.use_year[0]![1]!]) Object.assign(use, { unused: null, sold: 0 })
+    })
+    const page = await comparison(unknown)
+    expect(cells(page, 'unused')).toEqual(['unbekannt', 'unbekannt'])
+    expect(page.$('[data-row="sold"]')).toBeNull()
+    page.page.app.unmount()
+    const none = await comparison(changed(table => {
+      for (const use of [table.use_year[0]![0]!, table.use_year[0]![1]!]) Object.assign(use, { unused: 0, sold: 5, earned: -2 })
+    }))
+    expect(none.$('[data-row="unused"]')).toBeNull()
+    expect(cells(none, 'sold')).toEqual(['5 kWh−2 €', '5 kWh−2 €'])
+    none.page.app.unmount()
+    // The first storage: none today, and no work of one to compare with.
+    const first = await comparison(VIEWS.solarOnly!)
+    for (const row of ['given', 'per_kwh', 'high_hours']) expect(cells(first, row)[0]).toBe('–')
+    expect(cells(first, 'given')[1]).toMatch(/kWh$/)
+    expect([first.$('[data-note="use"]'), first.all('[data-change] p').length]).toEqual([null, 1])
+  })
+
+  it('says when nobody can tell whether the system was curtailed', async () => {
+    const page = await comparison(changed((_, result) => Object.assign(result, { curtailed_open: true })))
+    expect(page.text('[data-note="curtailed_open"]')).toContain('Wenn ja, bringt Speicher mehr, als hier steht.')
+    page.page.app.unmount()
+    expect((await comparison(VIEWS.year!)).$('[data-note="curtailed_open"]')).toBeNull()
+  })
+
+  const STORAGE = { low: 6, high: 100, charge_kw: 5, discharge_kw: 4.54, grid_kw: 2.5, assumed: ['window', 'power', 'grid'] }
+  const USED = 'Dein Speicher wird dabei zwischen 6 und 100 % genutzt, lädt mit höchstens 5 kW und liefert höchstens 4,5 kW. Mehr Speicher ändert daran nichts.'
+  const ASSUMED = ['Welcher Bereich', 'Wie schnell er lädt oder liefert', 'Wie schnell er aus dem Netz']
+
+  it.each([
+    ['grid', 2.5, ['Aus dem Netz lädt er mit höchstens 2,5 kW.'], 3],
+    // Chosen although EOS allows none.
+    ['both', 0, ['In EOS darf er nicht aus dem Netz laden. Gerechnet wird, als dürfte er es mit derselben Leistung.'], 3],
+    ['both', 5, [], 3],
+    ['solar', 2.5, [], 2],
+  ] as const)('says what it takes for today’s storage (%s, %s kW from the grid)', async (mode, grid, sentences, assumed) => {
+    const page = await comparison(changed((table, result) => {
+      Object.assign(table, { mode })
+      Object.assign(result, { storage: { ...STORAGE, grid_kw: grid } })
+    }))
+    const lines = page.all('.ck-how[data-how] p')
+    expect(lines.slice(1, 2 + sentences.length)).toEqual([USED, ...sentences])
+    expect(ASSUMED.filter(start => lines.some(line => line.startsWith(start)))).toEqual(ASSUMED.slice(0, assumed))
+  })
+
+  it('takes a usual new storage without one today, and says nothing of one while it is unknown', async () => {
+    const bare = await comparison(VIEWS.bare!)
+    expect(bare.all('.ck-how[data-how] p')[1]).toBe('Ein neuer Speicher ist in der Rechnung in etwa zwei Stunden voll.')
+    bare.page.app.unmount()
+    const uncounted = await comparison(VIEWS.uncounted!)
+    expect(uncounted.all('.ck-how[data-how] p').join(' ')).not.toMatch(/Speicher wird|neuer Speicher|Speicher tun|1 ct|Zum Vergleich|Annahmen ändern/)
+  })
+
+  it('compares with twice the power instead of more storage', async () => {
+    const page = await comparison(changed(table => Object.assign(table, { faster: { year: 40, month: 0 } })))
+    const line = () => page.all('.ck-how[data-how] p').find(text => text.startsWith('Zum Vergleich'))
+    expect(line()).toContain('würde rund 40 € im Jahr sparen.')
+    await page.click('[data-span="month"]')
+    expect(line()).toContain('würde nichts sparen.')
   })
 
   it('writes amounts below zero with a real minus sign', async () => {
     const view = structuredClone(VIEWS.year!)
     ;(view.result as { proof: unknown }).proof = { calculated: -7, metered: -350, close: false }
     const page = await comparison(view)
-    expect(page.all('.ck-how p')).toContain('Zur Probe: Für den letzten Monat rechnet dieser Planer −7 €, dein Zähler kommt auf −350 €.')
+    expect(page.all('.ck-how[data-how] p')).toContain('Zur Probe: Für den letzten Monat rechnet dieser Planer −7 €, dein Zähler kommt auf −350 €.')
   })
 
   it('says how it calculates and how close it is to the meter', async () => {
     const view = VIEWS.year!
     const proof = view.result!.proof!
     const page = await comparison(view)
-    const [how, ...rest] = page.all('.ck-how p')
+    const [how, ...rest] = page.all('.ck-how[data-how] p')
     expect(how).toContain('der letzten zwölf Monate werden zweimal geplant')
     expect(rest).toContain(`Zur Probe: Für den letzten Monat rechnet dieser Planer ${proof.calculated} €, dein Zähler kommt auf ${proof.metered} €.`)
     expect(rest.some(line => line.startsWith('Die Rechnung passt hier nicht gut'))).toBe(!proof.close)
@@ -614,7 +798,7 @@ describe('my tariff', () => {
     const green = result.tariffs.filter(row => page.$(`.ck-bars [data-tariff="${row.key}"]`)?.className.includes('ck-is-good'))
     expect(green.map(row => row.key)).toEqual(result.tiles.tariff.year!.good)
     expect(result.tiles.tariff.year!.good).not.toContain('dynamic')
-    expect(page.text('[data-block="tariff"]')).toContain('So gerechnet, als hätte EOS die ganze Zeit gesteuert.')
+    expect(page.text('[data-note="steered"]')).toBe('So gerechnet, als hätte EOS die ganze Zeit gesteuert.')
     expect(page.text('[data-block="tariff"]')).toContain('Die pauschale Minderung nach §14a')
     await page.click('[data-span="month"]')
     expect(page.all('.ck-bars b')[0]).toBe(`${result.tariffs[0]!.month} €`)
@@ -632,6 +816,9 @@ describe('my tariff', () => {
       '−90 €', 'im Jahr ohne §14a', 'Ohne §14a wäre es günstiger gewesen', ''],
     [{ case: 'unknown', key: 'dynamic', value: null, without: null },
       'Dynamisch', 'wäre für dich am günstigsten', 'Ein dynamischer Tarif ist für dich am günstigsten', ''],
+    [{ case: 'fee', key: 'marketing', value: null, without: null },
+      'Kommt drauf an', 'auf die Gebühr deines Vermarkters', 'Es kommt auf die Gebühr deines Vermarkters an',
+      'Trag sie unten ein, dann siehst du, welcher Tarif günstiger war.'],
   ])('says %o in the tile and in the area', async (tile, value, line, heading, reason) => {
     const view = structuredClone(VIEWS.year!)
     ;(view.result!.tiles.tariff as Record<string, WhatIfTariffTile>).year = { ...tile, good: [tile.key] }
@@ -640,6 +827,69 @@ describe('my tariff', () => {
     expect(page.text('[data-block="tariff"] h2')).toBe(heading)
     expect(page.$('[data-reason]')?.textContent ?? '').toBe(reason)
     expect([...root.querySelectorAll('.ck-bars .ck-is-good')].map(row => row.getAttribute('data-tariff'))).toEqual([tile.key])
+  })
+
+  it('says that the storage brings less in everyday life where it lives on knowing weather and prices', async () => {
+    const view = structuredClone(VIEWS.year!)
+    Object.assign(view.result!, { foreseen: true })
+    ;(view.result!.tiles.tariff as Record<string, WhatIfTariffTile>).year = { case: 'beats_fixed', key: 'dynamic', value: 640, without: null, good: ['dynamic'] }
+    const page = await tariff(view)
+    expect(page.text('[data-reason]')).toBe('Bis zu 640 € weniger im Jahr als mit festem Preis.')
+    expect(page.text('[data-note="steered"]')).toBe('So gerechnet, als hätte EOS die ganze Zeit gesteuert und Wetter und Preise vorher gekannt. '
+      + 'Im Alltag bringt der Speicher bei schwankenden Preisen etwas weniger. Das Urteil oben berücksichtigt das, die Balken nicht.')
+  })
+
+  /** The year view with selling at the exchange as given. */
+  function selling(values: Partial<WhatIfExchange>) {
+    const view = structuredClone(VIEWS.year!)
+    Object.assign(view.result!.exchange!, values)
+    return view
+  }
+
+  it.each([
+    [{ earned: 1480, instead: 290, more: 140, left: 1050 }, false,
+      'Bei der Direktvermarktung bringt der Verkauf an der Börse 1.480 € (ohne Umsatzsteuer) statt 290 € Vergütung. Dafür zahlst du 140 € mehr für Strom aus dem Netz. '
+      + 'Bleiben bis zu 1.050 € im Jahr, davon geht die Gebühr des Vermarkters ab.'],
+    [{ earned: 90, instead: 80, more: -5, left: 15 }, true,
+      'Bei der Direktvermarktung bringt der Verkauf an der Börse mit Marktprämie 90 € (ohne Umsatzsteuer) statt 80 € Vergütung. Für Strom aus dem Netz zahlst du 5 € weniger. '
+      + 'Bleiben bis zu 15 € im Jahr, davon geht die Gebühr des Vermarkters ab.'],
+    [{ earned: 75, instead: 75, more: 0, left: 0 }, true,
+      'Bei der Direktvermarktung bringt der Verkauf an der Börse mit Marktprämie 75 € (ohne Umsatzsteuer) statt 75 € Vergütung. '
+      + 'Bleiben 0 € im Jahr, und die Gebühr des Vermarkters kommt noch dazu.'],
+    [{ earned: 109, instead: 119, more: 12, left: -22 }, false,
+      'Bei der Direktvermarktung bringt der Verkauf an der Börse 109 € (ohne Umsatzsteuer) statt 119 € Vergütung. Dafür zahlst du 12 € mehr für Strom aus dem Netz. '
+      + 'Das ist ein Minus von 22 € im Jahr, und die Gebühr des Vermarkters kommt noch dazu.'],
+  ])('says what selling at the exchange brings, to hold against the own bill (%o)', async (year, premium, sentence) => {
+    const page = await tariff(selling({ year, premium }))
+    expect(page.text('[data-note="exchange"]')).toBe(sentence)
+  })
+
+  it('says it for the chosen time, and nothing where nothing changes or nothing can be sold', async () => {
+    const page = await tariff(selling({ month: { earned: 33, instead: 4, more: 18, left: 11 }, year: null }))
+    expect(page.$('[data-note="exchange"]')).toBeNull()
+    await page.click('[data-span="month"]')
+    expect(page.text('[data-note="exchange"]')).toContain('Bleiben bis zu 11 € im letzten Monat,')
+    page.page.app.unmount()
+    const steady = await tariff(VIEWS.offer!)
+    expect([steady.$('[data-note="exchange"]'), steady.$('[data-note="fee"]')]).toEqual([null, null])
+  })
+
+  it('names an assumed fee and leads to its field until the person entered one', async () => {
+    const page = await tariff(selling({ fee_known: false }))
+    const fee = VIEWS.year!.assumptions.marketing_fee_eur.value
+    expect(page.text('[data-note="fee"]')).toBe(`Angenommene Gebühr: ${fee} € im Jahr. Gebühr eintragen`)
+    const fields = page.$<HTMLDetailsElement>('.ck-assume')!
+    expect(fields.open).toBe(false)
+    await page.click('[data-note="fee"] button')
+    const input = page.$<HTMLInputElement>('[data-field="marketing_fee_eur"] input')!
+    expect([fields.open, document.activeElement]).toEqual([true, input])
+    expect(page.text('[data-field="marketing_fee_eur"] small')).toBe('Grundgebühr mal zwölf, steht auf deiner Abrechnung.')
+    // Enter takes the value that stands there: the own fee may be just the assumed one.
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+    await flush()
+    expect(page.request).toHaveBeenLastCalledWith('what_if', { assumptions: { marketing_fee_eur: fee } })
+    page.page.app.unmount()
+    expect((await tariff(selling({ fee_known: true }))).$('[data-note="fee"]')).toBeNull()
   })
 
   /** The bars of the tariffs with these yearly costs, in the order of the page. */
@@ -709,7 +959,7 @@ describe('my tariff', () => {
   it('lets the person change the assumptions within their limits', async () => {
     const view = VIEWS.year!
     const page = await tariff(view)
-    expect(root.querySelectorAll('[data-field]')).toHaveLength(8)
+    expect(root.querySelectorAll('[data-field]')).toHaveLength(9)
     expect(page.$<HTMLInputElement>('[data-field="fixed_price_ct"] input')?.value).toBe('35')
     expect(Boolean(page.$('[data-field="fixed_price_ct"] em'))).toBe(view.assumptions.fixed_price_ct.recognised)
     await page.enter('fixed_price_ct', '30')
@@ -725,10 +975,25 @@ describe('my tariff', () => {
     expect(page.$('[role="alert"]')).toBeNull()
   })
 
+  it('lets the person choose what the storage does', async () => {
+    const view = VIEWS.year!
+    const page = await tariff(view)
+    const select = page.$<HTMLSelectElement>('[data-field="storage_mode"] select')!
+    expect(select.value).toBe(view.mode!.value)
+    expect([...select.options].map(option => option.value)).toEqual(view.mode!.options)
+    expect(page.all('[data-field="storage_mode"] option'))
+      .toEqual(view.mode!.options.map(option => languagePack('de').messages[`check.assume.mode.${option}`]))
+    const other = view.mode!.options.find(option => option !== view.mode!.value)!
+    select.value = other
+    select.dispatchEvent(new Event('change'))
+    await flush()
+    expect(page.request).toHaveBeenLastCalledWith('what_if', { assumptions: { storage_mode: other } })
+  })
+
   it('has no German assumptions abroad and only the offer while prices are missing', async () => {
     const abroad = await tariff(VIEWS.foreign!)
     expect([...root.querySelectorAll('[data-field]')].map(element => element.getAttribute('data-field')))
-      .toEqual(['fixed_price_ct', 'feed_in_ct', 'new_feed_in_ct', 'solar_cost_eur', 'storage_cost_eur'])
+      .toEqual(['fixed_price_ct', 'feed_in_ct', 'new_feed_in_ct', 'solar_cost_eur', 'storage_cost_eur', 'storage_mode'])
     expect(abroad.$('.ck-market')).toBeNull()
     abroad.page.app.unmount()
     // Without a solar system there is no feed-in payment of today to say anything about.

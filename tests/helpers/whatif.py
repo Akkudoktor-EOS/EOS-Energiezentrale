@@ -1,9 +1,11 @@
 """Invented hours of a house, for the calculations behind "Was wäre, wenn?"."""
 import random
+from copy import deepcopy
 from dataclasses import replace
 from datetime import date
+from functools import lru_cache
 
-from custom_components.eos_energiezentrale.energy.whatif.inputs import assumptions
+from custom_components.eos_energiezentrale.energy.whatif.inputs import assumptions, usual_modes
 from custom_components.eos_energiezentrale.energy.whatif.planner import Battery
 from custom_components.eos_energiezentrale.energy.whatif.report import Plant, what_if
 from custom_components.eos_energiezentrale.energy.whatif.year import Tariff, Year
@@ -12,28 +14,43 @@ from custom_components.eos_energiezentrale.energy.whatif.year import Tariff, Yea
 NOT_CURTAILED = {'state': 'none', 'needs': None, 'no_feed_in': False, 'storage': True, 'from': '2025-05-01', 'whole_year': True,
                  'days': 0, 'recent_days': 0, 'blind_days': 0, 'kwh': 0., 'recent_kwh': 0., 'unwanted_kwh': 0.,
                  'eur': 0., 'recent_since': None, 'unwanted_since': None, 'weeks': [], 'periods': []}
-OWN = {'fixed': Tariff('fixed', (.35,) * 24), 'unknown': Tariff('unknown'), 'dynamic': Tariff('dynamic', (.185,) * 24)}
+OWN = {'fixed': Tariff('fixed', (.35,) * 24), 'unknown': Tariff('unknown'), 'dynamic': Tariff('dynamic', (.185,) * 24),
+       'hours': Tariff('hours', (.28,) * 6 + (.36,) * 18)}
 
 
 def last_run(days=365, state='recognised', kind='fixed', solar=True, storage=True, selling=False, germany=True,
              market=True, missing=None, problems=(), price_ct=None, steerable=True, sun=True, curtailed=NOT_CURTAILED,
-             never=False):
+             never=False, mode=None):
     """The stored form of a run for the invented house, as the background run keeps it."""
     own = OWN[kind]
-    year = house(days, solar)
-    if not market:
-        year = replace(year, market=None)
+    battery, window = _storage(storage)
+    modes = (mode,) if mode else usual_modes(battery, True)
     result = None
     if not missing:
-        facts = {'from': date(2025, 5, 1), 'to': date(2026, 4, 30), 'days': days, 'measured': days - days // 30}
-        share = tuple(max(0., 4 - abs(hour - 12)) / (16 * 365) for _, hour in year.local) if sun else None
-        # 5.8 MWh a year from 6 kWp: about what a new kWp is usually expected to deliver.
-        plant = Plant(Battery(9.4, 5., 5.) if storage else None, .94, 6. if solar else None, selling, germany, steerable)
-        result = what_if(year, facts, plant, own, assumptions({}, solar, storage), [300., 900.], share)
+        # The calculation takes seconds; every caller gets a copy of its own to change.
+        result = deepcopy(_calculated(days, kind, solar, storage, selling, germany, market, steerable, sun, modes))
     return {'computed_at': '2026-05-01T00:00:00+00:00', 'missing': missing, 'tariff': state, 'problems': list(problems),
             'own': {'kind': own.kind, 'by_hour': list(own.by_hour)}, 'germany': germany, 'selling': selling,
             'curtailed': dict(curtailed), 'usual': {'feed_in_ct': None, 'never_feeds_in': never, 'price_ct': price_ct},
+            'storage': {'window': list(window), 'charge_kw': 5., 'discharge_kw': 5., 'grid_kw': 5.,
+                        'assumed': []} if storage else None,
             'result': result}
+
+
+def _storage(storage):
+    return Battery(9.4, 5., 5.) if storage else None, (6., 100.) if storage else (10., 100.)
+
+
+@lru_cache(maxsize=None)
+def _calculated(days, kind, solar, storage, selling, germany, market, steerable, sun, modes):
+    year = house(days, solar)
+    if not market:
+        year = replace(year, market=None)
+    facts = {'from': date(2025, 5, 1), 'to': date(2026, 4, 30), 'days': days, 'measured': days - days // 30}
+    share = tuple(max(0., 4 - abs(hour - 12)) / (16 * 365) for _, hour in year.local) if sun else None
+    # 5.8 MWh a year from 6 kWp: about what a new kWp is usually expected to deliver.
+    plant = Plant(*_storage(storage), 6. if solar else None, selling, germany, steerable, modes=modes)
+    return what_if(year, facts, plant, OWN[kind], assumptions({}, solar, storage), [300., 900.], share)
 
 
 def house(days=20, solar=True):

@@ -390,25 +390,30 @@ beim Vergleich und bei der Größe außen vor. Speist das Haus nichts ein, liefe
 Haus und Speicher aufnehmen: Bleibt sie dabei unter den 40 %, ist ihre Größe nicht prüfbar.
 
 Was eine **abgeregelte** Anlage nicht liefert, misst kein Zähler; die Seite schätzt es aus den
-Stundenwerten des letzten Jahres. Als abgeregelt gilt eine helle Stunde, in der der Speicher ruht, aus
-dem Netz nichts kommt und nichts hineingeht und die Anlage nur liefert, was das Haus gerade braucht,
-und das mindestens drei Stunden in Folge. Hat das Haus eine zweite Solaranlage, die weiterläuft,
-genügen zwei Stunden, in denen die erste deutlich weniger liefert als sonst. Was möglich gewesen wäre,
-ergibt sich aus derselben Uhrzeit der drei Wochen davor und danach und aus dem Wetter: dem Ertrag der
-anderen Anlagen, dem deutschen Solarstrom (nur mit Börsenpreisen) oder den freien Stunden desselben
-Tages. Die Schätzung ist vorsichtig; kurze Abregelungen und Tage mit wenig davon fehlen. **Vermutlich
-gewollt** ist, was auf Stunden mit einem Börsenpreis von null oder darunter fiel, und in einem Haus,
-das nie einspeist, das Abregeln bei vollem Speicher. **Vermutlich nicht gewollt** ist der Rest, etwa
-wenn der Speicher keine Messwerte schickte, trotz Platz nicht lud oder die Einspeisung ausblieb. Die
-Karte zeigt beides je Woche und die fünf größten Zeiten mit dem Grund. Zeigt eine von mehreren Anlagen
-länger als von einem Abend zum nächsten kein Lebenszeichen, gilt sie als ausgefallen oder verschneit
-und nicht als abgeregelt. Auch Tage, an denen das Haus dabei mehr als doppelt so viel nahm wie sonst,
-zählen nicht: Dort hat wohl ein Heizstab oder das Auto den Überschuss genommen. Regelt ein solches
-Haus außerdem ab, kommt eher zu wenig heraus. Stunden, in denen ein Zähler stehen blieb, bleiben außen
-vor. Nicht erkannt werden eine feste Einspeisegrenze (etwa 60 %) und eine Anlage, die mit einer weiter
+Stundenwerten des letzten Jahres und nennt jede Menge geschätzt und jede Ursache vermutet. Belegt wäre
+die Abregelung nur, wenn der Wechselrichter sie selbst meldet; das liest bisher kein Geräte-Plugin aus.
+Als abgeregelt gilt eine helle Stunde, in der der Speicher ruht, aus dem Netz nichts kommt und nichts
+hineingeht und die Anlage nur liefert, was das Haus gerade braucht, und das mindestens drei Stunden in
+Folge. Hat das Haus eine zweite Solaranlage, die weiterläuft, genügen zwei Stunden, in denen die erste
+deutlich weniger liefert als sonst. Was möglich gewesen wäre, ergibt sich aus derselben Uhrzeit der drei
+Wochen davor und danach und aus dem Wetter: dem Ertrag der anderen Anlagen, dem deutschen Solarstrom
+(nur mit Börsenpreisen) oder den freien Stunden desselben Tages. Die Schätzung ist vorsichtig; kurze
+Abregelungen und Tage mit wenig davon fehlen, ebenso, was über der vollen Ladeleistung des Speichers
+liegen blieb. **Unklar** heißt es, wenn an mehr als zehn Tagen stundenlang genau so viel Solarstrom kam,
+wie das Haus brauchte, und nichts sagt, was möglich gewesen wäre, oder wenn das Haus nie einspeist und
+der deutsche Solarstrom zum Vergleich fehlt. Dann steht keine Menge da, auch keine null. **Vermutlich
+gewollt** ist, was auf Stunden mit einem Börsenpreis von null oder darunter fiel, und in einem Haus, das
+nie einspeist, das Abregeln bei vollem Speicher. **Vermutlich nicht gewollt** ist der Rest, etwa wenn
+der Speicher keine Messwerte schickte, trotz Platz nicht lud oder die Einspeisung ausblieb. Die Karte
+zeigt beides je Woche und die fünf größten Zeiten mit dem Grund. Zeigt eine von mehreren Anlagen länger
+als von einem Abend zum nächsten kein Lebenszeichen, gilt sie als ausgefallen oder verschneit und nicht
+als abgeregelt. Auch Tage, an denen das Haus dabei mehr als doppelt so viel nahm wie sonst, zählen
+nicht: Dort hat wohl ein Heizstab oder das Auto den Überschuss genommen. Regelt ein solches Haus
+außerdem ab, kommt eher zu wenig heraus. Stunden, in denen ein Zähler stehen blieb, bleiben außen vor.
+Nicht erkannt werden eine feste Einspeisegrenze (etwa 60 %) und eine Anlage, die mit einer weiter
 einspeisenden am selben Zähler hängt. Nicht prüfbar ist es ohne Einspeisung im Energie-Dashboard, mit
-Zählern, die nur ganze Kilowattstunden zeigen, und wenn ein Solarzähler mit mindestens einem Viertel
-des Ertrags auch nachts zählt: Dann hängt ein Speicher hinter den Modulen, dessen Laden wie Abregeln
+Zählern, die nur ganze Kilowattstunden zeigen, und wenn ein Solarzähler mit mindestens einem Viertel des
+Ertrags auch nachts zählt: Dann hängt ein Speicher hinter den Modulen, dessen Laden wie Abregeln
 aussieht. Das Ergebnis kommt aus der Rechnung für **Was wäre, wenn?** und steht nach deren erstem Lauf
 da.
 
@@ -473,16 +478,16 @@ bleibt ausgeblendet. Gespeichert wird nur die Kennung der ausgeblendeten Meldung
 
 ### Was die Anlage spart
 
-Die Zahl im Kopf ist gemessen: Was der Verbrauch ohne Solar und Speicher zum Preis jeder Stunde
-gekostet hätte, minus dem, was Bezug und Einspeisung tatsächlich gekostet haben, gerechnet mit dem
-heutigen Tarif. Verkauft der an der Börse, ist die Gebühr dafür abgezogen (anteilig nach Tagen), denn
-ohne die Anlage gäbe es sie nicht; die Minderung nach §14a zählt nicht mit, die bekommt man auch für
-Wallbox oder Wärmepumpe. Ist der Tarif unbekannt, oder folgt er außerhalb Deutschlands der Börse,
-gilt als fester Preis das Mittel der eigenen aufgezeichneten Preise des letzten Jahres, ohne genug
-Preise (72 Stunden) 35 ct; das steht dabei. Für den letzten Monat steht nie weniger als 0 € dort,
-auch wenn die Verluste des Speichers größer waren.
-Hat im gezeigten Zeitraum laut Anlagen-Check ein Solarzähler einen Speicher als Ertrag mitgezählt,
-steht darunter, dass die Zahl etwas zu hoch ist, bis der Befund ausgeblendet wird.
+Die Zahl im Kopf ist gemessen: Was der Verbrauch ohne Solar und Speicher zum Preis jeder Stunde gekostet
+hätte, minus dem, was Bezug und Einspeisung tatsächlich gekostet haben, gerechnet mit dem heutigen
+Tarif. Verkauft der an der Börse, ist die Gebühr dafür abgezogen (anteilig nach Tagen), denn ohne die
+Anlage gäbe es sie nicht; die Minderung nach §14a zählt nicht mit, die bekommt man auch für Wallbox oder
+Wärmepumpe. Ist der Tarif unbekannt, oder folgt er außerhalb Deutschlands der Börse, gilt als fester
+Preis das Mittel der eigenen aufgezeichneten Preise des letzten Jahres, ohne genug Preise (72 Stunden)
+35 ct; das steht dabei. War der Strom mit der Anlage teurer, etwa in einem dunklen Monat durch die
+Gebühr oder die Verluste des Speichers, steht das genauso da. Hat im gezeigten Zeitraum laut
+Anlagen-Check ein Solarzähler einen Speicher als Ertrag mitgezählt, steht darunter, dass die Zahl etwas
+zu hoch ist, bis der Befund ausgeblendet wird.
 
 ### Was wäre, wenn? und Mein Tarif
 
@@ -519,14 +524,41 @@ Energie-Dashboard wohl eine Solaranlage fehlt, etwa am Balkon.
   gewichtete Mittel aus heutiger und neuer. Der Planer kennt Wetter und Preise im Voraus: In der Praxis
   spart die Anlage etwas weniger, und mehr Speicher bringt eher etwas mehr, weil er auch Fehler der
   Prognose auffängt.
+  Verglichen werden die Stromkosten: Netzbezug mal Preis minus Einspeisung mal Vergütung, heute und
+  danach, bei gleichem Verbrauch, gleicher Sonne und gleichen Preisen. Beide Speicher beginnen und enden
+  leer. Kostet etwas mehr als heute, steht das auch so da. Der Speicher arbeitet zwischen der unteren
+  und der oberen Ladegrenze und mit den Leistungen aus den Einstellungen (Laden, Entladen, dazu die
+  Netzladeleistung aus EOS); mehr Kilowattstunden ändern daran nichts. Was doppelte Leistung statt mehr
+  Kilowattstunden brächte, steht unter **So wird gerechnet**, ebenso, welche Werte fehlen und angenommen
+  sind. Ein erster Speicher ist in der Rechnung in zwei Stunden voll (2,5 bis 10 kW, 10 bis 100 %
+  nutzbar). Der Planer lädt und entlädt nur, wenn es mehr als 1 ct je kWh bringt. Dieser Cent lenkt den
+  Plan und steht in keinem Betrag.
+  Was der Speicher tun soll, richtet sich nach den Einstellungen und dem, was er bisher tat, und lässt
+  sich unter **Annahmen ändern** wählen: nur Solarstrom laden, auch aus dem Netz laden, nur Solarstrom
+  laden und auch verkaufen, oder aus dem Netz laden und verkaufen. Ohne Verkauf an der Börse verkauft er
+  nie. Lädt er aus dem Netz und verkauft auch, rechnet die Seite mit dem reinen Börsenpreis: Für Strom
+  aus so einem Speicher gibt es keine Marktprämie (§ 19 Abs. 3a EEG), und weil ein einzelner Zähler ihn
+  nicht vom übrigen Solarstrom trennt, zählt sie vorsichtshalber auch dafür nicht. Sonst kommt sie dazu,
+  in einem Haus ohne Speicher also immer. Darf der Speicher beides, zählt für alle Größen die der beiden
+  Arten zu verkaufen, mit der das heutige Haus in der ganzen Zeit weniger zahlt; ohne Speicher
+  entscheidet ein neuer mit 5 kWh. Die Abgaben, die es ab Oktober 2027 für verkauften Netzstrom
+  zurückgibt, fehlen in der Rechnung. Wer das Laden aus dem Netz wählt, obwohl EOS keines erlaubt,
+  bekommt es mit der Ladeleistung gerechnet. Darf ein Haus nicht einspeisen, bleibt der Überschuss
+  ungenutzt, an der Börse der von Stunden mit negativem Preis; für 0 ct einspeisen darf es dagegen und
+  verliert dabei nichts.
+  **Was sich dabei ändert** stellt heute und danach nebeneinander: Netzbezug, Einspeisung, ungenutzter
+  Solarstrom und was der Speicher abgibt, im Ganzen und je Kilowattstunde Größe, dazu die Stunden über
+  95 % Ladung. Das ist aus dem Plan gerechnet, nicht gemessen. Wie schnell ein Speicher altert, hängt
+  auch von Zellart, Alter und Temperatur ab, und ruhend altert er ebenfalls; die Seite kennt das nicht
+  und nennt deshalb dafür keinen Betrag.
   Abgeregelter Solarstrom (siehe oben) zählt als vorhanden mit, denn ein größerer Speicher hätte ihn
-  aufnehmen können; darunter steht, wie viel es war. Nur die Probe gegen den Zähler und die Ersparnis
-  im Kopf bleiben beim Gemessenen. Speist ein Haus nie ein und wird es deshalb abgeregelt, bringt
-  Überschuss dort nichts (0 ct Einspeisevergütung, änderbar). Wie viel an den meisten Tagen fehlt,
-  sagen dort nur die in EOS eingetragene Leistung und der deutsche Solarstrom (nur mit Börsenpreisen).
-  Fehlt eines davon oder hängt ein Speicher hinter den Modulen, sagt die Seite das und zeigt für
-  Speicher weder Regler noch Zahl. Steht im Energie-Dashboard keine Einspeisung, weist sie darauf hin,
-  denn dann zählt jeder Überschuss als Verbrauch.
+  aufnehmen können; darunter steht, wie viel es geschätzt war, oder dass es unklar ist. Nur die Probe
+  gegen den Zähler und die Ersparnis im Kopf bleiben beim Gemessenen. Speist ein Haus nie ein und wird
+  es deshalb abgeregelt, bringt Überschuss dort nichts (0 ct Einspeisevergütung, änderbar). Wie viel an
+  den meisten Tagen fehlt, sagen dort nur die in EOS eingetragene Leistung und der deutsche Solarstrom
+  (nur mit Börsenpreisen). Fehlt eines davon oder hängt ein Speicher hinter den Modulen, sagt die Seite
+  das und zeigt für Speicher weder Regler noch Zahl. Steht im Energie-Dashboard keine Einspeisung, weist
+  sie darauf hin, denn dann zählt jeder Überschuss als Verbrauch.
 - **Mein Tarif** vergleicht die Stromkosten bei festem Preis, dynamischem Tarif, dynamischem Tarif mit
   Netzentgelt nach §14a (Modul 3, dazu die pauschale Minderung nach Modul 1) und mit Verkauf an der
   Börse (abzüglich Gebühr), dazu beim eigenen Tarif mit festen Uhrzeiten oder mit anderen Preisen am
@@ -538,8 +570,23 @@ Energie-Dashboard wohl eine Solaranlage fehlt, etwa am Balkon.
   mit den Zeitfenstern); sonst steht sein Balken am Ende, und die Direktvermarktung rechnet mit dem
   einfachen dynamischen Preis. Günstiger nennt die Seite einen anderen Tarif erst ab
   3 % der heutigen Kosten, mindestens ab 50 € im Jahr (in kürzeren Zeiten anteilig); sonst sagt sie,
-  was der heutige gegenüber dem festen Preis spart, oder dass er passt. Die Annahmen lassen sich
-  ändern; die üblichen Werte sind 35 ct fester Preis, 7,8 ct Einspeisevergütung heute (die von EOS,
+  was der heutige gegenüber dem festen Preis spart, oder dass er passt. Bei Preisen, die sich stündlich
+  ändern, lebt der Speicher davon, dass der Planer Wetter und Preise im Voraus kennt. Im Alltag fehlt ein
+  Teil davon, angenommen sind 15 % dessen, was der Speicher bei diesem Tarif bringt, höchstens aber, was
+  er dort mehr bringt als beim festen Preis (den Überschuss für den Abend aufzuheben, geht ohne
+  Vorhersage). Um so viel weiter muss ein solcher Tarif gegenüber dem festen Preis vorn liegen,
+  gegenüber einem anderen um den Unterschied; ohne Speicher entfällt das. Die Balken zeigen den Plan ohne
+  diesen Abzug.
+  Unter den Balken steht, was der Verkauf an der Börse dem heutigen Haus gegenüber der Vergütung bringt:
+  der Erlös, was Strom aus dem Netz dafür mehr kostet und was höchstens bleibt, noch ohne die Gebühr.
+  Das lässt sich neben die Abrechnung des Vermarkters legen, der seine Gebühr dort schon abzieht. Der
+  Erlös enthält keine Umsatzsteuer; weist die Abrechnung welche aus, steht dort entsprechend mehr. Die
+  Seite rechnet mit Stundenpreisen, abgerechnet wird nach Viertelstunden: Beim Verkauf kommt deshalb
+  meist etwas mehr heraus. Dafür kennt der Planer Wetter und Preise im Voraus, im Alltag bleibt eher
+  weniger. Solange niemand die Gebühr eingetragen hat, nennt die Seite ihre Annahme und einen anderen
+  Tarif nur dann günstiger, wenn das auch ohne diese Gebühr stimmt; sonst sagt sie, dass es auf die
+  Gebühr ankommt.
+  Die üblichen Annahmen, alle änderbar: 35 ct fester Preis, 7,8 ct Einspeisevergütung heute (die von EOS,
   wenn dort ein gleichbleibender Satz steht), 7 ct für neue Module (0 ct, wenn heute nichts vergütet
   und nichts eingespeist wird), 18,5 ct Aufschlag auf den Börsenpreis, 125 € Minderung, 140 €
   Gebühr, je kWp 1.000 € mit vorhandener Solaranlage, sonst 1.400 €, und je kWh 300 € mit

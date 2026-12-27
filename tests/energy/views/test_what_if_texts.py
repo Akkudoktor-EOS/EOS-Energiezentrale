@@ -7,6 +7,7 @@ import pytest
 
 from custom_components.eos_energiezentrale.energy.views.what_if import FRACTIONS
 from custom_components.eos_energiezentrale.energy.whatif.inputs import LIMITS
+from custom_components.eos_energiezentrale.energy.whatif.year import MODES
 from helpers.common import ROOT
 
 # The codes of ``inputs.missing`` and of a recorder that could not be read.
@@ -36,7 +37,13 @@ def test_every_code_has_a_text(language):
               + [f'check.money.{part}' for part in ('both', 'solar', 'storage')]
               + ['check.note.export_missing']
               + [f'check.what.{key}' for key in ('curtailed_year', 'curtailed_months', 'uncounted', 'uncounted_abroad',
-                                                    'uncounted_size', 'uncounted_storage')])
+                                                    'uncounted_size', 'uncounted_storage', 'curtailed_open')]
+              + [f'check.{part}.mode.{mode}' for part in ('what', 'assume') for mode in MODES]
+              + [f'check.what.work_{case}' for case in ('less', 'same', 'more')]
+              + [f'check.what.row.{name}' for name in ('bought', 'sold', 'unused', 'given', 'per_kwh', 'high_hours')]
+              + [f'check.what.assumed.{name}' for name in ('window', 'power', 'grid')]
+              + [f'check.tariff.exchange{case}' for case in ('', '_premium', '_more', '_less', '_left', '_even', '_loss')]
+              + ['plant_check.unknown.curtailed_unclear', 'check.assume.storage_mode'])
     assert [key for key in needed if not messages.get(key, '').strip()] == []
 
 

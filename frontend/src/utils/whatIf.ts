@@ -17,6 +17,7 @@ export function createWhatIfTexts(host: Host) {
   // A real minus sign, as the tiles use it.
   const minus = (text: string) => text.replace('-', '−')
   const money = (value: number) => minus(decimal(roundedAbout(value), 0))
+  const euro = (value: number) => t('check.what.eur', { value: money(value) })
   return {
     money,
     /** To the whole euro, as measured or calculated: "−7". */
@@ -24,7 +25,9 @@ export function createWhatIfTexts(host: Host) {
     /** "about 2,300 €". */
     about: (value: number) => t('check.money.about', { value: money(value) }),
     /** "640 €". */
-    euro: (value: number) => t('check.what.eur', { value: money(value) }),
+    euro,
+    /** With its sign: "+640 €", "−7 €". */
+    gain: (value: number) => `${roundedAbout(value) < 0 ? '' : '+'}${euro(value)}`,
     /** What a figure of the chosen time stands for: "a year", "last month" or "in 5 months". */
     when(span: Span, result: WhatIfResult): string {
       if (span === 'month') return t('check.when.month')

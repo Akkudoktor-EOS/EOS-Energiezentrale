@@ -11,7 +11,7 @@ import { WHAT_IF_POLL_MS, useWhatIfStore } from '@/stores/whatIf'
 import type { CheckArea, Span } from '@/types/whatIf'
 import { createFormat } from '@/utils/format'
 import { createPlantCheckTexts } from '@/utils/plantCheck'
-import { createWhatIfTexts } from '@/utils/whatIf'
+import { createWhatIfTexts, roundedAbout } from '@/utils/whatIf'
 
 /**
  * The check page: what the system saved, one tile per area and the chosen area below. The backend checks and
@@ -75,11 +75,14 @@ const money = computed(() => {
   const parts = data.has_solar && data.has_storage ? 'both' : data.has_solar ? 'solar' : 'storage'
   const price = saved.price_ct === null ? t('check.money.today') : t('check.money.price', { price: decimal(saved.price_ct, 1) })
   const high = saved.too_high[wanted.value]
+  // Below zero the system costs more than it saves: the title says so and the amount stands without a sign.
+  const more = roundedAbout(saved[wanted.value]) < 0
   return {
-    amount: texts.about(saved[wanted.value]),
+    title: t(more ? 'check.money.title_more' : 'check.money.title'),
+    amount: texts.about(Math.abs(saved[wanted.value])),
     high: !high ? '' : high.until ? t('check.money.too_high', { name: high.name, date: day(high.until) })
       : t('check.money.too_high_now', { name: high.name }),
-    note: t('check.money.note', { parts: t(`check.money.${parts}`), price }),
+    note: t(more ? 'check.money.note_more' : 'check.money.note', { parts: t(`check.money.${parts}`), price }),
     unsure: data.export_missing ? t('check.money.no_export') : '',
     year: data.period.whole_year ? t('check.money.year') : t('check.money.months', { count: data.months }),
   }
@@ -96,7 +99,7 @@ const span = computed<Span>(() => (money.value ? wanted.value : 'year'))
 
     <div v-if="money" class="pc-box ck-money" data-block="money">
       <div>
-        <p>{{ t('check.money.title') }}</p>
+        <p>{{ money.title }}</p>
         <p class="ck-big" aria-live="polite" aria-atomic="true">{{ money.amount }}</p>
         <p class="ck-small">{{ money.note }}</p>
         <p v-if="money.high" class="ck-small" data-note="too_high">{{ money.high }}</p>

@@ -30,6 +30,11 @@ FIELDS = {'fixed_price_ct': ('fixed_price', .01), 'feed_in_ct': ('feed_in', .01)
           'new_feed_in_ct': ('new_feed_in', .01), 'surcharge_ct': ('surcharge', .01),
           'reduction_eur': ('reduction', 1.), 'marketing_fee_eur': ('marketing_fee', 1.),
           'solar_cost_eur': ('solar_cost', 1.), 'storage_cost_eur': ('storage_cost', 1.)}
+# What the person can choose besides: what the storage may do, one of ``year.MODES``.
+MODE = 'storage_mode'
+# A storage sold to the grid when more than this share of what it gave went there beyond the sun of the hour: less can
+# come from meters that count at other moments than each other.
+SOLD_SHARE = .05
 
 
 def flow_statistics(sources):
@@ -67,24 +72,40 @@ def flow_statistics(sources):
     return result
 
 
-def usable_share(min_soc):
-    """The share of the size on the label that the lowest state of charge leaves."""
-    value = number(min_soc)
-    return 1. - min(max(value or 0., 0.), 50.) / 100
+def battery(capacity_wh, min_soc=None, max_soc=None, charge_w=None, discharge_w=None, grid_w=None):
+    """``(Battery, (lowest, highest charge in percent), assumed)`` of the configured storage, None without a known size.
 
-
-def battery(capacity_wh, min_soc, charge_w, discharge_w):
-    """``(Battery, usable share)`` of the configured storage, None without a known size.
-
-    The calculation knows one power for both directions, so it takes the smaller of the two."""
+    A power of 0 counts: such a storage does not charge, give or take anything from the grid. ``assumed`` names what is
+    not known or contradicts itself, so that something usual counts: 'window' (the whole storage), 'power' (full in two
+    hours) and 'grid' (from the grid it charges as fast as from the sun)."""
     capacity = number(capacity_wh)
     if capacity is None or capacity < 500:
         return None
-    usable = usable_share(min_soc)
-    size = capacity / 1000 * usable
-    limits = [value / 1000 for value in (number(charge_w), number(discharge_w)) if value and value > 0]
-    power = min(limits) if limits else min(10., max(2.5, size / 2))
-    return Battery(size, power, power), usable
+    low, high = number(min_soc), number(max_soc)
+    known = low is not None and high is not None and 0 <= low < high <= 100
+    window = (low, high) if known else (0., 100.)
+    size = capacity / 1000 * (window[1] - window[0]) / 100
+    powers = [value / 1000 if value is not None and value >= 0 else None
+              for value in map(number, (charge_w, discharge_w, grid_w))]
+    charge, give = (y.usual_power(size) if power is None else power for power in powers[:2])
+    grid = charge if powers[2] is None else min(powers[2], charge)
+    assumed = [name for name, missing in (('window', not known), ('power', None in powers[:2]),
+                                          ('grid', powers[2] is None)) if missing]
+    return Battery(size, charge, grid, discharge_power=give), window, assumed
+
+
+def sold_from_storage(year):
+    """Whether the storage evidently fed into the grid: more went there than the sun gave in the hour."""
+    sold = sum(max(0., fed - sun) for fed, sun in zip(year.exported, year.solar))
+    return sold > SOLD_SHARE * sum(year.discharged)
+
+
+def usual_modes(battery, sells):
+    """What the storage probably may do (``year.MODES``), of several the cheapest counts: no charging from the grid where
+    EOS allows none, and selling unless the house sells at the exchange without its storage (``sells``). One that may do
+    both can still leave the grid alone: then there is a premium for what it sells."""
+    buys = battery is None or battery.grid_power > 0
+    return (('both', 'sell') if buys else ('sell',)) if sells else ('grid' if buys else 'solar',)
 
 
 def steerable(own, charge_w, device):
@@ -176,11 +197,16 @@ def own_tariff(fixed_ct, prices_ct, market, zone, now):
 
 
 def checked_assumptions(values):
-    """``{name: number}`` as set on the page; unknown names and numbers out of range are refused."""
-    if not isinstance(values, dict) or values.keys() - LIMITS.keys():
+    """``{name: number}`` as set on the page, and what the storage may do; unknown names and values are refused."""
+    if not isinstance(values, dict) or values.keys() - LIMITS.keys() - {MODE}:
         raise ValueError('Invalid assumptions')
     result = {}
     for name, value in values.items():
+        if name == MODE:
+            if value not in tuple(y.MODES):
+                raise ValueError('Invalid use of the storage')
+            result[name] = value
+            continue
         parsed = None if isinstance(value, bool) else number(value)
         low, high = LIMITS[name]
         if parsed is None or not low <= parsed <= high:
@@ -208,7 +234,7 @@ def assumptions(chosen, solar=True, storage=True, feed_in_ct=None, never_feeds_i
         usual['feed_in'] = usual['new_feed_in'] = 0.
     if price_ct is not None:
         usual['fixed_price'] = price_ct / 100
-    changed = {FIELDS[name][0]: value * FIELDS[name][1] for name, value in chosen.items()}
+    changed = {FIELDS[name][0]: value * FIELDS[name][1] for name, value in chosen.items() if name in FIELDS}
     return y.Assumptions(**{**usual, **changed})
 
 

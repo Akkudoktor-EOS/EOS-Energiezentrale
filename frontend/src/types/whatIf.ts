@@ -9,6 +9,31 @@ export type AssumptionName =
   | 'fixed_price_ct' | 'feed_in_ct' | 'new_feed_in_ct' | 'surcharge_ct' | 'reduction_eur' | 'marketing_fee_eur' | 'solar_cost_eur'
   | 'storage_cost_eur'
 
+/** What the storage does: charge solar only, also from the grid, solar only and sell, or charge from the grid and sell. */
+export type StorageMode = 'solar' | 'grid' | 'sell' | 'both'
+
+/** How much more or less a storage has to do than today's, in percent. */
+export interface WhatIfChange {
+  readonly case: 'less' | 'same' | 'more'
+  readonly value: number
+}
+
+/** What the plan of one step does: kWh, EUR and hours. */
+export interface WhatIfUse {
+  readonly bought: number
+  readonly spent: number
+  readonly sold: number
+  readonly earned: number
+  /** Solar power nothing took, null when nobody knows what there was. */
+  readonly unused: number | null
+  /** What the storage gives, its hours nearly full and what it gives per kWh of its size; null without a storage. */
+  readonly given: number | null
+  readonly high_hours: number | null
+  readonly per_kwh: number | null
+  /** Against today's storage in percent; null without one. */
+  readonly work: WhatIfChange | null
+}
+
 export interface WhatIfField {
   readonly value: number
   readonly usual: number
@@ -39,6 +64,13 @@ export interface WhatIfTable {
   readonly enough_month: readonly boolean[]
   /** What new modules feed in earns something: only then most of what they bring comes in spring and summer. */
   readonly surplus_paid: boolean
+  /** What the storage does in this calculation. */
+  readonly mode: StorageMode
+  /** What twice the power saves instead of more kWh, in EUR; null when not calculated. */
+  readonly faster: Readonly<Record<Span, number>> | null
+  /** Per row of more solar and step of more storage; `[0][0]` is the system of today. */
+  readonly use_year: readonly (readonly WhatIfUse[])[]
+  readonly use_month: readonly (readonly WhatIfUse[])[]
 }
 
 export interface WhatIfTariffCost {
@@ -49,9 +81,11 @@ export interface WhatIfTariffCost {
 }
 
 export interface WhatIfTariffTile {
-  /** Another tariff is clearly cheaper, today's is clearly cheaper than a fixed price, neither, or today's is unknown. */
-  readonly case: 'cheaper' | 'beats_fixed' | 'fits' | 'unknown'
-  /** The cheapest tariff; today's for 'beats_fixed' and 'fits'. */
+  /** Another tariff is clearly cheaper, today's is clearly cheaper than a fixed price, neither, today's is unknown, or it
+   * depends on the fee of selling at the exchange, which nobody entered. */
+  readonly case: 'cheaper' | 'beats_fixed' | 'fits' | 'unknown' | 'fee'
+  /** The cheapest tariff, or for 'cheaper' the one that has what is new with it; today's for 'beats_fixed', 'fits' and
+   * 'fee'. */
   readonly key: TariffKey
   /** EUR: what the cheaper one saves, or what today's saves against the fixed price; else null. */
   readonly value: number | null
@@ -61,10 +95,44 @@ export interface WhatIfTariffTile {
   readonly good: readonly TariffKey[]
 }
 
+/** What selling at the exchange brings today's house, in whole EUR that add up. */
+export interface WhatIfExchangeMoney {
+  /** What the exchange pays, and what the feed-in rate would. */
+  readonly earned: number
+  readonly instead: number
+  /** How much more the power from the grid costs then; below 0 it costs less. */
+  readonly more: number
+  /** What is left before the fee of the marketer; below 0 a loss. */
+  readonly left: number
+}
+
+/** Selling at the exchange against the feed-in rate at the same prices of the grid; null for a time in which nothing
+ * changes. */
+export interface WhatIfExchange extends Readonly<Record<Span, WhatIfExchangeMoney | null>> {
+  /** The market premium is in it. */
+  readonly premium: boolean
+  /** The house sells at the exchange already. */
+  readonly sells_today: boolean
+  /** The person entered the fee of the marketer; else it is assumed. */
+  readonly fee_known: boolean
+}
+
 /** A solar meter that counted a storage as yield on days of the span; `until`: the last one, null while it still counts. */
 export interface WhatIfTooHigh {
   readonly name: string
   readonly until: string | null
+}
+
+/** What the calculation takes for today's storage. */
+export interface WhatIfStorage {
+  /** Lowest and highest charge in percent. */
+  readonly low: number
+  readonly high: number
+  readonly charge_kw: number
+  readonly discharge_kw: number
+  readonly grid_kw: number
+  /** What of it the settings do not say. */
+  readonly assumed: readonly ('window' | 'power' | 'grid')[]
 }
 
 export interface WhatIfResult {
@@ -98,9 +166,15 @@ export interface WhatIfResult {
   readonly export_missing: boolean
   /** Solar power that nothing took in the whole time, which the figures count; `counted` is false when nobody can say how
    * much it was, so what a storage brings is unknown, and `needs` names what is missing for it: the sun data, the right
-   * size of the system in EOS or the counter of a storage behind the modules. Null without any worth a word. */
-  readonly curtailed: { readonly counted: boolean, readonly kwh: number, readonly needs: 'sun' | 'size' | 'storage' | null } | null
-  /** What the system saves, null without a saving or without today's price. `price_ct`: the price used for an unknown tariff. */
+   * size of the system in EOS or the counter of a storage behind the modules. Null without any worth a word; `kwh` is null
+   * while it is not counted. */
+  readonly curtailed: { readonly counted: boolean, readonly kwh: number | null, readonly needs: 'sun' | 'size' | 'storage' | null } | null
+  /** Nobody can say whether solar power stayed unused. */
+  readonly curtailed_open: boolean
+  /** Null without a storage. */
+  readonly storage: WhatIfStorage | null
+  /** What the system saves, 0 or below when it costs as much or more; null without a system or without today's price.
+   * `price_ct`: the price used for an unknown tariff. */
   readonly saved: {
     readonly year: number
     readonly month: number
@@ -109,6 +183,10 @@ export interface WhatIfResult {
   } | null
   /** The last 30 days as calculated and as the meter counted them. */
   readonly proof: { readonly calculated: number, readonly metered: number, readonly close: boolean } | null
+  /** Null where no tariff sells at the exchange. */
+  readonly exchange: WhatIfExchange | null
+  /** A storage is planned at changing prices, with weather and prices known: in everyday life it brings a little less. */
+  readonly foreseen: boolean
   readonly tables: Readonly<Partial<Record<TariffKey, WhatIfTable>>>
   /** Per row of more solar, what a storage would have had to hold on each day in kWh; empty without a storage. */
   readonly work: readonly (readonly number[])[]
@@ -165,6 +243,8 @@ export interface WhatIfReport {
   readonly tariff: { readonly state: 'recognised' | 'unknown' | 'needs_market' | 'abroad', readonly kind: string }
   readonly assumptions: Readonly<Record<AssumptionName, WhatIfField>>
   readonly limits: Readonly<Record<AssumptionName, readonly [number, number]>>
+  /** What the storage does, as chosen or else as calculated, and the choices; null without a result. */
+  readonly mode: { readonly value: StorageMode, readonly options: readonly StorageMode[] } | null
   readonly result: WhatIfResult | null
 }
 

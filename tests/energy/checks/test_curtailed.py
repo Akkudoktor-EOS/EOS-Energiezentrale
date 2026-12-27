@@ -22,6 +22,7 @@ def hints(item):
     (None, 'unknown', 'not_calculated'),
     ({'state': 'unknown', 'reason': 'no_export'}, 'unknown', 'no_export'),
     ({**FOUND, 'state': 'none'}, 'ok', 'not_curtailed'),
+    ({**FOUND, 'state': 'unclear', 'needs': 'sun', 'kwh': None, 'eur': None}, 'unknown', 'curtailed_unclear'),
 ))
 def test_without_a_finding_the_check_says_why(found, state, code):
     item = check_curtailed(found)
@@ -60,6 +61,7 @@ def test_the_numbers_come_along():
     ({'state': 'wanted', 'storage': False}, set()),
     ({'state': 'limited', 'storage': False}, set()),
     ({'state': 'uncounted', 'storage': False}, set()),
+    ({'state': 'uncounted', 'kwh': None, 'unwanted_kwh': None, 'recent_kwh': None, 'eur': None}, set()),
 ))
 def test_the_sentences_that_apply_besides(changed, expected):
     assert hints(check(**changed)) == expected

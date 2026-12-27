@@ -8,9 +8,10 @@ MIN_EUR = 1.
 
 
 def _hints(found, state):
-    """What applies besides, each one a sentence of the finding."""
-    whole, unwanted = found['unwanted_kwh'] >= NEARLY_ALL * found['kwh'], state == 'unwanted'
-    return {'curtailed_whole': unwanted and whole, 'curtailed_part': unwanted and not whole,
+    """What applies besides, each one a sentence of the finding; without an amount there is none."""
+    unwanted = state == 'unwanted'
+    whole = unwanted and found['unwanted_kwh'] >= NEARLY_ALL * found['kwh']
+    return {'curtailed_whole': whole, 'curtailed_part': unwanted and not whole,
             'curtailed_money': unwanted and found['eur'] >= MIN_EUR,
             # Another storage, missing in the energy dashboard, would have taken the power without being seen.
             'curtailed_storage': state in ('recent', 'unwanted') and not found['storage']}
@@ -25,6 +26,8 @@ def check_curtailed(found):
         return unknown('D13', found['reason'])
     if state == 'none':
         return fine('D13', 'not_curtailed')
+    if state == 'unclear':
+        return unknown('D13', 'curtailed_unclear')
     # What was not meant to be is known by the day it began, so hiding it does not hide the next time.
     mark = {'recent': found['recent_since'], 'unwanted': found['unwanted_since'], 'wanted': 'price'}.get(state, 'no_feed_in')
     # Without an amount there is nothing to draw.

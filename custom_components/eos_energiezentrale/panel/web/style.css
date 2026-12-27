@@ -1143,7 +1143,17 @@
 #eos-energy-design .ck-fields {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:8px 14px;margin:8px 0;}
 #eos-energy-design .ck-fields label {display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--dim);}
 #eos-energy-design .ck-fields em {font-style:normal;margin-left:6px;font-size:11px;font-weight:600;color:var(--ok);}
-#eos-energy-design .ck-fields input {width:100%;box-sizing:border-box;min-height:36px;}
+#eos-energy-design .ck-fields input,#eos-energy-design .ck-fields select {width:100%;box-sizing:border-box;min-height:36px;font:inherit;font-size:14px;padding:6px 8px;border:1px solid var(--edge);border-radius:6px;background:var(--surface2);color:var(--ink);}
+/* What the storage may do reads like a sentence, so it gets a row of its own. */
+#eos-energy-design .ck-fields [data-field="storage_mode"] {grid-column:1/-1;}
+#eos-energy-design .ck-fields [data-field="storage_mode"] select {max-width:420px;}
+/* Today and afterwards side by side; the names wrap, so that it fits a narrow screen. */
+#eos-energy-design .ck-change {width:100%;border-collapse:collapse;margin-top:6px;font-size:13px;font-variant-numeric:tabular-nums;}
+#eos-energy-design .ck-change th,#eos-energy-design .ck-change td {padding:6px 0 6px 8px;text-align:right;vertical-align:top;border-top:1px solid var(--edge);}
+#eos-energy-design .ck-change thead th,#eos-energy-design .ck-change thead td {border-top:0;color:var(--dim);font-size:12px;font-weight:400;}
+#eos-energy-design .ck-change tbody th {padding-left:0;text-align:left;font-weight:400;overflow-wrap:anywhere;}
+#eos-energy-design .ck-change span,#eos-energy-design .ck-change small {display:block;white-space:nowrap;}
+#eos-energy-design .ck-change small {font-size:12px;color:var(--dim);}
 @media(max-width:640px){
   #eos-energy-design .ck-tiles {grid-template-columns:repeat(2,minmax(0,1fr));}
   #eos-energy-design .ck-slider {grid-template-columns:minmax(0,1fr) auto;row-gap:2px;}

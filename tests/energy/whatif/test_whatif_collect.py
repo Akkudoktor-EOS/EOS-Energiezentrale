@@ -29,7 +29,7 @@ def test_consumption_is_the_balance_of_the_counters():
     assert len(year.load) == 130 * 24 - 1  # one hour less in the night of the clock change
     assert all(kwh == pytest.approx(1.2) for kwh in year.load)
     assert year.local[0] == ((2026, 1), 0) and year.local[-1] == ((2026, 5), 23)
-    assert year.market is None and len(year.months) == 6
+    assert year.market is None and {key for key, _ in year.local} == {(2026, month) for month in range(1, 6)}
 
 
 def test_a_short_gap_is_spread():

@@ -8,6 +8,7 @@ others the time between the rows of its tables and stops there when the integrat
 so that the page shows something right after a restart.
 """
 import asyncio
+from dataclasses import replace
 from datetime import datetime, timezone
 import json
 import logging
@@ -37,9 +38,9 @@ CHECK_WAIT_S = 300
 PAUSE_S = .005
 FILE = 'what_if.json'
 # Of the stored result; an older form is calculated again.
-VERSION = 3
-# A new storage in a house without one can use this share of its size.
-USUAL_USABLE = .9
+VERSION = 4
+# A new storage in a house without one is used between these charges, in percent.
+USUAL_WINDOW = (10., 100.)
 
 
 class Stopped(Exception):
@@ -74,8 +75,8 @@ def calculate(raw, chosen, market, stop):
     solar = raw['flows'].get('solar', [])
     if any(statistic in stored_too for statistic in solar):
         flows['roof'] = [hours for statistic, hours in zip(solar, flows['solar']) if statistic not in stored_too]
-    storage = inputs.battery(raw['capacity_wh'], raw['min_soc'], raw['charge_w'], raw['discharge_w']) \
-        if raw['storage'] else None
+    storage = inputs.battery(raw['capacity_wh'], raw['min_soc'], raw['max_soc'], raw['charge_w'], raw['discharge_w'],
+                             raw['grid_charge_w']) if raw['storage'] else None
     present = raw['storage'] or bool(raw['flows']['charged'] or raw['flows']['discharged'])
     sun = inputs.sun_by_hour(generation, now)
     lost, curtailed = look_for_curtailing(raw, flows, present, chosen, prices, sun, pause)
@@ -96,17 +97,27 @@ def calculate(raw, chosen, market, stop):
         missing = {'code': 'full_feed_in'}
     stored = {'computed_at': now.isoformat(), 'missing': missing, 'tariff': state, 'germany': raw['germany'],
               'own': {'kind': own.kind, 'by_hour': [round(value, 5) for value in own.by_hour]},
-              'selling': raw['selling'], 'curtailed': curtailed, 'result': None,
+              'selling': raw['selling'], 'curtailed': curtailed, 'storage': None, 'result': None,
               'usual': {'feed_in_ct': raw['feed_in_ct'],
                         'price_ct': inputs.mean_price(recorded) if stands_in else None}}
     if missing:
         return stored
-    plant = Plant(storage[0] if storage else None, storage[1] if storage else USUAL_USABLE,
-                  inputs.entered_power(raw['planes'], raw['check_items']), raw['selling'], raw['germany'],
+    battery, window, assumed = storage or (None, USUAL_WINDOW, [])
+    # Today's storage sells when the integration lets it or when it did; elsewhere the comparison asks what it could do.
+    sells = not raw['selling'] or raw['export_allowed'] or inputs.sold_from_storage(year)
+    modes = (chosen[inputs.MODE],) if inputs.MODE in chosen else inputs.usual_modes(battery, sells)
+    if battery is not None:
+        stored['storage'] = {'window': window, 'charge_kw': battery.power, 'discharge_kw': battery.discharge_power,
+                             'grid_kw': battery.grid_power, 'assumed': assumed}
+        if inputs.MODE in chosen and not battery.grid_power:
+            # The person asks what charging from the grid would bring, though EOS allows none.
+            battery = replace(battery, grid_power=battery.power)
+    locked = curtailment.worthless(curtailed)
+    plant = Plant(battery, window, inputs.entered_power(raw['planes'], raw['check_items']), raw['selling'], raw['germany'],
                   inputs.steerable(own, raw['charge_w'] if raw['storage'] else None, raw.get('controllable')),
-                  (raw.get('latitude') or 0) < 0, sum(stored_too.get(statistic, 0.) for statistic in solar))
+                  (raw.get('latitude') or 0) < 0, sum(stored_too.get(statistic, 0.) for statistic in solar), modes, locked)
     share = inputs.country_share(inputs.year_hours(facts, now, zone), sun)
-    stored['usual'].update(never_feeds_in=not feeds_in(year), curtailed=curtailment.worthless(curtailed))
+    stored['usual'].update(never_feeds_in=not feeds_in(year), curtailed=locked)
     assumed = inputs.assumptions(chosen, any(year.solar), plant.battery is not None, **stored['usual'])
     stored['result'] = what_if(year, facts, plant, inputs.chosen_tariff(own, chosen), assumed,
                                list(hourly(raw['short']).values()), share, pause)

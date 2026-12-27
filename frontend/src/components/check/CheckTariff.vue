@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import CheckAssumptions from '@/components/check/CheckAssumptions.vue'
 import CheckMarket from '@/components/check/CheckMarket.vue'
 import CheckWhatIfNote from '@/components/check/CheckWhatIfNote.vue'
@@ -20,15 +20,19 @@ const heading = computed(() => {
   const value = verdict.value
   if (!value) return t('check.tile.tariff')
   if (value.case === 'unknown') return t(`check.tariff.best.${value.key}`)
+  if (value.case === 'fee') return t('check.tariff.depends')
   if (value.case !== 'cheaper') return t('check.tariff.fits')
   return value.without ? t(`check.tariff.without.${value.without}`) : t(`check.tariff.was.${value.key}`)
 })
-/** Why today's tariff fits. */
+/** Why today's tariff fits, or what is missing to say so. */
 const reason = computed(() => {
   const data = result.value
   const value = verdict.value
   if (!data || !value) return ''
-  if (value.case === 'beats_fixed') return t('check.tariff.fits_fixed', { value: texts.euro(value.value!), when: texts.when(props.span, data) })
+  if (value.case === 'beats_fixed') {
+    return t(data.foreseen ? 'check.tariff.fits_fixed_most' : 'check.tariff.fits_fixed', { value: texts.euro(value.value!), when: texts.when(props.span, data) })
+  }
+  if (value.case === 'fee') return t('check.tariff.depends_why')
   return value.case === 'fits' ? t('check.tariff.fits_even') : ''
 })
 const sub = computed(() => {
@@ -77,6 +81,23 @@ const bars = computed(() => {
 })
 const included = computed(() => bars.value.some(bar => bar.key === 'section14a' || bar.key === 'marketing'))
 const limited = computed(() => result.value?.steerable === false && bars.value.some(bar => bar.key === 'section14a'))
+
+/** What selling at the exchange brings against the feed-in payment, to hold against the own bill; the fee stands apart,
+ *  because the bill has already deducted it. */
+const exchange = computed(() => {
+  const data = result.value
+  const money = data?.exchange?.[props.span]
+  if (!data || !money) return ''
+  const eur = (value: number) => t('check.what.eur', { value: texts.exact(Math.abs(value)) })
+  const lines = [t(data.exchange!.premium ? 'check.tariff.exchange_premium' : 'check.tariff.exchange', { earned: eur(money.earned), instead: eur(money.instead) })]
+  if (money.more) lines.push(t(money.more > 0 ? 'check.tariff.exchange_more' : 'check.tariff.exchange_less', { value: eur(money.more) }))
+  const left = money.left > 0 ? 'check.tariff.exchange_left' : money.left ? 'check.tariff.exchange_loss' : 'check.tariff.exchange_even'
+  return [...lines, t(left, { value: eur(money.left), when: texts.when(props.span, data) })].join(' ')
+})
+/** The fee in the bars while nobody entered it. */
+const fee = computed(() => (result.value?.exchange?.fee_known === false
+  ? t('check.tariff.fee_assumed', { value: t('check.what.eur', { value: texts.exact(report.value!.assumptions.marketing_fee_eur.value) }) }) : ''))
+const assumptions = ref<InstanceType<typeof CheckAssumptions> | null>(null)
 </script>
 
 <template>
@@ -95,12 +116,16 @@ const limited = computed(() => result.value?.steerable === false && bars.value.s
           <b>{{ bar.value }}</b>
         </li>
       </ul>
+      <p v-if="exchange" data-note="exchange">{{ exchange }}</p>
+      <p v-if="fee" class="ck-small" data-note="fee">
+        {{ fee }} <button type="button" class="ck-link" @click="assumptions?.enter('marketing_fee_eur')">{{ t('check.tariff.fee_enter') }}</button>
+      </p>
       <p v-if="axis.signed" class="ck-small" data-note="minus">{{ t('check.tariff.minus') }}</p>
       <p v-if="limited" class="ck-small" data-note="steerable">{{ t('check.tariff.not_steerable') }}</p>
-      <p class="ck-small">{{ t('check.tariff.steered') }}</p>
+      <p class="ck-small" data-note="steered">{{ t(result.foreseen ? 'check.tariff.steered_foreseen' : 'check.tariff.steered') }}</p>
       <p v-if="included" class="ck-small">{{ t('check.tariff.included') }}</p>
     </template>
-    <CheckAssumptions v-if="result" />
+    <CheckAssumptions v-if="result" ref="assumptions" />
     <CheckMarket v-if="report?.result && report.tariff.state !== 'needs_market'" />
   </article>
 </template>

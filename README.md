@@ -350,13 +350,13 @@ Der Reiter **Check** (auch über die Karte auf der Übersicht und aus den Einste
 die Anlage spart, darunter vier Bereiche:
 
 - **Läuft alles?** Was auffällt (meist mit einem Bild je Befund), was in Ordnung ist, was noch nicht
-  prüfbar ist und die offenen Meldungen. Hier steht auch, wann die Solaranlage abgeregelt wurde und was
-  davon vermutlich nicht gewollt war.
+  prüfbar ist und die offenen Meldungen. Hier steht auch, wann die Solaranlage nach der Schätzung
+  abgeregelt wurde und was davon vermutlich nicht gewollt war.
 - **Grundlast:** was immer läuft und was weniger Verbrauch, Einspeisen oder Balkonsolar bringt.
-- **Was wäre, wenn?** Was mehr Solar oder mehr Speicher gebracht hätte, mit den Jahren, bis es
-  bezahlt ist.
-- **Mein Tarif:** die Stromkosten des Hauses bei anderen Tarifen. Börsenpreise lädt die Integration
-  dafür erst nach einem Klick.
+- **Was wäre, wenn?** Was mehr Solar oder mehr Speicher gebracht hätte, auch wenn es ein Minus wäre,
+  mit den Jahren, bis es bezahlt ist, und was der Speicher dabei mehr oder weniger arbeitet.
+- **Mein Tarif:** die Stromkosten des Hauses bei anderen Tarifen, auch, was der Verkauf an der Börse
+  gegenüber der Vergütung bringt. Börsenpreise lädt die Integration dafür erst nach einem Klick.
 
 Die Zahl am Reiter zählt die Warnungen des Checks und die offenen Meldungen ab der Stufe Warnung. Der
 Check ändert nichts an der Anlage. Damit er einzelne Solaranlagen vergleichen kann, gehört jede mit
