@@ -1854,7 +1854,7 @@ die Berechnung benötigt keinen externen Kalenderdienst.
 
 ## Entwicklung
 
-Python 3.14.2 oder neuer; Tests gegen Home Assistant 2026.12.2:
+Python 3.14.2 oder neuer; Tests gegen Home Assistant 2026.12.3:
 
 ```sh
 python -m venv .venv
