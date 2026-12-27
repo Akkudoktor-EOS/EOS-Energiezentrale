@@ -4,7 +4,8 @@ Doku gehört zum Änderungsumfang. Nur die Stellen ändern, die das neue Verhalt
 
 | Änderung | Mitpflegen |
 |---|---|
-| Für Nutzer sichtbare Funktion, Einrichtung | `README.md` |
+| Für Nutzer sichtbare Funktion, Einrichtung | passende Themenseite in `docs/de/` (`setup`, `devices`, `control`, `costs`, `panel`, `troubleshooting`) |
+| Installation, Voraussetzungen, Teststand unterstützter Geräte | zusätzlich `README.md` (Englisch) und `README.de.md` (Deutsch), inhaltlich gleich und kurz halten |
 | Plugin, Plugin-Parameter, Plugin-API (`energy/sdk/`) | `docs/PLUGINS.md`, `energy/sdk/__init__.py`, `strings.json` + `translations/de.json`/`en.json`/`es.json` |
 | Victron, Deye, Fronius, Huawei usw. | jeweilige Seite in `docs/` |
 | EOS-Inbetriebnahme, EOS-API | `docs/EOS_SETUP.md`, `docs/EOS_COMPATIBILITY.md` |

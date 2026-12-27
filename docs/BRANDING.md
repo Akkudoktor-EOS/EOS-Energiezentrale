@@ -6,7 +6,7 @@ EOS-Repository [Akkudoktor-EOS/EOS](https://github.com/Akkudoktor-EOS/EOS):
 
 - Wortmarke „Der Akku Doktor – DIY Akkus & PV & EV“: `docs/_static/logo.png` und
   `logo_dark.png` (400 × 98 Pixel), hier als `docs/images/akkudoktor-logo.png` und
-  `docs/images/akkudoktor-logo-dark.png`. Die README zeigt je nach Farbschema die
+  `docs/images/akkudoktor-logo-dark.png`. Beide READMEs zeigen je nach Farbschema die
   helle oder die dunkle Variante.
 - Zeichen (zwei Pfeile): `src/akkudoktoreos/server/dash/assets/favicon/android-chrome-512x512.png`.
 

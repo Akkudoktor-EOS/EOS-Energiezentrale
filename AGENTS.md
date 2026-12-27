@@ -41,7 +41,9 @@ Abhängigkeitsupdates, ergänzt `CHANGELOG.md`:
 4. Das tatsächliche Verhalten beschreiben. Bei Dependency-Updates Abhängigkeit,
    bisherige und neue Version bzw. Commit sowie den betroffenen Einsatz nennen.
    Ein normales Versionsupdate nicht ohne Beleg als behobene Sicherheitslücke
-   darstellen. Dokumentation gehört ebenfalls zum Änderungsumfang.
+   darstellen. Dokumentation gehört ebenfalls zum Änderungsumfang: Funktionen auf
+   den Themenseiten in `docs/de/` beschreiben. `README.md` (Englisch) und
+   `README.de.md` (Deutsch) bleiben kurze Startseiten mit gleichem Inhalt.
 
 CI-Läufe veröffentlichen nichts. Einen Release startet jede Person mit Schreibrecht
 am Repository über **Actions → Release → Run workflow**: unter **Use workflow from**

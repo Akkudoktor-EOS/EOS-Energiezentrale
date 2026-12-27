@@ -171,7 +171,7 @@ Für Fahrzeuge gilt dasselbe mit dem freigegebenen Ladestrom; ein Befehl, der we
 Lesefehlers nicht gesendet wurde (`DeviceReadError`), reserviert nichts; startet ein Plugin ein Fahrzeug
 neu (`WallboxDriver.restarts`, siehe [PLUGINS.md](PLUGINS.md)), zählt das wie eine neue Freigabe.
 
-Haushaltsgeräte mit automatischem Start (siehe [README.md](../README.md), auch mit Programmauswahl wie bei
+Haushaltsgeräte mit automatischem Start (siehe [Geräte](de/devices.md#haushaltsgeräte-anlegen-und-einplanen), auch mit Programmauswahl wie bei
 Home Connect, die zusätzlich auf Fernstart und Bereitschaft des Geräts wartet und es auf Wunsch einmal je Start
 einschaltet) starten nur, wenn ihre
 mittlere Leistung noch in die Grenze passt. Wartet ein Start oder ist ein gestartetes Gerät noch
@@ -350,7 +350,7 @@ mit dem festen Grund `eos_external_planning` ab, die Aufrufer überspringen ihn 
 `energy/eos/measurements.py`); die Einrichtung (`EOSSetup.preview`/`apply`) und `guided.run`
 lehnen ab. Der Profil-Editor (`energy/adapters/eos_profiles.py`) bleibt unverändert. Fahrzeug
 und Haushaltsgeräte folgen allein dem Plan (`vehicle_plan_ready`, `Appliances._follow_plan`);
-siehe [README](../README.md#eos-wird-von-außen-geplant).
+siehe [Steuerung](de/control.md#eos-wird-von-außen-geplant).
 
 ## Probebetrieb
 
@@ -360,7 +360,7 @@ in einem Ringpuffer (100 je Bereich, nur im Arbeitsspeicher) und im Diagnosesens
 `shadow_battery` bzw. `shadow_vehicle`. Der Probebetrieb steht getrennt in
 `control_shadow.json`; `control_scope.json` zeigt den Bereich als aus, eine fehlende
 oder defekte Datei bedeutet aus. Beschreibung, Vergleich und Umstieg stehen in der
-[README](../README.md#probebetrieb-mitrechnen-ohne-zu-schreiben).
+[Steuerung](de/control.md#probebetrieb-mitrechnen-ohne-zu-schreiben).
 
 Technisch hält der Adapter je Bereich Schreibzugriffe zurück
 (`energy/control/shadow.py`); Treiber, Bestätigungen und Wiederholungen bleiben
