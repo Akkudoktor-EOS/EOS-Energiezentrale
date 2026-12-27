@@ -88,7 +88,7 @@ Other batteries, inverters and wallboxes can be connected through their Home Ass
 | Wrong or missing values, error messages | [Troubleshooting](docs/en/troubleshooting.md) |
 | Supported EOS versions | [EOS compatibility](docs/EOS_COMPATIBILITY.md) (German) |
 
-The other reference pages in `docs/`, such as the plugin page, are still in German.
+Most other reference pages in `docs/`, such as the plugin page, are still in German.
 
 ## Help and contributing
 

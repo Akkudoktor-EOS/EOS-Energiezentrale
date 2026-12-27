@@ -9,6 +9,7 @@ Doku gehört zum Änderungsumfang. Nur die Stellen ändern, die das neue Verhalt
 | Plugin, Plugin-Parameter, Plugin-API (`energy/sdk/`) | `docs/PLUGINS.md`, `energy/sdk/__init__.py`, `strings.json` + `translations/de.json`/`en.json`/`es.json` |
 | Victron, Deye, Fronius, Huawei usw. | jeweilige Seite in `docs/` |
 | EOS-Inbetriebnahme, EOS-API | `docs/de/eos-setup.md` und `docs/en/eos-setup.md`, `docs/EOS_COMPATIBILITY.md` |
+| Logo, Marke, Symbole | `docs/BRANDING.md` (nur Englisch) |
 | Logmeldungen, Diagnosen | `docs/LOGGING.md` |
 | CI, Release, Prüfbefehle | `docs/CI.md`, `AGENTS.md`, `CONTRIBUTING.md` (Befehle identisch halten) |
 | Entwicklungsumgebung, Teststruktur | `CONTRIBUTING.md` |

@@ -1,60 +1,54 @@
-# EOS Energiezentrale – Logo
+# EOS Energiezentrale – logo
 
-Die Energiezentrale ist ein Projekt von Akkudoktor EOS und verwendet dessen Logo
-mit Zustimmung von Andreas Schmitz (Der Akku Doktor). Die Quelle ist das
-EOS-Repository [Akkudoktor-EOS/EOS](https://github.com/Akkudoktor-EOS/EOS):
+The Energiezentrale is an Akkudoktor EOS project and uses its logo with the consent of
+Andreas Schmitz (Der Akku Doktor). The source is the EOS repository
+[Akkudoktor-EOS/EOS](https://github.com/Akkudoktor-EOS/EOS):
 
-- Wortmarke „Der Akku Doktor – DIY Akkus & PV & EV“: `docs/_static/logo.png` und
-  `logo_dark.png` (400 × 98 Pixel), hier als `docs/images/akkudoktor-logo.png` und
-  `docs/images/akkudoktor-logo-dark.png`. Beide READMEs zeigen je nach Farbschema die
-  helle oder die dunkle Variante.
-- Zeichen (zwei Pfeile): `src/akkudoktoreos/server/dash/assets/favicon/android-chrome-512x512.png`.
+- Wordmark “Der Akku Doktor – DIY Akkus & PV & EV”: `docs/_static/logo.png` and
+  `logo_dark.png` (400 × 98 pixels), here as `docs/images/akkudoktor-logo.png` and
+  `docs/images/akkudoktor-logo-dark.png`. Both READMEs show the light or the dark variant,
+  depending on the color scheme.
+- Mark (two arrows): `src/akkudoktoreos/server/dash/assets/favicon/android-chrome-512x512.png`.
 
-Die Apache-2.0-Lizenz des EOS-Repositorys gewährt keine Markenrechte. Die Nutzung
-der Marke in diesem Repository beruht auf der Zustimmung des Markeninhabers, nicht
-auf der Lizenz; Forks benötigen für die Marke eine eigene Zustimmung.
+The Apache 2.0 license of the EOS repository does not grant any trademark rights. The brand
+is used in this repository on the basis of the trademark owner's consent, not of the license;
+forks need their own consent to use the brand.
 
-## Zeichen im Panel
+## Mark in the panel
 
 - Master: `custom_components/eos_energiezentrale/panel/web/logo.svg`
-- Dunkelgrün: `#2B8A3C`
-- Hellgrün: `#00E83C`
+- Dark green: `#2B8A3C`
+- Light green: `#00E83C`
 
-Das SVG ist eine Vektorisierung des offiziellen 512-Pixel-Zeichens ohne eingebundene
-Schriftarten, Rasterbilder oder externe Ressourcen; Form und Farben entsprechen dem
-Original. Es bleibt auf hellen und dunklen Flächen lesbar und wird im Panel über das
-Symbol `logo.svg#mark` wiederverwendet: als Browser-Symbol, im Kopfbereich neben der
-übersetzbaren Wortmarke und in der Mitte des Energieflusses. Der Klick auf die Mitte
-öffnet weiterhin die gemeinsame Energieübersicht. Das Logo ist Bestandteil der
-versionierten UI-Dateien, damit Logo-Updates keinen separaten Browser-Cache
-zurücklassen.
+The SVG is a vectorized version of the official 512-pixel mark without embedded fonts, raster
+images or external resources; shape and colors match the original. It stays readable on light
+and dark surfaces and is reused in the panel through the symbol `logo.svg#mark`: as the browser
+icon, in the header next to the translatable wordmark and in the center of the energy flow.
+Clicking the center still opens the combined energy overview. The logo is one of the versioned
+UI files, so logo updates do not leave a separate browser cache behind.
 
-## Home Assistant: Geräte & Dienste
+## Home Assistant: Devices & services
 
-Die Integration liefert ihr Zeichen zusätzlich unter
-`custom_components/eos_energiezentrale/brand/` aus:
+The integration also ships its mark in `custom_components/eos_energiezentrale/brand/`:
 
-- `icon.png` und `icon@2x.png`: 256 × 256 und 512 × 512 Pixel mit transparentem
-  Hintergrund, gerendert aus dem SVG-Master.
+- `icon.png` and `icon@2x.png`: 256 × 256 and 512 × 512 pixels with a transparent background,
+  rendered from the SVG master.
 
-Das zweifarbige Zeichen ist auf hellen und dunklen Oberflächen lesbar; eigene
-`dark_icon`-Varianten sind daher nicht nötig, Home Assistant verwendet dann `icon.png`.
-Home Assistant unterstützt diese lokalen Brand-Dateien seit Version 2026.3 und
-verwendet das Icon auch als Logo, wenn keine separate Wortmarke vorhanden ist.
-Es ist kein zusätzlicher Manifest-Eintrag und kein Download von einem externen
-Bilddienst nötig. Bei manueller Installation den gesamten Integrationsordner
-einschließlich `brand` kopieren, Home Assistant neu starten und die Seite neu laden.
+The two-color mark is readable on light and dark surfaces, so separate `dark_icon` variants are
+not needed; Home Assistant then uses `icon.png`. Home Assistant has supported these local brand
+files since version 2026.3 and also uses the icon as the logo if there is no separate wordmark.
+No additional manifest entry and no download from an external image service is needed. For a
+manual installation, copy the whole integration folder including `brand`, restart Home Assistant
+and reload the page.
 
-Vorgaben: https://contributors.home-assistant.io/core/integrations/brands/
+Requirements: https://contributors.home-assistant.io/core/integrations/brands/
 
+## Sidebar icon
 
-## Seitenleisten-Symbol
-
-`panel/web/icons.js` registriert `eos-energy:logo` über Home Assistants
-Custom-Icon-Schnittstelle. Der Pfad ist die einfarbige Silhouette des Zeichens aus
-dem SVG-Master (Außenkontur und Innenfläche mit gegenläufiger Umlaufrichtung);
-Home Assistant färbt sie entsprechend dem Seitenleisten-Theme ein.
-Das Modul wird global und mit derselben Build-Version wie das Panel geladen,
-damit das Symbol auch vor dem ersten Öffnen des Panels verfügbar ist.
-Nach der Installation Home Assistant neu starten und das gesamte HA-Frontend
-neu laden. Eine zusätzliche Lovelace-Ressource ist nicht erforderlich.
+`panel/web/icons.js` registers `eos-energy:logo` through Home Assistant's custom icon interface.
+The path is the single-color silhouette of the mark from the SVG master (outer contour and inner
+area with opposite winding directions); Home Assistant colors it to match the sidebar theme.
+The module is loaded globally and with the same build version as the panel, so the icon is
+available even before the panel is opened for the first time. After the installation, restart
+Home Assistant and reload the entire Home Assistant frontend. No additional Lovelace resource is
+required.
