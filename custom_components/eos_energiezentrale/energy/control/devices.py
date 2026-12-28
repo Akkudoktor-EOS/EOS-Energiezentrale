@@ -6,7 +6,6 @@ import json
 import re
 
 from ..sdk.contracts import BatteryDriver, BatteryFeatures, BatteryReading, PluginInfo, Measurement
-from ..sdk.contracts import BatteryCommand
 from ..sdk.failures import GridChargeUnavailable
 from .drivers import BATTERY_DRIVERS, INVERTER_DRIVERS
 from .plugin_registry import describe
@@ -151,7 +150,7 @@ class DeviceSite(BatteryDriver):
             except (OSError,ValueError) as error:
                 value=None;read_error=type(error).__name__
             measurements=value.measurements if value else {}
-            def get(key):
+            def get(key,measurements=measurements):
                 return measurements[key].value if key in measurements else None
             snapshots.append({'name':row['name'],'id':row['id'],'battery':row['kind']=='battery',
                 'capacity_wh':row.get('capacity_wh'),'solar':get('solar'),'ac':get('inverter_ac'),

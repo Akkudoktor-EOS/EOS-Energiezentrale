@@ -15,7 +15,7 @@ from urllib.error import HTTPError, URLError
 
 from ..sdk.failures import BackendError
 from ..sdk.http import request
-from .setup import BIDDING_ZONES, MAX_PRICE_ZONES, PLANE_FIELDS
+from .setup import BIDDING_ZONES as BIDDING_ZONES, MAX_PRICE_ZONES, PLANE_FIELDS  # re-exported for the guided setup
 
 _LOGGER = logging.getLogger(__name__)
 # Planning with OHMRAKEL42 takes seconds to a minute on small computers; the first run of a fresh EOS also loads

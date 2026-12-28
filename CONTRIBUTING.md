@@ -54,6 +54,8 @@ python -m venv .venv
 python -m pip install -r requirements-dev.txt -r requirements-test.txt
 python -m pytest -q -n auto --cov=custom_components.eos_energiezentrale --cov-branch
 node --test tests/js/*.test.cjs
+python -m ruff check custom_components tools
+python -m mypy
 python -m bandit -r custom_components tools -ll
 python -m pip_audit -r requirements-dev.txt -r requirements-test.txt --strict
 python tools/release.py validate

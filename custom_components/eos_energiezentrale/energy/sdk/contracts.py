@@ -104,7 +104,7 @@ class InverterDriver(ABC):
     configuration: ClassVar[tuple[PluginField, ...]]
     ids: Mapping[str, str]
 
-    def close(self) -> None:
+    def close(self) -> None:  # noqa: B027 - optional for plugins
         """Close connections of the plugin once control has ended; by default there are none."""
 
     def read(self, states: dict, now: datetime) -> InverterReading:
@@ -224,7 +224,7 @@ class BatteryDriver(ABC):
         """False while the storage would refuse a grid charge (``GridChargeUnavailable``); known without a request."""
         return True
 
-    def close(self) -> None:
+    def close(self) -> None:  # noqa: B027 - optional for plugins
         """Close connections of the plugin once control has ended; by default there are none."""
 
     def read(self, states: dict, now: datetime) -> BatteryReading:
@@ -299,7 +299,7 @@ class WallboxDriver(ABC):
         """(name or None, driver) of every device this driver writes to; one for most plugins."""
         return ((None, self),)
 
-    def close(self) -> None:
+    def close(self) -> None:  # noqa: B027 - optional for plugins
         """Close connections of the plugin once control has ended; by default there are none."""
 
     def read(self, states: dict, now: datetime) -> WallboxReading:
@@ -379,7 +379,7 @@ class WallboxDriver(ABC):
         self._stop_sent = None
         state = wallbox_reading(state)
         amps = charging_current(amps,state)
-        if self._hold(amps,state) is not None:
+        if self._hold(amps,state) is not None:  # type: ignore[func-returns-value]  # checks third-party plugins
             raise PluginContractError("Wallbox hold must return None")
 
     def _hold(self, amps: float, state: WallboxReading) -> None:

@@ -154,6 +154,15 @@ def test_ci_runs_only_checks_and_never_publishes():
     assert "'stable' || 'dev'" in jobs['release_metadata']['steps'][-1]['env']['CHANNEL']
 
 
+def test_lint_and_types_are_required():
+    _, _, jobs = workflow('ci.yml')
+    commands = [step.get('run', '') for step in jobs['lint']['steps']]
+    assert 'python -m mypy' in commands
+    assert any(command.startswith('python -m ruff check') for command in commands)
+    assert 'lint' in jobs['required']['needs']
+    assert 'test "$LINT" = success' in jobs['required']['steps'][0]['run']
+
+
 def test_every_merge_on_main_is_checked_completely():
     concurrency = yaml.safe_load((ROOT/CI).read_text(encoding='utf-8'))['concurrency']
     assert concurrency['group'] == ("ci-${{ github.workflow }}-${{ github.event_name }}-"

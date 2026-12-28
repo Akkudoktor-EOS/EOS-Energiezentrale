@@ -127,7 +127,7 @@ class EOS:
             for hour in range(ems_hours):
                 begin = midnight + timedelta(hours=hour)
                 day = model.day_of(begin.astimezone(model.ZONE).date())
-                values.append(round(hourly_average(lambda moment: function(moment.astimezone(model.ZONE), day), begin), 1))
+                values.append(round(hourly_average(lambda moment, day=day: function(moment.astimezone(model.ZONE), day), begin), 1))
             return values
 
         price = [model.price_ct((midnight + timedelta(hours=h)).astimezone(model.ZONE),
@@ -165,7 +165,6 @@ class EOS:
         }
 
     def plan(self, now):
-        start = self.start(now)
         instructions = []
         for slot in self.forecast(now):
             when = slot['time'].isoformat()
