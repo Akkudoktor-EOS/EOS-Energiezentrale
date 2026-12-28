@@ -26,7 +26,7 @@ class OCPPWallbox(WallboxDriver):
         PluginField('bind_address', 'Local HA IP address for the OCPP server', 'text', default='127.0.0.1'),
         PluginField('port', 'OCPP WebSocket port (one port per charge point)', 'number', default=9000),
         PluginField('charge_point_id', 'Charge point identity (URL and Basic Auth username)', 'text', default='wallbox'),
-        PluginField('password', 'OCPP password (at least 16 characters; re-enter when editing)', 'password', required=False, default=''),
+        PluginField('password', 'OCPP password (at least 16 characters; empty when editing: unchanged)', 'password', required=False, default=''),
         PluginField('password_env', 'Alternative: environment variable with OCPP password', 'text', required=False, default='EOS_OCPP_PASSWORD'),
         PluginField('connector', 'Connector ID', 'number', default=1),
         PluginField('phases', 'Connected phases', 'choice', default='3', choices=('1','3')),

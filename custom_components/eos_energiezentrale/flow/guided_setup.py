@@ -119,7 +119,7 @@ def answers_from(loaded, location, stored=None):
     answers = {**DEFAULT_ANSWERS, 'latitude': location['latitude'], 'longitude': location['longitude']}
     if draft.get('latitude') is not None and draft.get('longitude') is not None:
         answers.update(latitude=draft['latitude'], longitude=draft['longitude'])
-    answers['planes'] = [guided.plane(row.get('name') or f'PV {index}', row['peakpower'], row['surface_azimuth'], row['surface_tilt'])
+    answers['planes'] = [guided.stored_plane(row, index)
                          for index, row in enumerate(draft.get('planes') or (), 1)
                          if all(isinstance(row.get(key), (int, float)) for key in ('peakpower', 'surface_azimuth', 'surface_tilt'))]
     # Without a price source in EOS the draft only holds what the setup of EOS would start with
@@ -233,7 +233,7 @@ class GuidedSetupMixin:
         return {'latitude': self.hass.config.latitude, 'longitude': self.hass.config.longitude,
                 'timezone': self.hass.config.time_zone}
 
-    # "Einrichtung erneut ausführen": what is set is shown ("Zurzeit: …"), planes can be replaced.
+    # "Einrichtung erneut ausführen": what is set is shown ("Zurzeit: …").
     rerun = False
 
     async def async_step_site(self, user_input=None):
@@ -262,15 +262,18 @@ class GuidedSetupMixin:
             kwp = user_input.get('kwp')
             if not adding:
                 self.answers['inverter_kw'] = float(user_input['inverter_kw']) if user_input.get('inverter_kw') else None
-            if user_input.get('replace'):
-                planes.clear()
             if kwp in (None, ''):
+                if user_input.get('replace'):
+                    # Nothing to replace the planes with: they stay until a size is entered.
+                    return await self.pv_form({'kwp': 'replace_size_missing'}, user_input)
                 if adding or user_input.get('more'):
                     # A further roof was announced: without its size it cannot be planned.
                     return await self.pv_form({'kwp': 'kwp_missing'}, user_input)
             elif not float(kwp) > 0:
                 return await self.pv_form({'kwp': 'kwp_missing'}, user_input)
             else:
+                if user_input.get('replace'):
+                    planes.clear()
                 planes.append(guided.plane(f'PV {len(planes) + 1}', float(kwp), DIRECTIONS.get(user_input.get('direction'), 180),
                                            user_input.get('tilt', 30)))
             self.adding_plane = bool(user_input.get('more')) and len(planes) < MAX_PLANES
@@ -295,8 +298,8 @@ class GuidedSetupMixin:
             fields[vol.Optional('inverter_kw', **suggest(given.get('inverter_kw') or self.answers.get('inverter_kw')))] = (
                 number(0.1, 1000, 0.1, 'kW'))
         fields[vol.Required('more', default=False)] = selector.BooleanSelector()
-        if planes and self.rerun and not getattr(self, 'adding_plane', False):
-            fields[vol.Required('replace', default=False)] = selector.BooleanSelector()
+        if planes and not getattr(self, 'adding_plane', False):
+            fields[vol.Required('replace', default=bool(given.get('replace')))] = selector.BooleanSelector()
         language = flow_language(self)
         so_far = await self.hass.async_add_executor_job(planes_text, language, planes) if planes else ''
         note = await self.hass.async_add_executor_job(
