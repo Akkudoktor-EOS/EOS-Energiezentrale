@@ -96,7 +96,7 @@ Das Strom-Regelintervall begrenzt die Schreibfrequenz; eine neue Netzmessung nac
 letzten Schreibvorgang ist ebenfalls erforderlich.
 Ein unveränderter PV-Wert von 0 bis einschließlich 2 W bleibt nachts bis zu
 12 Stunden gültig, auch bei Sensoren mit kW-Einheit nach Umrechnung. Für
-PV-Leistung über 2 W gilt weiterhin die kurze Aktualitätsprüfung von 45 Sekunden.
+PV-Leistung über 2 W gilt weiterhin die kurze Aktualitätsprüfung von 45 Sekunden (einstellbar, siehe unten).
 Bei zeitweilig fehlendem Wert wird die PV-Quellenwarnung fünf Minuten
 zurückgestellt. Nach zuletzt 0–2 W gilt stattdessen die längere Frist bis
 12 Stunden nach dem ursprünglichen Messzeitpunkt. Der letzte kleine Wert bleibt
@@ -142,12 +142,34 @@ Grund (EOS nicht erreichbar, kein gültiger Plan, Ladestand unbekannt), das Prot
 Änderung. Der Ausfallschutz wechselt nur mit seiner Ursache; solange sie besteht, bleibt der
 Befehl gleich. Ausschalten der Speicherregelung gibt den Speicher weiterhin ganz zurück.
 
+### Höchstalter der Messwerte
+
+Ältere Messwerte gelten als fehlend. Für Quellen, die nur selten melden, etwa eine Cloud mit einem
+Wert alle fünf Minuten, lässt sich das Höchstalter unter **Regelung (Experte)** erhöhen:
+
+| Option | Messwert | Vorgabe und Minimum | Maximum |
+|---|---|---|---|
+| `grid_max_age_s` | Netzleistung | 45 s | 900 s |
+| `pv_max_age_s` | PV-Leistung | 45 s | 900 s |
+| `house_max_age_s` | Hausverbrauch | 120 s | 900 s |
+| `battery_power_max_age_s` | Lade- und Entladeleistung des Speichers | 120 s | 900 s |
+
+Der Wert muss größer sein als der Abstand zwischen zwei Meldungen. Er gilt für Werte aus
+Home-Assistant-Entitäten; Plugins mit eigener Verbindung bleiben unverändert.
+
+- **Anzeige und Speichersteuerung** verwenden das eingestellte Höchstalter, auch für das Netzladen
+  nach EOS-Plan. Steigt der Verbrauch zwischen zwei Meldungen, kann der Netzbezug bis zur nächsten
+  Meldung über der Netzbezugsgrenze liegen.
+- **E-Auto-Laden und automatische Starts von Haushaltsgeräten** behalten die Vorgaben. Mit einer
+  seltenen Quelle laden Wallboxen deshalb nur kurz nach jeder Meldung oder gar nicht.
+
 ## Netzbezugsgrenze
 
 `grid_limit_w` begrenzt den gesamten Netzbezug. Fahrzeuge und das Netzladen des Speichers
 teilen sich die Grenze. EOS kennt sie nicht und plant das Netzladen weiter mit voller
 Leistung; die Energiezentrale kürzt den Befehl auf das, was die übrigen Lasten übrig lassen.
-Ohne frischen Netzmesswert wird der Speicher nicht aus dem Netz geladen.
+Ohne gültigen Netzmesswert (siehe [Höchstalter der Messwerte](#höchstalter-der-messwerte)) wird der
+Speicher nicht aus dem Netz geladen.
 
 Geräte und Netzzähler melden zu verschiedenen Zeiten. Kurz nach einem Befehl kann das Gerät
 schon die neue Leistung zeigen und der Zähler noch die alte, oder umgekehrt. Damit dieselbe

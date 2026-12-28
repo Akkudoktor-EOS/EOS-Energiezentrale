@@ -3272,11 +3272,19 @@
           "command_settle_s": "Tiempo de espera de mediciones tras una orden de carga (segundos)",
           "display_hold_s": "Mantener las últimas lecturas durante (segundos; solo visualización)",
           "battery_soc_hold_h": "Mantener el último nivel de carga de la batería durante (horas; 0 = desactivado)",
+          "grid_max_age_s": "Antigüedad máxima de la potencia de red (segundos)",
+          "pv_max_age_s": "Antigüedad máxima de la potencia fotovoltaica (segundos)",
+          "house_max_age_s": "Antigüedad máxima del consumo de la casa (segundos)",
+          "battery_power_max_age_s": "Antigüedad máxima de la potencia de la batería (segundos)",
           "phase_wait_s": "Espera de estabilidad tras cambio de fases (s)",
           "vehicle_match_window_s": "Ventana de detección del vehículo (s)"
         },
         "data_description": {
           "battery_soc_hold_h": "Cuánto tiempo sigue siendo válido un nivel de carga que solo se informa al cambiar. Sin plan, el almacenamiento funciona en autoconsumo hasta el mínimo; con nivel de carga desconocido no se descarga.",
+          "grid_max_age_s": "De 45 a 900. Para fuentes que informan con poca frecuencia, p. ej. una nube cada cinco minutos: introduce más que su intervalo. Se aplica a valores de entidades de Home Assistant, para la visualización y el control del almacenamiento, incluida la carga desde la red. El límite de importación puede superarse entonces hasta la siguiente medición. La carga del coche y el arranque automático de electrodomésticos mantienen el valor corto predeterminado.",
+          "pv_max_age_s": "De 45 a 900. Como en la potencia de red.",
+          "house_max_age_s": "De 120 a 900. Como en la potencia de red.",
+          "battery_power_max_age_s": "De 120 a 900. Como en la potencia de red.",
           "vehicle_match_window_s": "Tiempo máximo entre \"enchufado\" en el wallbox y en el vehículo para una asignación automática."
         }
       },

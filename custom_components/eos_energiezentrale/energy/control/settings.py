@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from ..sdk.measurements import extended_ages
 from ..sdk.states import ENTITY
 from ..adapters.eos_api import EOS, EOS_TIMEOUT_S
 from ..adapters.influx import Influx
@@ -200,11 +201,12 @@ class Configuration:
             raise ValueError("Ungültiger technischer Parameter")
         if options["battery_type"] not in BATTERY_DRIVERS or options["wallbox_type"] not in WALLBOX_DRIVERS:
             raise ValueError("Unbekannter Hardwaretyp")
-        from .devices import DeviceSite, battery_driver, set_soc_hold
+        from .devices import DeviceSite, battery_driver, set_max_ages, set_soc_hold
         # Each area writes through its own adapter, which holds writes back in shadow mode.
         self.battery = battery_driver(options,self.area_adapter(ha,'battery'))
         hold_h = number(options.get('battery_soc_hold_h', 12))
         set_soc_hold(self.battery, hold_h * 3600 if hold_h is not None and 0 <= hold_h <= 48 else 12 * 3600)
+        set_max_ages(self.battery, extended_ages(options))
         if isinstance(self.battery,DeviceSite) and self.battery.requires_dispatch_context:
             # EOS plans a storage group as one battery: its power limits are the
             # sum of the configured devices, like its capacity, and replace the

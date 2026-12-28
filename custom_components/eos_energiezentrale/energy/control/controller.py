@@ -9,7 +9,7 @@ from math import isclose
 from threading import RLock
 from time import monotonic
 
-from ..sdk.states import reading
+from ..sdk.states import measurement_max_age, reading
 from ..measurements.consumption import ConsumptionBalance, apply_balance
 from ..sdk.contracts import BatteryCommand
 from ..model.domain import (
@@ -27,7 +27,7 @@ from ..views.presentation import daily_pv_forecast, heat_utilization, power_refe
 from .plugin_registry import describe
 from .devices import close_all
 from .alignment import ChargeTransitionDisplay, report_times
-from ..sdk.measurements import CAR_SOC_MAX_AGE_S
+from ..sdk.measurements import CAR_SOC_MAX_AGE_S, SOURCES, extended_ages
 from ..measurements.sources import resolve_sources
 from ..vehicles.limits import (
     VEHICLE_MAX_W, charging_profile, fixed_phases, optional_charger, plan_power, reported_box, vehicle_box,
@@ -165,6 +165,7 @@ class Controller:
         # since when and the next attempt ({'scope', 'since', 'retry'}).
         self.connection_pause = None
         self.live = {}
+        self.battery_samples = {}
         self.power_supply = None
         self.confirmed_grid = None
         # Last valid device reading per read area with its time, and the areas whose
@@ -839,6 +840,23 @@ class Controller:
     def grid_sample(self):
         """Time of the grid reading of this cycle."""
         return instant(self.source_configuration['sources'].get('grid', {}).get('sample'))
+
+    def vehicle_readings(self, live, now):
+        """``live`` as vehicle charging and automatic appliance starts may use it.
+
+        They react to the moment: a reading that only counts because of a raised maximum age
+        (``extended_ages``) is missing for them.
+        """
+        result = dict(live)
+        for key in extended_ages(self.config.options).keys() & {'solar', 'grid', 'battery_charge', 'battery_discharge'}:
+            if live.get(key) is None:
+                continue
+            sample = (self.battery_samples.get(key) if key in ('battery_charge', 'battery_discharge') else
+                      instant(self.source_configuration['sources'].get(key, {}).get('sample')))
+            limit = measurement_max_age(key, live[key], SOURCES[key][3] if key in SOURCES else 120)
+            if sample is None or not 0 <= (now - sample).total_seconds() < limit:
+                result[key] = None
+        return result
 
     def limit_import(self, command, grid, discharge, charge, reserved, now):
         """Keep grid charging of the storage within the import limit, see within_import_limit."""
@@ -1716,7 +1734,7 @@ class Controller:
             _LOGGER.info('Vehicle charging released by control after pause: reason=%s', self.car_pause_reason)
             self.car_pause_reason = None
 
-    def guard_held_wallbox(self, box, live, wanted, clock):
+    def guard_held_wallbox(self, box, live, wanted, now, clock):
         """Stop a held, released wallbox when fresh values of other devices require it.
 
         The held reading may be older than the last start, so a commanded power counts as
@@ -1729,7 +1747,8 @@ class Controller:
             self.held_stop = 'battery_support_floor'
         if not box.enabled and not self.commanded_car_w:
             return
-        reason = stop_reason(grid=live.get('grid'), grid_limit_w=self.config.options['grid_limit_w'],
+        reason = stop_reason(grid=self.vehicle_readings(live, now).get('grid'),
+                             grid_limit_w=self.config.options['grid_limit_w'],
                              pending=self.held_stop, vehicle_soc=self.soc, wanted=wanted)
         if reason is None:
             return
@@ -1890,10 +1909,12 @@ class Controller:
             ((self.config.battery, battery), (self.config.wallbox, box)), now, eos_prices=self.eos_prices)
         self.input_options = opts
         self.update_soc_mode()
-        self.pv_availability.observe(states, opts['pv_entity'], now)
+        ages = extended_ages(opts)
+        self.battery_samples = {'battery_charge': battery.charge_sample, 'battery_discharge': battery.discharge_sample}
+        self.pv_availability.observe(states, opts['pv_entity'], now, ages.get('solar', 45))
         measured = self.update_soc(states, box, now)
         car_range = self.update_range(states, now, measured)
-        live = {key: reading(states, opts[source + "_entity"], now, kind, age)
+        live = {key: reading(states, opts[source + "_entity"], now, kind, ages.get(key, age))
                 for key, source, kind, age in (("solar", "pv", "solar", 45), ("grid", "grid", "power", 45),
                                                ("house_total", "house", "power", 120), ("heat", "heat", "power", 120),
                                                ("price", "price", "price", 3600), ("co2_intensity", "co2", "co2", 7200))}
@@ -2039,7 +2060,7 @@ class Controller:
             self.vehicle_idle.update(box, planned > 0 or pv, clock, self.config.wallbox)
         elif car_enabled:
             self.vehicle_idle.keep()
-            self.guard_held_wallbox(box, live, planned > 0 or pv, clock)
+            self.guard_held_wallbox(box, live, planned > 0 or pv, now, clock)
         if (reason := self.vehicle_idle.active()) is not None:
             self.error_details[VEHICLE_IDLE] = {'reason': reason}
         increase = self.vehicle_increase(box, now) if car_enabled else 0
@@ -2169,21 +2190,22 @@ class Controller:
 
     def regulate_car(self, box, live, planned, pv, now, clock, states):
         daily, opts, driver = self.config.daily, self.input_options, self.config.wallbox
+        fresh = self.vehicle_readings(live, now)
         voltage = box.nominal_voltage or 230
         minimum_power = 6 * voltage
         fixed = fixed_phases(box, driver, daily)
         support_phases = 1 if daily['phase_auto'] and driver.features.phase_switching else fixed or box.phases
         support_minimum = minimum_power * (support_phases or 3)
-        values = [live.get(key) for key in ('solar','grid','battery_charge','battery_discharge')]
+        values = [fresh.get(key) for key in ('solar','grid','battery_charge','battery_discharge')]
         valid = (all(value is not None for value in values) and box.watts is not None
                  and box.plugged and box.phases in (1,3) and box.amps is not None
                  and box.step is not None and box.maximum is not None
                  and (not optional_charger(driver) or
                       self.vehicle_profile is not None and self.vehicle_profile[-1]))
-        pv_balance = (box.watts - live['grid'] - live['battery_discharge']
-                      + live['battery_charge']) if valid else None
+        pv_balance = (box.watts - fresh['grid'] - fresh['battery_discharge']
+                      + fresh['battery_charge']) if valid else None
         balance = pv_balance - daily['reserve_w'] if valid else None
-        surplus = min(max(0, live['solar']), balance) if valid else None
+        surplus = min(max(0, fresh['solar']), balance) if valid else None
         battery_driver = getattr(self, 'support_driver', getattr(self.config,'battery',None))
         features = getattr(battery_driver, 'features', None)
         support_floor = max(daily['battery_min_soc'],daily['battery_pv_min_soc'])
@@ -2201,7 +2223,7 @@ class Controller:
             soc=live.get('battery_soc'), floor=support_floor,
             wait=daily['battery_pv_wait_s'], clock=clock, surplus=surplus,
             minimum=support_minimum, required=support_minimum-balance if valid else 0,
-            capacity=opts.get('battery_discharge_w',0), grid=live.get('grid'),
+            capacity=opts.get('battery_discharge_w',0), grid=fresh.get('grid'),
             threshold=daily['battery_pv_surplus_w'], pv_balance=pv_balance,
             running=box.charging and self.pv_session)
         live['car_battery_support'] = supported
@@ -2231,32 +2253,32 @@ class Controller:
             self.candidate = self.phase_target = None
             return
         if (not box.plugged or box.phases is None or box.amps is None or not box.step or not box.maximum
-                or box.watts is None or live["grid"] is None or live["battery_discharge"] is None
-                or (pv and live["solar"] is None) or (not pv and planned <= 0)):
+                or box.watts is None or fresh["grid"] is None or fresh["battery_discharge"] is None
+                or (pv and fresh["solar"] is None) or (not pv and planned <= 0)):
             self.note_car_pause('vehicle_unplugged' if not box.plugged else
                                 'wallbox_phases_missing' if box.phases is None else
                                 'wallbox_current_missing' if box.amps is None else
                                 'wallbox_limits_missing' if not box.step or not box.maximum else
                                 'wallbox_power_missing' if box.watts is None else
-                                'grid_missing' if live['grid'] is None else
-                                'battery_discharge_missing' if live['battery_discharge'] is None else
-                                'solar_missing' if pv and live['solar'] is None else 'no_charge_demand', box)
-            self.stop_idle_wallbox(box, live['grid'])
+                                'grid_missing' if fresh['grid'] is None else
+                                'battery_discharge_missing' if fresh['battery_discharge'] is None else
+                                'solar_missing' if pv and fresh['solar'] is None else 'no_charge_demand', box)
+            self.stop_idle_wallbox(box, fresh['grid'])
             if not box.plugged or not pv and planned <= 0:
                 self.car_limited_at = self.phases_cut_at = None
             self.pv_session = False
             self.candidate = self.phase_target = None
             return
-        grid, discharge = live["grid"], max(0, live["battery_discharge"])
+        grid, discharge = fresh["grid"], max(0, fresh["battery_discharge"])
         sample = self.grid_sample()
         limit = (self.vehicle_profile[0] or 0) if optional_charger(driver) else VEHICLE_MAX_W
         # Only what the grid reading contains is free again; storage charging under way is not.
         importable = (self.metered_car(box, sample) + self.import_limit() - grid - 100
-                      - self.storage_increase(live.get('battery_charge'), now, grid))
+                      - self.storage_increase(fresh.get('battery_charge'), now, grid))
         hard = min(limit, max(0, importable - self.storage_power.metered_discharge(discharge, sample)))
         if supported:
             # The storage may go on discharging, but it follows a start only after a while.
-            hard = min(limit, max(0, min(importable, box.watts-grid+live['battery_charge']
+            hard = min(limit, max(0, min(importable, box.watts-grid+fresh['battery_charge']
                                          +opts['battery_discharge_w']-discharge-daily['reserve_w'])))
         if self.last_write is not None and grid<=opts["grid_limit_w"]:
             meter=states.get(opts["grid_entity"],{})
@@ -2281,7 +2303,7 @@ class Controller:
 
         solar_only = pv and planned == 0
         relative = solar_only and box.charging
-        surplus = (pv_budget(max(0, live["solar"]), grid, box.watts if box.enabled else 0,
+        surplus = (pv_budget(max(0, fresh["solar"]), grid, box.watts if box.enabled else 0,
                              discharge, daily["reserve_w"], box.phases if relative else None,
                              box.amps if relative else None, voltage) if pv else 0)
         maximum = min(opts["max_current_a"], box.maximum)

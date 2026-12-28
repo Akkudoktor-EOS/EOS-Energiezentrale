@@ -11,7 +11,7 @@ from ..sdk.states import reading, measurement_max_age
 from ..sdk.sanitiser import bounded
 from ..sdk.values import instant, number
 from ..eos.prices import EOSPrices, PRICE_MAX_AGE_S
-from ..sdk.measurements import SOURCES, grid_factor
+from ..sdk.measurements import SOURCES, extended_ages, grid_factor
 
 def turned(row):
     """The row of a sensor that counts export as positive, with import positive (the unit stays as it is).
@@ -39,10 +39,11 @@ def resolve_sources(options, states, providers, now, keys=None, eos_prices=None)
     backup = supply_view(supply, now)['state'] == 'backup'
     # Preserve metadata on a captured HA state batch (e.g. registry associations).
     opts, rows = dict(options), copy(states) if isinstance(states, dict) else dict(states)
-    sources = {}
+    sources, ages = {}, extended_ages(options)
     for key, (option, kind, unit, age) in SOURCES.items():
         if keys is not None and key not in keys:
             continue
+        age = ages.get(key, age)
         entity = options.get(option, "")
         if key == 'price' and entity == '@eos:price':
             entity = ''

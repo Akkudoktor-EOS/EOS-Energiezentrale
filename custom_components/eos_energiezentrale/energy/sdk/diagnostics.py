@@ -16,6 +16,11 @@ def entity_reading(plugin, states, now, key, kind, age, measurements, units=None
     entity=plugin.ids[key];row=states.get(entity,{})
     if kind == 'power' and tuple(measurements) == ('solar',):
         kind = 'solar'
+    extended = [getattr(plugin,'max_ages',{}).get(measurement) for measurement in measurements]
+    if extended and None not in extended:
+        age = max(age, min(extended))
+        # The checks of the whole reading follow; only values read from entities may be older.
+        plugin.__dict__.setdefault('_entity_ages',{}).update(dict.fromkeys(measurements, age))
     age = measurement_max_age(kind, row.get('state'), age, row.get('attributes',{}).get('unit_of_measurement'))
     value=reading(states,entity,now,kind,age)
     stamp=report_time(states,entity)

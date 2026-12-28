@@ -3,6 +3,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from time import monotonic
+from types import MappingProxyType
 from typing import ClassVar, Mapping
 
 from .write_report import WriteDurability, report_write
@@ -99,6 +100,8 @@ class InverterReading:
 class InverterDriver(ABC):
     """Read-only generation device, with the same measurement safety boundary."""
     provides_site_consumption: ClassVar[bool] = False
+    #: See ``BatteryDriver.max_ages``.
+    max_ages: Mapping[str, float] = MappingProxyType({})
     measurement_keys: ClassVar[tuple[str, ...]] = ("solar", "inverter_ac")
     info: ClassVar[PluginInfo]
     configuration: ClassVar[tuple[PluginField, ...]]
@@ -114,7 +117,8 @@ class InverterDriver(ABC):
             value = self._read(states, now)
             if not isinstance(value, InverterReading):
                 raise PluginContractError("Inverter plugin must return InverterReading")
-            return replace(value, measurements=checked_measurements(value.measurements, self.measurement_keys, now)), value
+            return replace(value, measurements=checked_measurements(value.measurements, self.measurement_keys, now,
+                                                                    getattr(self, '_entity_ages', None))), value
         return checked_plugin_read(self, now, collect)
 
     def has_storage(self) -> bool:
@@ -193,6 +197,8 @@ class BatteryDriver(ABC):
     soc_max_age: ClassVar[int] = 120
     #: Seconds a SoC entity that reports only on change stays valid (0: off); set by control.
     soc_hold_s: float = SOC_HOLD_S
+    #: Maximum ages of readings from Home Assistant entities above the defaults (``extended_ages``); set by control.
+    max_ages: Mapping[str, float] = MappingProxyType({})
     measurement_keys: ClassVar[tuple[str, ...]] = ("battery_soc", "battery_charge", "battery_discharge")
     info: ClassVar[PluginInfo]
     configuration: ClassVar[tuple[PluginField, ...]]
@@ -242,9 +248,11 @@ class BatteryDriver(ABC):
                     raw = replace(raw, soc_sample=self._soc_held_sample)
                 limit = self.soc_hold_s if isinstance(self.soc_hold_s,(int,float)) and not isinstance(self.soc_hold_s,bool) else 0
                 hold = min(max(limit, self.soc_max_age + DEVICE_READ_GRACE_S), SOC_HOLD_MAX_S)
-            result = battery_reading(raw,now,soc_max_age=self.soc_max_age,soc_hold_s=hold)
+            ages = getattr(self, '_entity_ages', {})
+            result = battery_reading(raw,now,soc_max_age=self.soc_max_age,soc_hold_s=hold,
+                                     power_max_age=ages.get('battery_charge',120))
             result = replace(result, soc_source='none' if result.soc is None else 'held' if held else 'measured')
-            return replace(result, measurements=checked_measurements(result.measurements, self.measurement_keys, now)), raw
+            return replace(result, measurements=checked_measurements(result.measurements, self.measurement_keys, now, ages)), raw
         return checked_plugin_read(self, now, collect)
 
     def apply(self, command: BatteryCommand, states: dict) -> None:
