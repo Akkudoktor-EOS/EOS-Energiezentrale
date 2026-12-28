@@ -127,7 +127,8 @@ def test_the_load_for_eos_is_without_the_cars_it_plans_itself():
     assert base_load(balance(5500, 3700)) == 1800 and base_load(balance(1500, 0)) == 1500
     assert base_load(balance(None, 0)) is None
     # A car that charges without a reading must not end up in the load; an unused mobile wallbox does not matter.
-    assert base_load(balance(5500, None)) is None and base_load(balance(1500, None), car_idle=True) == 1500
+    assert base_load(balance(5500, None)) is None and base_load(balance(1500, None), unread_car_w=0) == 1500
+    assert base_load(balance(5500, None), unread_car_w=3700) == 1800
     # PV into a storage that is not set up looks like consumption; the house sensor contradicts it.
     assert base_load({**balance(3000, 0), 'deviation_since': NOW.isoformat()}) is None
 
@@ -141,6 +142,21 @@ def test_only_keys_eos_knows_are_sent_and_unknown_keys_are_reported_once(caplog)
     assert [key for key, *_ in eos.writes] == ['battery1-soc-factor', 'battery1-soc-factor']
     assert caplog.text.count('eos_measurement_keys_missing') == 1 and 'ev9-soc-factor' in caplog.text
     assert sync.diagnostics() == {'supported': True, 'keys': ['battery1-soc-factor'], 'missing': ['ev9-soc-factor'], 'sent_at': NOW.isoformat()}
+
+
+def test_a_missing_key_is_reported_once_although_its_value_comes_and_goes(caplog):
+    eos, sync = FakeEOS(keys=('battery1-soc-factor',)), MeasurementSync()
+    battery, load = Sample('battery1-soc-factor', .6), Sample(LOAD_METER_KEY, 0)
+    with caplog.at_level('INFO'):
+        for second in range(0, 160, 20):
+            sync.sync(eos, [battery, load] if second % 40 == 0 else [battery], NOW, second)
+        assert caplog.text.count('eos_measurement_keys_missing') == 1
+        # The setup entered the key: it is sent and no longer missing. Another unknown key is reported.
+        eos.keys = frozenset({'battery1-soc-factor', LOAD_METER_KEY})
+        sync.sync(eos, [battery, load], NOW, KEYS_INTERVAL_S)
+        assert LOAD_METER_KEY in [key for key, *_ in eos.writes] and sync.diagnostics()['missing'] == []
+        sync.sync(eos, [battery, load, Sample('ev9-soc-factor', .4)], NOW, KEYS_INTERVAL_S + 20)
+    assert caplog.text.count('eos_measurement_keys_missing') == 2
 
 
 def test_values_are_refreshed_every_interval_and_a_soc_change_is_sent_at_once():

@@ -1596,10 +1596,10 @@ class Controller:
         """No car charges at a mobile wallbox that does not answer because it is not in use."""
         return watts is None and optional_charger(self.config.wallbox) and self.vehicle_connected is False
 
-    def count_load(self, states, balance, now, car_idle):
+    def count_load(self, states, balance, now, unread_car_w):
         """Count the consumption of the house for the load forecast of EOS."""
         self.load_meter = self.load_counter.samples(states, self.config.options.get('house_energy_entity'),
-                                                    base_load(balance, car_idle), now)
+                                                    base_load(balance, unread_car_w), now)
 
     def measurement_exchange(self, now, clock, battery, box):
         """The call that sends the measurements of one cycle, or None; it uses nothing of the controller anymore.
@@ -1930,7 +1930,7 @@ class Controller:
                       car_enabled, heat_enabled)
         if getattr(self.config.battery, 'meter_only', False) is not True:
             # A fleet counts itself: its vehicle controllers see a reduced grid power.
-            self.count_load(states, live['balance'], now, self.car_idle(box.watts))
+            self.count_load(states, live['balance'], now, 0. if self.car_idle(box.watts) else None)
         live["battery"] = (battery.charge - battery.discharge
                            if battery.charge is not None and battery.discharge is not None else None)
         battery_ids=getattr(self.config.battery,"ids",{})

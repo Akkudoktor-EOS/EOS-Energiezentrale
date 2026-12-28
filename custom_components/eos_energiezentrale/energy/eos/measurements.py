@@ -64,17 +64,20 @@ def meter_reading(states, entity):
     return value * scale if value is not None and value >= 0 and scale is not None else None
 
 
-def base_load(balance, car_idle=False):
+def base_load(balance, unread_car_w=None):
     """Consumption in W without the cars, from the balance of the house; None while it is unknown.
 
-    EOS plans the charging of the cars itself and adds it to this load. ``car_idle``: no car can be charging,
-    although a (mobile) wallbox does not answer. While the balance does not fit the measured consumption (e.g. a
-    storage that is not set up, whose charging looks like consumption), neither value is taken; a notice says so.
+    EOS plans the charging of the cars itself and adds it to this load. ``unread_car_w``: what the cars draw while
+    the balance has no value because a (mobile) wallbox that is not in use does not answer. While the
+    balance does not fit the measured consumption (e.g. a storage that is not set up, whose charging looks like
+    consumption), neither value is taken; a notice says so.
     """
     total, car = balance['house_total'], balance['consumers']['car']
-    if balance.get('deviation_since') or total is None or car is None and not car_idle:
+    if car is None:
+        car = unread_car_w
+    if balance.get('deviation_since') or total is None or car is None:
         return None
-    return max(0., total - (car or 0.))
+    return max(0., total - car)
 
 
 class LoadCounter:
@@ -200,9 +203,10 @@ class MeasurementSync:
         self.failed_at = None
         if not self.supported:
             return False
-        missing = frozenset(sample.key for sample in samples if sample.key not in self.keys)
+        # A key stays missing until EOS knows it, also while there is no value for it: it is reported only once.
+        missing = (self.missing | {sample.key for sample in samples}) - self.keys
         if missing != self.missing:
-            if missing:
+            if missing - self.missing:
                 # Keys are built from configured EOS resource ids, never from measured values.
                 _LOGGER.info('EOS measurement keys not configured in EOS (eos_measurement_keys_missing): %s', ', '.join(sorted(missing)))
             self.missing = missing
