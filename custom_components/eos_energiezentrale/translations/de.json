@@ -312,6 +312,14 @@
           "result_failed": "Zurück"
         }
       },
+      "takeover": {
+        "title": "Geräte in EOS übernehmen",
+        "description": "Diese Geräte steuert künftig die Energiezentrale. Bleiben die alten Einträge in EOS stehen, plant EOS sie doppelt.\n\n{devices}\n\nEntfernt wird erst, wenn die Einrichtung am Ende nach EOS schreibt, und nur mit deiner Zustimmung.",
+        "data": {
+          "batteries": "Speicher in EOS zusammenfassen?",
+          "home_appliances": "Haushaltsgeräte in EOS entfernen?"
+        }
+      },
       "storage_user": {
         "title": "Von welchem Hersteller ist dein Speicher?",
         "description": "Wähle den Hersteller. Steht er nicht dabei, nimm „Anderer Hersteller“; EOS liest den Speicher dann über Home Assistant.",
@@ -4422,7 +4430,9 @@
         "location_ha": "wie in Home Assistant eingestellt",
         "plane_shown": "Dachfläche {number} von {count}, Ausrichtung {azimuth}°. Zum Entfernen das Feld für die Größe leeren.",
         "planes_elsewhere": "EOS bezieht die PV-Prognose von {provider} und braucht keine Dachflächen. Lass die Größe leer und geh weiter.",
-        "line_pv_elsewhere": "Solaranlage: PV-Prognose wie in EOS eingestellt ({provider})"
+        "line_pv_elsewhere": "Solaranlage: PV-Prognose wie in EOS eingestellt ({provider})",
+        "line_soc_limits": "Ladestand der Speicher: {low}–{high} %, später in den Einstellungen änderbar",
+        "line_removed": "Wird aus EOS entfernt: {devices}"
       }
     },
     "measurement_check": {
@@ -4483,7 +4493,8 @@
         "packs": "{count} Akkupacks",
         "controls_incomplete": "Steuerung unvollständig: {parts}",
         "controls_missing": "nicht gefunden: {settings}",
-        "controls_disabled": "in Home Assistant ausgeschaltet: {settings}"
+        "controls_disabled": "in Home Assistant ausgeschaltet: {settings}",
+        "in_eos": "{kind} {device}, schon in EOS"
       }
     },
     "plugin_battery_generic_battery_power_sign": {
@@ -4579,6 +4590,36 @@
         "change": "Felder oben ändern (andere Wallbox)",
         "no_wallbox": "Dieses Auto ohne eigene Wallbox speichern",
         "skip": "Es ist dasselbe Auto: nicht noch einmal anlegen"
+      }
+    },
+    "eos_device": {
+      "options": {
+        "none_of_these": "Keines davon, es ist ein weiteres Gerät",
+        "partial": "nicht alles übernehmbar",
+        "storage": "Speicher in EOS: {device}"
+      }
+    },
+    "takeover_batteries": {
+      "options": {
+        "remove": "Ja, zu einem Speicher zusammenfassen und die übrigen Einträge entfernen",
+        "keep": "Nein, nichts entfernen (EOS zählt die Kapazität dann doppelt)"
+      }
+    },
+    "takeover_home_appliances": {
+      "options": {
+        "remove": "Ja, die alten Einträge entfernen",
+        "keep": "Nein, nichts entfernen (EOS plant die Geräte dann doppelt)"
+      }
+    },
+    "takeover_text": {
+      "options": {
+        "battery_stays": "Speicher {name} bleibt und steht für alle zusammen: {size} kWh, Laden {charge} kW, Entladen {discharge} kW, Ladestand {low}–{high} %.",
+        "battery_goes": "Speicher {name} wird entfernt.",
+        "inverter_goes": "Wechselrichter {name} wird entfernt.",
+        "inverter_power": "Der verbleibende Wechselrichter bekommt die gemeinsame Leistung: {power} kW.",
+        "profiles_differ": "Achtung: Die Speicher haben verschiedene Batterieprofile ({profiles}). EOS rechnet für alle mit {profile}.",
+        "appliance_goes": "Haushaltsgerät {name} wird entfernt.",
+        "appliance_partial": "Haushaltsgerät {name} wird entfernt. Mehrere Läufe oder Zeitfenster, ein Lastverlauf oder ein fester Termin aus EOS gehen dabei verloren."
       }
     }
   },

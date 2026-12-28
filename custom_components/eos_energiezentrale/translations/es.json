@@ -312,6 +312,14 @@
           "result_failed": "Atrás"
         }
       },
+      "takeover": {
+        "title": "Transferir dispositivos de EOS",
+        "description": "La Energiezentrale gestionará estos dispositivos. Si sus entradas antiguas siguen en EOS, EOS los planifica dos veces.\n\n{devices}\n\nNo se elimina nada hasta que la configuración escribe en EOS al final, y solo si lo aceptas.",
+        "data": {
+          "batteries": "¿Combinar las baterías en EOS?",
+          "home_appliances": "¿Eliminar los electrodomésticos de EOS?"
+        }
+      },
       "storage_user": {
         "title": "¿De qué fabricante es tu batería?",
         "description": "Elige el fabricante. Si no aparece, toma «Otro fabricante»; EOS lee entonces la batería a través de Home Assistant.",
@@ -4422,7 +4430,9 @@
         "location_ha": "como en Home Assistant",
         "plane_shown": "Superficie {number} de {count}, orientación {azimuth}°. Para quitarla, vacía el tamaño.",
         "planes_elsewhere": "EOS obtiene la previsión FV de {provider} y no necesita superficies de tejado. Deja el tamaño vacío y sigue.",
-        "line_pv_elsewhere": "Instalación solar: previsión FV como está en EOS ({provider})"
+        "line_pv_elsewhere": "Instalación solar: previsión FV como está en EOS ({provider})",
+        "line_soc_limits": "Nivel de carga de las baterías: {low}–{high} %, se puede cambiar después en los ajustes",
+        "line_removed": "Se elimina de EOS: {devices}"
       }
     },
     "measurement_check": {
@@ -4483,7 +4493,8 @@
         "packs": "{count} paquetes de baterías",
         "controls_incomplete": "control incompleto: {parts}",
         "controls_missing": "no encontrado: {settings}",
-        "controls_disabled": "desactivado en Home Assistant: {settings}"
+        "controls_disabled": "desactivado en Home Assistant: {settings}",
+        "in_eos": "{kind} {device}, ya en EOS"
       }
     },
     "plugin_battery_generic_battery_power_sign": {
@@ -4579,6 +4590,36 @@
         "change": "Cambiar los campos de arriba (otro cargador)",
         "no_wallbox": "Guardar este coche sin cargador propio",
         "skip": "Es el mismo coche: no añadirlo otra vez"
+      }
+    },
+    "eos_device": {
+      "options": {
+        "none_of_these": "Ninguno de estos, es otro dispositivo",
+        "partial": "no se puede transferir todo",
+        "storage": "Batería en EOS: {device}"
+      }
+    },
+    "takeover_batteries": {
+      "options": {
+        "remove": "Sí, combinarlas en una sola batería y eliminar las demás entradas",
+        "keep": "No, no eliminar nada (EOS cuenta entonces la capacidad dos veces)"
+      }
+    },
+    "takeover_home_appliances": {
+      "options": {
+        "remove": "Sí, eliminar las entradas antiguas",
+        "keep": "No, no eliminar nada (EOS planifica entonces los aparatos dos veces)"
+      }
+    },
+    "takeover_text": {
+      "options": {
+        "battery_stays": "La batería {name} se queda y representa a todas: {size} kWh, carga {charge} kW, descarga {discharge} kW, nivel de carga {low}–{high} %.",
+        "battery_goes": "Se elimina la batería {name}.",
+        "inverter_goes": "Se elimina el inversor {name}.",
+        "inverter_power": "El inversor restante recibe la potencia conjunta: {power} kW.",
+        "profiles_differ": "Atención: las baterías tienen perfiles distintos ({profiles}). EOS usa {profile} para todas.",
+        "appliance_goes": "Se elimina el electrodoméstico {name}.",
+        "appliance_partial": "Se elimina el electrodoméstico {name}. Se pierden varios ciclos o franjas horarias, una curva de carga o una fecha fija definidos en EOS."
       }
     }
   },

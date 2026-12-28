@@ -4,6 +4,7 @@ from copy import deepcopy
 from ipaddress import ip_address
 from datetime import datetime, timedelta, timezone
 import json
+from unittest import TestCase
 from unittest.mock import AsyncMock, patch
 
 import probatio as vol
@@ -40,7 +41,8 @@ DASHBOARD = {'energy_sources': [
     {'type': 'home', 'stat_energy_to': 'sensor.home_kwh', 'stat_rate': 'sensor.home_power'},
     {'type': 'solar', 'stat_energy_from': 'external:solar', 'stat_rate': 'external:rate'}],
     'device_consumption': []}
-from custom_components.eos_energiezentrale.flow.guided_setup import answers_from, eos_values
+from custom_components.eos_energiezentrale.flow.guided_setup import answers_from, eos_values, soc_options
+from custom_components.eos_energiezentrale.energy.eos.setup import appliance_values, charging_layout
 
 EOS_ID = '5f0c2a9e-3b7d-4c1e-9a62-0d8f4e7b1c35'
 GENERIC = {'soc': 'sensor.battery_soc', 'charge_power': 'sensor.charge', 'discharge_power': 'sensor.discharge',
@@ -600,6 +602,7 @@ class Plan(GuidedSetup):
             '- Speicher Keller: 10,2 kWh, nur anzeigen',
             '- E-Auto: 60 kWh, mit Wallbox',
             '- Haushaltsgerät Spülmaschine',
+            '- Ladestand der Speicher: 20–100 %, später in den Einstellungen änderbar',
             '- Strompreis: Festpreis, 32,5 ct/kWh',
             '- Netzentgelt nach §14a: Nein',
             '- Einspeisung: Feste Vergütung, 8,2 ct/kWh',
@@ -1074,9 +1077,10 @@ class FoundDevices(GuidedSetup):
             result = await self.step(result, {'kind': kinds[-1], 'entity': suggested(fields['entity'][0])})
         self.assertEqual(kinds, ['dishwasher', 'washer'])
         result = await self.prices(result, grid_fee=True)
-        self.assertEqual(result['description_placeholders']['summary'].split('\n')[2:7], [
+        self.assertEqual(result['description_placeholders']['summary'].split('\n')[2:8], [
             '- Speicher Luna: 10 kWh, nur anzeigen', '- E-Auto ID.3: 58 kWh, mit Wallbox',
-            '- Haushaltsgerät Geschirrspüler', '- Haushaltsgerät Waschmaschine', '- Strompreis: Festpreis, 32,5 ct/kWh'])
+            '- Haushaltsgerät Geschirrspüler', '- Haushaltsgerät Waschmaschine',
+            '- Ladestand der Speicher: 20–100 %, später in den Einstellungen änderbar', '- Strompreis: Festpreis, 32,5 ct/kWh'])
         config = await self.finished(result, 'found')
         self.assertEqual(set(config['devices']['electric_vehicles']), {'ev1'})
         storage = next(s for s in self.created_entry().subentries.values() if s.subentry_type == 'storage')
@@ -2030,14 +2034,310 @@ class ExistingEOS(GuidedSetup):
         row = {'capacity_wh': 5000, 'min_soc': 10, 'max_soc': 90}
         limits = {'battery_min_soc': 10, 'battery_max_soc': 90}
         for batteries, expected in (({}, {}), ({'a': row}, {'battery_resource': 'a', **limits}),
-                                    ({'a': {}, 'battery1': row}, {'battery_resource': 'battery1', **limits}),
+                                    ({'a': {}, 'battery1': row}, {}),
                                     ({'a': row, 'b': row}, {}), ({'a b': row}, {}),
                                     ({'a': {'min_soc': 95, 'max_soc': 90}}, {'battery_resource': 'a'})):
             with self.subTest(batteries=batteries):
-                options, found = eos_values({'existing': {'batteries': batteries}}, 'battery1')
+                options, found = eos_values({'existing': {'batteries': batteries}})
                 self.assertEqual(options, expected)
                 self.assertEqual('eos_battery' in found, bool(expected))
-        self.assertEqual(eos_values(None, 'battery1'), ({}, {}))
+        self.assertEqual(eos_values(None), ({}, {}))
+
+
+class SeveralDevicesInEOS(ExistingEOS):
+    """An EOS with two storages, two cars and appliances: each page asks which one it is, nothing goes unasked."""
+
+    def configure(self):
+        super().configure()
+        devices = self.backend.current['devices']
+        devices['batteries'] = {
+            name: {'device_id': name, 'battery_profile': profile, 'min_soc_percentage': low, 'max_soc_percentage': high,
+                   'effective_nominal_capacity_wh': size, 'effective_max_charge_power_w': power,
+                   'effective_max_discharge_power_w': power}
+            for name, profile, low, high, size, power in (('garage', 'generic-lfp', 10, 90, 5000, 2500),
+                                                          ('keller', 'generic-nmc', 20, 100, 10000, 5000))}
+        devices['inverters'] = {
+            name: {'device_id': name, 'inverter_profile': 'generic-hybrid', 'battery_id': battery,
+                   'profile_adjustment': {'nominal_power_w': power}, 'effective_nominal_power_w': power}
+            for name, battery, power in (('wr1', 'garage', 3000), ('wr2', 'keller', 8000), ('wr3', None, 4000))}
+        devices['electric_vehicles'] = {
+            name: {'device_id': name, 'battery_profile': 'generic-lfp', 'charge_rates': [0., 1.],
+                   'effective_nominal_capacity_wh': size, 'effective_max_charge_power_w': power}
+            for name, size, power in (('ev1', 77000, 11040), ('zweitwagen', 40000, 7360))}
+        devices['home_appliances'] = {
+            'spuelmaschine': {'device_id': 'spuelmaschine', 'consumption_wh': 1300, 'duration_h': 3, 'schedule_mode': 'DAILY',
+                              'time_windows': {'windows': [{'start_time': '20:00:00', 'duration': '10 hours'}]}},
+            'pumpe': {'device_id': 'pumpe', 'consumption_wh': 400, 'duration_h': 1, 'num_cycles': 2}}
+        schemas = self.backend.api['components']['schemas']
+        schemas['DevicesCommonSettings-Input']['properties']['home_appliances'] = {
+            'additionalProperties': {'$ref': '#/components/schemas/Appliance'}}
+        schemas['Appliance'] = {'properties': dict.fromkeys(
+            ('device_id', 'consumption_wh', 'duration_h', 'num_cycles', 'schedule_mode', 'time_windows'), {})}
+
+    async def device_page(self):
+        self.configure()
+        result = await self.site()
+        # Three inverters: one number would overwrite the power of the wrong one.
+        self.assertNotIn('inverter_kw', form_fields(result))
+        return await self.step(result, {'kwp': 10, 'direction': 'south', 'tilt': 30, 'more': False})
+
+    async def storage(self, result, choice, name, entity, size=None):
+        result = await self.step(result, {'maker': 'other'})
+        result = await self.step(result, {'next_step_id': 'storage_topology_separate'})
+        if choice is not None:
+            # Entered by hand: which one it is has to be asked; one ticked as a device of EOS is known.
+            self.assertEqual(result['step_id'], 'storage_eos')
+            result = await self.step(result, {'eos_device': choice})
+        self.assertEqual(result['step_id'], 'storage_quick')
+        fields = form_fields(result)
+        power = {key: suggested(fields[key][0]) for key in ('charge_kw', 'discharge_kw')}
+        return await self.step(result, {'name': name, 'capacity_kwh': size or suggested(fields['capacity_kwh'][0]),
+                                        'soc': entity, 'control': 'observe',
+                                        'advanced': {key: value for key, value in power.items() if value}})
+
+    async def both_storages(self):
+        self.hass.states.async_set('sensor.second_soc', 50, {'unit_of_measurement': '%', 'device_class': 'battery'})
+        result = await self.step(await self.device_page(), {'devices': ['eos storage garage', 'eos storage keller']})
+        self.assertEqual(result['description_placeholders'], {'device': 'Speicher in EOS: garage\n\n'})
+        result = await self.storage(result, None, 'Garage', 'sensor.battery_soc')
+        return await self.storage(result, None, 'Keller', 'sensor.second_soc')
+
+    async def until_summary(self, result, **answers):
+        while result['step_id'] != 'summary':
+            if result['type'] == 'menu':
+                result = await self.step(result, {'next_step_id': 'grid_fee_none'})
+            else:
+                result = await self.step(result, browser_start(browser_view(result)))
+        return result
+
+    async def test_the_list_names_what_eos_has(self):
+        field, listed = form_fields(await self.device_page())['devices']
+        labels = {row['value']: row['label'] for row in listed.config['options']}
+        for value, text in (('eos storage garage', 'garage (5 kWh)'), ('eos vehicle zweitwagen', 'zweitwagen (40 kWh)'),
+                            ('eos appliance spuelmaschine', 'spuelmaschine (1,3 kWh, 3 h)'),
+                            ('eos appliance pumpe', 'nicht alles übernehmbar')):
+            self.assertIn(text, labels[value])
+        # Offered, not chosen for the user.
+        self.assertFalse([value for value in field.default() if value.startswith('eos ')])
+
+    async def test_a_device_of_home_assistant_said_to_be_one_of_eos_is_not_added_twice(self):
+        result = await self.step(await self.device_page(), {'devices': ['manual_vehicle']})
+        flow = self.manager._progress[result['flow_id']]
+        flow.queue = [('vehicle', False, 'zweitwagen')]
+        result = await self.step(result, {'eos_device': 'zweitwagen'})
+        result = await self.step(result, {'name': 'Kleiner', 'capacity_kwh': 40, 'wallbox_type': 'none'})
+        self.assertEqual(result['step_id'], 'tariff')
+        self.assertEqual(len(flow.pending), 1)
+
+    async def test_storages_become_one_only_after_the_user_agreed(self):
+        result = await self.both_storages()
+        self.assertEqual(result['step_id'], 'takeover')
+        text = result['description_placeholders']['devices']
+        # The largest stays; sums of size and power; the strictest limits; both profiles are named.
+        self.assertIn('keller bleibt und steht für alle zusammen: 15 kWh, Laden 7,5 kW, Entladen 7,5 kW, Ladestand 20–90 %', text)
+        for part in ('garage (5 kWh) wird entfernt', 'wr1 wird entfernt', '11 kW', 'generic-nmc, generic-lfp'):
+            self.assertIn(part, text)
+        self.assertNotIn('wr3', text)
+        # Nothing is decided for the user.
+        self.assertIs(form_fields(result)['batteries'][0].default, vol.UNDEFINED)
+        before = deepcopy(self.backend.current['devices'])
+        summary = await self.until_summary(await self.step(result, {'batteries': 'remove'}))
+        self.assertIn('Wird aus EOS entfernt: garage, wr1', summary['description_placeholders']['summary'])
+        self.assertEqual(self.backend.current['devices'], before)
+        devices = (await self.finished(summary, 'storages_merged'))['devices']
+        self.assertEqual((set(devices['batteries']), set(devices['inverters'])), ({'keller'}, {'wr2', 'wr3'}))
+        battery = devices['batteries']['keller']
+        self.assertEqual([battery[key] for key in ('battery_profile', 'min_soc_percentage', 'max_soc_percentage')],
+                         ['generic-nmc', 20, 90])
+        self.assertEqual(battery['profile_adjustment'], {'nominal_capacity_wh': 15000, 'max_charge_power_w': 7500,
+                                                         'max_discharge_power_w': 7500})
+        self.assertEqual(devices['inverters']['wr2']['effective_nominal_power_w'], 11000)
+        self.assertEqual({kind: devices[kind] for kind in ('electric_vehicles', 'home_appliances')},
+                         {kind: before[kind] for kind in ('electric_vehicles', 'home_appliances')})
+        self.assertEqual(entry_options(self.created_entry())['battery_resource'], 'keller')
+
+    async def test_without_consent_nothing_is_removed(self):
+        result = await self.step(await self.both_storages(), {'batteries': 'keep'})
+        summary = await self.until_summary(result)
+        self.assertNotIn('entfernt', summary['description_placeholders']['summary'])
+        devices = (await self.finished(summary, 'storages_kept'))['devices']
+        self.assertEqual((set(devices['batteries']), set(devices['inverters'])), ({'garage', 'keller'}, {'wr1', 'wr2', 'wr3'}))
+        self.assertEqual(devices['inverters']['wr2']['effective_nominal_power_w'], 8000)
+
+    async def test_a_removed_device_takes_the_consent_with_it(self):
+        result = await self.step(await self.both_storages(), {'batteries': 'remove'})
+        flow = self.manager._progress[result['flow_id']]
+        self.assertEqual(flow.removed(), {'batteries': ['garage']})
+        flow.pending = {key: row for key, row in flow.pending.items() if row.eos == 'keller'}
+        self.assertEqual(flow.removed(), {})
+        self.assertNotIn('removed', flow.run_answers())
+
+    async def test_a_further_storage_gets_an_id_of_its_own(self):
+        self.configure()
+        self.backend.current['devices']['batteries']['battery1'] = self.backend.current['devices']['batteries'].pop('garage')
+        self.backend.current['devices']['inverters']['wr1']['battery_id'] = 'battery1'
+        with patch.object(type(self), 'configure'):
+            result = await self.step(await self.device_page(), {'devices': ['manual_storage']})
+        before = deepcopy(self.backend.current['devices']['batteries'])
+        result = await self.storage(result, 'not in eos', 'Neu', 'sensor.battery_soc', size=3)
+        self.assertEqual(result['step_id'], 'tariff')
+        batteries = (await self.finished(await self.until_summary(result), 'further_storage'))['devices']['batteries']
+        self.assertEqual({name: batteries[name] for name in before}, before)
+        self.assertEqual(set(batteries) - set(before), {'battery2'})
+
+    async def test_each_car_is_the_one_the_user_names(self):
+        result = await self.step(await self.device_page(), {'devices': ['manual_vehicle']})
+        self.assertEqual(result['step_id'], 'vehicle_eos')
+        result = await self.step(result, {'eos_device': 'zweitwagen'})
+        self.assertEqual(suggested(form_fields(result)['capacity_kwh'][0]), 40)
+        result = await self.step(result, {'name': 'Kleiner', 'capacity_kwh': 40, 'wallbox_type': 'goe_http_v2'})
+        fields = form_fields(result)
+        # 7360 W is one phase with 32 A; which vehicle of EOS it is was asked already.
+        self.assertEqual((fields['max_current_a'][0].default(), fields['max_phases'][0].default()), (32, '1'))
+        self.assertNotIn('resource', fields)
+        before = deepcopy(self.backend.current['devices']['electric_vehicles'])
+        result = await self.step(result, {'url': 'http://charger.local', 'max_current_a': 32, 'max_phases': '1'})
+        cars = (await self.finished(await self.until_summary(result), 'second_car'))['devices']['electric_vehicles']
+        self.assertEqual((set(cars), cars['ev1']), (set(before), before['ev1']))
+        self.assertEqual(cars['zweitwagen']['effective_nominal_capacity_wh'], 40000)
+
+    async def test_a_further_car_never_takes_an_id_eos_has(self):
+        result = await self.step(await self.device_page(), {'devices': ['manual_vehicle']})
+        result = await self.step(result, {'eos_device': 'not in eos'})
+        self.assertIsNone(suggested(form_fields(result)['capacity_kwh'][0]))
+        result = await self.step(result, {'name': 'Neu', 'capacity_kwh': 50, 'wallbox_type': 'goe_http_v2'})
+        before = deepcopy(self.backend.current['devices']['electric_vehicles'])
+        result = await self.step(result, {'url': 'http://charger.local', 'max_current_a': 16, 'max_phases': '3'})
+        cars = (await self.finished(await self.until_summary(result), 'further_car'))['devices']['electric_vehicles']
+        self.assertEqual({name: cars[name] for name in before}, before)
+        self.assertEqual(set(cars) - set(before), {'ev2'})
+
+    async def test_an_appliance_keeps_its_values_and_is_not_planned_twice(self):
+        result = await self.step(await self.device_page(), {'devices': ['manual_appliance']})
+        self.assertEqual(result['step_id'], 'appliance_eos')
+        result = await self.step(result, {'eos_device': 'spuelmaschine'})
+        fields = form_fields(result)
+        self.assertEqual((fields['kind'][0].default(), suggested(fields['energy_kwh'][0]), suggested(fields['duration_min'][0])),
+                         ('dishwasher', 1.3, 180))
+        result = await self.step(result, browser_start(browser_view(result)))
+        self.assertEqual(result['step_id'], 'takeover')
+        before = deepcopy(self.backend.current['devices'])
+        result = await self.until_summary(await self.step(result, {'home_appliances': 'remove'}))
+        devices = (await self.finished(result, 'appliance_taken_over'))['devices']
+        self.assertEqual(devices['home_appliances'], {'pumpe': before['home_appliances']['pumpe']})
+        self.assertEqual(devices['batteries'], before['batteries'])
+        stored = next(row.data['pending'] for row in self.created_entry().subentries.values())
+        self.assertEqual([stored[key] for key in ('kind', 'energy_wh', 'duration_min', 'window_start', 'window_end', 'repeat')],
+                         ['dishwasher', 1300, 180, '20:00', '06:00', 'daily'])
+
+    async def confirmed(self, name, price, fee=.1, vat=19):
+        """The guard of ``ExistingEOS`` for several devices and another tariff: nothing of them is touched."""
+        self.configure()
+        current = self.backend.current
+        current['general'].update(latitude=48.1, longitude=11.6, timezone_override='Europe/Vienna')
+        current['elecprice'] = price
+        fees = fee if isinstance(fee, list) else [('00:00:00', 'P1D', fee)]
+        current['elecfee']['elecfeefixed'].update(
+            consumption_amt_kwh={'windows': [{'start_time': start, 'duration': length, 'value': value} for start, length, value in fees]},
+            consumption_percent_amt={'windows': [{'start_time': '00:00:00', 'duration': 'P1D', 'value': vat}]})
+        before = deepcopy(current)
+        after = await self.finished(await self.until_summary(await self.until_site()), name)
+        changes = changed_paths(before, after)
+        # EOS's own adapters are switched off, and a missing deduction from the feed-in is written as zero.
+        self.assertEqual(changes.pop('/adapter/provider'), (['HomeAssistant'], []))
+        for key in ('feedin_amt_kwh', 'feedin_percent_amt'):
+            _, written = changes.pop(f'/elecfee/elecfeefixed/{key}', (None, {'windows': []}))
+            self.assertFalse(any(row['value'] for row in written['windows']))
+        return changes
+
+    async def test_confirming_every_page_changes_nothing_else_in_eos(self):
+        changes = await self.confirmed('several_exchange', {
+            'provider': 'ElecPriceEnergyCharts', 'energycharts': {'bidding_zone': 'AT'}})
+        self.assertEqual(self.settings_changed(changes), {})
+
+    async def test_confirming_every_page_keeps_tibber(self):
+        changes = await self.confirmed('several_tibber', {
+            'provider': 'ElecPriceTibber', 'tibber': {'access_token': 'secret-of-eos', 'home_id': 'home-1'}}, fee=0, vat=0)
+        self.assertEqual(self.settings_changed(changes), {})
+
+    async def test_confirming_every_page_keeps_fees_by_time_of_day(self):
+        changes = await self.confirmed('several_fee_zones', {
+            'provider': 'ElecPriceEnergyCharts', 'energycharts': {'bidding_zone': 'AT'}},
+            fee=[('00:00:00', 'PT17H', .1), ('17:00:00', 'PT7H', .2)])
+        self.assertEqual(self.settings_changed(changes), {})
+
+    async def test_running_the_setup_again_changes_nothing_else_in_eos(self):
+        from unittest.mock import Mock
+        from custom_components.eos_energiezentrale.config_flow import OptionsFlow
+        from custom_components.eos_energiezentrale.coordinator import EnergyCoordinator
+        from custom_components.eos_energiezentrale.energy.control.controller import Controller
+        from custom_components.eos_energiezentrale.energy.control.settings import Configuration
+        from helpers.common import DEFAULTS
+        self.configure()
+        app = Controller(Mock(), Configuration({**DEFAULTS, 'eos_url': 'http://eos:8503', 'devices': '[]',
+                                                'wallbox_type': 'none'}, Mock(), self.directory))
+        self.entry.runtime_data = EnergyCoordinator(self.hass, self.entry, app)
+        flow = OptionsFlow()
+        flow.hass, flow.handler = self.hass, self.entry.entry_id
+        flow.context = {'entry_id': self.entry.entry_id, 'language': 'de'}
+        before = deepcopy(self.backend.current)
+        result = await flow.async_step_rerun_setup()
+        while result['step_id'] != 'summary':
+            result = await (flow.async_step_grid_fee_none() if result['type'] == 'menu' else getattr(
+                flow, 'async_step_' + result['step_id'])(browser_start(browser_view(result))))
+        await flow.async_step_summary({})
+        await flow.apply_task
+        self.assertTrue(self.backend.saved)
+        changes = changed_paths(before, self.backend.current)
+        self.assertEqual(changes.pop('/adapter/provider'), (['HomeAssistant'], []))
+        # The fixed price is written as it is on the bill: with the fee and the VAT inside, which then are zero.
+        fixed = {path for path in changes if path.startswith(('/elecprice/elecpricefixed', '/elecfee/elecfeefixed/consumption'))}
+        self.assertEqual(self.settings_changed({path: change for path, change in changes.items() if path not in fixed}), {})
+
+    @staticmethod
+    def settings_changed(changes):
+        """Without what this EOS had not set at all (interval, horizon, yearly consumption): the setup sets it."""
+        return {path: change for path, change in changes.items() if change[0] is not None}
+
+    async def test_several_inverters_without_a_free_one_get_no_further_one(self):
+        self.configure()
+        del self.backend.current['devices']['inverters']['wr3']
+        before = deepcopy(self.backend.current['devices'])
+        after = await self.finished(await self.until_summary(await self.until_site()), 'several_inverters')
+        self.assertEqual(changed_paths(before, after['devices']), {})
+
+    # The walks of the parent look at its single devices.
+    test_every_page_opens_with_what_eos_has_and_confirming_keeps_it = None
+    test_a_storage_only_eos_knows_stays_and_gets_no_second_inverter = None
+    test_which_storage_of_eos_is_taken_over = None
+
+
+class TakenOverValues(TestCase):
+    def test_a_charging_power_names_current_and_phases_only_when_one_fits(self):
+        for power, expected in ((11040, (16, 3)), (11000, (16, 3)), (22000, (32, 3)), (7360, (32, 1)), (7400, (32, 1)),
+                                (3680, (16, 1)), (4140, None), (6900, None), (50000, None), (100, None), (None, None)):
+            with self.subTest(power=power):
+                self.assertEqual(charging_layout(power), expected)
+
+    def test_soc_limits_all_storages_allow(self):
+        rows = [{'min_soc': 10, 'max_soc': 90}, {'min_soc': 20, 'max_soc': 100}, {}]
+        self.assertEqual(soc_options(rows), {'battery_min_soc': 20, 'battery_max_soc': 90})
+        apart = [{'min_soc': 60, 'max_soc': 90}, {'min_soc': 10, 'max_soc': 50}]
+        self.assertEqual(soc_options(apart), {'battery_min_soc': 60, 'battery_max_soc': 90})
+        self.assertEqual(soc_options([{}]), {})
+
+    def test_what_an_appliance_of_eos_means(self):
+        window = {'start_time': '22:00:00', 'duration': 'PT8H'}
+        cases = (({'consumption_wh': 2000, 'duration_h': 2}, {'energy_wh': 2000, 'duration_min': 120}, False),
+                 ({'load_profile_power_w': [500, 500], 'load_profile_interval_seconds': 1800}, {'energy_wh': 500, 'duration_min': 60}, False),
+                 ({'load_profile_power_w': [200, 2000]}, {'energy_wh': 550, 'duration_min': 30}, True),
+                 ({'time_windows': [window]}, {'window_start': '22:00', 'window_end': '06:00'}, False),
+                 ({'time_windows': [window, window]}, {}, True),
+                 ({'time_windows': [{**window, 'day_of_week': 1}]}, {}, True),
+                 ({'num_cycles': 2}, {}, True), ({'deadline_datetime': '2026-12-31T00:00:00Z'}, {}, True), (None, {}, False))
+        for row, expected, partial in cases:
+            with self.subTest(row=row):
+                self.assertEqual(appliance_values(row, 900), {'daily': False, 'partial': partial, **expected})
 
 
 class SeveralSolarSystems(GuidedSetup):

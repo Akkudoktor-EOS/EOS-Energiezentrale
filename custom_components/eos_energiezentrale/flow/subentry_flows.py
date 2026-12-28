@@ -20,6 +20,7 @@ import asyncio
 import json
 import logging
 import re
+from types import MappingProxyType
 import unicodedata
 
 import probatio as vol
@@ -1112,6 +1113,8 @@ class VehicleFlow(DeviceFlow):
     wallbox_seed = None
     # EOS vehicles not taken by another vehicle, as read by the last ``resources`` call.
     eos_existing = ()
+    # First setup: which vehicle of EOS this is, once it was asked: its id, '' for none of them.
+    eos_choice = None
     # First setup: one page per vehicle (``async_step_quick``), the wallbox page only for what is not known.
     quick = False
 
@@ -1423,7 +1426,7 @@ class VehicleFlow(DeviceFlow):
             fields[vol.Required('max_current_a', default=self.data.get('max_current_a', 16))] = number(6, 32, 1, 'A')
         if not own_phases:
             fields[vol.Required('max_phases', default=str(self.data.get('max_phases', 3)))] = choice(['1', '3'], 'phases')
-        if len(resources) > 1 or external_planning(global_options(self.entry)) and self.eos_existing:
+        if self.eos_choice is None and (len(resources) > 1 or external_planning(global_options(self.entry)) and self.eos_existing):
             # Only asked when EOS already has vehicles to take over; a new one is created without a question.
             # In the first setup the only vehicle EOS has is this car, not a further one.
             default = (user_input or {}).get('resource') or (await self.eos_vehicle())[0] or self.data.get('resource')
@@ -1529,6 +1532,8 @@ class ApplianceFlow(Detected, ConfigSubentryFlow):
     """A household appliance; its settings are stored by the running integration (panel file)."""
     STEPS = ('user', 'found', 'quick', 'basics', 'measurements', 'window', 'control', 'program')
     detected_kind = APPLIANCE
+    # First setup: consumption and duration of the appliance of EOS that is taken over.
+    taken_over = MappingProxyType({})
     # First setup: one page per appliance (``async_step_quick``) with the usual values of its kind.
     quick = False
 
@@ -1612,18 +1617,21 @@ class ApplianceFlow(Detected, ConfigSubentryFlow):
                 found = await self.appliance_suggestions(part)
                 c.update({key: value for key, value in found.items() if not c.get(key)})
                 self.config.update({key: c[key] for key in found})
+
+        def known(key):
+            return {'description': {'suggested_value': self.taken_over[key]}} if self.taken_over.get(key) else {}
         return self.async_show_form(step_id='quick', errors=errors, last_step=False, data_schema=FoldedSchema({
             vol.Required('kind', default=c['kind']): choice(list(APPLIANCE_KINDS), 'appliance_kind'),
             optional('name', c['name']): text(),
             optional('entity', c.get('entity')): entity(APPLIANCE_CONTROLS),
             vol.Optional(ADVANCED): section(vol.Schema({
-                vol.Optional('energy_kwh'): number(0.01, 50, 0.01, 'kWh'),
-                vol.Optional('duration_min'): number(STEP_MIN, MAX_DURATION_MIN, STEP_MIN, 'min'),
+                vol.Optional('energy_kwh', **known('energy_kwh')): number(0.01, 50, 0.01, 'kWh'),
+                vol.Optional('duration_min', **known('duration_min')): number(STEP_MIN, MAX_DURATION_MIN, STEP_MIN, 'min'),
                 optional('power_entity', c.get('power_entity')): entity(('sensor',), 'power'),
                 vol.Required('window_start', default=c['window_start']): selector.TimeSelector(),
                 vol.Required('window_end', default=c['window_end']): selector.TimeSelector(),
                 vol.Required('repeat', default=c['repeat']): choice(list(REPEATS), 'appliance_repeat'),
-            }), {'collapsed': True})}))
+            }), {'collapsed': not self.taken_over})}))
 
     async def async_step_reconfigure(self, user_input=None):
         if self.coordinator is None:

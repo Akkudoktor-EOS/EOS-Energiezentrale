@@ -346,7 +346,11 @@ def fill_draft(loaded, answers):
 def configure(setup, hardware, location, answers, before_write=lambda: None):
     """Write the answers to EOS through preview and apply (blocking, executor)."""
     loaded = setup.load(hardware, location)
-    token = setup.preview(fill_draft(loaded, answers), hardware)['token']
+    draft, removed = fill_draft(loaded, answers), answers.get('removed')
+    if removed and answers.get('merged_inverter_w') and not answers.get('inverter_kw'):
+        # The inverters of the batteries that become one: together they give what each gave.
+        draft['inverter_power_w'] = answers['merged_inverter_w']
+    token = setup.preview(draft, hardware, removed)['token']
     return setup.apply(token, hardware, before_write)
 
 

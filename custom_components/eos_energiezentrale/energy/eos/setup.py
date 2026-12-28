@@ -199,6 +199,62 @@ def storage_values(device):
     return found
 
 
+def charging_layout(power_w):
+    """``(amps, phases)`` of a wallbox with this charging power [W]; None unless exactly one whole current fits (2 %)."""
+    if not power_w:
+        return None
+    fitting = [(amps, phases) for phases in (1, 3) for amps in range(6, 33)
+               if abs(amps * phases * 230 - power_w) <= power_w * .02]
+    # Next to each other within the tolerance: the closest of one number of phases counts.
+    if len({phases for _, phases in fitting}) != 1:
+        return None
+    return min(fitting, key=lambda row: abs(row[0] * row[1] * 230 - power_w))
+
+
+def appliance_values(row, interval=None):
+    """What an appliance of EOS means for the integration: consumption and duration of a run, its time window.
+
+    ``partial`` says that EOS holds more than the integration can take over: several runs or windows, a load curve,
+    a date. ``interval`` are the seconds of a load curve step without its own."""
+    row = row if isinstance(row, dict) else {}
+    found, partial = {'daily': row.get('schedule_mode') == 'DAILY'}, False
+    curve = [number(value) for value in row.get('load_profile_power_w') or ()]
+    energy, seconds = number(row.get('consumption_wh')), (number(row.get('duration_h')) or 0) * 3600
+    if curve:
+        step = number(row.get('load_profile_interval_seconds')) or interval
+        partial = len(set(curve)) > 1 or not step
+        known = step and None not in curve
+        energy, seconds = (sum(curve) * step / 3600, len(curve) * step) if known else (None, 0)
+    if energy and energy > 0:
+        found['energy_wh'] = round(energy)
+    if seconds > 0:
+        found['duration_min'] = -int(-seconds // 60)
+    windows = []
+    for key in ('time_windows', 'cycle_time_windows'):
+        value = row.get(key)
+        value = value.get('windows') if isinstance(value, dict) else value
+        windows += [entry if isinstance(entry, dict) else {} for entry in value or ()]
+    if len(windows) == 1:
+        start, length = time_of_day(windows[0].get('start_time')), duration_seconds(windows[0].get('duration'))
+        if start is None or not length or any(windows[0].get(key) is not None for key in WINDOW_FILTERS):
+            partial = True
+        elif length < DAY_S:
+            found.update(window_start=clock(start), window_end=clock((start + length) % DAY_S))
+    cycles = number(row.get('num_cycles')) or 1
+    found['partial'] = bool(partial or len(windows) > 1 or cycles > 1
+                            or row.get('earliest_start_datetime') or row.get('deadline_datetime'))
+    return found
+
+
+def writable(rows, schema, api):
+    """The devices of a group without what EOS only reports about them; their settings stay as they are."""
+    fields = resolve(resolve(schema, api).get('additionalProperties') or {}, api).get('properties')
+    if not fields:
+        rejected('setup_unsupported')
+    return {name: {key: deepcopy(value) for key, value in row.items() if key in fields and not fields[key].get('readOnly')}
+            for name, row in rows.items()}
+
+
 def price_windows(zones, key='price_ct', field='price_zones'):
     """EOS time windows for daily zones ``{start, <key>}`` in ct; windows never cross midnight."""
     if not isinstance(zones, list) or not 1 <= len(zones) <= MAX_PRICE_ZONES:
@@ -429,8 +485,8 @@ class EOSSetup:
             inverters = devices.get('inverters') or {}
             battery = next((row for row in rows if row['kind'] == 'batteries'), None)
             inverter_id = next((key for key, row in inverters.items() if row.get('battery_id') == (battery or {}).get('resource')), None)
-            if inverter_id is None and battery is None and len(inverters) == 1:
-                # The only inverter of EOS, although its storage is not one of the integration: no second one next to it.
+            if inverter_id is None and battery is None and inverters:
+                # An inverter of EOS, although its storage is not one of the integration: no further one next to it.
                 inverter_id = next(iter(inverters))
             if inverter_id is None:
                 inverter_id = next('inverter' + str(i) for i in range(1, 101) if 'inverter' + str(i) not in inverters)
@@ -483,14 +539,26 @@ class EOSSetup:
                 # Whether EOS holds a fixed price at all; its zones are None when the setup cannot show them.
                 'fixed_price': not (price_value is None or isinstance(price_value, dict) and not price_value.get('windows')),
                 'inverter_power_w': inverter.get('effective_nominal_power_w'),
+                # Several inverters and no storage to tell which one is meant: none of them is asked for.
+                'inverter_open': battery is None and len(inverters) > 1,
                 'price_zones': gross_zones(zones, current.get('elecfee', {})),
                 'feedin_ct': feedprice * 100 if fixed_feedin and feedprice is not None else None,
                 # A feed-in tariff by time of day, which the setup cannot ask for.
                 'feedin_varies': bool(fixed_feedin and feedprice is None and isinstance(feedin_value, dict)
                                       and feedin_value.get('windows')),
+                # Fees or taxes by time of day or from another source: the setup asks for one number each.
+                'fees_vary': current.get('elecfee', {}).get('provider') not in (None, '', 'ElecFeeFixed') or any(
+                    isinstance(fees.get(key), dict) and bool(fees[key].get('windows')) and constant(fees[key]) is None
+                    for key in ('consumption_amt_kwh', 'consumption_percent_amt')),
                 'tibber_home_id': (tariff.get('tibber') or {}).get('home_id') or '',
                 **{kind: {name: storage_values(row) for name, row in (devices.get(kind) or {}).items()}
-                   for kind in ('batteries', 'electric_vehicles')}}
+                   for kind in ('batteries', 'electric_vehicles')},
+                'profiles': {name: (row or {}).get('battery_profile') for name, row in (devices.get('batteries') or {}).items()},
+                'inverters': {name: {'battery_id': (row or {}).get('battery_id'),
+                                     'power_w': number((row or {}).get('effective_nominal_power_w'))}
+                              for name, row in inverters.items()},
+                'home_appliances': {name: appliance_values(row, number(current['optimization'].get('interval')))
+                                    for name, row in (devices.get('home_appliances') or {}).items()}}
             # Whether EOS holds a Tibber token; the token itself never leaves EOS.
             stored_token = tariff.get('tibber', {}).get('access_token') if isinstance(tariff.get('tibber'), dict) else None
             options['feedintariff'] = [name for name in FEEDIN_PROVIDERS if name in feedin.get('providers', FEEDIN_PROVIDERS)]
@@ -708,8 +776,14 @@ class EOSSetup:
         if getattr(self.eos, 'external', False):
             rejected('eos_external_planning')
 
-    def preview(self, draft, hardware):
+    def preview(self, draft, hardware, removed=None):
+        """``removed``: ``{'batteries' or 'home_appliances': names}`` the user agreed to take out of EOS, because the
+        integration plans them itself; the inverters of removed batteries go with them."""
         self.refuse_external()
+        removed = {kind: tuple(names) for kind, names in (removed or {}).items() if names}
+        if removed.keys() - {'batteries', 'home_appliances'} or {row['resource'] for row in hardware} & {
+                name for names in removed.values() for name in names}:
+            rejected('invalid_type', 'resource')
         with self.eos._configuration_lock:
             current = self.configuration()
             api, schema = self.schema()
@@ -745,7 +819,8 @@ class EOSSetup:
             collect(patch, current)
             token = secrets.token_urlsafe(32)
             self.pending = {'token': token, 'at': monotonic(), 'patch': patch,
-                            'basis': basis(current, patch), 'hardware': digest(hardware)}
+                            'basis': basis(current, patch), 'hardware': digest(hardware),
+                            'removed': removed}
             return {'token': token, 'changes': changes, 'expires_seconds': TTL}
 
     def apply(self, token, hardware, before_write=lambda: None):
@@ -773,6 +848,7 @@ class EOSSetup:
             for resource, desired in patch.get('devices', {}).get('inverters', {}).items():
                 if number(returned.get('devices', {}).get('inverters', {}).get(resource, {}).get('effective_nominal_power_w')) != desired['profile_adjustment']['nominal_power_w']:
                     rejected('settings_unconfirmed', 'inverter_power_w')
+            self.remove(returned, pending['removed'])
             try:
                 saved = request(self.eos.url + '/v1/config/file', method='PUT')
             except Exception as error:
@@ -780,3 +856,27 @@ class EOSSetup:
             if not contains(saved, patch):
                 rejected('setup_save_failed')
             return {'ok': True, 'state': 'configured'}
+
+    def remove(self, current, removed):
+        """Take devices out of EOS, which replaces a group of devices as a whole; those already gone are skipped.
+
+        Inverters first: EOS refuses a battery to go while an inverter names it."""
+        if not removed:
+            return
+        api, schema = self.schema()
+        inverters = current.get('devices', {}).get('inverters') or {}
+        orphans = [name for name, row in inverters.items() if (row or {}).get('battery_id') in removed.get('batteries', ())]
+        for kind, names in (('inverters', orphans), *((kind, removed.get(kind, ())) for kind in ('batteries', 'home_appliances'))):
+            rows = current.get('devices', {}).get(kind) or {}
+            if not rows.keys() & set(names):
+                continue
+            devices = resolve(resolve(schema, api).get('properties', {}).get('devices', {}), api)
+            group = devices.get('properties', {}).get(kind)
+            if not isinstance(group, dict):
+                rejected('setup_unsupported')
+            kept = writable({name: row for name, row in rows.items() if name not in names}, group, api)
+            request(self.eos.url + '/v1/config/devices/' + kind, method='PUT', payload=kept)
+            current = self.get('/v1/config')
+            after = current.get('devices', {}).get(kind) or {}
+            if after.keys() != kept.keys() or not contains(after, kept):
+                rejected('settings_unconfirmed', 'resource')

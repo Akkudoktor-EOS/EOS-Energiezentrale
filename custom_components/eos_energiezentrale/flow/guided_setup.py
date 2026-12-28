@@ -14,6 +14,7 @@ is created; until then they can be removed again.
 """
 import asyncio
 from functools import partial
+from itertools import count
 import logging
 import re
 from types import MappingProxyType
@@ -23,9 +24,11 @@ from homeassistant.data_entry_flow import section
 from homeassistant.helpers import selector
 
 from ..bridge.configuration import APPLIANCE, ENTRY_VERSION, GUIDED_TARIFF, STORAGE, VEHICLE, options_from
-from ..energy.control.appliances import validate as validate_appliance
+from ..energy.control.appliances import MAX_DURATION_MIN, STEP_MIN, validate as validate_appliance
 from ..energy.eos import guided
+from ..energy.eos.setup import charging_layout
 from ..energy.sdk.failures import BackendError
+from .device_pages import APPLIANCE_WORDS
 from .plugin_forms import FoldedSchema, needed
 from .subentry_flows import ApplianceFlow, StorageFlow, VehicleFlow, number, option_texts
 from .translations import _translations, flow_language
@@ -144,7 +147,9 @@ def answers_from(loaded, location, stored=None):
     # (exchange price, 30 ct, 8.2 ct, 5000 kWh): nobody chose that, so it is not shown as an answer.
     price = (draft.get('price_provider') if draft.get('price_provider') != 'keep' else current.get('elecprice')
              ) if current.get('elecprice') else None
-    if price in guided.MARKET_PRICE_PROVIDERS:
+    if price in guided.MARKET_PRICE_PROVIDERS and existing.get('fees_vary'):
+        answers['tariff'] = {'kind': guided.CURRENT, 'provider': price}
+    elif price in guided.MARKET_PRICE_PROVIDERS:
         answers['tariff'] = {'kind': 'dynamic', 'bidding_zone': draft.get('bidding_zone') or 'DE-LU',
                              'fee_ct': draft.get('fee_ct') or 0.0, 'vat_percent': draft.get('vat_percent', 19)}
     elif price == 'ElecPriceTibber':
@@ -174,7 +179,10 @@ def answers_from(loaded, location, stored=None):
     if current.get('load') and isinstance(draft.get('annual_kwh'), (int, float)) and draft['annual_kwh'] > 0:
         answers['annual_kwh'] = draft['annual_kwh']
     power = existing.get('inverter_power_w') or loaded.get('inverter_power_w')
-    if isinstance(power, (int, float)) and power > 0:
+    if existing.get('inverter_open'):
+        # The power of each inverter stays as it is in EOS; one number would overwrite the wrong one.
+        answers['inverters_kept'] = True
+    elif isinstance(power, (int, float)) and power > 0:
         answers['inverter_kw'] = round(power / 1000, 2)
     stored = stored_answers(stored)
     # A fixed price with the time-variable grid fee comes back from EOS as zones: the stored answers
@@ -188,31 +196,41 @@ def answers_from(loaded, location, stored=None):
     return answers
 
 
-def eos_battery(existing, default):
-    """The storage of EOS the setup takes over: ``default`` when EOS has it, else the only one; None without."""
-    batteries = existing.get('batteries') or {}
-    if default in batteries:
-        return default
-    name = next(iter(batteries)) if len(batteries) == 1 else ''
-    return name if name.replace('_', '').replace('-', '').isalnum() else None
+def usable(name):
+    """Whether the integration can keep this id of EOS."""
+    return name.replace('_', '').replace('-', '').isalnum()
 
 
-def eos_values(loaded, default):
-    """``(options, suggestions)`` for the devices of the first setup from the storage and vehicles EOS already has.
+def soc_options(batteries):
+    """The SoC limits all of these storages of EOS allow; those of the first when they have no range in common."""
+    ranges = [(row['min_soc'], row['max_soc']) for row in batteries
+              if 'min_soc' in row and 'max_soc' in row and 0 <= row['min_soc'] < row['max_soc'] <= 100]
+    if not ranges:
+        return {}
+    low, high = max(row[0] for row in ranges), min(row[1] for row in ranges)
+    if round(low) >= round(high):
+        low, high = ranges[0]
+    return {'battery_min_soc': round(low), 'battery_max_soc': round(high)}
 
-    The options are the EOS id and the SoC limits of the storage: the setup writes them, so its own defaults
-    would replace the limits set in EOS. ``default`` is the id a new storage gets."""
+
+def eos_values(loaded):
+    """``(options, suggestions)`` for the devices of the first setup from the devices EOS already has.
+
+    The options are the EOS id and the SoC limits of its only storage: the setup writes them, so its own defaults
+    would replace the limits set in EOS. With several storages each page asks which one it is (``eos_batteries``)."""
     existing = (loaded or {}).get('existing') or {}
     options, found = {}, {}
-    name = eos_battery(existing, default)
-    if name is not None:
-        battery = existing['batteries'][name]
-        options['battery_resource'], found['eos_battery'] = name, battery
-        low, high = (battery.get(key) for key in ('min_soc', 'max_soc'))
-        if low is not None and high is not None and 0 <= low < high <= 100:
-            options.update(battery_min_soc=round(low), battery_max_soc=round(high))
-    if existing.get('electric_vehicles'):
-        found['eos_vehicles'] = existing['electric_vehicles']
+    batteries = existing.get('batteries') or {}
+    if len(batteries) > 1:
+        found['eos_batteries'] = {name: {**row, 'profile': (existing.get('profiles') or {}).get(name)}
+                                  for name, row in batteries.items()}
+        found['eos_inverters'] = existing.get('inverters') or {}
+    for name, battery in batteries.items() if len(batteries) == 1 else ():
+        if usable(name):
+            options, found['eos_battery'] = {'battery_resource': name, **soc_options([battery])}, battery
+    for key, kind in (('eos_vehicles', 'electric_vehicles'), ('eos_appliances', 'home_appliances')):
+        if existing.get(kind):
+            found[key] = existing[kind]
     return options, found
 
 
@@ -357,7 +375,7 @@ class GuidedSetupMixin:
         fields = {vol.Optional('kwp', **suggest(shown.get('kwp') or None)): number(0, 1000, 0.01, 'kWp'),
                   vol.Required('direction', default=shown['direction']): choice(DIRECTIONS, 'direction'),
                   vol.Required('tilt', default=shown['tilt']): number(0, 90, 0.1, '°')}
-        if index == 0:
+        if index == 0 and not self.answers.get('inverters_kept'):
             # The rated power is a fixed number of the type plate, not a reading: asked here, never as an entity.
             inverter = given.get('inverter_kw') if given is not None else self.answers.get('inverter_kw')
             fields[vol.Optional('inverter_kw', **suggest(inverter))] = number(0.1, 1000, 0.01, 'kW')
@@ -901,11 +919,13 @@ def reason_text(language, outcome, names=None):
 class _Pending:
     """A device of the first setup; it becomes a subentry when the entry is created."""
 
-    def __init__(self, index, subentry_type, title, data, unique_id, device_id=None):
+    def __init__(self, index, subentry_type, title, data, unique_id, device_id=None, eos=None):
         self.subentry_id, self.subentry_type, self.title, self.unique_id = f'pending{index}', subentry_type, title, unique_id
         self.data = MappingProxyType(data)
         # The HA device it was found as; offered again once the device is removed from the setup.
         self.device_id = device_id
+        # The id of the device in EOS it was said to be, if any.
+        self.eos = eos
 
 
 class _SetupEntry:
@@ -930,21 +950,145 @@ class _Embedded:
     setup_entry = None
     # One page per device (``async_step_quick``).
     quick = True
+    # The devices of its kind EOS has (a key of the suggestions), and from how many on it is asked which one this is.
+    eos_key = None
+    asked_from = 2
+    eos_choice = None
+    filled = False
 
     def _get_entry(self):
         return self.setup_entry
 
+    async def async_step_quick(self, user_input=None):
+        if user_input is None and not self.filled:
+            if self.eos_choice is None and await self.eos_free():
+                return await self.async_step_eos()
+            self.filled = True
+            self.take_over(await self.eos_values())
+        return await super().async_step_quick(user_input)
+
+    async def eos_values(self):
+        """What EOS knows of this device; nothing when it is none of those EOS has."""
+        return (await self.eos_devices()).get(self.eos_choice) or {}
+
+    async def eos_devices(self):
+        return (await self.dashboard()).get(self.eos_key) or {}
+
+    async def eos_free(self):
+        """The devices of EOS to choose from; empty when there is nothing to ask."""
+        devices = await self.eos_devices()
+        taken = {row.eos for row in self.setup_entry.subentries.values()
+                 if row.subentry_type == self._subentry_type}
+        return {name: row for name, row in devices.items() if name not in taken and usable(name)} \
+            if len(devices) >= self.asked_from else {}
+
+    async def async_step_eos(self, user_input=None):
+        """Which device of EOS this is: its values fill the page, and it is not planned twice."""
+        free, errors = await self.eos_free(), {}
+        if user_input is not None:
+            answer = user_input.get('eos_device')
+            if answer == NOT_IN_EOS or answer in free:
+                self.eos_choice = '' if answer == NOT_IN_EOS else answer
+                return await self.async_step_quick()
+            errors['eos_device'] = 'pick_choice'
+        language = flow_language(self)
+        texts = await self.hass.async_add_executor_job(option_texts, language, 'eos_device')
+        options = [selector.SelectOptionDict(value=name, label=eos_label(language, texts, name, row)) for name, row in free.items()]
+        options.append(selector.SelectOptionDict(value=NOT_IN_EOS, label=texts['none_of_these']))
+        return self.async_show_form(step_id='eos', last_step=False, errors=errors, data_schema=FoldedSchema({
+            vol.Required('eos_device'): selector.SelectSelector(selector.SelectSelectorConfig(
+                options=options, mode=selector.SelectSelectorMode.LIST))}))
+
+    def take_over(self, values):
+        """Fill the device with what EOS knows of it, as far as its page does not read it itself."""
+
+
+# The answer that a device is none of those EOS has; no id of EOS holds a space.
+NOT_IN_EOS = 'not in eos'
+
+
+def eos_label(language, texts, name, row):
+    """A device of EOS with its size: 'garage (10 kWh)' (texts of ``selector.eos_device``)."""
+    size = row.get('capacity_wh') or row.get('energy_wh')
+    said = [f'{round(size / 1000, 2):g} kWh'] if size else []
+    if row.get('duration_min'):
+        said.append(f"{round(row['duration_min'] / 60, 2):g} h")
+    label = f"{name} ({', '.join(said)})" if said else name
+    return decimal(language, label + (' – ' + texts['partial'] if row.get('partial') else ''))
+
 
 class SetupStorage(_Embedded, StorageFlow):
     """A storage of the first setup; suggestions come from the dashboard the setup read."""
+    STEPS = (*StorageFlow.STEPS, 'eos')
+    eos_key = 'eos_batteries'
+
+    def take_over(self, values):
+        if values and not self.data.get('name'):
+            self.data['name'] = self.eos_choice
+
+    async def eos_storage(self):
+        if self.eos_choice is None:
+            return await super().eos_storage()
+        return await self.eos_values()
 
 
 class SetupVehicle(_Embedded, VehicleFlow):
-    pass
+    STEPS = (*VehicleFlow.STEPS, 'eos')
+    eos_key = 'eos_vehicles'
+
+    async def eos_values(self):
+        # The only vehicle of EOS needs no question.
+        return (await self.eos_vehicle())[1]
+
+    def take_over(self, values):
+        if self.eos_choice and not self.data.get('name'):
+            self.data['name'] = self.eos_choice
+        layout = charging_layout(values.get('charge_w'))
+        if layout is not None:
+            self.data.update(max_current_a=layout[0], max_phases=layout[1])
+
+    async def eos_vehicle(self):
+        if self.eos_choice is None:
+            return await super().eos_vehicle()
+        row = (await self.eos_devices()).get(self.eos_choice)
+        return (self.eos_choice, row) if row is not None else (None, {})
+
+    def new_resource(self):
+        if self.eos_choice:
+            return self.eos_choice
+        if self.eos_choice is None:
+            return super().new_resource()
+        # None of those EOS has: their ids stay theirs.
+        taken = {self.setup_entry.data.get('battery_resource'), *((self.suggestions or {}).get(self.eos_key) or {}),
+                 *(row.data.get('resource') for row in self.setup_entry.subentries.values())}
+        return next(name for index in count(1) if (name := f'ev{index}') not in taken)
+
+    async def creates_new_resource(self):
+        if self.eos_choice is None:
+            return await super().creates_new_resource()
+        return await self.resources() is not None
 
 
 class SetupAppliance(_Embedded, ApplianceFlow):
     """Checked here, stored by the running integration (``bridge/appliance_entries.py``)."""
+    STEPS = (*ApplianceFlow.STEPS, 'eos')
+    eos_key = 'eos_appliances'
+    # EOS may have one that is another appliance than this one.
+    asked_from = 1
+
+    def take_over(self, values):
+        if not values:
+            return
+        name = self.eos_choice.lower()
+        kind = next((kind for kind, words in APPLIANCE_WORDS.items() if any(word in name for word in words)), 'other')
+        self.config.update(name=self.config['name'] or self.eos_choice.replace('_', ' '),
+                           repeat='daily' if values.get('daily') else 'request',
+                           **{key: values[key] for key in ('window_start', 'window_end') if key in values},
+                           **({'kind': kind} if not self.seed else {}))
+        minutes = values.get('duration_min')
+        self.taken_over = {'energy_kwh': values['energy_wh'] / 1000 if values.get('energy_wh') else None,
+                           # Whole steps, never shorter than in EOS as far as one day allows.
+                           'duration_min': min(-(-minutes // STEP_MIN) * STEP_MIN, MAX_DURATION_MIN) if minutes else None}
 
     def available(self):
         return True
@@ -1010,8 +1154,9 @@ class FirstSetupDevicesMixin:
         """What Home Assistant knows, of every kind, to tick; and one entry per kind to add a device by hand."""
         if user_input is not None and self.found is not None:
             chosen = [value for value in user_input.get('devices') or () if isinstance(value, str)]
-            self.queue = [(row.kind, row) for key, row in self.found.items() if key in chosen]
-            self.queue += [(kind, False) for kind in DEVICE_KINDS if MANUAL_PREFIX + kind in chosen]
+            self.queue = [(row.kind, row, None) for key, row in self.found.items() if key in chosen]
+            self.queue += [(kind, False, name) for value, (kind, name) in self.known_in_eos().items() if value in chosen]
+            self.queue += [(kind, False, None) for kind in DEVICE_KINDS if MANUAL_PREFIX + kind in chosen]
             self.found = None
             return await self.go_on()
         found = await self.new_inner(STORAGE).detected()
@@ -1020,6 +1165,10 @@ class FirstSetupDevicesMixin:
         texts = self.found_texts = await self.hass.async_add_executor_job(option_texts, flow_language(self), 'detected')
         from .subentry_flows import found_label
         options = [selector.SelectOptionDict(value=row.key, label=found_label(self.hass, row, texts, True)) for row in rows]
+        words = await self.hass.async_add_executor_job(option_texts, flow_language(self), 'eos_device')
+        options += [selector.SelectOptionDict(value=value, label=texts['in_eos'].format(kind=texts[kind], device=eos_label(
+            flow_language(self), words, name, self.suggestions[EMBEDDED[kind].eos_key][name])))
+            for value, (kind, name) in self.known_in_eos().items()]
         # With a car listed or added, one entered by hand is a further car: the entry of a wallbox car is a car, too.
         more = {VEHICLE: '_more'} if found.get(VEHICLE) or self.of_kind(VEHICLE) else {}
         options += [selector.SelectOptionDict(value=MANUAL_PREFIX + kind, label=texts[MANUAL_PREFIX + kind + more.get(kind, '')])
@@ -1034,12 +1183,112 @@ class FirstSetupDevicesMixin:
                 selector.SelectSelector(selector.SelectSelectorConfig(
                     options=options, multiple=True, mode=selector.SelectSelectorMode.LIST))}))
 
+    def known_in_eos(self):
+        """``{option: (kind, id)}`` of the devices of EOS nobody added here yet; the only storage and the only car
+        of EOS are not listed, they fill the page of the first one added."""
+        used = {(row.subentry_type, row.eos) for row in self.pending.values()}
+        return {f'eos {kind} {name}': (kind, name) for kind, cls in EMBEDDED.items()
+                if len(devices := (self.suggestions or {}).get(cls.eos_key) or {}) >= cls.asked_from
+                for name in devices if usable(name) and (kind, name) not in used}
+
     async def go_on(self):
         """The page of the next ticked device, else on to the price of electricity."""
-        if self.queue:
-            kind, seed = self.queue.pop(0)
-            return await self.embedded_step(kind, 'user', seed=seed)
+        while self.queue:
+            kind, seed, name = self.queue.pop(0)
+            if name is None or f'eos {kind} {name}' in self.known_in_eos():
+                # Else a ticked device of Home Assistant was said to be this one.
+                return await self.embedded_step(kind, 'user', seed=seed, eos=name)
+        if any(self.takeover().values()):
+            return await self.async_step_takeover()
         return await self.async_step_tariff()
+
+    # Devices of EOS the integration plans itself ------------------------------------------------
+    # What the user agreed to take out of EOS: ids by kind.
+    agreed = MappingProxyType({})
+
+    def eos_storages(self):
+        """The storages of EOS those of this setup were said to be, the largest first: it stays as the common one."""
+        known = (self.suggestions or {}).get('eos_batteries') or {}
+        chosen = [row.eos for row in self.of_kind(STORAGE) if row.eos in known]
+        return sorted(chosen, key=lambda name: known[name].get('capacity_wh') or 0, reverse=True)
+
+    def eos_battery_options(self):
+        """Id and SoC limits of the common storage when EOS has several; nothing otherwise."""
+        known = (self.suggestions or {}).get('eos_batteries') or {}
+        if not known or not self.of_kind(STORAGE):
+            return {}
+        chosen = self.eos_storages()
+        if chosen:
+            return {'battery_resource': chosen[0], **soc_options([known[name] for name in chosen])}
+        # None of those EOS has: a further one next to them.
+        return {'battery_resource': next(name for index in count(1) if (name := f'battery{index}') not in known)}
+
+    def takeover(self):
+        """What EOS would plan twice: its storages that become one, and its appliances entered here as well."""
+        known = (self.suggestions or {}).get('eos_appliances') or {}
+        return {'batteries': self.eos_storages()[1:],
+                'home_appliances': [row.eos for row in self.of_kind(APPLIANCE) if row.eos in known]}
+
+    def removed(self):
+        """What is taken out of EOS: agreed to, and still meant after later changes."""
+        return {kind: agreed for kind, names in self.takeover().items()
+                if (agreed := [name for name in names if name in self.agreed.get(kind, ())])}
+
+    def merged_inverters(self):
+        """``(ids that go, common power [W] or None)`` of the inverters of the storages that become one."""
+        chosen, inverters = self.eos_storages(), (self.suggestions or {}).get('eos_inverters') or {}
+        ours = {name: row for name, row in inverters.items() if row.get('battery_id') in chosen}
+        powers = [row.get('power_w') for row in ours.values()]
+        return ([name for name, row in ours.items() if row['battery_id'] != chosen[0]],
+                sum(powers) if powers and all(powers) else None)
+
+    def run_answers(self):
+        answers, removed = super().run_answers(), self.removed()
+        if removed:
+            answers['removed'] = removed
+            if removed.get('batteries') == self.takeover()['batteries']:
+                answers['merged_inverter_w'] = self.merged_inverters()[1]
+        return answers
+
+    async def async_step_takeover(self, user_input=None):
+        """Before anything is taken out of EOS: what goes, what stays and with which values."""
+        wanted = {kind: names for kind, names in self.takeover().items() if names}
+        errors = {}
+        if user_input is not None:
+            errors = {kind: 'pick_choice' for kind in wanted if user_input.get(kind) not in ('remove', 'keep')}
+            if not errors:
+                self.agreed = {kind: tuple(names) for kind, names in wanted.items() if user_input[kind] == 'remove'}
+                return await self.async_step_tariff()
+        if not wanted:
+            return await self.async_step_tariff()
+        language = flow_language(self)
+        texts = await self.hass.async_add_executor_job(option_texts, language, 'takeover_text')
+        return self.async_show_form(step_id='takeover', last_step=False, errors=errors, description_placeholders={
+            'devices': decimal(language, '\n'.join('- ' + line for line in self.takeover_lines(texts, wanted)))},
+            data_schema=FoldedSchema({vol.Required(kind): choice(('remove', 'keep'), 'takeover_' + kind) for kind in wanted}))
+
+    def takeover_lines(self, texts, wanted):
+        lines = []
+        if wanted.get('batteries'):
+            known, chosen = self.suggestions['eos_batteries'], self.eos_storages()
+            options, rows = self.site_options(), [row.data for row in self.of_kind(STORAGE)]
+            total = {key: f"{round(sum(row.get(key) or 0 for row in rows) / 1000, 2):g}"
+                     for key in ('capacity_wh', 'charge_w', 'discharge_w')}
+            lines.append(texts['battery_stays'].format(
+                name=chosen[0], size=total['capacity_wh'], charge=total['charge_w'], discharge=total['discharge_w'],
+                low=options['battery_min_soc'], high=options['battery_max_soc']))
+            lines += [texts['battery_goes'].format(name=eos_label('en', texts, name, known[name])) for name in chosen[1:]]
+            gone, power = self.merged_inverters()
+            lines += [texts['inverter_goes'].format(name=name) for name in gone]
+            if gone and power and not self.answers.get('inverter_kw'):
+                lines.append(texts['inverter_power'].format(power=f'{round(power / 1000, 2):g}'))
+            profiles = list(dict.fromkeys(known[name].get('profile') for name in chosen if known[name].get('profile')))
+            if len(profiles) > 1:
+                lines.append(texts['profiles_differ'].format(profiles=', '.join(profiles), profile=known[chosen[0]].get('profile')))
+        for name in wanted.get('home_appliances', ()):
+            row = self.suggestions['eos_appliances'][name]
+            lines.append(texts['appliance_partial' if row.get('partial') else 'appliance_goes'].format(name=name))
+        return lines
 
     def new_inner(self, kind):
         """The device flow of the integration page for one device of this setup."""
@@ -1058,12 +1307,12 @@ class FirstSetupDevicesMixin:
             inner.topology = 'separate'
         return inner
 
-    async def embedded_step(self, kind, step, user_input=None, seed=None):
+    async def embedded_step(self, kind, step, user_input=None, seed=None, eos=None):
         cls = EMBEDDED[kind]
         if step == 'user' and (user_input is None or not isinstance(self.inner, cls)):
             self.inner = self.new_inner(kind)
             # A ticked device fills the page; False: added by hand (the list was shown already).
-            self.inner.seed = seed
+            self.inner.seed, self.inner.eos_choice = seed, eos
         if not isinstance(self.inner, cls):
             # A page of a device that is no longer being added (e.g. the browser went back).
             return await self.go_on()
@@ -1073,7 +1322,7 @@ class FirstSetupDevicesMixin:
             seed = self.inner.seed
             self.pending[f'pending{self.counter}'] = _Pending(
                 self.counter, kind, result['title'], dict(result['data']), result.get('unique_id'),
-                seed.device_id if seed else None)
+                seed.device_id if seed else None, self.inner.eos_choice or None)
             self.inner = None
             return await self.go_on()
         if result['type'] == 'abort':
@@ -1083,8 +1332,14 @@ class FirstSetupDevicesMixin:
             return self.async_show_menu(step_id=f"{kind}_{result['step_id']}",
                                         menu_options={f'{kind}_{key}': label for key, label in result['menu_options'].items()},
                                         description_placeholders=result.get('description_placeholders'))
+        placeholders = result.get('description_placeholders')
+        if (kind, result['step_id']) == (STORAGE, 'user'):
+            # The maker is asked before the name: with several storages the page says which one it is about.
+            words = await self.hass.async_add_executor_job(option_texts, flow_language(self), 'eos_device')
+            name = self.inner.eos_choice
+            placeholders = {**(placeholders or {}), 'device': words['storage'].format(device=name) + '\n\n' if name else ''}
         return self.async_show_form(step_id=f"{kind}_{result['step_id']}", last_step=False, data_schema=result.get('data_schema'),
-                                    errors=result.get('errors'), description_placeholders=result.get('description_placeholders'))
+                                    errors=result.get('errors'), description_placeholders=placeholders)
 
     async def async_step_remove_devices(self, user_input=None):
         """Take devices out of the setup again; to change one it is removed and added again."""
@@ -1117,6 +1372,14 @@ class FirstSetupDevicesMixin:
                 lines.append(named(texts[key], subentry.title, size=f"{data.get('capacity_wh', 0) / 1000:g}"))
             else:
                 lines.append(named(texts['device_appliance'], subentry.title))
+        if self.of_kind(STORAGE):
+            options = self.site_options()
+            lines.append(texts['line_soc_limits'].format(low=options['battery_min_soc'], high=options['battery_max_soc']))
+        removed = [name for names in self.removed().values() for name in names]
+        if self.removed().get('batteries'):
+            removed += self.merged_inverters()[0]
+        if removed:
+            lines.append(texts['line_removed'].format(devices=', '.join(removed)))
         return lines
 
     def resource_names(self, resource):

@@ -98,6 +98,15 @@ class Backend:
                         row.update({'effective_' + key: value for key, value in row.get('profile_adjustment', {}).items()})
             for row in (self.current['devices'].get('inverters') or {}).values():
                 row['effective_nominal_power_w'] = row.get('profile_adjustment', {}).get('nominal_power_w')
+        if path.startswith('/v1/config/devices/') and method == 'PUT':
+            # EOS replaces a group of devices as a whole and refuses to drop a battery an inverter still names.
+            kind, devices = path.rsplit('/', 1)[1], self.current['devices']
+            if kind == 'batteries' and {row.get('battery_id') for row in (devices.get('inverters') or {}).values()} - {None, *payload}:
+                raise self.problem(url, 400, 'Inverter refers to a battery that is not configured')
+            reported = {name: {key: value for key, value in row.items() if key.startswith('effective_')}
+                        for name, row in (devices.get(kind) or {}).items()}
+            devices[kind] = {name: {**reported.get(name, {}), **deepcopy(row)} for name, row in payload.items()}
+            return deepcopy(self.current)
         if path == '/v1/config/file':
             if self.fail_save:
                 raise TimeoutError('private server response')

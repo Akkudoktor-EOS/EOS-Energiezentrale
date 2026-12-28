@@ -22,8 +22,30 @@ Ist EOS schon eingerichtet, füllt die Ersteinrichtung ihre Seiten mit dessen We
 Standort, Jahresverbrauch, PV-Flächen, Wechselrichterleistung, Strompreis (fester Preis
 einschließlich der Gebühren und Steuern in EOS), Einspeisung sowie Größe und Leistung des
 Speichers und Batteriegröße des E-Autos. Die Kennung und die SoC-Grenzen des Speichers
-übernimmt sie ohne Frage. Bei mehreren Speichern in EOS gilt das nur für `battery1`, bei
-mehreren Fahrzeugen bleibt die Batteriegröße leer. Das Tibber-Token wird nie angezeigt.
+übernimmt sie ohne Frage und nennt die Grenzen in der Zusammenfassung. Das Tibber-Token
+wird nie angezeigt.
+
+Hat EOS mehrere Speicher oder Fahrzeuge oder schon Haushaltsgeräte, stehen sie in der Liste
+**Deine Geräte** zum Anhaken. Bei einem anderen Gerät fragt die Einrichtung, welches davon
+es in EOS ist; „Keines davon“ legt ein weiteres an und lässt die vorhandenen unberührt.
+
+- **Speicher:** Die Energiezentrale steuert mehrere Speicher als einen. Die Seite **Geräte in
+  EOS übernehmen** fragt deshalb, ob sie in EOS zusammengefasst werden: Der größte bleibt mit
+  seiner Kennung und seinem Batterieprofil, Größe und Leistung werden addiert, und es gelten
+  die engsten SoC-Grenzen (10–90 % und 20–100 % ergeben 20–90 %; ohne gemeinsamen Bereich die
+  des größten). Die übrigen Speicher und ihre Wechselrichter werden entfernt, der verbleibende
+  Wechselrichter erhält die Summe ihrer Leistungen. Ohne Zustimmung bleibt alles stehen; EOS
+  zählt die Kapazität dann doppelt. Verschiedene Batterietypen und eigene Grenzen je Speicher
+  sind nicht möglich.
+- **Haushaltsgeräte:** Verbrauch, Dauer, ein tägliches Zeitfenster und „täglich“ werden
+  übernommen. Mehrere Läufe oder Zeitfenster, ein Lastverlauf und feste Termine nicht; die
+  Seite sagt es. Der alte Eintrag wird nur mit Zustimmung entfernt.
+- **Fahrzeuge:** Der Eintrag in EOS wird weiterbenutzt, entfernt wird nichts.
+
+Entfernt wird erst, wenn die Einrichtung am Ende schreibt, und zwar nur, was die Seite
+genannt hat. Hat EOS mehrere Wechselrichter, fragt die Einrichtung nicht nach der
+Nennleistung und ändert sie nur beim Zusammenfassen. Beim Börsenpreis bleiben Gebühren, die
+in EOS nach Uhrzeit gestaffelt sind, als „Wie in EOS eingestellt“ erhalten.
 
 ## Voraussetzungen
 

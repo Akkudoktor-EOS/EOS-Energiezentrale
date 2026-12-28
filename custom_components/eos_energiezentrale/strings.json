@@ -312,6 +312,14 @@
           "result_failed": "Back"
         }
       },
+      "takeover": {
+        "title": "Take over devices from EOS",
+        "description": "The Energiezentrale will manage these devices. If their old entries stay in EOS, EOS plans them twice.\n\n{devices}\n\nNothing is removed until the setup writes to EOS at the end, and only if you agree.",
+        "data": {
+          "batteries": "Combine the batteries in EOS?",
+          "home_appliances": "Remove the household appliances from EOS?"
+        }
+      },
       "storage_user": {
         "title": "Who made your battery?",
         "description": "Pick the maker. If it is not listed, take \"Another maker\"; EOS then reads the battery through Home Assistant.",
@@ -4422,7 +4430,9 @@
         "location_ha": "as set in Home Assistant",
         "plane_shown": "Roof area {number} of {count}, facing {azimuth}°. To remove it, clear the size.",
         "planes_elsewhere": "EOS gets its PV forecast from {provider} and needs no roof areas. Leave the size empty and go on.",
-        "line_pv_elsewhere": "Solar system: PV forecast as set in EOS ({provider})"
+        "line_pv_elsewhere": "Solar system: PV forecast as set in EOS ({provider})",
+        "line_soc_limits": "Charge level of the batteries: {low}–{high} %, can be changed later in the settings",
+        "line_removed": "Removed from EOS: {devices}"
       }
     },
     "measurement_check": {
@@ -4483,7 +4493,8 @@
         "packs": "{count} battery packs",
         "controls_incomplete": "control incomplete: {parts}",
         "controls_missing": "not found: {settings}",
-        "controls_disabled": "turned off in Home Assistant: {settings}"
+        "controls_disabled": "turned off in Home Assistant: {settings}",
+        "in_eos": "{kind} {device}, already in EOS"
       }
     },
     "plugin_battery_generic_battery_power_sign": {
@@ -4579,6 +4590,36 @@
         "change": "Change the fields above (another wallbox)",
         "no_wallbox": "Save this car without a wallbox of its own",
         "skip": "It is the same car: do not add it again"
+      }
+    },
+    "eos_device": {
+      "options": {
+        "none_of_these": "None of these, it is a further device",
+        "partial": "not everything can be taken over",
+        "storage": "Battery in EOS: {device}"
+      }
+    },
+    "takeover_batteries": {
+      "options": {
+        "remove": "Yes, combine them into one battery and remove the other entries",
+        "keep": "No, remove nothing (EOS then counts the capacity twice)"
+      }
+    },
+    "takeover_home_appliances": {
+      "options": {
+        "remove": "Yes, remove the old entries",
+        "keep": "No, remove nothing (EOS then plans the appliances twice)"
+      }
+    },
+    "takeover_text": {
+      "options": {
+        "battery_stays": "Battery {name} stays and stands for all of them: {size} kWh, charging {charge} kW, discharging {discharge} kW, charge level {low}–{high} %.",
+        "battery_goes": "Battery {name} is removed.",
+        "inverter_goes": "Inverter {name} is removed.",
+        "inverter_power": "The remaining inverter gets the combined power: {power} kW.",
+        "profiles_differ": "Note: the batteries have different battery profiles ({profiles}). EOS uses {profile} for all of them.",
+        "appliance_goes": "Household appliance {name} is removed.",
+        "appliance_partial": "Household appliance {name} is removed. Several runs or time windows, a load curve or a fixed date set in EOS are lost."
       }
     }
   },

@@ -249,7 +249,7 @@ class ConfigFlow(HouseCheckMixin, FirstSetupDevicesMixin, GuidedSetupMixin, conf
         if len(storages) == 1:
             # One storage: its power is what EOS plans with (the core sums several), not the preset of the options.
             values.update({f'battery_{key}': storages[0][key] for key in ('charge_w', 'discharge_w') if storages[0].get(key)})
-        return values
+        return {**values, **self.eos_battery_options()}
 
     async def async_step_user(self, user_input=None):
         if user_input is None:
@@ -408,7 +408,7 @@ class ConfigFlow(HouseCheckMixin, FirstSetupDevicesMixin, GuidedSetupMixin, conf
         loaded = await self.hass.async_add_executor_job(self.loaded_draft)
         self.start_answers(loaded)
         defaults = {key: DEFAULTS[key] for key in ('battery_resource', 'battery_min_soc', 'battery_max_soc')}
-        options, found = eos_values(loaded, DEFAULTS['battery_resource'])
+        options, found = eos_values(loaded)
         self.values = {**self.values, **defaults, **options}
         self.suggestions = {**self.suggestions, **found}
         known = ((loaded or {}).get('existing') or {}).get('feedin_ct') is not None
