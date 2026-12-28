@@ -509,6 +509,26 @@ class RunningEntry(GuidedSetup):
             self.assertEqual(await async_announced(self.hass, self.entry, self.info('192.0.2.30')), 'unreachable')
         self.assertEqual(self.entry.data['eos_url'], 'http://192.0.2.20:8503')
 
+    async def test_an_address_entered_by_hand_ends_following_the_former_eos(self):
+        from custom_components.eos_energiezentrale.config_flow import OptionsFlow
+        self.place('http://192.0.2.10:8503')
+        flow = OptionsFlow()
+        flow.hass, flow.handler = self.hass, self.entry.entry_id
+        flow.context = {'entry_id': self.entry.entry_id, 'language': 'de'}
+
+        async def save(url):
+            result = await flow.async_step_connection({'eos_url': url, 'eos_planning': 'own', 'battery_resource': 'battery1'})
+            self.assertEqual((result['type'], result.get('errors')), ('create_entry', None))
+            self.hass.config_entries.async_update_entry(self.entry, options=result['data'])
+        # The same address saved again keeps the known EOS.
+        await save('http://192.0.2.10:8503/')
+        self.assertEqual(self.entry.unique_id, EOS_ID)
+        await save('http://192.0.2.50:8503')
+        self.assertEqual(await async_announced(self.hass, self.entry, self.info('192.0.2.10')), 'other')
+        self.assertEqual(entry_options(self.entry)['eos_url'], 'http://192.0.2.50:8503')
+        # The EOS at the new address is the one of the entry from its first announcement.
+        self.assertEqual(await async_announced(self.hass, self.entry, self.info('192.0.2.50', id='other-eos')), 'recognized')
+
     async def test_a_manually_set_up_eos_on_the_same_address_is_recognized(self):
         self.place('http://192.0.2.20:8503/', unique_id=DOMAIN, options={})
         self.assertEqual(await async_announced(self.hass, self.entry, self.info('192.0.2.20')), 'recognized')
@@ -1732,3 +1752,162 @@ class GridFee(Tariffs):
         self.backend.current['elecprice'] = {'provider': 'ElecPriceFixed'}
         result = await self.step(await self.until_grid_fee('tibber'), {'next_step_id': 'grid_fee_modul3'})
         self.assertIn('Preis von Tibber', result['description_placeholders']['note'])
+
+
+ROOF = {'name': 'Dach', 'peakpower': 10.0, 'surface_tilt': 30.0, 'surface_azimuth': 200.0, 'inverter_paco': 8000,
+        'loss': 9.0, 'userhorizon': [0, 10, 20]}
+
+
+class ExistingPlanes(GuidedSetup):
+    async def test_running_again_for_the_tariff_keeps_everything_of_the_existing_planes(self):
+        from custom_components.eos_energiezentrale.config_flow import OptionsFlow
+        from custom_components.eos_energiezentrale.coordinator import EnergyCoordinator
+        from custom_components.eos_energiezentrale.energy.control.controller import Controller
+        from custom_components.eos_energiezentrale.energy.control.settings import Configuration
+        from unittest.mock import Mock
+        from helpers.common import DEFAULTS
+        app = Controller(Mock(), Configuration({**DEFAULTS, 'eos_url': 'http://eos:8503', 'wallbox_type': 'none'},
+                                               Mock(), self.directory))
+        self.entry.runtime_data = EnergyCoordinator(self.hass, self.entry, app)
+        self.backend.current['pvforecast'].update(provider='PVForecastAkkudoktor', planes=[dict(ROOF)])
+        flow = OptionsFlow()
+        flow.hass, flow.handler = self.hass, self.entry.entry_id
+        flow.context = {'entry_id': self.entry.entry_id, 'language': 'de'}
+        await flow.async_step_rerun_setup()
+        await flow.async_step_site({'location': {'latitude': 48.1, 'longitude': 11.6}, 'annual_kwh': 4000})
+        await flow.async_step_pv({'direction': 'south', 'tilt': 30, 'more': False})
+        await flow.async_step_tariff({'kind': 'fixed', 'price_ct': 28})
+        await flow.async_step_grid_fee_none()
+        await flow.async_step_feedin({'kind': 'fixed', 'price_ct': 7})
+        await flow.async_step_summary({})
+        await flow.apply_task
+        await flow.async_step_apply()
+        self.assertEqual((await flow.async_step_result())['step_id'], 'result')
+        self.assertEqual(self.backend.current['pvforecast']['planes'], [ROOF])
+
+    async def to_pv(self, *planes):
+        self.backend.current['pvforecast'].update(provider='PVForecastAkkudoktor', planes=[dict(row) for row in planes or (ROOF,)])
+        self.backend.api['components']['schemas']['PVForecastPlaneSetting']['properties']['userhorizon'] = {'type': 'array'}
+        result = await self.step(await self.until_site(), {'location': {'latitude': 48.1, 'longitude': 11.6}, 'annual_kwh': 4500})
+        self.assertIn('replace', form_fields(result))
+        return result
+
+    async def written(self, result):
+        """From the page after PV to the planes EOS then has."""
+        result = await self.through_devices(result)
+        result = await self.step(result, {'kind': 'fixed', 'price_ct': 32.5})
+        result = await self.step(result, {'kind': 'fixed', 'price_ct': 8})
+        self.assertEqual(result['step_id'], 'summary')
+        self.assertEqual((await self.apply(result))['step_id'], 'result')
+        return self.backend.current['pvforecast']['planes']
+
+    async def test_a_further_roof_leaves_the_existing_one_as_it_is(self):
+        result = await self.step(await self.to_pv(), {'kwp': 4, 'direction': 'west', 'tilt': 20, 'more': False})
+        planes = await self.written(result)
+        self.assertEqual(planes[0], ROOF)
+        self.assertEqual((len(planes), planes[1]['peakpower']), (2, 4))
+
+    async def test_the_first_setup_can_correct_a_plane(self):
+        result = await self.step(await self.to_pv(), {'kwp': 9, 'direction': 'south', 'tilt': 30, 'more': False, 'replace': True})
+        planes = await self.written(result)
+        self.assertEqual([row['peakpower'] for row in planes], [9])
+        self.assertNotIn('userhorizon', planes[0])
+
+    async def unchanged(self, *planes):
+        """The planes EOS has after a setup in which nothing was entered on the page of the solar system."""
+        result = await self.to_pv(*planes)
+        return await self.written(await self.step(result, {'direction': 'south', 'tilt': 30, 'more': False}))
+
+    async def test_planes_with_the_same_values_are_all_kept(self):
+        self.assertEqual(await self.unchanged(ROOF, ROOF), [ROOF, ROOF])
+
+    async def test_equal_planes_without_a_name_are_kept_and_numbered(self):
+        nameless = {key: value for key, value in ROOF.items() if key != 'name'}
+        self.assertEqual(await self.unchanged(nameless, nameless), [{**ROOF, 'name': 'PV 1'}, {**ROOF, 'name': 'PV 2'}])
+
+    async def test_a_blank_name_and_a_power_limit_of_zero_get_the_defaults(self):
+        self.assertEqual(await self.unchanged({**ROOF, 'name': ' '}, {**ROOF, 'inverter_paco': 0, 'loss': 0}),
+                         [{**ROOF, 'name': 'PV 1'}, {**ROOF, 'inverter_paco': 10000, 'loss': 0}])
+
+    async def test_replacing_without_a_size_asks_for_it_and_keeps_the_planes(self):
+        result = await self.to_pv()
+        for size, error in (({}, 'replace_size_missing'), ({'kwp': 0}, 'kwp_missing')):
+            with self.subTest(size=size):
+                result = await self.step(result, {**size, 'direction': 'south', 'tilt': 30, 'more': False, 'replace': True})
+                self.assertEqual((result['step_id'], result['errors']), ('pv', {'kwp': error}))
+                self.assertTrue(form_fields(result)['replace'][0].default())
+        result = await self.step(result, {'direction': 'south', 'tilt': 30, 'more': False, 'replace': False})
+        self.assertEqual(await self.written(result), [ROOF])
+
+    def test_a_second_try_finds_equal_planes_the_first_one_wrote(self):
+        rows = [guided.stored_plane({**ROOF, 'name': None, 'source': 'before'}, index) for index in (1, 2)]
+        self.assertEqual([row['source'] for row in guided.plane_rows(rows, [{**ROOF, 'source': 'before'}] * 2)], ['before'] * 2)
+        loaded = [{**row, 'source': f'after {row["name"]}'} for row in rows]
+        self.assertEqual([row['source'] for row in guided.plane_rows(rows, loaded)], ['after PV 1', 'after PV 2'])
+
+    def test_a_second_try_finds_the_plane_the_first_one_wrote(self):
+        rows = [guided.stored_plane({**ROOF, 'loss': None, 'source': 'before'}, 1), guided.plane('PV 2', 10, 200, 30)]
+        self.assertEqual((rows[0]['loss'], rows[0]['inverter_paco']), (guided.PLANE_LOSS_PERCENT, 8000))
+        loaded = [{**ROOF, 'source': 'after'}, {**guided.plane('PV 2', 10, 200, 30), 'source': 'second'}]
+        self.assertEqual([row['source'] for row in guided.plane_rows(rows, loaded)], ['after', ''])
+        # A plane somebody removed or changed meanwhile stays a conflict for the user to decide.
+        self.assertEqual(guided.plane_rows(rows[:1], loaded[1:])[0]['source'], 'before')
+
+
+class SeveralSolarSystems(GuidedSetup):
+    async def test_the_setup_asks_for_the_total_power_instead_of_taking_the_first(self):
+        dashboard = {'energy_sources': [*DASHBOARD['energy_sources'], {'type': 'solar', 'stat_rate': 'sensor.pv_garage'}]}
+        for name in ('garage', 'total'):
+            self.hass.states.async_set(f'sensor.pv_{name}', 5000, {'unit_of_measurement': 'W', 'device_class': 'power'})
+        with patch(ROOT + 'flow.energy_prefs.async_preferences', new=AsyncMock(return_value=dashboard)):
+            result = await self.step(await self.start(), {'eos_url': 'http://eos:8503'})
+        self.assertEqual((result['step_id'], result['errors']), ('house', {'pv_entity': 'several_pv'}))
+        fields = form_fields(result)
+        self.assertIsNone(suggested(fields['pv_entity'][0]))
+        self.assertEqual(suggested(fields['grid_entity'][0]), 'sensor.grid_power')
+        result = await self.step(result, {'pv_entity': 'sensor.pv_total', 'grid_entity': 'sensor.grid_power',
+                                          'house_entity': 'sensor.home_power'})
+        self.assertEqual(result['step_id'], 'site')
+        flow = self.manager._progress[result['flow_id']]
+        self.assertEqual(flow.values['pv_entity'], 'sensor.pv_total')
+
+    def test_one_sensor_is_taken_only_when_it_covers_every_system(self):
+        for name in ('roof', 'garage'):
+            self.hass.states.async_set(f'sensor.pv_{name}', 5000, {'unit_of_measurement': 'W'})
+        roof = {'type': 'solar', 'stat_energy_from': 'sensor.roof_kwh', 'stat_rate': 'sensor.pv_roof'}
+        plain = {'type': 'solar', 'stat_energy_from': 'sensor.garage_kwh'}
+        imported = {'type': 'solar', 'stat_energy_from': 'external:solar', 'stat_rate': 'external:rate'}
+        for systems, one, several in (
+                ([roof], 'sensor.pv_roof', None),
+                ([roof, {**plain, 'stat_rate': 'sensor.pv_garage'}], None, True),
+                ([roof, plain], None, True),
+                ([plain, roof], None, True),
+                ([plain, {**plain, 'stat_energy_from': 'sensor.shed_kwh'}], None, True),
+                ([roof, {**plain, 'stat_rate': 'sensor.pv_roof'}], 'sensor.pv_roof', None),
+                ([roof, imported], 'sensor.pv_roof', None),
+                ([plain], None, None),
+                ([imported, imported], None, None)):
+            with self.subTest(systems=systems):
+                found = suggestions(self.hass, {'energy_sources': systems})
+                self.assertEqual((found.get('pv_entity'), found.get('several_pv')), (one, several))
+
+
+class ClearedOptions(HomeAssistantCase):
+    async def test_optional_fields_can_be_cleared(self):
+        from custom_components.eos_energiezentrale.config_flow import OptionsFlow, schema_for
+        stored = {'influx_url': 'http://influx:8086', 'influx_user': 'reader', 'influx_password_env': 'EOS_INFLUX',
+                  'weather_entity': 'weather.home'}
+        self.hass.config_entries.async_update_entry(self.entry, options={**self.entry.options, **stored})
+        flow = OptionsFlow()
+        flow.hass, flow.handler = self.hass, self.entry.entry_id
+        flow.context = {'entry_id': self.entry.entry_id, 'language': 'de'}
+        # The browser leaves cleared optional fields out.
+        form = await flow.async_step_history()
+        self.assertEqual(suggested(form_fields(form)['influx_url'][0]), 'http://influx:8086')
+        result = await flow.async_step_history(form['data_schema']({'influx_database': 'homeassistant', 'influx_password': 'new-password'}))
+        self.assertEqual((result['type'], result.get('errors')), ('create_entry', None))
+        self.assertEqual([result['data'][key] for key in ('influx_url', 'influx_user', 'influx_password_env', 'influx_password')],
+                         ['', '', '', 'new-password'])
+        values = {**entry_options(self.entry), **stored}
+        self.assertNotIn('weather_entity', schema_for('house_sensors', values)(
+            {key: values[key] for key in ('grid_power_sign', 'heat_load_scale', 'backup_active_state', 'backup_inactive_state')}))

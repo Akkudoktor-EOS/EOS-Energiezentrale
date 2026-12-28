@@ -4,6 +4,7 @@ API reference: Akkudoktor-EOS/EOS openapi.json, SettingsEOS and /v1/config/file.
 Only a server-built patch is accepted. Configuration, secrets and GPS coordinates
 never enter diagnostics; previews expire and are checked again before writing.
 """
+from collections import Counter
 from copy import deepcopy
 from hashlib import sha256
 import json
@@ -477,16 +478,17 @@ class EOSSetup:
             rejected('out_of_range', 'planes')
         old_planes = current.get('pvforecast', {}).get('planes') or []
         originals = {digest(plane): plane for plane in old_planes}
-        used = set()
+        # Planes with the same values share one digest: each may be named as often as EOS has it.
+        unused = Counter(digest(plane) for plane in old_planes)
         planes = []
         for plane in d['planes']:
             if not isinstance(plane, dict) or plane.keys() != set(PLANE_FIELDS) | {'source'}:
                 rejected('unknown_fields', 'planes')
             source = plane['source']
-            if not isinstance(source, str) or source and (source not in originals or source in used):
+            if not isinstance(source, str) or source and not unused[source]:
                 rejected('setup_conflict', 'planes')
             if source:
-                used.add(source)
+                unused[source] -= 1
             name = plane['name']
             if not isinstance(name, str) or not 1 <= len(name.strip()) <= 60 or any(ord(c) < 32 for c in name):
                 rejected('invalid_type', 'planes')
