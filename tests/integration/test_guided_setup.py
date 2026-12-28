@@ -1,5 +1,6 @@
 """Guided first setup against a fake EOS: address, site, PV, devices, tariff, plan check."""
 from contextlib import ExitStack
+from copy import deepcopy
 from ipaddress import ip_address
 from datetime import datetime, timedelta, timezone
 import json
@@ -14,7 +15,9 @@ from custom_components.eos_energiezentrale.bridge import measurement_check
 from custom_components.eos_energiezentrale.bridge.discovery import async_announced, async_follow_announcements
 from custom_components.eos_energiezentrale.config_flow import ConfigFlow, URL_CANDIDATES
 from custom_components.eos_energiezentrale.const import DOMAIN
+from custom_components.eos_energiezentrale.energy.adapters.eos_api import EOS
 from custom_components.eos_energiezentrale.energy.eos import guided
+from custom_components.eos_energiezentrale.energy.eos.setup import EOSSetup
 from custom_components.eos_energiezentrale.flow.device_pages import MODES
 from custom_components.eos_energiezentrale.flow.energy_prefs import suggestions
 from helpers.common import ROOT as PROJECT
@@ -37,6 +40,8 @@ DASHBOARD = {'energy_sources': [
     {'type': 'home', 'stat_energy_to': 'sensor.home_kwh', 'stat_rate': 'sensor.home_power'},
     {'type': 'solar', 'stat_energy_from': 'external:solar', 'stat_rate': 'external:rate'}],
     'device_consumption': []}
+from custom_components.eos_energiezentrale.flow.guided_setup import answers_from, eos_values
+
 EOS_ID = '5f0c2a9e-3b7d-4c1e-9a62-0d8f4e7b1c35'
 GENERIC = {'soc': 'sensor.battery_soc', 'charge_power': 'sensor.charge', 'discharge_power': 'sensor.discharge',
            'mode': 'input_select.battery', 'charge_limit': 'input_number.charge', 'discharge_limit': 'input_number.discharge',
@@ -1775,7 +1780,7 @@ class ExistingPlanes(GuidedSetup):
         flow.context = {'entry_id': self.entry.entry_id, 'language': 'de'}
         await flow.async_step_rerun_setup()
         await flow.async_step_site({'location': {'latitude': 48.1, 'longitude': 11.6}, 'annual_kwh': 4000})
-        await flow.async_step_pv({'direction': 'south', 'tilt': 30, 'more': False})
+        await flow.async_step_pv({'kwp': 10, 'direction': 'south', 'tilt': 30, 'more': False})
         await flow.async_step_tariff({'kind': 'fixed', 'price_ct': 28})
         await flow.async_step_grid_fee_none()
         await flow.async_step_feedin({'kind': 'fixed', 'price_ct': 7})
@@ -1789,8 +1794,13 @@ class ExistingPlanes(GuidedSetup):
         self.backend.current['pvforecast'].update(provider='PVForecastAkkudoktor', planes=[dict(row) for row in planes or (ROOF,)])
         self.backend.api['components']['schemas']['PVForecastPlaneSetting']['properties']['userhorizon'] = {'type': 'array'}
         result = await self.step(await self.until_site(), {'location': {'latitude': 48.1, 'longitude': 11.6}, 'annual_kwh': 4500})
-        self.assertIn('replace', form_fields(result))
+        self.assertEqual(result['step_id'], 'pv')
         return result
+
+    async def accept(self, result, **changes):
+        """The page sent as the browser does: what it shows, with ``changes``; None clears a field."""
+        values = {**browser_start(browser_view(result)), **changes}
+        return await self.step(result, {key: value for key, value in values.items() if value is not None})
 
     async def written(self, result):
         """From the page after PV to the planes EOS then has."""
@@ -1802,21 +1812,85 @@ class ExistingPlanes(GuidedSetup):
         return self.backend.current['pvforecast']['planes']
 
     async def test_a_further_roof_leaves_the_existing_one_as_it_is(self):
-        result = await self.step(await self.to_pv(), {'kwp': 4, 'direction': 'west', 'tilt': 20, 'more': False})
-        planes = await self.written(result)
+        result = await self.accept(await self.to_pv(), more=True)
+        self.assertIsNone(suggested(form_fields(result)['kwp'][0]))
+        planes = await self.written(await self.accept(result, kwp=4, direction='west', tilt=20))
         self.assertEqual(planes[0], ROOF)
         self.assertEqual((len(planes), planes[1]['peakpower']), (2, 4))
 
-    async def test_the_first_setup_can_correct_a_plane(self):
-        result = await self.step(await self.to_pv(), {'kwp': 9, 'direction': 'south', 'tilt': 30, 'more': False, 'replace': True})
-        planes = await self.written(result)
-        self.assertEqual([row['peakpower'] for row in planes], [9])
-        self.assertNotIn('userhorizon', planes[0])
+    async def test_each_roof_of_eos_has_its_page_with_its_values(self):
+        west = {**ROOF, 'name': 'West', 'peakpower': 3.856, 'surface_tilt': 12.5, 'surface_azimuth': 265.0}
+        result = await self.to_pv(ROOF, west)
+        for number, expected in enumerate(((10, 'south', 30), (3.86, 'west', 12.5)), 1):
+            fields = form_fields(result)
+            self.assertEqual(tuple(suggested(fields[key][0]) for key in ('kwp', 'direction', 'tilt')), expected)
+            # A further roof can be added after the last one; the inverter is asked once.
+            self.assertEqual(('more' in fields, 'inverter_kw' in fields), (number == 2, number == 1))
+            self.assertIn(f'Dachfläche {number} von 2', result['description_placeholders']['planes'])
+            result = await self.accept(result)
+        # What the page rounds or names by direction keeps its exact value.
+        self.assertEqual(await self.written(result), [ROOF, west])
+
+    async def test_a_reloaded_page_stays_at_its_roof(self):
+        west = {**ROOF, 'name': 'West', 'peakpower': 3.0}
+        result = await self.accept(await self.to_pv(ROOF, west))
+        # The browser fetches the open page again.
+        result = await self.step(result)
+        self.assertIn('Dachfläche 2 von 2', result['description_placeholders']['planes'])
+        self.assertEqual(await self.written(await self.accept(result, kwp=4)), [ROOF, {**west, 'peakpower': 4}])
+
+    async def test_a_corrected_roof_keeps_what_the_page_does_not_ask(self):
+        planes = await self.written(await self.accept(await self.to_pv(), kwp=9, direction='east'))
+        self.assertEqual(planes, [{**ROOF, 'peakpower': 9, 'surface_azimuth': 90}])
+
+    def test_a_power_limit_as_large_as_the_modules_follows_them(self):
+        row = guided.stored_plane({**ROOF, 'inverter_paco': 10000}, 1)
+        self.assertEqual(guided.changed_plane(row, 6, 180, 30)['inverter_paco'], 6000)
+        self.assertEqual(guided.changed_plane({**row, 'inverter_paco': 4600}, 6, 180, 30)['inverter_paco'], 4600)
+
+    async def test_a_cleared_size_removes_the_roof_but_never_the_only_one(self):
+        result = await self.to_pv(ROOF, {**ROOF, 'name': 'Garage', 'peakpower': 2.0})
+        result = await self.accept(result, kwp=None)
+        self.assertEqual((result['step_id'], suggested(form_fields(result)['kwp'][0])), ('pv', 2))
+        result = await self.accept(result, kwp=None)
+        self.assertEqual((result['step_id'], result['errors']), ('pv', {'kwp': 'last_plane'}))
+        self.assertIsNone(suggested(form_fields(result)['kwp'][0]))
+        self.assertEqual([row['name'] for row in await self.written(await self.accept(result, kwp=2))], ['Garage'])
+
+    async def test_a_roof_without_a_size_is_asked_for_and_not_dropped(self):
+        result = await self.accept(await self.to_pv(ROOF, {**ROOF, 'name': 'Neu', 'peakpower': None, 'inverter_paco': None}))
+        self.assertIsNone(suggested(form_fields(result)['kwp'][0]))
+        planes = await self.written(await self.accept(result, kwp=5))
+        self.assertEqual([(row['name'], row['peakpower'], row['inverter_paco']) for row in planes],
+                         [('Dach', 10, 8000), ('Neu', 5, 5000)])
+
+    async def test_the_pv_forecast_of_eos_keeps_its_provider(self):
+        for provider in ('PVForecastForecastSolar', 'PVForecastPVNode', 'PVForecastPVLib'):
+            with self.subTest(provider=provider):
+                setup = EOSSetup(EOS('http://eos:8503'))
+                self.backend.current['pvforecast'] = {'provider': provider, 'planes': [dict(ROOF)]}
+                loaded = setup.load([], {'latitude': 48.1, 'longitude': 11.6, 'timezone': 'Europe/Berlin'})
+                self.assertEqual(guided.fill_draft(loaded, {**answers_from(loaded, {'latitude': 48.1, 'longitude': 11.6}),
+                                                            'tariff': {'kind': 'fixed', 'price_ct': 30}})['pv_provider'], 'keep')
+
+    async def test_a_forecast_without_roofs_is_a_solar_system(self):
+        self.backend.current['pvforecast'].update(provider='PVForecastVrm')
+        result = await self.site()
+        self.assertIn('PVForecastVrm', result['description_placeholders']['planes'])
+        result = await self.through_devices(await self.accept(result))
+        # Feeding in is asked: it is not taken for a house without a solar system.
+        result = await self.prices(result)
+        self.assertIn('PVForecastVrm', summary_line(result, 'Solaranlage'))
+        config = await self.finished(result, 'forecast_without_roofs')
+        self.assertEqual((config['pvforecast']['provider'], config['pvforecast'].get('planes')), ('PVForecastVrm', None))
+        self.assertAlmostEqual(config['feedintariff']['feedintarifffixed']['feed_in_tariff_amt_kwh']['windows'][0]['value'], .082)
 
     async def unchanged(self, *planes):
-        """The planes EOS has after a setup in which nothing was entered on the page of the solar system."""
+        """The planes EOS has after a setup in which every roof was confirmed as shown."""
         result = await self.to_pv(*planes)
-        return await self.written(await self.step(result, {'direction': 'south', 'tilt': 30, 'more': False}))
+        while result['step_id'] == 'pv':
+            result = await self.accept(result)
+        return await self.written(result)
 
     async def test_planes_with_the_same_values_are_all_kept(self):
         self.assertEqual(await self.unchanged(ROOF, ROOF), [ROOF, ROOF])
@@ -1828,16 +1902,6 @@ class ExistingPlanes(GuidedSetup):
     async def test_a_blank_name_and_a_power_limit_of_zero_get_the_defaults(self):
         self.assertEqual(await self.unchanged({**ROOF, 'name': ' '}, {**ROOF, 'inverter_paco': 0, 'loss': 0}),
                          [{**ROOF, 'name': 'PV 1'}, {**ROOF, 'inverter_paco': 10000, 'loss': 0}])
-
-    async def test_replacing_without_a_size_asks_for_it_and_keeps_the_planes(self):
-        result = await self.to_pv()
-        for size, error in (({}, 'replace_size_missing'), ({'kwp': 0}, 'kwp_missing')):
-            with self.subTest(size=size):
-                result = await self.step(result, {**size, 'direction': 'south', 'tilt': 30, 'more': False, 'replace': True})
-                self.assertEqual((result['step_id'], result['errors']), ('pv', {'kwp': error}))
-                self.assertTrue(form_fields(result)['replace'][0].default())
-        result = await self.step(result, {'direction': 'south', 'tilt': 30, 'more': False, 'replace': False})
-        self.assertEqual(await self.written(result), [ROOF])
 
     def test_a_second_try_finds_equal_planes_the_first_one_wrote(self):
         rows = [guided.stored_plane({**ROOF, 'name': None, 'source': 'before'}, index) for index in (1, 2)]
@@ -1852,6 +1916,128 @@ class ExistingPlanes(GuidedSetup):
         self.assertEqual([row['source'] for row in guided.plane_rows(rows, loaded)], ['after', ''])
         # A plane somebody removed or changed meanwhile stays a conflict for the user to decide.
         self.assertEqual(guided.plane_rows(rows[:1], loaded[1:])[0]['source'], 'before')
+
+
+def changed_paths(before, after, path=''):
+    """{path: (before, after)} of every setting that differs."""
+    if isinstance(before, dict) and isinstance(after, dict):
+        return {name: change for key in {**before, **after}
+                for name, change in changed_paths(before.get(key), after.get(key), f'{path}/{key}').items()}
+    return {} if before == after else {path: (before, after)}
+
+
+class ExistingEOS(GuidedSetup):
+    """An EOS somebody set up before: the first setup opens with its values and writes them back unchanged."""
+
+    def configure(self, battery='speicher', vehicle='auto'):
+        def always(value):
+            return {'windows': [{'start_time': '00:00:00', 'duration': 'P1D', 'value': value}]}
+        current = self.backend.current
+        current['devices'] = {
+            'batteries': {battery: {'device_id': battery, 'battery_profile': 'generic-nmc', 'min_soc_percentage': 12,
+                                    'max_soc_percentage': 93, 'effective_nominal_capacity_wh': 7700,
+                                    'effective_max_charge_power_w': 3000, 'effective_max_discharge_power_w': 3500}},
+            'electric_vehicles': {vehicle: {'device_id': vehicle, 'battery_profile': 'generic-lfp', 'charge_rates': [0., 1.],
+                                            'effective_nominal_capacity_wh': 58000, 'effective_max_charge_power_w': 11040}},
+            'inverters': {'wr': {'device_id': 'wr', 'inverter_profile': 'generic-hybrid', 'battery_id': battery,
+                                 'effective_nominal_power_w': 8000}}}
+        current['pvforecast'].update(provider='PVForecastAkkudoktor', planes=[dict(ROOF)])
+        self.backend.api['components']['schemas']['PVForecastPlaneSetting']['properties']['userhorizon'] = {'type': 'array'}
+        current['elecprice'] = {'provider': 'ElecPriceFixed', 'elecpricefixed': {'elecprice_marketprice_amt_kwh': always(.25)}}
+        current['elecfee'] = {'provider': 'ElecFeeFixed', 'elecfeefixed': {
+            'consumption_amt_kwh': always(.02), 'consumption_percent_amt': always(19)}}
+        current['feedintariff'] = {'provider': 'FeedInTariffFixed', 'feedintarifffixed': {'feed_in_tariff_amt_kwh': always(.0786)}}
+
+    async def test_every_page_opens_with_what_eos_has_and_confirming_keeps_it(self):
+        self.configure()
+        result = await self.site()
+        self.assertEqual(suggested(form_fields(result)['inverter_kw'][0]), 8)
+        result = await self.step(result, {'kwp': 10, 'inverter_kw': 8, 'direction': 'south', 'tilt': 30, 'more': False})
+        result = await self.step(result, {'devices': ['manual_storage', 'manual_vehicle']})
+        result = await self.step(result, {'maker': 'other'})
+        result = await self.step(result, {'next_step_id': 'storage_topology_separate'})
+        fields = form_fields(result)
+        # EOS counts before the 10.2 kWh of the energy dashboard.
+        self.assertEqual(suggested(fields['capacity_kwh'][0]), 7.7)
+        powers = {key: suggested(fields[key][0]) for key in ('charge_kw', 'discharge_kw')}
+        self.assertEqual(powers, {'charge_kw': 3, 'discharge_kw': 3.5})
+        result = await self.step(result, {'name': 'Keller', 'capacity_kwh': 7.7, 'soc': 'sensor.battery_soc',
+                                          'control': 'observe', 'advanced': powers})
+        self.assertEqual(suggested(form_fields(result)['capacity_kwh'][0]), 58)
+        result = await self.step(result, {'name': 'E-Auto', 'capacity_kwh': 58, 'wallbox_type': 'goe_http_v2'})
+        self.assertEqual(form_fields(result)['resource'][0].default(), 'auto')
+        result = await self.step(result, {'url': 'http://charger.local', 'max_current_a': 16, 'max_phases': '3', 'resource': 'auto'})
+        # What a kWh costs: (25 ct + 2 ct fee) + 19 % VAT; the setup writes prices without fees.
+        self.assertEqual(suggested(form_fields(result)['price_ct'][0]), 32.13)
+        result = await self.step(result, {'kind': 'fixed', 'price_ct': 32.13})
+        result = await self.step(result, {'next_step_id': 'grid_fee_none'})
+        # The price in EOS counts before the 8.2 ct of the energy dashboard.
+        self.assertEqual(suggested(form_fields(result)['price_ct'][0]), 7.86)
+        result = await self.step(result, {'kind': 'fixed', 'price_ct': 7.86})
+        devices = (await self.finished(result, 'existing_eos'))['devices']
+        # The devices EOS had are updated, none is added next to them, and the SoC limits stay.
+        self.assertEqual({kind: list(rows) for kind, rows in devices.items()},
+                         {'batteries': ['speicher'], 'electric_vehicles': ['auto'], 'inverters': ['wr']})
+        battery = devices['batteries']['speicher']
+        self.assertEqual([battery[key] for key in ('battery_profile', 'min_soc_percentage', 'max_soc_percentage')],
+                         ['generic-nmc', 12, 93])
+        self.assertEqual(battery['profile_adjustment'], {'nominal_capacity_wh': 7700, 'max_charge_power_w': 3000,
+                                                         'max_discharge_power_w': 3500})
+        self.assertEqual(devices['inverters']['wr']['effective_nominal_power_w'], 8000)
+        options = entry_options(self.created_entry())
+        self.assertEqual((options['battery_resource'], options['battery_min_soc'], options['battery_max_soc']), ('speicher', 12, 93))
+
+    async def test_confirming_every_page_changes_nothing_else_in_eos(self):
+        """Guard for every setting of EOS: a new write of the setup shows up here as an unexpected path."""
+        self.configure()
+        current = self.backend.current
+        current['general'].update(latitude=48.1, longitude=11.6, timezone_override='Europe/Vienna')
+        current['ems'].update(mode='OPTIMIZATION', interval=900)
+        current['optimization'].update(algorithm='GENETIC', genetic={'horizon_hours': 36, 'generations': 400})
+        current['prediction'].update(hours=96, historic_hours=100)
+        current['load'].update(provider='LoadAkkudoktor', loadakkudoktor={'loadakkudoktor_year_energy_kwh': 5234})
+        current['weather'].update(provider='OpenMeteo')
+        current['elecfee']['elecfeefixed'].update(consumption_amt_kwh={'windows': []}, consumption_percent_amt={'windows': []})
+        before = deepcopy(current)
+        result = await self.until_site()
+        while result['step_id'] != 'summary':
+            if result['type'] == 'menu':
+                result = await self.step(result, {'next_step_id': 'grid_fee_none'})
+            else:
+                result = await self.step(result, browser_start(browser_view(result)))
+        after = await self.finished(result, 'confirmed_unchanged')
+        self.maxDiff = None
+        changes = changed_paths(before, after)
+        # The integration takes over measurements and control: EOS's own adapters are switched off (docs/EOS_SETUP.md).
+        self.assertEqual(changes.pop('/adapter/provider'), (['HomeAssistant'], []))
+        # The same values written out: the power the inverter has already, and fees of zero where EOS had none.
+        self.assertEqual(changes.pop('/devices/inverters/wr/profile_adjustment'), (None, {'nominal_power_w': 8000}))
+        for key in ('consumption_amt_kwh/windows', 'consumption_percent_amt/windows', 'feedin_amt_kwh', 'feedin_percent_amt'):
+            _, written = changes.pop(f'/elecfee/elecfeefixed/{key}')
+            rows = written['windows'] if isinstance(written, dict) else written
+            self.assertEqual([row['value'] for row in rows], [0])
+        self.assertEqual(changes, {})
+
+    async def test_a_storage_only_eos_knows_stays_and_gets_no_second_inverter(self):
+        self.configure()
+        result = await self.step(await self.site(), {'kwp': 10, 'inverter_kw': 9, 'direction': 'south', 'tilt': 30, 'more': False})
+        devices = (await self.finished(await self.prices(await self.through_devices(result)), 'storage_only_in_eos'))['devices']
+        self.assertEqual({name: (row['battery_id'], row['effective_nominal_power_w']) for name, row in devices['inverters'].items()},
+                         {'wr': ('speicher', 9000)})
+        self.assertEqual(devices['batteries']['speicher']['min_soc_percentage'], 12)
+
+    def test_which_storage_of_eos_is_taken_over(self):
+        row = {'capacity_wh': 5000, 'min_soc': 10, 'max_soc': 90}
+        limits = {'battery_min_soc': 10, 'battery_max_soc': 90}
+        for batteries, expected in (({}, {}), ({'a': row}, {'battery_resource': 'a', **limits}),
+                                    ({'a': {}, 'battery1': row}, {'battery_resource': 'battery1', **limits}),
+                                    ({'a': row, 'b': row}, {}), ({'a b': row}, {}),
+                                    ({'a': {'min_soc': 95, 'max_soc': 90}}, {'battery_resource': 'a'})):
+            with self.subTest(batteries=batteries):
+                options, found = eos_values({'existing': {'batteries': batteries}}, 'battery1')
+                self.assertEqual(options, expected)
+                self.assertEqual('eos_battery' in found, bool(expected))
+        self.assertEqual(eos_values(None, 'battery1'), ({}, {}))
 
 
 class SeveralSolarSystems(GuidedSetup):

@@ -231,6 +231,11 @@ def size_in_name(*names):
     return None
 
 
+def kwh(values):
+    """The size of a storage or vehicle of EOS in kWh, None when unknown."""
+    return round(values['capacity_wh'] / 1000, 2) if values.get('capacity_wh') else None
+
+
 def answers(host, port):
     """Whether something accepts a TCP connection at the address (executor)."""
     import socket
@@ -690,8 +695,9 @@ class StorageFlow(DeviceFlow):
         given = user_input or {}
         size = given.get('capacity_kwh') or (self.data.get('capacity_wh') or 0) / 1000 or await self.size_suggestion()
         name = given.get('name') or self.data.get('name') or await self.name_suggestion(self.kind)
+        planned = await self.eos_storage()
         extra = {vol.Optional(f'{key}_kw', description={'suggested_value': said / 1000} if (
-            said := getattr(self.nameplate, f'{key}_w', None)) else None): number(0.1, 1000, 0.1, 'kW')
+            said := getattr(self.nameplate, f'{key}_w', None) or planned.get(f'{key}_w')) else None): number(0.1, 1000, 0.1, 'kW')
                  for key in ('charge', 'discharge')}
         own = await self.with_addresses(plugin_fields(factory, values, shown, suggestions, self.hidden, self.exists, extra), values)
         collapsed = {key: own.pop(key) for key in list(own) if str(key) == ADVANCED}
@@ -704,9 +710,15 @@ class StorageFlow(DeviceFlow):
         fields.update(collapsed)
         return self.async_show_form(step_id='quick', data_schema=FoldedSchema(fields), errors=errors, last_step=False)
 
+    async def eos_storage(self):
+        """First setup: the storage EOS already has. EOS sees all storages as one, so only the first is filled from it."""
+        if subentry_rows(self.others(), STORAGE):
+            return {}
+        return (await self.dashboard()).get('eos_battery') or {}
+
     async def size_suggestion(self):
-        """The size the dashboard knows for the battery, else the one its name states; never a made-up one."""
-        found = (await self.dashboard()).get('battery_capacity_kwh')
+        """The size EOS plans with, else the one the dashboard knows, else the one the name states; never a made-up one."""
+        found = kwh(await self.eos_storage()) or (await self.dashboard()).get('battery_capacity_kwh')
         return found or size_in_name(self.data.get('name'), getattr(self.seed or None, 'name', None))
 
     def exists(self, entity_id):
@@ -1156,7 +1168,8 @@ class VehicleFlow(DeviceFlow):
             shown.update({key: value for key, value in (await self.car_suggestions()).items() if not shown.get(key)})
             self.data.update({key: shown[key] for key in ('range_entity', 'connected_entity') if shown.get(key)})
         name = given.get('name') or shown.get('name') or await self.name_suggestion('vehicle')
-        size = given.get('capacity_kwh') or (shown.get('capacity_wh') or 0) / 1000 or size_in_name(name)
+        size = given.get('capacity_kwh') or (shown.get('capacity_wh') or 0) / 1000 \
+            or kwh((await self.eos_vehicle())[1]) or size_in_name(name)
         seed = self.wallbox_seed
         wallbox = given.get('wallbox_type') or (seed.plugin if seed and seed.plugin in WALLBOX_DRIVERS else None) \
             or await async_default_plugin(self.hass, 'wallbox', WALLBOX_DRIVERS)
@@ -1327,6 +1340,13 @@ class VehicleFlow(DeviceFlow):
             found.pop('status', None)
         return found
 
+    async def eos_vehicle(self):
+        """First setup: ``(resource, values)`` of the only vehicle of EOS no car here uses yet, else ``(None, {})``."""
+        taken = {row.get('resource') for row in subentry_rows(self.others(), VEHICLE)}
+        free = {name: values for name, values in ((await self.dashboard()).get('eos_vehicles') or {}).items()
+                if name not in taken}
+        return next(iter(free.items())) if len(free) == 1 else (None, {})
+
     def new_resource(self):
         """A new EOS resource id for this vehicle; the setup creates it in EOS."""
         options = self.candidate({**self.data, 'resource': ''})
@@ -1405,7 +1425,8 @@ class VehicleFlow(DeviceFlow):
             fields[vol.Required('max_phases', default=str(self.data.get('max_phases', 3)))] = choice(['1', '3'], 'phases')
         if len(resources) > 1 or external_planning(global_options(self.entry)) and self.eos_existing:
             # Only asked when EOS already has vehicles to take over; a new one is created without a question.
-            default = self.data.get('resource')
+            # In the first setup the only vehicle EOS has is this car, not a further one.
+            default = (user_input or {}).get('resource') or (await self.eos_vehicle())[0] or self.data.get('resource')
             fields[vol.Required('resource', default=default if default in resources else resources[0])] = choice(resources)
         placeholders = {'new': resources[0], **GOE_EXAMPLES}
         if shared:

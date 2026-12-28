@@ -67,6 +67,21 @@ def direction(azimuth):
     return min(DIRECTIONS, key=lambda name: min(abs(DIRECTIONS[name] - azimuth) % 360, 360 - abs(DIRECTIONS[name] - azimuth) % 360))
 
 
+def plane_shown(row):
+    """A roof area as the page shows it: two decimals, one of eight directions."""
+    return {'kwp': round(row['peakpower'], 2) if row['peakpower'] else None,
+            'direction': direction(row['surface_azimuth']), 'tilt': round(row['surface_tilt'], 1)}
+
+
+def plane_answer(given, row=None):
+    """``(kwp, azimuth, tilt)`` of the page; what was left as shown keeps the exact value of ``row``."""
+    shown = plane_shown(row) if row is not None else {}
+    kwp, facing, tilt = float(given['kwp']), given.get('direction', 'south'), float(given.get('tilt', 30))
+    return (row['peakpower'] if kwp == shown.get('kwp') else kwp,
+            row['surface_azimuth'] if facing == shown.get('direction') else DIRECTIONS.get(facing, 180),
+            row['surface_tilt'] if tilt == shown.get('tilt') else tilt)
+
+
 def choice(options, key):
     """A selection; up to five options as a list of radio buttons, more as a dropdown."""
     options = list(options)
@@ -116,12 +131,15 @@ def answers_from(loaded, location, stored=None):
     loaded = loaded or {}
     draft = loaded.get('draft') or {}
     current = loaded.get('current_providers') or {}
+    existing = loaded.get('existing') or {}
     answers = {**DEFAULT_ANSWERS, 'latitude': location['latitude'], 'longitude': location['longitude']}
     if draft.get('latitude') is not None and draft.get('longitude') is not None:
         answers.update(latitude=draft['latitude'], longitude=draft['longitude'])
     answers['planes'] = [guided.stored_plane(row, index)
-                         for index, row in enumerate(draft.get('planes') or (), 1)
-                         if all(isinstance(row.get(key), (int, float)) for key in ('peakpower', 'surface_azimuth', 'surface_tilt'))]
+                         for index, row in enumerate(draft.get('planes') or (), 1)]
+    if not answers['planes'] and current.get('pvforecast') in guided.PV_WITHOUT_PLANES:
+        # The forecast comes from elsewhere: there is a solar system, EOS only has no areas of it.
+        answers['pv_provider'] = current['pvforecast']
     # Without a price source in EOS the draft only holds what the setup of EOS would start with
     # (exchange price, 30 ct, 8.2 ct, 5000 kWh): nobody chose that, so it is not shown as an answer.
     price = (draft.get('price_provider') if draft.get('price_provider') != 'keep' else current.get('elecprice')
@@ -130,20 +148,24 @@ def answers_from(loaded, location, stored=None):
         answers['tariff'] = {'kind': 'dynamic', 'bidding_zone': draft.get('bidding_zone') or 'DE-LU',
                              'fee_ct': draft.get('fee_ct') or 0.0, 'vat_percent': draft.get('vat_percent', 19)}
     elif price == 'ElecPriceTibber':
-        answers['tariff'] = {'kind': 'tibber', 'home_id': ''}
+        answers['tariff'] = {'kind': 'tibber', 'home_id': existing.get('tibber_home_id') or ''}
     elif price and price != 'ElecPriceFixed':
         # An import or a provider this setup does not know: shown as it is, and left alone unless another kind is picked.
         answers['tariff'] = {'kind': guided.CURRENT, 'provider': price}
-    elif price and draft.get('price_zones'):
-        zones = draft['price_zones']
-        answers['tariff'] = (timed_from_zones(zones) if len(zones) > 1 else None) or {
-            'kind': 'fixed', **({'price_ct': zones[0]['price_ct']} if isinstance(zones[0].get('price_ct'), (int, float)) else {})}
+    elif price and existing.get('fixed_price', True):
+        # With the fees and the VAT EOS adds: the setup asks for the price on the bill and writes it without them.
+        zones = existing.get('price_zones', draft.get('price_zones'))
+        if zones and len(zones) == 1:
+            answers['tariff'] = {'kind': 'fixed', 'price_ct': zones[0]['price_ct']}
+        else:
+            # Prices the pages cannot show (e.g. by weekday, too many windows) stay as they are.
+            answers['tariff'] = (timed_from_zones(zones) if zones else None) or {'kind': guided.CURRENT, 'provider': price}
     feedin = current.get('feedintariff')
     if feedin in FEEDIN_MARKET:
         answers['feedin'] = {'kind': 'market', 'source': FEEDIN_MARKET[feedin],
                              'bidding_zone': draft.get('feedin_bidding_zone') or 'DE-LU',
                              'fee_ct': round(draft.get('feedin_fee_ct') or 0, 2)}
-    elif feedin == 'FeedInTariffFixed' and isinstance(draft.get('feedin_ct'), (int, float)):
+    elif feedin == 'FeedInTariffFixed' and not existing.get('feedin_varies') and isinstance(draft.get('feedin_ct'), (int, float)):
         answers['feedin'] = ({'kind': 'none'} if draft['feedin_ct'] == 0
                              else {'kind': 'fixed', 'price_ct': round(draft['feedin_ct'], 2)})
     elif feedin:
@@ -151,8 +173,9 @@ def answers_from(loaded, location, stored=None):
         answers['feedin'] = {'kind': guided.CURRENT, 'provider': feedin}
     if current.get('load') and isinstance(draft.get('annual_kwh'), (int, float)) and draft['annual_kwh'] > 0:
         answers['annual_kwh'] = draft['annual_kwh']
-    if isinstance(loaded.get('inverter_power_w'), (int, float)) and loaded['inverter_power_w'] > 0:
-        answers['inverter_kw'] = round(loaded['inverter_power_w'] / 1000, 2)
+    power = existing.get('inverter_power_w') or loaded.get('inverter_power_w')
+    if isinstance(power, (int, float)) and power > 0:
+        answers['inverter_kw'] = round(power / 1000, 2)
     stored = stored_answers(stored)
     # A fixed price with the time-variable grid fee comes back from EOS as zones: the stored answers
     # hold the price without it, so it is not added twice.
@@ -163,6 +186,34 @@ def answers_from(loaded, location, stored=None):
     if 'grid_fee' in stored:
         answers['grid_fee'] = stored['grid_fee']
     return answers
+
+
+def eos_battery(existing, default):
+    """The storage of EOS the setup takes over: ``default`` when EOS has it, else the only one; None without."""
+    batteries = existing.get('batteries') or {}
+    if default in batteries:
+        return default
+    name = next(iter(batteries)) if len(batteries) == 1 else ''
+    return name if name.replace('_', '').replace('-', '').isalnum() else None
+
+
+def eos_values(loaded, default):
+    """``(options, suggestions)`` for the devices of the first setup from the storage and vehicles EOS already has.
+
+    The options are the EOS id and the SoC limits of the storage: the setup writes them, so its own defaults
+    would replace the limits set in EOS. ``default`` is the id a new storage gets."""
+    existing = (loaded or {}).get('existing') or {}
+    options, found = {}, {}
+    name = eos_battery(existing, default)
+    if name is not None:
+        battery = existing['batteries'][name]
+        options['battery_resource'], found['eos_battery'] = name, battery
+        low, high = (battery.get(key) for key in ('min_soc', 'max_soc'))
+        if low is not None and high is not None and 0 <= low < high <= 100:
+            options.update(battery_min_soc=round(low), battery_max_soc=round(high))
+    if existing.get('electric_vehicles'):
+        found['eos_vehicles'] = existing['electric_vehicles']
+    return options, found
 
 
 def tariff_text(language, answers, price_provider=None):
@@ -249,63 +300,87 @@ class GuidedSetupMixin:
             vol.Required('annual_kwh', default=self.answers['annual_kwh']): number(500, 100000, 100, 'kWh')}))
 
     def has_pv(self):
-        return bool(self.answers['planes'])
+        return bool(self.answers['planes'] or self.answers.get('pv_provider'))
 
     async def after_pv(self):
         return await self.async_step_tariff()
 
+    # The roof area the page shows; one past the last is a further one.
+    plane_index = 0
+
     async def async_step_pv(self, user_input=None):
-        """The solar system on one page: its size, empty without one; a further page per further roof."""
+        """The solar system, a page per roof area: those EOS has with their values, to correct or to remove by
+        clearing the size; then one page per further area. Empty without a solar system."""
         planes = self.answers['planes']
-        adding = bool(getattr(self, 'adding_plane', False))
-        if user_input is not None:
-            kwp = user_input.get('kwp')
-            if not adding:
-                self.answers['inverter_kw'] = float(user_input['inverter_kw']) if user_input.get('inverter_kw') else None
-            if kwp in (None, ''):
-                if user_input.get('replace'):
-                    # Nothing to replace the planes with: they stay until a size is entered.
-                    return await self.pv_form({'kwp': 'replace_size_missing'}, user_input)
-                if adding or user_input.get('more'):
-                    # A further roof was announced: without its size it cannot be planned.
-                    return await self.pv_form({'kwp': 'kwp_missing'}, user_input)
-            elif not float(kwp) > 0:
+        if user_input is None:
+            if (getattr(self, 'cur_step', None) or {}).get('step_id') != 'pv':
+                # Else the open page was only fetched again (reloaded in the browser): it stays at its roof area.
+                self.plane_index = 0
+            return await self.pv_form({})
+        index = self.plane_index
+        row = planes[index] if index < len(planes) else None
+        kwp, more = user_input.get('kwp'), bool(user_input.get('more'))
+        if index == 0:
+            self.answers['inverter_kw'] = float(user_input['inverter_kw']) if user_input.get('inverter_kw') else None
+        if kwp in (None, ''):
+            if more or row is None and index:
+                # A further roof was announced: without its size it cannot be planned.
                 return await self.pv_form({'kwp': 'kwp_missing'}, user_input)
+            if row is not None:
+                if len(planes) == 1 and row.get('source'):
+                    # EOS does not plan with a PV forecast without any area.
+                    return await self.pv_form({'kwp': 'last_plane'}, user_input)
+                del planes[index]
+        elif not float(kwp) > 0:
+            return await self.pv_form({'kwp': 'kwp_missing'}, user_input)
+        else:
+            entered = plane_answer(user_input, row)
+            if row is None:
+                planes.append(guided.plane(f'PV {len(planes) + 1}', *entered))
             else:
-                if user_input.get('replace'):
-                    planes.clear()
-                planes.append(guided.plane(f'PV {len(planes) + 1}', float(kwp), DIRECTIONS.get(user_input.get('direction'), 180),
-                                           user_input.get('tilt', 30)))
-            self.adding_plane = bool(user_input.get('more')) and len(planes) < MAX_PLANES
-            if self.adding_plane:
-                return await self.pv_form({})
-            if not planes:
-                # No solar system: no PV forecast and nothing to feed in.
-                self.answers['feedin'] = {'kind': 'none'}
-            return await self.after_pv()
-        self.adding_plane = False
-        return await self.pv_form({})
+                planes[index] = guided.changed_plane(row, *entered)
+            index += 1
+        if index < len(planes) or more and len(planes) < MAX_PLANES:
+            self.plane_index = index
+            return await self.pv_form({})
+        if not self.has_pv():
+            # No solar system: no PV forecast and nothing to feed in.
+            self.answers['feedin'] = {'kind': 'none'}
+        return await self.after_pv()
 
     async def pv_form(self, errors, given=None):
-        planes = self.answers['planes']
-        given = given or {}
-        fields = {vol.Optional('kwp', description={'suggested_value': given['kwp']} if given.get('kwp') else {}):
-                  number(0, 1000, 0.1, 'kWp'),
-                  vol.Required('direction', default=given.get('direction', 'south')): choice(DIRECTIONS, 'direction'),
-                  vol.Required('tilt', default=given.get('tilt', 30)): number(0, 90, 1, '°')}
-        if not getattr(self, 'adding_plane', False):
+        planes, index = self.answers['planes'], self.plane_index
+        row = planes[index] if index < len(planes) else None
+        shown = plane_shown(row) if row is not None else {'direction': 'south', 'tilt': 30}
+        # After an error the page keeps what was entered, also a cleared size.
+        shown = {**shown, 'kwp': None, **given} if given is not None else shown
+        fields = {vol.Optional('kwp', **suggest(shown.get('kwp') or None)): number(0, 1000, 0.01, 'kWp'),
+                  vol.Required('direction', default=shown['direction']): choice(DIRECTIONS, 'direction'),
+                  vol.Required('tilt', default=shown['tilt']): number(0, 90, 0.1, '°')}
+        if index == 0:
             # The rated power is a fixed number of the type plate, not a reading: asked here, never as an entity.
-            fields[vol.Optional('inverter_kw', **suggest(given.get('inverter_kw') or self.answers.get('inverter_kw')))] = (
-                number(0.1, 1000, 0.1, 'kW'))
-        fields[vol.Required('more', default=False)] = selector.BooleanSelector()
-        if planes and not getattr(self, 'adding_plane', False):
-            fields[vol.Required('replace', default=bool(given.get('replace')))] = selector.BooleanSelector()
-        language = flow_language(self)
-        so_far = await self.hass.async_add_executor_job(planes_text, language, planes) if planes else ''
-        note = await self.hass.async_add_executor_job(
-            selector_label, language, 'summary_text', 'planes_so_far' if planes else 'planes_none')
+            inverter = given.get('inverter_kw') if given is not None else self.answers.get('inverter_kw')
+            fields[vol.Optional('inverter_kw', **suggest(inverter))] = number(0.1, 1000, 0.01, 'kW')
+        if index >= len(planes) - 1:
+            # Before the last area the next page shows the next one anyway.
+            fields[vol.Required('more', default=bool(shown.get('more')))] = selector.BooleanSelector()
         return self.async_show_form(step_id='pv', last_step=False, data_schema=FoldedSchema(fields), errors=errors,
-                                    description_placeholders={'planes': note.format(planes=so_far)})
+                                    description_placeholders={'planes': await self.pv_note(row)})
+
+    async def pv_note(self, row):
+        """Which roof area the page shows, and the areas entered so far."""
+        language, planes = flow_language(self), self.answers['planes']
+        label = partial(selector_label, language, 'summary_text')
+        run = self.hass.async_add_executor_job
+        if not planes:
+            source = self.answers.get('pv_provider')
+            return (await run(label, 'planes_elsewhere' if source else 'planes_none')).format(provider=source)
+        known = [plane for plane in planes if plane['peakpower']]
+        lines = [(await run(label, 'planes_so_far')).format(planes=await run(planes_text, language, known))] if known else []
+        if row is not None:
+            lines.append((await run(label, 'plane_shown')).format(
+                number=self.plane_index + 1, count=len(planes), azimuth=f"{round(row['surface_azimuth'], 1):g}"))
+        return decimal(language, '\n\n'.join(lines))
 
     tibber_token = ''
     token_stored = False
@@ -627,12 +702,13 @@ class GuidedSetupMixin:
                      annual_kwh=self.answers['annual_kwh']),
                  texts['line_pv'].format(pv=texts['pv_inverter'].format(pv=pv, kw=f"{self.answers['inverter_kw']:g}")
                                          if self.answers.get('inverter_kw') else pv)
-                 if planes else texts['line_no_pv'],
+                 if planes else texts['line_pv_elsewhere'].format(provider=self.answers['pv_provider'])
+                 if self.has_pv() else texts['line_no_pv'],
                  *self.device_lines(texts),
                  texts['line_tariff'].format(tariff=words['tariff'])]
         if self.asks_grid_fee():
             lines.append(texts['line_grid_fee'].format(grid_fee=words['grid_fee']))
-        if planes:
+        if self.has_pv():
             lines.append(texts['line_feedin'].format(feedin=words['feedin']))
         lines += self.house_lines(texts)
         return {'summary': decimal(language, '\n'.join('- ' + line for line in lines))}

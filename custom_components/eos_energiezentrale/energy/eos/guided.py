@@ -34,6 +34,11 @@ RESIDUAL_LOAD = 'ElecPriceResidualLoad'
 CURRENT = 'current'
 
 
+# PV forecasts that come without planes in EOS (PVNode with a site of its own): the house has a solar system although
+# EOS holds no roof area.
+PV_WITHOUT_PLANES = ('PVForecastVrm', 'PVForecastSolcast', 'PVForecastHomeAssistant', 'PVForecastImport', 'PVForecastPVNode')
+
+
 class PlanningFailed(BackendError):
     """EOS answered the run with an error; ``detail`` is its own explanation."""
 
@@ -72,14 +77,28 @@ def plane(name, kwp, azimuth, tilt):
 def stored_plane(row, index):
     """A plane EOS already has, with every value it holds; ``source`` keeps its further fields (horizon, trackers).
 
-    A blank name and a power limit of 0 count as missing: the setup does not accept them."""
+    A blank name and a power limit of 0 count as missing: the setup does not accept them. A plane without a size
+    keeps None, the page asks for it."""
     values = {key: row[key] for key in PLANE_FIELDS if row.get(key) is not None}
     if not str(values.get('name', '')).strip():
         values.pop('name', None)
     if not values.get('inverter_paco'):
         values.pop('inverter_paco', None)
-    return {**plane(f'PV {index}', row['peakpower'], row['surface_azimuth'], row['surface_tilt']), **values,
-            'source': row.get('source') or ''}
+    def known(key, default):
+        return row[key] if isinstance(row.get(key), (int, float)) else default
+    # Without an angle EOS calculates with south and 30 degrees.
+    shown = plane(f'PV {index}', known('peakpower', 0), known('surface_azimuth', 180), known('surface_tilt', 30))
+    return {**shown, **values, 'peakpower': row.get('peakpower') or None, 'source': row.get('source') or ''}
+
+
+def changed_plane(row, kwp, azimuth, tilt):
+    """A plane with corrected values; everything else it holds (name, losses, horizon) stays.
+
+    A power limit as large as the modules follows their size, one of its own stays."""
+    limit = row['inverter_paco']
+    if limit == plane('', row['peakpower'] or 0, 0, 0)['inverter_paco']:
+        limit = plane('', kwp, 0, 0)['inverter_paco']
+    return {**row, 'peakpower': float(kwp), 'surface_azimuth': float(azimuth), 'surface_tilt': float(tilt), 'inverter_paco': limit}
 
 
 def plane_rows(planes, loaded):
@@ -276,7 +295,8 @@ def fill_draft(loaded, answers):
     draft.update(latitude=answers['latitude'], longitude=answers['longitude'])
     planes = answers.get('planes') or []
     draft['planes'] = plane_rows(planes, loaded['draft'].get('planes') or [])
-    if planes:
+    if planes and not (loaded.get('current_providers') or {}).get('pvforecast'):
+        # A PV forecast EOS already has (Forecast.Solar, PVNode, Solcast ...) stays the one it is.
         draft['pv_provider'] = provider(providers.get('pvforecast', []), 'PVForecastAkkudoktor')
     if answers.get('inverter_kw'):
         draft['inverter_power_w'] = round(float(answers['inverter_kw']) * 1000)

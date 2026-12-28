@@ -18,6 +18,13 @@ meldet erst danach, dass EOS noch rechnet. Ein Plan gilt als gültig, wenn EOS o
 Speicher und jedes Fahrzeug Anweisungen hat. Haushaltsgeräte prüft die Ersteinrichtung
 nicht: sie gelangen erst mit der laufenden Integration zu EOS.
 
+Ist EOS schon eingerichtet, füllt die Ersteinrichtung ihre Seiten mit dessen Werten:
+Standort, Jahresverbrauch, PV-Flächen, Wechselrichterleistung, Strompreis (fester Preis
+einschließlich der Gebühren und Steuern in EOS), Einspeisung sowie Größe und Leistung des
+Speichers und Batteriegröße des E-Autos. Die Kennung und die SoC-Grenzen des Speichers
+übernimmt sie ohne Frage. Bei mehreren Speichern in EOS gilt das nur für `battery1`, bei
+mehreren Fahrzeugen bleibt die Batteriegröße leer. Das Tibber-Token wird nie angezeigt.
+
 ## Voraussetzungen
 
 - EOS ist installiert, gestartet und über die in der Integration hinterlegte

@@ -51,7 +51,6 @@
           "direction": "Which way do the modules face?",
           "tilt": "Roof pitch (°)",
           "more": "I have another roof area",
-          "replace": "Replace the areas entered so far",
           "inverter_kw": "Rated power of the inverter (kW, optional)"
         },
         "data_description": {
@@ -3180,7 +3179,7 @@
       "band_overlap": "These times overlap with the times above. An hour can only have one price.",
       "several_pv": "Your energy dashboard names several solar systems. Choose a sensor with their total power, e.g. a \"Sum of several entities\" helper. One system alone would show EOS too little PV; leave the field empty without such a sensor.",
       "kwp_missing": "Please enter the size, e.g. 9.8. Without a solar system: leave the field empty and untick the further roof area.",
-      "replace_size_missing": "Please enter the new size to replace the planes, e.g. 9.8. To keep the existing planes: untick \"Replace the areas entered so far\".",
+      "last_plane": "This is the only roof area, and EOS needs at least one. Please enter the size, e.g. 9.8.",
       "price_needed": "Please enter your price per kWh, e.g. 32. It is on your electricity bill.",
       "fee_needed": "Please enter the surcharge. It is in the contract or price sheet of your supplier.",
       "feedin_price_needed": "Please enter the payment per kWh, e.g. 8.03. If you get nothing, choose \"No payment\".",
@@ -3332,7 +3331,6 @@
           "direction": "Which way do the modules face?",
           "tilt": "Roof pitch (°)",
           "more": "I have another roof area",
-          "replace": "Replace the areas entered so far",
           "inverter_kw": "Rated power of the inverter (kW, optional)"
         },
         "data_description": {
@@ -3637,7 +3635,7 @@
       "price_missing": "Please enter a price for these times or clear the times.",
       "band_overlap": "These times overlap with the times above. An hour can only have one price.",
       "kwp_missing": "Please enter the size, e.g. 9.8. Without a solar system: leave the field empty and untick the further roof area.",
-      "replace_size_missing": "Please enter the new size to replace the planes, e.g. 9.8. To keep the existing planes: untick \"Replace the areas entered so far\".",
+      "last_plane": "This is the only roof area, and EOS needs at least one. Please enter the size, e.g. 9.8.",
       "price_needed": "Please enter your price per kWh, e.g. 32. It is on your electricity bill.",
       "fee_needed": "Please enter the surcharge. It is in the contract or price sheet of your supplier.",
       "feedin_price_needed": "Please enter the payment per kWh, e.g. 8.03. If you get nothing, choose \"No payment\".",
@@ -4421,7 +4419,10 @@
         "line_grid_sign": "Grid sensor: it counts export as positive; the Energiezentrale turns the sign.",
         "line_house_none": "Measurements of the home: none; EOS works with the yearly consumption. You can enter them later under \"Configure\".",
         "pv_inverter": "{pv}, inverter {kw} kW",
-        "location_ha": "as set in Home Assistant"
+        "location_ha": "as set in Home Assistant",
+        "plane_shown": "Roof area {number} of {count}, facing {azimuth}°. To remove it, clear the size.",
+        "planes_elsewhere": "EOS gets its PV forecast from {provider} and needs no roof areas. Leave the size empty and go on.",
+        "line_pv_elsewhere": "Solar system: PV forecast as set in EOS ({provider})"
       }
     },
     "measurement_check": {

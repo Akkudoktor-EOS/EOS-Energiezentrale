@@ -247,6 +247,7 @@ im Lesemodus an `devices.batteries.<battery_resource>` in EOS übergeben und
 zurückgelesen. Ein eigener Status im Panel und ein Binärsensor zeigen die
 Bestätigung. Die Geräteansteuerung wird dadurch nicht aktiviert. Bestehende
 EOS-Grenzen werden ohne diese ausdrückliche Übergabe nicht automatisch übernommen.
+Ausnahme ist die Ersteinrichtung: Sie beginnt mit den Grenzen, die der Speicher in EOS hat.
 
 Gespeicherte Vorgaben werden nach Neustarts weiter synchronisiert. Bei Fehlern
 erfolgt nach 30 Sekunden ein weiterer Versuch; bestätigte Werte werden alle

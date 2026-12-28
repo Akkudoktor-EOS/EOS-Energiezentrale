@@ -152,6 +152,53 @@ def price_zones(value):
     return [{'start': clock(start), 'price_ct': round(price * 100, 6)} for start, price in zones]
 
 
+def gross_zones(zones, elecfee):
+    """Daily zones of what a kWh costs: EOS adds the fee per kWh to the fixed price, then the percentage (VAT).
+
+    None when the price or the fees do not repeat every day in at most ``MAX_PRICE_ZONES`` zones."""
+    if zones is None or not elecfee.get('provider'):
+        return zones
+    if elecfee['provider'] != 'ElecFeeFixed':
+        return None
+    parts = [zones]
+    for key in ('consumption_amt_kwh', 'consumption_percent_amt'):
+        value = elecfee.get('elecfeefixed', {}).get(key)
+        # Without a time window EOS adds nothing.
+        empty = value is None or isinstance(value, dict) and not value.get('windows')
+        parts.append([{'start': '00:00', 'price_ct': 0}] if empty else price_zones(value))
+    if None in parts:
+        return None
+
+    def at(rows, start):
+        return next((row['price_ct'] for row in reversed(rows) if row['start'] <= start), rows[-1]['price_ct'])
+
+    result = []
+    for start in sorted({row['start'] for rows in parts for row in rows}):
+        # price_zones() gives every value times 100: ct for the fee, percent times 100 for the VAT.
+        price, fee, percent = (at(rows, start) for rows in parts)
+        gross = round((price + fee) * (1 + percent / 10000), 4)
+        if not result or result[-1]['price_ct'] != gross:
+            result.append({'start': start, 'price_ct': gross})
+    if len(result) > 1 and result[0]['price_ct'] == result[-1]['price_ct']:
+        result.pop(0)
+    return result if len(result) <= MAX_PRICE_ZONES else None
+
+
+def storage_values(device):
+    """Size, power limits and SoC limits EOS plans a storage or vehicle with; what it does not say is missing."""
+    device = device if isinstance(device, dict) else {}
+    found = {}
+    for name, keys in (('capacity_wh', ('effective_nominal_capacity_wh', 'capacity_wh', 'nominal_capacity_wh')),
+                       ('charge_w', ('effective_max_charge_power_w', 'max_charge_power_w')),
+                       ('discharge_w', ('effective_max_discharge_power_w', 'max_discharge_power_w')),
+                       ('min_soc', ('effective_min_soc_percentage', 'min_soc_percentage')),
+                       ('max_soc', ('effective_max_soc_percentage', 'max_soc_percentage'))):
+        value = next((value for key in keys if (value := number(device.get(key))) is not None), None)
+        if value is not None and (value > 0 or name == 'min_soc'):
+            found[name] = value
+    return found
+
+
 def price_windows(zones, key='price_ct', field='price_zones'):
     """EOS time windows for daily zones ``{start, <key>}`` in ct; windows never cross midnight."""
     if not isinstance(zones, list) or not 1 <= len(zones) <= MAX_PRICE_ZONES:
@@ -382,6 +429,9 @@ class EOSSetup:
             inverters = devices.get('inverters') or {}
             battery = next((row for row in rows if row['kind'] == 'batteries'), None)
             inverter_id = next((key for key, row in inverters.items() if row.get('battery_id') == (battery or {}).get('resource')), None)
+            if inverter_id is None and battery is None and len(inverters) == 1:
+                # The only inverter of EOS, although its storage is not one of the integration: no second one next to it.
+                inverter_id = next(iter(inverters))
             if inverter_id is None:
                 inverter_id = next('inverter' + str(i) for i in range(1, 101) if 'inverter' + str(i) not in inverters)
             inverter = inverters.get(inverter_id, {})
@@ -397,7 +447,8 @@ class EOSSetup:
             draft = {
                 'latitude': own.get('latitude') if own.get('latitude') is not None else location.get('latitude'),
                 'longitude': own.get('longitude') if own.get('longitude') is not None else location.get('longitude'),
-                'timezone': location['timezone'],
+                # A time zone set in EOS stays; without one EOS derives it from the location.
+                'timezone': general.get('timezone_override') or location['timezone'],
                 'pv_provider': 'keep',
                 'planes': planes,
                 'weather_provider': 'keep' if current.get('weather', {}).get('provider') else (options['weather'][:1] or ['keep'])[0],
@@ -424,10 +475,26 @@ class EOSSetup:
                 'prediction_hours': max(72, current.get('prediction', {}).get('hours') or 0),
                 'interval_seconds': min(current.get('ems', {}).get('interval') or 300, MAX_INTERVAL_S),
             }
+            # Only what EOS really has, never a starting value of the draft: the guided setup fills its pages with it.
+            fixed_feedin = feedin.get('provider') == 'FeedInTariffFixed'
+            feedin_value = feedin.get('feedintarifffixed', {}).get('feed_in_tariff_amt_kwh')
+            price_value = tariff.get('elecpricefixed', {}).get('elecprice_marketprice_amt_kwh')
+            existing = {
+                # Whether EOS holds a fixed price at all; its zones are None when the setup cannot show them.
+                'fixed_price': not (price_value is None or isinstance(price_value, dict) and not price_value.get('windows')),
+                'inverter_power_w': inverter.get('effective_nominal_power_w'),
+                'price_zones': gross_zones(zones, current.get('elecfee', {})),
+                'feedin_ct': feedprice * 100 if fixed_feedin and feedprice is not None else None,
+                # A feed-in tariff by time of day, which the setup cannot ask for.
+                'feedin_varies': bool(fixed_feedin and feedprice is None and isinstance(feedin_value, dict)
+                                      and feedin_value.get('windows')),
+                'tibber_home_id': (tariff.get('tibber') or {}).get('home_id') or '',
+                **{kind: {name: storage_values(row) for name, row in (devices.get(kind) or {}).items()}
+                   for kind in ('batteries', 'electric_vehicles')}}
             # Whether EOS holds a Tibber token; the token itself never leaves EOS.
             stored_token = tariff.get('tibber', {}).get('access_token') if isinstance(tariff.get('tibber'), dict) else None
             options['feedintariff'] = [name for name in FEEDIN_PROVIDERS if name in feedin.get('providers', FEEDIN_PROVIDERS)]
-            return {'draft': draft, 'providers': options, 'tibber_token_stored': bool(stored_token),
+            return {'draft': draft, 'existing': existing, 'providers': options, 'tibber_token_stored': bool(stored_token),
                     'profiles': {'battery': self.profiles('battery'), 'inverter': self.profiles('inverter')},
                     'current_providers': {key: current.get(key, {}).get('provider') for key in (*PROVIDERS, 'feedintariff')},
                     # None without an inverter in EOS: the draft then only holds the starting value.
@@ -570,6 +637,9 @@ class EOSSetup:
             resource = identifier(d['inverter_id'])
             battery = next((row['resource'] for row in hardware if row['kind'] == 'batteries'), None)
             existing = (current.get('devices', {}).get('inverters') or {}).get(resource, {})
+            if battery is None:
+                # A storage only EOS knows stays at its inverter.
+                battery = existing.get('battery_id')
             # EOS plans nothing with two inverters on one battery, for example after a changed id.
             taken = battery is not None and any(
                 key != resource and (row or {}).get('battery_id') == battery

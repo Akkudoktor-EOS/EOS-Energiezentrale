@@ -51,7 +51,6 @@
           "direction": "Wohin zeigen die Module?",
           "tilt": "Dachneigung (°)",
           "more": "Ich habe noch eine weitere Dachfläche",
-          "replace": "Bisherige Flächen ersetzen",
           "inverter_kw": "Nennleistung des Wechselrichters (kW, optional)"
         },
         "data_description": {
@@ -3180,7 +3179,7 @@
       "band_overlap": "Diese Zeiten überschneiden sich mit den Zeiten darüber. Eine Stunde kann nur einen Preis haben.",
       "several_pv": "Dein Energie-Dashboard nennt mehrere Solaranlagen. Wähle einen Sensor mit ihrer gesamten Leistung, z. B. einen Helfer „Summe mehrerer Entitäten“. Eine einzelne Anlage würde EOS zu wenig PV zeigen; ohne einen solchen Sensor bleibt das Feld leer.",
       "kwp_missing": "Bitte die Größe eintragen, z. B. 9,8. Ohne Solaranlage: Feld leer lassen und den Haken für eine weitere Dachfläche entfernen.",
-      "replace_size_missing": "Zum Ersetzen bitte die neue Größe eintragen, z. B. 9,8. Sollen die bisherigen Flächen bleiben: den Haken „Bisherige Flächen ersetzen“ entfernen.",
+      "last_plane": "Das ist die einzige Dachfläche, und EOS braucht mindestens eine. Bitte die Größe eintragen, z. B. 9,8.",
       "price_needed": "Bitte deinen Preis je kWh eintragen, z. B. 32. Er steht auf deiner Stromrechnung.",
       "fee_needed": "Bitte den Aufschlag eintragen. Er steht im Vertrag oder Preisblatt deines Anbieters.",
       "feedin_price_needed": "Bitte die Vergütung je kWh eintragen, z. B. 8,03. Bekommst du nichts, wähle „Keine Vergütung“.",
@@ -3332,7 +3331,6 @@
           "direction": "Wohin zeigen die Module?",
           "tilt": "Dachneigung (°)",
           "more": "Ich habe noch eine weitere Dachfläche",
-          "replace": "Bisherige Flächen ersetzen",
           "inverter_kw": "Nennleistung des Wechselrichters (kW, optional)"
         },
         "data_description": {
@@ -3637,7 +3635,7 @@
       "price_missing": "Bitte einen Preis für diese Zeiten eintragen oder die Zeiten leeren.",
       "band_overlap": "Diese Zeiten überschneiden sich mit den Zeiten darüber. Eine Stunde kann nur einen Preis haben.",
       "kwp_missing": "Bitte die Größe eintragen, z. B. 9,8. Ohne Solaranlage: Feld leer lassen und den Haken für eine weitere Dachfläche entfernen.",
-      "replace_size_missing": "Zum Ersetzen bitte die neue Größe eintragen, z. B. 9,8. Sollen die bisherigen Flächen bleiben: den Haken „Bisherige Flächen ersetzen“ entfernen.",
+      "last_plane": "Das ist die einzige Dachfläche, und EOS braucht mindestens eine. Bitte die Größe eintragen, z. B. 9,8.",
       "price_needed": "Bitte deinen Preis je kWh eintragen, z. B. 32. Er steht auf deiner Stromrechnung.",
       "fee_needed": "Bitte den Aufschlag eintragen. Er steht im Vertrag oder Preisblatt deines Anbieters.",
       "feedin_price_needed": "Bitte die Vergütung je kWh eintragen, z. B. 8,03. Bekommst du nichts, wähle „Keine Vergütung“.",
@@ -4421,7 +4419,10 @@
         "line_grid_sign": "Netzsensor: zählt die Einspeisung positiv, die Energiezentrale dreht das Vorzeichen um.",
         "line_house_none": "Messwerte des Hauses: keine; EOS rechnet mit dem Jahresverbrauch. Du kannst sie später unter „Konfigurieren“ eintragen.",
         "pv_inverter": "{pv}, Wechselrichter {kw} kW",
-        "location_ha": "wie in Home Assistant eingestellt"
+        "location_ha": "wie in Home Assistant eingestellt",
+        "plane_shown": "Dachfläche {number} von {count}, Ausrichtung {azimuth}°. Zum Entfernen das Feld für die Größe leeren.",
+        "planes_elsewhere": "EOS bezieht die PV-Prognose von {provider} und braucht keine Dachflächen. Lass die Größe leer und geh weiter.",
+        "line_pv_elsewhere": "Solaranlage: PV-Prognose wie in EOS eingestellt ({provider})"
       }
     },
     "measurement_check": {
