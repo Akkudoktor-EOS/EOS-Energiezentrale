@@ -73,6 +73,8 @@ class GenericWallbox(EntityWallbox):
         self.ha = ha
         self.ids = {key:values[key] or "" for key in ("power","status","plugged","enable","current","phases","phase_feedback")}
         self.features = WallboxFeatures(phase_switching=switching,control=self.controlled)
+        if self.controlled and not values["phases"]:
+            self.phase_count = FIXED_PHASES
         self.status_map = {str(key).strip().lower():value for key,value in values["status_map"].items()}
         if any(value not in {"connected","charging","wakeup","disconnected","unknown","unavailable","error"} for value in self.status_map.values()):
             raise PluginParameterError("Invalid normalized wallbox status",'status_map')

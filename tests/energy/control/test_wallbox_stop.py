@@ -112,6 +112,18 @@ class TestFleetShutdown:
         assert not app.owned and 'release' not in app.errors
         sleep.assert_not_called()
 
+    def test_a_wallbox_without_a_phase_entity_is_released_and_reserved_with_three_phases(self, tmp_path):
+        rows = definitions()
+        rows[0]['wallbox_type'] = 'generic'
+        parameters = {**rows[0]['wallbox_parameters'], 'phase_switching': False}
+        parameters.pop('phases')
+        rows[0]['wallbox_parameters'] = parameters
+        app, ha = fleet(tmp_path, rows)
+        app.change_vehicle_settings('first', {'fast': True, 'phase_auto': False})
+        app.set_armed(True)
+        app.tick(NOW, 0)
+        assert switches(ha)[0] == 'on' and app.targets['first'] == 16 * 3 * 230
+
     def test_a_switched_socket_is_reserved_with_its_fixed_power(self, tmp_path):
         rows = definitions()
         rows[0].update(wallbox_type='switched_socket', wallbox_parameters=SOCKET)
