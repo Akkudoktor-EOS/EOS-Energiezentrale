@@ -48,7 +48,7 @@ class OptionalWeatherSelector(selector.EntitySelector):
 
 
 # Optional fields besides the sensors: a cleared one is missing in the answer of the form and means empty.
-CLEARABLE = ('weather_entity', 'backup_mode_entity', 'influx_url', 'influx_user', 'influx_password_env')
+CLEARABLE = ('house_energy_entity', 'weather_entity', 'backup_mode_entity', 'influx_url', 'influx_user', 'influx_password_env')
 
 
 def schema_for(group, values, resources=None):
@@ -65,7 +65,8 @@ def schema_for(group, values, resources=None):
         if key.endswith("_entity"):
             field = (OptionalWeatherSelector(selector.EntitySelectorConfig(domain="weather"))
                      if key == 'weather_entity' else OptionalWeatherSelector(selector.EntitySelectorConfig(domain=['binary_sensor','sensor']))
-                     if key == 'backup_mode_entity' else OptionalWeatherSelector(selector.EntitySelectorConfig(domain="sensor")))
+                     if key == 'backup_mode_entity' else OptionalWeatherSelector(selector.EntitySelectorConfig(domain="sensor", device_class="energy"))
+                     if key == 'house_energy_entity' else OptionalWeatherSelector(selector.EntitySelectorConfig(domain="sensor")))
         elif isinstance(default, bool):
             field = selector.BooleanSelector()
         elif key == GRID_SIGN_OPTION:
@@ -582,7 +583,7 @@ class OptionsFlow(HouseCheckMixin, GuidedSetupMixin, config_entries.OptionsFlow)
 
     async def _step(self, group, user_input):
         if group == "house_sensors" and user_input is not None:
-            user_input = {**dict.fromkeys((*SENSOR_OPTIONS,'backup_mode_entity'), ""), "weather_entity":"", **user_input}
+            user_input = {**dict.fromkeys((*SENSOR_OPTIONS,'backup_mode_entity','house_energy_entity'), ""), "weather_entity":"", **user_input}
         if group == "history" and user_input is not None:
             user_input = {"influx_url": "", "influx_user": "", "influx_password_env": "", **user_input}
             if user_input["influx_password_env"] and not user_input.get("influx_password"):

@@ -407,6 +407,9 @@ class FleetController(Controller):
         balance["consumers"].update({"car/"+identity:value for identity,value in
             split_vehicles(balance["consumers"]["car"],actual,self.targets).items()})
         apply_balance(self.live,balance,True,bool(opts["heat_entity"]))
+        # With only unused mobile wallboxes silent, the cars at the others still draw their measured power.
+        silent_idle=all(actual[key] is not None or app.car_idle(actual[key]) for key,app,_ in self.controllers)
+        self.count_load(rows,balance,now,sum(value for value in actual.values() if value is not None) if silent_idle else None)
         self.display.pop("car",None)
         self.display.pop("house",None)
         if complete:
@@ -586,13 +589,14 @@ class FleetController(Controller):
                 for identity,app,_ in self.controllers}
 
     def eos_measurement_samples(self,battery,box):
-        """The fleet owns the shared battery: it reports its SoC and power once, with the first vehicle.
+        """The fleet owns the shared battery: it reports its SoC and power once, with the first vehicle,
+        and the consumption of the house.
 
         Every vehicle controller, including the first, only reads the battery (MeterOnlyBattery).
         """
         storage=[] if self.storage_absent() else device_samples(self.config.options.get('battery_resource'),soc=battery.soc,
                               charge_w=battery.charge,discharge_w=battery.discharge)
-        return storage+super().eos_measurement_samples(battery,box)
+        return self.load_meter+storage+super().eos_measurement_samples(battery,box)
 
     def snapshot(self,now):
         from .charge_plans import plan_view, plans_revision

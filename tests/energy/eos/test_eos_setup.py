@@ -7,6 +7,8 @@ from unittest.mock import Mock, patch
 import pytest
 
 from custom_components.eos_energiezentrale.energy.adapters.eos_api import EOS
+from custom_components.eos_energiezentrale.energy.eos import guided
+from custom_components.eos_energiezentrale.energy.eos.measurements import LOAD_METER_KEY
 from custom_components.eos_energiezentrale.energy.eos.setup import EOSSetup, TTL
 from custom_components.eos_energiezentrale.energy.sdk.failures import BackendError
 from custom_components.eos_energiezentrale.energy.control.settings import Configuration, save
@@ -637,3 +639,55 @@ def test_the_interval_leaves_time_for_the_next_plan_before_the_current_one_ends(
     assert setup.preview(values, HARDWARE)['changes']
     with pytest.raises(BackendError):
         setup.preview({**values, 'interval_seconds': 3600}, HARDWARE)
+
+
+def apply(setup, **changes):
+    preview = setup.preview({**draft(setup), **changes}, HARDWARE)
+    setup.apply(preview['token'], HARDWARE)
+    return {row['path']: row['after'] for row in preview['changes']}
+
+
+def test_the_setup_lets_eos_adapt_its_load_forecast_to_the_counted_consumption(setup_backend):
+    setup, backend = setup_backend
+    changes = apply(setup, load_provider='LoadAkkudoktor', annual_kwh=5500)
+    # The review shows what is written.
+    assert changes['load/provider'] == 'LoadAkkudoktorAdjusted' and changes['measurement/load_emr_keys'] == [LOAD_METER_KEY]
+    assert backend.current['load']['provider'] == 'LoadAkkudoktorAdjusted'
+    assert backend.current['load']['loadakkudoktor'] == {'loadakkudoktor_year_energy_kwh': 5500}
+    assert backend.current['measurement'] == {'load_emr_keys': [LOAD_METER_KEY]}
+    # The next run finds everything as it should be, also with the provider kept.
+    assert not {'load/provider', 'measurement/load_emr_keys'} & apply(setup).keys()
+
+
+def test_meters_eos_read_itself_until_the_setup_are_replaced(setup_backend):
+    setup, backend = setup_backend
+    backend.current['adapter']['homeassistant']['load_emr_entity_ids'] = ['sensor.house_meter']
+    backend.current['measurement'] = {'load_emr_keys': ['sensor.house_meter']}
+    apply(setup)
+    # The setup turns the EOS adapter off: without a new reading of its meter EOS would not adapt anything.
+    assert backend.current['adapter']['provider'] == []
+    assert backend.current['measurement'] == {'load_emr_keys': [LOAD_METER_KEY]}
+
+
+@pytest.mark.parametrize('current', [
+    {'measurement': {'load_emr_keys': ['my_meter']}},  # EOS adds up its meters: the house would count twice.
+    {'measurement': {'load_emr_keys': ['my_meter', LOAD_METER_KEY]}},
+    {'load': {'provider': 'LoadImport'}},
+    {'load': {'provider': 'LoadAkkudoktor', 'providers': ['LoadAkkudoktor', 'LoadImport']}},
+])
+def test_meters_and_forecasts_from_elsewhere_stay_in_eos(setup_backend, current):
+    setup, backend = setup_backend
+    backend.current.update(deepcopy(current))
+    before = deepcopy({key: backend.current.get(key) for key in ('load', 'measurement')})
+    apply(setup)
+    assert {key: backend.current.get(key) for key in before} == before
+
+
+def test_the_guided_setup_keeps_the_adapted_load_forecast_and_updates_the_yearly_value(setup_backend):
+    setup, backend = setup_backend
+    backend.current['load']['provider'] = 'LoadAkkudoktorAdjusted'
+    answers = {'latitude': 48.1, 'longitude': 11.6, 'annual_kwh': 7500, 'tariff': {'kind': 'fixed', 'price_ct': 25},
+               'feedin': {'kind': 'fixed', 'price_ct': 8}}
+    assert guided.configure(setup, HARDWARE, LOCATION, answers)['ok']
+    assert backend.current['load'] == {'provider': 'LoadAkkudoktorAdjusted',
+                                       'loadakkudoktor': {'loadakkudoktor_year_energy_kwh': 7500}}

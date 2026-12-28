@@ -117,6 +117,7 @@
     "wizard.change_elecfee": "Netzpreis-Aufschläge",
     "wizard.change_feedintariff": "Vergütungsanbieter",
     "wizard.change_load": "Verbrauchsprognose",
+    "wizard.change_load_emr_keys": "Verbrauchszähler",
     "wizard.change_adapter": "EOS-Geräteadapter",
     "wizard.change_mode": "EOS-Betriebsmodus",
     "wizard.change_algorithm": "Optimierungsverfahren",

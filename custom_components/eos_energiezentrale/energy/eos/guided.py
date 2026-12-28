@@ -15,7 +15,7 @@ from urllib.error import HTTPError, URLError
 
 from ..sdk.failures import BackendError
 from ..sdk.http import request
-from .setup import BIDDING_ZONES, MAX_PRICE_ZONES, PLANE_FIELDS
+from .setup import ADJUSTED_LOAD, BIDDING_ZONES, MAX_PRICE_ZONES, PLANE_FIELDS
 
 _LOGGER = logging.getLogger(__name__)
 # Planning with OHMRAKEL42 takes seconds to a minute on small computers; the first run of a fresh EOS also loads
@@ -317,7 +317,10 @@ def fill_draft(loaded, answers):
         draft.update(feedin_provider='FeedInTariffFixed', feedin_fee_ct=0, direct_marketing=False,
                      feedin_ct=feedin['price_ct'] if feedin['kind'] == 'fixed' else 0)
     if answers.get('annual_kwh'):
-        draft.update(load_provider=provider(providers.get('load', []), 'LoadAkkudoktor'), annual_kwh=answers['annual_kwh'])
+        # The profile EOS already adapts to measured consumption takes the yearly value too and stays.
+        adjusted = (loaded.get('current_providers') or {}).get('load') == ADJUSTED_LOAD
+        draft.update(load_provider=ADJUSTED_LOAD if adjusted else provider(providers.get('load', []), 'LoadAkkudoktor'),
+                     annual_kwh=answers['annual_kwh'])
     if draft.get('weather_provider') == 'keep' and not loaded.get('current_providers', {}).get('weather'):
         draft['weather_provider'] = provider(providers.get('weather', []), 'BrightSky')
     return draft

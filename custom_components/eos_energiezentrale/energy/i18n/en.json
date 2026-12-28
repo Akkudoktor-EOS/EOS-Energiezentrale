@@ -117,6 +117,7 @@
     "wizard.change_elecfee": "Grid price fees",
     "wizard.change_feedintariff": "Feed-in provider",
     "wizard.change_load": "Load forecast",
+    "wizard.change_load_emr_keys": "Consumption meters",
     "wizard.change_adapter": "EOS device adapters",
     "wizard.change_mode": "EOS operating mode",
     "wizard.change_algorithm": "Optimization algorithm",

@@ -18,6 +18,7 @@ from ..sdk.http import request
 from ..sdk.values import number
 from ..sdk.failures import BackendError
 from .battery_profile import confirmed, limits_patch
+from .measurements import LOAD_METER_KEY
 
 TTL = 600
 NAME = re.compile(r'[A-Za-z0-9_.-]{1,64}\Z')
@@ -29,6 +30,8 @@ PROVIDERS = {
                   'ElecPriceTibber'),
     'load': ('LoadAkkudoktor',),
 }
+# The same yearly profile, adapted by EOS to the measured consumption of the last seven days.
+ADJUSTED_LOAD = 'LoadAkkudoktorAdjusted'
 # Feed-in: a fixed tariff, or the exchange price for direct marketing.
 FEEDIN_PROVIDERS = ('FeedInTariffFixed', 'FeedInTariffEnergyCharts', 'FeedInTariffSMARD')
 BIDDING_ZONES = ('DE-LU', 'AT', 'CH', 'FR', 'NL', 'BE', 'DK1', 'DK2', 'PL', 'CZ')
@@ -470,8 +473,8 @@ class EOSSetup:
                     rejected('provider_missing', field)
                 continue
             # The provider EOS has now is accepted although the setup does not offer it (e.g. the residual-load price).
-            known = value in PROVIDERS[kind] or value == current.get(kind, {}).get('provider')
-            if not known or value not in current.get(kind, {}).get('providers', PROVIDERS[kind]):
+            offered = value in PROVIDERS[kind] and value in current.get(kind, {}).get('providers', PROVIDERS[kind])
+            if not offered and value != current.get(kind, {}).get('provider'):
                 rejected('invalid_type', field)
             patch[kind] = {'provider': value}
         if not isinstance(d['planes'], list) or not len(d['planes']) <= 20:
@@ -525,6 +528,7 @@ class EOSSetup:
         self.feedin(d, current, patch)
         if 'load' in patch:
             patch['load']['loadakkudoktor'] = {'loadakkudoktor_year_energy_kwh': numeric(d['annual_kwh'], 1, 1000000, 'annual_kwh')}
+        self.measured_load(current, patch)
         if not isinstance(d['devices'], list) or len(d['devices']) != len(hardware):
             rejected('invalid_type', 'resource')
         for row, supplied in zip(d['devices'], hardware):
@@ -581,6 +585,25 @@ class EOSSetup:
                 'battery_id': battery, 'profile_adjustment': {
                     'nominal_power_w': numeric(d['inverter_power_w'], 1, 1000000, 'inverter_power_w')}}}
         return patch
+
+    @staticmethod
+    def measured_load(current, patch):
+        """Let EOS adapt its load forecast to the consumption the Energiezentrale counts.
+
+        EOS adds up all its load meters: with one from another source the house would count twice, so EOS
+        then keeps its own. Meters EOS read from Home Assistant itself are no such source: the setup turns that
+        off. A forecast from elsewhere (import, VRM) does not use the consumption and stays too. Without readings
+        EOS works with the yearly profile as before.
+        """
+        load = current.get('load', {})
+        former = (current.get('adapter', {}).get('homeassistant') or {}).get('load_emr_entity_ids') or []
+        meters = [key for key in (current.get('measurement') or {}).get('load_emr_keys') or [] if key not in former]
+        provider = patch.get('load', {}).get('provider', load.get('provider'))
+        if (any(key != LOAD_METER_KEY for key in meters) or provider not in (*PROVIDERS['load'], ADJUSTED_LOAD)
+                or ADJUSTED_LOAD not in load.get('providers', (ADJUSTED_LOAD,))):
+            return
+        patch.setdefault('load', {})['provider'] = ADJUSTED_LOAD
+        patch['measurement'] = {'load_emr_keys': [LOAD_METER_KEY]}
 
     @staticmethod
     def tibber(d, current):

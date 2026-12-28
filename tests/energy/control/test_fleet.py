@@ -8,8 +8,9 @@ from unittest.mock import Mock
 import pytest
 
 from custom_components.eos_energiezentrale.bridge.adapter import StateSnapshot
+from custom_components.eos_energiezentrale.energy.eos.measurements import LOAD_METER_KEY
 from custom_components.eos_energiezentrale.energy.plugins.fronius import Fronius
-from custom_components.eos_energiezentrale.energy.sdk.contracts import Measurement
+from custom_components.eos_energiezentrale.energy.sdk.contracts import Measurement, WallboxFeatures
 from custom_components.eos_energiezentrale.energy.control.fleet import (
     SharedWallbox, create_controller, reserved_grid, vehicle_options,
 )
@@ -34,6 +35,50 @@ class FleetRequirements(FleetCase):
         self.assertEqual(sent["battery1-soc-factor"],.6)
         self.assertEqual(sorted(sent),sorted(keys))
         self.assertEqual(len(writes),len(keys))
+
+    def test_the_consumption_reaches_eos_once_and_without_any_of_the_cars(self):
+        app,ha,_,_=self.setup_fleet()
+        writes=[]
+        for _,controller,_ in app.controllers:
+            controller.config.eos.measurement_keys=Mock(return_value=frozenset({LOAD_METER_KEY}))
+            controller.config.eos.put_measurement=Mock(side_effect=lambda key,value,when:writes.append((key,value)))
+        # PV 7500 W, 1500 W export and 5000 W into both cars: 1000 W for the house.
+        ha.rows[DEFAULTS["grid_entity"]]["state"]="-1500"
+        ha.rows[DEFAULTS["house_entity"]]["state"]="6000"
+        for row,watts in zip(definitions(),(3000,2000)):
+            ha.rows[row["wallbox_parameters"]["power"]]["state"]=str(watts)
+        for second in (0,60):
+            now=NOW+timedelta(seconds=second)
+            for row in ha.rows.values():
+                row.update(last_reported=now.isoformat(),last_updated=now.isoformat())
+            app.tick(now,second)
+        self.assertEqual(writes,[(LOAD_METER_KEY,0),(LOAD_METER_KEY,round(1/60,4))])
+
+    def test_a_charging_car_stays_out_of_the_consumption_while_another_wallbox_does_not_answer(self):
+        # PV 7500 W, 3500 W export and 3000 W into the first car: 1000 W for the house.
+        for mobile in (True,False):
+            with self.subTest(mobile=mobile):
+                app,ha,_,_=self.setup_fleet()
+                first,second=(row["wallbox_parameters"] for row in definitions())
+                app.controllers[1][1].config.wallbox.features=WallboxFeatures(optional_connection=mobile)
+                ha.rows[DEFAULTS["grid_entity"]]["state"]="-3500"
+                ha.rows[DEFAULTS["house_entity"]]["state"]="4000"
+                ha.rows[first["power"]]["state"]="3000"
+                for entity in second.values():
+                    if entity in ha.rows:
+                        ha.rows[entity]["state"]="unavailable"
+                readings=[]
+                for seconds in range(0,601,20):
+                    now=NOW+timedelta(seconds=seconds)
+                    for row in ha.rows.values():
+                        row.update(last_reported=now.isoformat(),last_updated=now.isoformat())
+                    app.tick(now,seconds)
+                    readings+=[sample.value for sample in app.load_meter]
+                if mobile:
+                    self.assertAlmostEqual(readings[-1],1/6,places=3)
+                else:
+                    # A fixed wallbox that does not answer may be charging: nothing is counted.
+                    self.assertEqual(readings,[])
 
     def test_eos_price_is_shared_by_all_vehicles_and_their_persisted_history(self):
         app, _, _, _ = self.setup_fleet()

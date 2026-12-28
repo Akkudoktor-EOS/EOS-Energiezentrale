@@ -4,11 +4,16 @@ EOS takes the initial SoC of every battery and electric vehicle for its optimisa
 measurement "<device_id>-soc-factor" and assumes 0 % without a fresh value. Charge and
 discharge power describe the device's operating point. Only values this integration has
 validated are sent; a missing or invalid value is never replaced by zero.
+
+The consumption of the house, counted in kWh (``LoadCounter``), lets EOS adapt its load forecast to
+the last seven days (load provider LoadAkkudoktorAdjusted).
 """
 from dataclasses import dataclass
 import logging
 from math import inf, isfinite
 from urllib.error import HTTPError
+
+from ..sdk.values import number
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -20,6 +25,13 @@ SOC_STEP = 0.01
 KEYS_INTERVAL_S = 900
 # While EOS computes, a slow EOS may not answer; a write then waits at most this long.
 CALCULATING_TIMEOUT_S = 5
+# Consumption counter of the house in EOS (``measurement.load_emr_keys``), registered there by the setup.
+LOAD_METER_KEY = 'energiezentrale-load-emr'
+METER_UNITS = {'Wh': .001, 'kWh': 1, 'MWh': 1000}
+# Between two powers further apart than this the consumption is unknown (a control cycle takes up to 120 s).
+COUNTER_GAP_S = 300
+# A meter that rises by more than this at once came back from a wrong reading (e.g. a sensor that was briefly 0).
+METER_STEP_KWH = 100
 
 
 @dataclass(frozen=True)
@@ -42,6 +54,71 @@ def device_samples(resource, *, soc=None, charge_w=None, discharge_w=None):
         if _finite(watts) and watts >= 0:
             result.append(Sample(f'{resource}-{suffix}', round(watts, 1)))
     return result
+
+
+def meter_reading(states, entity):
+    """The reading of the chosen energy meter in kWh; None without a valid one."""
+    row = states.get(entity) or {}
+    value = number(row.get('state'))
+    scale = METER_UNITS.get((row.get('attributes') or {}).get('unit_of_measurement'))
+    return value * scale if value is not None and value >= 0 and scale is not None else None
+
+
+def base_load(balance, unread_car_w=None):
+    """Consumption in W without the cars, from the balance of the house; None while it is unknown.
+
+    EOS plans the charging of the cars itself and adds it to this load. ``unread_car_w``: what the cars draw while
+    the balance has no value because a (mobile) wallbox that is not in use does not answer. While the
+    balance does not fit the measured consumption (e.g. a storage that is not set up, whose charging looks like
+    consumption), neither value is taken; a notice says so.
+    """
+    total, car = balance['house_total'], balance['consumers']['car']
+    if car is None:
+        car = unread_car_w
+    if balance.get('deviation_since') or total is None or car is None:
+        return None
+    return max(0., total - car)
+
+
+class LoadCounter:
+    """Consumption of the house as a counter in kWh for EOS, from the chosen meter or from the power.
+
+    It always starts at zero: after a restart, after a gap in the power, and when the meter starts again. EOS takes
+    the difference of two readings and leaves out the hour in which a counter falls. A gap is therefore never a
+    time without consumption, and another meter never a jump.
+    """
+
+    def __init__(self):
+        self.kwh = 0.
+        self.last = None   # (W, time) of the last power counted
+        self.start = None  # reading of the meter at which this counter was zero
+        self.reading = None  # last reading of the meter
+
+    def meter(self, reading):
+        """Count with the meter; None while it has no valid reading."""
+        if reading is None:
+            return None
+        if self.start is None or not 0 <= reading - self.reading <= METER_STEP_KWH:
+            self.start = reading
+        self.reading = reading
+        return reading - self.start
+
+    def power(self, watts, now):
+        """Add the energy since the last power; None while the consumption is unknown."""
+        if watts is None:
+            return None
+        elapsed = (now - self.last[1]).total_seconds() if self.last else None
+        if elapsed is None or not 0 <= elapsed <= COUNTER_GAP_S:
+            self.kwh = 0.
+        else:
+            self.kwh += (self.last[0] + watts) / 2 * elapsed / 3_600_000
+        self.last = (watts, now)
+        return self.kwh
+
+    def samples(self, states, entity, watts, now):
+        """The reading for EOS. A chosen meter always wins: without a reading of it nothing is sent."""
+        value = self.meter(meter_reading(states, entity)) if entity else self.power(watts, now)
+        return [] if value is None else [Sample(LOAD_METER_KEY, round(value, 4))]
 
 
 def _finite(value):
@@ -126,9 +203,10 @@ class MeasurementSync:
         self.failed_at = None
         if not self.supported:
             return False
-        missing = frozenset(sample.key for sample in samples if sample.key not in self.keys)
+        # A key stays missing until EOS knows it, also while there is no value for it: it is reported only once.
+        missing = (self.missing | {sample.key for sample in samples}) - self.keys
         if missing != self.missing:
-            if missing:
+            if missing - self.missing:
                 # Keys are built from configured EOS resource ids, never from measured values.
                 _LOGGER.info('EOS measurement keys not configured in EOS (eos_measurement_keys_missing): %s', ', '.join(sorted(missing)))
             self.missing = missing

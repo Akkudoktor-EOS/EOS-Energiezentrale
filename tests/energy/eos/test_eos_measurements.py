@@ -11,7 +11,8 @@ import pytest
 from custom_components.eos_energiezentrale.energy.adapters.eos_api import EOS
 from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryReading
 from custom_components.eos_energiezentrale.energy.eos.measurements import (
-    CALCULATING_TIMEOUT_S, KEYS_INTERVAL_S, SYNC_INTERVAL_S, MeasurementSync, Sample, device_samples,
+    CALCULATING_TIMEOUT_S, KEYS_INTERVAL_S, COUNTER_GAP_S, LOAD_METER_KEY, SYNC_INTERVAL_S, LoadCounter, MeasurementSync, Sample,
+    base_load, device_samples, meter_reading,
 )
 from custom_components.eos_energiezentrale.energy.sdk.http import MAX_RESPONSE
 from custom_components.eos_energiezentrale.energy.sdk.issues import EOS_ISSUE_GRACE_S
@@ -59,6 +60,79 @@ def test_samples_carry_the_soc_as_factor_and_skip_invalid_values():
     assert device_samples('', soc=50) == []
 
 
+def meter(state, unit='kWh'):
+    return {'sensor.meter': {'state': str(state), 'attributes': {'unit_of_measurement': unit}}}
+
+
+def test_a_meter_is_read_in_kwh_and_only_with_a_valid_reading():
+    assert [meter_reading(meter(*row), 'sensor.meter') for row in (('3029.5', 'kWh'), ('3029500', 'Wh'), ('3.5', 'MWh'))
+            ] == pytest.approx([3029.5, 3029.5, 3500])
+    # A power, a missing unit or a sensor that is not available is no meter reading, and never zero.
+    for row in (('500', 'W'), ('500', None), ('unavailable', 'kWh'), ('unknown', 'kWh'), ('nan', 'kWh'), ('-1', 'kWh')):
+        assert meter_reading(meter(*row), 'sensor.meter') is None
+    assert meter_reading({}, 'sensor.meter') is None
+
+
+def counted(counter, second, watts, states=None, entity=''):
+    samples = counter.samples(states or {}, entity, watts, NOW + timedelta(seconds=second))
+    assert all(sample.key == LOAD_METER_KEY for sample in samples)
+    return samples[0].value if samples else None
+
+
+def test_the_power_of_the_house_is_added_up_to_kwh():
+    counter = LoadCounter()
+    assert counted(counter, 0, 1200) == 0
+    readings = [counted(counter, second, 1200) for second in range(20, 3601, 20)]
+    assert readings == sorted(readings) and readings[-1] == pytest.approx(1.2)
+    # Between two powers their mean counts.
+    assert counted(counter, 3660, 0) == pytest.approx(1.21)
+
+
+def test_a_gap_starts_the_counter_again_instead_of_counting_no_consumption():
+    counter = LoadCounter()
+    for second in (0, 60, 120):
+        before = counted(counter, second, 3000)
+    # A short dropout is bridged; nothing is sent while the consumption is unknown.
+    assert counted(counter, 180, None) is None
+    assert counted(counter, 240, 3000) == pytest.approx(before + .1)
+    # EOS leaves out the hour in which the counter falls.
+    assert counted(counter, 240 + COUNTER_GAP_S + 1, 3000) == 0
+    # A clock that was set back is no negative consumption.
+    counted(counter, 600, 3000)
+    assert counted(counter, 500, 3000) == 0
+
+
+def test_a_chosen_meter_counts_from_the_start_and_wins_over_the_power():
+    counter = LoadCounter()
+    assert [counted(counter, second, 9999, meter(reading), 'sensor.meter')
+            for second, reading in ((0, 4925), (60, 4925.5), (120, 4926))] == pytest.approx([0, .5, 1])
+    # Without a reading nothing is sent: the power has another count.
+    assert counted(counter, 180, 9999, meter('unavailable'), 'sensor.meter') is None
+    assert counted(counter, 7200, 9999, meter(4928), 'sensor.meter') == pytest.approx(3)
+    # The meter was replaced or starts again every day.
+    assert [counted(counter, second, 9999, meter(reading), 'sensor.meter')
+            for second, reading in ((7260, .2), (7320, .7))] == pytest.approx([0, .5])
+
+
+def test_a_meter_that_is_briefly_zero_does_not_count_its_whole_reading():
+    counter = LoadCounter()
+    assert [counted(counter, second, None, meter(reading), 'sensor.meter')
+            for second, reading in ((0, 4925), (60, 4926), (120, 0), (180, 4926), (240, 4926.5))
+            ] == pytest.approx([0, 1, 0, 0, .5])
+
+
+def test_the_load_for_eos_is_without_the_cars_it_plans_itself():
+    def balance(total, car):
+        return {'house_total': total, 'consumers': {'car': car}}
+    assert base_load(balance(5500, 3700)) == 1800 and base_load(balance(1500, 0)) == 1500
+    assert base_load(balance(None, 0)) is None
+    # A car that charges without a reading must not end up in the load; an unused mobile wallbox does not matter.
+    assert base_load(balance(5500, None)) is None and base_load(balance(1500, None), unread_car_w=0) == 1500
+    assert base_load(balance(5500, None), unread_car_w=3700) == 1800
+    # PV into a storage that is not set up looks like consumption; the house sensor contradicts it.
+    assert base_load({**balance(3000, 0), 'deviation_since': NOW.isoformat()}) is None
+
+
 def test_only_keys_eos_knows_are_sent_and_unknown_keys_are_reported_once(caplog):
     eos, sync = FakeEOS(keys=('battery1-soc-factor',)), MeasurementSync()
     samples = [Sample('battery1-soc-factor', .6), Sample('ev9-soc-factor', .4)]
@@ -68,6 +142,21 @@ def test_only_keys_eos_knows_are_sent_and_unknown_keys_are_reported_once(caplog)
     assert [key for key, *_ in eos.writes] == ['battery1-soc-factor', 'battery1-soc-factor']
     assert caplog.text.count('eos_measurement_keys_missing') == 1 and 'ev9-soc-factor' in caplog.text
     assert sync.diagnostics() == {'supported': True, 'keys': ['battery1-soc-factor'], 'missing': ['ev9-soc-factor'], 'sent_at': NOW.isoformat()}
+
+
+def test_a_missing_key_is_reported_once_although_its_value_comes_and_goes(caplog):
+    eos, sync = FakeEOS(keys=('battery1-soc-factor',)), MeasurementSync()
+    battery, load = Sample('battery1-soc-factor', .6), Sample(LOAD_METER_KEY, 0)
+    with caplog.at_level('INFO'):
+        for second in range(0, 160, 20):
+            sync.sync(eos, [battery, load] if second % 40 == 0 else [battery], NOW, second)
+        assert caplog.text.count('eos_measurement_keys_missing') == 1
+        # The setup entered the key: it is sent and no longer missing. Another unknown key is reported.
+        eos.keys = frozenset({'battery1-soc-factor', LOAD_METER_KEY})
+        sync.sync(eos, [battery, load], NOW, KEYS_INTERVAL_S)
+        assert LOAD_METER_KEY in [key for key, *_ in eos.writes] and sync.diagnostics()['missing'] == []
+        sync.sync(eos, [battery, load, Sample('ev9-soc-factor', .4)], NOW, KEYS_INTERVAL_S + 20)
+    assert caplog.text.count('eos_measurement_keys_missing') == 2
 
 
 def test_values_are_refreshed_every_interval_and_a_soc_change_is_sent_at_once():
@@ -286,6 +375,46 @@ def test_a_missing_battery_soc_is_not_sent_and_a_failure_is_a_notice(control):
     control.eos.fail = None
     tick(control, 2 * SYNC_INTERVAL_S + EOS_ISSUE_GRACE_S)
     assert 'eos_measurements' not in control.app.errors
+
+
+def load_readings(control):
+    return [value for key, value, _ in control.eos.writes if key == LOAD_METER_KEY]
+
+
+def test_the_control_cycle_counts_the_house_without_the_car_and_sends_it_every_minute(control):
+    control.eos.keys |= {LOAD_METER_KEY}
+    # PV 7000 W, grid 0 W, 1500 W into the storage and 3700 W into the car: 1800 W for the house.
+    control.battery.read.return_value = BatteryReading(62, 1500, 0)
+    control.box.read.return_value = requirements.wallbox(watts=3700, status='charging', enabled=True)
+    def run(first, last, house):
+        for second in range(first, last + 1, 20):
+            now = NOW + timedelta(seconds=second)
+            control.ha.states.return_value = {**control.states(soc=.4, when=now), 'sensor.house': requirements.state(house, when=now)}
+            control.app.tick(now, second)
+    run(0, 180, house=5500)
+    assert load_readings(control) == [0, .03, .06, .09]
+    # The house sensor contradicts the balance: which one is right is unknown, so nothing is counted.
+    run(200, 600, house=2500)
+    assert load_readings(control) == [0, .03, .06, .09]
+    run(620, 680, house=5500)
+    assert load_readings(control)[4:] == [0, .03]
+
+
+def test_a_chosen_meter_replaces_the_counted_power(control):
+    control.eos.keys |= {LOAD_METER_KEY}
+    control.config.options['house_energy_entity'] = 'sensor.meter'
+    for second, reading in ((0, 100.5), (20, 100.6), (SYNC_INTERVAL_S, 100.7), (2 * SYNC_INTERVAL_S, 'unavailable')):
+        now = NOW + timedelta(seconds=second)
+        control.ha.states.return_value = {**control.states(soc=.4, when=now), **meter(reading)}
+        control.app.tick(now, second)
+    assert load_readings(control) == [0, .2]
+
+
+def test_a_fleet_vehicle_controller_does_not_count_the_house(control):
+    control.eos.keys |= {LOAD_METER_KEY}
+    control.config.battery = SimpleNamespace(meter_only=True, read=control.battery.read, ids={})
+    tick(control, 0)
+    assert load_readings(control) == []
 
 
 def test_a_fleet_vehicle_controller_does_not_send_the_shared_battery(control):

@@ -3229,6 +3229,7 @@
         "data": {
           "pv_entity": "PV-Leistung",
           "house_entity": "Gesamter Hausverbrauch einschließlich Auto und Wärmepumpe",
+          "house_energy_entity": "Haus: eigener Verbrauchszähler für EOS (optional)",
           "grid_entity": "Netzleistung",
           "grid_power_sign": "Vorzeichen der Netzleistung",
           "price_entity": "Bezugspreis (optional; leer = Plugin oder EOS)",
@@ -3242,6 +3243,7 @@
           "backup_inactive_state": "Zustand für Netzbetrieb"
         },
         "data_description": {
+          "house_energy_entity": "Nur nötig, wenn du einen genauen Zähler hast (Wh, kWh oder MWh). Leer: Die Energiezentrale zählt den Verbrauch selbst aus Netz, Solaranlage und Speicher oder aus dem Hausverbrauch. Der Zähler soll alles enthalten, was dein Haus verbraucht, auch die Wärmepumpe, aber nicht das E-Auto, dessen Laden EOS plant.",
           "grid_power_sign": "Vorgabe: Bezug positiv, Einspeisung negativ. Zählt dein Zähler andersherum, wähle „Einspeisung positiv“: Die Energiezentrale dreht den Wert dann selbst um, Anzeige, Regelung und Abrechnung bleiben gleich."
         }
       },

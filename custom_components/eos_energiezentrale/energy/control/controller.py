@@ -37,7 +37,7 @@ from .late_charging import LateCharging, charge_power, latest_start
 from .export_block import FEEDIN_REFRESH_S, ExportBlock
 from .failsafe import failsafe_inputs, failsafe_state
 from .plan_fallback import FALLBACK_AFTER_S, PlanFallback, charge_seconds
-from ..eos.measurements import MeasurementSync, device_samples
+from ..eos.measurements import LoadCounter, MeasurementSync, base_load, device_samples
 from ..sdk.failures import (
     BackendError, DeviceReadError, GridChargeUnavailable, brief_device_failure, connection_lost, forecast_failure_reason,
 )
@@ -172,6 +172,8 @@ class Controller:
         self.valid_reads = {}
         self.read_hold = set()
         self.logged_holds = set()
+        self.load_counter = LoadCounter()
+        self.load_meter = []  # The consumption counter of this cycle, for EOS.
         # Arguments of the EOS measurement exchange of the last cycle, sent after control.
         self.unsent_measurements = None
         self.external_measurement_sync = False
@@ -1576,18 +1578,28 @@ class Controller:
         return goal is not None and goal == self.goal and self.goal_at is not None
 
     def eos_measurement_samples(self, battery, box):
-        """Validated SoC and power of the battery and the vehicle this controller owns.
+        """Validated SoC and power of the battery and the vehicle this controller owns, and the house's consumption.
 
-        A fleet's vehicle controllers only read the shared battery; its owner sends it.
+        A fleet's vehicle controllers only read the shared battery; its owner sends it and the consumption.
         """
         opts = self.config.options
-        samples = []
-        if getattr(self.config.battery, 'meter_only', False) is not True and not self.storage_absent():
+        shared = getattr(self.config.battery, 'meter_only', False) is True
+        samples = [] if shared else list(self.load_meter)
+        if not shared and not self.storage_absent():
             samples += device_samples(opts.get('battery_resource'), soc=battery.soc,
                                       charge_w=battery.charge, discharge_w=battery.discharge)
         if opts.get('wallbox_type') != 'none':
             samples += device_samples(opts.get('vehicle_resource'), soc=self.soc, charge_w=box.watts)
         return samples
+
+    def car_idle(self, watts):
+        """No car charges at a mobile wallbox that does not answer because it is not in use."""
+        return watts is None and optional_charger(self.config.wallbox) and self.vehicle_connected is False
+
+    def count_load(self, states, balance, now, unread_car_w):
+        """Count the consumption of the house for the load forecast of EOS."""
+        self.load_meter = self.load_counter.samples(states, self.config.options.get('house_energy_entity'),
+                                                    base_load(balance, unread_car_w), now)
 
     def measurement_exchange(self, now, clock, battery, box):
         """The call that sends the measurements of one cycle, or None; it uses nothing of the controller anymore.
@@ -1850,6 +1862,7 @@ class Controller:
         self.control_step = "read_inputs"
         self.begin_cycle(now)
         self.unsent_measurements = None
+        self.load_meter = []
         self.read_hold = set()
         self.vehicle_idle.begin()
         self.error_details.pop(VEHICLE_IDLE, None)
@@ -1915,6 +1928,9 @@ class Controller:
                                                     commanded_car_w=self.commanded_car_w if self.real_domains() else None,
                                                     island=supply_view(self.power_supply, now)['state'] == 'backup'),
                       car_enabled, heat_enabled)
+        if getattr(self.config.battery, 'meter_only', False) is not True:
+            # A fleet counts itself: its vehicle controllers see a reduced grid power.
+            self.count_load(states, live['balance'], now, 0. if self.car_idle(box.watts) else None)
         live["battery"] = (battery.charge - battery.discharge
                            if battery.charge is not None and battery.discharge is not None else None)
         battery_ids=getattr(self.config.battery,"ids",{})

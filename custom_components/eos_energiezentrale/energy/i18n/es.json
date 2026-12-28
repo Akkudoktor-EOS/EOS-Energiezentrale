@@ -117,6 +117,7 @@
     "wizard.change_elecfee": "Tarifas de precio de red",
     "wizard.change_feedintariff": "Proveedor de tarifa de inyección",
     "wizard.change_load": "Previsión de consumo",
+    "wizard.change_load_emr_keys": "Contadores de consumo",
     "wizard.change_adapter": "Adaptadores de dispositivos EOS",
     "wizard.change_mode": "Modo de operación EOS",
     "wizard.change_algorithm": "Algoritmo de optimización",

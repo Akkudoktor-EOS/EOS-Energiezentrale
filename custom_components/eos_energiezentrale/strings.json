@@ -3229,6 +3229,7 @@
         "data": {
           "pv_entity": "PV power",
           "house_entity": "Total house power including car and heat pump",
+          "house_energy_entity": "Home: own consumption meter for EOS (optional)",
           "grid_entity": "Grid power",
           "grid_power_sign": "Sign of the grid power",
           "price_entity": "Import price (optional; empty = plugin or EOS)",
@@ -3242,6 +3243,7 @@
           "backup_inactive_state": "State for grid operation"
         },
         "data_description": {
+          "house_energy_entity": "Only needed if you have an accurate meter (Wh, kWh or MWh). Empty: the Energiezentrale counts the consumption itself from grid, solar system and storage, or from the home consumption. The meter should contain everything your home uses, also the heat pump, but not the electric car whose charging EOS plans.",
           "grid_power_sign": "Default: import is positive, export negative. If your meter counts the other way round, choose \"Export positive\": the Energiezentrale then turns the value itself, and display, control and accounting stay as they are."
         }
       },
