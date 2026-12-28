@@ -214,16 +214,29 @@ class PeakShavingHold:
 
     More import is covered at once. Less discharge, also the end of peak shaving, only follows
     ``GRID_CHARGE_HOLD_S`` after the last change: every new limit is a device command, and near
-    the threshold the storage would switch its mode all the time.
+    the threshold the storage would switch its mode all the time. The value only holds for the
+    instruction and thresholds it was found with, see ``follow``.
     """
 
     def __init__(self):
-        self.watts, self.changed_at = 0, None
+        self.watts, self.changed_at, self.basis = 0, None, None
 
-    def permit(self, required, clock):
-        """Permitted discharge for ``required`` W above the threshold at the monotonic time ``clock``."""
+    def follow(self, order, grid_limit_w):
+        """Before ``permit`` in every cycle: another instruction or threshold ends the held value.
+
+        A new plan with the same instruction keeps it."""
+        basis = None if order is None else (order.mode, order.factor, order.discharge_ceiling,
+                                            order.peak_shaving_w, grid_limit_w)
+        if basis != self.basis:
+            self.watts, self.changed_at, self.basis = 0, None, basis
+
+    def permit(self, required, most=None, *, clock):
+        """Permitted discharge for ``required`` W above the threshold at the monotonic time ``clock``.
+
+        A held value above ``most`` ends at once."""
         target = max(0, ceil(required / PEAK_SHAVING_STEP_W) * PEAK_SHAVING_STEP_W)
-        held = self.changed_at is not None and clock - self.changed_at < GRID_CHARGE_HOLD_S
+        held = (self.changed_at is not None and clock - self.changed_at < GRID_CHARGE_HOLD_S
+                and (most is None or self.watts <= most))
         if target > self.watts or target < self.watts and not held:
             self.watts, self.changed_at = target, clock
         return self.watts

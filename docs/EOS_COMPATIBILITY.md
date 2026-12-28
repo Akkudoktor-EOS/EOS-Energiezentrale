@@ -146,7 +146,8 @@ Obergrenze; nur Bezug über `grid_limit_w` deckt der Speicher darüber hinaus. M
 gedeckt, die erlaubte Entladeleistung dabei auf volle 100 W aufgerundet; verringert oder beendet wird
 die Kappung erst 300 s nach der letzten Änderung, damit eine um die Grenze schwankende Hauslast nicht
 in jedem Zyklus einen Gerätebefehl auslöst. So lange deckt der Speicher auch Bezug unterhalb der
-Grenze, und geplantes Netzladen wartet; PV-Überschuss lädt er weiter. Bei einer geplanten Einspeisung
+Grenze, und geplantes Netzladen wartet; PV-Überschuss lädt er weiter. Wechselt die Anweisung (Modus oder
+Anteil) oder die Grenze, verfällt der gehaltene Wert sofort. Bei einer geplanten Einspeisung
 aus dem Speicher endet die Kappung sofort, wenn das Haus die Leistung nicht mehr braucht. Meldet der
 Speicher seine Leistung später als der Netzzähler, zählt nach einer Kürzung höchstens die noch
 erlaubte Entladung. `grid_limit_w` gilt unabhängig davon weiter.
@@ -395,7 +396,8 @@ the storage in every mode, within its SoC and `battery_discharge_w`. A planned s
 power (`SELF_CONSUMPTION`) stays the upper bound; only import above `grid_limit_w` is covered beyond it.
 More import is covered at once, rounded up to 100 W; less discharge follows 300 s after the last change,
 so that a load around the threshold is no command in every cycle. Planned grid charging waits that
-long, PV surplus is still stored. With a planned export from the storage, peak shaving ends at once when
+long, PV surplus is still stored. Another instruction (mode or share) or threshold ends the held
+discharge at once. With a planned export from the storage, peak shaving ends at once when
 the house no longer needs the power. If the storage reports later than the grid meter, no more than the
 permitted discharge counts after a cut.
 

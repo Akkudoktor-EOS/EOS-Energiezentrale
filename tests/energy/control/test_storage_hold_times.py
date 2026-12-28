@@ -1,12 +1,13 @@
 """Storage commands near a threshold: more import is covered at once, everything else waits."""
 from functools import partial
 from random import Random
-from types import SimpleNamespace
 
 import pytest
 
 from custom_components.eos_energiezentrale.energy.control.storage_power import PeakShavingHold
-from custom_components.eos_energiezentrale.energy.model.domain import GRID_CHARGE_HOLD_S, battery_command
+from custom_components.eos_energiezentrale.energy.model.domain import (
+    GRID_CHARGE_HOLD_S, Instruction, battery_command)
+from helpers.common import NOW
 from helpers.plant import Plant, STORAGE, writes
 
 
@@ -21,14 +22,14 @@ def plant(tmp_path):
 
 def test_peak_shaving_covers_more_import_at_once_and_less_after_the_hold_time():
     hold = PeakShavingHold()
-    assert hold.permit(-500, 0) == 0
-    assert hold.permit(1010, 5) == 1100
-    assert hold.permit(1050, 10) == 1100
-    assert hold.permit(1210, 15) == 1300
-    assert hold.permit(300, 15 + GRID_CHARGE_HOLD_S - 1) == 1300
-    assert hold.permit(300, 15 + GRID_CHARGE_HOLD_S) == 300
-    assert hold.permit(-200, 20 + GRID_CHARGE_HOLD_S) == 300
-    assert hold.permit(-200, 15 + 2 * GRID_CHARGE_HOLD_S) == 0
+    assert hold.permit(-500, clock=0) == 0
+    assert hold.permit(1010, clock=5) == 1100
+    assert hold.permit(1050, clock=10) == 1100
+    assert hold.permit(1210, clock=15) == 1300
+    assert hold.permit(300, clock=15 + GRID_CHARGE_HOLD_S - 1) == 1300
+    assert hold.permit(300, clock=15 + GRID_CHARGE_HOLD_S) == 300
+    assert hold.permit(-200, clock=20 + GRID_CHARGE_HOLD_S) == 300
+    assert hold.permit(-200, clock=15 + 2 * GRID_CHARGE_HOLD_S) == 0
 
 
 @pytest.mark.parametrize('house, amplitude', [(6000, 100), (6000, 300), (5000, 300), (5000, 800)])
@@ -108,11 +109,12 @@ SETTINGS = {'battery_charge_w': 5000, 'battery_discharge_w': 5000, 'battery_min_
 
 @pytest.fixture
 def shave():
-    """Commands of one instruction with a threshold of 5000 W, on given readings and times."""
+    """Commands of instructions with a threshold, on given readings and times."""
     hold = PeakShavingHold()
 
-    def command(mode, factor, clock, grid, discharge=0, charge=0, soc=50):
-        order = SimpleNamespace(mode=mode, factor=factor, native=False, peak_shaving_w=5000, discharge_ceiling=1)
+    def command(mode, factor, clock, grid, discharge=0, charge=0, soc=50, threshold=5000):
+        order = Instruction(NOW, mode, factor, peak_shaving_w=threshold)
+        hold.follow(order, SETTINGS['grid_limit_w'])
         sent = battery_command(order, soc, SETTINGS, False, grid, discharge, charge, partial(hold.permit, clock=clock))
         return sent.mode, sent.charge_w, sent.discharge_w
     return command
@@ -126,9 +128,60 @@ def test_a_forced_discharge_exports_no_more_than_planned_after_a_peak(shave):
 
 
 def test_pv_is_stored_while_grid_charging_waits_for_the_end_of_peak_shaving(shave):
-    assert shave('FORCED_CHARGE', 1, 0, 5050) == ('limits', 0, 100)
-    assert shave('FORCED_CHARGE', 1, 5, 4900) == ('limits', 0, 100)
+    assert shave('FORCED_CHARGE', 1, 0, 5050) == ('limits', 5000, 100)
+    assert shave('FORCED_CHARGE', 1, 5, 4900) == ('limits', 5000, 100)
     assert shave('FORCED_CHARGE', 1, 10, -3000) == ('limits', 5000, 100)
     # The storage takes the surplus by now.
     assert shave('FORCED_CHARGE', 1, GRID_CHARGE_HOLD_S - 1, 0, charge=3000) == ('limits', 5000, 100)
     assert shave('FORCED_CHARGE', 1, GRID_CHARGE_HOLD_S, 0, charge=3000)[0] == 'grid_charge'
+
+
+@pytest.mark.parametrize('after, threshold, allowed', [
+    # The planned share of 20 % of 4760 W (written in steps of 10 W) is the upper bound; only the grid limit raises it.
+    (('SELF_CONSUMPTION', .2), 5000, 950),
+    (('NON_EXPORT', 1), 8000, 0),
+    (('NON_EXPORT', 1), None, 0),
+])
+def test_a_new_instruction_or_threshold_ends_the_held_discharge(plant, after, threshold, allowed):
+    site = plant()
+    site.battery_plan, site.threshold = ('NON_EXPORT', 1), 5000
+    assert site.run(30, 9000)[-1]['discharge'] == 4000
+    site.battery_plan, site.threshold = after, threshold
+    # The first cycle still shows the former command, the next one the new plan.
+    assert {row['discharge'] for row in site.run(60, 4500)[1:]} == {allowed}
+    # The former instruction returns within the hold time, its held power does not.
+    site.battery_plan, site.threshold = ('NON_EXPORT', 1), 5000
+    assert {row['discharge'] for row in site.run(60, 4500)[1:]} == {0}
+
+
+def test_a_forced_discharge_follows_a_new_share_at_once(shave):
+    assert shave('FORCED_DISCHARGE', .2, 0, 9000) == ('grid_discharge', 0, 4000)
+    # The house still needs the held power, but the new instruction plans less.
+    assert shave('FORCED_DISCHARGE', .1, 5, 500, discharge=4000) == ('grid_discharge', 0, 500)
+
+
+def test_a_forced_discharge_does_not_jump_around_the_held_power(shave):
+    shave('FORCED_DISCHARGE', .2, 0, 5000, threshold=2000)
+    powers, discharge = [], 3000
+    for cycle in range(1, 50):
+        load = 2950 if cycle % 2 else 3050
+        discharge = shave('FORCED_DISCHARGE', .2, cycle * 5, load - discharge, discharge=discharge, threshold=2000)[2]
+        powers.append(discharge)
+    # One step down, the peak above the threshold is covered, then the power stays.
+    assert powers == [1000] + [1100] * 48
+
+
+@pytest.mark.parametrize('house', [30, 460, 540])
+def test_rounding_up_for_a_forced_discharge_exports_nothing(shave, house):
+    assert shave('FORCED_DISCHARGE', .001, 0, house, threshold=10)[2] <= house
+
+
+def test_a_load_around_the_pv_power_does_not_switch_the_charging_limit(plant):
+    site, random = plant(), Random(1)
+    site.battery_plan, site.threshold = ('FORCED_CHARGE', 1), 5000
+    rows = []
+    for _ in range(12):
+        rows += site.run(5, 9000, 3000)
+        rows += site.run(295, lambda: 3000 + random.uniform(-300, 300), 3000)
+    # Decided anew in every cycle it was up to 182 per hour.
+    assert len(writes(rows, STORAGE['pv_limit'])) <= 2

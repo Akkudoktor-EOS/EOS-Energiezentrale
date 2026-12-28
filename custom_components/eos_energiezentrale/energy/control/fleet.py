@@ -483,7 +483,7 @@ class FleetController(Controller):
             any(app.pv_session and app.read_control_input(app.config.wallbox,rows,now,'wallbox_read').charging
                 for _,app,_ in self.controllers),
             grid,*self.metered_storage(battery.discharge,battery.charge,grid),
-            **self.shaving(battery,grid,clock))
+            **self.shaving(order,battery,grid,clock))
         planned_command=command
         if grid is None or not (complete or portable_only or unreported_allowed):
             # Without a usable common grid reading nothing is charged from the grid.
