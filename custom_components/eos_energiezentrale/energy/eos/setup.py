@@ -573,6 +573,8 @@ class EOSSetup:
                 'fees_vary': current.get('elecfee', {}).get('provider') not in (None, '', 'ElecFeeFixed') or any(
                     isinstance(fees.get(key), dict) and bool(fees[key].get('windows')) and constant(fees[key]) is None
                     for key in ('consumption_amt_kwh', 'consumption_percent_amt')),
+                # Whether the fee and the VAT of the draft are what EOS adds to an exchange price, not a leftover.
+                'fees_readable': current.get('elecfee', {}).get('provider') == 'ElecFeeFixed' and percent is not None,
                 'tibber_home_id': (tariff.get('tibber') or {}).get('home_id') or '',
                 **{kind: {name: storage_values(row) for name, row in (devices.get(kind) or {}).items()}
                    for kind in ('batteries', 'electric_vehicles')},

@@ -1248,8 +1248,6 @@ class FirstSetupDevicesMixin:
     # Devices of EOS the integration plans itself ------------------------------------------------
     # What the user agreed to take out of EOS: ids by kind.
     agreed = MappingProxyType({})
-    # Whether a common inverter power was sent to EOS: a retry then has to name the power again, also a smaller one.
-    merged = False
 
     def eos_storages(self):
         """The storages of EOS those of this setup were said to be, the largest first: it stays as the common one."""
@@ -1291,10 +1289,11 @@ class FirstSetupDevicesMixin:
         answers, removed = super().run_answers(), self.removed()
         if removed:
             answers['removed'] = removed
-            if removed.get('batteries') == self.takeover()['batteries']:
-                self.merged = self.merged or bool(removed.get('batteries'))
-        if self.merged:
-            answers['merged_inverter_w'] = self.merged_inverters()[1]
+        chosen, inverters = self.eos_storages(), (self.suggestions or {}).get('eos_inverters') or {}
+        rows = [{'id': name, 'stays': row['battery_id'] == chosen[0], **row}
+                for name, row in inverters.items() if row.get('battery_id') in chosen]
+        if rows:
+            answers['eos_inverters'] = rows
         return answers
 
     async def async_step_takeover(self, user_input=None):

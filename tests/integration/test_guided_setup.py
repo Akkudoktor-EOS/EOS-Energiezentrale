@@ -1696,6 +1696,10 @@ class GridFee(Tariffs):
                     self.configure(given)
                     again = EOSSetup(EOS('http://eos:8503')).load([], {**location, 'timezone': 'Europe/Berlin'})
                     self.assertIs(answers_from(again, location, given)['tariff'], tariff)
+                    if tariff['kind'] == 'dynamic':
+                        # Fees from another source, or a VAT by time of day: the numbers in the draft are leftovers.
+                        other = {**again, 'existing': {**again['existing'], 'fees_vary': True, 'fees_readable': False}}
+                        self.assertEqual(answers_from(other, location, given)['tariff']['kind'], guided.CURRENT)
                     again['draft'].update(fee_ct=1, fee_zones=None)
                     again['existing']['price_zones'] = [{'start': '00:00', 'price_ct': 35.0}]
                     self.assertIsNot(answers_from(again, location, given)['tariff'], tariff)
@@ -2304,14 +2308,36 @@ class SeveralDevicesInEOS(ExistingEOS):
     async def test_a_retry_with_fewer_storages_gives_the_inverter_its_own_power_again(self):
         result = await self.step(await self.both_storages(), {'batteries': 'remove'})
         flow = self.manager._progress[result['flow_id']]
-        self.assertEqual(flow.run_answers()['merged_inverter_w'], 11000)
         flow.pending = {key: row for key, row in flow.pending.items() if row.eos == 'keller'}
-        self.assertEqual(flow.run_answers()['merged_inverter_w'], 8000)
         self.assertNotIn('removed', flow.run_answers())
         # The failed run left the common power in EOS.
-        self.backend.current['devices']['inverters']['wr2']['effective_nominal_power_w'] = 11000
+        devices = self.backend.current['devices']
+        del devices['batteries']['garage'], devices['inverters']['wr1']
+        devices['inverters']['wr2']['effective_nominal_power_w'] = 11000
         devices = (await self.finished(await self.until_summary(result), 'fewer_storages'))['devices']
         self.assertEqual(devices['inverters']['wr2']['effective_nominal_power_w'], 8000)
+
+    async def test_consent_withdrawn_after_a_failed_attempt_leaves_every_inverter(self):
+        result = await self.step(await self.both_storages(), {'batteries': 'remove'})
+        flow = self.manager._progress[result['flow_id']]
+        self.assertIn('removed', flow.run_answers())  # An attempt that failed before anything was written.
+        before = deepcopy(self.backend.current['devices']['inverters'])
+        await flow.async_step_takeover({'batteries': 'keep'})
+        devices = (await self.finished(await self.until_summary(result), 'consent_withdrawn'))['devices']
+        self.assertEqual({name: row['effective_nominal_power_w'] for name, row in devices['inverters'].items()},
+                         {name: row['effective_nominal_power_w'] for name, row in before.items()})
+
+    def test_the_common_inverter_power_counts_what_eos_lost(self):
+        rows = [{'id': 'wr1', 'battery_id': 'garage', 'power_w': 3000, 'stays': False},
+                {'id': 'wr2', 'battery_id': 'keller', 'power_w': 8000, 'stays': True}]
+        both = {'existing': {'inverters': {'wr1': {}, 'wr2': {}}}}
+        gone = {'existing': {'inverters': {'wr2': {}}}}
+        for loaded, removed, expected in ((both, {}, 8000), (both, {'batteries': ['garage']}, 11000), (gone, {}, 11000),
+                                          (gone, {'batteries': ['garage']}, 11000)):
+            with self.subTest(loaded=loaded, removed=removed):
+                self.assertEqual(guided.common_inverter_w(rows, loaded, removed), expected)
+        self.assertIsNone(guided.common_inverter_w([], both, {}))
+        self.assertIsNone(guided.common_inverter_w([{**rows[1], 'power_w': None}], both, {}))
 
     async def test_a_further_storage_gets_an_id_of_its_own(self):
         self.configure()

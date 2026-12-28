@@ -262,6 +262,8 @@ def same_tariff(answers, loaded):
             return (tariff.get('home_id') or '') == (existing.get('tibber_home_id') or '')
         fees = grid_fee_patch(answers)
         if tariff['kind'] == 'dynamic':
+            if not existing.get('fees_readable'):
+                return False
             kept = loaded.get('current_providers', {}).get('elecprice') not in ('ElecPriceEnergyCharts', RESIDUAL_LOAD)
             return ((kept or tariff['bidding_zone'] == draft['bidding_zone'])
                     and abs(tariff['vat_percent'] - draft['vat_percent']) < .002
@@ -371,13 +373,25 @@ def fill_draft(loaded, answers):
     return draft
 
 
+def common_inverter_w(rows, loaded, removed):
+    """Power [W] of the inverter of the common storage, None when unknown.
+
+    ``rows`` are the inverters the storages of this setup had in EOS (``id``, ``battery_id``, ``power_w``, ``stays``).
+    The one that stays gives its own power and that of each one that goes now or went in an earlier attempt; one
+    that EOS keeps is planned by itself and does not count."""
+    present = (loaded.get('existing') or {}).get('inverters') or {}
+    powers = [row['power_w'] for row in rows
+              if row['stays'] or row['id'] not in present or row['battery_id'] in removed.get('batteries', ())]
+    return sum(powers) if powers and all(powers) else None
+
+
 def configure(setup, hardware, location, answers, before_write=lambda: None):
     """Write the answers to EOS through preview and apply (blocking, executor)."""
     loaded = setup.load(hardware, location)
     draft, removed = fill_draft(loaded, answers), answers.get('removed')
-    if answers.get('merged_inverter_w') and not answers.get('inverter_kw'):
-        # The inverters of the batteries that become one: together they give what each gave.
-        draft['inverter_power_w'] = answers['merged_inverter_w']
+    power = common_inverter_w(answers.get('eos_inverters') or [], loaded, removed or {})
+    if power and not answers.get('inverter_kw'):
+        draft['inverter_power_w'] = power
     token = setup.preview(draft, hardware, removed)['token']
     return setup.apply(token, hardware, before_write)
 
