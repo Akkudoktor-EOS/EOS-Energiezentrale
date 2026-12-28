@@ -234,7 +234,7 @@ def size_in_name(*names):
 
 def kwh(values):
     """The size of a storage or vehicle of EOS in kWh, None when unknown."""
-    return round(values['capacity_wh'] / 1000, 2) if values.get('capacity_wh') else None
+    return round(values['capacity_wh'] / 1000, 3) if values.get('capacity_wh') else None
 
 
 def answers(host, port):

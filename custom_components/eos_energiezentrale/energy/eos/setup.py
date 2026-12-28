@@ -304,6 +304,19 @@ def constant(value):
     return None
 
 
+def feedin_deductions(elecfee, fixed):
+    """Whether EOS deducts something from the feed-in the setup cannot show: a percentage, a value by time of
+    day, or any deduction from a ``fixed`` tariff (only a direct marketer's fee has a field)."""
+    if elecfee.get('provider') != 'ElecFeeFixed':
+        return False
+    values = []
+    for key in ('feedin_amt_kwh', 'feedin_percent_amt'):
+        value = (elecfee.get('elecfeefixed') or {}).get(key)
+        empty = value is None or isinstance(value, dict) and not value.get('windows')
+        values.append(0 if empty else constant(value))
+    return None in values or bool(values[1]) or fixed and bool(values[0])
+
+
 def resolve(schema, api):
     if '$ref' in schema:
         return api.get('components', {}).get('schemas', {}).get(schema['$ref'].rsplit('/', 1)[-1], {})
@@ -535,7 +548,15 @@ class EOSSetup:
             fixed_feedin = feedin.get('provider') == 'FeedInTariffFixed'
             feedin_value = feedin.get('feedintarifffixed', {}).get('feed_in_tariff_amt_kwh')
             price_value = tariff.get('elecpricefixed', {}).get('elecprice_marketprice_amt_kwh')
+            marketed = feedin.get('direct_marketing_enabled')
+            # A fixed tariff may be selected without any price: EOS cannot plan with it, so there is nothing to keep.
+            feedin_priced = bool(feedin.get('provider')) and not (fixed_feedin and (
+                feedin_value is None or isinstance(feedin_value, dict) and not feedin_value.get('windows')))
             existing = {
+                # Deductions or a marketing switch the feed-in page does not show: it would write over them unseen.
+                'feedin_priced': feedin_priced,
+                'feedin_open': feedin_priced and (feedin_deductions(current.get('elecfee', {}), fixed_feedin)
+                                or marketed is (True if fixed_feedin else False)),
                 # Whether EOS holds a fixed price at all; its zones are None when the setup cannot show them.
                 'fixed_price': not (price_value is None or isinstance(price_value, dict) and not price_value.get('windows')),
                 # What EOS plans the grid connection with; the integration enforces a limit of its own.
@@ -762,7 +783,11 @@ class EOSSetup:
             # Older EOS has no switch; it is only written to turn it on or where EOS has it.
             if direct or 'direct_marketing_enabled' in feedin:
                 patch.setdefault('feedintariff', {})['direct_marketing_enabled'] = direct
-        if d.get('feedin_fee_ct') is not None:
+        if d['feedin_provider'] == 'keep' and 'feedin_fee_ct' in d and d['feedin_fee_ct'] is None:
+            # The deductions stay as they are. Fixed fees that only start to count now must not bring old ones along.
+            if 'elecfee' in patch and current.get('elecfee', {}).get('provider') != 'ElecFeeFixed':
+                patch['elecfee']['elecfeefixed'].update(feedin_amt_kwh=window(0), feedin_percent_amt=window(0))
+        elif d.get('feedin_fee_ct') is not None:
             # The marketer deducts this per kWh, from every feed-in provider. EOS takes no negative
             # window values (ValueTimeWindow.value >= 0), so a bonus cannot be expressed.
             amount = numeric(d['feedin_fee_ct'], 0, 100, 'feedin_fee_ct') / 100

@@ -1682,6 +1682,23 @@ class GridFee(Tariffs):
         self.assertEqual(answers_from(loaded, location)['tariff']['kind'], 'timed')
         shown = answers_from(loaded, location, answers)
         self.assertEqual((shown['tariff'], shown['grid_fee']), (PRICES['fixed'][0], MODUL3))
+        # A price changed in EOS since counts; it may hold the grid fee already, so nothing is added.
+        loaded['existing']['price_zones'] = [{'start': '00:00', 'price_ct': 35.0}]
+        self.assertEqual(answers_from(loaded, location, answers)['tariff'], {'kind': guided.CURRENT, 'provider': 'ElecPriceFixed'})
+        self.assertEqual(answers_from(loaded, location, {**answers, 'grid_fee': {'module': 'none'}})['tariff'],
+                         {'kind': 'fixed', 'price_ct': 35.0})
+        loaded['draft']['feedin_ct'] = 6.5
+        self.assertEqual(answers_from(loaded, location, answers)['feedin'], {'kind': 'fixed', 'price_ct': 6.5})
+        for grid in (MODUL3, {'module': 'none'}):
+            for tariff in (PRICES['dynamic'][0], PRICES['timed'][0]):
+                with self.subTest(grid=grid['module'], tariff=tariff['kind']):
+                    given = {**answers, 'tariff': tariff, 'grid_fee': grid}
+                    self.configure(given)
+                    again = EOSSetup(EOS('http://eos:8503')).load([], {**location, 'timezone': 'Europe/Berlin'})
+                    self.assertIs(answers_from(again, location, given)['tariff'], tariff)
+                    again['draft'].update(fee_ct=1, fee_zones=None)
+                    again['existing']['price_zones'] = [{'start': '00:00', 'price_ct': 35.0}]
+                    self.assertIsNot(answers_from(again, location, given)['tariff'], tariff)
         # A dynamic price keeps its fee zones when the panel applies the draft unchanged.
         self.configure({**answers, 'tariff': PRICES['dynamic'][0]})
         draft = EOSSetup(EOS('http://eos:8503')).load([], {**location, 'timezone': 'Europe/Berlin'})['draft']
@@ -2035,13 +2052,89 @@ class ExistingEOS(GuidedSetup):
         limits = {'battery_min_soc': 10, 'battery_max_soc': 90}
         for batteries, expected in (({}, {}), ({'a': row}, {'battery_resource': 'a', **limits}),
                                     ({'a': {}, 'battery1': row}, {}),
-                                    ({'a': row, 'b': row}, {}), ({'a b': row}, {}),
+                                    ({'a': row, 'b': row}, {}), ({'a b': row}, {}), ({'süd': row}, {}), ({'a' * 65: row}, {}),
                                     ({'a': {'min_soc': 95, 'max_soc': 90}}, {'battery_resource': 'a'})):
             with self.subTest(batteries=batteries):
                 options, found = eos_values({'existing': {'batteries': batteries}})
                 self.assertEqual(options, expected)
                 self.assertEqual('eos_battery' in found, bool(expected))
         self.assertEqual(eos_values(None), ({}, {}))
+
+
+def always(value):
+    return {'windows': [{'start_time': '00:00:00', 'duration': 'P1D', 'value': value}]}
+
+
+NIGHT = {'windows': [{'start_time': '00:00:00', 'duration': 'PT6H', 'value': .004},
+                     {'start_time': '06:00:00', 'duration': 'PT18H', 'value': .01}]}
+
+
+class FeedInOfEOS(GuidedSetup):
+    """Confirming every page keeps the feed-in of EOS, also what the page cannot show."""
+
+    async def confirmed_feedin(self, name, feedin, fees, inverter_w=8000, solar=True):
+        """What confirming every page changes in the feed-in settings, and the summary."""
+        ExistingEOS.configure(self)
+        current = self.backend.current
+        current['devices']['inverters']['wr']['effective_nominal_power_w'] = inverter_w
+        current['feedintariff'] = feedin
+        current['elecfee']['elecfeefixed'].update(fees)
+        if not solar:
+            current['pvforecast'].update(provider=None, planes=[])
+        before = deepcopy(current)
+        result = await self.until_site()
+        while result['step_id'] != 'summary':
+            result = await self.step(result, {'next_step_id': 'grid_fee_none'} if result['type'] == 'menu'
+                                     else browser_start(browser_view(result)))
+        changes = changed_paths(before, await self.finished(result, name))
+        return ({path: change for path, change in changes.items() if 'feedin' in path},
+                result['description_placeholders']['summary'])
+
+    async def keeps(self, name, feedin, **fees):
+        changes, summary = await self.confirmed_feedin('feedin_' + name, feedin, fees)
+        self.assertEqual(changes, {})
+        self.assertIn(f"Wie in EOS eingestellt ({feedin['provider']}), bleibt unverändert", summary)
+
+    def fixed(self, price=.0786, **more):
+        return {'provider': 'FeedInTariffFixed', 'feedintarifffixed': {'feed_in_tariff_amt_kwh': always(price)}, **more}
+
+    def market(self, **more):
+        return {'provider': 'FeedInTariffEnergyCharts', 'energycharts': {'bidding_zone': 'AT'}, **more}
+
+    async def test_an_amount_deducted_from_a_fixed_tariff_stays(self):
+        await self.keeps('fixed_amount', self.fixed(), feedin_amt_kwh=always(.004))
+
+    async def test_a_percentage_deducted_from_a_fixed_tariff_stays(self):
+        await self.keeps('fixed_percent', self.fixed(), feedin_percent_amt=always(5))
+
+    async def test_a_percentage_deducted_from_a_market_price_stays(self):
+        await self.keeps('market_percent', self.market(), feedin_amt_kwh=always(.004), feedin_percent_amt=always(5))
+
+    async def test_a_deduction_by_time_of_day_stays(self):
+        await self.keeps('market_by_time', self.market(), feedin_amt_kwh=NIGHT)
+
+    async def test_deductions_of_a_provider_the_setup_does_not_know_stay(self):
+        await self.keeps('import', {'provider': 'FeedInTariffImport'}, feedin_amt_kwh=NIGHT, feedin_percent_amt=always(5))
+
+    async def test_a_marketing_switch_the_page_does_not_show_stays(self):
+        await self.keeps('switch_off', self.market(direct_marketing_enabled=False))
+
+    async def test_a_marketing_switch_of_a_fixed_tariff_stays(self):
+        await self.keeps('switch_on', self.fixed(direct_marketing_enabled=True))
+
+    async def test_without_a_solar_system_the_feedin_stays(self):
+        # The feed-in page is left out then, so nothing of it may change.
+        changes, summary = await self.confirmed_feedin(
+            'no_pv', self.fixed(), {'feedin_amt_kwh': always(.004), 'feedin_percent_amt': always(5)}, solar=False)
+        self.assertEqual(changes, {})
+        self.assertIn('- Keine Solaranlage', summary)
+
+    async def test_an_exact_feedin_price_and_inverter_power_stay(self):
+        changes, _ = await self.confirmed_feedin('exact', self.fixed(.08034), {}, inverter_w=4605)
+        for path, (_, rows) in changes.items():
+            if path.startswith('/feedintariff'):
+                self.assertAlmostEqual(rows[0]['value'], .08034, places=9)
+        self.assertEqual(self.backend.current['devices']['inverters']['wr']['effective_nominal_power_w'], 4605)
 
 
 class GridLimit(GuidedSetup):
@@ -2207,6 +2300,18 @@ class SeveralDevicesInEOS(ExistingEOS):
         flow.pending = {key: row for key, row in flow.pending.items() if row.eos == 'keller'}
         self.assertEqual(flow.removed(), {})
         self.assertNotIn('removed', flow.run_answers())
+
+    async def test_a_retry_with_fewer_storages_gives_the_inverter_its_own_power_again(self):
+        result = await self.step(await self.both_storages(), {'batteries': 'remove'})
+        flow = self.manager._progress[result['flow_id']]
+        self.assertEqual(flow.run_answers()['merged_inverter_w'], 11000)
+        flow.pending = {key: row for key, row in flow.pending.items() if row.eos == 'keller'}
+        self.assertEqual(flow.run_answers()['merged_inverter_w'], 8000)
+        self.assertNotIn('removed', flow.run_answers())
+        # The failed run left the common power in EOS.
+        self.backend.current['devices']['inverters']['wr2']['effective_nominal_power_w'] = 11000
+        devices = (await self.finished(await self.until_summary(result), 'fewer_storages'))['devices']
+        self.assertEqual(devices['inverters']['wr2']['effective_nominal_power_w'], 8000)
 
     async def test_a_further_storage_gets_an_id_of_its_own(self):
         self.configure()

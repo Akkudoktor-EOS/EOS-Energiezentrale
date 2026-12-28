@@ -26,7 +26,7 @@ from homeassistant.helpers import selector
 from ..bridge.configuration import APPLIANCE, ENTRY_VERSION, GUIDED_TARIFF, STORAGE, VEHICLE, options_from
 from ..energy.control.appliances import MAX_DURATION_MIN, STEP_MIN, validate as validate_appliance
 from ..energy.eos import guided
-from ..energy.eos.setup import charging_layout
+from ..energy.eos.setup import NAME, charging_layout
 from ..energy.sdk.failures import BackendError
 from .device_pages import APPLIANCE_WORDS
 from .plugin_forms import FoldedSchema, needed
@@ -166,13 +166,15 @@ def answers_from(loaded, location, stored=None):
             # Prices the pages cannot show (e.g. by weekday, too many windows) stay as they are.
             answers['tariff'] = (timed_from_zones(zones) if zones else None) or {'kind': guided.CURRENT, 'provider': price}
     feedin = current.get('feedintariff')
-    if feedin in FEEDIN_MARKET:
+    if feedin and existing.get('feedin_open'):
+        answers['feedin'] = {'kind': guided.CURRENT, 'provider': feedin}
+    elif feedin in FEEDIN_MARKET:
         answers['feedin'] = {'kind': 'market', 'source': FEEDIN_MARKET[feedin],
                              'bidding_zone': draft.get('feedin_bidding_zone') or 'DE-LU',
-                             'fee_ct': round(draft.get('feedin_fee_ct') or 0, 2)}
+                             'fee_ct': round(draft.get('feedin_fee_ct') or 0, 4)}
     elif feedin == 'FeedInTariffFixed' and not existing.get('feedin_varies') and isinstance(draft.get('feedin_ct'), (int, float)):
         answers['feedin'] = ({'kind': 'none'} if draft['feedin_ct'] == 0
-                             else {'kind': 'fixed', 'price_ct': round(draft['feedin_ct'], 2)})
+                             else {'kind': 'fixed', 'price_ct': round(draft['feedin_ct'], 4)})
     elif feedin:
         # Direct marketing by another provider, an import: shown as it is and left alone unless another kind is picked.
         answers['feedin'] = {'kind': guided.CURRENT, 'provider': feedin}
@@ -183,14 +185,18 @@ def answers_from(loaded, location, stored=None):
         # The power of each inverter stays as it is in EOS; one number would overwrite the wrong one.
         answers['inverters_kept'] = True
     elif isinstance(power, (int, float)) and power > 0:
-        answers['inverter_kw'] = round(power / 1000, 2)
+        answers['inverter_kw'] = round(power / 1000, 3)
     stored = stored_answers(stored)
     # A fixed price with the time-variable grid fee comes back from EOS as zones: the stored answers
     # hold the price without it, so it is not added twice.
     if 'tariff' in stored and stored['tariff']['kind'] in PROVIDER_KINDS.get(price, ()):
-        answers['tariff'] = stored['tariff']
-    if 'feedin' in stored and stored['feedin']['kind'] == answers['feedin']['kind']:
-        answers['feedin'] = stored['feedin']
+        if guided.same_tariff(stored, loaded):
+            answers['tariff'] = stored['tariff']
+        elif guided.grid_fee_active(stored):
+            # Changed in EOS since: its prices may hold the grid fee already, so nothing is added to them.
+            answers['tariff'] = {'kind': guided.CURRENT, 'provider': price}
+    if 'feedin' in stored and not feedin and stored['feedin']['kind'] == answers['feedin']['kind']:
+        answers['feedin'] = stored['feedin']  # What EOS has always counts; it holds all of these answers.
     if 'grid_fee' in stored:
         answers['grid_fee'] = stored['grid_fee']
     return answers
@@ -198,7 +204,7 @@ def answers_from(loaded, location, stored=None):
 
 def usable(name):
     """Whether the integration can keep this id of EOS."""
-    return name.replace('_', '').replace('-', '').isalnum()
+    return bool(NAME.fullmatch(name)) and name.replace('_', '').replace('-', '').isalnum()
 
 
 def soc_options(batteries):
@@ -334,6 +340,13 @@ class GuidedSetupMixin:
     def has_pv(self):
         return bool(self.answers['planes'] or self.answers.get('pv_provider'))
 
+    # The feed-in provider EOS plans with, None without one or without a price.
+    eos_feedin = None
+
+    def unasked_feedin(self):
+        """Without a solar system the feed-in page is left out: what EOS has stays, else nothing is paid."""
+        return {'kind': guided.CURRENT, 'provider': self.eos_feedin} if self.eos_feedin else {'kind': 'none'}
+
     async def after_pv(self):
         return await self.async_step_tariff()
 
@@ -377,7 +390,7 @@ class GuidedSetupMixin:
             return await self.pv_form({})
         if not self.has_pv():
             # No solar system: no PV forecast and nothing to feed in.
-            self.answers['feedin'] = {'kind': 'none'}
+            self.answers['feedin'] = self.unasked_feedin()
         return await self.after_pv()
 
     async def pv_form(self, errors, given=None):
@@ -392,7 +405,7 @@ class GuidedSetupMixin:
         if index == 0 and not self.answers.get('inverters_kept'):
             # The rated power is a fixed number of the type plate, not a reading: asked here, never as an entity.
             inverter = given.get('inverter_kw') if given is not None else self.answers.get('inverter_kw')
-            fields[vol.Optional('inverter_kw', **suggest(inverter))] = number(0.1, 1000, 0.01, 'kW')
+            fields[vol.Optional('inverter_kw', **suggest(inverter))] = number(0.1, 1000, 0.001, 'kW')
         if index >= len(planes) - 1:
             # Before the last area the next page shows the next one anyway.
             fields[vol.Required('more', default=bool(shown.get('more')))] = selector.BooleanSelector()
@@ -439,6 +452,8 @@ class GuidedSetupMixin:
         self.answers = answers_from(loaded, self.location(), stored)
         self.price_sources = {key: (loaded or {}).get(key) for key in ('providers', 'current_providers')}
         self.eos_limit_w = eos_grid_limit(loaded)
+        self.eos_feedin = (((loaded or {}).get('current_providers') or {}).get('feedintariff')
+                           if ((loaded or {}).get('existing') or {}).get('feedin_priced') else None)
         self.token_stored = bool((loaded or {}).get('tibber_token_stored'))
         self.tibber_token = ''
 
@@ -692,9 +707,7 @@ class GuidedSetupMixin:
     async def async_step_feedin(self, user_input=None):
         """What a kWh fed into the grid earns, on one page; without a solar system nothing is fed in."""
         if not self.has_pv():
-            # Without a solar system nothing is fed in; a feed-in provider the setup cannot ask for stays as it is.
-            if self.answers['feedin']['kind'] != guided.CURRENT:
-                self.answers['feedin'] = {'kind': 'none'}
+            self.answers['feedin'] = self.unasked_feedin()
             return await self.after_tariff()
         feedin = self.answers['feedin']
         country = self.country()
@@ -1235,6 +1248,8 @@ class FirstSetupDevicesMixin:
     # Devices of EOS the integration plans itself ------------------------------------------------
     # What the user agreed to take out of EOS: ids by kind.
     agreed = MappingProxyType({})
+    # Whether a common inverter power was sent to EOS: a retry then has to name the power again, also a smaller one.
+    merged = False
 
     def eos_storages(self):
         """The storages of EOS those of this setup were said to be, the largest first: it stays as the common one."""
@@ -1277,7 +1292,9 @@ class FirstSetupDevicesMixin:
         if removed:
             answers['removed'] = removed
             if removed.get('batteries') == self.takeover()['batteries']:
-                answers['merged_inverter_w'] = self.merged_inverters()[1]
+                self.merged = self.merged or bool(removed.get('batteries'))
+        if self.merged:
+            answers['merged_inverter_w'] = self.merged_inverters()[1]
         return answers
 
     async def async_step_takeover(self, user_input=None):
@@ -1311,7 +1328,7 @@ class FirstSetupDevicesMixin:
             gone, power = self.merged_inverters()
             lines += [texts['inverter_goes'].format(name=name) for name in gone]
             if gone and power and not self.answers.get('inverter_kw'):
-                lines.append(texts['inverter_power'].format(power=f'{round(power / 1000, 2):g}'))
+                lines.append(texts['inverter_power'].format(power=f'{round(power / 1000, 3):g}'))
             profiles = list(dict.fromkeys(known[name].get('profile') for name in chosen if known[name].get('profile')))
             if len(profiles) > 1:
                 lines.append(texts['profiles_differ'].format(profiles=', '.join(profiles), profile=known[chosen[0]].get('profile')))

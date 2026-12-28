@@ -245,6 +245,34 @@ def tariff_values(tariff):
     return [tariff['price_ct']] * DAY_MIN
 
 
+def zone_values(zones, key='price_ct'):
+    """The value of each minute of daily zones; the last one runs on over midnight."""
+    rows = sorted((minutes(zone['start']), zone[key]) for zone in zones)
+    return [next((value for start, value in reversed(rows) if start <= minute), rows[-1][1]) for minute in range(DAY_MIN)]
+
+
+def same_tariff(answers, loaded):
+    """Whether EOS still has the prices these stored answers wrote, with their time-variable grid fee."""
+    tariff, draft, existing = answers['tariff'], loaded.get('draft') or {}, loaded.get('existing') or {}
+
+    def alike(values, zones, key):
+        return all(abs(one - other) < .002 for one, other in zip(values, zone_values(zones, key)))
+    try:
+        if tariff['kind'] == 'tibber':
+            return (tariff.get('home_id') or '') == (existing.get('tibber_home_id') or '')
+        fees = grid_fee_patch(answers)
+        if tariff['kind'] == 'dynamic':
+            kept = loaded.get('current_providers', {}).get('elecprice') not in ('ElecPriceEnergyCharts', RESIDUAL_LOAD)
+            return ((kept or tariff['bidding_zone'] == draft['bidding_zone'])
+                    and abs(tariff['vat_percent'] - draft['vat_percent']) < .002
+                    and alike(zone_values(fees['fee_zones'], 'fee_ct') if fees else [tariff['fee_ct']] * DAY_MIN,
+                              draft.get('fee_zones') or [{'start': '00:00', 'fee_ct': draft['fee_ct']}], 'fee_ct'))
+        zones = existing.get('price_zones', draft.get('price_zones'))
+        return bool(zones) and alike(zone_values(fees['price_zones']) if fees else tariff_values(tariff), zones, 'price_ct')
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
 def timed_zones(tariff):
     """Price zones of a time-variable tariff (default price and its windows)."""
     return zones_of(tariff_values(tariff))
@@ -327,7 +355,7 @@ def fill_draft(loaded, answers):
     feedin = answers['feedin']
     if feedin['kind'] == CURRENT:
         # A feed-in provider the setup cannot ask for stays as it is, with its marketing switch and fee.
-        draft['feedin_provider'] = 'keep'
+        draft.update(feedin_provider='keep', feedin_fee_ct=None)
     elif feedin['kind'] == 'market':
         source = 'FeedInTariffSMARD' if feedin.get('source') == 'smard' else 'FeedInTariffEnergyCharts'
         draft.update(feedin_provider=source, feedin_bidding_zone=feedin.get('bidding_zone') or 'DE-LU',
@@ -347,7 +375,7 @@ def configure(setup, hardware, location, answers, before_write=lambda: None):
     """Write the answers to EOS through preview and apply (blocking, executor)."""
     loaded = setup.load(hardware, location)
     draft, removed = fill_draft(loaded, answers), answers.get('removed')
-    if removed and answers.get('merged_inverter_w') and not answers.get('inverter_kw'):
+    if answers.get('merged_inverter_w') and not answers.get('inverter_kw'):
         # The inverters of the batteries that become one: together they give what each gave.
         draft['inverter_power_w'] = answers['merged_inverter_w']
     token = setup.preview(draft, hardware, removed)['token']
