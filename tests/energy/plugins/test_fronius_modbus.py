@@ -32,14 +32,64 @@ def test_power_windows_are_scaled_signed_atomic_and_confirmed(address, mode, cha
         assert server.registers[server.base + 15] == int(mode == "grid_charge")
 
 
-def test_limits_clamp_and_round_down_and_renew_unchanged_commands():
+def test_limits_clamp_and_round_down():
     with inverter() as (driver, server):
-        command = BatteryCommand("limits", 999999, 1234.56)
-        driver.apply(command, {})
-        driver.apply(command, {})
-        assert server.writes.count((server.base + 13, [300])) == 2
+        driver.apply(BatteryCommand("limits", 999999, 1234.56), {})
         assert server.registers[server.base + 11] == 10000
         assert server.registers[server.base + 10] == 2469
+
+
+@pytest.fixture
+def clocked():
+    """Offsets of the registers written by a command ``seconds`` after the start."""
+    with inverter() as (driver, server), patch(
+            'custom_components.eos_energiezentrale.energy.plugins.fronius_modbus.monotonic') as clock:
+        def send(seconds, *command):
+            clock.return_value = 1000. + seconds
+            server.writes.clear()
+            driver.apply(BatteryCommand(*command), {})
+            return [address - server.base for address, _ in server.writes]
+        yield send, driver, server
+
+
+def test_an_unchanged_command_is_renewed_every_minute_not_in_every_cycle(clocked):
+    send, _driver, _server = clocked
+    assert send(0, "limits", 2500, 1000) == [13, 10, 3]
+    renewals = {seconds: written for seconds in range(5, 305, 5) if (written := send(seconds, "limits", 2500, 1000))}
+    # The lease of 300 s never gets older than a minute.
+    assert renewals == {seconds: [13, 10, 3] for seconds in range(60, 305, 60)}
+
+
+def test_a_changed_command_is_written_at_once_and_grid_charging_only_when_it_changes(clocked):
+    send, _driver, server = clocked
+    send(0, "limits", 2500, 1000)
+    assert send(5, "limits", 2500, 1500) == [13, 10, 3]
+    assert send(10, "grid_charge", 2500, 0) == [13, 15, 10, 3]
+    assert send(15, "grid_charge", 2500, 0) == []
+    assert send(75, "grid_charge", 2500, 0) == [13, 10, 3]
+    assert send(80, "limits", 2500, 0) == [13, 15, 10, 3]
+    assert server.registers[server.base + 15] == 0
+
+
+@pytest.mark.parametrize('offset, value, written', [
+    (3, 0, [13, 10, 3]), (10, 1, [13, 10, 3]), (11, 1, [13, 10, 3]), (15, 1, [13, 15, 10, 3])])
+def test_a_value_changed_on_the_inverter_is_corrected_in_the_next_cycle(clocked, offset, value, written):
+    send, _driver, server = clocked
+    send(0, "limits", 2500, 1000)
+    server.registers[server.base + offset] = value  # Expired limits, a restart or another program.
+    assert send(5, "limits", 2500, 1000) == written
+
+
+def test_after_a_release_or_a_failed_renewal_the_next_command_is_written(clocked):
+    send, driver, server = clocked
+    send(0, "limits", 2500, 1000)
+    driver.release({})
+    assert 13 in send(5, "limits", 2500, 1000)
+    with patch.object(driver.client, 'write', side_effect=ModbusError('Modbus write was not acknowledged')):
+        with pytest.raises(ModbusError):
+            send(65, "limits", 2500, 1000)
+    # The registers still hold the right values, but the lease was not renewed.
+    assert send(70, "limits", 2500, 1000) == [13, 10, 3]
 
 
 def test_release_disables_limits_and_restores_original_grid_permission():

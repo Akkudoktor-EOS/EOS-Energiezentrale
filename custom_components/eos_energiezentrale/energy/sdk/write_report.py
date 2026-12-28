@@ -15,14 +15,17 @@ class WriteDurability:
     """What the maker of a device says about writing its settings; no own assumptions.
 
     ``cycles`` is the documented number of changes of one setting in permanent memory (0: no figure),
-    ``volatile`` names the settings the device keeps in RAM. ``indirect``: the plugin writes through a
-    bridge that may serve other inverters too, so the figure is only the named maker's.
+    ``volatile`` names the settings the device keeps in RAM, ``renewed`` those that expire on the
+    device: the plugin has to repeat them, so an unchanged repetition is no reason to warn.
+    ``indirect``: the plugin writes through a bridge that may serve other inverters too, so the
+    figure is only the named maker's.
     """
     cycles: int = 0
     maker: str = ''
     source_url: str = ''
     indirect: bool = False
     volatile: frozenset = frozenset()
+    renewed: frozenset = frozenset()
 
 
 def report_write(listener, *values):

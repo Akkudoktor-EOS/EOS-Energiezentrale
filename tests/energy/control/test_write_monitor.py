@@ -316,6 +316,24 @@ def test_a_storage_setting_commanded_more_than_48_times_a_day_is_logged_once(dir
     assert len(often(caplog)) == 2
 
 
+def test_renewing_an_expiring_setting_is_no_reason_to_warn_but_changing_it_is(directory, caplog):
+    source = monitor(directory)
+    heard = source.watch('battery:primary', 'battery', None, 'fronius_modbus',
+                         WriteDurability(renewed=frozenset({'charge_discharge_rate'})))
+    caplog.set_level(logging.WARNING)
+    for _ in range(200):
+        heard('charge_discharge_rate', '20 % / 50 %')
+    assert often(caplog) == []
+    # Renewals still show up on the page.
+    assert [count for count, _changed in source.read()['hours'].values()] == [200]
+    for index in range(48):
+        heard('charge_discharge_rate', f'{index} % / 50 %')
+    assert len(often(caplog)) == 1
+    for _ in range(49):
+        heard('grid_charging', 0)
+    assert len(often(caplog)) == 2
+
+
 def test_the_warning_counts_per_local_day_and_comes_again_on_the_next(directory, caplog):
     clock = Clock(datetime(2026, 11, 8, 22, 30, tzinfo=timezone.utc))  # 23:30 in Berlin
     source = WriteMonitor(directory / 'writes.sqlite3', clock, zone=BERLIN)

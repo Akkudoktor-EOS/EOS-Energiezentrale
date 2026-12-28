@@ -75,21 +75,22 @@ class WriteMonitor:
     def record(self, device, setting, value):
         """Count one command; no file access, safe from every thread."""
         now = self.clock()
-        self._warn_if_often(device, setting, now)  # Also without a usable file.
         text = stored_value(value)
         with self._lock:
-            if self.status == 'unreadable':
-                return
             # Unknown after a restart, so the first command of a setting counts as changed.
             changed = self._last.get((device, setting)) != text
             self._last[(device, setting)] = text
+        self._warn_if_often(device, setting, now, changed)  # Also without a usable file.
+        with self._lock:
+            if self.status == 'unreadable':
+                return
             key = (self._hour(now), device, setting)
             if key in self._hours or len(self._hours) < BUFFER:
                 count, changes = self._hours.get(key, (0, 0))
                 self._hours[key] = (count + 1, changes + changed)
             self._recent.append((now.isoformat(timespec='seconds'), device, setting, text))
 
-    def _warn_if_often(self, device, setting, now):
+    def _warn_if_often(self, device, setting, now, changed):
         """Log the first command too many of a storage setting on one day."""
         entry = self.devices.get(device)
         if entry is None or entry['kind'] != 'battery':
@@ -97,6 +98,8 @@ class WriteMonitor:
         durability = entry['durability']
         if durability is not None and setting in durability.volatile:
             return  # Kept in working memory, nothing wears out.
+        if durability is not None and setting in durability.renewed and not changed:
+            return  # The value expires on the device and has to be repeated.
         day = now.astimezone(self.zone).date()
         with self._lock:
             seen, count = self._today.get((device, setting), (day, 0))
