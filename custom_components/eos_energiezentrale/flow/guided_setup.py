@@ -213,6 +213,16 @@ def soc_options(batteries):
     return {'battery_min_soc': round(low), 'battery_max_soc': round(high)}
 
 
+# What the option ``grid_limit_w`` accepts.
+GRID_LIMIT_W = (1380, 100000)
+
+
+def eos_grid_limit(loaded):
+    """The grid import limit of EOS in whole watts, None without one."""
+    limit = ((loaded or {}).get('existing') or {}).get('import_limit_w')
+    return int(limit) if limit else None
+
+
 def eos_values(loaded):
     """``(options, suggestions)`` for the devices of the first setup from the devices EOS already has.
 
@@ -220,6 +230,9 @@ def eos_values(loaded):
     would replace the limits set in EOS. With several storages each page asks which one it is (``eos_batteries``)."""
     existing = (loaded or {}).get('existing') or {}
     options, found = {}, {}
+    limit = eos_grid_limit(loaded)
+    if limit is not None and GRID_LIMIT_W[0] <= limit <= GRID_LIMIT_W[1]:
+        options['grid_limit_w'] = limit
     batteries = existing.get('batteries') or {}
     if len(batteries) > 1:
         found['eos_batteries'] = {name: {**row, 'profile': (existing.get('profiles') or {}).get(name)}
@@ -227,7 +240,8 @@ def eos_values(loaded):
         found['eos_inverters'] = existing.get('inverters') or {}
     for name, battery in batteries.items() if len(batteries) == 1 else ():
         if usable(name):
-            options, found['eos_battery'] = {'battery_resource': name, **soc_options([battery])}, battery
+            options.update(battery_resource=name, **soc_options([battery]))
+            found['eos_battery'] = battery
     for key, kind in (('eos_vehicles', 'electric_vehicles'), ('eos_appliances', 'home_appliances')):
         if existing.get(kind):
             found[key] = existing[kind]
@@ -405,10 +419,26 @@ class GuidedSetupMixin:
     # The price providers EOS lists and has now: what an exchange price is written with (``guided.market_provider``).
     price_sources = {}
 
+    # The grid import limit EOS plans with [W], None without one.
+    eos_limit_w = None
+
+    def own_grid_limit(self):
+        """The grid import limit the integration enforces [W]."""
+        raise NotImplementedError
+
+    def grid_lines(self, texts):
+        """The grid import limit when EOS has one: the common one, or both when they differ."""
+        if self.eos_limit_w is None:
+            return []
+        own = self.own_grid_limit()
+        return [texts['line_grid_limit' if own == self.eos_limit_w else 'line_grid_limit_differs'].format(
+            own=f'{own:g}', eos=self.eos_limit_w)]
+
     def start_answers(self, loaded, stored=None):
         """Answers for a new run of the setup; the Tibber token is never kept."""
         self.answers = answers_from(loaded, self.location(), stored)
         self.price_sources = {key: (loaded or {}).get(key) for key in ('providers', 'current_providers')}
+        self.eos_limit_w = eos_grid_limit(loaded)
         self.token_stored = bool((loaded or {}).get('tibber_token_stored'))
         self.tibber_token = ''
 
@@ -728,7 +758,7 @@ class GuidedSetupMixin:
             lines.append(texts['line_grid_fee'].format(grid_fee=words['grid_fee']))
         if self.has_pv():
             lines.append(texts['line_feedin'].format(feedin=words['feedin']))
-        lines += self.house_lines(texts)
+        lines += self.grid_lines(texts) + self.house_lines(texts)
         return {'summary': decimal(language, '\n'.join('- ' + line for line in lines))}
 
     def device_lines(self, texts):

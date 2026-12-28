@@ -538,6 +538,8 @@ class EOSSetup:
             existing = {
                 # Whether EOS holds a fixed price at all; its zones are None when the setup cannot show them.
                 'fixed_price': not (price_value is None or isinstance(price_value, dict) and not price_value.get('windows')),
+                # What EOS plans the grid connection with; the integration enforces a limit of its own.
+                'import_limit_w': number((devices.get('grid_connection') or {}).get('import_limit_w')),
                 'inverter_power_w': inverter.get('effective_nominal_power_w'),
                 # Several inverters and no storage to tell which one is meant: none of them is asked for.
                 'inverter_open': battery is None and len(inverters) > 1,

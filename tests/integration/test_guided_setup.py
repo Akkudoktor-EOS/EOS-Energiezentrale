@@ -2044,6 +2044,42 @@ class ExistingEOS(GuidedSetup):
         self.assertEqual(eos_values(None), ({}, {}))
 
 
+class GridLimit(GuidedSetup):
+    async def summary(self, limit):
+        self.backend.current['devices']['grid_connection'] = {'import_limit_w': limit, 'export_limit_w': 7000.0}
+        result = await self.through_tariff(await self.until_site())
+        return result, result['description_placeholders']['summary']
+
+    async def test_the_limit_of_eos_is_enforced_and_stays_in_eos(self):
+        result, text = await self.summary(11000.0)
+        self.assertIn('- Netzbezugsgrenze: 11000 W wie in EOS', text)
+        devices = (await self.finished(result, 'grid_limit'))['devices']
+        self.assertEqual(devices['grid_connection'], {'import_limit_w': 11000.0, 'export_limit_w': 7000.0})
+        self.assertEqual(entry_options(self.created_entry())['grid_limit_w'], 11000)
+
+    async def test_without_a_limit_in_eos_the_preset_stays_and_nothing_is_said(self):
+        result, text = await self.summary(None)
+        self.assertNotIn('Netzbezugsgrenze', text)
+        await self.finished(result, 'no_grid_limit')
+        self.assertEqual(entry_options(self.created_entry())['grid_limit_w'], 17250)
+
+    async def test_a_limit_the_integration_cannot_hold_is_said(self):
+        _, text = await self.summary(500.0)
+        self.assertIn('EOS plant mit 500 W, die Energiezentrale begrenzt bei 17250 W', text)
+
+    async def test_running_the_setup_again_names_a_difference_and_changes_nothing(self):
+        from custom_components.eos_energiezentrale.config_flow import OptionsFlow
+        flow = OptionsFlow()
+        flow.hass, flow.handler = self.hass, self.entry.entry_id
+        texts = {'line_grid_limit': 'same {own}', 'line_grid_limit_differs': '{eos} {own}'}
+        own = entry_options(self.entry)['grid_limit_w']
+        for limit, expected in ((11000, [f'11000 {own}']), (own, [f'same {own}']), (None, [])):
+            with self.subTest(limit=limit):
+                flow.start_answers({'existing': {'import_limit_w': limit}})
+                self.assertEqual(flow.grid_lines(texts), expected)
+        self.assertEqual(entry_options(self.entry)['grid_limit_w'], own)
+
+
 class SeveralDevicesInEOS(ExistingEOS):
     """An EOS with two storages, two cars and appliances: each page asks which one it is, nothing goes unasked."""
 

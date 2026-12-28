@@ -4432,7 +4432,9 @@
         "planes_elsewhere": "EOS gets its PV forecast from {provider} and needs no roof areas. Leave the size empty and go on.",
         "line_pv_elsewhere": "Solar system: PV forecast as set in EOS ({provider})",
         "line_soc_limits": "Charge level of the batteries: {low}–{high} %, can be changed later in the settings",
-        "line_removed": "Removed from EOS: {devices}"
+        "line_removed": "Removed from EOS: {devices}",
+        "line_grid_limit": "Grid import limit: {own} W, as in EOS, can be changed later in the settings",
+        "line_grid_limit_differs": "Note, different grid import limits: EOS plans with {eos} W, the Energiezentrale limits at {own} W. Please align them in the settings."
       }
     },
     "measurement_check": {

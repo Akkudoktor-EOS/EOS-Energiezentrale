@@ -4432,7 +4432,9 @@
         "planes_elsewhere": "EOS obtiene la previsión FV de {provider} y no necesita superficies de tejado. Deja el tamaño vacío y sigue.",
         "line_pv_elsewhere": "Instalación solar: previsión FV como está en EOS ({provider})",
         "line_soc_limits": "Nivel de carga de las baterías: {low}–{high} %, se puede cambiar después en los ajustes",
-        "line_removed": "Se elimina de EOS: {devices}"
+        "line_removed": "Se elimina de EOS: {devices}",
+        "line_grid_limit": "Límite de consumo de red: {own} W, como en EOS, se puede cambiar después en los ajustes",
+        "line_grid_limit_differs": "Atención, límites de consumo de red distintos: EOS planifica con {eos} W, la Energiezentrale limita a {own} W. Ajústalos en la configuración."
       }
     },
     "measurement_check": {

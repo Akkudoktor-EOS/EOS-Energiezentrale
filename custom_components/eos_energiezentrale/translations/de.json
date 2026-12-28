@@ -4432,7 +4432,9 @@
         "planes_elsewhere": "EOS bezieht die PV-Prognose von {provider} und braucht keine Dachflächen. Lass die Größe leer und geh weiter.",
         "line_pv_elsewhere": "Solaranlage: PV-Prognose wie in EOS eingestellt ({provider})",
         "line_soc_limits": "Ladestand der Speicher: {low}–{high} %, später in den Einstellungen änderbar",
-        "line_removed": "Wird aus EOS entfernt: {devices}"
+        "line_removed": "Wird aus EOS entfernt: {devices}",
+        "line_grid_limit": "Netzbezugsgrenze: {own} W wie in EOS, später in den Einstellungen änderbar",
+        "line_grid_limit_differs": "Achtung, verschiedene Netzbezugsgrenzen: EOS plant mit {eos} W, die Energiezentrale begrenzt bei {own} W. Bitte in den Einstellungen angleichen."
       }
     },
     "measurement_check": {

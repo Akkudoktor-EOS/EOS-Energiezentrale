@@ -42,6 +42,10 @@ es in EOS ist; „Keines davon“ legt ein weiteres an und lässt die vorhandene
   Seite sagt es. Der alte Eintrag wird nur mit Zustimmung entfernt.
 - **Fahrzeuge:** Der Eintrag in EOS wird weiterbenutzt, entfernt wird nichts.
 
+Hat EOS eine Netzbezugsgrenze (`devices.grid_connection.import_limit_w`), gilt sie auch als
+[Grenze der Energiezentrale](DOCS.md#netzbezugsgrenze). Beim erneuten Ausführen bleibt deren
+Wert; die Zusammenfassung nennt einen Unterschied. In EOS ändert die Einrichtung die Grenze nie.
+
 Entfernt wird erst, wenn die Einrichtung am Ende schreibt, und zwar nur, was die Seite
 genannt hat. Hat EOS mehrere Wechselrichter, fragt die Einrichtung nicht nach der
 Nennleistung und ändert sie nur beim Zusammenfassen. Beim Börsenpreis bleiben Gebühren, die
