@@ -22,6 +22,8 @@ Ausführlich in `AGENTS.md` und `docs/CI.md`; hier die Kurzfassung für die Umse
   nie eigenmächtig.
 
 ## PR-Beschreibung
-Problem → Verhalten → Änderungen → Kompatibilität/Migration → Prüfungen mit Ergebnis →
-Einschränkungen. Vor dem Merge müssen `tests`, `frontend`, `security`, `integration`,
+Aufbau nach `.github/pull_request_template.md`, bei Änderungen durch Agents mit `## Self-review`
+(siehe [self-review.md](self-review.md)). Kompatibilität und Migration unter **Breaking:**,
+Prüfungen mit Ergebnis unter `## Evidence`, Einschränkungen nennen.
+Vor dem Merge müssen `tests`, `frontend`, `security`, `integration`,
 `release_metadata` und `required` für den aktuellen Stand grün sein (`gh pr checks <nr>`).

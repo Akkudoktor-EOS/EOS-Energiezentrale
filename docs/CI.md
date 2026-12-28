@@ -23,6 +23,33 @@ Verpflichtender Sammelstatus: **Required checks**. Er hängt ab von:
 Containerbau, Container-Vulnerability-Scan und GHCR-Publish entfallen, weil kein
 eigenes Laufzeit-Image mehr ausgeliefert wird.
 
+## Selbstprüfung von Pull Requests mit KI
+
+Der Workflow `ai-self-review` (`tools/check_pr_self_review.py`, übernommen aus EOS) prüft PRs nach
+`main`, an denen ein Agent mitgeschrieben hat. Das erkennt er an einem `Assisted-by:` im Commit
+oder PR-Text, an `Co-Authored-By: … <noreply@anthropic.com>`, am Text
+`Generated with [Claude Code]` oder am angekreuzten Feld „AI-assisted“. Der PR-Text braucht dann:
+
+```markdown
+## Self-review
+
+Reviewed: <vollständige SHA des geprüften Kopf-Commits>
+Base: main
+Standards: <n> hard, <m> judgement
+Spec: <k> open (source: <#Issue | task | none>)
+```
+
+`Standards` zählt Verstöße gegen Projektregeln und Ermessensfragen, `Spec` offene Punkte
+gegenüber dem Auftrag. Die Prüfung schlägt nur fehl, wenn der Abschnitt fehlt oder `Reviewed:`
+nicht der aktuelle Kopf-Commit ist. Offene Punkte und fehlerhafte weitere Zeilen erscheinen nur
+als Hinweis. Dependabot-PRs sind ausgenommen.
+
+Jeder Push ändert den Kopf-Commit, auch **Update branch**: Der Agent wiederholt die Prüfung und
+ersetzt den PR-Text direkt nach dem Push. Bei einem Fehler kommentiert der Workflow im PR, was zu
+tun ist; bei Forks steht das wegen des schreibgeschützten Tokens nur in der Zusammenfassung des
+Laufs. Die Prüfung erkennt nicht, ob wirklich geprüft wurde, und ersetzt kein Review. Sie gehört
+nicht zu **Required checks**.
+
 ## Automatische Versionierung, Release Candidates und Entwicklungsstände
 
 Im Quellbranch wird ausschließlich der oberste Changelog-Abschnitt gepflegt:

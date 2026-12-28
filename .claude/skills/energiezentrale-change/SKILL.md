@@ -30,7 +30,9 @@ Referenzen nur laden, wenn der Änderungsumfang sie betrifft.
    Schritt: das CI-Ergebnis lesen (`gh pr checks <pr>`, `gh run view <run> --log-failed | tail`)
    und lokal nur gezielt prüfen: eine Aussage des PR, einen vermuteten Fehler (als
    fehlschlagender Test), eine eigene Korrektur oder einen CI-Fehler.
-7. Übergabe: Problem, Verhalten, Prüfungen mit Ergebnis, offene Einschränkungen. Nicht
+7. Eigene Änderung prüfen und den PR-Text schreiben:
+   [references/self-review.md](references/self-review.md).
+8. Übergabe: Problem, Verhalten, Prüfungen mit Ergebnis, offene Einschränkungen. Nicht
    ausgeführte Prüfungen nie als erfolgreich bezeichnen.
 
 ## Tokens sparen

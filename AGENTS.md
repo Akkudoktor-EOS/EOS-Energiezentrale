@@ -210,6 +210,26 @@ Die CI prüft zusätzlich Trivy, SARIF-Verarbeitung/-Upload, hassfest und HACS.
 Nicht lokal ausführbare Prüfungen und fehlenden Netzwerkzugriff konkret benennen;
 nie einen nicht ausgeführten Check als erfolgreich ausgeben.
 
+## Selbstprüfung
+
+Vor der Übergabe eines PR, Ablauf im Projekt-Skill unter `references/self-review.md`:
+
+- Bei Codeänderungen sucht ein **unabhängiger Prüfer** nach Fehlern: ein Sub-Agent mit frischem
+  Kontext, der nur Diff und Zielbranch erhält, nicht die eigene Begründung. Er belegt jeden
+  Fehler durch einen fehlschlagenden Test oder einen Lauf. Belegte Fehler beheben und einen neuen
+  Prüfer starten, bis eine Runde keine findet; nach drei Runden mit neuen Fehlern den Nutzer
+  fragen. Ohne Sub-Agents in einer neuen Sitzung prüfen. Fehler, die auch die Zielbranch hat,
+  nur melden.
+- Danach die **Selbstprüfung** des Diffs gegen die Zielbranch: Hält er `AGENTS.md`,
+  `CONTRIBUTING.md` und den Projekt-Skill ein, und tut er genau das Beauftragte? Regelverstöße
+  beheben, Ermessensfragen im PR nennen.
+- Den PR-Text nach `.github/pull_request_template.md` schreiben, „AI-assisted“ ankreuzen und mit
+  `## Self-review` abschließen; `Reviewed:` nennt die vollständige SHA des geprüften Kopf-Commits.
+- Vor jedem weiteren Push die Selbstprüfung wiederholen, den Abschnitt neu schreiben (nicht nur
+  die SHA ändern) und den PR-Text direkt nach dem Push ersetzen.
+- Commits, an denen ein Agent mitgeschrieben hat, enden mit
+  `Assisted-by: <Werkzeug> (<Modell-ID>)`.
+
 ## Übergabe und PR-Beschreibung
 
 - Problem und resultierendes Verhalten, bei Updates alte/neue Abhängigkeit und
