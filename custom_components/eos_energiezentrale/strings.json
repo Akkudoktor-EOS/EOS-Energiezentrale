@@ -4123,6 +4123,9 @@
       "appliance_auto": {
         "name": "Allow automatic start"
       },
+      "appliance_request": {
+        "name": "Schedule run"
+      },
       "own_control_battery": {
         "name": "Control"
       },
@@ -4181,6 +4184,9 @@
       }
     },
     "select": {
+      "appliance_program": {
+        "name": "Program"
+      },
       "schedule": {
         "name": "Departure schedule",
         "state": {
@@ -4196,6 +4202,14 @@
       },
       "departure_time": {
         "name": "Recurring departure (HH:MM)"
+      }
+    },
+    "time": {
+      "appliance_window_start": {
+        "name": "May run from"
+      },
+      "appliance_window_end": {
+        "name": "Finished by"
       }
     },
     "binary_sensor": {
@@ -4590,6 +4604,9 @@
     },
     "measurement_check_unconfirmed": {
       "message": "The check of the measurements found something. Open the panel of the EOS Energiezentrale, read it and confirm it once when you switch on the control."
+    },
+    "appliance_running": {
+      "message": "The appliance is already running. You can end the run in the panel of the EOS Energiezentrale."
     }
   },
   "config_subentries": {

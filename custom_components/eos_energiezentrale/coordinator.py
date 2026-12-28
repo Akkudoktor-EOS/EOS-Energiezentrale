@@ -5,6 +5,7 @@ accounting, the start page and the history are services in ``bridge/`` that use 
 lock; the public ``async_*`` methods are the entry points of the panel and the entities.
 """
 import asyncio
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from functools import partial
 import logging
@@ -379,15 +380,29 @@ class EnergyCoordinator(DataUpdateCoordinator):
         """A setting of one appliance changed through its entity; logged by name, never by value."""
         if source not in CHANGE_SOURCES:
             raise ValueError('Unknown change source')
-        try:
+        with self._appliance_outcome():
             await self.appliances.async_entity_change(identity, values)
+        _LOGGER.info('Appliance settings changed: appliance=%s keys=%s source=%s',
+                     identity, ','.join(sorted(values)), source)
+
+    async def async_appliance_run(self, identity, operation, source):
+        """A run of one appliance planned or withdrawn through its switch."""
+        if source not in CHANGE_SOURCES:
+            raise ValueError('Unknown change source')
+        with self._appliance_outcome():
+            operation = await self.appliances.async_entity_run(identity, operation)
+        _LOGGER.info('Appliance run changed: appliance=%s operation=%s source=%s', identity, operation, source)
+
+    @contextmanager
+    def _appliance_outcome(self):
+        """Report whether a change made at an appliance entity was accepted."""
+        try:
+            yield
         except Exception as error:
             self.report_failure('api/appliances', error,
                                 'invalid_settings' if isinstance(error, ValueError) else 'change_unconfirmed')
             raise
         self.report_success('api/appliances')
-        _LOGGER.info('Appliance settings changed: appliance=%s keys=%s source=%s',
-                     identity, ','.join(sorted(values)), source)
 
     async def async_forecast_overview(self, values):
         return await self.forecast_overview.async_request(values)

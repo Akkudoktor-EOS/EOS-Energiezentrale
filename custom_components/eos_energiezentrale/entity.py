@@ -37,6 +37,8 @@ def change_errors(message):
     try:
         yield
     except BackendError as error:
+        if error.reason == 'appliance_running':
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key='appliance_running') from error
         # Reason and field names come from fixed allow-lists, never from submitted values.
         raise ServiceValidationError(translation_domain=DOMAIN, translation_key='invalid_settings',
                                      translation_placeholders={'reason': error.reason,
@@ -109,6 +111,10 @@ class ApplianceEntity(EnergyEntity):
         with change_errors('Appliance change was not confirmed'):
             await self.coordinator.async_appliance_change(self.identity, values, source=self.change_source())
 
+    async def change_run(self, operation):
+        with change_errors('Appliance change was not confirmed'):
+            await self.coordinator.async_appliance_run(self.identity, operation, source=self.change_source())
+
 
 def add_entities(async_add_entities, entities):
     """Add entities, each with the subentry of its device.
@@ -122,13 +128,14 @@ def add_entities(async_add_entities, entities):
         async_add_entities(group, config_subentry_id=subentry_id)
 
 
-def track_appliances(coordinator, entry, async_add_entities, create):
+def track_appliances(coordinator, entry, async_add_entities, create, wanted=None):
     """Add the entities of each appliance once it appears in its subentry; ``create(row)`` returns them.
 
     The subentry follows the snapshot (``bridge/appliance_entries.py``) before this listener runs. A
     removed appliance loses its entities together with its device (``bridge/devices.py``); a subentry
     deleted on the integration page takes them as well, and they come back with its new subentry while
-    the appliance stays, e.g. because it runs.
+    the appliance stays, e.g. because it runs. ``wanted(row)`` says when an appliance gets them; once
+    added they stay as long as it does.
     """
     added = {}
 
@@ -141,7 +148,8 @@ def track_appliances(coordinator, entry, async_add_entities, create):
         current = {row['id']: subentries.get(appliance_identifier(entry.entry_id, row['id'])) for row in rows}
         for identity in set(added) - set(current):
             del added[identity]
-        new = [row for row in rows if current[row['id']] is not None and added.get(row['id']) != current[row['id']]]
+        new = [row for row in rows if current[row['id']] is not None and added.get(row['id']) != current[row['id']]
+               and (wanted is None or wanted(row))]
         if new:
             added.update((row['id'], current[row['id']]) for row in new)
             add_entities(async_add_entities, [entity for row in new for entity in create(row)])

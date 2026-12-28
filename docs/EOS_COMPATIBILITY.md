@@ -157,6 +157,16 @@ Gerätekennung würde ein zweiter Lauf am selben Tag nicht mehr geplant. Die eig
 verhindert außerdem, dass eine Anweisung aus einem älteren Plan einen neuen Lauf startet. Der Start wird
 als Messwert `<gerät>.run_started_at` gemeldet, sobald das Gerät ihn bestätigt hat; EOS hält den Lauf dann im Plan und verschiebt ihn nicht.
 
+EOS startet Läufe nur auf seinem Planungsraster (`optimization.interval_sec`, 900 oder 3600 s, ab
+Mitternacht in der EOS-Zeitzone `general.timezone`). Liegt in einem Zeitfenster kein Rasterpunkt, an dem der
+ganze Lauf noch passt (etwa 18:10–18:40 bei 30 Minuten), ließe EOS das Gerät weg. Die Integration
+schreibt dann den Rasterpunkt davor als `earliest_start_datetime`; `deadline_datetime` bleibt, und
+gestartet wird erst zur eingestellten Zeit. Fehlen Raster oder Zeitzone in `GET /v1/config`, wird nichts
+angepasst. Beim 60-Minuten-Raster kann der zuerst geplante Lauf vor der eingestellten Zeit enden; der
+Start folgt dann aus einem späteren Plan derselben Stunde, den EOS ab dem Planungszeitpunkt rechnet.
+Plant EOS seltener, als der Lauf dauert, kann er ausbleiben. Das ist aus dem Quelltext von EOS
+abgeleitet und nicht gegen ein laufendes EOS geprüft.
+
 EOS holt aus `devices/home_appliances` entfernte Geräte zurück, wenn danach die gesamte Konfiguration über
 `PUT /v1/config` geschrieben wird (geprüft mit 0.4.0.dev). Die Integration merkt sich ihre Kennungen deshalb
 90 Tage lang und entfernt zurückgekehrte Läufe bei der nächsten Prüfung, spätestens nach etwa fünf Minuten.

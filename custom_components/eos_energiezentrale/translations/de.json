@@ -4123,6 +4123,9 @@
       "appliance_auto": {
         "name": "Automatik erlauben"
       },
+      "appliance_request": {
+        "name": "Lauf einplanen"
+      },
       "own_control_battery": {
         "name": "Steuerung"
       },
@@ -4181,6 +4184,9 @@
       }
     },
     "select": {
+      "appliance_program": {
+        "name": "Programm"
+      },
       "schedule": {
         "name": "Abfahrtsplanung",
         "state": {
@@ -4196,6 +4202,14 @@
       },
       "departure_time": {
         "name": "Wiederkehrende Abfahrt (HH:MM)"
+      }
+    },
+    "time": {
+      "appliance_window_start": {
+        "name": "Darf laufen ab"
+      },
+      "appliance_window_end": {
+        "name": "Fertig bis"
       }
     },
     "binary_sensor": {
@@ -4590,6 +4604,9 @@
     },
     "measurement_check_unconfirmed": {
       "message": "Die Prüfung der Messwerte hat etwas gefunden. Im Panel der EOS Energiezentrale lesen und beim Einschalten der Steuerung einmal bestätigen."
+    },
+    "appliance_running": {
+      "message": "Das Gerät läuft schon. Beenden lässt sich der Lauf im Panel der EOS Energiezentrale."
     }
   },
   "config_subentries": {

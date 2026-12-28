@@ -1,5 +1,6 @@
 """Household appliances in Home Assistant: panel requests, switching and the exchange with EOS."""
 import asyncio
+from collections import Counter
 from collections.abc import Mapping
 from datetime import datetime, timezone
 import json
@@ -10,7 +11,8 @@ from time import monotonic
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er, translation
 
-from ..energy.control.appliances import BUTTONS, RELEASES, SELECTS, SWITCHES, Appliances, domain
+from ..energy.control.appliances import (BUTTONS, RELEASES, RUNNING, SELECTS, SWITCHES, Appliances, domain,
+                                         follow_window, phase)
 from ..energy.control.controller import Controller
 from ..energy.sdk.failures import BackendError
 from ..energy.sdk.planning import external_planning
@@ -39,7 +41,31 @@ HOLD_WARNINGS = frozenset({'program_missing', 'power_on_unanswered'})
 LANGUAGE = re.compile(r'[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})?')
 MAX_LABEL = 120
 # Settings the Home Assistant entities of an appliance change.
-ENTITY_FIELDS = frozenset({'auto', 'energy_wh', 'duration_min'})
+ENTITY_FIELDS = frozenset({'auto', 'energy_wh', 'duration_min', 'window_start', 'window_end', 'program'})
+# What the switch of an appliance does with its run.
+RUN_OPERATIONS = frozenset({'schedule', 'cancel'})
+
+
+def offered_programs(state):
+    """The options of a selection offered as programs; None while it has no list of options."""
+    options = state.attributes.get('options') if state is not None else None
+    if not isinstance(options, (list, tuple)):
+        return None
+    return [item for item in options if isinstance(item, str)][:MAX_PROGRAMS]
+
+
+def label_source(registry, entity_id):
+    """(platform, translation key prefix) of the option names of a selection, or None if it has none."""
+    entry = registry.async_get(entity_id)
+    if entry is None or not entry.translation_key or not entry.platform:
+        return None
+    return entry.platform, f'component.{entry.platform}.entity.select.{entry.translation_key}.state.'
+
+
+def option_labels(options, prefix, texts):
+    """{option: name} of the options Home Assistant has a name for."""
+    return {option: text[:MAX_LABEL] for option in options
+            if isinstance(text := texts.get(prefix + option), str) and text.strip()}
 
 
 class ApplianceService:
@@ -179,9 +205,8 @@ class ApplianceService:
             if state.domain in SWITCHES:
                 # Switches that switch the device on before its program starts; never one controlled elsewhere.
                 result['switch'].append(row)
-            options = state.attributes.get('options') if state.domain in SELECTS else None
-            if isinstance(options, (list, tuple)):
-                result['programs'][state.entity_id] = [item for item in options if isinstance(item, str)][:MAX_PROGRAMS]
+            if state.domain in SELECTS and (programs := offered_programs(state)) is not None:
+                result['programs'][state.entity_id] = programs
                 if chosen := self.chosen_program(state.entity_id):
                     result['chosen'][state.entity_id] = chosen
         return {**{kind: sorted(rows, key=lambda row: (row['name'].casefold(), row['entity']))
@@ -200,10 +225,9 @@ class ApplianceService:
         registry = er.async_get(hass)
         prefixes, platforms = {}, set()
         for entity_id in programs:
-            entry = registry.async_get(entity_id)
-            if entry is not None and entry.translation_key and entry.platform:
-                prefixes[entity_id] = f'component.{entry.platform}.entity.select.{entry.translation_key}.state.'
-                platforms.add(entry.platform)
+            if found := label_source(registry, entity_id):
+                platforms.add(found[0])
+                prefixes[entity_id] = found[1]
         if not prefixes:
             return {}
         language = language if isinstance(language, str) and LANGUAGE.fullmatch(language) else hass.config.language
@@ -213,11 +237,29 @@ class ApplianceService:
             return {}
         labels = {}
         for entity_id, prefix in prefixes.items():
-            found = {option: text[:MAX_LABEL] for option in programs[entity_id]
-                     if isinstance(text := texts.get(prefix + option), str) and text.strip()}
-            if found:
+            if found := option_labels(programs[entity_id], prefix, texts):
                 labels[entity_id] = found
         return labels
+
+    def program_choices(self, entity_id, chosen):
+        """{option: shown name} of the programs of a selection, for the program entity of an appliance.
+
+        Names as Home Assistant shows them in its configured language; an option without a name, or with
+        a name that would not be unique, stands for itself. The chosen program stays listed while the
+        device does not offer it, e.g. while it is disconnected. Reads HA's state machine (event loop).
+        """
+        hass = self.coordinator.hass
+        options = offered_programs(hass.states.get(entity_id)) or []
+        if chosen and chosen not in options:
+            options.append(chosen)
+        labels = {}
+        if found := label_source(er.async_get(hass), entity_id):
+            platform, prefix = found
+            texts = translation.async_get_cached_translations(hass, hass.config.language, 'entity', platform)
+            labels = option_labels(options, prefix, texts)
+        shared = Counter(labels.values())
+        return {option: labels[option] if option in labels and shared[labels[option]] == 1
+                and labels[option] not in options else option for option in options}
 
     def chosen_program(self, entity_id):
         """The program an appliance shows as chosen, or ''; read in the event loop.
@@ -329,13 +371,41 @@ class ApplianceService:
         """Change single settings of one appliance from its Home Assistant entities.
 
         The stored appliance stays the only copy: "auto" alone keeps the run and its plan, any other
-        value is an edit like one in the panel, so EOS plans the run anew.
+        value is an edit like one in the panel, so EOS plans the run anew. An entity changes one value
+        at a time, so a bound of the window may follow it (``follow_window``).
         """
+        if not values or values.keys() - ENTITY_FIELDS:
+            raise BackendError('Unknown appliance setting', reason='unknown_fields')
+
+        def edit(appliances, now):
+            if values.keys() == {'auto'}:
+                appliances.allow_automatic(identity, values['auto'])
+            else:
+                config = appliances.row(identity)['config']
+                appliances.configure({**config, **follow_window(config, values)}, now)
+        await self._async_edit(edit)
+
+    async def async_entity_run(self, identity, operation):
+        """Plan or withdraw the run of one appliance from its switch; returns the operation carried out.
+
+        Withdrawing a run in progress with nothing to switch ends it, as that switches nothing.
+        """
+        if operation not in RUN_OPERATIONS:
+            raise BackendError('Unknown appliance operation', reason='unknown_fields')
+
+        def edit(appliances, now):
+            row = appliances.row(identity)
+            ends = operation == 'cancel' and phase(row) == RUNNING and not row['config']['entity']
+            done = 'finish' if ends else operation
+            self.apply(appliances, done, identity, now)
+            return done
+        return await self._async_edit(edit)
+
+    async def _async_edit(self, edit):
+        """One change of the stored appliances by their entities, locked like a request of the panel."""
         coordinator = self.coordinator
         if coordinator.closing:
             raise ValueError('Integration is stopping')
-        if not values or values.keys() - ENTITY_FIELDS:
-            raise BackendError('Unknown appliance setting', reason='unknown_fields')
         self.own_entities()
         async with coordinator.work_lock:
             def run():
@@ -345,12 +415,11 @@ class ApplianceService:
                         raise BackendError('Stored appliances are unreadable', reason='appliances_unreadable')
                     now = datetime.now(timezone.utc)
                     appliances.reserved = self.reserved() | self.own
-                    if values.keys() == {'auto'}:
-                        appliances.allow_automatic(identity, values['auto'])
-                    else:
-                        appliances.configure({**appliances.row(identity)['config'], **values}, now)
-                    return appliances.view(self.plan(), now)
-            self.publish(await coordinator.hass.async_add_executor_job(run))
+                    done = edit(appliances, now)
+                    return done, appliances.view(self.plan(), now)
+            done, rows = await coordinator.hass.async_add_executor_job(run)
+            self.publish(rows)
+        return done
 
     def apply(self, appliances, operation, value, now):
         if operation == 'save':

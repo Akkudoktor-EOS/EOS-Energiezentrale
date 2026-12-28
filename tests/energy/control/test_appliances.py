@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from custom_components.eos_energiezentrale.energy.control.appliances import Appliances, occurrence, validate
+from custom_components.eos_energiezentrale.energy.control.appliances import Appliances, follow_window, occurrence, validate
 from custom_components.eos_energiezentrale.energy.sdk.failures import BackendError
 
 ZONE = ZoneInfo('Europe/Berlin')
@@ -13,6 +13,10 @@ NOW = datetime(2026, 11, 9, 9, tzinfo=timezone.utc)  # 10:00 in Berlin
 SWITCH, BUTTON, POWER = 'switch.dishwasher', 'button.dishwasher_start', 'sensor.dishwasher_power'
 DISHWASHER = {'name': 'Geschirrspüler', 'kind': 'dishwasher', 'entity': SWITCH, 'energy_wh': 1200, 'duration_min': 120,
               'window_start': '08:00', 'window_end': '18:00', 'auto': True}
+# A run at a fixed time of day, with nothing to switch.
+SAUNA = {'name': 'Sauna', 'kind': 'other', 'entity': '', 'energy_wh': 3000, 'duration_min': 30,
+         'window_start': '18:00', 'window_end': '18:30', 'auto': False}
+EVENING = datetime(2026, 11, 9, 17, tzinfo=timezone.utc)  # 18:00 in Berlin
 
 
 def hours(value):
@@ -168,6 +172,43 @@ def test_a_window_keeps_its_local_times_when_the_clocks_change():
     assert (start.astimezone(ZONE).hour, end.astimezone(ZONE).hour, end - start) == (22, 6, hours(7))
 
 
+# One value changed at a time: the window follows ----------------------------------------------
+@pytest.mark.parametrize('window, duration, change, expected', [
+    ('00:00-00:00', 120, {'window_end': '07:00'}, '07:15-07:00'),  # an open start stays open
+    ('07:15-07:00', 120, {'window_end': '22:00'}, '22:15-22:00'),
+    ('00:00-00:00', 120, {'window_end': '00:00'}, '00:00-00:00'),  # the end stays what it was
+    ('18:00-18:30', 30, {'window_start': '20:00'}, '20:00-20:30'),  # a fixed time moves with its start
+    ('18:00-18:30', 30, {'duration_min': 60}, '18:00-19:00'),  # and grows with its run time
+    ('18:00-18:30', 30, {'window_end': '20:00'}, '18:00-20:00'),  # a new end only widens it
+    ('18:00-18:30', 30, {'window_start': '23:45'}, '23:45-00:15'),  # over midnight
+    ('18:00-19:00', 60, {'window_end': '18:30'}, '17:30-18:30'),  # no room: the start gives way
+    ('00:00-01:00', 60, {'window_end': '00:30'}, '23:30-00:30'),
+    ('08:00-18:00', 120, {'window_start': '17:00'}, '17:00-19:00'),  # no room: the end gives way
+    ('08:00-18:00', 120, {'window_end': '09:00'}, '07:00-09:00'),
+    ('08:00-18:00', 120, {'window_start': '09:00'}, '09:00-18:00'),
+    ('08:00-10:30', 120, {'duration_min': 180}, '08:00-11:00'),
+    ('08:00-18:00', 120, {'duration_min': 240}, '08:00-18:00'),
+])
+def test_one_changed_value_takes_the_window_along(window, duration, change, expected):
+    start, end = window.split('-')
+    config = validate({**DISHWASHER, 'window_start': start, 'window_end': end, 'duration_min': duration})
+    values = follow_window(config, change)
+    result = validate({**config, **values})  # the completed change is a valid appliance
+    assert f"{result['window_start']}-{result['window_end']}" == expected
+    assert {key: values[key] for key in change} == change
+
+
+@pytest.mark.parametrize('change', [
+    {'window_start': '20:00', 'window_end': '20:15'},  # both ends given: nothing to guess
+    {'window_start': '25:00'}, {'window_start': None}, {'window_end': '7:00'},
+    {'duration_min': 20}, {'duration_min': 0}, {'duration_min': True}, {'duration_min': '60'},
+    {'energy_wh': 1}, {'auto': False},
+])
+def test_a_change_the_window_cannot_follow_stays_as_it_is(change):
+    config = validate({**DISHWASHER, 'window_start': '18:00', 'window_end': '18:30', 'duration_min': 30})
+    assert follow_window(config, change) == change
+
+
 # What EOS plans ------------------------------------------------------------------------------
 def test_eos_only_plans_appliances_with_a_requested_run(directory):
     appliances, identity = configured(directory, scheduled=False)
@@ -275,6 +316,75 @@ def test_a_daily_appliance_runs_once_per_window(directory):
     tomorrow = appliances.devices()
     assert today not in tomorrow
     assert next(iter(tomorrow.values()))['earliest_start_datetime'] == '2026-11-10T07:00:00+00:00'
+
+
+# A fixed time without anything to switch -----------------------------------------------------
+def test_a_run_at_a_fixed_time_without_a_switch_starts_then_and_ends_after_its_run_time(directory):
+    appliances, _ = configured(directory, **SAUNA)
+    home, resource = Home(), run_id(appliances)
+    early = EVENING - timedelta(seconds=1)
+    cycle(appliances, home, None, early)
+    assert shown(appliances, early)['state'] == 'waiting' and appliances.started() == {}
+    at = EVENING + timedelta(seconds=4)
+    cycle(appliances, home, None, at)
+    assert shown(appliances, at)['state'] == 'running' and appliances.started() == {resource: at}
+    assert home.commands == []
+    over = at + hours(.5)
+    cycle(appliances, home, None, over)
+    assert shown(appliances, over)['state'] == 'off' and appliances.devices() == {}
+
+
+@pytest.mark.parametrize('seconds, state', [(300, 'running'), (301, 'missed')])
+def test_a_fixed_time_that_passed_too_long_ago_is_missed(directory, seconds, state):
+    appliances, _ = configured(directory, **SAUNA)
+    at = EVENING + timedelta(seconds=seconds)
+    cycle(appliances, Home(), None, at)
+    assert shown(appliances, at)['state'] == state
+
+
+def test_a_daily_fixed_time_without_a_switch_runs_once_a_day(directory):
+    appliances, _ = configured(directory, **SAUNA, repeat='daily')
+    home = Home()
+    cycle(appliances, home, None, NOW)
+    today = run_id(appliances)
+    cycle(appliances, home, None, EVENING)
+    assert appliances.started() == {today: EVENING}
+    cycle(appliances, home, None, EVENING + hours(.5))
+    cycle(appliances, home, None, EVENING + hours(.6))
+    (tomorrow,) = appliances.devices().values()
+    assert tomorrow['earliest_start_datetime'] == '2026-11-10T17:00:00+00:00'
+
+
+@pytest.mark.parametrize('values', [
+    {'entity': SWITCH},  # something is assigned: the plan or the user starts it
+    {'window_end': '19:00'},  # there is time to choose from
+])
+def test_other_runs_without_a_start_still_wait(directory, values):
+    appliances, _ = configured(directory, **{**SAUNA, **values})
+    home = Home()
+    cycle(appliances, home, None, EVENING)
+    assert shown(appliances, EVENING)['state'] == 'waiting' and appliances.started() == {} and home.commands == []
+
+
+def test_a_run_eos_had_to_plan_before_its_window_is_shown_and_started_at_the_window(directory):
+    appliances, _ = configured(directory, window_start='18:10', window_end='18:40', duration_min=30)
+    home, resource = Home(), run_id(appliances)
+    current = plan(resource, EVENING, EVENING + hours(.5), EVENING - hours(.1))  # EOS can only say 18:00
+    earliest = EVENING + timedelta(minutes=10)
+    row = shown(appliances, EVENING, current)
+    assert (row['state'], row['start'], row['end']) == ('planned', earliest.isoformat(), (earliest + hours(.5)).isoformat())
+    cycle(appliances, home, current, EVENING)
+    assert home.commands == []
+    cycle(appliances, home, current, earliest)
+    assert home.commands == [(SWITCH, True)]
+
+
+def test_the_time_of_an_externally_planned_appliance_starts_nothing(directory):
+    appliances, _ = configured(directory, scheduled=False, **SAUNA, plan_resource='sauna')
+    appliances.external = True
+    current = plan('sauna', EVENING, EVENING + hours(.5), EVENING - hours(.1))
+    cycle(appliances, Home(), current, EVENING)
+    assert shown(appliances, EVENING, current)['state'] == 'due' and appliances.started() == {}
 
 
 # Runs in progress ----------------------------------------------------------------------------
