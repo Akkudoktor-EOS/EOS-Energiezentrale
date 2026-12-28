@@ -71,6 +71,8 @@ VERSION = 5
 PV_TWICE_VERSION = 4
 # Smaller amounts are not visible in the report: an estimate of this size does not mark an hour.
 SHOWN_EUR = .005
+# The same for charging of unknown origin, whose cost is an estimate also without a credit.
+SHOWN_KWH = .05
 # Below this comparison cost a percentage would mislead, e.g. a home that mostly exports.
 MIN_COMPARISON_EUR = .01
 
@@ -597,8 +599,8 @@ def net_cost(used, export=None, stored=None, exported_stock=None):
 
     ``used`` is the consumption, whose cost values PV at its lost feed-in revenue. The export
     credit covers only exported PV, so that value is taken out again for PV used directly
-    (``used``) and put into the battery (``stored``). Charging whose source is unknown is credited with
-    the estimated value it enters the battery with. ``exported_stock`` is the booked cost of battery
+    (``used``) and put into the battery (``stored``). Charging whose source is unknown is credited only
+    for the part that can be PV, with the estimated value it enters the battery with. ``exported_stock`` is the booked cost of battery
     energy that was fed in. See the module doc for energy kept in the battery.
     """
     def cost(amount):
@@ -626,9 +628,10 @@ def ledger_amounts(consumers, export=None, share=1., stored=None, exported_stock
         if '/' not in name:
             amount['actual_eur'] += net_cost(value) * share
     amount['actual_eur'] += net_cost(None, export, stored, exported_stock) * share
-    unknown = (((stored or {}).get('sources') or {}).get('unknown') or {}).get('cost_eur', 0.)
+    unknown = ((stored or {}).get('sources') or {}).get('unknown') or {}
+    guessed = abs(unknown.get('cost_eur', 0.)) >= SHOWN_EUR or unknown.get('estimated_kwh', 0.) >= SHOWN_KWH
     amount['estimated_seconds'] = max((exported_stock or {}).get('estimated_seconds', 0.),
-                                      stored.get('seconds', 0.) if abs(unknown) >= SHOWN_EUR else 0.) * share
+                                      stored.get('seconds', 0.) if guessed else 0.) * share
     return amount
 
 

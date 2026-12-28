@@ -2430,7 +2430,9 @@ Vergütung einer Stunde nicht mehr zu ermitteln, gilt die der nächstgelegenen S
 Ladekosten von Speicherstrom, der vor dem Update ins Netz entladen wurde, rechnet das Update aus den
 stündlichen Aufzeichnungen nach: zum Speicherpreis derselben Stunde, wenn auch das Haus Speicherstrom
 bezog, sonst aus Herkunft und Kosten der vorherigen Ladungen (**≈**). Geht die Bilanz beim Laden nicht
-auf, wird die Ladung mit dem geschätzten Wert gutgeschrieben, den ihre Entnahme später kostet (**≈**).
+auf, wird die Ladung nach den Messwerten aufgeteilt: Der mögliche PV-Anteil wird mit dem geschätzten Wert
+gutgeschrieben, den seine Entnahme später kostet, der Netzanteil kostet den Netzpreis (**≈**). Ohne
+Messwert für eine der Quellen gibt es keine Gutschrift.
 Abschnitte mit angenäherten Messwerten kennzeichnet die Anzeige mit **≈**. Was die
 Energiezentrale durch Verschieben der Wärmepumpe spart, ist nicht enthalten: Deren
 Verbrauch fließt im Vergleichshaus zu denselben Zeiten ein. Akkuverschleiß und eine

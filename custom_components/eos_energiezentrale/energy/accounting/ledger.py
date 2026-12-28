@@ -102,6 +102,14 @@ def add(target, source):
         target['sources']['battery']['grid_charges_estimated'] = True
 
 
+def open_shares(pv, grid, discharge):
+    """Shares (PV, grid) of the supply in a reading whose balance does not add up; 0 where a reading is missing."""
+    if pv is None or grid is None or discharge is None:
+        return 0., 0.
+    supplied = pv+max(0, grid)+discharge
+    return (pv/supplied, max(0, grid)/supplied) if supplied > 0 else (0., 0.)
+
+
 class Accounting:
     def __init__(self, directory, zone):
         self.path = directory / "accounting.sqlite3"
@@ -172,7 +180,9 @@ class Accounting:
         """Add the battery costs that older versions did not book, once (see ``stock_history``)."""
         count=0
         with closing(self.connect()) as db, db:
-            for hour,day,consumer,amount in stock_history.completed(self.energy_rows(db),self.effective() or self.settings):
+            flows={(hour,day):json.loads(payload) for hour,day,payload in db.execute('SELECT hour,day,payload FROM savings')}
+            for hour,day,consumer,amount in stock_history.completed(self.energy_rows(db),self.effective() or self.settings,flows,
+                                                                    lambda day:fixed_grid_price(self.settings,day)):
                 db.execute('INSERT OR REPLACE INTO energy VALUES (?,?,?,?)',(hour,day,consumer,json.dumps(amount)))
                 count+=1
             db.execute("INSERT OR REPLACE INTO meta VALUES ('exported_stock','complete')")
@@ -745,7 +755,10 @@ class Accounting:
             # A charging battery cannot be its own energy source.
             pv_ratio, grid_ratio = ratios.get("pv",0), ratios.get("grid",0)
             known_ratio = pv_ratio+grid_ratio
-            self.stock["kwh"] += energy*charge_efficiency
+            # An open balance leaves the origin unknown. The part the readings trace to the grid was paid for.
+            open_pv, open_grid = open_shares(pv, grid, discharge) if not ratios else (0., 0.)
+            paid = open_grid if price is not None else 0.
+            self.stock["kwh"] += energy*charge_efficiency*(1-paid)
             self.stock["cost"] += energy*(pv_ratio*rates["pv"]+grid_ratio*rates["grid"])
             for kind, share in (("pv", pv_ratio), ("grid", grid_ratio)):
                 self.stock[kind+"_kwh"] = self.stock.get(kind+"_kwh",0) + energy*charge_efficiency*share
@@ -754,13 +767,18 @@ class Accounting:
             day = stamp.astimezone(self.zone).date().isoformat() if stamp else ''
             grid_inventory.merge(self.stock.setdefault('grid_lots', {}), grid_inventory.charging_lot(
                 day, energy*grid_ratio, charge_efficiency, price))
-            self.stock["unknown"] += energy*charge_efficiency*min(1.,1-known_ratio+grid_ratio*unknowns["grid"]+pv_ratio*unknowns["pv"])
+            self.stock["unknown"] += energy*charge_efficiency*min(1.,1-known_ratio-paid+grid_ratio*unknowns["grid"]+pv_ratio*unknowns["pv"])
             if row.get('estimated'): self.stock['estimated']=min(self.stock['kwh'],self.stock.get('estimated',0)+energy*charge_efficiency)
             rate=self.value_unknown(row,effective)
             source=outputs[STORAGE]['sources']['unknown']
-            if rate is not None and source['kwh']>0:
-                # Its withdrawal will cost this amount; like stored PV it is credited until then.
-                value=source['kwh']*charge_efficiency*rate
+            # Added after the rest is valued, so that this price does not change the value of the rest.
+            self.stock["kwh"] += energy*charge_efficiency*paid
+            self.stock["cost"] += energy*paid*rates["grid"]
+            self.stock["estimated"] = min(self.stock["kwh"], self.stock["estimated"]+energy*charge_efficiency*paid)
+            if rate is not None and not ratios:
+                # Its withdrawal will cost what it entered the battery with. Like stored PV, only the part that
+                # can be PV is credited until then; anything else would take paid grid energy out of the costs.
+                value=source['kwh']*open_pv*charge_efficiency*rate
                 source.update(cost_eur=value,cost_unknown_kwh=0.,estimated_kwh=source['kwh'])
                 total=outputs[STORAGE]
                 total['cost_eur']+=value

@@ -2,12 +2,14 @@
 from contextlib import closing
 from datetime import timedelta
 import json
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 import pytest
 
 from custom_components.eos_energiezentrale.energy.accounting.ledger import savings
-from custom_components.eos_energiezentrale.energy.accounting.ledger import Accounting
+from custom_components.eos_energiezentrale.energy.accounting import stock_history
+from custom_components.eos_energiezentrale.energy.accounting.ledger import Accounting, open_shares
 from custom_components.eos_energiezentrale.energy.eos.efficiency_curves import efficiency
 from custom_components.eos_energiezentrale.energy.accounting.report_values import report_values
 
@@ -667,6 +669,60 @@ def test_charging_with_an_open_balance_is_credited_with_what_its_withdrawal_cost
     # Nothing was bought or sold: the battery only moved energy.
     assert money == 0 and result['balance']['net_eur'] == pytest.approx(0, abs=.004)
     assert result['savings']['actual_eur'] == pytest.approx(0, abs=.004) and result['savings']['estimated']
+
+
+# The meter of the house lags: the balance does not add up while the battery charges.
+OPEN = {**IDLE, 'battery_charge': 4000, 'house': 1000, 'house_total': 0, 'price': 20}
+USED = {**IDLE, 'battery_discharge': 4000, 'house': 4000, 'house_total': 4000, 'price': 20}
+
+
+def booked_by_the_former_version():
+    """That version valued charging of unknown origin like the rest of the battery, also from the grid."""
+    return patch('custom_components.eos_energiezentrale.energy.accounting.ledger.open_shares', return_value=(0., 0.))
+
+
+@pytest.mark.parametrize('before_update', [False, True])
+@pytest.mark.parametrize('hours, cost', [
+    ([{**OPEN, 'grid': 5000}, USED], .8),
+    # The first hour adds up. The house used 1 kWh in both hours; the report reads its open one from the hours around it.
+    ([{**OPEN, 'grid': 5000, 'battery_charge': 3000, 'house_total': 2000}, {**OPEN, 'grid': 5000}, USED], .2 + .2 + .8),
+    # Half of the supply was PV, half was bought.
+    ([{**OPEN, 'solar': 2500, 'grid': 2500}, USED], .4),
+    ([{**OPEN, 'solar': 5000}, USED], 0.),
+    # Bought energy that is sold still costs its price, which older records only show in the last hour.
+    ([{**OPEN, 'grid': 5000}, {**SOLD, 'price': 20}, {**IDLE, 'grid': 1000, 'house': 1000, 'house_total': 1000, 'price': 20}],
+     .8 - 4 * .08 + .2)])
+def test_grid_energy_charged_with_an_open_balance_keeps_its_cost(hours, cost, before_update):
+    with temporary_project_directory() as directory:
+        booked = [(values, STORAGE) for values in hours]
+        if before_update:
+            with booked_by_the_former_version():
+                ledger, _, _ = booked_hours(directory, booked)
+            as_booked_before(ledger)
+            for _ in range(2):
+                _, result = reloaded(directory, len(hours))
+        else:
+            _, result, _ = booked_hours(directory, booked)
+    assert result['balance']['net_eur'] == pytest.approx(cost, abs=.01)
+    assert result['savings']['actual_eur'] == pytest.approx(cost, abs=.01)
+    assert result['savings']['estimated'] and result['balance']['estimated']
+
+
+@pytest.mark.parametrize('missing', ['solar', 'grid', 'battery_discharge'])
+def test_charging_without_a_reading_of_its_source_is_not_credited(missing):
+    readings = {'solar': 5000, 'grid': 0, 'battery_discharge': 0, missing: None}
+    assert open_shares(*readings.values()) == (0., 0.)
+
+
+def test_an_hour_without_recorded_flows_uses_the_known_origin_of_its_charge():
+    def amount(**sources):
+        return {'sources': {name: {'kwh': sources.get(name, 0.)} for name in ('pv', 'battery', 'grid', 'unknown')}}
+    assert stock_history.open_shares({'storage': amount(pv=1., grid=3., unknown=2.)}, None) == pytest.approx((.25, .75))
+    # Nothing tells the origin: no credit.
+    assert stock_history.open_shares({'storage': amount(unknown=2.)}, None) == (0., 0.)
+    # Of 4 kWh PV the house used 3; 1 kWh import and 1 kWh PV are left for 4 kWh.
+    amounts = {'house': amount(pv=3.), 'storage': amount(unknown=4.)}
+    assert stock_history.open_shares(amounts, {'pv_kwh': 4., 'real_import_kwh': 1.}) == pytest.approx((.25, .25))
 
 
 def test_a_tariff_missing_in_the_ledger_is_read_from_the_costs_of_the_hour_or_of_the_closest_one():
