@@ -34,6 +34,11 @@ RESIDUAL_LOAD = 'ElecPriceResidualLoad'
 CURRENT = 'current'
 
 
+# PV forecasts that come without planes in EOS (PVNode with a site of its own): the house has a solar system although
+# EOS holds no roof area.
+PV_WITHOUT_PLANES = ('PVForecastVrm', 'PVForecastSolcast', 'PVForecastHomeAssistant', 'PVForecastImport', 'PVForecastPVNode')
+
+
 class PlanningFailed(BackendError):
     """EOS answered the run with an error; ``detail`` is its own explanation."""
 
@@ -72,14 +77,28 @@ def plane(name, kwp, azimuth, tilt):
 def stored_plane(row, index):
     """A plane EOS already has, with every value it holds; ``source`` keeps its further fields (horizon, trackers).
 
-    A blank name and a power limit of 0 count as missing: the setup does not accept them."""
+    A blank name and a power limit of 0 count as missing: the setup does not accept them. A plane without a size
+    keeps None, the page asks for it."""
     values = {key: row[key] for key in PLANE_FIELDS if row.get(key) is not None}
     if not str(values.get('name', '')).strip():
         values.pop('name', None)
     if not values.get('inverter_paco'):
         values.pop('inverter_paco', None)
-    return {**plane(f'PV {index}', row['peakpower'], row['surface_azimuth'], row['surface_tilt']), **values,
-            'source': row.get('source') or ''}
+    def known(key, default):
+        return row[key] if isinstance(row.get(key), (int, float)) else default
+    # Without an angle EOS calculates with south and 30 degrees.
+    shown = plane(f'PV {index}', known('peakpower', 0), known('surface_azimuth', 180), known('surface_tilt', 30))
+    return {**shown, **values, 'peakpower': row.get('peakpower') or None, 'source': row.get('source') or ''}
+
+
+def changed_plane(row, kwp, azimuth, tilt):
+    """A plane with corrected values; everything else it holds (name, losses, horizon) stays.
+
+    A power limit as large as the modules follows their size, one of its own stays."""
+    limit = row['inverter_paco']
+    if limit == plane('', row['peakpower'] or 0, 0, 0)['inverter_paco']:
+        limit = plane('', kwp, 0, 0)['inverter_paco']
+    return {**row, 'peakpower': float(kwp), 'surface_azimuth': float(azimuth), 'surface_tilt': float(tilt), 'inverter_paco': limit}
 
 
 def plane_rows(planes, loaded):
@@ -226,6 +245,36 @@ def tariff_values(tariff):
     return [tariff['price_ct']] * DAY_MIN
 
 
+def zone_values(zones, key='price_ct'):
+    """The value of each minute of daily zones; the last one runs on over midnight."""
+    rows = sorted((minutes(zone['start']), zone[key]) for zone in zones)
+    return [next((value for start, value in reversed(rows) if start <= minute), rows[-1][1]) for minute in range(DAY_MIN)]
+
+
+def same_tariff(answers, loaded):
+    """Whether EOS still has the prices these stored answers wrote, with their time-variable grid fee."""
+    tariff, draft, existing = answers['tariff'], loaded.get('draft') or {}, loaded.get('existing') or {}
+
+    def alike(values, zones, key):
+        return all(abs(one - other) < .002 for one, other in zip(values, zone_values(zones, key)))
+    try:
+        if tariff['kind'] == 'tibber':
+            return (tariff.get('home_id') or '') == (existing.get('tibber_home_id') or '')
+        fees = grid_fee_patch(answers)
+        if tariff['kind'] == 'dynamic':
+            if not existing.get('fees_readable'):
+                return False
+            kept = loaded.get('current_providers', {}).get('elecprice') not in ('ElecPriceEnergyCharts', RESIDUAL_LOAD)
+            return ((kept or tariff['bidding_zone'] == draft['bidding_zone'])
+                    and abs(tariff['vat_percent'] - draft['vat_percent']) < .002
+                    and alike(zone_values(fees['fee_zones'], 'fee_ct') if fees else [tariff['fee_ct']] * DAY_MIN,
+                              draft.get('fee_zones') or [{'start': '00:00', 'fee_ct': draft['fee_ct']}], 'fee_ct'))
+        zones = existing.get('price_zones', draft.get('price_zones'))
+        return bool(zones) and alike(zone_values(fees['price_zones']) if fees else tariff_values(tariff), zones, 'price_ct')
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
 def timed_zones(tariff):
     """Price zones of a time-variable tariff (default price and its windows)."""
     return zones_of(tariff_values(tariff))
@@ -276,7 +325,8 @@ def fill_draft(loaded, answers):
     draft.update(latitude=answers['latitude'], longitude=answers['longitude'])
     planes = answers.get('planes') or []
     draft['planes'] = plane_rows(planes, loaded['draft'].get('planes') or [])
-    if planes:
+    if planes and not (loaded.get('current_providers') or {}).get('pvforecast'):
+        # A PV forecast EOS already has (Forecast.Solar, PVNode, Solcast ...) stays the one it is.
         draft['pv_provider'] = provider(providers.get('pvforecast', []), 'PVForecastAkkudoktor')
     if answers.get('inverter_kw'):
         draft['inverter_power_w'] = round(float(answers['inverter_kw']) * 1000)
@@ -307,7 +357,7 @@ def fill_draft(loaded, answers):
     feedin = answers['feedin']
     if feedin['kind'] == CURRENT:
         # A feed-in provider the setup cannot ask for stays as it is, with its marketing switch and fee.
-        draft['feedin_provider'] = 'keep'
+        draft.update(feedin_provider='keep', feedin_fee_ct=None)
     elif feedin['kind'] == 'market':
         source = 'FeedInTariffSMARD' if feedin.get('source') == 'smard' else 'FeedInTariffEnergyCharts'
         draft.update(feedin_provider=source, feedin_bidding_zone=feedin.get('bidding_zone') or 'DE-LU',
@@ -323,10 +373,26 @@ def fill_draft(loaded, answers):
     return draft
 
 
+def common_inverter_w(rows, loaded, removed):
+    """Power [W] of the inverter of the common storage, None when unknown.
+
+    ``rows`` are the inverters the storages of this setup had in EOS (``id``, ``battery_id``, ``power_w``, ``stays``).
+    The one that stays gives its own power and that of each one that goes now or went in an earlier attempt; one
+    that EOS keeps is planned by itself and does not count."""
+    present = (loaded.get('existing') or {}).get('inverters') or {}
+    powers = [row['power_w'] for row in rows
+              if row['stays'] or row['id'] not in present or row['battery_id'] in removed.get('batteries', ())]
+    return sum(powers) if powers and all(powers) else None
+
+
 def configure(setup, hardware, location, answers, before_write=lambda: None):
     """Write the answers to EOS through preview and apply (blocking, executor)."""
     loaded = setup.load(hardware, location)
-    token = setup.preview(fill_draft(loaded, answers), hardware)['token']
+    draft, removed = fill_draft(loaded, answers), answers.get('removed')
+    power = common_inverter_w(answers.get('eos_inverters') or [], loaded, removed or {})
+    if power and not answers.get('inverter_kw'):
+        draft['inverter_power_w'] = power
+    token = setup.preview(draft, hardware, removed)['token']
     return setup.apply(token, hardware, before_write)
 
 

@@ -145,8 +145,10 @@ Befehl gleich. Ausschalten der Speicherregelung gibt den Speicher weiterhin ganz
 ## Netzbezugsgrenze
 
 `grid_limit_w` begrenzt den gesamten Netzbezug. Fahrzeuge und das Netzladen des Speichers
-teilen sich die Grenze. EOS kennt sie nicht und plant das Netzladen weiter mit voller
-Leistung; die Energiezentrale kürzt den Befehl auf das, was die übrigen Lasten übrig lassen.
+teilen sich die Grenze. EOS erhält sie nicht: Ohne eigene Grenze in EOS
+(`devices.grid_connection.import_limit_w`) plant es das Netzladen weiter mit voller Leistung. Eine
+Grenze in EOS übernimmt die Ersteinrichtung hierher; spätere Änderungen gleicht nichts ab.
+Die Energiezentrale kürzt den Befehl auf das, was die übrigen Lasten übrig lassen.
 Ohne frischen Netzmesswert wird der Speicher nicht aus dem Netz geladen.
 
 Geräte und Netzzähler melden zu verschiedenen Zeiten. Kurz nach einem Befehl kann das Gerät
@@ -247,6 +249,7 @@ im Lesemodus an `devices.batteries.<battery_resource>` in EOS übergeben und
 zurückgelesen. Ein eigener Status im Panel und ein Binärsensor zeigen die
 Bestätigung. Die Geräteansteuerung wird dadurch nicht aktiviert. Bestehende
 EOS-Grenzen werden ohne diese ausdrückliche Übergabe nicht automatisch übernommen.
+Ausnahme ist die Ersteinrichtung: Sie beginnt mit den Grenzen, die der Speicher in EOS hat.
 
 Gespeicherte Vorgaben werden nach Neustarts weiter synchronisiert. Bei Fehlern
 erfolgt nach 30 Sekunden ein weiterer Versuch; bestätigte Werte werden alle

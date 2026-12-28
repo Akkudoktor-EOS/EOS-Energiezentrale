@@ -5,7 +5,7 @@ import pytest
 
 from custom_components.eos_energiezentrale.energy.adapters.eos_api import EOS
 from custom_components.eos_energiezentrale.energy.eos import guided
-from custom_components.eos_energiezentrale.energy.eos.setup import EOSSetup
+from custom_components.eos_energiezentrale.energy.eos.setup import EOSSetup, gross_zones
 from custom_components.eos_energiezentrale.flow.guided_setup import answers_from, planes_text, tariff_text
 from helpers.eos_setup import Backend, HARDWARE, LOCATION
 
@@ -266,3 +266,58 @@ def test_the_summary_names_the_forecast_only_for_the_residual_load_price():
     assert guided.market_provider(loaded_now, 'DE-LU') == 'ElecPriceResidualLoad'
     assert guided.market_provider(loaded_now, 'AT') == 'ElecPriceEnergyCharts'
     assert guided.market_provider({**loaded_now, 'providers': {'elecprice': ['ElecPriceEnergyCharts']}}, 'DE-LU') == 'ElecPriceEnergyCharts'
+
+
+def day(*rows):
+    """EOS time windows of a day: (start, hours, value)."""
+    return {'windows': [{'start_time': f'{start:02d}:00:00', 'duration': f'PT{hours}H', 'value': value}
+                        for start, hours, value in rows]}
+
+
+ZONES = [{'start': '00:00', 'price_ct': 20}, {'start': '06:00', 'price_ct': 30}]
+
+
+@pytest.mark.parametrize('fees,expected', [
+    ({}, ZONES),
+    ({'provider': 'ElecFeeFixed', 'elecfeefixed': {'consumption_amt_kwh': {'windows': []}}}, ZONES),
+    ({'provider': 'ElecFeeFixed', 'elecfeefixed': {'consumption_amt_kwh': day((0, 24, .1)), 'consumption_percent_amt': day((0, 24, 10))}},
+     [{'start': '00:00', 'price_ct': 33}, {'start': '06:00', 'price_ct': 44}]),
+    # A fee by time of day splits the zones; the one over midnight stays one.
+    ({'provider': 'ElecFeeFixed', 'elecfeefixed': {'consumption_amt_kwh': day((0, 12, 0), (12, 6, .05), (18, 6, 0))}},
+     [{'start': '00:00', 'price_ct': 20}, {'start': '06:00', 'price_ct': 30}, {'start': '12:00', 'price_ct': 35},
+      {'start': '18:00', 'price_ct': 30}]),
+    # Fees the setup cannot read make the price unknown, not wrong.
+    ({'provider': 'ElecFeeFixed', 'elecfeefixed': {'consumption_amt_kwh': day((0, 6, .1))}}, None),
+    ({'provider': 'ElecFeeImport'}, None)])
+def test_a_fixed_price_is_shown_with_the_fees_eos_adds(fees, expected):
+    assert gross_zones(ZONES, fees) == expected
+
+
+def test_prices_the_pages_cannot_show_stay_as_they_are_in_eos(setup_backend):
+    setup, backend = setup_backend
+    weekend = {**day((0, 24, .2))['windows'][0], 'day_of_week': 6}
+    price = {'provider': 'ElecPriceFixed', 'providers': PRICE_PROVIDERS,
+             'elecpricefixed': {'elecprice_marketprice_amt_kwh': {'windows': [weekend, *day((0, 24, .3))['windows']]}}}
+    feedin = {'provider': 'FeedInTariffFixed', 'feedintarifffixed': {'feed_in_tariff_amt_kwh': day((0, 12, .05), (12, 12, .1))}}
+    backend.current.update(elecprice=price, feedintariff=feedin)
+
+    given = confirm(setup)
+
+    assert (given['tariff'], given['feedin']) == ({'kind': guided.CURRENT, 'provider': 'ElecPriceFixed'},
+                                                  {'kind': guided.CURRENT, 'provider': 'FeedInTariffFixed'})
+    assert not {'elecprice', 'feedintarifffixed'} & {key for payload in writes(backend) for key in
+                                                     (*payload, *payload.get('feedintariff', {}))}
+
+
+def test_more_price_windows_than_the_page_holds_are_not_shown_as_one_price(setup_backend):
+    setup, backend = setup_backend
+    windows = day(*((start, 2, .2 + .01 * (start // 2 % 6)) for start in range(0, 24, 2)))
+    backend.current['elecprice'] = {'provider': 'ElecPriceFixed', 'providers': PRICE_PROVIDERS,
+                                    'elecpricefixed': {'elecprice_marketprice_amt_kwh': windows}}
+    assert answers_from(setup.load([], LOCATION), LOCATION)['tariff']['kind'] == guided.CURRENT
+
+
+def test_the_tibber_home_of_eos_is_shown(setup_backend):
+    setup, backend = setup_backend
+    backend.current['elecprice']['tibber']['home_id'] = 'home-1'
+    assert answers_from(setup.load([], LOCATION), LOCATION)['tariff'] == {'kind': 'tibber', 'home_id': 'home-1'}

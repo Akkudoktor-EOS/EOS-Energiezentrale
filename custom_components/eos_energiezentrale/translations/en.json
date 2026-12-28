@@ -51,7 +51,6 @@
           "direction": "Which way do the modules face?",
           "tilt": "Roof pitch (°)",
           "more": "I have another roof area",
-          "replace": "Replace the areas entered so far",
           "inverter_kw": "Rated power of the inverter (kW, optional)"
         },
         "data_description": {
@@ -311,6 +310,14 @@
           "remove_devices": "Remove devices or enter them again",
           "tariff": "Electricity price and feed-in",
           "result_failed": "Back"
+        }
+      },
+      "takeover": {
+        "title": "Take over devices from EOS",
+        "description": "The Energiezentrale will manage these devices. If their old entries stay in EOS, EOS plans them twice.\n\n{devices}\n\nNothing is removed until the setup writes to EOS at the end, and only if you agree.",
+        "data": {
+          "batteries": "Combine the batteries in EOS?",
+          "home_appliances": "Remove the household appliances from EOS?"
         }
       },
       "storage_user": {
@@ -3180,7 +3187,7 @@
       "band_overlap": "These times overlap with the times above. An hour can only have one price.",
       "several_pv": "Your energy dashboard names several solar systems. Choose a sensor with their total power, e.g. a \"Sum of several entities\" helper. One system alone would show EOS too little PV; leave the field empty without such a sensor.",
       "kwp_missing": "Please enter the size, e.g. 9.8. Without a solar system: leave the field empty and untick the further roof area.",
-      "replace_size_missing": "Please enter the new size to replace the planes, e.g. 9.8. To keep the existing planes: untick \"Replace the areas entered so far\".",
+      "last_plane": "This is the only roof area, and EOS needs at least one. Please enter the size, e.g. 9.8.",
       "price_needed": "Please enter your price per kWh, e.g. 32. It is on your electricity bill.",
       "fee_needed": "Please enter the surcharge. It is in the contract or price sheet of your supplier.",
       "feedin_price_needed": "Please enter the payment per kWh, e.g. 8.03. If you get nothing, choose \"No payment\".",
@@ -3332,7 +3339,6 @@
           "direction": "Which way do the modules face?",
           "tilt": "Roof pitch (°)",
           "more": "I have another roof area",
-          "replace": "Replace the areas entered so far",
           "inverter_kw": "Rated power of the inverter (kW, optional)"
         },
         "data_description": {
@@ -3637,7 +3643,7 @@
       "price_missing": "Please enter a price for these times or clear the times.",
       "band_overlap": "These times overlap with the times above. An hour can only have one price.",
       "kwp_missing": "Please enter the size, e.g. 9.8. Without a solar system: leave the field empty and untick the further roof area.",
-      "replace_size_missing": "Please enter the new size to replace the planes, e.g. 9.8. To keep the existing planes: untick \"Replace the areas entered so far\".",
+      "last_plane": "This is the only roof area, and EOS needs at least one. Please enter the size, e.g. 9.8.",
       "price_needed": "Please enter your price per kWh, e.g. 32. It is on your electricity bill.",
       "fee_needed": "Please enter the surcharge. It is in the contract or price sheet of your supplier.",
       "feedin_price_needed": "Please enter the payment per kWh, e.g. 8.03. If you get nothing, choose \"No payment\".",
@@ -4421,7 +4427,14 @@
         "line_grid_sign": "Grid sensor: it counts export as positive; the Energiezentrale turns the sign.",
         "line_house_none": "Measurements of the home: none; EOS works with the yearly consumption. You can enter them later under \"Configure\".",
         "pv_inverter": "{pv}, inverter {kw} kW",
-        "location_ha": "as set in Home Assistant"
+        "location_ha": "as set in Home Assistant",
+        "plane_shown": "Roof area {number} of {count}, facing {azimuth}°. To remove it, clear the size.",
+        "planes_elsewhere": "EOS gets its PV forecast from {provider} and needs no roof areas. Leave the size empty and go on.",
+        "line_pv_elsewhere": "Solar system: PV forecast as set in EOS ({provider})",
+        "line_soc_limits": "Charge level of the batteries: {low}–{high} %, can be changed later in the settings",
+        "line_removed": "Removed from EOS: {devices}",
+        "line_grid_limit": "Grid import limit: {own} W, as in EOS, can be changed later in the settings",
+        "line_grid_limit_differs": "Note, different grid import limits: EOS plans with {eos} W, the Energiezentrale limits at {own} W. Please align them in the settings."
       }
     },
     "measurement_check": {
@@ -4482,7 +4495,8 @@
         "packs": "{count} battery packs",
         "controls_incomplete": "control incomplete: {parts}",
         "controls_missing": "not found: {settings}",
-        "controls_disabled": "turned off in Home Assistant: {settings}"
+        "controls_disabled": "turned off in Home Assistant: {settings}",
+        "in_eos": "{kind} {device}, already in EOS"
       }
     },
     "plugin_battery_generic_battery_power_sign": {
@@ -4578,6 +4592,36 @@
         "change": "Change the fields above (another wallbox)",
         "no_wallbox": "Save this car without a wallbox of its own",
         "skip": "It is the same car: do not add it again"
+      }
+    },
+    "eos_device": {
+      "options": {
+        "none_of_these": "None of these, it is a further device",
+        "partial": "not everything can be taken over",
+        "storage": "Battery in EOS: {device}"
+      }
+    },
+    "takeover_batteries": {
+      "options": {
+        "remove": "Yes, combine them into one battery and remove the other entries",
+        "keep": "No, remove nothing (EOS then counts the capacity twice)"
+      }
+    },
+    "takeover_home_appliances": {
+      "options": {
+        "remove": "Yes, remove the old entries",
+        "keep": "No, remove nothing (EOS then plans the appliances twice)"
+      }
+    },
+    "takeover_text": {
+      "options": {
+        "battery_stays": "Battery {name} stays and stands for all of them: {size} kWh, charging {charge} kW, discharging {discharge} kW, charge level {low}–{high} %.",
+        "battery_goes": "Battery {name} is removed.",
+        "inverter_goes": "Inverter {name} is removed.",
+        "inverter_power": "The remaining inverter gets the combined power: {power} kW.",
+        "profiles_differ": "Note: the batteries have different battery profiles ({profiles}). EOS uses {profile} for all of them.",
+        "appliance_goes": "Household appliance {name} is removed.",
+        "appliance_partial": "Household appliance {name} is removed. Several runs or time windows, a load curve or a fixed date set in EOS are lost."
       }
     }
   },

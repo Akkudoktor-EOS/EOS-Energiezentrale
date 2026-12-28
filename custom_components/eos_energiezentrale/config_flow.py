@@ -33,7 +33,7 @@ from .energy.eos.setup import factory_location
 from .energy.sdk.failures import BackendError
 from .flow.energy_prefs import async_suggestions
 from .flow.device_pages import HINTS, best_entity, candidates
-from .flow.guided_setup import FirstSetupDevicesMixin, GuidedSetupMixin
+from .flow.guided_setup import FirstSetupDevicesMixin, GuidedSetupMixin, eos_values
 from .flow.house_check import HouseCheckMixin, battery_sensor
 from .flow.translations import flow_language
 
@@ -249,7 +249,7 @@ class ConfigFlow(HouseCheckMixin, FirstSetupDevicesMixin, GuidedSetupMixin, conf
         if len(storages) == 1:
             # One storage: its power is what EOS plans with (the core sums several), not the preset of the options.
             values.update({f'battery_{key}': storages[0][key] for key in ('charge_w', 'discharge_w') if storages[0].get(key)})
-        return values
+        return {**values, **self.eos_battery_options()}
 
     async def async_step_user(self, user_input=None):
         if user_input is None:
@@ -407,8 +407,13 @@ class ConfigFlow(HouseCheckMixin, FirstSetupDevicesMixin, GuidedSetupMixin, conf
     async def start_site(self):
         loaded = await self.hass.async_add_executor_job(self.loaded_draft)
         self.start_answers(loaded)
-        if 'feedin_ct' in self.suggestions and self.answers['feedin']['kind'] == 'fixed':
-            # The energy dashboard knows what a kWh fed in earns.
+        defaults = {key: DEFAULTS[key] for key in ('battery_resource', 'battery_min_soc', 'battery_max_soc', 'grid_limit_w')}
+        options, found = eos_values(loaded)
+        self.values = {**self.values, **defaults, **options}
+        self.suggestions = {**self.suggestions, **found}
+        known = ((loaded or {}).get('existing') or {}).get('feedin_ct') is not None
+        if 'feedin_ct' in self.suggestions and self.answers['feedin']['kind'] == 'fixed' and not known:
+            # The energy dashboard knows what a kWh fed in earns; a price set in EOS counts first.
             self.answers['feedin'] = {'kind': 'fixed', 'price_ct': self.suggestions['feedin_ct']}
         return await self.async_step_site()
 
@@ -431,6 +436,9 @@ class ConfigFlow(HouseCheckMixin, FirstSetupDevicesMixin, GuidedSetupMixin, conf
         return self.async_show_form(step_id='house', errors=errors, last_step=False, data_schema=vol.Schema({
             vol.Optional(key, description={'suggested_value': shown[key]} if shown[key] else {}): power
             for key in HOUSE_FIELDS}))
+
+    def own_grid_limit(self):
+        return self.values['grid_limit_w']
 
     def house_lines(self, texts):
         names = []
@@ -535,6 +543,9 @@ class OptionsFlow(HouseCheckMixin, GuidedSetupMixin, config_entries.OptionsFlow)
             names = [subentry.title for subentry in subentries if subentry.subentry_type == VEHICLE
                      and subentry.data.get('resource') == resource]
         return names or [resource]
+
+    def own_grid_limit(self):
+        return global_options(self.config_entry)['grid_limit_w']
 
     async def async_step_init(self, user_input=None):
         # The guided setup first: it is what most people look for here.
