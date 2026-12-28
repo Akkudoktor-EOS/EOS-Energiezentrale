@@ -17,6 +17,10 @@ from zoneinfo import ZoneInfo
 
 
 SECTIONS = ("Features", "Bugfixes", "Breaking Changes", "Security")
+# One entry per file: changelog.d/<name>.<category>.md, see changelog.d/README.md.
+FRAGMENTS = 'changelog.d'
+CATEGORIES = {'feature': 'Features', 'fix': 'Bugfixes', 'breaking': 'Breaking Changes', 'security': 'Security'}
+FRAGMENT_NAME = re.compile(r'[a-z0-9][a-z0-9._-]*\.(' + '|'.join(CATEGORIES) + r')\.md')
 VERSION = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\Z")
 # Pre-releases are numbered per version: development builds of working branches
 # (``1.2.0dev1``) and release candidates of main (``1.2.0rc1``). Earlier betas carried the
@@ -67,6 +71,53 @@ def draft_sections(text):
         entries = [entry.strip() for entry in re.split(r'(?m)(?=^- )', content) if entry.strip()]
         result[item[1].strip()] = [entry for entry in entries if entry not in ('- Keine.', '- None.')]
     return result
+
+
+def fragment_entry(name, text):
+    """(changelog category, bullet) of one fragment; raises ValueError if it is not a single entry."""
+    match = FRAGMENT_NAME.fullmatch(name)
+    if match is None:
+        raise ValueError(f'{FRAGMENTS}/{name}: expected <name>.<{"|".join(CATEGORIES)}>.md in lower case')
+    lines = [line.rstrip() for line in text.strip().splitlines()]
+    if not lines:
+        raise ValueError(f'{FRAGMENTS}/{name}: the entry is empty')
+    if re.match(r'(?:[-*+]|\d+[.)])\s', lines[0]):
+        raise ValueError(f'{FRAGMENTS}/{name}: write the text only, without a list marker')
+    if any(re.match(r'\s{0,3}#{1,6}\s', line) for line in lines):
+        raise ValueError(f'{FRAGMENTS}/{name}: headings are not allowed; the file name sets the category')
+    # Indented lines stay part of the bullet, also when the numbered history is read again.
+    return CATEGORIES[match[1]], '\n'.join(['- '+lines[0], *('  '+line if line else '' for line in lines[1:])])
+
+
+def read_fragments(root):
+    """Fragments of a checkout {file name: text}; README.md only explains the folder."""
+    folder = Path(root)/FRAGMENTS
+    if not folder.is_dir():
+        return {}
+    return {path.name: path.read_text(encoding='utf-8') for path in sorted(folder.iterdir())
+            if path.name != 'README.md'}
+
+
+def fragments_at(github, ref):
+    """Fragments {file name: text} of a commit on GitHub."""
+    listed = github.request('/contents/'+FRAGMENTS+'?ref='+quote(ref, safe='')) or []
+    if not isinstance(listed, list) or len(listed) >= 1000:
+        raise ValueError('GitHub did not return the complete list of changelog fragments')
+    return {row['name']: file_at(github, ref, FRAGMENTS+'/'+row['name']) for row in listed
+            if row['name'] != 'README.md'}
+
+
+def with_fragments(draft, fragments):
+    """The New Version entries plus one entry per fragment, in the order of the file names."""
+    result = {key: list(draft[key]) for key in SECTIONS}
+    for name, text in sorted(fragments.items()):
+        category, entry = fragment_entry(name, text)
+        result[category].append(entry)
+    return result
+
+
+def _fragments_digest(fragments):
+    return hashlib.sha256(json.dumps(fragments, sort_keys=True).encode()).hexdigest()
 
 
 def render_notes(sections):
@@ -303,55 +354,11 @@ def cleaned_changelog(text, baseline):
     return None if result == text else result
 
 
-def draft_only_removed(old, new):
-    """True when ``new`` differs from ``old`` only by draft bullets removed from New Version
-    and by released sections placed before the otherwise unchanged numbered history."""
-    before, after = draft_sections(old or ''), draft_sections(new or '')
-    if before is None or after is None:
-        return False
-    head = lambda text: text[:re.search(r'^## ', text, re.MULTILINE).start()]
-    old_history, new_history = version_history(old), version_history(new)
-    extended = new_history == old_history or bool(old_history) and new_history.endswith('\n'+old_history)
-    return head(old) == head(new) and extended and not any(added_notes(after, before).values())
-
-
-def reusable_checks(github, commit, jobs):
-    """The checked parent whose results also hold for ``commit``, or None.
-
-    A draft cleanup commit changes only the released bullets of New Version. Its code
-    is that of its single parent, so the parent's successful test, security and
-    integration jobs of a push or dispatch run (both check exactly that commit) apply.
-    Anything else, including an unexpected API answer, returns None: run everything.
-    """
-    if not re.fullmatch(r'[0-9a-f]{40}', commit or '') or not jobs:
-        raise ValueError('Reusing checks needs a full commit SHA and job names')
-    try:
-        parents = [row['sha'] for row in (github.request('/git/commits/'+commit) or {}).get('parents', [])]
-        if len(parents) != 1:
-            return None
-        parent = parents[0]
-        comparison = github.request('/compare/'+parent+'...'+commit) or {}
-        if (comparison.get('status') != 'ahead' or comparison.get('ahead_by') != 1
-                or [row.get('filename') for row in comparison.get('files', [])] != ['CHANGELOG.md']):
-            return None
-        if not draft_only_removed(file_at(github, parent, 'CHANGELOG.md'), file_at(github, commit, 'CHANGELOG.md')):
-            return None
-        runs = github.request('/actions/runs?head_sha='+parent+'&per_page=50') or {}
-        for run in runs.get('workflow_runs', []):
-            if (run.get('head_sha') != parent or run.get('event') not in ('push', 'workflow_dispatch')
-                    or run.get('path') != WORKFLOWS+'/ci.yml'):
-                continue
-            listed = github.request('/actions/runs/'+str(int(run['id']))+'/jobs?per_page=100') or {}
-            results = {row.get('name'): row.get('conclusion') for row in listed.get('jobs', [])}
-            if all(results.get(name) == 'success' for name in jobs):
-                return parent
-    except (HTTPError, OSError, KeyError, TypeError, ValueError):
-        return None
-    return None
-
-
 def clean_local_changelog(root, github, git=None):
-    """Clean the local draft before the first push, as the CI would; True if changed."""
+    """Tidy up after a stable release; True if anything changed.
+
+    Takes over the numbered history of the release tag and removes the released New Version
+    entries and fragments. Unreleased and reworded entries stay."""
     baseline = stable_baseline(github)
     if baseline is None:
         return False
@@ -361,55 +368,19 @@ def clean_local_changelog(root, github, git=None):
         raise ValueError('Update the branch with the latest stable source (git fetch, merge origin/main) first')
     path = Path(root)/'CHANGELOG.md'
     raw = path.read_bytes().decode('utf-8')
+    entries = {name: fragment_entry(name, text) for name, text in read_fragments(root).items()}
     cleaned = cleaned_changelog(raw.replace('\r\n', '\n'), baseline)
-    if cleaned is None:
-        return False
-    # Keep the file's line endings so only the removed bullets show in the diff.
-    path.write_bytes(cleaned.replace('\n', '\r\n' if '\r\n' in raw else '\n').encode('utf-8'))
-    return True
+    if cleaned is not None:
+        # Keep the file's line endings so only the removed bullets show in the diff.
+        path.write_bytes(cleaned.replace('\n', '\r\n' if '\r\n' in raw else '\n').encode('utf-8'))
+    released = [name for name, (category, entry) in entries.items() if entry in baseline['notes'][category]]
+    for name in released:
+        (Path(root)/FRAGMENTS/name).unlink()
+    return cleaned is not None or bool(released)
 
 
-def clean_branch_changelog(github, source, branch):
-    """Remove stable bullets with a fast-forward commit and recheck its head."""
-    if not re.fullmatch(r'[0-9a-f]{40}', source or ''):
-        raise ValueError('Changelog cleanup needs a full source SHA')
-    if not re.fullmatch(r'(?:feature|bug|bugfix)/[^\s\x00-\x1f]+', branch or ''):
-        raise ValueError('Changelog cleanup is restricted to working branches')
-    text = file_at(github, source, 'CHANGELOG.md')
-    if draft_sections(text or '') is None:
-        raise ValueError('Changelog cleanup requires New Version')
-    baseline = stable_baseline(github)
-    if baseline is None:
-        return None
-    if not includes_stable_source(github, baseline['source'], source):
-        raise ValueError('Update the branch with the latest stable source before cleanup')
-    cleaned = cleaned_changelog(text, baseline)
-    if cleaned is None:
-        return None
-    ref = 'heads/'+quote(branch, safe='')
-    head = github.request('/git/ref/'+ref)['object']['sha']
-    original = github.request('/git/commits/'+source)
-    if head != source:
-        # Retry dispatch after a successful ref update followed by an API failure.
-        commit = github.request('/git/commits/'+head)
-        comparison = github.request('/compare/'+source+'...'+head)
-        if ([parent['sha'] for parent in commit['parents']] != [source]
-                or [item['filename'] for item in comparison.get('files', [])] != ['CHANGELOG.md']
-                or file_at(github, head, 'CHANGELOG.md') != cleaned):
-            raise ValueError('Branch advanced; cleanup must not overwrite newer commits')
-        target = head
-    else:
-        tree = github.request('/git/trees', 'POST', {'base_tree':original['tree']['sha'], 'tree':[
-            {'path':'CHANGELOG.md', 'mode':'100644', 'type':'blob', 'content':cleaned}]})
-        commit = github.request('/git/commits', 'POST', {
-            'message':'Sync changelog with the released history', 'tree':tree['sha'], 'parents':[source]})
-        target = commit['sha']
-        # GitHub rejects a concurrent, diverging branch update. Never force-push.
-        github.request('/git/refs/'+ref, 'PATCH', {'sha':target, 'force':False})
-    # GITHUB_TOKEN pushes do not trigger push workflows; dispatch checks explicitly.
-    # Dispatch runs do not publish or clean again, so this creates no release loop.
-    github.request('/actions/workflows/ci.yml/dispatches', 'POST', {'ref':branch})
-    return target
+class NothingToRelease(ValueError):
+    """There is no entry beyond the last stable release."""
 
 
 class ReservedVersion(ValueError):
@@ -444,9 +415,11 @@ def build_plan(root, github, source, channel, build=None, branch='main', today=N
     if channel in PRERELEASES and not re.fullmatch(r'[1-9][0-9]{0,24}', build or ''):
         raise ValueError('Pre-releases need the unique numeric GitHub run ID')
     text = (root/'CHANGELOG.md').read_text(encoding='utf-8')
-    current = draft_sections(text)
-    if current is None:
+    draft = draft_sections(text)
+    if draft is None:
         raise ValueError('Automatic releases require a New Version changelog section')
+    fragments = read_fragments(root)
+    current = with_fragments(draft, fragments)
     baseline = stable_baseline(github)
     previous, base, history = None, '0.0.0', version_history(text)
     if baseline is not None:
@@ -481,7 +454,7 @@ def build_plan(root, github, source, channel, build=None, branch='main', today=N
         previous_files = {path: content for path, content in previous_files.items() if content is not None}
         sections['Bugfixes'] += dependency_notes(dependency_changes(current_files, previous_files), sections)
     if not any(sections.values()):
-        raise ValueError('New Version contains no changes beyond the last stable release')
+        raise NothingToRelease('No changelog entries beyond the last stable release')
     archived = re.findall(r'^## (\d+\.\d+\.\d+) - \d{4}-\d{2}-\d{2}\s*$', history, re.MULTILINE)
     floor = max([tuple(map(int, value.split('.'))) for value in [base, *archived]] +
                 [tuple(map(int, value.split('.'))) for value in versions if VERSION.fullmatch(value)])
@@ -502,6 +475,7 @@ def build_plan(root, github, source, channel, build=None, branch='main', today=N
     origin = {'version':version, 'source_commit':source, 'channel':channel, 'branch':branch,
               'date':date, 'notes_sha256':hashlib.sha256(notes.encode()).hexdigest(),
               'source_changelog_sha256':hashlib.sha256(text.encode()).hexdigest(),
+              'source_fragments_sha256':_fragments_digest(fragments),
               # The publishing run; it also tells concurrent runs of one source apart.
               **({'build':build} if channel in PRERELEASES else {})}
     changelog = '# Changelog\n\n## '+version+' - '+date+'\n\n'+notes+'\n'+history+'\n'
@@ -540,7 +514,9 @@ def publish_build(github, plan, bundle=None):
     else:
         source = origin['source_commit']
         source_changelog = file_at(github,source,'CHANGELOG.md')
-        if source_changelog is None or hashlib.sha256(source_changelog.encode()).hexdigest() != origin['source_changelog_sha256']:
+        if (source_changelog is None
+                or hashlib.sha256(source_changelog.encode()).hexdigest() != origin['source_changelog_sha256']
+                or _fragments_digest(fragments_at(github, source)) != origin['source_fragments_sha256']):
             raise ValueError('Release notes must belong to the checked source commit')
         if bundle:
             if any(not path.startswith(BUNDLE_DIR + '/') for path in bundle):
@@ -593,7 +569,7 @@ def release_metadata(root):
     text = (root / "CHANGELOG.md").read_text(encoding="utf-8")
     draft = draft_sections(text)
     if draft is not None:
-        return None, render_notes(draft)
+        return None, render_notes(with_fragments(draft, read_fragments(root)))
     return version, notes_for_version(text, version)
 
 
@@ -755,8 +731,7 @@ def publish_release(github, version, notes, commit, *, prerelease=False, title=N
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("validate", "prepare", "publish", "plan", "clean-branch",
-                                            "clean-draft", "reuse-checks", "verify-source"))
+    parser.add_argument("command", choices=("validate", "prepare", "publish", "plan", "clean-draft", "verify-source"))
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--notes", type=Path)
     parser.add_argument("--repository")
@@ -768,8 +743,6 @@ def main():
     parser.add_argument('--branch', default='main')
     parser.add_argument('--bump', choices=BUMPS, default='patch',
                         help='plan/publish: version step; Breaking Changes always raise major')
-    parser.add_argument('--job', action='append', default=[],
-                        help='reuse-checks: name of a job that must have succeeded for the parent')
     parser.add_argument('--bundle-dir', type=Path,
                         help='publish: folder with the built frontend bundle (default: the checkout build)')
     args = parser.parse_args()
@@ -780,39 +753,30 @@ def main():
             run = checked_source(github, args.commit, args.branch, args.channel)
             print(f'Release source checked: {args.commit} on {args.branch}, CI run {run}')
             return
-        if args.command == 'reuse-checks':
-            # Read-only: decide whether a dispatch run may reuse its parent's results.
-            github = GitHub(args.repository or '', os.environ.get('GH_TOKEN', ''), read_only=True)
-            parent = reusable_checks(github, args.commit, args.job)
-            output = os.environ.get('GITHUB_OUTPUT')
-            if output:
-                with open(output, 'a', encoding='utf-8') as stream:
-                    stream.write(f"reuse={'true' if parent else 'false'}\nparent={parent or ''}\n")
-            print('Checks reused from parent:', parent if parent else 'no, running all checks')
-            return
         version, notes = release_metadata(args.root)
         if args.check_local_tag and not re.fullmatch(r'[0-9a-f]{40}', args.commit or ''):
             raise ValueError('Release target must be a full commit SHA')
         if args.check_local_tag and version is not None:
             check_local_tag(args.root, version, args.commit or "")
         if args.command == 'clean-draft':
-            # Local cleanup before the first push; the public API needs no token.
+            # Local cleanup after a stable release; the public API needs no token.
             github = GitHub(args.repository or DEFAULT_REPOSITORY, os.environ.get('GH_TOKEN', ''), read_only=True)
             changed = clean_local_changelog(args.root, github)
-            print('Released entries removed from CHANGELOG.md' if changed else 'CHANGELOG.md draft needs no cleanup')
+            print('Released entries removed, history updated' if changed else 'The changelog needs no cleanup')
             version, notes = release_metadata(args.root)
-        elif args.command == 'clean-branch':
-            github = GitHub(args.repository or '', os.environ.get('GH_TOKEN', ''))
-            target = clean_branch_changelog(github, args.commit, args.branch)
-            print('Branch changelog cleaned and CI dispatched:', target or 'no cleanup needed')
         elif args.command == 'plan' or (args.command == 'publish' and args.channel):
             github = GitHub(args.repository or '', os.environ.get('GH_TOKEN',''), read_only=args.command == 'plan')
             if args.command == 'publish':
                 plan = publish_planned(args.root,github,args.commit,args.channel,args.build,args.branch,
                                        bundle_files(args.root, args.bundle_dir), args.bump)
             else:
-                plan = build_plan(args.root,github,args.commit,args.channel or 'stable',args.build,args.branch,
-                                  bump=args.bump)
+                try:
+                    plan = build_plan(args.root,github,args.commit,args.channel or 'stable',args.build,args.branch,
+                                      bump=args.bump)
+                except NothingToRelease as empty:
+                    # E.g. the cleanup right after a stable release; only publishing needs entries.
+                    print(empty)
+                    return
             version, notes = plan['version'], plan['notes']
         elif args.command in {"prepare", "publish"}:
             if version is None:

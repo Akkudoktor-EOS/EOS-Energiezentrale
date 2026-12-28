@@ -1,6 +1,6 @@
 # Changelog
 
-Die CI erzeugt Version und Releasedatum. Neue Einträge stehen unter New Version;
+Die CI erzeugt Version und Releasedatum. Neue Einträge stehen je in einer Datei unter changelog.d/;
 die veröffentlichten Abschnitte übernimmt die CI aus dem letzten stabilen Release-Tag.
 
 ## New Version

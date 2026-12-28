@@ -1878,9 +1878,9 @@ Kopf-Commit des Branches, und nur wenn dessen CI **Required checks** bestanden h
 Ohne Start kein Release. Details: [CI.md](docs/CI.md).
 Für Release Candidates und Entwicklungsstände im Marketplace auf der Seite der
 Integration im Menü **Vorabversionen einschließen** aktivieren; der Release-Titel nennt den Branch.
-Für Beiträge genügt der Abschnitt **New Version** im [Changelog](CHANGELOG.md).
+Für Beiträge genügt eine Datei je Änderung unter [changelog.d](changelog.d/README.md).
 Die vollständige nummerierte Historie steht im Changelog des jeweiligen Release-Tags
-und, bis auf einen gerade erst veröffentlichten Release, auch im Changelog von `main`.
+und nach dem Aufräumen im Anschluss an einen stabilen Release auch im Changelog von `main`.
 
 ## Lizenz
 
