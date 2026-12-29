@@ -3,7 +3,7 @@ from contextlib import ExitStack
 from ipaddress import ip_address
 from datetime import datetime, timedelta, timezone
 import json
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import probatio as vol
 from homeassistant.config_entries import ConfigEntryState
@@ -41,6 +41,12 @@ EOS_ID = '5f0c2a9e-3b7d-4c1e-9a62-0d8f4e7b1c35'
 GENERIC = {'soc': 'sensor.battery_soc', 'charge_power': 'sensor.charge', 'discharge_power': 'sensor.discharge',
            'mode': 'input_select.battery', 'charge_limit': 'input_number.charge', 'discharge_limit': 'input_number.discharge',
            'soc_scale': 'percent'}
+
+
+def inverter(power_w, battery=None):
+    """An inverter as EOS returns it."""
+    return {'device_id': 'inverter1', 'inverter_profile': 'generic-hybrid', 'battery_id': battery,
+            'profile_adjustment': {'nominal_power_w': power_w}, 'effective_nominal_power_w': power_w}
 
 
 class GuidedSetup(HomeAssistantCase):
@@ -952,9 +958,120 @@ class Questions(GuidedSetup):
         loaded = {'draft': {'inverter_power_w': 10000}, 'providers': {}}
         self.assertEqual(guided.fill_draft(loaded, {**answers, 'inverter_kw': 8})['inverter_power_w'], 8000)
         self.assertEqual(guided.fill_draft(loaded, answers)['inverter_power_w'], 9800)
+        self.assertEqual(guided.fill_draft(loaded, {**answers, 'planes': [guided.plane('PV 1', .6, 180, 30)]})['inverter_power_w'], 1000)
         # An inverter EOS already has keeps its power when nothing is entered; without PV nothing is derived.
         self.assertEqual(guided.fill_draft({**loaded, 'inverter_power_w': 10000}, answers)['inverter_power_w'], 10000)
         self.assertEqual(guided.fill_draft(loaded, {**answers, 'planes': []})['inverter_power_w'], 10000)
+
+    async def corrected(self, first, second, unreachable=None, between=None):
+        """Power [W] EOS has for its last inverter after a first try whose planning fails, and after the corrected one.
+
+        ``unreachable``: the answers of a try in between that EOS never gets; ``between``: what happens in EOS
+        before the corrected one."""
+        async def rest(result):
+            result = await self.step(await self.through_devices(result), {'kind': 'fixed', 'price_ct': 32.5})
+            if result['step_id'] == 'feedin':
+                result = await self.step(result, {'kind': 'none'})
+            result = await self.apply(result)
+            return result, list((self.backend.current['devices'].get('inverters') or {'': {}}).values())[-1].get('effective_nominal_power_w')
+        page = {'direction': 'south', 'tilt': 30, 'more': False}
+        self.backend.run_failure = 422
+        result = await self.step(await self.until_site(), {'location': {'latitude': 48.1, 'longitude': 11.6}, 'annual_kwh': 4500})
+        result, before = await rest(await self.step(result, {**page, **first}))
+        self.assertEqual(result['step_id'], 'result_failed')
+        self.backend.run_failure = None
+        for answers, hosts in ((unreachable, set()), (second, None)):
+            if answers is None:
+                continue
+            result = await self.step(await self.step(result, {'next_step_id': 'change'}), {'next_step_id': 'pv'})
+            self.backend.hosts = hosts
+            if between and answers is second:
+                between()
+            result, after = await rest(await self.step(result, {**page, **answers}))
+        self.assertEqual(result['step_id'], 'result')
+        self.manager.async_abort(result['flow_id'])
+        return before, after
+
+    async def test_an_inverter_of_a_failed_try_follows_the_corrected_size_of_the_solar_system(self):
+        for name, first, second, expected in (
+                ('typing error in the size', {'kwp': 1}, {'kwp': 10, 'replace': True}, (1000, 10000)),
+                ('a further roof', {'kwp': 6}, {'kwp': 4}, (6000, 10000)),
+                ('entered power taken back', {'kwp': 6, 'inverter_kw': 3}, {}, (3000, 6000)),
+                ('solar system forgotten', {}, {'kwp': 5}, (10000, 5000)),
+                ('entered power stays', {'kwp': 6}, {'kwp': 9, 'replace': True, 'inverter_kw': 8}, (6000, 8000))):
+            with self.subTest(name=name):
+                self.backend.current['devices']['inverters'] = None
+                self.backend.current['pvforecast'] = {}
+                self.assertEqual(await self.corrected(first, second), expected)
+
+    async def test_an_inverter_eos_had_before_the_setup_keeps_its_power_after_a_failed_try(self):
+        self.backend.current['devices']['inverters'] = {'inverter1': inverter(6000.)}
+        # As large as the first solar system by chance: an empty field leaves it alone, only an entered power changes it.
+        self.assertEqual(await self.corrected({'kwp': 6}, {'kwp': 9, 'replace': True}), (6000, 6000))
+        self.assertEqual(await self.corrected({'kwp': 6}, {'kwp': 9, 'inverter_kw': 8}), (6000, 8000))
+        # Nor does a power entered once make it one of the setup.
+        self.assertEqual(await self.corrected({'kwp': 6, 'inverter_kw': 5}, {'kwp': 9}), (5000, 5000))
+
+    async def test_an_inverter_of_the_setup_next_to_another_or_without_a_power_follows_the_size_too(self):
+        for name, existing in (('of another storage', {'inverter1': inverter(6000., 'battery7')}), ('without a power', {'inverter1': inverter(None)})):
+            with self.subTest(name=name):
+                self.backend.current['devices']['inverters'] = existing
+                self.backend.current['pvforecast'] = {}
+                self.assertEqual(await self.corrected({'kwp': 1}, {'kwp': 10, 'replace': True}), (1000, 10000))
+                if name == 'of another storage':
+                    self.assertEqual(self.backend.current['devices']['inverters']['inverter1']['effective_nominal_power_w'], 6000)
+
+    async def test_a_try_eos_never_got_neither_hides_nor_claims_an_inverter(self):
+        self.assertEqual(await self.corrected({'kwp': 1}, {'kwp': 10, 'replace': True}, unreachable={'kwp': 5, 'replace': True}),
+                         (1000, 10000))
+        self.backend.current['devices']['inverters'] = None
+        self.backend.current['pvforecast'] = {}
+        # Created in EOS by the user meanwhile, as large as the try that was never written.
+        self.assertEqual(await self.corrected({'kwp': 1}, {'kwp': 10, 'replace': True}, unreachable={'kwp': 5, 'replace': True},
+                                              between=lambda: self.backend.current['devices'].update(inverters={'inverter1': inverter(5000.)})),
+                         (1000, 5000))
+
+    def test_a_write_without_an_answer_counts_because_it_may_have_reached_eos(self):
+        class Setup:
+            """EOS keeps 1000 W: the second write is lost."""
+            known, events, refused = None, [], False
+
+            def load(self, hardware, location):
+                return {'draft': {'inverter_id': 'inverter1'}, 'providers': {}, 'inverter_power_w': self.known}
+
+            def preview(self, draft, *_):
+                if self.refused:
+                    raise ValueError
+                self.events.append(draft['inverter_power_w'])
+                return {'token': 'token'}
+
+            def apply(self, token, hardware, before_write):
+                before_write()
+                self.known = self.known or self.events[0]
+                raise TimeoutError
+
+        setup, own = Setup(), {}
+        for kwp in (1, 5, 10):
+            answers = {'latitude': 48.1, 'longitude': 11.6, 'planes': [guided.plane('PV 1', kwp, 180, 30)], 'own_inverters': own,
+                       'tariff': {'kind': 'fixed', 'price_ct': 30}, 'feedin': {'kind': 'none'}}
+            with self.assertRaises(TimeoutError):
+                guided.configure(setup, [], {}, answers, lambda: setup.events.append('before write'))
+        self.assertEqual(setup.events, [1000, 'before write', 5000, 'before write', 10000, 'before write'])
+        # Nothing is written when the preview refuses or the control cannot be released before.
+        answers['planes'] = [guided.plane('PV 1', 7, 180, 30)]
+        with self.assertRaises(OSError):
+            guided.configure(setup, [], {}, answers, Mock(side_effect=OSError))
+        setup.refused = True
+        with self.assertRaises(ValueError):
+            guided.configure(setup, [], {}, answers)
+        self.assertEqual(own, {'inverter1': {1000, 5000, 10000}})
+        # The same power at another inverter says nothing about who wrote it.
+        self.assertFalse(guided.sized_by_setup({'draft': {'inverter_id': 'inverter2'}, 'inverter_power_w': 5000}, own))
+
+    async def test_a_power_changed_in_eos_between_two_tries_stays(self):
+        self.assertEqual(await self.corrected({'kwp': 1}, {'kwp': 10, 'replace': True},
+                                              between=lambda: self.backend.current['devices'].update(inverters={'inverter1': inverter(7000.)})),
+                         (1000, 7000))
 
     async def test_the_solar_page_asks_the_rated_power_once_and_the_summary_names_it(self):
         result = await self.step(await self.until_site(), {'location': {'latitude': 48.1, 'longitude': 11.6},

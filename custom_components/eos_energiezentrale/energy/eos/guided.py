@@ -15,7 +15,7 @@ from urllib.error import HTTPError, URLError
 
 from ..sdk.failures import BackendError
 from ..sdk.http import request
-from .setup import BIDDING_ZONES, MAX_PRICE_ZONES, PLANE_FIELDS
+from .setup import BIDDING_ZONES, MAX_PRICE_ZONES, PLANE_FIELDS, START_INVERTER_W
 
 _LOGGER = logging.getLogger(__name__)
 # Planning with OHMRAKEL42 takes seconds to a minute on small computers; the first run of a fresh EOS also loads
@@ -269,6 +269,23 @@ def grid_fee_patch(answers):
     return result
 
 
+def inverter_w(answers):
+    """Rated power [W] the answers give the inverter: the one entered, else as large as the solar system, so its
+    yield is not cut, else the starting value."""
+    if answers.get('inverter_kw'):
+        return round(float(answers['inverter_kw']) * 1000)
+    planes = answers.get('planes') or []
+    return max(1000, round(sum(float(row['peakpower']) for row in planes) * 1000)) if planes else START_INVERTER_W
+
+
+def sized_by_setup(loaded, own_inverters):
+    """Whether the setup sizes the inverter: EOS knows no power for it, or the one an earlier try of this setup wrote.
+
+    ``own_inverters``: the powers [W] the tries wrote, by inverter (``configure``)."""
+    known = loaded.get('inverter_power_w')
+    return not known or known in own_inverters.get(loaded['draft'].get('inverter_id'), ())
+
+
 def fill_draft(loaded, answers):
     """Draft of ``EOSSetup.load`` with the answers of the setup."""
     draft = dict(loaded['draft'])
@@ -278,11 +295,9 @@ def fill_draft(loaded, answers):
     draft['planes'] = plane_rows(planes, loaded['draft'].get('planes') or [])
     if planes:
         draft['pv_provider'] = provider(providers.get('pvforecast', []), 'PVForecastAkkudoktor')
-    if answers.get('inverter_kw'):
-        draft['inverter_power_w'] = round(float(answers['inverter_kw']) * 1000)
-    elif planes and not loaded.get('inverter_power_w'):
-        # No inverter in EOS yet and no rated power given: as large as the solar system, so its yield is not cut.
-        draft['inverter_power_w'] = max(1000, round(sum(float(row['peakpower']) for row in planes) * 1000))
+    if answers.get('inverter_kw') or sized_by_setup(loaded, answers.get('own_inverters') or {}):
+        # Without an entered power the inverter EOS had before the setup stays.
+        draft['inverter_power_w'] = inverter_w(answers)
     tariff = answers['tariff']
     if tariff['kind'] == CURRENT:
         # Nothing of the price is written: the provider, its zone, fees and taxes stay as they are.
@@ -324,10 +339,18 @@ def fill_draft(loaded, answers):
 
 
 def configure(setup, hardware, location, answers, before_write=lambda: None):
-    """Write the answers to EOS through preview and apply (blocking, executor)."""
+    """Write the answers to EOS through preview and apply (blocking, executor).
+
+    Right before the write the power of an inverter this setup sizes is added to ``answers['own_inverters']``."""
     loaded = setup.load(hardware, location)
-    token = setup.preview(fill_draft(loaded, answers), hardware)['token']
-    return setup.apply(token, hardware, before_write)
+    draft, own = fill_draft(loaded, answers), answers.get('own_inverters')
+    token = setup.preview(draft, hardware)['token']
+
+    def note_and_write():
+        before_write()
+        if own is not None and sized_by_setup(loaded, own):
+            own.setdefault(draft['inverter_id'], set()).add(draft['inverter_power_w'])
+    return setup.apply(token, hardware, note_and_write)
 
 
 def http_detail(error):

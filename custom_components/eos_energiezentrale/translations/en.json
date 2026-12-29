@@ -59,7 +59,7 @@
           "direction": "With an east-west roof you enter each side as its own area.",
           "tilt": "Flat roof about 10°, a usual pitched roof 30–45°. If you do not know: 30.",
           "more": "The next page then asks for that area.",
-          "inverter_kw": "A fixed number from the type plate or the data sheet, e.g. 8 – not a reading. If you do not know it, leave the field empty: the size of the solar system is used."
+          "inverter_kw": "A fixed number from the type plate or the data sheet, e.g. 8 – not a reading. If you do not know it, leave the field empty: the power EOS had before the setup stays, otherwise the size of the solar system is used."
         }
       },
       "tariff": {
@@ -3340,7 +3340,7 @@
           "direction": "With an east-west roof you enter each side as its own area.",
           "tilt": "Flat roof about 10°, a usual pitched roof 30–45°. If you do not know: 30.",
           "more": "The next page then asks for that area.",
-          "inverter_kw": "A fixed number from the type plate or the data sheet, e.g. 8 – not a reading. If you do not know it, leave the field empty: the size of the solar system is used."
+          "inverter_kw": "A fixed number from the type plate or the data sheet, e.g. 8 – not a reading. If you do not know it, leave the field empty: the power EOS had before the setup stays, otherwise the size of the solar system is used."
         }
       },
       "tariff": {

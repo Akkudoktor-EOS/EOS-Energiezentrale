@@ -59,7 +59,7 @@
           "direction": "Con un tejado este-oeste, introduce cada lado como una superficie propia.",
           "tilt": "Tejado plano unos 10°, tejado inclinado normal 30–45°. Si no lo sabes: 30.",
           "more": "La página siguiente pregunta entonces por esa superficie.",
-          "inverter_kw": "Un número fijo de la placa o de la ficha técnica, p. ej. 8; no es una medición. Si no lo sabes, deja el campo vacío: se usa el tamaño de la instalación solar."
+          "inverter_kw": "Un número fijo de la placa o de la ficha técnica, p. ej. 8; no es una medición. Si no lo sabes, deja el campo vacío: se mantiene la potencia que EOS ya tenía antes de la configuración; si no había ninguna, se usa el tamaño de la instalación solar."
         }
       },
       "tariff": {
@@ -3340,7 +3340,7 @@
           "direction": "Con un tejado este-oeste, introduce cada lado como una superficie propia.",
           "tilt": "Tejado plano unos 10°, tejado inclinado normal 30–45°. Si no lo sabes: 30.",
           "more": "La página siguiente pregunta entonces por esa superficie.",
-          "inverter_kw": "Un número fijo de la placa o de la ficha técnica, p. ej. 8; no es una medición. Si no lo sabes, deja el campo vacío: se usa el tamaño de la instalación solar."
+          "inverter_kw": "Un número fijo de la placa o de la ficha técnica, p. ej. 8; no es una medición. Si no lo sabes, deja el campo vacío: se mantiene la potencia que EOS ya tenía antes de la configuración; si no había ninguna, se usa el tamaño de la instalación solar."
         }
       },
       "tariff": {
