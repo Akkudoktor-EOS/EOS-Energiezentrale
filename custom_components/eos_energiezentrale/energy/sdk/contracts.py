@@ -159,6 +159,14 @@ class WallboxReading:
     measurements: Mapping[str, Measurement] = field(default_factory=dict)
     max_phases: int | None = None
     nominal_voltage: float | None = None
+    # The device cannot draw power now (its supply is confirmed off), even if ``watts`` is
+    # missing. Only for consumption and display: control still sees a missing reading.
+    switched_off: bool = False
+
+    @property
+    def consumption_w(self):
+        """Power for consumption, display and history; never a basis for control."""
+        return 0. if self.watts is None and self.switched_off else self.watts
 
     @property
     def max_power_w(self):
