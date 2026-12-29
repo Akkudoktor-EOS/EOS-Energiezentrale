@@ -425,7 +425,7 @@ Sollwert, nicht das Erreichen der gewünschten Leistung. Geräteschutz und Prior
 können die tatsächliche Leistung begrenzen. Eine fehlerhafte oder ausbleibende
 Rückbestätigung wird als Steuerfehler behandelt.
 
-Eine geänderte Vorgabe schreibt das Plugin sofort, eine unveränderte erneuert es alle 60 Sekunden
+Eine geänderte Vorgabe schreibt das Plugin sofort, eine unveränderte erneuert es alle 240 Sekunden
 (`RENEW_S`) und setzt dabei `InOutWRte_RvrtTms` wieder auf 300 Sekunden. Vor jedem Steueraufruf liest
 es die Register: Weichen sie von der Vorgabe ab, etwa nach einem Neustart des Wechselrichters,
 schreibt es sofort. Die Netzladefreigabe `ChaGriSet` schreibt es nur bei einer Änderung. Ohne weitere

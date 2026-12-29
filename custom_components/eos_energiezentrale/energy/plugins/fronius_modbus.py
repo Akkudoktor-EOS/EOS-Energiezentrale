@@ -14,10 +14,12 @@ from ..sdk import (
 
 # Offsets in the SunSpec storage model (124) the plugin writes.
 SETTINGS = {3: "storage_control_mode", 10: "charge_discharge_rate", 13: "rate_timeout", 15: "grid_charging"}
-# The inverter drops the limits this long after the last write, if Home Assistant fails.
+# The inverter drops the limits this long after the last write, if Home Assistant fails. Measured on a
+# GEN24: it then sets StorCtl_Mod to 0 itself, so the next cycle sees an expired command.
 LEASE_S = 300
-# Unchanged limits are written again after this time. It leaves several attempts within the lease.
-RENEW_S = 60
+# Unchanged limits are written again after this time. A failed renewal is repeated in every cycle, which
+# leaves several attempts within the lease.
+RENEW_S = 240
 
 
 def signed(value):

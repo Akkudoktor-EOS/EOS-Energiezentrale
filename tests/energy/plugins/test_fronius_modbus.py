@@ -52,12 +52,12 @@ def clocked():
         yield send, driver, server
 
 
-def test_an_unchanged_command_is_renewed_every_minute_not_in_every_cycle(clocked):
+def test_an_unchanged_command_is_renewed_before_the_lease_ends_not_in_every_cycle(clocked):
     send, _driver, _server = clocked
     assert send(0, "limits", 2500, 1000) == [13, 10, 3]
-    renewals = {seconds: written for seconds in range(5, 305, 5) if (written := send(seconds, "limits", 2500, 1000))}
-    # The lease of 300 s never gets older than a minute.
-    assert renewals == {seconds: [13, 10, 3] for seconds in range(60, 305, 60)}
+    renewals = {seconds: written for seconds in range(5, 965, 5) if (written := send(seconds, "limits", 2500, 1000))}
+    # The lease of 300 s still has a minute left at every renewal.
+    assert renewals == {seconds: [13, 10, 3] for seconds in range(240, 965, 240)}
 
 
 def test_a_changed_command_is_written_at_once_and_grid_charging_only_when_it_changes(clocked):
@@ -66,8 +66,8 @@ def test_a_changed_command_is_written_at_once_and_grid_charging_only_when_it_cha
     assert send(5, "limits", 2500, 1500) == [13, 10, 3]
     assert send(10, "grid_charge", 2500, 0) == [13, 15, 10, 3]
     assert send(15, "grid_charge", 2500, 0) == []
-    assert send(75, "grid_charge", 2500, 0) == [13, 10, 3]
-    assert send(80, "limits", 2500, 0) == [13, 15, 10, 3]
+    assert send(250, "grid_charge", 2500, 0) == [13, 10, 3]
+    assert send(255, "limits", 2500, 0) == [13, 15, 10, 3]
     assert server.registers[server.base + 15] == 0
 
 
@@ -87,9 +87,9 @@ def test_after_a_release_or_a_failed_renewal_the_next_command_is_written(clocked
     assert 13 in send(5, "limits", 2500, 1000)
     with patch.object(driver.client, 'write', side_effect=ModbusError('Modbus write was not acknowledged')):
         with pytest.raises(ModbusError):
-            send(65, "limits", 2500, 1000)
+            send(245, "limits", 2500, 1000)
     # The registers still hold the right values, but the lease was not renewed.
-    assert send(70, "limits", 2500, 1000) == [13, 10, 3]
+    assert send(250, "limits", 2500, 1000) == [13, 10, 3]
 
 
 def test_release_disables_limits_and_restores_original_grid_permission():
