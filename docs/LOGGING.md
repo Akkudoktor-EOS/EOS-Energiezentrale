@@ -250,7 +250,10 @@ wiederholt; `runtime` nennt die Ursache unter `details.reason` mit eigenem Hinwe
 `storage_mode` (Huawei: nicht „Eigenverbrauch maximieren“), `remote_block_unreadable`
 (Deye: Register 1100 liefert `0xFFFF`), `forcible_foreign` (fremde
 erzwungene Ladung/Entladung), `telemetry_missing` (kein gültiger Akkuzustand),
-`device_identity` (anderes Gerät am Anschluss) oder `power_limits_invalid`. Lehnt der
+`device_identity` (anderes Gerät am Anschluss), `protocol_unsupported` (Deye: Protokoll
+älter als V104) oder `power_limits_invalid`. `device_identity` und `protocol_unsupported`
+verhindern schon das Lesen: Sie stehen auch in `plugin_read_failed` unter `details.reason`
+und bei Geräten der Geräteliste in der Messwert-Diagnose der Einstellungen. Lehnt der
 Speicher ein von EOS geplantes Netzladen ab, weil „Laden aus dem Netz“ im Wechselrichter
 ausgeschaltet ist (`reason` `grid_charge_disabled`), läuft die Steuerung dagegen weiter:
 Sie hält den Ladestand (Entladesperre, PV-Laden bleibt möglich), und die Warnung
@@ -668,7 +671,10 @@ If the state of a storage forbids a command, nothing is written and nothing is r
 (Huawei: not "Maximise self-consumption"), `remote_block_unreadable` (Deye: register 1100
 reads `0xFFFF`), `forcible_foreign` (a forced charge/discharge
 from elsewhere), `telemetry_missing` (no valid battery state), `device_identity` (another
-device at the connection) or `power_limits_invalid`. If the storage refuses a grid charge
+device at the connection), `protocol_unsupported` (Deye: protocol older than V104) or
+`power_limits_invalid`. `device_identity` and `protocol_unsupported` already prevent
+reading: they also appear in `plugin_read_failed` under `details.reason` and, for devices
+of the device list, in the source diagnostics of the settings. If the storage refuses a grid charge
 planned by EOS because "Charge from grid" is off in the inverter (`reason`
 `grid_charge_disabled`), control keeps running instead: it holds the state of charge (no
 discharge, PV charging stays possible), and the warning `battery_grid_charge` (ID

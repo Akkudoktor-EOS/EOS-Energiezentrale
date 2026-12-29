@@ -6,6 +6,7 @@ import pytest
 from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_tcp import ModbusError
 from custom_components.eos_energiezentrale.energy.sdk.contracts import UnsupportedFeature
 from custom_components.eos_energiezentrale.energy.control.devices import DeviceSite
+from custom_components.eos_energiezentrale.energy.measurements.diagnostics import source_diagnostics
 from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryCommand
 from custom_components.eos_energiezentrale.energy.control.drivers import BATTERY_DRIVERS, INVERTER_DRIVERS
 
@@ -124,6 +125,21 @@ def test_protocols_before_v104_are_rejected_even_with_a_matching_profile(version
                           lambda:driver.apply(BatteryCommand('grid_charge',1200),{})):
             with pytest.raises(ModbusError,match='protocol V104 or later'): operation()
         assert not server.writes
+
+
+@pytest.mark.parametrize('registers,reason',[({2:0x0103},'protocol_unsupported'),({22:0x0403},'device_identity')])
+def test_a_refused_device_names_its_reason_in_log_and_panel(registers,reason,caplog):
+    with deye() as (driver,server,params):
+        server.registers.update(registers)
+        with pytest.raises(ModbusError): driver.read({},NOW)
+        assert driver.telemetry_status[0]['details']['reason']==reason
+        assert any(f'"reason": "{reason}"' in record.getMessage() for record in caplog.records)
+        # In the device list the other devices keep running; the source diagnostics name the cause.
+        site=DeviceSite(None,[{'id':'deye','name':'Deye','kind':'battery','plugin':'deye_modbus','parameters':params,
+                               'capacity_wh':10000}])
+        site.read({},NOW)
+        device=source_diagnostics({'battery_group':site.site_summary},NOW)['devices'][0]
+        assert (device['available'],device['read_error'],device['read_reason'])==(False,'ModbusError',reason)
 
 
 @pytest.mark.parametrize('mode,charge,discharge,expected',[

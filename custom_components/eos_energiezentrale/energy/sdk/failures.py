@@ -19,7 +19,9 @@ TRANSPORT_REASONS = frozenset({'rejected', 'not_acknowledged', 'readback_mismatc
 # Fixed causes of a device state that forbids a command, found before anything is written
 # (ModbusError.reason of a plugin's precondition check). Retrying does not help.
 DEVICE_STATE_REASONS = frozenset({'device_identity', 'telemetry_missing', 'storage_mode', 'forcible_foreign',
-                                  'power_limits_invalid', 'remote_block_unreadable'})
+                                  'power_limits_invalid', 'remote_block_unreadable', 'protocol_unsupported'})
+# Those of them that already refuse the read; the source diagnostics of the panel name them.
+READ_REASONS = frozenset({'device_identity', 'protocol_unsupported'})
 FIELDS = frozenset({'target_soc', 'pv_target_soc', 'reserve_w', 'regulation_interval_s',
     'battery_min_soc', 'battery_max_soc', 'battery_pv_min_soc', 'battery_pv_wait_s', 'battery_pv_surplus_w',
     'pv', 'fast', 'battery_pv_support', 'battery_pv_start', 'phase_auto', 'fixed_phases', 'schedule', 'departure',

@@ -104,11 +104,11 @@ class DeyeConnection:
             profile=data[22]==TWO_MPPT_THREE_PHASE and data[24] in (0,1)
         if (data[0] not in (0x0005,0x0500) or data[1]!=self.client.unit
                 or rated!=12000 or not profile):
-            self.diagnostics['failure']={**self.context('identity',0,25),'type':'ModbusError'}
-            raise ModbusError('Expected Deye 12 kW three-phase LV / two-MPPT profile')
+            self.diagnostics['failure']={**self.context('identity',0,25),'type':'ModbusError','reason':'device_identity'}
+            raise ModbusError('Expected Deye 12 kW three-phase LV / two-MPPT profile',reason='device_identity')
         if data[2]<PROTOCOL_V104:
-            self.diagnostics['failure']={**self.context('identity',2,1),'type':'ModbusError'}
-            raise ModbusError('Expected Deye protocol V104 or later (register 2)')
+            self.diagnostics['failure']={**self.context('identity',2,1),'type':'ModbusError','reason':'protocol_unsupported'}
+            raise ModbusError('Expected Deye protocol V104 or later (register 2)',reason='protocol_unsupported')
         return rated
 
     def read(self,now):
