@@ -54,6 +54,67 @@ def test_wrong_profile_is_rejected_before_any_write(address,value):
         assert not server.writes
 
 
+V104_IDENTITY={0:0x0005,2:0x0104,22:0xFFFF,23:0,24:6}
+
+
+def v104(server):
+    """Registers of a SUN-12K-SG04LP3-EU on protocol V104 without the remote-control block."""
+    server.registers.update(V104_IDENTITY)
+    server.registers.update(dict.fromkeys(range(1100,1122),0xFFFF))
+
+
+def test_protocol_v104_without_profile_registers_still_provides_measurements():
+    with deye(enabled=False) as (driver,server,_):
+        v104(server)
+        value=driver.read({},NOW)
+        assert (value.soc,value.discharge)==(60,600)
+        assert value.measurements['solar'].value==5000 and value.measurements['grid'].value==1200
+        assert not server.writes
+
+
+@pytest.mark.parametrize('grid,house,ac,charge',[(1940,1931,-82,366),(688,684,-81,404),(-1200,300,1500,0)])
+def test_protocol_v104_combines_the_signed_power_words(grid,house,ac,charge):
+    """The first two rows were read from the device of #198; its feed-in is not confirmed yet."""
+    with deye(enabled=False) as (driver,server,_):
+        v104(server)
+        server.registers[590]=-charge & 65535
+        for low,high,value in ((625,690,grid),(653,659,house),(636,694,ac)): put32(server,low,high,value)
+        value=driver.read({},NOW)
+        assert [value.measurements[key].value for key in ('grid','house_total','inverter_ac')]==[grid,house,ac]
+        assert value.charge==charge
+
+
+@pytest.mark.parametrize('operation',['apply','release'])
+def test_an_unreadable_remote_block_is_named_and_nothing_is_written(operation):
+    with deye() as (driver,server,_):
+        v104(server)
+        with pytest.raises(ModbusError) as raised:
+            driver.apply(BatteryCommand('grid_charge',1200),{}) if operation=='apply' else driver.release({})
+        assert raised.value.reason=='remote_block_unreadable'
+        assert driver.telemetry_status[0]['details']['reason']=='remote_block_unreadable'
+        assert not server.writes and not driver.owns_remote
+
+
+@pytest.mark.parametrize('registers',[
+    {2:0x0104,22:0x0403},        # V104 that fills 22 with another MPPT/phase layout.
+    {2:0x0104,0:0x0300},         # Single-phase hybrid on V104.
+    {2:0x0104,20:0},             # Other rating on V104.
+    {2:0x0105,22:0xFFFF},        # V105 must fill the profile registers.
+    {2:0x0105,24:6},
+    {2:0x0103},                  # Before V104 the AC powers have no high words.
+    {2:0x0103,24:0},
+    {2:0x0100,24:0},
+    {2:0x0000,22:0xFFFF},        # No valid protocol version.
+    {2:0xFFFF,22:0xFFFF,24:6}])
+def test_profile_registers_are_only_waived_for_protocol_v104(registers):
+    with deye(enabled=False) as (driver,server,_):
+        v104(server)
+        server.registers.update(registers)
+        with pytest.raises(ModbusError,match='Expected Deye'):
+            driver.read({},NOW)
+        assert not server.writes
+
+
 @pytest.mark.parametrize('mode,charge,discharge,expected',[
     ('grid_charge',2400,0,-200),('grid_discharge',0,2400,200),
     ('limits',3000,3000,150),('block_discharge',3000,3000,0),('limits',0,0,0)])

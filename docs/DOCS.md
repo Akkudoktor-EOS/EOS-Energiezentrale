@@ -59,9 +59,8 @@ Wie die Regelung mit dem Plugin arbeitet:
   `current_step_a` (Vorgabe 2 A) oder `current_step_percent` (Vorgabe 5 %) des Sollwerts vom
   gemeldeten abweicht, je nachdem, was größer ist; eine schwankende Batteriespannung schreibt ihn
   nicht in jedem Zyklus neu. 0 A, das Maximum (auch bei der Rückgabe) und der Strom, den eine
-  Stützentladung braucht, werden immer sofort und genau geschrieben. Die Diagnose zählt die
-  Schreibvorgänge je Einstellung und Tag (sieben Tage, ohne Entitäten); mehr als 48 an einem Tag
-  schreibt einmal eine Warnung ins Log. Die Spannung für die Umrechnung gilt `voltage_max_age_s`
+  Stützentladung braucht, werden immer sofort und genau geschrieben. Die Befehle zählt die Seite
+  [Schreibbefehle](#schreibbefehle-zählen). Die Spannung für die Umrechnung gilt `voltage_max_age_s`
   (Vorgabe 30 min) als aktuell; danach, bei `unavailable` oder `unknown` rechnet das Plugin mit der
   zuletzt gemessenen weiter (bis zu sieben Tage), die Nennspannung nur bis zur ersten Messung.
   Details in [PLUGINS.md](PLUGINS.md#schreibvorgänge-sparen).
@@ -111,7 +110,10 @@ aufheben, soweit Speichergrenzen und Messwerte das zulassen. Für Fronius gilt
 standardmäßig 4760 W als Lade- und Entladebasis. Netzlimit: 17250 W.
 
 Phasenwechsel benötigen stabilen Überschuss beziehungsweise Mangel über die
-eingestellte Wartezeit (standardmäßig 60 s). Vor dem Umschalten werden frische
+eingestellte Wartezeit (standardmäßig 60 s). Reicht der Überschuss nicht für die aktuellen
+Phasen, sinkt der Strom sofort auf den kleinsten Wert (6 A); nur Stopp und Phasenwechsel warten,
+und erst am Ende der Wartezeit entscheidet sich, welcher von beiden folgt. Lässt die
+Netzbezugsgrenze auch den kleinsten Strom nicht zu, stoppt die Wallbox sofort. Vor dem Umschalten werden frische
 Nullleistungsmessungen nach Abschalten verlangt. Stromauflösung und maximaler
 Strom werden aus der Wallbox-Entität berücksichtigt; 0,1 A sind bei passender
 Geräte-Schrittweite möglich.
@@ -194,6 +196,24 @@ gleichverteilt um ±300 W (±800 W) schwankenden Hauslast ändert sich die Ladel
 23-mal (26-mal) pro Stunde statt etwa 45-mal (110-mal) ohne Haltezeit. Dafür bleibt nach
 einer Kürzung bis zu 5 Minuten Ladeleistung ungenutzt.
 
+Für Fahrzeuge beim Schnell- und Planladen gilt dieselbe Haltezeit (`vehicle_within_import_limit`):
+Kürzen, Stoppen und der Wechsel auf eine Phase wirken sofort. Hat die Grenze die Ladeleistung
+verändert, folgen Erhöhung und Neustart frühestens 300 s später und bleiben 300 W unter der Grenze
+(`VEHICLE_IMPORT_MARGIN_W`). Hat sie auf eine Phase gekürzt, kommen drei Phasen beim Schnell- und
+Planladen frühestens nach 15 Minuten zurück (`THREE_PHASES_HOLD_S`), weil jeder Wechsel das Laden
+unterbricht. Bei im Mittel 4,5 kW freier Leistung, 4,14 kW dreiphasiger Mindestleistung und einer um
+±800 W schwankenden Hauslast startet die Wallbox so in der Simulation etwa 12- bis 16-mal statt rund
+100-mal oder öfter pro Stunde. Dafür lädt das Auto nach einer einzelnen kurzen Lastspitze bis zu
+15 Minuten einphasig. Wurde das Fahrzeug nicht von der Grenze eingeschränkt, folgt es dem Plan ohne
+Haltezeit.
+
+Die Haltezeiten beginnen mit der Kürzung, beim Wechsel auf eine Phase also schon vor dem Umschalten.
+Maßgeblich ist die zuletzt befohlene Leistung, auch wenn die Wallbox ihre Freigabe erst später
+meldet. Ist auch ihr Leistungswert noch älter als der letzte Befehl, kürzt die Regelung das eigene
+Laden bis zu 90 s lang (`VEHICLE_READING_WAIT_S`) nicht, nur weil der Netzzähler es schon enthält;
+liegt der Netzbezug über der Grenze, kürzt sie sofort. Bei einer Wallbox, die nur ein- und
+ausschalten kann, zählt ihre volle Leistung, sobald der Plan sie einschaltet.
+
 ## Einspeisesperre bei negativem Preis
 
 Solange der Einspeisepreis negativ ist, soll die Anlage nichts ins Netz einspeisen. Die
@@ -202,8 +222,8 @@ Energiezentrale liest dafür den Einspeisetarif aus EOS (feste Vergütung oder d
 wird (auch im Probebetrieb). Ist der Preis im aktuellen Zeitabschnitt negativ, oder beginnt in
 den nächsten 120 Sekunden ein negativer Abschnitt (der Speicher-Baustein braucht Zeit zum
 Umschalten), trägt der Speicherbefehl `export_allowed=False`; ein geplantes Entladen ins Netz
-wird zu `limits`. Die Sperre endet am ersten Abschnitt, der nicht negativ ist. Bei einer festen,
-nicht negativen Vergütung sperrt sie nie.
+wird zu `limits`. Die Sperre endet am ersten Abschnitt, der nicht negativ ist. Bei einer festen
+Vergütung sperrt sie nur, wenn diese nach Abzug der in EOS eingetragenen Einspeisegebühr negativ ist.
 
 - Ein Speicher-Baustein, der die Einspeisung sperren kann (derzeit `solarassistant`), setzt dafür
   seine Einstellungen. Alle anderen Bausteine bekommen den Befehl nie; das Panel zeigt dann den
@@ -269,6 +289,45 @@ Eigene Daten liegen unter `.storage/eos_energiezentrale/<config-entry-id>/`.
 Sie werden bei Updates nicht aus dem HACS-Codeverzeichnis überschrieben und sind
 Teil einer vollständigen HA-Konfigurationssicherung. Beim Entfernen der Integration
 bleiben sie zur Wiederherstellung erhalten.
+
+## Schreibbefehle zählen
+
+Die Seite **Schreibbefehle** (`#writes`) zeigt, wie oft die Integration Einstellungen an Geräte
+schickt. Der Zähler beobachtet nur: Er ändert weder, was geschrieben wird, noch wann. Ein Fehler
+beim Zählen oder Speichern wird protokolliert (`write_monitor …`) und erreicht keinen Befehl.
+
+Was zählt: ein Befehl, den das Gerät bestätigt hat oder erreicht haben kann (auch bei ausbleibender
+Antwort). Abgelehnte oder nie gesendete Befehle und alles im Probebetrieb zählen nicht. Erfasst sind
+die Wege über Home-Assistant-Entitäten, Modbus TCP (Deye, Huawei, Victron, Fronius), go-e und
+NRGkick über ihre lokale API, OCPP (Ladeprofil, Ladestart, Messwert-Einstellungen; nie die
+RFID-Kennung) und die Befehle an Haushaltsgeräte.
+
+Nicht erfasst: Änderungen durch andere Programme, die App des Herstellers, Automationen oder
+SolarAssistant selbst, das Schreiben nach EOS (kein Gerät) sowie Plugins mit eigenem Transport, die
+`written` nicht aufrufen. Ruft Home Assistant einen Dienst für eine nicht verfügbare Entität auf,
+ohne einen Fehler zu melden, wird der Befehl mitgezählt.
+
+Wird eine Einstellung eines Speichers oder Wechselrichters an einem Tag (Ortszeit) öfter als 48 Mal
+befohlen, steht einmal je Einstellung und Tag eine Warnung im Log (`write_monitor frequent_writes`).
+Ein stündlicher Planwechsel erzeugt höchstens 24, mehr deutet auf flatternde Werte oder einen Wert,
+der nicht ankommt. Keine Warnung gibt es für Wallboxen, Haushaltsgeräte und Einstellungen, die das
+Gerät nur im Arbeitsspeicher hält. Dieser Zähler steht nur im Arbeitsspeicher und beginnt nach einem
+Neustart neu.
+
+Gespeichert werden Stundensummen (Stunde in UTC, Gerät, Einstellung, Anzahl, davon mit geändertem
+Wert) für 400 Tage und die letzten 100 Befehle mit Wert, in `writes.sqlite3` im Datenverzeichnis der
+Integration. Geschrieben wird höchstens einmal pro Minute und beim Entladen. Ist die Datei gesperrt,
+wird später erneut gespeichert; ist sie beschädigt, ruht nur der Zähler, bis die Integration neu
+geladen wird (Datei dann von Hand entfernen oder wiederherstellen). Nach einem Neustart gilt der erste
+Befehl je Einstellung als geändert.
+
+Die Hochrechnung pro Jahr verwendet die vollen Tage der letzten 30 Tage; der angebrochene erste Tag
+und heute zählen nicht. Eine Haltbarkeit erscheint nur, wo ein Hersteller eine Zahl nennt: Deye nennt
+für über Modbus geschriebene Einstellungen 1.000.000 Zyklen je Einstellung
+([Auskunft des Deye-Supports](https://akkudoktor.net/t/43283)), nur ein geänderter Wert kostet einen.
+Bei `solarassistant` ist das als Angabe von Deye gekennzeichnet, weil dort auch andere Wechselrichter
+angeschlossen sein können. Die Diagnosedatei enthält die Summen je nummeriertem Gerät ohne Namen und
+Werte.
 
 ## Sprache
 
