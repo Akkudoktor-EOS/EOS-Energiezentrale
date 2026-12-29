@@ -147,10 +147,20 @@ class MeteredAdapter:
         try:
             amps=float(commanded.get(self.ids["current"],self.ha.state(self.ids["current"]).get("state")))
             phases=(float(commanded.get(self.ids["phases"],self.ha.state(self.ids["phases"]).get("state")))
-                    if self.ids["phases"] else self.phases)
+                    if self.ids["phases"] else self.fixed_phases())
+            if self.options.get("max_phases",3)==1:
+                phases=1
             return amps*phases*230
         except (KeyError,ValueError,TypeError):
             raise ValueError("Wallbox setpoint cannot be reserved") from None
+    def fixed_phases(self):
+        """Phases without a phase entity: the reported actual phases, else those the plugin names."""
+        feedback=self.ids.get("phase_feedback")
+        try:
+            actual=float(self.ha.state(feedback).get("state")) if feedback else None
+        except (KeyError,ValueError,TypeError,AttributeError):
+            actual=None
+        return actual if actual in (1,3) else self.phases
     def publish_soc(self,*args):
         pass
 

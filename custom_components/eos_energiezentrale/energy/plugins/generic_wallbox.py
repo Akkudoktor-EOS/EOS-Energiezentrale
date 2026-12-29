@@ -1,8 +1,9 @@
 """Generic wallbox: HA entities/helpers drive HA automations or hardware entities.
 
 Only the charging power and a status or plug sensor are needed. Without the entities for the
-release, the current and the phases the wallbox is measured and planned by EOS but never
-controlled (``features.control`` is off): no command is sent and no control entity is missed.
+release and the current the wallbox is measured and planned by EOS but never controlled
+(``features.control`` is off): no command is sent and no control entity is missed. Without a phase
+entity it counts as three-phase.
 """
 import logging
 from dataclasses import replace

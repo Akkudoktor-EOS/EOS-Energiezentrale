@@ -124,6 +124,27 @@ class TestFleetShutdown:
         app.tick(NOW, 0)
         assert switches(ha)[0] == 'on' and app.targets['first'] == 16 * 3 * 230
 
+    @pytest.mark.parametrize(('vehicle', 'feedback', 'phases'), [
+        ({'max_phases': 1}, None, 1),
+        ({}, '1', 1),
+        ({}, '3', 3),
+    ])
+    def test_a_wallbox_without_a_phase_entity_reserves_the_phases_the_vehicle_draws(
+            self, tmp_path, vehicle, feedback, phases):
+        rows = definitions()
+        parameters = {**rows[0]['wallbox_parameters'], 'phase_switching': False}
+        parameters.pop('phases')
+        if feedback is not None:
+            parameters['phase_feedback'] = 'sensor.first_phases_used'
+        rows[0].update(wallbox_type='generic', wallbox_parameters=parameters, **vehicle)
+        app, ha = fleet(tmp_path, rows)
+        if feedback is not None:
+            ha.rows['sensor.first_phases_used'] = {**ha.rows['number.first_phases'], 'state': feedback}
+        app.change_vehicle_settings('first', {'fast': True, 'phase_auto': False})
+        app.set_armed(True)
+        app.tick(NOW, 0)
+        assert switches(ha)[0] == 'on' and app.targets['first'] == 16 * phases * 230
+
     def test_a_switched_socket_is_reserved_with_its_fixed_power(self, tmp_path):
         rows = definitions()
         rows[0].update(wallbox_type='switched_socket', wallbox_parameters=SOCKET)

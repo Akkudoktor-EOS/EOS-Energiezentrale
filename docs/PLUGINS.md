@@ -1501,7 +1501,9 @@ Das Plugin `generic` bindet native HA-Entitäten oder Helfer an:
 
 `enable` und `current` gehören zusammen: beide oder keines. `phases` setzt beide voraus und ist
 nur mit `phase_switching` erforderlich; ohne Phasen-Entität rechnet die Steuerung mit drei
-Phasen (ein einphasig ladendes Fahrzeug bleibt einphasig). Ohne `enable` und `current` wird
+Phasen (ein einphasig ladendes Fahrzeug bleibt einphasig, und eine gültige `phase_feedback`
+gilt). Mit mehreren Wallboxen reserviert sie für diese Wallbox so viele Phasen. Bleibt
+`phase_switching` an, sagt das Formular, dass es ohne Phasen-Entität aus sein muss. Ohne `enable` und `current` wird
 die Wallbox nur gemessen und angezeigt (`WallboxFeatures.control` ist `False`): EOS plant
 das Fahrzeug, der Steuerungsschalter des Fahrzeugs wird nicht angelegt, und das Plugin
 sendet keine Befehle. `charging` kommt dann allein aus der gemessenen Leistung.

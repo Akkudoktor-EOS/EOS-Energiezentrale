@@ -65,8 +65,11 @@ KIND_ERRORS = {'number': 'enter_number', 'boolean': 'pick_on_off', 'choice': 'pi
 # Optional fields of which a plugin needs one or the other (kind, plugin, field the plugin names): left empty, the
 # error says so instead of asking for this one field.
 EITHER_ERRORS = {('wallbox', 'generic', 'status'): 'status_or_plug'}
+# Optional fields a plugin needs only because of the default of another field: left empty, the error names that
+# field, also when both are folded.
+DEFAULT_ERRORS = {('wallbox', 'generic', 'phases'): 'phases_or_no_switching'}
 # Errors the plugin fields can show; every flow that shows plugin fields translates them.
-FIELD_ERRORS = ENTITY_ERRORS | set(KIND_ERRORS.values()) | set(EITHER_ERRORS.values()) | {
+FIELD_ERRORS = ENTITY_ERRORS | set(KIND_ERRORS.values()) | set(EITHER_ERRORS.values()) | set(DEFAULT_ERRORS.values()) | {
     'pick_entity', 'value_rejected', 'advanced_invalid', 'other_page_invalid'}
 
 
@@ -209,13 +212,16 @@ def plugin_field_errors(factory, values, error, shown=None, hidden=()):
     victron = factory.info.identifier == 'victron_modbus'
     if shown is not None and field.key not in {row.key for row in shown}:
         return {'base': 'victron_' + field.key if victron else 'other_page_invalid'}
+    value = values.get(field.key, field.default)
+    default = DEFAULT_ERRORS.get((factory.info.kind, factory.info.identifier, field.key))
+    if default and value in (None, ''):
+        return {'base' if collapsed(field, hidden) else field.key: default}
     if collapsed(field, hidden):
         # The section of the field does not show errors of its own.
         return {'base': 'victron_' + field.key if victron and field.kind != 'json' else 'advanced_invalid'}
     if victron:
         # Victron has its own messages with the allowed values of each field.
         return {field.key: 'victron_' + field.key}
-    value = values.get(field.key, field.default)
     either = EITHER_ERRORS.get((factory.info.kind, factory.info.identifier, field.key))
     if either and value in (None, ''):
         return {field.key: either}
