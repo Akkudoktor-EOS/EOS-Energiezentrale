@@ -199,7 +199,8 @@ einer Kürzung bis zu 5 Minuten Ladeleistung ungenutzt.
 Für Fahrzeuge beim Schnell- und Planladen gilt dieselbe Haltezeit (`vehicle_within_import_limit`):
 Kürzen, Stoppen und der Wechsel auf eine Phase wirken sofort. Hat die Grenze die Ladeleistung
 verändert, folgen Erhöhung und Neustart frühestens 300 s später und bleiben 300 W unter der Grenze
-(`VEHICLE_IMPORT_MARGIN_W`). Hat sie auf eine Phase gekürzt, kommen drei Phasen beim Schnell- und
+(`VEHICLE_IMPORT_MARGIN_W`). Der Abstand gilt nur zur Netzbezugsgrenze: Ist genug Leistung frei, lädt
+das Auto wieder mit voller Leistung. Hat sie auf eine Phase gekürzt, kommen drei Phasen beim Schnell- und
 Planladen frühestens nach 15 Minuten zurück (`THREE_PHASES_HOLD_S`), weil jeder Wechsel das Laden
 unterbricht. Bei im Mittel 4,5 kW freier Leistung, 4,14 kW dreiphasiger Mindestleistung und einer um
 ±800 W schwankenden Hauslast startet die Wallbox so in der Simulation etwa 12- bis 16-mal statt rund

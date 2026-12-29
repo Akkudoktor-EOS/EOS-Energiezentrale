@@ -199,6 +199,30 @@ def test_an_on_off_charger_keeps_the_hold_time_also_for_a_smaller_plan(plant, sh
     assert 1 <= [on for _, on in switched(site)].count(True) <= 12  # Without the hold time 60.
 
 
+@pytest.mark.parametrize('fixed_current', [False, True])
+def test_a_vehicle_gets_its_full_power_back_after_the_hold_time(plant, fixed_current):
+    """The distance is kept to the import limit; the greatest power of the vehicle needs none."""
+    site = plant({'grid_limit_w': 17250}, fast=True, phase_auto=False)
+    driver = site.app.config.wallbox
+    driver.features = replace(driver.features, phase_switching=False, fixed_current=fixed_current)
+    assert site.run(300, 3000)[-1]['car'] == 11040
+    assert site.run(60, 9000)[-1]['car'] == (0 if fixed_current else pytest.approx(8142))
+    rows = site.run(GRID_CHARGE_HOLD_S + 60, 3000)
+    assert rows[-1]['car'] == 11040
+    # Near the limit the distance still counts: 17250 - 6000 - 100 - 300 W leave 15.7 A.
+    site.run(60, 9000)
+    rows = site.run(GRID_CHARGE_HOLD_S + 60, 6000)
+    assert rows[-1]['car'] == (0 if fixed_current else pytest.approx(15.7 * 690))
+
+
+def test_a_pv_surplus_during_planned_charging_does_not_exceed_the_limit_of_the_vehicle(plant):
+    site = plant({'grid_limit_w': 30000, 'max_current_a': 32}, fast=True, phase_auto=False)
+    regulate = site.app.regulate_car
+    site.app.regulate_car = lambda box, live, planned, pv, *rest: regulate(
+        replace(box, maximum=32), live, planned, True, *rest)
+    assert max(row['car'] for row in site.run(400, 1000, pv=25000)) == 11040
+
+
 @pytest.mark.parametrize('seed', range(3))
 def test_a_plan_just_above_three_phases_does_not_change_the_phases_all_the_time(plant, seed):
     site, random = plant({'grid_limit_w': 11000}, fast=True, phase_auto=True), Random(seed)

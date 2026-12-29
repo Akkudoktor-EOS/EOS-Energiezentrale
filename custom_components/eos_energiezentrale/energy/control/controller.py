@@ -2253,7 +2253,8 @@ class Controller:
         # Only what the grid reading contains is free again; storage charging under way is not.
         importable = (self.metered_car(box, sample) + self.import_limit() - grid - 100
                       - self.storage_increase(live.get('battery_charge'), now, grid))
-        hard = min(limit, max(0, importable - self.storage_power.metered_discharge(discharge, sample)))
+        free = max(0, importable - self.storage_power.metered_discharge(discharge, sample))
+        hard = min(limit, free)
         if supported:
             # The storage may go on discharging, but it follows a start only after a while.
             hard = min(limit, max(0, min(importable, box.watts-grid+live['battery_charge']
@@ -2305,10 +2306,11 @@ class Controller:
                 # The grid reading may contain the charge, the wallbox does not report it yet: it is no
                 # other load that the charge has to make room for.
                 others = importable - self.metered_car(box, sample) - self.storage_power.metered_discharge(discharge, sample)
-                hard = max(hard, min(limit, current, current + others))
+                free = max(free, min(limit, current, current + others))
             one_phase = self.phases_cut_at is not None and clock - self.phases_cut_at < THREE_PHASES_HOLD_S
-            hard = vehicle_within_import_limit(
-                hard, current, None if self.car_limited_at is None else clock - self.car_limited_at)
+            # The margin is for the import, not for the greatest power of the vehicle.
+            hard = min(limit, vehicle_within_import_limit(
+                free, current, None if self.car_limited_at is None else clock - self.car_limited_at))
             restricted = hard < wanted
             if not restricted:
                 self.car_limited_at = None
