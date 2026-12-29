@@ -137,7 +137,7 @@
           "home_id": "Home ID (optional)"
         },
         "data_description": {
-          "tibber_token": "You get it at developer.tibber.com: sign in with your Tibber account, it is shown there as \"Access Token\". It only goes to EOS and is not stored in Home Assistant.",
+          "tibber_token": "You get it at developer.tibber.com: sign in with your Tibber account, it is shown there as \"Access Token\". It only goes to EOS and is not stored in Home Assistant. EOS saves it in its configuration file and thus in its backups. To avoid this, first set it in the configuration of the EOS app (see the documentation) and leave this field empty.",
           "home_id": "Only needed if you have several homes at Tibber."
         }
       },
@@ -3422,7 +3422,7 @@
           "home_id": "Home ID (optional)"
         },
         "data_description": {
-          "tibber_token": "You get it at developer.tibber.com: sign in with your Tibber account, it is shown there as \"Access Token\". It only goes to EOS and is not stored in Home Assistant.",
+          "tibber_token": "You get it at developer.tibber.com: sign in with your Tibber account, it is shown there as \"Access Token\". It only goes to EOS and is not stored in Home Assistant. EOS saves it in its configuration file and thus in its backups. To avoid this, first set it in the configuration of the EOS app (see the documentation) and leave this field empty.",
           "home_id": "Only needed if you have several homes at Tibber."
         }
       },
