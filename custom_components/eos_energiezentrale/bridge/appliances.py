@@ -144,8 +144,9 @@ class ApplianceService:
         grid, measured = app.live.get('grid'), app.grid_sample()
         if grid is None or measured is None or not 0 <= (now - measured).total_seconds() < GRID_MAX_AGE_S:
             return 0
-        pending = app.discharge_withdrawn(app.live.get('battery_discharge')) + app.storage_increase(
-            app.live.get('battery_charge'), now, grid) + sum(
+        live = app.vehicle_readings(app.live, now)
+        pending = app.discharge_withdrawn(live.get('battery_discharge')) + app.storage_increase(
+            live.get('battery_charge'), now, grid) + sum(
             vehicle.vehicle_increase(vehicle.wallbox_reading, now) for vehicle in self.coordinator.vehicle_controllers()
             if vehicle.wallbox_reading is not None)
         return app.config.options['grid_limit_w'] - grid - pending

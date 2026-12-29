@@ -10,7 +10,7 @@ from ..energy.adapters.influx import Influx
 from ..energy.sdk.values import number
 from ..energy.control.drivers import BATTERY_DRIVERS, WALLBOX_DRIVERS
 from ..energy.sdk.planning import EOS_PLANNING_OPTION, EOS_PLANNINGS
-from ..energy.sdk.measurements import GRID_SIGN_OPTION, GRID_SIGNS, SENSOR_OPTIONS
+from ..energy.sdk.measurements import GRID_SIGN_OPTION, GRID_SIGNS, MAX_AGE_LIMIT_S, MAX_AGE_OPTIONS, SENSOR_OPTIONS
 from ..energy.control.resources import validate_resources
 
 
@@ -63,6 +63,10 @@ def validate_options(options):
                            ("vehicle_match_window_s", 30, 3600)):
         value = number(options.get(key, {"vehicle_match_window_s": 300, "battery_soc_hold_h": 12}[key]) if key in ("vehicle_match_window_s", "battery_soc_hold_h") else options[key])
         if type(options.get(key)) is bool or value is None or not low <= value <= high:
+            raise ValueError("Invalid technical limit")
+    for key, (_, default) in MAX_AGE_OPTIONS.items():
+        value = number(options.get(key, default))
+        if type(options.get(key)) is bool or value is None or not default <= value <= MAX_AGE_LIMIT_S:
             raise ValueError("Invalid technical limit")
     # 1 for a vehicle with a single-phase on-board charger, otherwise 3.
     if type(options.get("max_phases", 3)) is not int or options.get("max_phases", 3) not in (1, 3):

@@ -10,13 +10,13 @@ class PVAvailability:
         self.small = None
         self.missing_since = None
 
-    def observe(self, states, entity, now):
+    def observe(self, states, entity, now, max_age=45):
         if entity != self.entity:
             self.entity, self.small, self.missing_since = entity, None, None
         raw = reading(states, entity, now, 'solar')
         if raw is not None and raw > 2:
             self.small = None
-        current = reading(states, entity, now, 'solar', 45)
+        current = reading(states, entity, now, 'solar', max_age)
         if current is not None:
             self.missing_since = None
             stamp = report_time(states, entity)

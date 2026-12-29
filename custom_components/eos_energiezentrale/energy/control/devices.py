@@ -167,6 +167,14 @@ class DeviceSite(BatteryDriver):
                 'plugin':describe(driver)})
             samples.append((row,driver,value))
         self.site_summary['devices']=snapshots
+        # Every device has checked its own readings; the combined ones may be as old as the oldest allowed.
+        ages={}
+        for _,driver in self.devices:
+            for key,age in getattr(driver,'_entity_ages',{}).items():
+                ages[key]=max(age,ages.get(key,0))
+        if 'grid' in ages and 'house_total' in self.max_ages:
+            ages['house_total']=self.max_ages['house_total']  # Made of the inverter AC and the grid reading.
+        self._entity_ages=ages
         batteries=[(row,value) for row,_,value in samples if row['kind']=='battery']
         socs=[value.soc if value else None for _,value in batteries]
         soc=socs[0] if len(socs)==1 else None
@@ -305,3 +313,10 @@ def set_soc_hold(driver,seconds):
     driver.soc_hold_s=seconds
     for _,child in getattr(driver,'batteries',()):
         child.soc_hold_s=seconds
+
+
+def set_max_ages(driver,ages):
+    """Apply the raised maximum ages (extended_ages) to a driver and every device of a site."""
+    driver.max_ages=ages
+    for _,child in getattr(driver,'devices',()):
+        child.max_ages=ages

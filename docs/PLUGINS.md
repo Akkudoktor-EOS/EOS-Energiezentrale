@@ -1714,6 +1714,13 @@ Wert wie bisher selbst (der gehaltene Wert ist der Rückgabewert von `entity_rea
 Verbindung (Modbus, HTTP, OCPP) und eigenen Messzeitpunkten sind nicht betroffen: ihr Ladestand gilt
 nur innerhalb von `soc_max_age`, `soc_source` ist dort `'measured'` oder `'none'`.
 
+### Höchstalter der Leistungswerte (`max_ages`)
+
+Die Regelung setzt `max_ages` an Akku- und Wechselrichtertreibern: Messwerttyp → Sekunden, nur für
+Werte, deren Höchstalter über der Vorgabe eingestellt ist (Optionen `*_max_age_s`, siehe
+[DOCS.md](DOCS.md)). `entity_reading` wendet es an; ein Plugin muss dafür nichts tun. Werte, die ein
+Plugin über eine eigene Verbindung liest, behalten die festen Fristen.
+
 ### Zusätzliche Messwerte als Sensoralternative
 
 Die Plugin-API 2 erhält eine additive, optionale Erweiterung. Vorhandene Plugins
@@ -1907,7 +1914,7 @@ liefern. Fehlende, zukünftige oder 120 Sekunden alte Messwerte werden verworfen
 der Messzeitpunkt darf nicht durch den Zeitpunkt des Leseaufrufs ersetzt werden.
 Nur für SoC darf ein Treiber mit `soc_max_age` ein begründetes Meldeintervall bis
 höchstens 360 Sekunden angeben (Victron: 360 s). Standard und Leistungsfrist
-bleiben 120 Sekunden; auch ein Speicherpool validiert jedes Gerät zuerst einzeln.
+bleiben 120 Sekunden (aus Home-Assistant-Entitäten einstellbar, siehe `max_ages`); auch ein Speicherpool validiert jedes Gerät zuerst einzeln.
 Wallbox-Leistungsmessungen ohne aktuelle Zeitmarke werden nicht zur Regelung verwendet.
 Nicht unterstützte Befehle und ungültige Strom-/Leistungsvorgaben werden vor dem
 Hardwareaufruf abgewiesen.

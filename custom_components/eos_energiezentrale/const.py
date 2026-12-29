@@ -1,6 +1,8 @@
 """Integration identity and commissioning defaults."""
 DOMAIN = "eos_energiezentrale"
-DEFAULTS = {'display_transition_s': 30, 'sensor_alignment_s': 10, 'command_settle_s': 60, 'display_hold_s': 900, 'battery_soc_hold_h': 12, 'vehicles': '[]', 'language': 'auto',
+DEFAULTS = {'display_transition_s': 30, 'sensor_alignment_s': 10, 'command_settle_s': 60, 'display_hold_s': 900, 'battery_soc_hold_h': 12,
+ 'grid_max_age_s': 45, 'pv_max_age_s': 45, 'house_max_age_s': 120, 'battery_power_max_age_s': 120,
+ 'vehicles': '[]', 'language': 'auto',
  'eos_url': 'http://homeassistant.local:8503',
  'eos_timeout_s': 10,
  'timezone': 'Europe/Berlin',
@@ -61,7 +63,7 @@ GROUPS = {'connection': ['eos_url', 'eos_planning', 'battery_resource'],
  'grid_limits': ['grid_limit_w', 'pv_peak_w', 'battery_charge_w', 'battery_discharge_w',
                  'allow_battery_export', 'export_block_unknown_price', 'allow_backup_ev_charging'],
  'regulation': ['regulation_interval_s', 'display_transition_s', 'command_settle_s', 'display_hold_s',
-                'battery_soc_hold_h',
+                'battery_soc_hold_h', 'grid_max_age_s', 'pv_max_age_s', 'house_max_age_s', 'battery_power_max_age_s',
                 'phase_wait_s', 'vehicle_match_window_s'],
  'history': ['influx_url', 'influx_database', 'influx_user', 'influx_password', 'influx_password_env'],
  'language_timeout': ['language', 'eos_timeout_s']}

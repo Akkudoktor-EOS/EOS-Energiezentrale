@@ -4,6 +4,7 @@ from dataclasses import replace
 import json
 import re
 
+from ..sdk.measurements import extended_ages
 from ..sdk.states import reading
 from .failsafe import failsafe_inputs
 from .controller import SHARED_BATTERY_SETTINGS, Controller, snapshot_time
@@ -335,7 +336,7 @@ class FleetController(Controller):
         shared_keys=("solar","grid","house_total","heat","price","heat_load")
         opts,rows,shared_sources=resolve_sources(opts,rows,
             ((self.battery_driver,battery),(self.config.wallbox,primary_box)),now,keys=shared_keys,eos_prices=self.eos_prices)
-        grid=reading(rows,opts["grid_entity"],now,"power",45)
+        grid=reading(rows,opts["grid_entity"],now,"power",extended_ages(opts).get("grid",45))
         boxes={key:app.read_control_input(app.config.wallbox,rows,now,'wallbox_read')
                for key,app,_ in self.controllers}
         actual={key:box.watts for key,box in boxes.items()}

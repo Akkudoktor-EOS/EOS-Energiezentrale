@@ -240,6 +240,9 @@ class ApplianceTests(ApplianceCase):
         app.live['battery_discharge'] = 0
         # An old reading is no basis for a start; without a grid meter no limit can be kept.
         self.assertEqual(free(now + timedelta(seconds=90)), 0)
+        # Also with a raised maximum age, which is meant for the storage.
+        app.config.options['grid_max_age_s'] = 900
+        self.assertEqual(free(now + timedelta(seconds=90)), 0)
         app.source_configuration['sources']['grid'] = {'source': None}
         self.assertIsNone(free(now))
 

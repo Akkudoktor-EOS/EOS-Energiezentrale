@@ -3272,11 +3272,19 @@
           "command_settle_s": "Wartefrist auf Messungen nach Ladebefehl (Sekunden)",
           "display_hold_s": "Letzte Messwerte anzeigen für (Sekunden; nur Anzeige)",
           "battery_soc_hold_h": "Letzten Batterie-Ladestand halten für (Stunden; 0 = aus)",
+          "grid_max_age_s": "Höchstalter der Netzleistung (Sekunden)",
+          "pv_max_age_s": "Höchstalter der PV-Leistung (Sekunden)",
+          "house_max_age_s": "Höchstalter des Hausverbrauchs (Sekunden)",
+          "battery_power_max_age_s": "Höchstalter der Speicherleistung (Sekunden)",
           "phase_wait_s": "Stabilitätswartezeit Phasenwechsel (s)",
           "vehicle_match_window_s": "Zeitfenster Fahrzeugerkennung (s)"
         },
         "data_description": {
           "battery_soc_hold_h": "Wie lange ein Ladestand gilt, der nur bei Änderung gemeldet wird. Ohne Plan arbeitet der Speicher im Eigenverbrauch bis zum Mindestladestand; bei unbekanntem Ladestand entlädt er nicht.",
+          "grid_max_age_s": "45 bis 900. Für Quellen, die selten melden, z. B. eine Cloud alle fünf Minuten: mehr als deren Abstand eintragen. Gilt für Werte aus Home-Assistant-Entitäten, für die Anzeige und die Speichersteuerung einschließlich Netzladen. Die Netzbezugsgrenze kann dann bis zum nächsten Messwert überschritten werden. E-Auto-Laden und automatische Gerätestarts behalten die kurze Vorgabe.",
+          "pv_max_age_s": "45 bis 900. Wie bei der Netzleistung.",
+          "house_max_age_s": "120 bis 900. Wie bei der Netzleistung.",
+          "battery_power_max_age_s": "120 bis 900. Wie bei der Netzleistung.",
           "vehicle_match_window_s": "Höchster Abstand zwischen „eingesteckt“ an Wallbox und Fahrzeug für eine automatische Zuordnung."
         }
       },

@@ -5,6 +5,7 @@ from datetime import datetime
 from .contracts import Measurement, PluginContractError
 from .sanitiser import bounded
 from .states import measurement_max_age
+from .values import number
 
 # Unchanged vehicle values may legitimately keep their timestamp for a day;
 # an older report is no basis for charging decisions or diagnostics.
@@ -23,6 +24,28 @@ SOURCES = {
     # CO2 intensity of grid electricity, e.g. Electricity Maps; optional, only for the avoided CO2.
     "co2_intensity": ("co2_entity", "co2", "g/kWh", 7200),
 }
+# Longest time a reading of a Home Assistant entity counts, per option: the readings it covers and the default,
+# which is also the lowest value. For sources that report rarely, e.g. a cloud every five minutes. Vehicle
+# charging and automatic appliance starts keep the defaults (``Controller.vehicle_readings``).
+MAX_AGE_OPTIONS = {
+    'grid_max_age_s': (('grid',), 45),
+    'pv_max_age_s': (('solar',), 45),
+    'house_max_age_s': (('house_total', 'inverter_ac'), 120),
+    'battery_power_max_age_s': (('battery_charge', 'battery_discharge'), 120),
+}
+MAX_AGE_LIMIT_S = 900
+
+
+def extended_ages(options):
+    """Reading -> maximum age in seconds, only for readings whose option is raised above its default."""
+    ages = {}
+    for option, (keys, default) in MAX_AGE_OPTIONS.items():
+        value = number(options.get(option, default))
+        if value is not None and default < value <= MAX_AGE_LIMIT_S:
+            ages.update(dict.fromkeys(keys, int(value)))
+    return ages
+
+
 # House consumption is inverter AC plus the grid meter, read one after the other. A power
 # change between both reads can make the sum slightly negative; that is no load.
 HOUSE_SKEW_W = 200
@@ -51,7 +74,8 @@ def grid_factor(options):
     return -1 if options.get(GRID_SIGN_OPTION) == 'export_positive' else 1
 
 
-def checked_measurements(values, declared, now):
+def checked_measurements(values, declared, now, ages=None):
+    """``ages``: maximum ages that replace the default ones, see ``entity_reading``."""
     if not isinstance(values, Mapping) or values.keys() - set(declared):
         raise PluginContractError("Undeclared plugin measurements")
     result = {}
@@ -63,7 +87,7 @@ def checked_measurements(values, declared, now):
         high = 1000 if key == "price" else limit
         value = bounded(item.value, low, high)
         stamp = item.sample
-        age = SOURCES[key][3] if key in SOURCES else 120
+        age = (ages or {}).get(key, SOURCES[key][3] if key in SOURCES else 120)
         age = measurement_max_age(key, value, age)
         if (not isinstance(stamp, datetime) or stamp.utcoffset() is None
                 or not 0 <= (now - stamp).total_seconds() < age):
