@@ -222,8 +222,8 @@ Energiezentrale liest dafür den Einspeisetarif aus EOS (feste Vergütung oder d
 wird (auch im Probebetrieb). Ist der Preis im aktuellen Zeitabschnitt negativ, oder beginnt in
 den nächsten 120 Sekunden ein negativer Abschnitt (der Speicher-Baustein braucht Zeit zum
 Umschalten), trägt der Speicherbefehl `export_allowed=False`; ein geplantes Entladen ins Netz
-wird zu `limits`. Die Sperre endet am ersten Abschnitt, der nicht negativ ist. Bei einer festen,
-nicht negativen Vergütung sperrt sie nie.
+wird zu `limits`. Die Sperre endet am ersten Abschnitt, der nicht negativ ist. Bei einer festen
+Vergütung sperrt sie nur, wenn diese nach Abzug der in EOS eingetragenen Einspeisegebühr negativ ist.
 
 - Ein Speicher-Baustein, der die Einspeisung sperren kann (derzeit `solarassistant`), setzt dafür
   seine Einstellungen. Alle anderen Bausteine bekommen den Befehl nie; das Panel zeigt dann den

@@ -110,6 +110,7 @@ export interface Balance {
   readonly own_kwh?: Num
   readonly total_cost_eur?: Num
   readonly net_eur?: Num
+  readonly net_correction_eur?: Num
   readonly base_days: number
   readonly base_price_eur_month?: number
   readonly base_segments?: readonly (BasePrice & { readonly start: string; readonly end: string; readonly days: number; readonly cost_eur: number })[]
