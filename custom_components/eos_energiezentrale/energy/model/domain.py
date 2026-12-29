@@ -171,6 +171,10 @@ def battery_command(order, soc, settings, pv_car, grid, discharge, charge, permi
         # planned share, whether it is below or above the limit of the grid connection. Only
         # import above that limit does.
         threshold = settings["grid_limit_w"]
+    elif order.mode == "PEAK_SHAVING":
+        # This mode covers import above the grid limit in any case, see mode_command. With a higher
+        # threshold only the value of the mode would count, which follows every reading.
+        threshold = min(threshold, settings["grid_limit_w"])
     least, greatest = shaving_net
     demand = grid + least
     excess = demand - threshold

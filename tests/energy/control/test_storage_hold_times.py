@@ -68,6 +68,18 @@ def test_peak_shaving_keeps_the_import_below_the_threshold(plant):
     assert len(over) <= 14 and max(over, default=0) <= 5600
 
 
+@pytest.mark.parametrize('threshold', [None, 4000, 5000, 8000])
+def test_the_mode_peak_shaving_holds_its_value_with_any_threshold(plant, threshold):
+    """The mode covers import above the grid limit, also below a higher threshold of EOS."""
+    site, random = plant(grid_limit_w=5000), Random(1)
+    site.battery_plan, site.threshold = ('PEAK_SHAVING', 1), threshold
+    rows = site.run(1800, lambda: 6000 + random.uniform(-300, 300))
+    assert len(writes(rows, STORAGE['discharge_limit'])) <= 20
+    covered = min(threshold or 5000, 5000)
+    # As in test_peak_shaving_keeps_the_import_below_the_threshold.
+    assert sum(row['grid'] > covered for row in rows[1:]) <= 14
+
+
 @pytest.mark.parametrize('limit', [9970, 12000])
 def test_grid_charging_after_a_discharge_is_not_cut_while_it_fits(plant, limit):
     """The meter shows the end of the discharge and the charging power in the same reading."""
