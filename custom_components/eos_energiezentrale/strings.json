@@ -10,7 +10,7 @@
           "eos_url": "Address of EOS"
         },
         "data_description": {
-          "eos_url": "The address you open EOS at in your browser, ending in :8503."
+          "eos_url": "The address Home Assistant reaches EOS at, ending in :8503."
         }
       },
       "zeroconf_confirm": {
@@ -3219,6 +3219,7 @@
           "battery_resource": "Storage in EOS"
         },
         "data_description": {
+          "eos_url": "The address Home Assistant reaches EOS at, ending in :8503. For the add-on from the repository Akkudoktor-EOS/EOS it is `{eos_addon_url}`.",
           "eos_planning": "Who feeds EOS and starts its planning. Choose \"EOS is fed and planned from outside\" when another tool does that: the Energiezentrale then only reads the plan, writes nothing to EOS and creates no setup or runs there.",
           "battery_resource": "The list shows the storages EOS knows."
         }
@@ -4397,7 +4398,7 @@
         "eos_found": "We already looked for it and found EOS: {which}.{configured}\n\nIf the address below is right, just go **Next**.",
         "eos_since": ", running since {since}",
         "eos_configured": "This EOS is already set up. The setup shows what it changes before anything is saved.",
-        "eos_missing": "We already looked for it but found no EOS. If EOS runs as an add-on, the address is `{eos_addon_url}`; if it runs on another computer, that computer's address replaces `homeassistant.local`. No EOS yet? [How to install EOS]({guides}) (German).",
+        "eos_missing": "We already looked for it but found no EOS. If EOS runs as an add-on, check that it is started. If it comes from another repository, the page of the add-on shows the host name; the address is then `{eos_addon_url}`. If it runs on another computer, enter that computer's address, for example `{eos_network_url}`. No EOS yet? [How to install EOS]({guides}) (German).",
         "current": "Currently: {current}.",
         "plane": "{kwp} kWp facing {direction}",
         "planes_so_far": "Already entered: {planes}.",
