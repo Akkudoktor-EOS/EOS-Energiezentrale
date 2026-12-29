@@ -10,7 +10,7 @@ from .controller import SHARED_BATTERY_SETTINGS, Controller, snapshot_time
 from ..eos.measurements import device_samples
 from ..measurements.consumption import ConsumptionBalance, apply_balance, split_vehicles
 from ..sdk.contracts import BatteryCommand
-from ..model.domain import battery_command, house_only, within_import_limit
+from ..model.domain import battery_command, hold_charge, house_only
 from ..sdk.values import instant
 from .devices import close_all
 from .drivers import WALLBOX_DRIVERS
@@ -487,7 +487,10 @@ class FleetController(Controller):
         if grid is None or not (complete or portable_only or unreported_allowed):
             # Without a usable common grid reading nothing is charged from the grid.
             self.import_cut='measurement_missing'
-            command=within_import_limit(command,0,None,None,None,pv_charge_w=opts['battery_charge_w'])
+            if command is not None and command.mode=='grid_charge':
+                # A missing wallbox reading leaves PV charging on, a missing grid or storage reading does not.
+                measured=None not in (grid,battery.discharge,battery.charge)
+                command=hold_charge(opts['battery_charge_w'] if measured else 0)
         else:
             command=self.limit_import(command,grid,battery.discharge,battery.charge,pending,now)
         pv_support=any(app.pv_support.active for _,app,_ in self.controllers)
