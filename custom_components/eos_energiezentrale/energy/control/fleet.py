@@ -483,7 +483,7 @@ class FleetController(Controller):
             any(app.pv_session and app.read_control_input(app.config.wallbox,rows,now,'wallbox_read').charging
                 for _,app,_ in self.controllers),
             grid,*self.metered_storage(battery.discharge,battery.charge,grid),
-            **self.shaving(order,battery,grid,clock))
+            **self.shaving(order,battery,clock))
         planned_command=command
         if grid is None or not (complete or portable_only or unreported_allowed):
             # Without a usable common grid reading nothing is charged from the grid.
@@ -514,6 +514,7 @@ class FleetController(Controller):
     def release_battery(self,states):
         self.battery_driver.release(states)
         self.storage_power.confirmed(None,self.release_time())
+        self.peak_shaving.reset()
         self.storage_log.released()
 
     def pause_vehicles(self,states,now):

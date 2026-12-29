@@ -6,6 +6,7 @@ same import twice. Every estimate here errs towards less free import. No device 
 access here; docs/DOCS.md shows the time line.
 """
 from collections import deque
+from datetime import timedelta
 from math import ceil
 
 from ..model.domain import GRID_CHARGE_HOLD_S
@@ -24,7 +25,9 @@ def reflects(sample, since):
 class PowerTrace:
     """The last readings of one device, to know its power at the time of a grid reading."""
 
-    def __init__(self, size=8):
+    # Enough for a grid reading of the greatest usable age (45 s) and GRID_FEEDBACK_S before it, with
+    # one device reading per 5 s cycle.
+    def __init__(self, size=16):
         self.readings = deque(maxlen=size)
 
     def observe(self, watts, sample):
@@ -37,6 +40,15 @@ class PowerTrace:
         if moment is None:
             return None
         return next((watts for sample, watts in reversed(self.readings) if sample <= moment), None)
+
+    def settling(self, moment):
+        """Powers a grid reading of time ``moment`` may show: it can lag by ``GRID_FEEDBACK_S``."""
+        if moment is None or not self.readings:
+            return []
+        start = moment - timedelta(seconds=GRID_FEEDBACK_S)
+        earlier = [watts for sample, watts in self.readings if sample <= start][-1:]
+        return (earlier + [watts for sample, watts in self.readings if start < sample <= moment]
+                or [self.readings[0][1]])
 
 
 def metered_power(watts, measured_at, grid_at, *, since, before_w, reduced_at, target_w,
@@ -74,8 +86,8 @@ class StoragePower:
         self.charge_w, self.charge_since, self.charge_before_w, self.charge_grid_w = 0, None, 0, None
         # Time and power of the last confirmed reduction, and time of the current storage reading.
         self.reduced_at = self.reduced_w = self.measured_at = None
-        # Charging power the storage reported recently, see PowerTrace.
-        self.trace = PowerTrace()
+        # Charging and discharging power the storage reported recently, see PowerTrace.
+        self.trace, self.discharge_trace = PowerTrace(), PowerTrace()
         # Permitted discharge (None: the storage decides), time of its last cut, discharge, charge
         # and grid reading before it.
         self.allowed_w, self.discharge_since, self.discharge_before_w = None, None, 0
@@ -95,12 +107,12 @@ class StoragePower:
             for name in ('charge_since', 'charge_changed_at', 'discharge_since', 'reduced_at'):
                 if (moment := getattr(self, name)) is not None:
                     setattr(self, name, moment - by)
-            self.trace = PowerTrace()
+            self.trace, self.discharge_trace = PowerTrace(), PowerTrace()
         self.cycle_at = now
 
     def state(self):
         """The command state without the readings, see ``withdraw``."""
-        return {key: value for key, value in vars(self).items() if key != 'trace'}
+        return {key: value for key, value in vars(self).items() if key not in {'trace', 'discharge_trace'}}
 
     def withdraw(self, state):
         """Undo ``sending`` of a command the storage refused before writing anything."""
@@ -111,10 +123,11 @@ class StoragePower:
         charge = command.charge_w if command is not None and command.mode == 'grid_charge' else 0
         return charge, None if command is None else command.discharge_w
 
-    def observe(self, charge, sample):
+    def observe(self, charge, sample, discharge=None, discharge_sample=None):
         """The storage reading of this cycle."""
         self.measured_at = sample
         self.trace.observe(charge, sample)
+        self.discharge_trace.observe(discharge, discharge_sample or sample)
 
     def sending(self, command, now, sample, charge, discharge, grid=None):
         """Before a command: more import counts at once, as it may arrive without an answer."""
@@ -188,21 +201,22 @@ class StoragePower:
                 return discharge
         return max(discharge, self.discharge_before_w)
 
-    def shaving_discharge(self, discharge, sample, charge=None, grid=None):
-        """Discharge in the grid reading for peak shaving, which holds a value that is too high.
+    def shaving_net(self, discharge, charge, sample, commanded=True):
+        """Least and greatest discharge minus charging power the grid reading can contain.
 
-        A storage that reports later than the meter still names its former power after a cut. Once
-        the meter can show the cut, no more than the permitted discharge counts; otherwise the end
-        of a discharge would look like new import and start the next one."""
-        metered = self.metered_discharge(discharge, sample, charge, grid)
-        if metered is None or self.allowed_w is None or metered <= self.allowed_w + GRID_RISE_MARGIN_W:
-            return metered
-        shown = reflects(sample, self.discharge_since)
-        if not shown and None not in (grid, self.discharge_grid_w, sample) and sample >= self.discharge_since:
-            change = (self.discharge_before_w - self.allowed_w
-                      + max(0, max(charge or 0, self.charge_w) - self.discharge_charge_w))
-            shown = grid - self.discharge_grid_w >= change - GRID_RISE_MARGIN_W
-        return self.allowed_w if shown else metered
+        While meter and storage may still show different states, a change of the storage must neither
+        look like new import nor like the end of a peak: peak shaving holds its value for minutes.
+        ``commanded`` False: the storage does not follow the commands (shadow mode), only its own
+        readings count."""
+        if discharge is None or charge is None:
+            return None
+        discharges, charges = self.discharge_trace.settling(sample), self.trace.settling(sample)
+        least = min(discharges, default=discharge)
+        if commanded and self.allowed_w is not None:
+            # After a cut the storage may still report its former power, the grid meter no longer.
+            least = min(least, self.allowed_w)
+        return (least - max(charges, default=charge),
+                max(discharges, default=discharge) - min(charges, default=charge))
 
 
 # The discharge permitted for peak shaving is a multiple of this.
@@ -212,31 +226,40 @@ PEAK_SHAVING_STEP_W = 100
 class PeakShavingHold:
     """Discharge permitted to keep the import below a threshold, without following every reading.
 
-    More import is covered at once. Less discharge, also the end of peak shaving, only follows
-    ``GRID_CHARGE_HOLD_S`` after the last change: every new limit is a device command, and near
+    More import is covered as soon as the readings prove it. Less discharge, also the end of peak
+    shaving, only follows ``GRID_CHARGE_HOLD_S`` after the last change: every new limit is a device command, and near
     the threshold the storage would switch its mode all the time. The value only holds for the
     instruction and thresholds it was found with, see ``follow``.
     """
 
     def __init__(self):
+        self.reset()
+
+    def reset(self):
+        """The storage was handed back: the next control starts without a held value."""
         self.watts, self.changed_at, self.basis = 0, None, None
 
-    def follow(self, order, grid_limit_w):
+    def follow(self, order, grid_limit_w, commanded=True):
         """Before ``permit`` in every cycle: another instruction or threshold ends the held value.
 
-        A new plan with the same instruction keeps it."""
+        A new plan with the same instruction keeps it. ``commanded`` False: shadow mode, whose value
+        is none for the storage once it is controlled."""
         basis = None if order is None else (order.mode, order.factor, order.discharge_ceiling,
-                                            order.peak_shaving_w, grid_limit_w)
+                                            order.peak_shaving_w, grid_limit_w, commanded)
         if basis != self.basis:
             self.watts, self.changed_at, self.basis = 0, None, basis
 
-    def permit(self, required, most=None, *, clock):
+    def permit(self, required, possible=None, most=None, *, clock):
         """Permitted discharge for ``required`` W above the threshold at the monotonic time ``clock``.
 
-        A held value above ``most`` ends at once."""
-        target = max(0, ceil(required / PEAK_SHAVING_STEP_W) * PEAK_SHAVING_STEP_W)
+        ``possible`` is what may be needed as long as the readings do not agree yet, by default
+        ``required``: the value never falls below it. A held value above ``most`` ends at once."""
+        needed, lowest = (max(0, ceil(watts / PEAK_SHAVING_STEP_W) * PEAK_SHAVING_STEP_W)
+                          for watts in (required, required if possible is None else possible))
         held = (self.changed_at is not None and clock - self.changed_at < GRID_CHARGE_HOLD_S
                 and (most is None or self.watts <= most))
-        if target > self.watts or target < self.watts and not held:
-            self.watts, self.changed_at = target, clock
+        if needed > self.watts:
+            self.watts, self.changed_at = needed, clock
+        elif lowest < self.watts and not held:
+            self.watts, self.changed_at = lowest, clock
         return self.watts

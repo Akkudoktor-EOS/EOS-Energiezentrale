@@ -1,14 +1,19 @@
 """Storage commands near a threshold: more import is covered at once, everything else waits."""
+from datetime import timedelta
 from functools import partial
+import json
 from random import Random
+from unittest.mock import Mock
 
 import pytest
 
+from custom_components.eos_energiezentrale.energy.control.fleet import create_controller
 from custom_components.eos_energiezentrale.energy.control.storage_power import PeakShavingHold
 from custom_components.eos_energiezentrale.energy.model.domain import (
     GRID_CHARGE_HOLD_S, Instruction, battery_command)
-from helpers.common import NOW
-from helpers.plant import Plant, STORAGE, writes
+from helpers.common import DEFAULTS, instruction, NOW, temporary_project_directory
+from helpers.controller import definitions, LocalHA
+from helpers.plant import Plant, RATED_W, STORAGE, writes
 
 
 @pytest.fixture
@@ -32,6 +37,16 @@ def test_peak_shaving_covers_more_import_at_once_and_less_after_the_hold_time():
     assert hold.permit(-200, clock=15 + 2 * GRID_CHARGE_HOLD_S) == 0
 
 
+def test_peak_shaving_only_follows_what_the_readings_prove():
+    hold = PeakShavingHold()
+    # 300 W are needed for certain, up to 1500 W are possible as long as the readings disagree.
+    assert hold.permit(300, 1500, clock=0) == 300
+    assert hold.permit(1000, 1500, clock=5) == 1000
+    assert hold.permit(-500, 800, clock=5 + GRID_CHARGE_HOLD_S) == 800
+    assert hold.permit(-500, 2000, clock=5 + 2 * GRID_CHARGE_HOLD_S) == 800
+    assert hold.permit(-500, -400, clock=5 + 2 * GRID_CHARGE_HOLD_S) == 0
+
+
 @pytest.mark.parametrize('house, amplitude', [(6000, 100), (6000, 300), (5000, 300), (5000, 800)])
 @pytest.mark.parametrize('mode', ['NON_EXPORT', 'FORCED_CHARGE'])
 def test_peak_shaving_writes_the_storage_only_a_few_times_per_hour(plant, mode, house, amplitude):
@@ -48,8 +63,9 @@ def test_peak_shaving_keeps_the_import_below_the_threshold(plant):
     site.battery_plan, site.threshold = ('NON_EXPORT', 1), 5000
     rows = site.run(1800, lambda: 6000 + random.uniform(-300, 300))
     over = [row['grid'] for row in rows[1:] if row['grid'] > 5000]
-    # Only in the cycle in which the load rises above everything seen before.
-    assert len(over) <= 12 and max(over, default=0) <= 5600
+    # In the cycle in which the load rises above everything seen before, and up to 10 s longer if
+    # the storage has just changed its power: until then the meter may not show that change.
+    assert len(over) <= 14 and max(over, default=0) <= 5600
 
 
 @pytest.mark.parametrize('limit', [9970, 12000])
@@ -101,6 +117,157 @@ def test_a_late_reading_does_not_keep_the_storage_discharging(tmp_path, late, ho
     site.run(30, 7000)
     site.run(3600, house)
     assert needed <= site.discharged(360) <= needed + 100
+
+
+GRID, STORED = 'grid_entity', (STORAGE['charge_power'], STORAGE['discharge_power'])
+
+
+@pytest.fixture(params=[(5, 5), (10, 5), (15, 5), (40, 5), (5, 15), (10, 15)], ids='meter {0[0]} s, storage {0[1]} s'.format)
+def slow_plant(plant, request):
+    """A site whose grid meter and storage report only every few seconds."""
+    def build(**options):
+        site = plant(**options)
+        meter, storage = request.param
+        site.report_every_s = {site.options[GRID]: meter, **dict.fromkeys(STORED, storage)}
+        return site
+    return build
+
+
+@pytest.mark.parametrize('mode, factor, options', [
+    ('NON_EXPORT', 1, {}), ('FORCED_CHARGE', .4, {}), ('PEAK_SHAVING', 1, {'grid_limit_w': 5000})])
+def test_slow_readings_do_not_raise_the_discharge_above_the_need(slow_plant, mode, factor, options):
+    site = slow_plant(**options)
+    site.battery_plan, site.threshold = (mode, factor), None if options else 5000
+    site.run(60, 3000)
+    rows = site.run(600, 6000)
+    assert max(row['discharge'] for row in rows) == 1000
+    assert {row['grid'] for row in rows[8:]} == {5000}
+
+
+@pytest.mark.parametrize('late_meter, storage', [(1, 5), (2, 5), (2, 15)])
+def test_a_late_meter_does_not_raise_the_discharge_above_the_need(tmp_path, late_meter, storage):
+    site = LatePlant(tmp_path / 'site')
+    site.late_meter, site.report_every_s = late_meter, dict.fromkeys(STORED, storage)
+    site.app.set_armed(True)
+    site.battery_plan, site.threshold = ('NON_EXPORT', 1), 5000
+    site.run(60, 3000)
+    site.run(120, 6000)
+    site.run(120, 6300)
+    # The first readings show what the storage did before it was controlled.
+    controlled = [discharge for _, discharge, _ in site.seen[12:]]
+    assert max(controlled) == controlled[-1] == 1300
+
+
+def test_peak_shaving_goes_on_when_the_system_clock_is_set_back(plant):
+    site = plant()
+    site.battery_plan, site.threshold = ('NON_EXPORT', 1), 5000
+    site.run(120, 6000)
+    site.clock_offset = -60
+    # The load rises by 100 W every 30 s; each step is covered in the next cycle.
+    rows = site.run(300, lambda: 6000 + 100 * ((site.seconds - 120) // 30))
+    assert max(row['grid'] for row in rows) <= 5100
+
+
+def test_short_peaks_do_not_discharge_more_with_a_slow_meter(slow_plant):
+    site = slow_plant()
+    site.battery_plan, site.threshold = ('NON_EXPORT', 1), 5000
+    rows = [row for _ in range(3) for row in site.run(30, 6000) + site.run(570, 3000)]
+    # Each peak holds its 1000 W for 300 s and up to one report of the meter longer.
+    assert sum(row['discharge'] for row in rows) * 5 <= 3 * 1000 * (GRID_CHARGE_HOLD_S + 40)
+
+
+def test_a_load_that_falls_with_the_end_of_peak_shaving_does_not_start_it_again(slow_plant):
+    site = slow_plant()
+    site.battery_plan, site.threshold = ('NON_EXPORT', 1), 5000
+    site.run(60, 3000)
+    site.run(60, 6000)
+    load, rows = 4700, []
+    for _ in range(120):
+        rows.append(site.step(load))
+        if 'Block Discharging' in writes(rows[-1:], STORAGE['mode']):
+            load = 4550
+    assert load == 4550 and writes(rows, STORAGE['mode']) == ['Block Discharging']
+
+
+def test_peak_shaving_starts_anew_after_control_was_switched_off(plant):
+    site = plant()
+    site.battery_plan, site.threshold = ('NON_EXPORT', 1), 3000
+    assert site.run(30, 7000)[-1]['discharge'] == 4000
+    site.app.set_armed(False)
+    site.run(15, 2000)
+    site.app.set_armed(True)
+    # The first cycle still shows what the storage does on its own.
+    assert {row['discharge'] for row in site.run(60, 2000)[1:]} == {0}
+
+
+def test_peak_shaving_in_shadow_mode_counts_what_the_storage_does_on_its_own(tmp_path):
+    """The storage does not follow the recorded commands: its own discharge covers the house."""
+    site = Plant(tmp_path / 'site')
+    site.app.set_control(battery='shadow')
+    site.battery_plan, site.threshold = ('NON_EXPORT', 1), 5000
+    site.run(60, 4000)
+    # The storage discharges 4760 W by itself, so the grid shows 1240 W; without it, it would be 6000 W.
+    rows = site.run(60, 6000)
+    assert {(row['discharge'], row['grid']) for row in rows} == {(RATED_W, 6000 - RATED_W)}
+    command = site.app.shadow.view('battery')['commands'][0]
+    assert float(command['writes'][STORAGE['discharge_limit']]) == 1000
+    # Switched on, the value found in shadow mode does not count: 4500 W need no discharge.
+    site.app.set_control(battery=True)
+    assert {row['discharge'] for row in site.run(60, 4500)[1:]} == {0}
+
+
+@pytest.fixture
+def fleet():
+    """Two vehicles on one storage; ``cycle`` returns the storage command for these readings."""
+    with temporary_project_directory() as directory:
+        options = {**DEFAULTS, 'vehicles': json.dumps(definitions()), 'heat_entity': '', 'phase_wait_s': 10}
+        ha = LocalHA(options)
+        app = create_controller(ha, options, directory)
+        app.config.eos = Mock()
+        app.config.eos.solution.return_value = {}
+        app.battery_driver.apply, app.battery_driver.release = Mock(), Mock()
+        ha.rows[options['pv_entity']]['state'] = '0'
+
+        def cycle(seconds, grid, discharge, *, grid_age=0, threshold=5000):
+            now = NOW + timedelta(seconds=seconds)
+            for entity, row in ha.rows.items():
+                reported = now - timedelta(seconds=grid_age if entity == options[GRID] else 0)
+                row['last_reported'] = row['last_updated'] = reported.isoformat()
+            ha.rows[options[GRID]]['state'] = str(grid)
+            ha.rows[STORAGE['discharge_power']]['state'] = str(discharge)
+            app.config.eos.plan.return_value = {
+                'generated_at': now.isoformat(), 'id': 'plan-ohmrakel42@test', 'instructions': [
+                    {**instruction(NOW, 'NON_EXPORT'), 'peak_shaving_threshold_w': threshold},
+                    *({**instruction(NOW, 'IDLE', 0), 'resource_id': row['resource']} for row in definitions())]}
+            app.tick(now, seconds)
+            return app.battery_driver.apply.call_args.args[0]
+        cycle.app = app
+        app.set_armed(True)
+        yield cycle
+
+
+def test_a_fleet_covers_a_peak_with_the_power_it_needs_and_holds_it(fleet):
+    assert fleet(0, 3000, 0).mode == 'block_discharge'
+    assert fleet(5, 6000, 0).discharge_w == 1000
+    # The storage already discharges, the grid reading is still the one before.
+    assert fleet(10, 6000, 1000, grid_age=5).discharge_w == 1000
+    assert fleet(20, 5000, 1000).discharge_w == 1000
+    assert fleet(25, 3000, 1000).discharge_w == 1000
+    assert fleet(5 + GRID_CHARGE_HOLD_S, 3000, 1000).mode == 'block_discharge'
+
+
+def test_a_grid_reading_older_than_every_storage_reading_does_not_count_a_new_discharge(fleet):
+    # A grid reading counts for almost 45 s; until the next one the discharge stays.
+    assert [fleet(age, 6000, 1000 if age else 0, grid_age=age + 4).discharge_w
+            for age in range(0, 41, 5)] == [1000] * 9
+
+
+def test_a_fleet_starts_peak_shaving_anew_after_control_was_switched_off(fleet):
+    fleet(0, 3000, 0)
+    assert fleet(5, 6000, 0).discharge_w == 1000
+    fleet.app.set_armed(False)
+    fleet.app.set_armed(True)
+    assert fleet(10, 3000, 0).mode == 'block_discharge'
 
 
 SETTINGS = {'battery_charge_w': 5000, 'battery_discharge_w': 5000, 'battery_min_soc': 10, 'battery_max_soc': 95,
