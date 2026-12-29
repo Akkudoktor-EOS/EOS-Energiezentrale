@@ -12,8 +12,10 @@
 wohin er fließt und was er kostet. EOS plant nach PV-Prognose, Verbrauch und Strompreis; die
 Energiezentrale setzt den Plan an deinen Geräten um.
 
-**Geschaltet wird erst, wenn du die Steuerung einschaltest.** Nach der Einrichtung siehst du nur
-Messwerte und den Plan.
+**Speicher und Wallbox werden erst gesteuert, wenn du die Steuerung einschaltest.** Nach der Einrichtung
+siehst du nur Messwerte und den Plan. Einzige Ausnahme sind Haushaltsgeräte: Erlaubst du einem Gerät den
+automatischen Start (anfangs aus, auch in der Einrichtung wählbar), startet es nach Plan,
+[unabhängig von der Steuerung von Speicher und Wallbox](docs/de/devices.md#haushaltsgeräte-anlegen-und-einplanen).
 
 ![Übersicht mit Energiefluss, EOS-Plan und Tageswerten](docs/screenshots/overview.jpg)
 
@@ -61,9 +63,11 @@ Auf einem neuen EOS-Server kann er bis zu drei Minuten dauern.
 ## Erste Schritte
 
 1. **EOS Energiezentrale** in der Seitenleiste öffnen und prüfen, ob die Messwerte stimmen.
-2. Optional: im Panel unter **Einstellungen → System → Gerätesteuerung** für Speicher oder E-Auto-Laden
-   den **Probebetrieb** wählen. Er berechnet und protokolliert jeden Befehl, sendet aber keinen. So
-   kannst du ihn mit deiner bisherigen Steuerung vergleichen.
+2. Optional, wenn dein Gerät ihn unterstützt: im Panel unter **Einstellungen → System → Gerätesteuerung**
+   für Speicher oder E-Auto-Laden den **Probebetrieb** wählen. Er berechnet und protokolliert jeden
+   Befehl, sendet aber keinen. So kannst du ihn mit deiner bisherigen Steuerung vergleichen. Für direkt
+   angebundene Geräte wie Fronius GEN24, Victron GX und NRGkick gibt es ihn nicht; der go-e Charger
+   unterstützt ihn. [Mehr zum Probebetrieb](docs/de/control.md#probebetrieb-mitrechnen-ohne-zu-schreiben)
 3. **Steuerung übernehmen** wählen, wenn alles passt. Du kannst die Steuerung jederzeit zurückgeben.
 
 ## Unterstützte Geräte

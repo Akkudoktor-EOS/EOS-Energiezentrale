@@ -12,7 +12,10 @@ according to the plan of [Akkudoktor EOS](https://github.com/Akkudoktor-EOS/EOS)
 your energy comes from, where it goes and what it costs. EOS plans from your PV forecast, consumption
 and electricity price; the Energiezentrale carries the plan out on your devices.
 
-**Nothing is switched until you turn control on.** After the setup you only see measurements and the plan.
+**Your battery and wallbox are not controlled until you turn control on.** After the setup you only see
+measurements and the plan. The one exception is household appliances: if you allow automatic start for an
+appliance (off by default, also offered during setup), it starts as planned
+[regardless of battery and wallbox control](docs/en/devices.md#adding-and-scheduling-household-appliances).
 
 ![Overview with energy flow, EOS plan and today's figures](docs/screenshots/overview.jpg)
 
@@ -58,9 +61,11 @@ up to three minutes on a new EOS server.
 ## First steps
 
 1. Open **EOS Energiezentrale** in the sidebar and check that the measurements are right.
-2. Optional: choose **Shadow mode** for the battery or EV charging under **Settings → System → Device
-   control** in the panel. It calculates and records every command but sends none, so you can compare it
-   with your current control.
+2. Optional, if your device supports it: choose **Shadow mode** for the battery or EV charging under
+   **Settings → System → Device control** in the panel. It calculates and records every command but sends
+   none, so you can compare it with your current control. It is not available for devices connected
+   directly, such as Fronius GEN24, Victron GX and NRGkick; the go-e Charger supports it.
+   [More about shadow mode](docs/en/control.md#shadow-mode-calculate-without-writing)
 3. Select **Take control** when you are satisfied. You can hand control back at any time.
 
 ## Supported devices

@@ -18,7 +18,8 @@ Doku gehört zum Änderungsumfang. Nur die Stellen ändern, die das neue Verhalt
 | Projektstruktur, Arbeitsweise | `CONTRIBUTING.md` (Quell-/Teststruktur), `AGENTS.md`, dieser Skill, `tests/tooling/test_architecture.py` |
 
 Regeln:
-- Dateipfade in Texten und Links stimmen mit dem Repository überein; relative Links und die
-  Abschnitte beider Sprachen prüft `tests/tooling/test_docs.py`.
+- Dateipfade in Texten und Links stimmen mit dem Repository überein; relative Links in den
+  READMEs und in `docs/` sowie die Abschnitte beider Sprachen prüft `tests/tooling/test_docs.py`,
+  Links in allen übrigen Markdown-Dateien (etwa `CONTRIBUTING.md`, `AGENTS.md`) `scripts/checks.py`.
 - Keine maschinenabhängigen absoluten Pfade, keine privaten Daten, keine Tester-Namen.
 - Bei Umbenennungen und Verschiebungen alle Verweise mitziehen (`git grep -n "<alter Pfad>"`).
