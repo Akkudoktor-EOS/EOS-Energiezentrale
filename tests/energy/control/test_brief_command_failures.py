@@ -64,6 +64,7 @@ def test_brief_device_failures():
     for error in (ModbusError('no', exception_code=3, reason='rejected'),
                   ModbusError('no', reason='rejected'), ModbusError('bad', reason='invalid_response'),
                   ModbusError('mode', reason='storage_mode'),
+                  ModbusError('ess', exception_code=10, reason='ess_service_missing'),
                   ValueError('invalid')):
         assert not brief_device_failure(error)
 
@@ -90,6 +91,15 @@ def test_a_failed_command_names_its_cause_in_diagnostics_and_notice(error, reaso
     assert details.get('exception_code') == getattr(error, 'exception_code', None)
     view = view_state({'errors': {'runtime': type(error).__name__}, 'error_details': {'runtime': details}}, NOW)
     assert next(row for row in view['notices'] if row['code'] == 'runtime')['message'] == message
+
+
+def test_a_pause_for_a_missing_ess_service_names_it_and_other_pauses_keep_the_general_text():
+    for error, message in ((ModbusError('ess', exception_code=10, reason='ess_service_missing'),
+                            'notice.control_resume_ess_service_missing'),
+                           (ModbusError('gone', exception_code=10, reason='rejected'), 'notice.control_resume')):
+        view = view_state({'errors': {'control_resume': 'ModbusError'},
+                           'error_details': {'control_resume': failure_details(error)}}, NOW)
+        assert next(row for row in view['notices'] if row['code'] == 'control_resume')['message'] == message
 
 
 def test_a_failed_huawei_write_is_kept_in_the_diagnostics_without_values():

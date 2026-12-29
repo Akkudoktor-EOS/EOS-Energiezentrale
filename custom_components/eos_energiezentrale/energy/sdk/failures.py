@@ -13,13 +13,16 @@ REASONS = frozenset({'unknown_fields', 'invalid_type', 'out_of_range', 'battery_
     'invalid_appliance', 'invalid_entity', 'entity_unavailable', 'entity_required', 'entity_in_use', 'window_too_short', 'appliance_running',
     'appliance_missing', 'too_many_appliances', 'appliances_unsupported', 'appliances_unreadable',
     'program_required', 'program_missing', 'release_missing', 'appliance_not_ready', 'power_on_unanswered',
-    'planning_failed', 'no_plan', 'run_timeout', 'measurement_check_unconfirmed', 'eos_external_planning'})
+    'planning_failed', 'no_plan', 'run_timeout', 'goals_conflict', 'measurement_check_unconfirmed', 'eos_external_planning'})
 # Fixed causes of a failed Modbus request (_modbus_tcp.ModbusError.reason).
 TRANSPORT_REASONS = frozenset({'rejected', 'not_acknowledged', 'readback_mismatch', 'invalid_response', 'connection_closed'})
 # Fixed causes of a device state that forbids a command, found before anything is written
-# (ModbusError.reason of a plugin's precondition check). Retrying does not help.
+# (ModbusError.reason of a plugin's precondition check). Retrying at once does not help.
 DEVICE_STATE_REASONS = frozenset({'device_identity', 'telemetry_missing', 'storage_mode', 'forcible_foreign',
                                   'power_limits_invalid', 'ess_service_missing'})
+# Those that can end on their own, e.g. a service of the device that starts late: control
+# pauses with the cause as its notice and checks again, as for an unreachable device.
+AWAITED_REASONS = frozenset({'ess_service_missing'})
 FIELDS = frozenset({'target_soc', 'pv_target_soc', 'reserve_w', 'regulation_interval_s',
     'battery_min_soc', 'battery_max_soc', 'battery_pv_min_soc', 'battery_pv_wait_s', 'battery_pv_surplus_w',
     'pv', 'fast', 'battery_pv_support', 'battery_pv_start', 'phase_auto', 'fixed_phases', 'schedule', 'departure',
@@ -119,13 +122,19 @@ def command_failure_reason(details):
     return reason if reason in COMMAND_REASONS else None
 
 
+def pauses_control(error):
+    """True for a failure that can end on its own: control pauses instead of switching off."""
+    reason = getattr(error, 'reason', None)
+    return connection_lost(error) or isinstance(reason, str) and reason in AWAITED_REASONS
+
+
 def connection_lost(error):
     """True when a device or service could not be reached: timeout, refused or dropped
     connection, or a Modbus gateway that cannot reach its target device.
 
     A device that answered with a refusal or a wrong confirmation (other Modbus
-    exceptions, readback mismatch, invalid response) is not a connection loss, even if
-    an earlier timeout is part of the exception context.
+    exceptions, readback mismatch, invalid response) or whose state forbids the command
+    is not a connection loss, even if an earlier timeout is part of the exception context.
     """
     for _ in range(6):
         if not isinstance(error, BaseException):
@@ -135,7 +144,7 @@ def connection_lost(error):
             return True
         if reason == 'rejected' and getattr(error, 'exception_code', None) in GATEWAY_UNREACHABLE:
             return True
-        if isinstance(reason, str) and reason in TRANSPORT_REASONS:
+        if isinstance(reason, str) and reason in TRANSPORT_REASONS | DEVICE_STATE_REASONS:
             return False
         if isinstance(error, (TimeoutError, ConnectionError)):
             return True

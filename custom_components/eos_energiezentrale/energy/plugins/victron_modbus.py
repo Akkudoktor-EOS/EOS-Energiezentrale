@@ -13,11 +13,15 @@ import struct
 import time
 from time import monotonic
 
-from ._transport.modbus_tcp import ModbusTCP, ModbusError, checked_host
+from ._transport.modbus_tcp import ModbusTCP, ModbusError, checked_host, register_value
+from ._transport.steady_current import SteadyCurrent
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryReading, Measurement, PluginField, PluginInfo,
-    PluginParameterError, parameters, plugin_operation,
+    PluginParameterError, WriteDurability, parameters, plugin_operation,
 )
+
+# Registers the plugin writes. Victron recommends the setpoint 2716/2717 (Venus OS 3.50) so that writes do not wear the flash.
+SETTINGS={2700:'grid_setpoint',2704:'max_discharge_power',2705:'max_charge_current',2716:'grid_setpoint_volatile'}
 
 _LOGGER=logging.getLogger(__name__)
 
@@ -54,6 +58,8 @@ class VictronModbus(BatteryDriver):
     info=PluginInfo('victron_modbus','Victron GX direct Modbus TCP','battery')
     uses_dispatch_context=True
     ids=dict.fromkeys(('soc','charge_power','discharge_power','mode'),'')
+    write_durability=WriteDurability(maker='Victron', source_url='https://www.victronenergy.com/live/ess:ess_mode_2_and_3',
+                                     volatile=frozenset({'grid_setpoint_volatile'}))
     configuration=(
         PluginField('host','GX hostname / IP','text'),
         PluginField('port','GX Modbus TCP port','number',default=502),
@@ -82,7 +88,10 @@ class VictronModbus(BatteryDriver):
         except ValueError as error: raise PluginParameterError('Invalid Modbus host','host') from error
         if v['port']!=int(v['port']) or not 1<=v['port']<=65535: raise PluginParameterError('Invalid Modbus port','port')
         self.client=ModbusTCP(host,int(v['port']),100)
+        self.client.on_write=self._written_register
         self.phases=int(v['phases']);self.enabled=v['control_enabled']
+        self._current=SteadyCurrent()
+        self._commanded=False  # Whether this instance wrote limits that a release has to restore.
         self._firmware=None;self._legacy_warning=False;self._legacy_guard_warning=False
         self._identity_at=None;self._guard_at=None;self._system_block=True;self._source=None
         self._identity_connection=self._guard_connection=self._ess_service_connection=None
@@ -107,6 +116,11 @@ class VictronModbus(BatteryDriver):
             ('dc_pv_enabled',850,1),('ac_pv_input_enabled',811,self.phases),('ac_pv_output_enabled',808,self.phases)) if v[key])
         self.measurement_keys=BatteryDriver.measurement_keys+('solar',)*bool(self.pv_sources)+(
             ('grid',) if v['grid_meter_enabled'] else ())+('house_total',)*self.provides_site_consumption
+
+    def _written_register(self,address,words):
+        value=register_value(words)
+        if address==2704 and value>=0: value*=10  # The register counts tens of watts.
+        self.written(SETTINGS.get(address,f'register_{address}'),value)
 
     @property
     def device_key(self):
@@ -342,21 +356,17 @@ class VictronModbus(BatteryDriver):
         no hub4 service and answers its registers with exception 10 (gateway path unavailable,
         dbus-modbustcp ServiceError). The service depends on the installed devices, so it is
         confirmed once per connection before any limit is written; a later exception 10 on the
-        setpoint clears the confirmation (``_ess_service_missing``). A missing service is not
-        cached, so a changed GX installation is recognised at the next control attempt.
+        setpoint clears the confirmation (``_write``), so the next command checks first. A
+        missing service is not cached: it may still start after a restart of the GX.
         """
         try:
             self._registers(2716,2,'ess_service')
         except ModbusError as error:
             if error.exception_code!=10:raise
-            self._ess_service_missing()
+            self._operation_context['reason']='ess_service_missing'
+            raise ModbusError('GX has no ESS service for the grid setpoint',exception_code=10,
+                              reason='ess_service_missing') from None
         self._ess_service_connection=self.client.opened
-
-    def _ess_service_missing(self):
-        self._ess_service_connection=None
-        self._operation_context['reason']='ess_service_missing'
-        raise ModbusError('GX has no ESS service for the grid setpoint',exception_code=10,
-                          reason='ess_service_missing') from None
 
     def _write(self,address,words):
         try:
@@ -368,7 +378,8 @@ class VictronModbus(BatteryDriver):
                     if getattr(error,'reason',None): self._operation_context['reason']=error.reason
                     raise
         except OSError as error:
-            if address==2716 and getattr(error,'exception_code',None)==10:self._ess_service_missing()
+            if address==2716 and getattr(error,'exception_code',None)==10:
+                self._ess_service_connection=self._guard_at=None
             raise
 
     def _setpoint_command(self,watts,*,parameter=None):
@@ -388,6 +399,9 @@ class VictronModbus(BatteryDriver):
             self._legacy_warning=True
         self._write(address,words)
 
+    def close(self):
+        self.client.close()
+
     @plugin_operation('apply')
     def _apply(self,command,states):
         voltage,sample=self._telemetry(datetime.now(timezone.utc),control=True)
@@ -398,7 +412,9 @@ class VictronModbus(BatteryDriver):
         discharge=command.discharge_w if sample.soc>command.min_soc else 0
         if command.mode in {'grid_charge','block_discharge'}: discharge=0
         if command.mode=='grid_discharge': charge=0
-        amps=floor(min(self.values['max_charge_current'],charge*self.values['charge_efficiency']/voltage)+1e-9)
+        amps=self._current.steady(
+            floor(min(self.values['max_charge_current'],charge*self.values['charge_efficiency']/voltage)+1e-9),
+            charge,int(self.values['max_charge_current']))
         outgoing=floor(min(self.values['max_discharge_power'],discharge)/10+1e-9)*10
         incoming=amps*voltage/self.values['charge_efficiency']
         if outgoing+1e-6<command.required_discharge_w: raise ValueError('Victron discharge support unavailable')
@@ -407,8 +423,12 @@ class VictronModbus(BatteryDriver):
         elif command.mode=='grid_discharge': desired=outgoing
         else: desired=min(outgoing,max(0,demand))-min(incoming,max(0,-demand))
         target=ceil(demand-desired)
+        # With discharge blocked, the limit written below (2704 = 0) already prevents discharging. The
+        # demand of the house as setpoint would only keep the inverter running to hold that import.
+        if outgoing==0 and demand>0 and command.mode!='grid_charge': target=0
         if not -1000000<=target<=1000000: raise ValueError('GX setpoint outside supported range')
         self._setpoint_command(target)  # Reject legacy overflow before changing any limits.
+        self._commanded=True
         self._write(2705,[amps])
         self._write(2704,[outgoing//10])
         self._setpoint(target)
@@ -416,10 +436,25 @@ class VictronModbus(BatteryDriver):
     @plugin_operation('release')
     def _release(self,states):
         if not self.enabled: return
-        self._identity(control=True);self._guard()
+        self._current=SteadyCurrent()
+        self._identity(control=True)
+        try: self._guard()
+        except ModbusError as error:
+            if error.reason!='ess_service_missing': raise
+            # Nothing written by this instance: there is nothing to give back. Otherwise restore
+            # the limits, but stay unconfirmed until the setpoint can be read again.
+            if not self._commanded: return
+            context=self._operation_context
+            self._release_limits()
+            self._operation_context=context
+            raise
         # Explicit finite native power avoids the ambiguous -1 / 0.1 scaling
         # of legacy register 2704; no volatile process ownership is required.
         self._setpoint(self.values['release_setpoint'])
+        self._release_limits()
+        self._commanded=False
+
+    def _release_limits(self):
         self._write(2705,[int(self.values['release_charge_current'])&65535])
         self._write(2704,[int(self.values['release_discharge_power'])//10])
 

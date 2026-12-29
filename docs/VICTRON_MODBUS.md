@@ -69,12 +69,21 @@ Er gehört zur ESS-Regelung des GX (Dienst `hub4`), die es nur mit MultiPlus- un
 Quattro-Geräten (VE.Bus) gibt. Wechselrichter der **RS-Serie (z. B. Multi RS)**
 regeln ESS im Gerät; der GX hat dann keinen `hub4`-Dienst und antwortet auf
 2716/2717 mit Modbus-Ausnahme 10. Die Energiezentrale prüft das einmal je
-Verbindung vor dem ersten Steuerbefehl, schreibt dann nichts und schaltet die
-Steuerung mit dem Grund `ess_service_missing` ab. Antwortet der GX später beim
-Sollwert mit Ausnahme 10, gilt derselbe Grund, und der nächste Steuerversuch
-prüft erneut. Eine fehlende ESS-Regelung wird nicht gespeichert; eine geänderte
-Anlage erkennt der nächste Steuerversuch. Lesen funktioniert mit der RS-Serie
+Verbindung vor dem ersten Steuerbefehl. Fehlt der Dienst, sendet sie keinen Befehl,
+pausiert die Steuerung und nennt sofort den Grund `ess_service_missing`. Sie prüft
+jede Minute erneut, denn nach einem Neustart des GX kann der Dienst noch kommen;
+dann läuft die Steuerung von selbst weiter. Nach 30 Minuten schaltet sie sich ab.
+Antwortet der GX erst später beim Sollwert mit Ausnahme 10, prüft der nächste
+Regelzyklus den Dienst vor weiteren Befehlen. Lesen funktioniert mit der RS-Serie
 weiterhin.
+
+Eine Rückgabe ohne ESS-Dienst endet ohne Fehler, wenn das Plugin seit seinem Start
+nichts geschrieben hat. Hat es Grenzen geschrieben, setzt es Lade- und Entladegrenze
+(2705, 2704) zurück; die Rückgabe bleibt als unbestätigt sichtbar, bis der Dienst
+wieder antwortet. Nach einem Neustart von Home Assistant ist nicht mehr bekannt, ob
+vorher Grenzen gesetzt wurden: Fehlt der Dienst dann weiterhin, die Grenzen am GX
+selbst prüfen.
+
 Für ältere Versionen zusätzlich **„ESS-Steuerung vor Venus OS 3.50 erlauben“**
 aktivieren und damit bestätigen, dass **Dynamic ESS am GX ausgeschaltet** ist.
 Die Freigabe ist standardmäßig aus; ohne sie bleibt Lesen möglich, Steuerung und
@@ -149,6 +158,15 @@ Writes auf die alten Sollwertregister. Bei einem Kommunikationsausfall gibt es
 Sie können am GX bestehen bleiben; Geräte-/BMS-Schutz und eine passende lokale
 Ausfallstrategie sind weiter erforderlich.
 
+### Netzsollwert bei gesperrter Entladung
+
+Darf der Speicher nicht entladen (EOS-Vorgabe, Mindestladestand oder Entladeleistung 0) und
+bezieht das Haus Strom, schreibt das Plugin den Netzsollwert **0 W**. Die Entladegrenze 0 in
+Register 2704 wird vorher geschrieben und bestätigt; sie verhindert das Entladen. Der aktuelle
+Bedarf des Hauses eignet sich hier nicht als Sollwert: Der Wechselrichter müsste einen Netzbezug
+halten, der ohnehin anliegt, und bliebe dafür in Betrieb, statt einzuschlafen. Bei PV-Überschuss
+und beim Netzladen gilt weiter der berechnete Sollwert.
+
 ## Messungen, Register und Grenzen
 
 | Funktion | Register (Unit-ID 100, direkte Adressen) | Format |
@@ -163,6 +181,12 @@ Ausfallstrategie sind weiter erforderlich.
 | Entladegrenze / DVCC-Ladestrom | 2704 / 2705 | W = signed Register × 10 / ganze A |
 | Flüchtiger Netzsollwert | 2716–2717 | signed 32-Bit W, höchstes Wort zuerst |
 | Älterer Netzsollwert, vor 3.50 mit Legacy-Freigabe | 2700 | signed 16-Bit W, persistent |
+
+Die Register 2704 und 2705 schreibt das Plugin nur, wenn sich der Wert ändert. Der Ladestrom
+folgt der Leistung aus dem Plan und kleineren Werten sofort; steigt er nur, weil die
+Batteriespannung sinkt, erst ab 2 A oder 5 %. Eine Spannung an einer Rundungsgrenze löst so
+nicht in jedem Zyklus einen Schreibzugriff aus. Ob das GX diese Werte dauerhaft speichert, ist
+nicht belegt.
 
 Die verwendeten Leistungs-Messregister sind 16 Bit: Akkuleistung und Netzleistung
 je Phase müssen strikt zwischen −32768 und 32766 W liegen; PV/Verbrauch je Phase
@@ -294,11 +318,18 @@ ESS service (`hub4`), which exists only with MultiPlus and Quattro (VE.Bus)
 units. Inverter/chargers of the **RS series (e.g. Multi RS)** run ESS in the
 device; the GX then has no `hub4` service and answers 2716/2717 with Modbus
 exception 10. The Energiezentrale checks this once per connection before the
-first control command, writes nothing and switches control off with the reason
-`ess_service_missing`. If the GX later answers the setpoint with exception 10,
-the same reason applies and the next control attempt checks again. A missing ESS
-service is not remembered, so the next control attempt recognises a changed
-installation. Reading still works with the RS series.
+first control command. Without the service it sends no command, pauses control and
+names the reason `ess_service_missing` at once. It checks again every minute,
+because the service may still start after a restart of the GX; control then resumes
+on its own. After 30 minutes control switches off. If the GX answers the setpoint
+with exception 10 only later, the next control cycle checks the service before any
+further command. Reading still works with the RS series.
+A release without the ESS service ends without an error if the plugin has written
+nothing since it started. If it has written limits, it restores the charge and
+discharge limits (2705, 2704), and the release stays visible as unconfirmed until
+the service answers again. After a restart of Home Assistant it is no longer known
+whether limits were set before: if the service is still missing then, check the
+limits on the GX yourself.
 Only an explicit illegal-register response (code 2) for Dynamic ESS register
 5423 on older firmware may use the legacy opt-in's manual confirmation instead;
 the backend logs `legacy_dynamic_ess_manual`. Active Dynamic ESS, transport
@@ -315,6 +346,13 @@ finite and nonnegative because legacy register 2704 has a 0.1 scale factor.
 Restore values work after restart. Forced export needs separate opt-in. Writes
 require readback confirmation. Snapshot duration is bounded to 10 seconds; failed
 reads, invalid values or wrong operating modes prevent new commands.
+
+While discharging is blocked (EOS command, minimum SoC or zero discharge power) and the
+house imports, the plugin writes a grid setpoint of 0 W. The discharge limit of 0 in
+register 2704 is written and confirmed first and prevents discharging. With the current
+demand of the house as setpoint, the inverter would have to hold a grid import that is
+there anyway, and would keep running instead of going to sleep. PV surplus and grid
+charging still use the calculated setpoint.
 
 Telemetry uses 16-bit registers: battery/grid power per phase must be strictly
 inside −32768…32766 W, PV/consumption below 65534 W per phase. Endpoints, including

@@ -14,7 +14,7 @@ from custom_components.eos_energiezentrale.energy.eos.efficiency_curves import (
 )
 
 from helpers.accounting import BATTERY_PROFILE, curves, INVERTER_PROFILE, sample
-from helpers.common import NOW, temporary_project_directory
+from helpers.common import NOW, own_records, temporary_project_directory
 
 
 # Curves of the EOS profiles generic-lfp and generic-hybrid (Akkudoktor-EOS/EOS).
@@ -165,10 +165,10 @@ def test_charging_at_low_power_stores_less_energy_than_at_medium_power(ledger, c
     assert charge(ledger, 2500) > charge(ledger, 500)
     report = ledger.report({'period': 'day'}, NOW)
     assert report['efficiency_curves']['inverter'] is True and report['efficiency_curves_reason'] is None
-    assert [record.getMessage() for record in caplog.records] == ['EOS efficiency model for accounting: battery_inverter']
+    assert [record.getMessage() for record in own_records(caplog)] == ['EOS efficiency model for accounting: battery_inverter']
     # Unchanged on the next refresh: no repeated log entry.
     refresh(ledger, FakeEOS())
-    assert len(caplog.records) == 1
+    assert len(own_records(caplog)) == 1
 
 
 def test_discharging_withdraws_more_stored_energy_at_low_power(ledger):
@@ -190,7 +190,7 @@ def test_incomplete_curves_are_logged_once_and_shown_with_their_reason(ledger, c
     report = ledger.report({'period': 'day'}, NOW)
     assert report['efficiency_curves']['inverter'] is False and report['efficiency_curves_reason'] == 'inverter_unassigned'
     refresh(ledger, FakeEOS(inverters={}))
-    warnings = [record for record in caplog.records if record.levelno == logging.WARNING]
+    warnings = [record for record in own_records(caplog) if record.levelno == logging.WARNING]
     assert len(warnings) == 1 and 'reason=inverter_unassigned' in warnings[0].getMessage()
 
 
@@ -234,3 +234,48 @@ def test_a_constant_efficiency_of_the_profile_adjustment_replaces_its_curve_like
         assert efficiency(values, 'charge', watts) == pytest.approx(.8 * lookup(inverter, watts / 5000))
     # The other direction keeps the curve of the profile.
     assert values['curves']['battery']['discharge'] == accounting_values(FakeEOS())['curves']['battery']['discharge']
+
+
+def test_a_known_efficiency_scales_the_curves_of_battery_and_inverter_like_in_eos():
+    scaled = {'scale_efficiency_curves': True}
+    fake = FakeEOS(battery={**BATTERY, 'effective_max_discharge_power_w': 5000, 'effective_max_charge_power_w': 5000,
+                            'profile_adjustment': {'discharge_efficiency': .9}},
+                   inverters={'inverter1': {**INVERTER, 'profile_adjustment': {'nominal_power_w': 5000, 'dc_to_ac_efficiency': .9}}},
+                   profiles={'/v1/profile/battery/generic-lfp': {**BATTERY_PROFILE, **scaled},
+                             '/v1/profile/inverter/generic-hybrid': {**INVERTER_PROFILE, **scaled}})
+    values = accounting_values(fake)
+    assert values['curves_reason'] is None
+    battery, inverter = values['curves']['battery']['discharge'], values['curves']['inverter']['discharge']
+    # Both known efficiencies apply at the maximum power; all losses of the profile grow by the same factor.
+    assert lookup(battery, .5) == pytest.approx(.9) and lookup(inverter, 1.) == pytest.approx(.9)
+    assert lookup(battery, .05) == pytest.approx(1 - .025 * .1 / .04)
+    assert lookup(inverter, .1) == pytest.approx(1 - .07 * .1 / .035)
+    # The other directions keep the profile.
+    plain = accounting_values(FakeEOS())['curves']
+    assert values['curves']['battery']['charge'] == plain['battery']['charge']
+    assert values['curves']['inverter']['charge'] == plain['inverter']['charge']
+
+
+def test_a_known_inverter_efficiency_without_scaling_and_a_device_curve_replace_the_profile_curve():
+    def discharge(**adjustment):
+        fake = FakeEOS(inverters={'inverter1': {**INVERTER, 'profile_adjustment': adjustment}})
+        return accounting_values(fake)['curves']['inverter']['discharge']
+    assert {lookup(discharge(dc_to_ac_efficiency=.9), load) for load in (.05, 1.)} == {.9}
+    curve = discharge(dc_to_ac_efficiency=.9, dc_to_ac_efficiency_curve=[[.1, .8], [1., .95]])
+    assert (lookup(curve, .1), lookup(curve, 1.)) == (.8, .95)
+
+
+def test_a_reference_capacity_of_the_profile_sets_the_c_rate():
+    profile = {**BATTERY_PROFILE, 'efficiency_reference_capacity_wh': 20000}
+    curve = accounting_values(FakeEOS(profiles={'/v1/profile/battery/generic-lfp': profile}))['curves']['battery']['charge']
+    # 10 kW are 1 C of the 10 kWh battery, but 0.5 C of the reference.
+    assert lookup(curve, 1.) == pytest.approx(.96)
+
+
+def test_a_known_efficiency_applies_whatever_the_storage_is_called_in_eos():
+    fake = FakeEOS(battery={**BATTERY, 'profile_adjustment': {'charge_efficiency': .8}},
+                   inverters={'Wechselrichter Süd': {**INVERTER, 'battery_id': 'Speicher Süd', 'profile_adjustment': {'dc_to_ac_efficiency': .9}}})
+    fake.config['devices']['batteries'] = {'Speicher Süd': fake.config['devices']['batteries']['battery1']}
+    with patch('custom_components.eos_energiezentrale.energy.adapters.eos_api.request', side_effect=fake.request):
+        curves = EOS('http://eos:8503').battery_accounting('Speicher Süd')['curves']
+    assert lookup(curves['battery']['charge'], .5) == .8 and lookup(curves['inverter']['discharge'], .5) == .9
