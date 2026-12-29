@@ -502,7 +502,7 @@ Ein Gerät mit Protokoll V104 (Register 2 = `0x0104`) lässt MPPT-/Phasenzahl
 Wert außerhalb des dokumentierten Bereichs (#198). Bei V104 wird Register 24
 deshalb nicht ausgewertet, und Register 22 muss `0x0203` oder unbelegt (`0xFFFF`)
 sein; Gerätetyp und Nennleistung werden immer geprüft. Ältere Protokolle als V104
-werden abgelehnt: Ihnen fehlen laut Tabelle die oberen 16 Bit der AC-Leistungen
+werden immer abgelehnt, auch wenn Register 22 und 24 passen: Ihnen fehlen laut Tabelle die oberen 16 Bit der AC-Leistungen
 (Register 687–709), Einspeisung erschiene sonst als rund 64 kW Netzbezug.
 
 **Remote-Steuerung:** Die Firmware muss Register 1100/1101 sowie 1104/1105/1109

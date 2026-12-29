@@ -133,6 +133,7 @@ realer Hardware bestätigt.
 | Kurze Antworten funktionieren, Messblock nicht | UART-Puffer 512 Byte, WLAN-Stabilität und RTU-Antwortfrist prüfen; kein paralleler UART-Zugriff. |
 | Lesen geht, Schreiben nicht | HA-Quell-IP muss in `trusted_networks` liegen; außerdem Deye-Remote-Firmware und Steuerfreigabe prüfen. |
 | „Expected Deye 12 kW ... profile“ | Gerätetyp und Registerprofil passen nicht; nicht mit einem anderen Profil weiterschreiben. Register 0, 2, 20–24 lesend prüfen (siehe [Deye-Plugin](PLUGINS.md#deye-sun-12k-sg04lp3-eu-direkt-über-modbus)). |
+| „Expected Deye protocol V104 or later (register 2)“ | Die Firmware nutzt ein älteres Protokoll als V104 (Register 2 unter `0x0104`). Ihr fehlen die oberen 16 Bit der AC-Leistungen, Einspeisung erschiene als rund 64 kW Netzbezug. Das Plugin liest und steuert ein solches Gerät nicht. |
 | „Der Wechselrichter liefert den Block für die Fernsteuerung (Register 1100) nicht“ (`remote_block_unreadable`) | Register 1100 liefert `0xFFFF`: Die Firmware kennt die Fernsteuerung nicht, oder das Gateway gibt den Block nicht weiter. `remote_control` ausschalten, die Messwerte bleiben nutzbar. |
 | Fremde aktive Remote-Regelung | Anderen Regler beenden oder den Deye-Watchdog ablaufen lassen; das Plugin übernimmt keine fremde Steuerung. |
 

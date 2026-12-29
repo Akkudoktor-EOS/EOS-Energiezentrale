@@ -115,6 +115,17 @@ def test_profile_registers_are_only_waived_for_protocol_v104(registers):
         assert not server.writes
 
 
+@pytest.mark.parametrize('version',[0x0000,0x0100,0x0103])
+def test_protocols_before_v104_are_rejected_even_with_a_matching_profile(version):
+    """They lack the high words of the AC powers: 1200 W feed-in would read as 64336 W import."""
+    with deye() as (driver,server,_):
+        server.registers.update({2:version,625:-1200 & 65535,690:0})
+        for operation in (lambda:driver.read({},NOW),
+                          lambda:driver.apply(BatteryCommand('grid_charge',1200),{})):
+            with pytest.raises(ModbusError,match='protocol V104 or later'): operation()
+        assert not server.writes
+
+
 @pytest.mark.parametrize('mode,charge,discharge,expected',[
     ('grid_charge',2400,0,-200),('grid_discharge',0,2400,200),
     ('limits',3000,3000,150),('block_discharge',3000,3000,0),('limits',0,0,0)])
