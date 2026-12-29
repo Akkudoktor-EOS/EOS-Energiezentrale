@@ -13,8 +13,8 @@ wohin er fließt und was er kostet. EOS plant nach PV-Prognose, Verbrauch und St
 Energiezentrale setzt den Plan an deinen Geräten um.
 
 **Speicher und Wallbox werden erst gesteuert, wenn du die Steuerung einschaltest.** Nach der Einrichtung
-siehst du nur Messwerte und den Plan. Einzige Ausnahme sind Haushaltsgeräte: Erlaubst du einem Gerät den
-automatischen Start (anfangs aus, auch in der Einrichtung wählbar), startet es nach Plan,
+siehst du nur Messwerte und den Plan. Einzige Ausnahme sind Haushaltsgeräte: Erlaubst du einem Gerät nach
+der Einrichtung den automatischen Start (anfangs aus), startet es nach Plan,
 [unabhängig von der Steuerung von Speicher und Wallbox](docs/de/devices.md#haushaltsgeräte-anlegen-und-einplanen).
 
 ![Übersicht mit Energiefluss, EOS-Plan und Tageswerten](docs/screenshots/overview.jpg)

@@ -14,7 +14,7 @@ and electricity price; the Energiezentrale carries the plan out on your devices.
 
 **Your battery and wallbox are not controlled until you turn control on.** After the setup you only see
 measurements and the plan. The one exception is household appliances: if you allow automatic start for an
-appliance (off by default, also offered during setup), it starts as planned
+appliance after the setup (off by default), it starts as planned
 [regardless of battery and wallbox control](docs/en/devices.md#adding-and-scheduling-household-appliances).
 
 ![Overview with energy flow, EOS plan and today's figures](docs/screenshots/overview.jpg)

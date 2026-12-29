@@ -76,7 +76,9 @@ collapsed under **Advanced**. A flat without a solar system and with one socket 
 pages; a house with a solar system, a detected battery and exchange prices takes 11.
 
 EOS controls nothing after the setup: every battery and every wallbox is **shown only** at first ("EOS
-plans but controls nothing yet"). Nothing is switched until control for a device is turned on in the panel.
+plans but controls nothing yet"). They are only controlled
+once control for them is turned on in the panel. A household appliance only starts by itself once you allow its
+[automatic start](devices.md#adding-and-scheduling-household-appliances) after the setup.
 
 | Page | Asks for | Notes |
 |---|---|---|

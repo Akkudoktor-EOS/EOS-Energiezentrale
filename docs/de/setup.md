@@ -84,8 +84,9 @@ Solaranlage mit einer Steckdose für die Spülmaschine braucht 8 Seiten, ein Hau
 erkanntem Speicher und Börsenstrompreis 11.
 
 EOS steuert nach der Einrichtung nichts: Jeder Speicher und jede Wallbox wird zuerst **nur
-angezeigt** („EOS plant, steuert aber noch nichts“). Geschaltet wird erst, wenn im Panel die
-Steuerung für ein Gerät eingeschaltet wird.
+angezeigt** („EOS plant, steuert aber noch nichts“). Gesteuert werden sie erst, wenn im
+Panel die Steuerung für sie eingeschaltet wird. Ein Haushaltsgerät startet erst von selbst, wenn du nach
+der Einrichtung seinen [automatischen Start](devices.md#haushaltsgeräte-anlegen-und-einplanen) erlaubst.
 
 | Seite | Fragt | Hinweis |
 |---|---|---|
