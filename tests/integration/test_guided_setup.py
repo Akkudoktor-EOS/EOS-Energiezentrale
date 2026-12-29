@@ -315,6 +315,11 @@ class Address(GuidedSetup):
         # An address where nothing answers would look like a found EOS.
         self.assertFalse(fields['eos_url'].description)
         self.assertIs(fields['eos_url'].default, vol.UNDEFINED)
+        # The search just tried the usual address of the add-on in vain; the text says how to find another one.
+        found = result['description_placeholders']['found']
+        self.assertIn('http://<hostname>:8503', found)
+        self.assertIn('http://192.0.2.20:8503', found)
+        self.assertNotIn(URL_CANDIDATES[0], found)
         result = await self.step(result, {'eos_url': 'http://192.0.2.10:8503'})
         self.assertEqual(result['errors'], {'base': 'cannot_connect'})
         self.backend.hosts = None
