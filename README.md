@@ -36,15 +36,16 @@ in der Mitte die Gesamtbilanz. Der
 Link **Leistungsverlauf** unter dem Diagramm öffnet alle Leistungskurven.
 Darunter steht in voller Breite **Was passiert wann?**: für jedes Gerät (Speicher, jedes
 Fahrzeug, jedes [Haushaltsgerät](#haushaltsgeräte-anlegen-und-einplanen)) ein Band auf einer
-gemeinsamen Zeitachse, von drei Stunden vor bis 24 Stunden nach „Jetzt“; Zeiten ohne
+gemeinsamen Zeitachse, von drei Stunden vor bis 24 Stunden nach „Jetzt“ (12 Stunden, wenn der Plan höchstens so weit reicht); Zeiten ohne
 Messwert oder Plan sind als „Keine Daten“ umrandet. Grau bedeutet Normalbetrieb oder aus, schraffiert hält der Speicher seinen Ladestand,
 farbig sind Laden, Einspeisen und laufende Geräte. Ein Name steht nur dort, wo er ganz
 hineinpasst; ein angetippter Abschnitt nennt Gerät, Zeitraum und EOS-Modus. Über den
 Bändern steht ein Band mit dem Netzstrompreis je Stunde (blass günstig, kräftig teuer,
 geschätzte Stunden schraffiert), so ist zu sehen, warum EOS wann lädt. Eine geplante
 Wärmepumpe bekommt ein eigenes Band (geplante Leistung als Blöcke, gemessene Leistung der
-Vergangenheit als schmale Balken). Plant EOS weiter voraus, wählt ein Schalter oben
-rechts 12 Stunden, 24 Stunden oder 3 Tage; was weiter als 24 Stunden voraus liegt, ist
+Vergangenheit als schmale Balken). Ein Schalter oben rechts wählt 12 oder 24
+Stunden und, wenn der Plan weiter als 24 Stunden reicht, **Ganzer Plan** (bis zum Planende,
+höchstens 3 Tage). Die eigene Wahl bleibt bis zum Neuladen der Seite bestehen; was weiter als 24 Stunden voraus liegt, ist
 blasser als grobe Vorschau gezeichnet. Preis- und Wärmepumpenband erscheinen nur, wenn
 EOS dafür Daten hat, und kommen aus derselben EOS-Abfrage wie die Seite **Prognosen**;
 Speicher und Auto stehen sofort da, die übrigen Bänder folgen, sobald EOS antwortet. Es folgt die
@@ -162,7 +163,9 @@ Aufeinanderfolgende Netzlade-Intervalle bilden nur bei etwa gleicher Leistung (A
 höchstens 200 W bzw. 5 %) einen Abschnitt. Ändert EOS die Ladestufe, beginnt ein neuer
 Abschnitt. Leistung und Phasen in der Liste entsprechen so dem, was die Wallbox in diesem
 Abschnitt ausführt.
-Ist Schnellladen an, ist der Plan „überstimmt“; meldet die Wallbox einen Fehler,
+Ist Schnellladen an, ist der Plan „überstimmt“. Schnellladen endet beim eigenen
+Schnelllade-Ziel-SoC, nicht beim Ziel des Ladeplans; ist es erreicht, steht dort
+„Schnellladeziel erreicht“, und nur noch das Netzladen aus dem EOS-Plan gilt. Meldet die Wallbox einen Fehler,
 ist er „ausgesetzt“; im Lesemodus dient er „nur zur Anzeige“. Ohne EOS-Kurve für
 das Fahrzeug gibt es keine Abschnitte und keinen Kostenvergleich.
 
@@ -328,6 +331,15 @@ Die Oberfläche passt sich schmalen Bildschirmen an. Hier der obere Bereich der
 
 </details>
 
+### Schreibbefehle an Geräte
+
+Viele Wechselrichter speichern jede geänderte Einstellung dauerhaft, und dieser Speicher verträgt nur
+eine begrenzte Zahl an Änderungen. Die Seite **Schreibbefehle** (verlinkt von der Speicherseite, von
+**Geräte** und aus den Einstellungen) zeigt, wie oft die Energiezentrale Speicher, Wallbox und
+Haushaltsgeräte schaltet: je Stunde, Tag oder Monat, je Einstellung und hochgerechnet auf ein Jahr.
+Sie zählt nur und ändert nichts an der Steuerung.
+[Was genau gezählt wird](docs/DOCS.md#schreibbefehle-zählen).
+
 ## Installation
 
 Für die anschließende EOS-Konfiguration steht unter **Einstellungen → EOS-Assistent**
@@ -336,8 +348,10 @@ Geräteprofile, Tarife, Verbrauch und Planung. Er zeigt eine Vorschau und speich
 die bestätigten Änderungen dauerhaft in EOS. Neue Hardware vorher in der
 Home-Assistant-Konfiguration der Integration hinzufügen. [Anleitung und Voraussetzungen](docs/EOS_SETUP.md).
 
-Voraussetzung: Home Assistant **2026.11.0 oder neuer** und ein erreichbarer
-EOS-Server. Installiert wird über den Marketplace, der seit Home Assistant 2026.11
+Voraussetzung: Home Assistant **2026.12.2 oder neuer** und ein erreichbarer
+EOS-Server. Ältere Versionen laden die JSON-Bibliothek `orjson` 3.13.0 mit bekannten
+Sicherheitslücken; ab 2026.12.2 verwendet Home Assistant stattdessen `meteorjson`.
+Installiert wird über den Marketplace, der seit Home Assistant 2026.11
 eingebaut ist; HACS ist nicht mehr nötig.
 
 1. **Einstellungen → Marketplace** öffnen. Beim ersten Besuch zeigt Home Assistant einen
@@ -409,10 +423,10 @@ Steuerung für ein Gerät eingeschaltet wird.
 | Seite | Fragt | Hinweis |
 |---|---|---|
 | Mit EOS verbinden | Adresse von EOS | Die Seite sagt, was EOS ist. Hat Home Assistant EOS schon im Netz gefunden (siehe [EOS automatisch finden](#eos-automatisch-finden)), steht dessen Adresse im Feld. Sonst sucht die Einrichtung EOS unter `http://homeassistant.local:8503`, `http://localhost:8503` und `http://eos:8503` und trägt nur eine Adresse ein, unter der EOS antwortet; findet sie keins, verweist sie auf die Installationsanleitungen von EOS. |
-| Messwerte des Hauses | Solarleistung, Netzleistung, Hausverbrauch | Nur wenn das Energie-Dashboard keine Leistungssensoren nennt und Home Assistant passende Messwerte kennt; sonst entfällt die Seite. Die Werte des Dashboards werden ohne Frage übernommen und in der Zusammenfassung genannt. Ohne Messwerte rechnet EOS mit dem Jahresverbrauch. |
+| Messwerte des Hauses | Solarleistung, Netzleistung, Hausverbrauch | Nur wenn das Energie-Dashboard keine Leistungssensoren nennt und Home Assistant passende Messwerte kennt; sonst entfällt die Seite. Nennt das Dashboard mehrere Solaranlagen, fragt die Seite nach einem Sensor mit ihrer gesamten Leistung, auch wenn eine davon keinen Leistungssensor hat. Anlagen, die nur aus importierten Statistiken bestehen, zählen dabei nicht. Die übrigen Werte des Dashboards werden ohne Frage übernommen und in der Zusammenfassung genannt. Ohne Messwerte rechnet EOS mit dem Jahresverbrauch. |
 | Dein Zuhause | Standort, Stromverbrauch im Jahr | Standort aus Home Assistant vorbelegt. |
-| Deine Solaranlage | Größe in kWp, Himmelsrichtung, Dachneigung, „noch eine Dachfläche“ | Keine Solaranlage: Feld leer lassen. Dann gibt es keine PV-Vorhersage und keine Frage nach der Einspeisung. „Ja“ mit 0 kWp gibt es nicht. |
-| Deine Geräte | Eine Liste zum Anhaken | Was Home Assistant schon kennt (siehe [Gefundene Geräte](#gefundene-geräte)), mit dem Namen aus Home Assistant und Hersteller und Modell in Klammern, dazu **Speicher / E-Auto / Haushaltsgerät von Hand eintragen**. Nichts angehakt heißt: keine Geräte. |
+| Deine Solaranlage | Größe in kWp, Himmelsrichtung, Dachneigung, „noch eine Dachfläche“ | Keine Solaranlage: Feld leer lassen. Dann gibt es keine PV-Vorhersage und keine Frage nach der Einspeisung. „Ja“ mit 0 kWp gibt es nicht. Flächen, die EOS schon hat, bleiben mit allen Angaben (Verluste, Horizont, Leistungsgrenze) erhalten; **Bisherige Flächen ersetzen** korrigiert eine Eingabe, statt eine weitere Fläche anzulegen. |
+| Deine Geräte | Eine Liste zum Anhaken | Was Home Assistant schon kennt (siehe [Gefundene Geräte](#gefundene-geräte)), mit dem Namen aus Home Assistant und Hersteller und Modell in Klammern, dazu **Speicher / E-Auto / Haushaltsgerät von Hand eintragen**. Steht schon ein E-Auto in der Liste (auch als „E-Auto an der Wallbox“) oder ist eines eingetragen, heißt der Eintrag **Weiteres E-Auto von Hand eintragen**. Nichts angehakt heißt: keine Geräte. |
 | je angehaktem Gerät eine Seite | nur, was Home Assistant nicht weiß | Speicher: Name, Größe, bei einem Gerät mit eigener Netzwerkadresse diese Adresse, „Darf EOS den Speicher steuern?“ (Vorgabe: nur anzeigen). E-Auto: Name, Akkugröße, Ladestand, Wallbox. Haushaltsgerät: Art, Name, Schalter. Siehe [Geräte Seite für Seite](#geräte-seite-für-seite). |
 | Wie bezahlst du deinen Strom? | Festpreis (mit Preis), Börsenpreis, Tibber oder feste Preise je nach Uhrzeit | Siehe [Strompreis und Einspeisung](#strompreis-und-einspeisung). Preiszone und Mehrwertsteuer kommen aus dem Land von Home Assistant und stehen unter **Erweitert**. Kein Preis ist vorbelegt. |
 | Günstigeres Netzentgelt? | nein / weiß nicht, Modul 1, 2 oder 3 | Nur mit Speicher oder E-Auto (beim erneuten Ausführen auch mit Wärmepumpe). Siehe [§14a EnWG](#14a-enwg). |
@@ -526,7 +540,8 @@ kein Test am Gerät. **nur Name** heißt nach dem Namen der Integration erkannt 
 
 | Art | Integration (Domain) | Plugin | Stand |
 |---|---|---|---|
-| Speicher | `victron_gx`, `fronius`, `solaredge`, `sma`, `solarman`, `growatt_server`, `goodwe` | Victron GX, Fronius Modbus, sonst Speicher über Home Assistant | HA core |
+| Speicher | `victron_gx`, `fronius`, `solaredge`, `sma`, `solarman`, `growatt_server`, `goodwe` | Victron GX, Fronius Modbus, SMA Modbus (nicht vorausgewählt), sonst Speicher über Home Assistant | HA core |
+| Speicher | `solaredge_modbus` (auch die gleichnamige HACS-Integration) | SolarEdge über Home Assistant, `solaredge_ha`: Ladestand und Akkuleistung; die Einstellungen zum Steuern werden auf der Steuerungsseite gewählt | HA core |
 | Speicher | beliebige Integration (meist `mqtt`) mit Entitäten, deren `unique_id` auf `_inverter_<Nummer>_<Einstellung>` endet (SolarAssistant: Deye, Sunsynk, Sol-Ark) | SolarAssistant über Home Assistant, `solarassistant`; nennt fehlende oder ausgeschaltete Steuer-Entitäten. Erkannt an der Kennung, nicht am Namen | Kennung aus einer Deye-Anlage, nicht öffentlich belegt |
 | Speicher | `victron` (HACS, Victron über Modbus TCP) | Victron GX (Modbus), `victron_modbus`; fragt nur die Adresse des GX. Nie vorgewählt | echtes Register |
 | Speicher | `huawei_solar`, `victron_mqtt`, `fronius_modbus`, `sungrow`, `deye` | Huawei Modbus, Victron über HA, Fronius, sonst Speicher über Home Assistant | nur Name (HACS) |
@@ -535,6 +550,7 @@ kein Test am Gerät. **nur Name** heißt nach dem Namen der Integration erkannt 
 | E-Auto | `tesla_fleet`, `teslemetry`, `tessie`, `bmw_connected_drive`, `renault`, `nissan_leaf`, `volvo` | – | HA core |
 | E-Auto | übrige Fahrzeug-Integrationen der Vorschlagsliste (z. B. `volkswagen_we_connect_id`, `volkswagencarnet`, `kia_uvo`, `myskoda`, `mbapi2020`, `polestar_api`, `ford`) | – | nur Name |
 | Wallbox | `openevse` | Wallbox über Home Assistant: Ladeleistung, Ladestrom, Stecker; Freigabe und Phasen bleiben leer | HA core und echtes Register |
+| Wallbox | `shelly` (Shelly EV Charger „Top AC Portable“) | Wallbox über Home Assistant: Ladeleistung, Status, Freigabe, Ladestrom; die Phasen kommen aus einem Template-Sensor, siehe [Einrichtung](docs/PLUGINS.md#shelly-ev-charger-top-ac-portable) | HA core, am Gerät geprüft |
 | Wallbox | `nrgkick`, `wallbox`, `keba` | NRGkick, sonst Wallbox über Home Assistant | HA core |
 | Wallbox | `goecharger_api2`, `goecharger`, `ocpp`, `easee`, `openwbmqtt` | go-e (HTTP v2), OCPP, sonst Wallbox über Home Assistant | nur Name |
 | Haushaltsgerät | `home_connect`, `miele`, `lg_thinq`, `electrolux` | – | HA core |
@@ -573,9 +589,9 @@ Integrationsseite und unter **Neu konfigurieren**.
 
 | Gerät | Seiten |
 |---|---|
-| Speicher | **Von welchem Hersteller ist dein Speicher?** (Deye, Fronius, Huawei, Victron, **Anderer Hersteller (über Home Assistant)**; vorgewählt nach der Integration des Akkus, den Home Assistant kennt, nicht nach einer PV-Integration) → **Wie ist er angebunden?** nur, wenn mehrere Plugins des Herstellers passen und die installierten Integrationen es nicht entscheiden → **Ein Gerät oder zwei?** (hängt der Speicher am Wechselrichter der Solarmodule; nur wenn das Gerät es nicht selbst beantwortet: Huawei und Deye sind Hybrid, Victron getrennt; gespeichert als `topology`, änderbar unter **Eckdaten**) → **Eckdaten** (Name, Größe, größte Lade-/Entladeleistung) → **Messwerte** (Ladestand; Leistung als ein Sensor mit Vorzeichen oder je ein Sensor für Laden und Entladen; ein Gerät mit eigener Netzwerkadresse fragt diese Adresse und prüft beim Absenden, ob dort etwas antwortet) → **Darf EOS den Speicher steuern?** (**Nur anzeigen** zuerst und ohne weitere Seite, sonst die Steuerarten des Plugins). |
+| Speicher | **Von welchem Hersteller ist dein Speicher?** (Deye, Fronius, Huawei, SMA, Victron, **Anderer Hersteller (über Home Assistant)**; vorgewählt nach der Integration des Akkus, den Home Assistant kennt, nicht nach einer PV-Integration) → **Wie ist er angebunden?** nur, wenn mehrere Plugins des Herstellers passen und die installierten Integrationen es nicht entscheiden → **Adresse** nur bei SMA (im Netz gesucht; danach füllt das Gerät die Eckdaten aus) → **Ein Gerät oder zwei?** (hängt der Speicher am Wechselrichter der Solarmodule; nur wenn das Gerät es nicht selbst beantwortet: Huawei und Deye sind Hybrid, Victron getrennt; gespeichert als `topology`, änderbar unter **Eckdaten**) → **Eckdaten** (Name, Größe, größte Lade-/Entladeleistung) → **Messwerte** (Ladestand; Leistung als ein Sensor mit Vorzeichen oder je ein Sensor für Laden und Entladen; ein Gerät mit eigener Netzwerkadresse fragt diese Adresse und prüft beim Absenden, ob dort etwas antwortet) → **Darf EOS den Speicher steuern?** (**Nur anzeigen** zuerst und ohne weitere Seite, sonst die Steuerarten des Plugins). |
 | PV-Wechselrichter | **Welcher Wechselrichter?** → **Eckdaten** (Name) → **Messwerte**. Er steuert nichts. |
-| Fahrzeug | **Eckdaten** (Name, Akkugröße; keine Größe ist vorbelegt) → **Datenquelle** (Ladestand, Reichweite, eingesteckt; vorgeschlagen aus einer Auto-Integration, nie der Hausakku) → **Wallbox** (vorgewählt aus einer vorhandenen Integration; „Keine eigene Wallbox / später – EOS zeigt das Auto dann nur an“ steht zuletzt) → **Wallbox** (Felder der Wallbox, Ladestrom, Phasen). Die EOS-Ressource vergibt die Einrichtung selbst; sie wird nur gefragt, wenn EOS mehrere Fahrzeuge kennt. Bei einer Wallbox über Home Assistant stehen Freigabe, Ladestrom und Phasen unter **Erweitert** und bleiben leer, bis EOS steuern soll: Ohne sie wird die Wallbox nur gemessen und angezeigt. |
+| Fahrzeug | **Eckdaten** (Name, Akkugröße; keine Größe ist vorbelegt) → **Datenquelle** (Ladestand, Reichweite, eingesteckt; vorgeschlagen aus einer Auto-Integration, nie der Hausakku) → **Wallbox** (vorgewählt aus einer vorhandenen Integration; „Keine eigene Wallbox / später – EOS zeigt das Auto dann nur an“ steht zuletzt) → **Wallbox** (Felder der Wallbox, Ladestrom, Phasen). Die EOS-Ressource vergibt die Einrichtung selbst; sie wird nur gefragt, wenn EOS mehrere Fahrzeuge kennt. Bei einer Wallbox über Home Assistant stehen Freigabe, Ladestrom und Phasen unter **Erweitert** und bleiben leer, bis EOS steuern soll: Ohne sie wird die Wallbox nur gemessen und angezeigt. Ist die Wallbox schon bei einem anderen E-Auto eingetragen, sagt die Seite bei welchem; dann die Felder ändern, dieses Auto ohne eigene Wallbox speichern oder es als dasselbe Auto nicht noch einmal anlegen. |
 | Haushaltsgerät | **Gerät** (Art; ohne Namen heißt es wie die Art) → **Verbrauch** (Leistungssensor nach der Art vorgeschlagen, Energie, Dauer) → **Zeitfenster** → **Schalten** (Schalter desselben Geräts wie der Leistungssensor vorgeschlagen, Automatik; bei einem Home-Connect-Gerät stattdessen die Programmauswahl, danach die Seite **Programm**, siehe [Geräte mit Programmauswahl](#geräte-mit-programmauswahl-home-connect)). |
 
 Steuerarten der Speicher, wie die Plugins sie brauchen:
@@ -586,6 +602,7 @@ Steuerarten der Speicher, wie die Plugins sie brauchen:
 | Fronius GEN24 mit BYD (über Home Assistant) | **Über Betriebsmodus und Lade-/Entladegrenzen**. |
 | Victron GX (Integration, Venus MQTT, Modbus) | **Nur anzeigen** oder **Über den Netz-Sollwert (ESS)**; die Werte bei Rückgabe sind mit dem heutigen Wert der Grenze vorbelegt. |
 | Huawei, Deye (Modbus) | **Nur anzeigen** oder **Speicher steuern**. |
+| SMA (Modbus) | **Nur anzeigen** oder **EOS darf steuern** (Lade- und Entladegrenzen; Netzladen als eigener Schalter, ab Werk aus). |
 | Deye, Sunsynk, Sol-Ark über SolarAssistant | **Nur anzeigen** oder **Speicher steuern** (Art des Ziels der Zeitfenster, Ladeziel, Ruhewert, Beginn der sechs Zeitfenster; alles Weitere eingeklappt unter **Erweitert**). |
 | Fronius GEN24 (Modbus) | **Speicher steuern**. |
 
@@ -667,7 +684,9 @@ meldet sich EOS im Netz als `_akkudoktor-eos._tcp`. Home Assistant zeigt dann un
 - Der Eintrag merkt sich die Kennung von EOS. Solange er läuft, achtet die Integration selbst auf
   die Ankündigung: Bekommt EOS eine neue IP-Adresse, übernimmt der Eintrag sie und lädt neu;
   antwortet EOS dort nicht, bleibt die alte. Eine Adresse mit Namen (etwa
-  `http://homeassistant.local:8503`) bleibt unverändert, weil sie weiter funktioniert. Dafür muss
+  `http://homeassistant.local:8503`) bleibt unverändert, weil sie weiter funktioniert. Trägst du
+  selbst eine andere Adresse ein (Konfigurieren → Verbindung), folgt der Eintrag dem bisherigen EOS
+  nicht mehr; die Kennung des neuen übernimmt er, sobald es sich unter dieser Adresse meldet. Dafür muss
   die Zeroconf-Integration von Home Assistant laufen (Teil der Standardkonfiguration).
 - Ein von Hand eingerichteter Eintrag mit derselben Adresse erhält die Kennung beim ersten
   Fund; es entsteht kein zweiter Eintrag.
@@ -697,7 +716,7 @@ Add-on-Build `0.3.0.dev2611122196862169`.
 | Feld / interner Schlüssel | Beispiel oder Standard | Bedeutung |
 |---|---|---|
 | EOS-API-Basisadresse / `eos_url` | `http://homeassistant.local:8503` | Erreichbare Adresse des separat laufenden EOS-Servers, einschließlich Port. |
-| Wartezeit auf EOS-Antworten / `eos_timeout_s` | `10` | 3–60 Sekunden ohne Daten von EOS, bevor ein Abruf als Zeitüberschreitung gilt. Während der Optimierung antwortet EOS auf einem ausgelasteten Host verzögert; dann den Wert erhöhen. Eine Messwertübertragung an EOS kann einen Regelzyklus höchstens so lange aufhalten. |
+| Wartezeit auf EOS-Antworten / `eos_timeout_s` | `10` | 3–60 Sekunden ohne Daten von EOS, bevor ein Abruf als Zeitüberschreitung gilt. Während der Optimierung antwortet EOS auf einem ausgelasteten Host verzögert; dann den Wert erhöhen. |
 | Panel-Sprache / `language` | `auto` | Übernimmt die Sprache des HA-Frontends. Alternativen: `de`, `en`, `es`; Rückfall ist Englisch. |
 | Planung in EOS / `eos_planning` | `own` | `own`: Die Energiezentrale versorgt EOS und startet die Planung (Vorgabe). `external`: EOS wird von einem anderen Werkzeug versorgt und geplant, die Energiezentrale liest nur den Plan, siehe [EOS wird von außen geplant](#eos-wird-von-außen-geplant). |
 | Speicher in EOS / `battery_resource` | `battery1` | Ressourcen-ID des Hausspeichers im EOS-Plan; in den Optionen aus der Liste der Speicher gewählt, die EOS kennt. |
@@ -928,7 +947,7 @@ Akkugröße, Ladewirkungsgrad, Ladestrom und Ladephasen eines Fahrzeugs stehen b
 | `grid_limit_w` | `17250` | 1380–100000 W; Begrenzung der gesamten Netzbezugsleistung. Sie gilt für das Laden der Fahrzeuge, das Netzladen des Speichers und den automatischen Start von Haushaltsgeräten gemeinsam; EOS kennt sie nicht und plant weiter mit voller Leistung. Ohne frischen Netzmesswert wird der Speicher nicht aus dem Netz geladen. Ablauf und Hysterese siehe [docs/DOCS.md](docs/DOCS.md#netzbezugsgrenze). |
 | `battery_charge_w` | `4760` | 0–50000 W; Ladebasis des Speichers. Bei mehreren Speichern gilt stattdessen die Summe der Ladeleistungen der Geräte. |
 | `battery_discharge_w` | `4760` | 0–50000 W; Entladebasis des Speichers. Bei mehreren Speichern gilt stattdessen die Summe der Entladeleistungen der Geräte. |
-| `allow_battery_export` | `false` | Erlaubnis für erzwungene Speicherentladung ins Netz; benötigt eine passende `grid_discharge`-Entität. |
+| `allow_battery_export` | `false` | Erlaubnis für erzwungene Speicherentladung ins Netz; benötigt eine passende `grid_discharge`-Entität. Ist sie aus und plant EOS trotzdem eine Einspeisung aus dem Speicher, deckt der Speicher nur den Hausverbrauch; PV lädt ihn dann nicht. |
 | `max_current_a` | `16` | 6–32 A; zusätzliche Obergrenze für den Wallbox-Ladestrom. |
 | `max_phases` | `3` | 1 oder 3; Ladephasen des Fahrzeugs. `1` für ein Auto mit einphasigem Ladegerät, auch je Fahrzeug in der Fahrzeugliste. |
 | `phase_wait_s` | `60` | 10–600 s; Stabilitätswartezeit für die PV-Phasenumschaltung. |
@@ -1062,8 +1081,8 @@ Ist der Einspeisepreis negativ, speist die Anlage nicht ins Netz ein: Der Speich
 dann `export_allowed=False`, und ein Speicher-Baustein, der das kann (derzeit SolarAssistant),
 sperrt die PV-Einspeisung. Der Preis stammt aus dem Einspeisetarif von EOS (nicht aus dem
 Bezugspreis) und wird alle 5 Minuten gelesen; die Sperre beginnt höchstens 120 Sekunden vor einem
-negativen Zeitabschnitt und endet am ersten nicht negativen. Mit einer festen, nicht negativen
-Vergütung sperrt sie nie. Die Option **Einspeisung bei unbekanntem Einspeisepreis** (Konfigurieren →
+negativen Zeitabschnitt und endet am ersten nicht negativen. Mit einer festen Vergütung sperrt sie
+nur, wenn diese nach Abzug der in EOS eingetragenen Einspeisegebühr negativ ist. Die Option **Einspeisung bei unbekanntem Einspeisepreis** (Konfigurieren →
 Netzgrenzen, Vorgabe `allow`) legt fest, ob auch ohne bekannten Preis gesperrt wird (`block`).
 Einzelheiten: [docs/DOCS.md](docs/DOCS.md#einspeisesperre-bei-negativem-preis).
 
@@ -1276,9 +1295,13 @@ Die Energiezentrale überträgt deshalb automatisch, was sie selbst geprüft gem
 | `<Fahrzeugressource>-charge-power-w` | Ladeleistung der Wallbox in W |
 
 Gesendet wird über `PUT /v1/measurement/value` mindestens einmal pro Minute,
-eine SoC-Änderung ab einem Prozentpunkt sofort. Nur Schlüssel, die EOS unter
-`GET /v1/measurement/keys` anbietet, werden geschrieben; die Liste wird alle
-15 Minuten neu gelesen. Fehlt ein Messwert oder ist er ungültig, wird nichts
+eine SoC-Änderung ab einem Prozentpunkt sofort, neben der Regelung: Ein langsames EOS
+hält sie nicht auf. Lehnt EOS einen Schlüssel ab, folgen die übrigen trotzdem; der
+abgelehnte wird nach einer Minute wieder versucht. Antwortet EOS gar nicht, fragt die
+Energiezentrale nicht auch noch für die übrigen Werte an, sondern versucht es eine Minute
+später erneut; der Wert ohne Antwort kommt dann zuletzt an die Reihe.
+Nur Schlüssel, die EOS unter `GET /v1/measurement/keys` anbietet, werden geschrieben;
+die Liste wird alle 15 Minuten neu gelesen. Fehlt ein Messwert oder ist er ungültig, wird nichts
 gesendet, nie eine Null. Bei mehreren Fahrzeugen sendet jedes Fahrzeug seine eigenen
 Werte; der gemeinsame Speicher wird einmal gesendet. Ältere EOS-Versionen ohne
 Mess-API bleiben unberührt (Hinweis im Log). Ein eigener EOS-Messeingang für
@@ -1831,7 +1854,7 @@ die Berechnung benötigt keinen externen Kalenderdienst.
 
 ## Entwicklung
 
-Python 3.14.2 oder neuer; Tests gegen Home Assistant 2026.12.0:
+Python 3.14.2 oder neuer; Tests gegen Home Assistant 2026.12.3:
 
 ```sh
 python -m venv .venv
@@ -2211,11 +2234,17 @@ die EOS-abhängige Ladung bis zu fünf Minuten mit dem letzten gültigen Plan we
 Die Frist beginnt beim ersten fehlgeschlagenen Abruf und wird durch weitere Fehler
 nicht verlängert. Neue gültige Stoppanweisungen, bekannte geplante Stopps und explizite
 Gültigkeitsenden gelten sofort. Ohne vorherigen gültigen Plan wird keine Ladung erfunden.
-Nach Ablauf wird die EOS-abhängige Ladung pausiert; die Steuerfreigabe bleibt gesetzt,
-damit nach Erholung automatisch fortgesetzt werden kann. Nur wenn EOS zuletzt eine
-laufende Berechnung gemeldet hat, wird darauf bis zu 15 Minuten gewartet. Lokale Sicherheitsgrenzen
-und die Frische der HA-Messwerte werden weiterhin geprüft. Pro Fahrzeug wird ein
-eigener Plan gepuffert. Die Diagnose zeigt den aktiven Puffer und seine Restzeit.
+Nach Ablauf der fünf Minuten wird die EOS-abhängige Ladung pausiert; die Steuerfreigabe
+bleibt gesetzt, damit nach Erholung automatisch fortgesetzt werden kann. Nur wenn EOS zuletzt
+eine laufende Berechnung gemeldet hat, wird darauf bis zu 15 Minuten gewartet. Lokale
+Sicherheitsgrenzen und die Frische der HA-Messwerte werden weiterhin geprüft. Pro Fahrzeug
+wird ein eigener Plan gepuffert.
+
+Antwortet EOS nicht, folgt der Speicher dem letzten Plan, solange dieser gültig ist: bis eine
+Stunde nach seiner Berechnung, nie über `valid_until` hinaus. Erst danach beginnt der
+Ausfallschutz. Antwortet EOS, aber ohne Anweisung für den Speicher, beginnt er schon nach fünf
+Minuten und dauert, bis EOS wieder eine liefert, auch wenn EOS zwischendurch ausfällt. Die
+Diagnose zeigt je Gerät den aktiven Puffer und seine Restzeit.
 
 Vor dem Planabruf wird `/v1/health` gelesen. Im Text des Statusbands und unter Einrichtung
 erscheint **EOS berechnet** mit verstrichenen Sekunden, wenn EOS eine laufende
@@ -2296,7 +2325,7 @@ Alle Auswertungen sind gleich aufgebaut. Oben wechseln Chips zwischen PV-Erzeugu
 - **‹ ›** blättern; **Aktuell** springt zurück in den laufenden Zeitraum. Ein Tages- oder Monatsbalken öffnet die nächstfeinere Ansicht, ein Stundenbalken zeigt seine Werte.
 - **Kernaussage und vier Kennzahlen:** bei Verbrauchern Verbrauch, Eigenversorgung, Kosten und Ersparnis gegenüber reinem Netzbezug (Eigenstrommenge × Ø-Netzstrompreis des Zeitraums − Eigenstromkosten); in der Gesamtbilanz Verbrauch, Autarkie, Kosten inklusive Grundpreis und Netto; bei Netz & Einspeisung Einspeisung, Bezug, Eigenverbrauchsquote und Autarkie.
 - **Verlauf:** gestapelt nach PV, Akku, Netz und unbekannter Quelle; bei Netz & Einspeisung der Bezug nach oben und die Einspeisung nach unten. Die Tagesansicht bietet drei Darstellungen: **kW** zeigt die Leistung über die Uhrzeit als farbig gefüllte, übereinanderliegende Flächen; beim Überfahren mit der Maus (oder Antippen) erscheinen Uhrzeit, Gesamtleistung und die Anteile am Zeiger. Grundlage sind die minütlichen Messwerte des lokalen Verlaufs: Das Backend teilt jeden Messpunkt wie die Abrechnung anteilig auf PV, Akku und Netz auf (bei nicht aufgehender Bilanz auf Unbekannt) und fasst je 2 Minuten zusammen; Lücken über 10 Minuten bleiben Lücken. Der lokale Verlauf reicht etwa zwei Tage zurück; für ältere Tage zeigt kW die Stundenbalken. **kWh** und **€** zeigen Balken je Stunde, ein angeklickter Balken zeigt seine Details. Monat und Jahr bieten kWh und € als Balken je Tag bzw. Monat. Der Umschalter **kWh / €** zeigt statt der Energie die Kosten je Quelle (PV zum PV-Kostenansatz, Akku zum Speicherpreis, Netz zum Bezugspreis) bzw. bei Netz & Einspeisung die Bezugskosten nach oben und die Einspeisevergütung nach unten. Die Beträge je Zeitabschnitt berechnet das Backend; Kosten unbekannter Herkunft fehlen im Balken und sind im Tooltip als bekannter Anteil gekennzeichnet. Die Auswahl merkt sich der Browser.
-- **Preise & Kosten:** Bei Verbrauchern und der Gesamtbilanz zeigen das Preisfeld im Kopf und die Überschrift über der Aufschlüsselung den energiegewichteten Durchschnittspreis aus allen Quellen (PV, Speicher und Netz) für den gewählten Zeitraum. Grundlage sind die bekannten Energiekosten geteilt durch die zugehörige bewertete Energiemenge; Schätzungen tragen `≈`, ohne Preisgrundlage steht `—`. Grundpreis und Einspeisevergütung gehören nicht zu diesem Energiepreis. Die Zeilen zeigen Netzbezug, PV direkt (zum PV-Kostenansatz) sowie den Speicherstrom getrennt nach Herkunft seiner Ladung: PV-geladen (PV-Kostenansatz) und netzgeladen (Netzpreis beim Laden), jeweils einschließlich der Speicherverluste, und Summe. Der Speicher führt dafür mit, wie viel seines Inhalts aus PV bzw. dem Netz stammt, und gibt diese Anteile beim Entladen anteilig weiter. Speicherstrom ohne erfasste Herkunft, etwa aus der Zeit vor dieser Aufschlüsselung, steht als „Herkunft unbekannt“ mit dem Speicherpreis. Gesamtbilanz und Netz & Einspeisung enthalten zusätzlich den anteiligen Grundpreis und die Einspeisevergütung; Netz & Einspeisung zeigt den Saldo gegenüber dem Netz einschließlich Speicherladung aus dem Netz.
+- **Preise & Kosten:** Bei Verbrauchern und der Gesamtbilanz zeigen das Preisfeld im Kopf und die Überschrift über der Aufschlüsselung den energiegewichteten Durchschnittspreis aus allen Quellen (PV, Speicher und Netz) für den gewählten Zeitraum. Grundlage sind die bekannten Energiekosten geteilt durch die zugehörige bewertete Energiemenge; Schätzungen tragen `≈`, ohne Preisgrundlage steht `—`. Grundpreis und Einspeisevergütung gehören nicht zu diesem Energiepreis. Die Zeilen zeigen Netzbezug, PV direkt (zum PV-Kostenansatz) sowie den Speicherstrom getrennt nach Herkunft seiner Ladung: PV-geladen (PV-Kostenansatz) und netzgeladen (Netzpreis beim Laden), jeweils einschließlich der Speicherverluste, und Summe. Der Speicher führt dafür mit, wie viel seines Inhalts aus PV bzw. dem Netz stammt, und gibt diese Anteile beim Entladen anteilig weiter. Speicherstrom ohne erfasste Herkunft, etwa aus der Zeit vor dieser Aufschlüsselung, steht als „Herkunft unbekannt“ mit dem Speicherpreis. Gesamtbilanz und Netz & Einspeisung enthalten zusätzlich den anteiligen Grundpreis und die Einspeisevergütung; die Gesamtbilanz nimmt für das Netto den PV-Kostenansatz selbst genutzten PV-Stroms wieder heraus und rechnet die Ladekosten von eingespeistem Speicherstrom hinzu (Zeile „Verrechnung PV und Speicher“); Netz & Einspeisung zeigt den Saldo gegenüber dem Netz einschließlich Speicherladung aus dem Netz.
 - **Woher kam der Strom?** bzw. bei Netz & Einspeisung **Wohin ging der PV-Strom?** (direkt verbraucht, in den Speicher, eingespeist).
 - **Was auffällt:** Das Backend wählt beste und schwächste Zeitabschnitte, höchste Einspeisung und höchsten Bezug, Tagesdurchschnitte, Ladetage und die Ersparnis aus; die Gesamtbilanz verlinkt hier die einzelnen Verbraucher.
 - **Ersparnis durch die Energiezentrale:** geschätzte Ersparnis in € und % gegenüber einem Haus mit gleichem Verbrauch, gleicher PV-Erzeugung und gleichen Preisen, aber ohne Steuerung, mit Kosten ohne und mit Steuerung. Die Gesamtbilanz, PV-Erzeugung und Netz & Einspeisung zeigen das ganze Haus (die Gesamtbilanz zusätzlich aufgeteilt auf Auto und übrige Verbraucher), Auto und jedes Fahrzeug ihren eigenen Wert, Haus und Wärmepumpe ihren Anteil. Anders als die Kennzahl „Ersparnis gegenüber reinem Netzbezug“ vergleicht sie mit einer PV-Anlage samt gleich großem Akku, die einfach nach Eigenverbrauch arbeitet. Siehe [Ersparnis durch die Energiezentrale](#ersparnis-durch-die-energiezentrale).
@@ -2344,14 +2373,17 @@ Bilanz, das Ergebnis wird stündlich gespeichert:
   Entladeleistung, den Rest das Netz, etwa wenn das Auto mehr Leistung braucht. Niemand steuert
   ihn: Er lädt nie aus dem Netz und speist nie aus dem Akku ein. Bei der ersten Berechnung
   steht er auf dem Mindest-SoC.
-- **Kosten** werden in beiden Häusern wie in der Bilanz bewertet: Netzbezug zum Strompreis,
-  PV direkt zum PV-Kostenansatz (Einspeisevergütung), Speicherstrom zu den Kosten seiner
-  Ladung, abzüglich der Einspeisevergütung. Der virtuelle Akku enthält nur PV-Überschuss; eine
-  entnommene kWh kostet daher die Einspeisevergütung der PV-Energie, die sie geladen hat,
-  einschließlich der Lade- und Entladeverluste bei der jeweiligen Leistung. **Mit der
+- **Kosten** sind in beiden Häusern dieselbe Geldrechnung: Netzbezug mal Strompreis minus
+  Einspeisung mal Einspeisevergütung (PV-Kostenansatz). Selbst genutzter PV-Strom kostet
+  nichts extra; die entgangene Vergütung steckt schon in der fehlenden Einspeisung. Energie im
+  Speicher zählt in der Stunde, in der sie entnommen wird: In den Speicher geladener PV-Strom
+  wird wie Einspeisung gutgeschrieben und kostet diesen Betrag bei der Entnahme,
+  einschließlich der Lade- und Entladeverluste bei der jeweiligen Leistung; Netzladung kostet
+  bei der Entnahme den Netzpreis beim Laden, auch wenn der Speicher ins Netz entlädt. Steht der
+  Speicher wieder beim gleichen Inhalt und stimmen die eingestellten Wirkungsgrade, sind die
+  Kosten Bezug minus Einspeisung. **Mit der
   Energiezentrale** sind die Kosten genau die der Bilanz in denselben Stunden: Netto ohne
-  Grundpreis, mit Speicherstrom zum Speicherpreis, also auch Netzladung zum Netzpreis beim
-  Laden. Die Grundgebühr ist in beiden Häusern gleich und fällt heraus. Ein rückwirkend
+  Grundpreis. Die Grundgebühr ist in beiden Häusern gleich und fällt heraus. Ein rückwirkend
   eingetragener fester Arbeitspreis gilt für den Netzbezug beider Häuser. Für Stunden, die eine
   frühere Version gebucht hat, ist der Netzbezug des Vergleichshauses dabei angenähert (**≈**).
   War ihr Netzbezug ganz ohne Preis gebucht, gilt der feste Arbeitspreis für beide Häuser; war
@@ -2382,7 +2414,8 @@ Bilanz, das Ergebnis wird stündlich gespeichert:
   der übrigen Verbraucher und deren Vergleichskosten nach ihrem Verbrauch.
 - **Prozent:** Der Prozentwert ist die Ersparnis bezogen auf die Kosten ohne Steuerung,
   z. B. 5 %; war die Steuerung teurer, ist er negativ. Liegen die Kosten ohne Steuerung unter
-  1 ct, entfällt er.
+  1 ct oder ist die Ersparnis größer als sie, entfällt er: An sonnigen Tagen gleicht die
+  Einspeisung die Kosten fast aus, und ein Anteil an fast null sagt nichts.
 - **Gleiche Zeiträume:** Die tatsächlichen Kosten zählen nur für die Stunden, in denen auch das
   Vergleichshaus gerechnet wurde. Zeiten vor dem Update zählen daher nicht. Deckt die
   Vergleichsrechnung eine Stunde nur teilweise ab, etwa die Stunde, in der sie begann, zählt von
@@ -2394,7 +2427,24 @@ Bilanz, das Ergebnis wird stündlich gespeichert:
   Jahr unter **Einstellungen → Übersicht** als Kachel hinzufügen.
 
 Die Rechnung beginnt mit der ersten Bilanzierung nach dem Update; frühere Zeiträume haben
-keine Ersparnis. Der virtuelle Akku startet leer auf dem Mindest-SoC.
+keine Ersparnis. Der virtuelle Akku startet leer auf dem Mindest-SoC. Stunden, die eine
+frühere Version mit doppelt gezählter Einspeisevergütung gebucht hat, rechnet das Update einmalig
+um; die Aufteilung auf Auto und übrige Verbraucher ist dort angenähert (**≈**), ebenso die Kosten
+von Stunden, in denen nach dem Abstecken Ladung abgezogen wurde und auch der Speicher lief. Ist die damalige
+Vergütung einer Stunde nicht mehr zu ermitteln, gilt die der nächstgelegenen Stunde (**≈**). Die
+Ladekosten von Speicherstrom, der vor dem Update ins Netz entladen wurde, rechnet das Update aus den
+stündlichen Aufzeichnungen nach: zum Speicherpreis derselben Stunde, wenn auch das Haus Speicherstrom
+bezog, sonst aus Herkunft und Kosten der vorherigen Ladungen (**≈**). Geht die Bilanz beim Laden nicht
+auf, wird die Ladung nach den Messwerten aufgeteilt: Der mögliche PV-Anteil wird mit dem geschätzten Wert
+gutgeschrieben, den seine Entnahme später kostet, der Netzanteil kostet den Netzpreis (**≈**). Ohne
+Messwert für eine der Quellen gibt es keine Gutschrift. Beschädigte Stunden bleiben unverändert und
+stehen als Anzahl im Log.
+
+Vor der Umrechnung legt das Update neben der Datenbank die Kopie `accounting-before-conversion.sqlite3`
+an. Eine ältere Version löscht die umgerechneten Vergleichsstunden und beginnt den Vergleich neu. Für eine
+Rückkehr mit den alten Werten Home Assistant stoppen und `accounting.sqlite3` durch die Kopie ersetzen; was
+seit dem Update gebucht wurde, fehlt dann. Wer nicht zurückkehren will, kann die Kopie löschen.
+
 Abschnitte mit angenäherten Messwerten kennzeichnet die Anzeige mit **≈**. Was die
 Energiezentrale durch Verschieben der Wärmepumpe spart, ist nicht enthalten: Deren
 Verbrauch fließt im Vergleichshaus zu denselben Zeiten ein. Akkuverschleiß und eine
@@ -2498,9 +2548,13 @@ mit dem PV-Kostenansatz (standardmäßig der EOS-Einspeisevergütung) des jeweil
 Zeitpunkts bewertet; ist er unbekannt, bleibt die Vergütung als unbekannt markiert.
 Die Speicherladung wird nach PV und Netz aufgeteilt. Daraus berechnet das Backend
 je Zeitraum Autarkie, Eigenverbrauchsquote des PV-Stroms, physischen Netzbezug,
-Ø-Netzstrompreis, Ersparnis gegenüber reinem Netzbezug und Netto (Kosten der
-Verbraucher + Grundpreis − Einspeisevergütung). Netzgeladene Speicherenergie zählt
-dabei nur einmal, nämlich über den Akku-Kostenbestand bei der Entnahme. Autarkie und
+Ø-Netzstrompreis, Ersparnis gegenüber reinem Netzbezug und Netto (Netzbezug + Grundpreis
+− Einspeisevergütung, mit Speicherenergie in der Stunde ihrer Entnahme). Die Kosten der
+Verbraucher bewerten PV-Strom mit der entgangenen Vergütung; im Netto wird dieser Betrag
+wieder herausgerechnet (Zeile „Verrechnung PV und Speicher“), weil die Einspeisevergütung nur
+die tatsächliche Einspeisung enthält. Netzgeladene Speicherenergie zählt
+dabei nur einmal, nämlich über den Akku-Kostenbestand bei der Entnahme, auch bei Entladung
+ins Netz. Autarkie und
 Eigenversorgung zählen nur PV-Direktstrom und Speicherstrom, der nicht aus dem Netz
 geladen wurde; netzgeladener Speicherstrom ist zeitversetzter Netzstrom. Speicherstrom
 ohne erfasste Herkunft (aus der Zeit vor der Herkunftserfassung) zählt weiterhin als
@@ -2534,8 +2588,10 @@ Leistungen verlieren so mehr Energie als mittlere, wie in der EOS-Planung. Die K
 werden wie in EOS ausgewertet: linear oder nächster Stützpunkt, außerhalb des
 Bereichs der Randwert. Fehlt das Profil oder die Profil-API, gelten die bisherigen
 festen EOS-Werte; fehlt nur der zugeordnete Wechselrichter, gilt die Akkukurve allein.
-Ein fester Wirkungsgrad in `profile_adjustment` des Speichers ersetzt wie in EOS die
-Akkukurve seiner Richtung.
+Ein bekannter Wirkungsgrad in `profile_adjustment` des Speichers oder Wechselrichters wirkt
+wie in EOS: Bei Profilen mit `scale_efficiency_curves` skaliert er die Verluste der Kurve
+seiner Richtung, sonst ersetzt er sie. Hat das Batterieprofil eine eigene Bezugskapazität
+(`efficiency_reference_capacity_wh`), gilt die C-Rate wie in EOS für diese.
 Die Einstellungen zeigen den verwendeten Bereich und gegebenenfalls den Grund. Bereits
 gebuchte Akkuinhalte behalten ihren damaligen Wirkungsgrad; Preis- und
 Bestandsschätzungen ohne Messleistung verwenden die festen EOS-Werte.
@@ -2563,7 +2619,8 @@ Der PV-Kostenansatz wird zur Laufzeit aus der **EOS-REST-API** gelesen. Es werde
 Werte aus einer bereitgestellten Konfigurationssicherung eingebaut. Bei einer konstanten
 Einspeisevergütung wird `GET /v1/config` mit dem aktiven `FeedInTariffFixed`-Anbieter
 ausgewertet (`feedintariff.feedintarifffixed.feed_in_tariff_amt_kwh`). Die dortigen
-€/kWh werden in ct/kWh umgerechnet. Bei zeitabhängigen Fenstern bzw. anderen Anbietern
+€/kWh werden in ct/kWh umgerechnet. Bei zeitabhängigen Fenstern, einer Einspeisegebühr
+(`elecfee.elecfeefixed.feedin_amt_kwh` bzw. `feedin_percent_amt`) oder anderen Anbietern
 wird `GET /v1/prediction/series?key=feed_in_tariff_wh` verwendet; dessen €/Wh werden mit
 100000 in ct/kWh umgerechnet. Tarifintervalle werden einschließlich negativer Werte beachtet.
 Ein fehlender Tarif ist nicht gleich 0: Direkte PV-Nutzung und neue PV-Speicherladungen
@@ -2609,6 +2666,11 @@ Für **Huawei SUN2000 mit LUNA2000** gibt es eine lokale Anbindung über den SDo
 per Modbus TCP. Messwerte von Wechselrichter, Akku und Huawei-Netzzähler brauchen
 keine zusätzliche HA-Integration; die Akkusteuerung ist optional.
 [Voraussetzungen, Einrichtung und Grenzen](docs/PLUGINS.md#huawei-sun2000-mit-luna2000-über-modbus-tcp).
+
+Für **SMA** (Hybrid-, Batterie- und PV-Wechselrichter) gibt es eine lokale Anbindung per
+Modbus TCP. Beim Speicher kann sie optional Laden und Entladen begrenzen und, getrennt
+erlaubt, aus dem Netz laden (kurz an einem Sunny Tripower Smart Energy geprüft).
+[Voraussetzungen, Messwerte und Steuerung](docs/PLUGINS.md#sma-über-modbus-tcp).
 
 Speicher-/Wechselrichter und Wallboxen werden über versionierte Interfaces und lokale,
 dynamisch erkannte Plugins angebunden. Fronius und NRGkick sind eigene Plugins;

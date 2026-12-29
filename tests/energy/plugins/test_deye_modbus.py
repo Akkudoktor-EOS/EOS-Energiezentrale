@@ -72,13 +72,26 @@ def test_protocol_v104_without_profile_registers_still_provides_measurements():
         assert not server.writes
 
 
-def test_protocol_v104_without_remote_block_names_the_firmware_and_writes_nothing():
+@pytest.mark.parametrize('grid,house,ac,charge',[(1940,1931,-82,366),(688,684,-81,404),(-1200,300,1500,0)])
+def test_protocol_v104_combines_the_signed_power_words(grid,house,ac,charge):
+    """The first two rows were read from the device of #198; its feed-in is not confirmed yet."""
+    with deye(enabled=False) as (driver,server,_):
+        v104(server)
+        server.registers[590]=-charge & 65535
+        for low,high,value in ((625,690,grid),(653,659,house),(636,694,ac)): put32(server,low,high,value)
+        value=driver.read({},NOW)
+        assert [value.measurements[key].value for key in ('grid','house_total','inverter_ac')]==[grid,house,ac]
+        assert value.charge==charge
+
+
+@pytest.mark.parametrize('operation',['apply','release'])
+def test_an_unreadable_remote_block_is_named_and_nothing_is_written(operation):
     with deye() as (driver,server,_):
         v104(server)
-        with pytest.raises(ModbusError,match='no remote-control block'):
-            driver.apply(BatteryCommand('grid_charge',1200),{})
-        with pytest.raises(ModbusError,match='no remote-control block'):
-            driver.release({})
+        with pytest.raises(ModbusError) as raised:
+            driver.apply(BatteryCommand('grid_charge',1200),{}) if operation=='apply' else driver.release({})
+        assert raised.value.reason=='remote_block_unreadable'
+        assert driver.telemetry_status[0]['details']['reason']=='remote_block_unreadable'
         assert not server.writes and not driver.owns_remote
 
 
@@ -88,9 +101,12 @@ def test_protocol_v104_without_remote_block_names_the_firmware_and_writes_nothin
     {2:0x0104,20:0},             # Other rating on V104.
     {2:0x0105,22:0xFFFF},        # V105 must fill the profile registers.
     {2:0x0105,24:6},
+    {2:0x0103},                  # Before V104 the AC powers have no high words.
+    {2:0x0103,24:0},
+    {2:0x0100,24:0},
     {2:0x0000,22:0xFFFF},        # No valid protocol version.
     {2:0xFFFF,22:0xFFFF,24:6}])
-def test_profile_registers_are_only_waived_for_a_known_older_protocol(registers):
+def test_profile_registers_are_only_waived_for_protocol_v104(registers):
     with deye(enabled=False) as (driver,server,_):
         v104(server)
         server.registers.update(registers)

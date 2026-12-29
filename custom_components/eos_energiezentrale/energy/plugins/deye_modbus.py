@@ -8,11 +8,15 @@ import ipaddress
 from math import trunc
 from datetime import datetime,timezone
 
-from ._transport.modbus_tcp import ModbusTCP, ModbusError, checked_host
+from ._transport.modbus_tcp import ModbusTCP, ModbusError, checked_host, register_value
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryReading, InverterDriver, InverterReading, Measurement,
-    PluginField, PluginInfo, PluginParameterError, bounded, parameters, plugin_operation,
+    PluginField, PluginInfo, PluginParameterError, WriteDurability, bounded, parameters, plugin_operation,
 )
+
+# Settings the plugin writes (remote control, registers 1100-1115). Deye keeps them in RAM; its support
+# names 1,000,000 cycles per setting for the settings written to EEPROM.
+SETTINGS={1100:'remote_mode',1101:'remote_timeout',1104:'remote_side',1105:'remote_strategy',1109:'remote_power'}
 
 
 CONNECTION = (
@@ -24,15 +28,18 @@ CONNECTION = (
 )
 
 
-# Register 2 holds the protocol version (0x0102 means 1.2). Registers 22 (MPPT
-# count and phases) and 24 (battery inputs) are only defined from V105 on: V104
-# firmware leaves 22 at 0xFFFF and returns values outside the V105 range in 24.
-OLDEST_PROTOCOL = 0x0100
-PROFILE_REGISTERS_PROTOCOL = 0x0105
+# Register 2 holds the protocol version (0x0102 means 1.2). A SUN-12K-SG04LP3-EU on V104
+# leaves register 22 (MPPT count and phases) at 0xFFFF and returns 6 in register 24 (battery
+# inputs, 0-4 in the table), see #198. Older versions stay rejected: the high words of the AC
+# powers (687-709, read in ``read``) only came with V104, without them a feed-in reads as 64 kW import.
+PROTOCOL_V104 = 0x0104
 TWO_MPPT_THREE_PHASE = 0x0203
 UNSET = 0xFFFF
-# Firmware without the remote-control block 1100 (V105) answers 0xFFFF there.
-REMOTE_BLOCK_MISSING = 'Firmware has no remote-control block 1100 (reads 0xFFFF)'
+
+
+def remote_block_unreadable():
+    """Register 1100 reads 0xFFFF: the firmware lacks the block, or the gateway does not pass it on."""
+    return ModbusError('Remote-control block 1100 not readable (0xFFFF)', reason='remote_block_unreadable')
 
 
 def signed(value):
@@ -90,8 +97,8 @@ class DeyeConnection:
         rated=(data[20] | data[21]<<16)*.1
         # Do not apply a 12 kW LV power scale to an HP3, single-phase or
         # differently rated inverter merely because some registers respond.
-        if OLDEST_PROTOCOL<=data[2]<PROFILE_REGISTERS_PROTOCOL:
-            # An older protocol may still fill 22; a filled value must then match.
+        if data[2]==PROTOCOL_V104:
+            # A device may still fill 22; a filled value must then match.
             profile=data[22] in (TWO_MPPT_THREE_PHASE,UNSET)
         else:
             profile=data[22]==TWO_MPPT_THREE_PHASE and data[24] in (0,1)
@@ -161,6 +168,8 @@ class DeyeModbus(BatteryDriver):
     )
     uses_dispatch_context=True
     ids=dict.fromkeys(('soc','charge_power','discharge_power','mode'),'')
+    write_durability=WriteDurability(cycles=1_000_000,maker='Deye',source_url='https://akkudoktor.net/t/43283',
+                                     volatile=frozenset(SETTINGS.values()))
 
     def __init__(self,ha,params):
         values=parameters(self.configuration,params)
@@ -169,6 +178,7 @@ class DeyeModbus(BatteryDriver):
         self.read_diagnostics=self.connection.diagnostics
         self._source_problems=self.connection.problems
         self.client=self.connection.client
+        self.client.on_write=self._written_register
         self.enabled=values['remote_control']
         self.minimum,self.maximum=values['minimum_soc'],values['maximum_soc']
         if not 0<=self.minimum<self.maximum<=100:
@@ -180,9 +190,17 @@ class DeyeModbus(BatteryDriver):
         self.owns_remote=False
         self.expected=None
 
+    def _written_register(self,address,words):
+        value=register_value(words)
+        if address==1109: value=f'{value/10:g} %'  # 0.1 % of the rated power.
+        self.written(SETTINGS.get(address,f'register_{address}'),value)
+
     @property
     def device_key(self):
         return self.connection.device_key
+
+    def close(self):
+        self.connection.client.close()
 
     def _read(self,states,now):
         soc,power,measurements=self.connection.read(now)
@@ -200,7 +218,7 @@ class DeyeModbus(BatteryDriver):
         # The public contract checks the configured command features first.
         self.connection.identity()
         remote=self.connection.registers(1100,11,'remote_mode')
-        if remote[0]==UNSET: raise ModbusError(REMOTE_BLOCK_MISSING)
+        if remote[0]==UNSET: raise remote_block_unreadable()
         if remote[0] not in (0,1) or remote[0]==1 and not self.owns_remote:
             raise ModbusError('Remote mode unsupported or already controlled elsewhere')
         try:
@@ -258,7 +276,7 @@ class DeyeModbus(BatteryDriver):
         if not self.enabled: return
         self.connection.identity()
         mode=self.connection.registers(1100,1,'remote_mode')[0]
-        if mode==UNSET: raise ModbusError(REMOTE_BLOCK_MISSING)
+        if mode==UNSET: raise remote_block_unreadable()
         if mode!=0:
             if not self.owns_remote or mode!=1:
                 raise ModbusError('Unconfirmed foreign or unsupported remote mode')
@@ -282,6 +300,9 @@ class DeyeInverter(InverterDriver):
     @property
     def device_key(self):
         return self.connection.device_key
+
+    def close(self):
+        self.connection.client.close()
 
     def _read(self,states,now):
         return InverterReading(self.connection.read(now)[2])
