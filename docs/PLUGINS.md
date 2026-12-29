@@ -497,9 +497,21 @@ negative Batterieleistung wird als Ladung ausgegeben. Messwerte werden nicht aus
 fehlenden Registern als 0 erfunden. Die Identifikation verlangt LV-Dreiphasentyp,
 12000 W Nennleistung, zwei MPPT und höchstens einen Batterieeingang. Andere
 Deye-Typen, insbesondere HP3 oder einphasige Geräte, benötigen ein eigenes Profil.
+Ein Gerät mit Protokoll V104 (Register 2 = `0x0104`) lässt MPPT-/Phasenzahl
+(Register 22) unbelegt und liefert für die Batterieeingänge (Register 24) einen
+Wert außerhalb des dokumentierten Bereichs (#198). Bei V104 wird Register 24
+deshalb nicht ausgewertet, und Register 22 muss `0x0203` oder unbelegt (`0xFFFF`)
+sein; Gerätetyp und Nennleistung werden immer geprüft. Ältere Protokolle als V104
+werden abgelehnt: Ihnen fehlen laut Tabelle die oberen 16 Bit der AC-Leistungen
+(Register 687–709), Einspeisung erschiene sonst als rund 64 kW Netzbezug.
 
 **Remote-Steuerung:** Die Firmware muss Register 1100/1101 sowie 1104/1105/1109
-gemäß dem verlinkten V105-Protokoll unterstützen. Bei freigeschalteter Steuerung
+gemäß dem verlinkten V105-Protokoll unterstützen. Ob der Block vorhanden ist,
+hängt vom Firmwarestand ab; eine Mindest-Firmware nennt Deye nicht. Liefert
+Register 1100 `0xFFFF`, ist der Block nicht lesbar: Die Firmware kennt ihn nicht,
+oder das Gateway gibt ihn nicht weiter. Befehle und Rückgabe enden dann ohne
+Schreibzugriff mit dem Grund `remote_block_unreadable`, den Protokoll und Panel
+nennen; die Messwerte bleiben nutzbar. Bei freigeschalteter Steuerung
 wird ein 300-Sekunden-Watchdog bestätigt, Batterie-Leistungsregelung gewählt und
 der Remote-Modus zuletzt aktiviert. Jeder Befehl erneuert den Watchdog.
 Leistung wird mit 0,1 % der geprüften 12 kW quantisiert (12 W je Schritt), stets
