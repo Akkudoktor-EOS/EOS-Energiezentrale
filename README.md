@@ -1081,8 +1081,8 @@ Ist der Einspeisepreis negativ, speist die Anlage nicht ins Netz ein: Der Speich
 dann `export_allowed=False`, und ein Speicher-Baustein, der das kann (derzeit SolarAssistant),
 sperrt die PV-Einspeisung. Der Preis stammt aus dem Einspeisetarif von EOS (nicht aus dem
 Bezugspreis) und wird alle 5 Minuten gelesen; die Sperre beginnt höchstens 120 Sekunden vor einem
-negativen Zeitabschnitt und endet am ersten nicht negativen. Mit einer festen, nicht negativen
-Vergütung sperrt sie nie. Die Option **Einspeisung bei unbekanntem Einspeisepreis** (Konfigurieren →
+negativen Zeitabschnitt und endet am ersten nicht negativen. Mit einer festen Vergütung sperrt sie
+nur, wenn diese nach Abzug der in EOS eingetragenen Einspeisegebühr negativ ist. Die Option **Einspeisung bei unbekanntem Einspeisepreis** (Konfigurieren →
 Netzgrenzen, Vorgabe `allow`) legt fest, ob auch ohne bekannten Preis gesperrt wird (`block`).
 Einzelheiten: [docs/DOCS.md](docs/DOCS.md#einspeisesperre-bei-negativem-preis).
 
@@ -2380,7 +2380,8 @@ Bilanz, das Ergebnis wird stündlich gespeichert:
   wird wie Einspeisung gutgeschrieben und kostet diesen Betrag bei der Entnahme,
   einschließlich der Lade- und Entladeverluste bei der jeweiligen Leistung; Netzladung kostet
   bei der Entnahme den Netzpreis beim Laden, auch wenn der Speicher ins Netz entlädt. Steht der
-  Speicher wieder beim gleichen Inhalt, sind die Kosten genau Bezug minus Einspeisung. **Mit der
+  Speicher wieder beim gleichen Inhalt und stimmen die eingestellten Wirkungsgrade, sind die
+  Kosten Bezug minus Einspeisung. **Mit der
   Energiezentrale** sind die Kosten genau die der Bilanz in denselben Stunden: Netto ohne
   Grundpreis. Die Grundgebühr ist in beiden Häusern gleich und fällt heraus. Ein rückwirkend
   eingetragener fester Arbeitspreis gilt für den Netzbezug beider Häuser. Für Stunden, die eine
@@ -2413,7 +2414,8 @@ Bilanz, das Ergebnis wird stündlich gespeichert:
   der übrigen Verbraucher und deren Vergleichskosten nach ihrem Verbrauch.
 - **Prozent:** Der Prozentwert ist die Ersparnis bezogen auf die Kosten ohne Steuerung,
   z. B. 5 %; war die Steuerung teurer, ist er negativ. Liegen die Kosten ohne Steuerung unter
-  1 ct, entfällt er.
+  1 ct oder ist die Ersparnis größer als sie, entfällt er: An sonnigen Tagen gleicht die
+  Einspeisung die Kosten fast aus, und ein Anteil an fast null sagt nichts.
 - **Gleiche Zeiträume:** Die tatsächlichen Kosten zählen nur für die Stunden, in denen auch das
   Vergleichshaus gerechnet wurde. Zeiten vor dem Update zählen daher nicht. Deckt die
   Vergleichsrechnung eine Stunde nur teilweise ab, etwa die Stunde, in der sie begann, zählt von
@@ -2427,14 +2429,22 @@ Bilanz, das Ergebnis wird stündlich gespeichert:
 Die Rechnung beginnt mit der ersten Bilanzierung nach dem Update; frühere Zeiträume haben
 keine Ersparnis. Der virtuelle Akku startet leer auf dem Mindest-SoC. Stunden, die eine
 frühere Version mit doppelt gezählter Einspeisevergütung gebucht hat, rechnet das Update einmalig
-um; die Aufteilung auf Auto und übrige Verbraucher ist dort angenähert (**≈**). Ist die damalige
+um; die Aufteilung auf Auto und übrige Verbraucher ist dort angenähert (**≈**), ebenso die Kosten
+von Stunden, in denen nach dem Abstecken Ladung abgezogen wurde und auch der Speicher lief. Ist die damalige
 Vergütung einer Stunde nicht mehr zu ermitteln, gilt die der nächstgelegenen Stunde (**≈**). Die
 Ladekosten von Speicherstrom, der vor dem Update ins Netz entladen wurde, rechnet das Update aus den
 stündlichen Aufzeichnungen nach: zum Speicherpreis derselben Stunde, wenn auch das Haus Speicherstrom
 bezog, sonst aus Herkunft und Kosten der vorherigen Ladungen (**≈**). Geht die Bilanz beim Laden nicht
 auf, wird die Ladung nach den Messwerten aufgeteilt: Der mögliche PV-Anteil wird mit dem geschätzten Wert
 gutgeschrieben, den seine Entnahme später kostet, der Netzanteil kostet den Netzpreis (**≈**). Ohne
-Messwert für eine der Quellen gibt es keine Gutschrift.
+Messwert für eine der Quellen gibt es keine Gutschrift. Beschädigte Stunden bleiben unverändert und
+stehen als Anzahl im Log.
+
+Vor der Umrechnung legt das Update neben der Datenbank die Kopie `accounting-before-conversion.sqlite3`
+an. Eine ältere Version löscht die umgerechneten Vergleichsstunden und beginnt den Vergleich neu. Für eine
+Rückkehr mit den alten Werten Home Assistant stoppen und `accounting.sqlite3` durch die Kopie ersetzen; was
+seit dem Update gebucht wurde, fehlt dann. Wer nicht zurückkehren will, kann die Kopie löschen.
+
 Abschnitte mit angenäherten Messwerten kennzeichnet die Anzeige mit **≈**. Was die
 Energiezentrale durch Verschieben der Wärmepumpe spart, ist nicht enthalten: Deren
 Verbrauch fließt im Vergleichshaus zu denselben Zeiten ein. Akkuverschleiß und eine

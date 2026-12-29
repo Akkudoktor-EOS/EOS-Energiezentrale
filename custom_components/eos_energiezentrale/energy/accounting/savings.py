@@ -28,7 +28,8 @@ tariff. PV itself costs nothing; its lost feed-in revenue is already the missing
 is not counted again. Energy kept in a battery moves its value to the hour that uses it: PV
 put into storage is credited like export and costs that amount, with the charging and
 discharging losses, when it is withdrawn; grid charging costs its price when it is withdrawn.
-Once a battery is back at its content, the cost is exactly import less export (``net_cost``).
+Once a battery is back at its content, the cost is import less export (``net_cost``), as far as the
+configured efficiencies hold.
 The real costs come from the ledger report of the same hours, so they match its net cost
 without the grid base fee, which is the same in both homes. Amounts are kWh/EUR on the AC side.
 """
@@ -75,6 +76,8 @@ SHOWN_EUR = .005
 SHOWN_KWH = .05
 # Below this comparison cost a percentage would mislead, e.g. a home that mostly exports.
 MIN_COMPARISON_EUR = .01
+# So would one above this: PV revenue leaves a comparison cost near zero, smaller than the saving itself.
+MAX_PERCENT = 100.
 
 
 @dataclass
@@ -635,6 +638,51 @@ def ledger_amounts(consumers, export=None, share=1., stored=None, exported_stock
     return amount
 
 
+def stored_number(value):
+    """Whether a value of a stored row is a usable number."""
+    return isinstance(value, (int, float)) and number(value) is not None
+
+
+def readable(amount):
+    """Whether a stored hour holds the numbers the conversion needs; a damaged one is left as it is."""
+    if not isinstance(amount, dict) or not isinstance(amount.get('vehicles', {}), dict):
+        return False
+    vehicles = list(amount.get('vehicles', {}).values())
+    if not all(isinstance(value, dict) for value in vehicles):
+        return False
+    known = [amount.get(key, 0.) for key in FIELDS + FLOWS + IMPORTS]
+    known += [value.get(key, 0.) for value in vehicles for key in ('kwh', 'eur', *VEHICLE_IMPORTS)]
+    return bool(amount) and all(stored_number(value) for value in known)
+
+
+def excess_flows(amount):
+    """Energy [kWh] of the comparison home beyond its load: charging a settled session took out afterwards."""
+    covered = sum(amount.get(f'sim_{name}_kwh', 0.) for name in ('direct', 'import', 'discharge'))
+    load = amount.get('sim_load_kwh', 0.)
+    return covered - load if covered - load > .001 * load + 1e-6 else 0.
+
+
+def corrected_export(amount, feed_in_eur):
+    """PV value [EUR] a settled vehicle session already took out of an hour of ``PV_TWICE_VERSION``.
+
+    ``correct`` removed the cost of the excess charging, but left the PV flows of the comparison home:
+    they exceed its load by that energy. That cost valued the energy once and the export lost by it
+    once more. The second part is the one ``convert_hour`` must not take out again.
+    """
+    excess = excess_flows(amount)
+    if not excess or IMPORTS[1] not in amount:
+        return 0.
+    direct, export, charge, discharge = (amount.get(f'sim_{name}_kwh', 0.)
+                                         for name in ('direct', 'export', 'charge', 'discharge'))
+    battery = amount.get('sim_battery_eur', 0.)
+    removed = battery + (direct - export) * feed_in_eur - (amount.get('full_eur', 0.) - amount[IMPORTS[1]])
+    # An hour that only discharged had no surplus: the removed energy came from the battery.
+    value = battery / discharge if discharge > 1e-6 and export + charge < 1e-6 else feed_in_eur
+    sign = 1 if feed_in_eur >= 0 else -1
+    # Without the vehicle the home may also have stored less and fed in more.
+    return sign * min(max(0., sign * (removed - excess * value)), (excess + charge) * abs(feed_in_eur))
+
+
 def booked_feed_in(amount):
     """Feed-in tariff [EUR/kWh] a stored hour of ``PV_TWICE_VERSION`` was booked with, from its own costs, or None.
 
@@ -642,9 +690,7 @@ def booked_feed_in(amount):
     changed the cost, but not all flows: such an hour, whose flows no longer cover its load, is left out.
     """
     kwh = amount.get('sim_direct_kwh', 0.) - amount.get('sim_export_kwh', 0.)
-    load = amount.get('sim_load_kwh', 0.)
-    covered = sum(amount.get(f'sim_{name}_kwh', 0.) for name in ('direct', 'import', 'discharge'))
-    if (IMPORTS[1] not in amount or abs(kwh) < .01 or abs(covered - load) > .001 * load + 1e-6
+    if (IMPORTS[1] not in amount or abs(kwh) < .01 or excess_flows(amount)
             or any(value.get('kwh', 0.) < 0 for value in (amount.get('vehicles') or {}).values())):
         return None
     return (amount.get('full_eur', 0.) - amount[IMPORTS[1]] - amount.get('sim_battery_eur', 0.)) / kwh
@@ -654,14 +700,16 @@ def convert_hour(amount, feed_in_eur, estimated=False):
     """Convert a stored hour of ``PV_TWICE_VERSION`` in place to the cost of this version.
 
     Takes out the PV value [EUR/kWh] that was charged besides the export credit. The whole home
-    is exact. The hour lacks the flows of the home without vehicles, so its vehicles count as
-    using exported PV for what they did not import, up to the PV used directly; the split is
+    is exact, unless a vehicle session was settled afterwards in an hour that also used the battery
+    (see ``corrected_export``). The hour lacks the flows of the home without vehicles, so its vehicles
+    count as using exported PV for what they did not import, up to the PV used directly; the split is
     then marked as estimated. Hours before the booked vehicle import count the import of the home
     as theirs first, like ``reprice``. ``estimated`` marks a tariff that is not the hour's own.
     Returns the rate [EUR/kWh] taken from vehicle energy that was not imported, and the share of
     their energy that counts as imported where a session does not know it.
     """
     vehicles = amount.get('vehicles') or {}
+    corrected = corrected_export(amount, feed_in_eur)
     direct = amount.get('sim_direct_kwh', 0.)
     charged = sum(max(0., value.get('kwh', 0.)) for value in vehicles.values())
     share = min(1., amount.get('sim_import_kwh', 0.) / charged) if charged > 1e-9 else 1.
@@ -671,12 +719,12 @@ def convert_hour(amount, feed_in_eur, estimated=False):
         return vehicle_own(value.get('kwh', 0.), value.get('import_kwh') if known else None, share)
     own = sum(taken(value) for value in vehicles.values())
     rate = feed_in_eur * min(1., direct / own) if own > 1e-9 else 0.
-    kept = (direct + amount.get('sim_charge_kwh', 0.)) * feed_in_eur
+    kept = (direct + amount.get('sim_charge_kwh', 0.)) * feed_in_eur - corrected
     amount['full_eur'] = amount.get('full_eur', 0.) - kept
     amount['rest_eur'] = amount.get('rest_eur', 0.) - kept + own * rate
     for value in vehicles.values():
         value['eur'] = value.get('eur', 0.) - taken(value) * rate
-    if own * rate or estimated and kept or kept and charged > 1e-9 and not known:
+    if own * rate or estimated and kept or kept and charged > 1e-9 and not known or excess_flows(amount):
         amount['estimated_seconds'] = amount.get('seconds', 0.)
     return rate, share
 
@@ -718,8 +766,9 @@ def compare(total):
 
 def entry(comparison, saving, estimated):
     """One report row: costs without and with control, the saving and its share."""
+    percent = saving / comparison * 100 if comparison else 0.
     return {'comparison_eur': comparison, 'actual_eur': comparison - saving, 'saving_eur': saving,
-            'percent': saving / comparison * 100 if comparison >= MIN_COMPARISON_EUR else None,
+            'percent': percent if comparison >= MIN_COMPARISON_EUR and abs(percent) <= MAX_PERCENT else None,
             'estimated': estimated}
 
 

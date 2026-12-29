@@ -270,3 +270,12 @@ def test_a_reference_capacity_of_the_profile_sets_the_c_rate():
     curve = accounting_values(FakeEOS(profiles={'/v1/profile/battery/generic-lfp': profile}))['curves']['battery']['charge']
     # 10 kW are 1 C of the 10 kWh battery, but 0.5 C of the reference.
     assert lookup(curve, 1.) == pytest.approx(.96)
+
+
+def test_a_known_efficiency_applies_whatever_the_storage_is_called_in_eos():
+    fake = FakeEOS(battery={**BATTERY, 'profile_adjustment': {'charge_efficiency': .8}},
+                   inverters={'Wechselrichter Süd': {**INVERTER, 'battery_id': 'Speicher Süd', 'profile_adjustment': {'dc_to_ac_efficiency': .9}}})
+    fake.config['devices']['batteries'] = {'Speicher Süd': fake.config['devices']['batteries']['battery1']}
+    with patch('custom_components.eos_energiezentrale.energy.adapters.eos_api.request', side_effect=fake.request):
+        curves = EOS('http://eos:8503').battery_accounting('Speicher Süd')['curves']
+    assert lookup(curves['battery']['charge'], .5) == .8 and lookup(curves['inverter']['discharge'], .5) == .9

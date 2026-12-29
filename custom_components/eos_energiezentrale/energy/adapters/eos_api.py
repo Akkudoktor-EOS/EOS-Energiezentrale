@@ -23,18 +23,35 @@ from .native_forecast import plan_value as native_plan_value
 _LOGGER = logging.getLogger(__name__)
 
 
-def feedin_fee(configuration):
-    """Whether EOS deducts a fee from the feed-in tariff (``elecfee``), at any time."""
+def constant_value(schedule):
+    """The value of an EOS setting that holds at any time, or None: a number or one window over the whole day."""
+    if not isinstance(schedule, dict):
+        return number(schedule)
+    windows = schedule.get('windows')
+    if not isinstance(windows, list) or len(windows) != 1 or not isinstance(windows[0], dict):
+        return None
+    window = windows[0]
+    if (window.get("start_time") in {"00:00", "00:00:00", "00:00:00.000000"}
+            and window.get("duration") in {"1 day", "24 hours", "PT24H", "P1D"}
+            and all(window.get(key) is None for key in ("end_time", "day_of_week", "date", "month", "locale"))):
+        return number(window.get("value"))
+    return None
+
+
+def feedin_fee(configuration, key):
+    """A fee EOS deducts from the feed-in tariff (``elecfee``); None if it is not the same at any time."""
     fees = configuration.get('elecfee')
-    if not isinstance(fees, dict) or fees.get('provider') != 'ElecFeeFixed':
-        return False
-    fixed = fees.get('elecfeefixed')
-    for key in ('feedin_amt_kwh', 'feedin_percent_amt'):
-        value = fixed.get(key) if isinstance(fixed, dict) else None
-        windows = value.get('windows') if isinstance(value, dict) else [{'value': value}]
-        if any(isinstance(window, dict) and number(window.get('value')) for window in windows or []):
-            return True
-    return False
+    fixed = fees.get('elecfeefixed') if isinstance(fees, dict) and fees.get('provider') == 'ElecFeeFixed' else None
+    schedule = fixed.get(key) if isinstance(fixed, dict) else None
+    windows = schedule.get('windows') if isinstance(schedule, dict) else [{'value': schedule}]
+    if not any(isinstance(window, dict) and number(window.get('value')) for window in windows or []):
+        return 0.
+    return constant_value(schedule)
+
+
+def device_row(collection, device):
+    """Profile and known values of one EOS device, whatever its name in EOS is."""
+    return next(iter(device_rows({collection: {'device': device}})), None)
 
 
 def configured_vehicles(configuration):
@@ -247,20 +264,14 @@ class EOS:
     def feedin_accounting(self, now):
         configuration = request(self.url + "/v1/config")
         tariff = configuration.get("feedintariff", {})
-        # A feed-in fee is part of the series below, but not of the configured tariff.
-        if tariff.get("provider") == "FeedInTariffFixed" and not feedin_fee(configuration):
-            fixed = tariff.get("feedintarifffixed", {}).get("feed_in_tariff_amt_kwh")
-            value = number(fixed) if not isinstance(fixed, dict) else None
-            windows = fixed.get("windows", []) if isinstance(fixed, dict) else []
-            if len(windows) == 1 and isinstance(windows[0], dict):
-                window = windows[0]
-                if (window.get("start_time") in {"00:00", "00:00:00", "00:00:00.000000"}
-                        and window.get("duration") in {"1 day", "24 hours", "PT24H", "P1D"}
-                        and all(window.get(key) is None for key in
-                                ("end_time", "day_of_week", "date", "month", "locale"))):
-                    value = number(window.get("value"))
-            if value is not None and -10 <= value <= 10:
-                return {"constant_ct": value*100}
+        if tariff.get("provider") == "FeedInTariffFixed":
+            value = constant_value(tariff.get("feedintarifffixed", {}).get("feed_in_tariff_amt_kwh"))
+            percent, amount = (feedin_fee(configuration, key) for key in ("feedin_percent_amt", "feedin_amt_kwh"))
+            if None not in (value, percent, amount):
+                # EOS deducts its feed-in fees the same way; the series below already contains them.
+                value = value*(100-percent)/100-amount
+                if -10 <= value <= 10:
+                    return {"constant_ct": value*100}
         # EOS prediction values use currency/Wh; preserve sign and interval bounds.
         # Missing values arrive as null: they end the interval before them.
         query = urlencode({"key":"feed_in_tariff_wh", "processing":"raw", "dropna":"false", "start_datetime":(now-timedelta(hours=1)).isoformat(),
@@ -312,17 +323,15 @@ class EOS:
         """
         if not profiled(battery) or not isinstance(battery.get("battery_profile"), str):
             return None, "no_battery_profile"
-        rows = {(row["type"], row["id"]): row for row in device_rows(configuration.get("devices"))}
         try:
             curves = {"battery": battery_curves(self.profile("battery", battery["battery_profile"]),
-                                                rows.get(("battery", resource))), "inverter": None}
+                                                device_row("batteries", battery)), "inverter": None}
         except HTTPError as error:
             return None, "profile_api_missing" if error.code == 404 else "battery_profile_unavailable"
         except CurveError:
             return None, "battery_profile_invalid"
         inverters = configuration.get("devices", {}).get("inverters") or {}
-        inverter_id, inverter = next(((key, row) for key, row in inverters.items()
-                                      if isinstance(row, dict) and row.get("battery_id") == resource), (None, None))
+        inverter = next((row for row in inverters.values() if isinstance(row, dict) and row.get("battery_id") == resource), None)
         if inverter is None or not isinstance(inverter.get("inverter_profile"), str):
             return curves, "inverter_unassigned"
         try:
@@ -330,7 +339,7 @@ class EOS:
             nominal = inverter.get("effective_nominal_power_w")
             if nominal is None and isinstance(profile, dict):
                 nominal = profile.get("nominal_power_w")
-            curves["inverter"] = inverter_curves(profile, nominal, rows.get(("inverter", inverter_id)))
+            curves["inverter"] = inverter_curves(profile, nominal, device_row("inverters", inverter))
         except HTTPError:
             return curves, "inverter_profile_unavailable"
         except CurveError:

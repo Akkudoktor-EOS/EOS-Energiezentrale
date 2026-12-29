@@ -40,6 +40,8 @@ EXPORT, STORAGE = "export", "storage"
 # Battery energy that was fed in, with the cost it was charged with; EXPORT holds its revenue.
 EXPORTED_STOCK = "exported_stock"
 FLOW_ROWS = (EXPORT, STORAGE, EXPORTED_STOCK)
+# The database as the older version left it, copied before its hours are converted.
+COPY_FILE = "accounting-before-conversion.sqlite3"
 # Origin of stored energy: the stock tracks how much of its content (and cost) came from
 # PV or the grid; discharged energy passes these shares on to the battery source.
 ORIGINS = ("pv", "grid")
@@ -156,7 +158,7 @@ class Accounting:
         self.last_rate=json.loads(rows.get('last_rate','null'))
         self.cached_effective=stored_effective(json.loads(rows.get('effective','null')))
         state=json.loads(rows.get('savings','null'))
-        converted=isinstance(state,dict) and state.get('version')==savings.PV_TWICE_VERSION
+        converted=self.twice_valued(state)
         if state is not None and not converted and (not isinstance(state,dict) or state.get('version')!=savings.VERSION):
             # A comparison booked by another version would mix incompatible amounts.
             with closing(self.connect()) as db, db:
@@ -166,47 +168,107 @@ class Accounting:
         self.savings=savings.SavingsModel(state)
         if converted or rows.get('exported_stock')!='complete':
             # Also after a downgrade: the older version booked its hours without these amounts.
-            self.complete_ledger()
-        if converted:
-            self.convert_savings()
+            self.upgrade_hours()
         self.restore_session_slots()
 
     @staticmethod
-    def energy_rows(db):
-        return [(hour,day,consumer,json.loads(payload)) for hour,day,consumer,payload in
-                db.execute('SELECT hour,day,consumer,payload FROM energy ORDER BY hour,day,consumer')]
+    def twice_valued(state):
+        """Whether the stored comparison is one to convert (see ``savings.PV_TWICE_VERSION``)."""
+        return isinstance(state,dict) and state.get('version')==savings.PV_TWICE_VERSION
 
-    def complete_ledger(self):
-        """Add the battery costs that older versions did not book, once (see ``stock_history``)."""
-        count=0
+    def upgrade_hours(self):
+        """Bring the stored hours of older versions to this one, once and completely or not at all.
+
+        The amounts cannot be converted back, so the database is copied first. A damaged row stays
+        as it is and is left out: it must not keep the ledger from opening.
+        """
         with closing(self.connect()) as db, db:
-            flows={(hour,day):json.loads(payload) for hour,day,payload in db.execute('SELECT hour,day,payload FROM savings')}
-            for hour,day,consumer,amount in stock_history.completed(self.energy_rows(db),self.effective() or self.settings,flows,
-                                                                    lambda day:fixed_grid_price(self.settings,day)):
-                db.execute('INSERT OR REPLACE INTO energy VALUES (?,?,?,?)',(hour,day,consumer,json.dumps(amount)))
-                count+=1
-            db.execute("INSERT OR REPLACE INTO meta VALUES ('exported_stock','complete')")
+            # Whoever opens the ledger at the same time waits here and finds the work done.
+            db.execute('BEGIN IMMEDIATE')
+            meta=dict(db.execute("SELECT key,value FROM meta WHERE key IN ('savings','exported_stock')"))
+            state=json.loads(meta.get('savings','null'))
+            if not self.twice_valued(state) and meta.get('exported_stock')=='complete':
+                self.savings=savings.SavingsModel(state)
+                return
+            rows,damaged=self.stored_rows(
+                db.execute('SELECT hour,day,consumer,payload FROM energy ORDER BY hour,day,consumer'),self.readable)
+            hours,damaged_hours=self.stored_rows(db.execute('SELECT hour,day,payload FROM savings'),savings.readable)
+            if rows or hours:
+                self.keep_copy()
+            if damaged or damaged_hours:
+                _LOGGER.warning('Damaged ledger rows left out of the conversion: energy=%d savings=%d',damaged,damaged_hours)
+            self.complete_ledger(db,rows,hours)
+            if self.twice_valued(state):
+                self.convert_savings(db,rows,hours)
+
+    def keep_copy(self):
+        """Copy the database before its hours change, for a return to the older version.
+
+        An existing copy stays: after such a return it is the only one with the earlier comparison.
+        """
+        target=self.path.with_name(COPY_FILE)
+        if target.exists():
+            return
+        partial=target.with_suffix('.tmp')
+        partial.unlink(missing_ok=True)
+        with closing(self.connect()) as source, closing(sqlite3.connect(partial)) as copy:
+            source.backup(copy)
+        partial.replace(target)
+        _LOGGER.info('Ledger copied before the conversion: file=%s',target.name)
+
+    @staticmethod
+    def stored_rows(found, usable):
+        """The readable ones of the database rows ``(hour, ..., payload)`` with their amounts, and the number of damaged ones."""
+        rows,damaged=[],0
+        for *key,payload in found:
+            try:
+                amount=json.loads(payload)
+            except (ValueError,TypeError):
+                amount=None
+            if isinstance(key[0],int) and usable(amount):
+                rows.append((*key,amount))
+            else:
+                damaged+=1
+        return rows,damaged
+
+    @staticmethod
+    def readable(amount):
+        """Whether a ledger row holds the numbers every row has had since the first version."""
+        try:
+            values=[amount['kwh'],amount['cost_eur'],amount['cost_unknown_kwh'],amount['seconds']]
+            values+=[amount['sources'][name][key] for name in SOURCES for key in ('kwh','cost_eur')]
+        except (KeyError,TypeError):
+            return False
+        return all(savings.stored_number(value) for value in values)
+
+    def complete_ledger(self, db, rows, hours):
+        """Add the battery costs that older versions did not book (see ``stock_history``)."""
+        count=0
+        flows={(hour,day):amount for hour,day,amount in hours}
+        for hour,day,consumer,amount in stock_history.completed(rows,self.effective() or self.settings,flows,
+                                                                lambda day:fixed_grid_price(self.settings,day)):
+            db.execute('INSERT OR REPLACE INTO energy VALUES (?,?,?,?)',(hour,day,consumer,json.dumps(amount)))
+            count+=1
+        db.execute("INSERT OR REPLACE INTO meta VALUES ('exported_stock','complete')")
         if count:
             _LOGGER.info('Battery costs of earlier hours completed: rows=%d',count)
 
-    def convert_savings(self):
-        """Convert the stored comparison of the previous version, once, instead of discarding it."""
+    def convert_savings(self, db, rows, hours):
+        """Convert the stored comparison of the previous version instead of discarding it."""
         rates={}
-        with closing(self.connect()) as db, db:
-            hours=[(hour,day,json.loads(payload)) for hour,day,payload in db.execute('SELECT hour,day,payload FROM savings')]
-            # The tariff an hour was booked with: from its ledger rows, else from its own costs, else of the closest hour.
-            prices=stock_history.tariffs(self.energy_rows(db))[0]
-            for hour,day,amount in hours:
-                if (hour,day) not in prices and (price:=savings.booked_feed_in(amount)) is not None:
-                    prices[hour,day]=price
-            nearest=stock_history.Nearest(prices)
-            for hour,day,amount in hours:
-                price=prices.get((hour,day))
-                rates[f'{hour}|{day}']=savings.convert_hour(amount,price if price is not None else nearest.at(hour) or 0.,
-                                                            estimated=price is None)
-                db.execute('UPDATE savings SET payload=? WHERE hour=? AND day=?',(json.dumps(amount),hour,day))
-            self.savings.convert_sessions(rates)
-            db.execute("INSERT OR REPLACE INTO meta VALUES ('savings',?)",(json.dumps(self.savings.state()),))
+        # The tariff an hour was booked with: from its ledger rows, else from its own costs, else of the closest hour.
+        prices=stock_history.tariffs(rows)[0]
+        for hour,day,amount in hours:
+            if (hour,day) not in prices and (price:=savings.booked_feed_in(amount)) is not None:
+                prices[hour,day]=price
+        nearest=stock_history.Nearest(prices)
+        for hour,day,amount in hours:
+            price=prices.get((hour,day))
+            rates[f'{hour}|{day}']=savings.convert_hour(amount,price if price is not None else nearest.at(hour) or 0.,
+                                                        estimated=price is None)
+            db.execute('UPDATE savings SET payload=? WHERE hour=? AND day=?',(json.dumps(amount),hour,day))
+        self.savings.convert_sessions(rates)
+        db.execute("INSERT OR REPLACE INTO meta VALUES ('savings',?)",(json.dumps(self.savings.state()),))
         _LOGGER.info('Savings comparison converted: hours=%d',len(rates))
 
     def connect(self):

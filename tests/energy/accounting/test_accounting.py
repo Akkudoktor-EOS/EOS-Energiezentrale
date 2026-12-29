@@ -319,17 +319,21 @@ class EnergyAccountingRequirements(TestCase):
         from unittest.mock import patch
         windows = lambda value: {"windows":[{"start_time":"00:00:00.000000","duration":"1 day","value":value}]}
         series = {"data":{(NOW+timedelta(hours=offset)).isoformat():.000062 for offset in (-1,0,1)}}
-        for fees,expected in (({"feedin_amt_kwh":windows(.02)},6.2),({"feedin_percent_amt":windows(24.4)},6.2),
-                              ({"feedin_amt_kwh":windows(0),"feedin_percent_amt":windows(0)},None),({},None)):
+        changing = {"windows":[{"start_time":"00:00:00.000000","duration":"12 hours","value":.02}]}
+        # A fee that is the same at any time leaves a constant tariff, also for hours before the EOS series.
+        for fees,expected in (({"feedin_amt_kwh":windows(.02)},6.2),({"feedin_percent_amt":windows(25)},6.15),
+                              ({"feedin_amt_kwh":windows(.1),"feedin_percent_amt":windows(50)},-5.9),
+                              ({"feedin_amt_kwh":windows(0),"feedin_percent_amt":windows(0)},8.2),({},8.2),
+                              ({"feedin_amt_kwh":changing},None),({"feedin_amt_kwh":windows(.02),"feedin_percent_amt":changing},None)):
             configuration = {"feedintariff":{"provider":"FeedInTariffFixed","feedintarifffixed":{"feed_in_tariff_amt_kwh":windows(.082)}},
                              "elecfee":{"provider":"ElecFeeFixed","elecfeefixed":fees}}
             with self.subTest(fees=fees), patch('custom_components.eos_energiezentrale.energy.adapters.eos_api.request',
                     side_effect=lambda url,**_: configuration if url.endswith('/v1/config') else series):
                 values=EOS('http://eos:8503').feedin_accounting(NOW)
-                if expected is None:
-                    self.assertAlmostEqual(values["constant_ct"],8.2)
+                if expected is not None:
+                    self.assertAlmostEqual(values["constant_ct"],expected)
                 else:
-                    self.assertEqual({round(row["price_ct"],3) for row in values["series"]},{expected})
+                    self.assertEqual({round(row["price_ct"],3) for row in values["series"]},{6.2})
 
 
     def test_influx_reconstruction_clips_at_live_recording_without_double_counting(self):
