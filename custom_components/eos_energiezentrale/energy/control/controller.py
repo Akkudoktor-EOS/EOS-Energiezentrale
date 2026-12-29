@@ -43,6 +43,7 @@ from ..sdk.failures import (
     pauses_control,
 )
 from ..sdk.issues import DEVICE_READ_GRACE_S, TransientGrace, failure_details
+from .held_limits import HeldLimits
 from .held_wallbox import stop_reason, support_floor_reached
 from .pv_support import PVSupport
 from .shadow import SHADOW, ShadowState, writes_through_home_assistant
@@ -162,6 +163,7 @@ class Controller:
         # the last commands, so explicit OFF or a failed restore must release them.
         # An area in shadow mode never held a command.
         self.owned = bool(self.real_domains())
+        self.hold_unreturned_limits()
         # Set while control is paused for an unreachable device: the areas to take back,
         # since when and the next attempt ({'scope', 'since', 'retry'}).
         self.connection_pause = None
@@ -315,6 +317,12 @@ class Controller:
     def owned(self, value):
         # Keep an area whose release is still unconfirmed until it is released.
         self.holding = self.holding | self.real_domains() if value else set()
+
+    def hold_unreturned_limits(self):
+        """A storage still holds limits from before the restart: release it even if control is off."""
+        store = getattr(self.config, 'held_limits', None)
+        if isinstance(store, HeldLimits) and store.pending():
+            self.holding = self.holding | {'battery'}
 
     def control_battery_driver(self):
         battery = getattr(self.config, 'battery', None)
@@ -1170,6 +1178,10 @@ class Controller:
         if self.battery_failsafe != 'off':
             # Display only: the failsafe itself is regular control without a plan or SoC.
             errors['battery_failsafe'] = 'BatteryFailsafe'
+        store = getattr(self.config, 'held_limits', None)
+        if isinstance(store, HeldLimits) and store.problem is not None:
+            # Display only: control runs without the mark.
+            errors['held_limits'] = store.problem
         present = [area for area in EOS_ISSUE_AREAS if area in errors]
         self.eos_grace.retain(present)
         for area in present:

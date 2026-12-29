@@ -7,7 +7,7 @@ from ..sdk.issues import safe_kind
 ERROR_MESSAGES = {key: 'notice.' + key for key in (
     'eos', 'eos_price', 'accounting', 'device_pending', 'goal', 'runtime', 'forecast', 'release',
     'battery_limits', 'vehicle_limits', 'eos_measurements', 'wallbox', 'wallbox_stop', 'battery_read', 'wallbox_read', 'control_persistence', 'connection', 'control_resume',
-    'vehicle_idle', 'assignment_save', 'battery_grid_charge')}
+    'vehicle_idle', 'assignment_save', 'battery_grid_charge', 'held_limits')}
 # The measurements of the house EOS can plan without (it then uses the yearly consumption). While the control is
 # off, a missing one is a calm hint, not a warning; with the control on, the control relies on them.
 HOUSE_MEASUREMENTS = frozenset(('grid', 'house_total', 'solar'))

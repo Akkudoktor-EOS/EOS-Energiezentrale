@@ -500,9 +500,21 @@ negative Batterieleistung wird als Ladung ausgegeben. Messwerte werden nicht aus
 fehlenden Registern als 0 erfunden. Die Identifikation verlangt LV-Dreiphasentyp,
 12000 W Nennleistung, zwei MPPT und höchstens einen Batterieeingang. Andere
 Deye-Typen, insbesondere HP3 oder einphasige Geräte, benötigen ein eigenes Profil.
+Ein Gerät mit Protokoll V104 (Register 2 = `0x0104`) lässt MPPT-/Phasenzahl
+(Register 22) unbelegt und liefert für die Batterieeingänge (Register 24) einen
+Wert außerhalb des dokumentierten Bereichs (#198). Bei V104 wird Register 24
+deshalb nicht ausgewertet, und Register 22 muss `0x0203` oder unbelegt (`0xFFFF`)
+sein; Gerätetyp und Nennleistung werden immer geprüft. Ältere Protokolle als V104
+werden abgelehnt: Ihnen fehlen laut Tabelle die oberen 16 Bit der AC-Leistungen
+(Register 687–709), Einspeisung erschiene sonst als rund 64 kW Netzbezug.
 
 **Remote-Steuerung:** Die Firmware muss Register 1100/1101 sowie 1104/1105/1109
-gemäß dem verlinkten V105-Protokoll unterstützen. Bei freigeschalteter Steuerung
+gemäß dem verlinkten V105-Protokoll unterstützen. Ob der Block vorhanden ist,
+hängt vom Firmwarestand ab; eine Mindest-Firmware nennt Deye nicht. Liefert
+Register 1100 `0xFFFF`, ist der Block nicht lesbar: Die Firmware kennt ihn nicht,
+oder das Gateway gibt ihn nicht weiter. Befehle und Rückgabe enden dann ohne
+Schreibzugriff mit dem Grund `remote_block_unreadable`, den Protokoll und Panel
+nennen; die Messwerte bleiben nutzbar. Bei freigeschalteter Steuerung
 wird ein 300-Sekunden-Watchdog bestätigt, Batterie-Leistungsregelung gewählt und
 der Remote-Modus zuletzt aktiviert. Jeder Befehl erneuert den Watchdog.
 Leistung wird mit 0,1 % der geprüften 12 kW quantisiert (12 W je Schritt), stets
@@ -1682,6 +1694,13 @@ Einstellungen im Arbeitsspeicher, steht das mit Quelle in `write_durability`
 Vorgabewert, eigene Grenzen werden nicht erfunden. Bei Speichern warnt der Schreibmonitor im Log,
 wenn eine Einstellung an einem Tag öfter als 48 Mal befohlen wird (außer den Einstellungen in
 `volatile`); ein Plugin braucht dafür keinen eigenen Zähler.
+
+**Gesetzte Grenzen merken.** Kann ein Speicher-Plugin mit eigenem Transport eine Rückgabe unter
+Umständen nicht abschließen, ruft es vor dem ersten Schreibzugriff `self.hold_limits(True)` und nach
+der vollständigen Rückgabe `self.hold_limits(False)` auf. `self.limits_held` sagt dann auch nach einem
+Neustart, ob am Gerät noch eigene Grenzen stehen (`None`: unbekannt). Voraussetzung ist ein `device_key`.
+Die Regelung speichert nur Änderungen, sofort auf den Datenträger (`held_limits.json`), und holt eine
+offene Rückgabe nach dem Start nach. Derzeit nutzt das `victron_modbus`.
 
 Ein Plugin mit eigenem Transport kann den Probebetrieb trotzdem anbieten, wenn es `shadow_capable = True`
 setzt (Klassenattribut von `WallboxDriver`). Es übergibt dann **jeden** Schreibzugriff zuerst an

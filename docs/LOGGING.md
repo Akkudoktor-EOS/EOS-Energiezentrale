@@ -247,7 +247,8 @@ nach einem Planwechsel), erscheint so nicht mehr sofort als Fehler.
 
 Verbietet der Zustand eines Speichers einen Befehl, wird nichts geschrieben und nicht
 wiederholt; `runtime` nennt die Ursache unter `details.reason` mit eigenem Hinweistext:
-`storage_mode` (Huawei: nicht „Eigenverbrauch maximieren“), `forcible_foreign` (fremde
+`storage_mode` (Huawei: nicht „Eigenverbrauch maximieren“), `remote_block_unreadable`
+(Deye: Register 1100 liefert `0xFFFF`), `forcible_foreign` (fremde
 erzwungene Ladung/Entladung), `telemetry_missing` (kein gültiger Akkuzustand),
 `device_identity` (anderes Gerät am Anschluss) oder `power_limits_invalid`. Lehnt der
 Speicher ein von EOS geplantes Netzladen ab, weil „Laden aus dem Netz“ im Wechselrichter
@@ -269,6 +270,9 @@ Genauso pausiert die Steuerung, wenn ein Victron GX keine ESS-Regelung (`hub4`) 
 z. B. mit Multi RS oder kurz nach einem Neustart des GX. `control_resume` erscheint dann
 sofort, mit `details.reason` `ess_service_missing` und eigenem Hinweistext; nach 30 Minuten
 nennt `runtime` denselben Grund.
+
+Die Warnung `held_limits` erscheint, wenn sich die Datei `held_limits.json` nicht lesen oder
+speichern lässt (gesetzte Speichergrenzen, siehe `VICTRON_MODBUS.md`). Die Steuerung läuft weiter.
 
 Die Meldungskennung bleibt zwischen Anzeige, Log und Diagnosedaten gleich.
 `sources_unavailable` enthält beispielsweise den Messwerttyp `solar`, die Ursache
@@ -582,6 +586,9 @@ Multi RS or shortly after a restart of the GX. `control_resume` then appears at 
 `details.reason` `ess_service_missing` and its own notice text; after 30 minutes `runtime`
 names the same cause.
 
+The warning `held_limits` appears if the file `held_limits.json` cannot be read or stored
+(limits set on the storage, see `VICTRON_MODBUS.md`). Control keeps running.
+
 A single failed read of a storage device that reports the power supply raises
 `backup_power_unknown` only once the last confirmed grid report is older than
 60 seconds; the read failure itself stays visible as `plugin_read_failed`.
@@ -674,7 +681,8 @@ no longer appears as an error at once.
 
 If the state of a storage forbids a command, nothing is written and nothing is retried;
 `runtime` names the cause under `details.reason` with its own notice text: `storage_mode`
-(Huawei: not "Maximise self-consumption"), `forcible_foreign` (a forced charge/discharge
+(Huawei: not "Maximise self-consumption"), `remote_block_unreadable` (Deye: register 1100
+reads `0xFFFF`), `forcible_foreign` (a forced charge/discharge
 from elsewhere), `telemetry_missing` (no valid battery state), `device_identity` (another
 device at the connection) or `power_limits_invalid`. If the storage refuses a grid charge
 planned by EOS because "Charge from grid" is off in the inverter (`reason`

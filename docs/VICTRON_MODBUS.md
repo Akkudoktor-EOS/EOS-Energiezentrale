@@ -77,12 +77,16 @@ Antwortet der GX erst später beim Sollwert mit Ausnahme 10, prüft der nächste
 Regelzyklus den Dienst vor weiteren Befehlen. Lesen funktioniert mit der RS-Serie
 weiterhin.
 
-Eine Rückgabe ohne ESS-Dienst endet ohne Fehler, wenn das Plugin seit seinem Start
-nichts geschrieben hat. Hat es Grenzen geschrieben, setzt es Lade- und Entladegrenze
-(2705, 2704) zurück; die Rückgabe bleibt als unbestätigt sichtbar, bis der Dienst
-wieder antwortet. Nach einem Neustart von Home Assistant ist nicht mehr bekannt, ob
-vorher Grenzen gesetzt wurden: Fehlt der Dienst dann weiterhin, die Grenzen am GX
-selbst prüfen.
+Eine Rückgabe ohne ESS-Dienst endet ohne Fehler, wenn am GX keine Grenzen der
+Energiezentrale stehen. Sonst setzt das Plugin Lade- und Entladegrenze (2705, 2704)
+zurück; die Rückgabe bleibt als unbestätigt sichtbar, bis der Dienst wieder antwortet.
+Ob Grenzen gesetzt sind, steht in `held_limits.json` im Datenverzeichnis der
+Integration. Die Datei wird vor dem ersten Befehl und nach der bestätigten Rückgabe
+geschrieben, nicht in jedem Regelzyklus, und gilt auch nach einem Neustart oder
+Stromausfall: Eine offene Rückgabe wird dann nachgeholt, auch bei ausgeschalteter
+Steuerung. Ist die Datei nicht lesbar und fehlt der Dienst, schreibt das Plugin nichts
+und zeigt die Rückgabe als unbestätigt an; die Grenzen dann am GX selbst prüfen.
+Lässt sie sich nicht speichern, läuft die Steuerung mit einem Hinweis weiter.
 
 Für ältere Versionen zusätzlich **„ESS-Steuerung vor Venus OS 3.50 erlauben“**
 aktivieren und damit bestätigen, dass **Dynamic ESS am GX ausgeschaltet** ist.
@@ -324,12 +328,16 @@ because the service may still start after a restart of the GX; control then resu
 on its own. After 30 minutes control switches off. If the GX answers the setpoint
 with exception 10 only later, the next control cycle checks the service before any
 further command. Reading still works with the RS series.
-A release without the ESS service ends without an error if the plugin has written
-nothing since it started. If it has written limits, it restores the charge and
-discharge limits (2705, 2704), and the release stays visible as unconfirmed until
-the service answers again. After a restart of Home Assistant it is no longer known
-whether limits were set before: if the service is still missing then, check the
-limits on the GX yourself.
+A release without the ESS service ends without an error if the GX holds no limits of
+the Energiezentrale. Otherwise the plugin restores the charge and discharge limits
+(2705, 2704), and the release stays visible as unconfirmed until the service answers
+again. Whether limits are set is kept in `held_limits.json` in the data directory of
+the integration. The file is written before the first command and after a confirmed
+release, not in every control cycle, and survives a restart or power cut: an open
+release is then completed, even with control switched off. If the file cannot be read
+and the service is missing, the plugin writes nothing and shows the release as
+unconfirmed; check the limits on the GX yourself then. If it cannot be stored, control
+keeps running with a notice.
 Only an explicit illegal-register response (code 2) for Dynamic ESS register
 5423 on older firmware may use the legacy opt-in's manual confirmation instead;
 the backend logs `legacy_dynamic_ess_manual`. Active Dynamic ESS, transport

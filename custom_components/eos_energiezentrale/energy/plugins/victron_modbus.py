@@ -91,7 +91,6 @@ class VictronModbus(BatteryDriver):
         self.client.on_write=self._written_register
         self.phases=int(v['phases']);self.enabled=v['control_enabled']
         self._current=SteadyCurrent()
-        self._commanded=False  # Whether this instance wrote limits that a release has to restore.
         self._firmware=None;self._legacy_warning=False;self._legacy_guard_warning=False
         self._identity_at=None;self._guard_at=None;self._system_block=True;self._source=None
         self._identity_connection=self._guard_connection=self._ess_service_connection=None
@@ -428,7 +427,7 @@ class VictronModbus(BatteryDriver):
         if outgoing==0 and demand>0 and command.mode!='grid_charge': target=0
         if not -1000000<=target<=1000000: raise ValueError('GX setpoint outside supported range')
         self._setpoint_command(target)  # Reject legacy overflow before changing any limits.
-        self._commanded=True
+        self.hold_limits(True)
         self._write(2705,[amps])
         self._write(2704,[outgoing//10])
         self._setpoint(target)
@@ -441,18 +440,20 @@ class VictronModbus(BatteryDriver):
         try: self._guard()
         except ModbusError as error:
             if error.reason!='ess_service_missing': raise
-            # Nothing written by this instance: there is nothing to give back. Otherwise restore
-            # the limits, but stay unconfirmed until the setpoint can be read again.
-            if not self._commanded: return
-            context=self._operation_context
-            self._release_limits()
-            self._operation_context=context
+            # No limits of this installation on the device: there is nothing to give back.
+            # Otherwise restore them, but stay unconfirmed until the setpoint can be read again.
+            # Unknown (None): stay unconfirmed without touching limits that may be the user's own.
+            if self.limits_held is False: return
+            if self.limits_held:
+                context=self._operation_context
+                self._release_limits()
+                self._operation_context=context
             raise
         # Explicit finite native power avoids the ambiguous -1 / 0.1 scaling
         # of legacy register 2704; no volatile process ownership is required.
         self._setpoint(self.values['release_setpoint'])
         self._release_limits()
-        self._commanded=False
+        self.hold_limits(False)
 
     def _release_limits(self):
         self._write(2705,[int(self.values['release_charge_current'])&65535])

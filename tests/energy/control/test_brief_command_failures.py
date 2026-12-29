@@ -77,6 +77,8 @@ def test_brief_device_failures():
     (ModbusError('bad', reason='invalid_response'), 'invalid_response', 'notice.runtime_invalid_response'),
     (ModbusError('mode', reason='storage_mode'), 'storage_mode', 'notice.runtime_storage_mode'),
     (ModbusError('foreign', reason='forcible_foreign'), 'forcible_foreign', 'notice.runtime_forcible_foreign'),
+    (ModbusError('block', reason='remote_block_unreadable'), 'remote_block_unreadable',
+     'notice.runtime_remote_block_unreadable'),
     (ModbusError('stale', reason='telemetry_missing'), 'telemetry_missing', 'notice.runtime_telemetry_missing'),
     (ModbusError('model', reason='device_identity'), 'device_identity', 'notice.runtime_device_identity'),
     (ModbusError('caps', reason='power_limits_invalid'), 'power_limits_invalid',

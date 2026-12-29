@@ -224,6 +224,7 @@ class FleetController(Controller):
             controller.export_block = self.export_block
             controller.owned = self.armed
             self.controllers.append((identity,controller,proxy))
+        self.hold_unreturned_limits()
         self.fleet_resources={self.config.options["battery_resource"],*(app.config.options["vehicle_resource"] for _,app,_ in self.controllers)}
         self.share_assignment(directory,cars if cars is not None else vehicles)
         self.share_general_settings()
