@@ -21,7 +21,7 @@ from ..sdk.planning import external_planning
 from ..sdk.values import instant
 from .charge_plans import next_departure
 from ..adapters.history import History, forecast_rows, forecast_vehicle_resource, other_vehicles, vehicle_forecast
-from ..adapters.native_forecast import full_charge_slots, planned_powers
+from ..adapters.native_forecast import full_charge_slots, planned_powers, run_started
 from ..views.display import DisplayValues
 from ..views.presentation import daily_pv_forecast, heat_utilization, power_references, weather_display
 from .plugin_registry import describe
@@ -108,6 +108,9 @@ PLUGGED_STATUSES = frozenset({'connected', 'charging'})
 GRID_CHARGE = 'battery_grid_charge'
 # A planned SoC this far [%] above the maximum is a periodic full charge, not rounding.
 FULL_CHARGE_MARGIN = 1
+# A running full charge waits this long [s] for the solution of a new plan: it is read separately,
+# after a failed attempt again a minute later (POLL_INTERVALS_S).
+FULL_CHARGE_HOLD_S = 120
 # Daily settings of the site, shared by all vehicles of a fleet and saved together in the panel.
 SHARED_BATTERY_SETTINGS = {'battery_min_soc','battery_max_soc','battery_pv_support',
                            'battery_pv_start','battery_pv_min_soc','battery_pv_wait_s','battery_pv_surplus_w',
@@ -211,10 +214,12 @@ class Controller:
         self.cycle_at = self.cycle_started = None
         # Powers behind the factors of the native plan, see planned_powers.
         self.eos_powers = {}
-        # Slots of the same plan that charge the storage, see storage_maximum.
-        self.eos_charge_slots = {'plan': None, 'slots': []}
-        # The maximum SoC EOS has confirmed and since when.
+        # Slots of the same plan that charge the storage and the begin of its run, see storage_maximum.
+        self.eos_charge_slots = {'plan': None, 'started': None, 'slots': []}
+        # The maximum SoC EOS has confirmed and since when, without a gap.
         self.confirmed_maximum = (None, None)
+        # The full charge of the last cycle that knew one: (maximum SoC, end of its slot, time).
+        self.full_charge = None
         # A new plan arrived: its solution holds the powers its factors refer to, see forecast_due.
         self.forecast_refresh = False
         self.forecast_vehicle_resource = None
@@ -954,22 +959,36 @@ class Controller:
     def storage_maximum(self, order, now):
         """Maximum SoC of this cycle: the setting, or more while EOS runs a periodic full charge.
 
-        Only a plan EOS made after it confirmed the setting can tell: any other plan may exceed
-        the setting simply because EOS did not know it.
+        Only a run EOS began after it confirmed the setting can tell: any other plan may exceed
+        the setting simply because EOS did not know it. Plan and solution are read separately; while
+        they belong to different runs, a full charge goes on for a moment, within its slot.
         """
         maximum = self.config.daily['battery_max_soc']
-        if self.confirmed_maximum[0] != maximum:
-            known = self.battery_limits_confirmed == self.battery_limits_request()
-            self.confirmed_maximum = (maximum, now) if known else (None, None)
+        if self.battery_limits_confirmed != self.battery_limits_request():
+            self.confirmed_maximum = (None, None)
+        elif self.confirmed_maximum[0] != maximum:
+            self.confirmed_maximum = (maximum, now)
+            self.full_charge = None  # Known from a run that began before.
         plan = self.plan_for(self.config.options['battery_resource'], now)
-        if (order is None or not order.native or self.confirmed_maximum[1] is None or not isinstance(plan, dict)
-                or plan.get('id') is None or plan['id'] != self.eos_charge_slots['plan']
-                or instant(plan.get('generated_at')) < self.confirmed_maximum[1]):
+        confirmed, solution = self.confirmed_maximum[1], self.eos_charge_slots
+        held, self.full_charge = self.full_charge, None
+        if (order is None or not order.native or confirmed is None or not isinstance(plan, dict)
+                or plan.get('id') is None or solution['plan'] is None):
             return maximum
-        slots = self.eos_charge_slots['slots']
-        if not any(start <= now < end and soc > maximum + FULL_CHARGE_MARGIN for start, end, soc in slots):
+        if plan['id'] != solution['plan']:
+            if held is None or now >= held[1] or not 0 <= (now - held[2]).total_seconds() <= FULL_CHARGE_HOLD_S:
+                return maximum
+            self.full_charge = held
+            return held[0]
+        if solution['started'] is None or solution['started'] < confirmed:
             return maximum
-        return max(soc for _, end, soc in slots if end > now)
+        ends = [end for start, end, soc in solution['slots']
+                if start <= now < end and soc > maximum + FULL_CHARGE_MARGIN]
+        if not ends:
+            return maximum
+        raised = max(soc for _, end, soc in solution['slots'] if end > now)
+        self.full_charge = (raised, min(ends), now)
+        return raised
 
     def planned_vehicle_w(self, maximum_w):
         """Charging power EOS planned this vehicle with; None when unknown.
@@ -1306,8 +1325,9 @@ class Controller:
             self.forecast_vehicle_resource = forecast_vehicle_resource(solution)
             # Kept while the solution cannot be read: the plan and its shares stay in force.
             self.eos_powers = planned_powers(solution, self.config.options.get("battery_resource"))
-            self.eos_charge_slots = {'plan': self.eos_powers.get('plan'), 'slots': full_charge_slots(
-                solution, self.config.options.get("battery_resource"))}
+            self.eos_charge_slots = {
+                'plan': self.eos_powers.get('plan'), 'started': run_started(solution),
+                'slots': full_charge_slots(solution, self.config.options.get("battery_resource"))}
             self.forecast_failure_since = None
             self.forecast_failure = None
             self.errors.pop("forecast", None)

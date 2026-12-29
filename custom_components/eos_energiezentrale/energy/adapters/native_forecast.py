@@ -82,6 +82,15 @@ def full_charge_slots(solution, resource):
     return slots
 
 
+def run_started(solution):
+    """Begin of the EOS run behind a native solution, when it read its settings; None when unknown.
+
+    ``generated_at`` is the end of the run.
+    """
+    native = solution.get('native') if is_native(solution) else None
+    return instant(native.get('observation_datetime')) if isinstance(native, dict) else None
+
+
 def planned_powers(solution, resource):
     """Powers [W] behind the factors of a native plan, with the id of that plan; empty for other solutions."""
     if not is_native(solution) or not isinstance(solution.get('native'), dict):
