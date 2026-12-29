@@ -173,6 +173,22 @@ def plugin_input(factory, user_input, shown=None, hidden=()):
     return values
 
 
+def keep_secrets(factory, values, stored):
+    """A password left empty keeps the stored one, which the form never shows.
+
+    Naming another environment variable (``<field>_env``) removes it: the password then comes from there.
+    """
+    stored = json.loads(stored) if isinstance(stored, str) else stored or {}
+    defaults = {field.key: field.default for field in factory.configuration}
+    result = dict(values)
+    for field in factory.configuration:
+        name = field.key + '_env'
+        if (field.kind == 'password' and field.key in values and not values[field.key] and stored.get(field.key)
+                and values.get(name, stored.get(name, defaults.get(name))) in (stored.get(name, defaults.get(name)), '', None)):
+            result[field.key] = stored[field.key]
+    return result
+
+
 def _passes_type_check(field, value):
     try:
         parameters((field,), {field.key: value})
@@ -207,6 +223,17 @@ def plugin_field_errors(factory, values, error, shown=None, hidden=()):
     if value in (None, '') or not _passes_type_check(field, value):
         return {field.key: entity_error(field) if field.kind == 'entity' else KIND_ERRORS.get(field.kind, 'enter_text')}
     return {field.key: 'value_rejected'}
+
+
+def field_error(factory, parameter, key, hidden=()):
+    """The form error ``key`` on the field ``parameter``, on the form when that field is unknown.
+
+    A folded section shows no errors of its own: the form then shows ``key`` + ``_advanced``, which names it.
+    """
+    field = next((row for row in factory.configuration if row.key == parameter), None)
+    if field is None:
+        return {'base': key}
+    return {'base': f'{key}_advanced'} if collapsed(field, hidden) else {parameter: key}
 
 
 def page_errors(factory, values, shown, hidden=()):

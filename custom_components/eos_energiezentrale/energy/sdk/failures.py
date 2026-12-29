@@ -13,13 +13,13 @@ REASONS = frozenset({'unknown_fields', 'invalid_type', 'out_of_range', 'battery_
     'invalid_appliance', 'invalid_entity', 'entity_unavailable', 'entity_required', 'entity_in_use', 'window_too_short', 'appliance_running',
     'appliance_missing', 'too_many_appliances', 'appliances_unsupported', 'appliances_unreadable',
     'program_required', 'program_missing', 'release_missing', 'appliance_not_ready', 'power_on_unanswered',
-    'planning_failed', 'no_plan', 'run_timeout', 'measurement_check_unconfirmed', 'eos_external_planning'})
+    'planning_failed', 'no_plan', 'run_timeout', 'goals_conflict', 'measurement_check_unconfirmed', 'eos_external_planning'})
 # Fixed causes of a failed Modbus request (_modbus_tcp.ModbusError.reason).
 TRANSPORT_REASONS = frozenset({'rejected', 'not_acknowledged', 'readback_mismatch', 'invalid_response', 'connection_closed'})
 # Fixed causes of a device state that forbids a command, found before anything is written
 # (ModbusError.reason of a plugin's precondition check). Retrying does not help.
 DEVICE_STATE_REASONS = frozenset({'device_identity', 'telemetry_missing', 'storage_mode', 'forcible_foreign',
-                                  'power_limits_invalid'})
+                                  'power_limits_invalid', 'remote_block_unreadable'})
 FIELDS = frozenset({'target_soc', 'pv_target_soc', 'reserve_w', 'regulation_interval_s',
     'battery_min_soc', 'battery_max_soc', 'battery_pv_min_soc', 'battery_pv_wait_s', 'battery_pv_surplus_w',
     'pv', 'fast', 'battery_pv_support', 'battery_pv_start', 'phase_auto', 'fixed_phases', 'schedule', 'departure',
