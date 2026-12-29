@@ -243,6 +243,13 @@ class Address(GuidedSetup):
         self.assertEqual(len(self.backend.calls), len(URL_CANDIDATES) + 1)
         self.assertEqual([path for _, path, _ in self.backend.calls].count('/v1/config'), 1)
 
+    async def test_the_internal_address_of_the_add_on_comes_before_its_published_port(self):
+        # The internal address keeps working when the host port of the add-on is closed.
+        self.backend.hosts = {'homeassistant.local', 'ec9bffb2-eos'}
+        result = await self.start()
+        fields = {str(key): key for key in result['data_schema'].schema}
+        self.assertEqual(fields['eos_url'].description, {'suggested_value': 'http://ec9bffb2-eos:8503'})
+
     async def test_a_setup_left_open_does_not_turn_a_new_start_away(self):
         # A reloaded or closed page leaves the setup open in Home Assistant until a restart; the next start
         # replaces it instead of ending with "already in progress". A discovery waiting for confirmation stays.

@@ -142,9 +142,15 @@ async def check(hass, values, connection=False, stage='validation'):
     return {}
 
 
-# Where EOS usually runs: the add-on, the same computer, a container named "eos".
-URL_CANDIDATES = ('http://homeassistant.local:8503', 'http://localhost:8503', 'http://eos:8503',
-                  'http://local-eos:8503', 'http://a0d7b954-eos:8503')
+# The add-on from the repository https://github.com/Akkudoktor-EOS/EOS in the internal network of Home Assistant.
+# The Supervisor derives the prefix from the address of the repository, so a fork has another one.
+EOS_ADDON_URL = 'http://ec9bffb2-eos:8503'
+# Shown as an example of an EOS on another computer.
+EOS_NETWORK_URL_EXAMPLE = 'http://192.0.2.20:8503'
+# Where EOS usually runs, the first one that answers is suggested: the add-on (also as a local one) by its internal
+# address, which works without a published port; a container named "eos"; the published port; the same computer.
+URL_CANDIDATES = (EOS_ADDON_URL, 'http://local-eos:8503', 'http://eos:8503', 'http://homeassistant.local:8503',
+                  'http://localhost:8503')
 HOUSE_FIELDS = ('pv_entity', 'grid_entity', 'house_entity')
 # What a sensor of each house measurement is called, for the page shown without an energy dashboard.
 HOUSE_HINTS = {'pv_entity': 'solar', 'grid_entity': 'grid', 'house_entity': 'house_total'}
@@ -297,7 +303,8 @@ class ConfigFlow(HouseCheckMixin, FirstSetupDevicesMixin, GuidedSetupMixin, conf
             which, configured = await self.found_text(shown, health, language, label)
         return self.async_show_form(step_id='user', errors=errors, last_step=False,
                                     description_placeholders={'found': note.format(
-                                        guides=EOS_GUIDES, eos_addon_url=URL_CANDIDATES[0], which=which, configured=configured)},
+                                        guides=EOS_GUIDES, eos_addon_url=EOS_ADDON_URL, eos_network_url=EOS_NETWORK_URL_EXAMPLE,
+                                        which=which, configured=configured)},
                                     data_schema=vol.Schema({
             vol.Required('eos_url', description={'suggested_value': shown} if shown else {}): selector.TextSelector(
                 selector.TextSelectorConfig(type=selector.TextSelectorType.URL))}))
