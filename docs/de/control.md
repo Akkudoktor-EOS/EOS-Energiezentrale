@@ -125,8 +125,8 @@ Ist der Einspeisepreis negativ, speist die Anlage nicht ins Netz ein: Der Speich
 dann `export_allowed=False`, und ein Speicher-Baustein, der das kann (derzeit SolarAssistant),
 sperrt die PV-Einspeisung. Der Preis stammt aus dem Einspeisetarif von EOS (nicht aus dem
 Bezugspreis) und wird alle 5 Minuten gelesen; die Sperre beginnt höchstens 120 Sekunden vor einem
-negativen Zeitabschnitt und endet am ersten nicht negativen. Mit einer festen, nicht negativen
-Vergütung sperrt sie nie. Die Option **Einspeisung bei unbekanntem Einspeisepreis** (Konfigurieren →
+negativen Zeitabschnitt und endet am ersten nicht negativen. Mit einer festen Vergütung sperrt sie
+nur, wenn diese nach Abzug der in EOS eingetragenen Einspeisegebühr negativ ist. Die Option **Einspeisung bei unbekanntem Einspeisepreis** (Konfigurieren →
 Netzgrenzen, Vorgabe `allow`) legt fest, ob auch ohne bekannten Preis gesperrt wird (`block`).
 Einzelheiten: [docs/DOCS.md](../DOCS.md#einspeisesperre-bei-negativem-preis).
 

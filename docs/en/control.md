@@ -109,8 +109,8 @@ valid departure time must be set before `once` is selected. In the panel, the de
 If the feed-in price is negative, the system does not export to the grid: the battery command then carries
 `export_allowed=False`, and a battery plugin that can do so (currently SolarAssistant) blocks PV export. The price
 comes from the feed-in tariff of EOS (not from the import price) and is read every 5 minutes; the block begins at
-most 120 seconds before a negative period and ends at the first one that is not negative. With a fixed tariff that
-is not negative it never blocks. The option **Unknown feed-in price: grid export** (Configure → grid limits,
+most 120 seconds before a negative period and ends at the first one that is not negative. With a fixed tariff it
+only blocks if the tariff is negative after deducting the feed-in fee entered in EOS. The option **Unknown feed-in price: grid export** (Configure → grid limits,
 default `allow`) determines whether export is also blocked without a known price (`block`). Details:
 [docs/DOCS.md](../DOCS.md#einspeisesperre-bei-negativem-preis).
 
