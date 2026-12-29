@@ -53,7 +53,7 @@ from .menus import show_menu
 from .plugin_choice import async_default_plugin, async_plugin_choices, maker_of, maker_plugins, makers
 from .plugin_forms import (
     ADVANCED, FoldedSchema, configured, field_error, keep_secrets, needed, page_errors, plugin_configuration_error,
-    plugin_field_errors, plugin_fields, plugin_input,
+    plugin_field_errors, plugin_fields, plugin_input, typed_secrets,
 )
 from .translations import _translations, flow_language
 from .validation import validate_options
@@ -1098,6 +1098,10 @@ class VehicleFlow(DeviceFlow):
     detected_kind = VEHICLE
     # The wallbox found with the car (``detect.pair``).
     wallbox_seed = None
+    # A password typed on a control page that was rejected for another field: the form never shows it again.
+    typed_wallbox = None
+    # The control page sent while EOS did not answer (values of the wallbox, whole page): shown again on the next try.
+    unsent_control = None
     # EOS vehicles not taken by another vehicle, as read by the last ``resources`` call.
     eos_existing = ()
     # First setup: one page per vehicle (``async_step_quick``), the wallbox page only for what is not known.
@@ -1360,19 +1364,22 @@ class VehicleFlow(DeviceFlow):
             if not errors:
                 return result
             user_input = None
+        hidden, submitted, rejected = WALLBOX_CONTROLS.get(wallbox, ()), None, None
+        if user_input is not None:
+            submitted = keep_secrets(factory, plugin_input(factory, user_input, None, hidden),
+                                     self.data.get('wallbox_parameters'), self.typed_wallbox)
         resources = await self.resources()
         if resources is None:
+            if submitted is not None:
+                self.unsent_control = submitted, user_input
+                self.typed_wallbox = typed_secrets(factory, submitted, self.typed_wallbox)
             return await self.unreadable()
-        hidden = WALLBOX_CONTROLS.get(wallbox, ())
         # A wallbox with its own current or phases is not asked twice.
         own_current = next((field.key for field in factory.configuration
                             if field.kind == 'number' and field.key in ('current', 'max_current')), None)
         own_phases = any(field.key == 'phases' and field.kind == 'choice' for field in factory.configuration)
-        submitted = None
         if user_input is not None:
             data = dict(self.data)
-            submitted = keep_secrets(factory, plugin_input(factory, user_input, None, hidden),
-                                     data.get('wallbox_parameters'))
             try:
                 resource = user_input.get('resource', data.get('resource') or resources[0])
                 if resource not in resources:
@@ -1385,6 +1392,7 @@ class VehicleFlow(DeviceFlow):
                                            else user_input.get('max_phases', data['max_phases'])),
                             resource=resource)
             except (ValueError, TypeError, KeyError) as error:
+                rejected = error
                 configuration_failure(self, 'vehicle_parameters', error, wallbox)
                 errors = plugin_field_errors(factory, submitted, error, None, hidden)
             if not errors:
@@ -1395,17 +1403,20 @@ class VehicleFlow(DeviceFlow):
             if not errors:
                 self.data = data
                 return self.save_vehicle()
-        values = submitted if submitted is not None else self.data.get('wallbox_parameters', {})
+            self.typed_wallbox = typed_secrets(factory, submitted, self.typed_wallbox, rejected)
+        values, given = (submitted, user_input) if submitted is not None else (
+            self.unsent_control or (self.data.get('wallbox_parameters', {}), {}))
+        given = {**self.data, **given}
         suggestions = await self.wallbox_suggestions(factory, values) if self.sequence else {}
         fields = plugin_fields(factory, values, None, suggestions, hidden, self.exists if self.sequence else None)
         collapsed = {key: fields.pop(key) for key in list(fields) if str(key) == ADVANCED}
         if not own_current:
-            fields[vol.Required('max_current_a', default=self.data.get('max_current_a', 16))] = number(6, 32, 1, 'A')
+            fields[vol.Required('max_current_a', default=given.get('max_current_a', 16))] = number(6, 32, 1, 'A')
         if not own_phases:
-            fields[vol.Required('max_phases', default=str(self.data.get('max_phases', 3)))] = choice(['1', '3'], 'phases')
+            fields[vol.Required('max_phases', default=str(given.get('max_phases', 3)))] = choice(['1', '3'], 'phases')
         if len(resources) > 1 or external_planning(global_options(self.entry)) and self.eos_existing:
             # Only asked when EOS already has vehicles to take over; a new one is created without a question.
-            default = self.data.get('resource')
+            default = given.get('resource')
             fields[vol.Required('resource', default=default if default in resources else resources[0])] = choice(resources)
         placeholders = {'new': resources[0], **GOE_EXAMPLES}
         if shared:

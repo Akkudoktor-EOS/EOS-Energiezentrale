@@ -173,8 +173,9 @@ def plugin_input(factory, user_input, shown=None, hidden=()):
     return values
 
 
-def keep_secrets(factory, values, stored):
-    """A password left empty keeps the stored one, which the form never shows.
+def keep_secrets(factory, values, stored, typed=None):
+    """A password left empty keeps the one ``typed`` on an earlier, rejected try (``typed_secrets``), else the stored
+    one; the form shows neither.
 
     Naming another environment variable (``<field>_env``) removes it: the password then comes from there.
     """
@@ -182,11 +183,25 @@ def keep_secrets(factory, values, stored):
     defaults = {field.key: field.default for field in factory.configuration}
     result = dict(values)
     for field in factory.configuration:
+        if field.kind != 'password' or field.key not in values or values[field.key]:
+            continue
         name = field.key + '_env'
-        if (field.kind == 'password' and field.key in values and not values[field.key] and stored.get(field.key)
-                and values.get(name, stored.get(name, defaults.get(name))) in (stored.get(name, defaults.get(name)), '', None)):
-            result[field.key] = stored[field.key]
+        usual = stored.get(name, defaults.get(name))
+        for known in (typed or {}, stored):
+            if known.get(field.key) and values.get(name, usual) in (known.get(name, usual), usual, '', None):
+                result[field.key] = known[field.key]
+                break
     return result
+
+
+def typed_secrets(factory, values, typed, error=None):
+    """What ``keep_secrets`` keeps on the next try of a rejected page: ``values`` when they hold a password, else
+    ``typed`` of an earlier try. A password the ``error`` rejects itself is not kept."""
+    refused = getattr(error, 'parameter', None)
+    secrets = [field.key for field in factory.configuration if field.kind == 'password']
+    if refused in secrets:
+        return typed if typed and typed.get(refused) != values.get(refused) else None
+    return values if any(values.get(key) for key in secrets) else typed
 
 
 def _passes_type_check(field, value):

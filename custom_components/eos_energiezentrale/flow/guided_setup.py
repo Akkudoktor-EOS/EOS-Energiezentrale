@@ -413,17 +413,18 @@ class GuidedSetupMixin:
             home = str(user_input.get('home_id') or '').strip()
             if token and not TIBBER_TOKEN.fullmatch(token):
                 errors['tibber_token'] = 'tibber_token_invalid'
-            elif not token and not self.token_stored and not self.tibber_token:
+            elif token:
+                # Kept also when the home is rejected: the page never shows it again.
+                self.tibber_token = token
+            elif not self.token_stored and not self.tibber_token:
                 errors['tibber_token'] = 'tibber_token_missing'
             if not TIBBER_HOME.fullmatch(home):
                 errors['home_id'] = 'tibber_home_invalid'
             if not errors:
-                self.tibber_token = token or self.tibber_token
                 self.answers['tariff'] = {'kind': 'tibber', 'home_id': home}
                 return await self.after_price()
-        known = self.token_stored or bool(self.tibber_token)
-        note = await self.hass.async_add_executor_job(selector_label, flow_language(self), 'summary_text',
-                                                      'token_stored' if known else 'token_missing')
+        known = 'token_typed' if self.tibber_token else 'token_stored' if self.token_stored else 'token_missing'
+        note = await self.hass.async_add_executor_job(selector_label, flow_language(self), 'summary_text', known)
         home = tariff.get('home_id') if tariff.get('kind') == 'tibber' else ''
         return self.async_show_form(step_id='tariff_tibber', last_step=False, errors=errors, description_placeholders={'token': note},
                                     data_schema=FoldedSchema({
