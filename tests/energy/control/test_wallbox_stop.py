@@ -124,13 +124,9 @@ class TestFleetShutdown:
         app.tick(NOW, 0)
         assert switches(ha)[0] == 'on' and app.targets['first'] == 16 * 3 * 230
 
-    @pytest.mark.parametrize(('vehicle', 'feedback', 'phases'), [
-        ({'max_phases': 1}, None, 1),
-        ({}, '1', 1),
-        ({}, '3', 3),
-    ])
-    def test_a_wallbox_without_a_phase_entity_reserves_the_phases_the_vehicle_draws(
-            self, tmp_path, vehicle, feedback, phases):
+    @pytest.mark.parametrize(('vehicle', 'feedback'), [({'max_phases': 1}, None), ({}, '1')])
+    def test_a_wallbox_without_a_phase_entity_is_reserved_with_three_phases_for_any_vehicle(
+            self, tmp_path, vehicle, feedback):
         rows = definitions()
         parameters = {**rows[0]['wallbox_parameters'], 'phase_switching': False}
         parameters.pop('phases')
@@ -143,7 +139,20 @@ class TestFleetShutdown:
         app.change_vehicle_settings('first', {'fast': True, 'phase_auto': False})
         app.set_armed(True)
         app.tick(NOW, 0)
-        assert switches(ha)[0] == 'on' and app.targets['first'] == 16 * phases * 230
+        assert switches(ha)[0] == 'on' and app.targets['first'] == 16 * 3 * 230
+
+    def test_a_three_phase_vehicle_at_the_wallbox_of_a_single_phase_one_is_reserved_with_three(self, tmp_path):
+        rows = definitions()
+        parameters = {**rows[0]['wallbox_parameters'], 'phase_switching': False}
+        parameters.pop('phases')
+        rows[0].update(wallbox_type='generic', wallbox_parameters=parameters, max_phases=1)
+        rows.append({'id': 'third', 'name': 'Third', 'resource': '', 'wallbox_type': 'none', 'max_phases': 3})
+        app, ha = fleet(tmp_path, rows)
+        app.change_vehicle_settings('first', {'fast': True, 'phase_auto': False})
+        app.set_armed(True)
+        app.assign_vehicle('first', 'third', NOW)
+        app.tick(NOW, 0)
+        assert app.targets['first'] == app.commanded_car_w == 16 * 3 * 230
 
     def test_a_switched_socket_is_reserved_with_its_fixed_power(self, tmp_path):
         rows = definitions()
