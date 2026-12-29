@@ -10,7 +10,7 @@
           "eos_url": "Adresse von EOS"
         },
         "data_description": {
-          "eos_url": "Die Adresse, unter der du EOS im Browser öffnest, mit :8503 am Ende."
+          "eos_url": "Die Adresse, unter der Home Assistant EOS erreicht, mit :8503 am Ende."
         }
       },
       "zeroconf_confirm": {
