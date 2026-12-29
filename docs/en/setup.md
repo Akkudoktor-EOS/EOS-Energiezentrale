@@ -82,7 +82,7 @@ once control for them is turned on in the panel. A household appliance only star
 
 | Page | Asks for | Notes |
 |---|---|---|
-| Connect to EOS | Address of EOS | The page says what EOS is. If Home Assistant has already found EOS on the network (see [Finding EOS automatically](#finding-eos-automatically)), its address is filled in. Otherwise the setup looks for EOS at `http://homeassistant.local:8503`, `http://localhost:8503` and `http://eos:8503` and only fills in an address where EOS answers; if it finds none, it points to the EOS installation guides. |
+| Connect to EOS | Address of EOS | The page says what EOS is. If Home Assistant has already found EOS on the network (see [Finding EOS automatically](#finding-eos-automatically)), its address is filled in. Otherwise the setup looks for EOS first as an add-on at its internal address (`http://ec9bffb2-eos:8503`, installed locally `http://local-eos:8503`), then at `http://eos:8503`, `http://homeassistant.local:8503` and `http://localhost:8503`, and only fills in an address where EOS answers; if it finds none, it points to the EOS installation guides. |
 | House measurements | Solar power, grid power, house consumption | Only if the Energy dashboard names no power sensors and Home Assistant knows suitable measurements; otherwise the page is skipped. If the dashboard names several solar systems, the page asks for one sensor with their total power, even if one of them has no power sensor. Systems that consist only of imported statistics do not count. The other values of the dashboard are used without asking and named in the summary. Without measurements EOS uses the annual consumption. |
 | Your home | Location, electricity consumption per year | Location prefilled from Home Assistant. |
 | Your solar system | Size in kWp, direction, roof pitch, "another roof area" | No solar system: leave the field empty. There is then no PV forecast and no question about feed-in. "Yes" with 0 kWp does not exist. Areas that EOS already has keep all their details (losses, horizon, power limit); **Replace the areas entered so far** corrects an entry instead of adding another area. |
@@ -360,6 +360,17 @@ The connection also supports the new EOS battery profile structure, for example 
 
 The EOS resource of a vehicle belongs to the vehicle: **Add vehicle** or **Reconfigure → Wallbox control**
 offers a new ID or a vehicle that exists in EOS.
+
+If EOS runs as an add-on, `http://ec9bffb2-eos:8503` is the best address. It only works inside Home Assistant and
+needs no published port. If nothing else uses the EOS API over the network, you can close the port, because EOS has
+no login:
+
+1. Under **Configure → Connection**, enter `http://ec9bffb2-eos:8503` and save. Existing entries otherwise keep their
+   previous address.
+2. For the EOS add-on, under **Configuration → Network**, clear the field for `8503/tcp`, save and restart the add-on.
+
+`ec9bffb2` stands for the repository `https://github.com/Akkudoktor-EOS/EOS`. For a fork or an address written
+differently (for example with `.git`) it is different; the page of the add-on shows the host name.
 
 The address only contains scheme, host and, if needed, port, for example `http://192.168.178.56:8503`. The
 integration appends paths such as `/v1/config`. To check that EOS can be reached, open
