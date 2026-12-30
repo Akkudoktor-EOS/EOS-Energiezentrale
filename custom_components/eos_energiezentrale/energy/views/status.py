@@ -54,7 +54,9 @@ def view_state(data, now):
         for area, value in source.get('errors', {}).items():
             if scope != 'system' and area not in {'goal', 'vehicle_limits', 'wallbox', 'wallbox_stop', 'vehicle_idle', 'plan_fallback'}:
                 continue
-            code = 'eos_cached' if area == 'eos' and source.get('eos_cache') else area
+            # Without a state of charge EOS does answer, so this is not the outage text.
+            without_soc = source.get('error_details', {}).get('eos', {}).get('reason') == 'plan_without_soc'
+            code = 'eos_cached' if area == 'eos' and source.get('eos_cache') and not without_soc else area
             message = 'notice.eos_cached' if code == 'eos_cached' else ERROR_MESSAGES.get(area, 'notice.unknown')
             details = {'exception': safe_kind(value)}
             details.update(source.get('error_details', {}).get(area, {}))
@@ -68,7 +70,8 @@ def view_state(data, now):
                 message = 'notice.control_resume_' + details['reason']
             elif area == 'forecast' and details.get('reason') in FORECAST_REASONS:
                 message = 'notice.forecast_' + details['reason']
-            elif area == 'eos' and code == 'eos' and details.get('reason') in ('plan_stale', 'plan_incomplete'):
+            elif area == 'eos' and code == 'eos' and details.get('reason') in ('plan_stale', 'plan_incomplete',
+                                                                               'plan_without_soc'):
                 message = 'notice.eos_' + details['reason']
             elif area == 'battery_failsafe':
                 message = 'notice.battery_failsafe_' + (details.get('reason') if details.get('reason') in

@@ -15,6 +15,7 @@ from custom_components.eos_energiezentrale.energy.sdk.contracts import (
     WallboxReading,
 )
 from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryCommand
+from custom_components.eos_energiezentrale.energy.sdk.failures import PluginParameterError
 from custom_components.eos_energiezentrale.energy.control.drivers import BATTERY_DRIVERS, WALLBOX_DRIVERS
 from custom_components.eos_energiezentrale.energy.plugins.nrgkick import NRGkick
 from custom_components.eos_energiezentrale.energy.control.plugin_registry import (
@@ -102,6 +103,25 @@ class PluginRequirements(unittest.TestCase):
         with self.assertRaises(UnsupportedFeature):box.phase(1,reading)
         self.assertEqual(len(ha.commands),2)
         self.assertFalse(describe(box)['features']['phase_switching'])
+
+    def test_generic_wallbox_without_phase_entity_charges_on_three_phases(self):
+        params,ha=generic_wallbox();params.pop('phases')
+        box=WALLBOX_DRIVERS['generic'](ha,params)
+        reading=box.read(ha.rows,NOW)
+        self.assertEqual((reading.status,reading.phases,reading.amps),('connected',3,6))
+        self.assertTrue(describe(box)['features']['control'])
+        self.assertFalse(describe(box)['features']['phase_switching'])
+        box.charge(6.2,reading)
+        self.assertEqual(ha.commands,[('input_number.ev_current',6.2),('input_boolean.ev_enable',True)])
+
+    def test_generic_wallbox_needs_a_phase_entity_to_switch_and_control_entities_for_phases(self):
+        params,ha=generic_wallbox();params.pop('phases')
+        with self.assertRaises(PluginParameterError) as switching:
+            WALLBOX_DRIVERS['generic'](ha,{**params,'phase_switching':True})
+        self.assertEqual(switching.exception.parameter,'phases')
+        with self.assertRaises(PluginParameterError) as alone:
+            WALLBOX_DRIVERS['generic'](ha,{**params,'enable':'','current':'','phases':'sensor.ev_phases'})
+        self.assertEqual(alone.exception.parameter,'enable')
 
     def test_generic_wallbox_rejects_wrong_entities_units_and_invalid_current(self):
         params,ha=generic_wallbox()

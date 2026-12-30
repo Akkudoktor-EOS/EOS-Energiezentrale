@@ -422,7 +422,7 @@ Steuerung für ein Gerät eingeschaltet wird.
 
 | Seite | Fragt | Hinweis |
 |---|---|---|
-| Mit EOS verbinden | Adresse von EOS | Die Seite sagt, was EOS ist. Hat Home Assistant EOS schon im Netz gefunden (siehe [EOS automatisch finden](#eos-automatisch-finden)), steht dessen Adresse im Feld. Sonst sucht die Einrichtung EOS unter `http://homeassistant.local:8503`, `http://localhost:8503` und `http://eos:8503` und trägt nur eine Adresse ein, unter der EOS antwortet; findet sie keins, verweist sie auf die Installationsanleitungen von EOS. |
+| Mit EOS verbinden | Adresse von EOS | Die Seite sagt, was EOS ist. Hat Home Assistant EOS schon im Netz gefunden (siehe [EOS automatisch finden](#eos-automatisch-finden)), steht dessen Adresse im Feld. Sonst sucht die Einrichtung EOS zuerst als Add-on unter seiner internen Adresse (`http://ec9bffb2-eos:8503`, lokal installiert `http://local-eos:8503`), dann unter `http://eos:8503`, `http://homeassistant.local:8503` und `http://localhost:8503` und trägt nur eine Adresse ein, unter der EOS antwortet; findet sie keins, verweist sie auf die Installationsanleitungen von EOS. |
 | Messwerte des Hauses | Solarleistung, Netzleistung, Hausverbrauch | Nur wenn das Energie-Dashboard keine Leistungssensoren nennt und Home Assistant passende Messwerte kennt; sonst entfällt die Seite. Nennt das Dashboard mehrere Solaranlagen, fragt die Seite nach einem Sensor mit ihrer gesamten Leistung, auch wenn eine davon keinen Leistungssensor hat. Anlagen, die nur aus importierten Statistiken bestehen, zählen dabei nicht. Die übrigen Werte des Dashboards werden ohne Frage übernommen und in der Zusammenfassung genannt. Ohne Messwerte rechnet EOS mit dem Jahresverbrauch. |
 | Dein Zuhause | Standort, Stromverbrauch im Jahr | Standort aus Home Assistant vorbelegt. |
 | Deine Solaranlage | Größe in kWp, Himmelsrichtung, Dachneigung, „noch eine Dachfläche“ | Keine Solaranlage: Feld leer lassen. Dann gibt es keine PV-Vorhersage und keine Frage nach der Einspeisung. „Ja“ mit 0 kWp gibt es nicht. Flächen, die EOS schon hat, bleiben mit allen Angaben (Verluste, Horizont, Leistungsgrenze) erhalten; **Bisherige Flächen ersetzen** korrigiert eine Eingabe, statt eine weitere Fläche anzulegen. |
@@ -550,7 +550,7 @@ kein Test am Gerät. **nur Name** heißt nach dem Namen der Integration erkannt 
 | E-Auto | `tesla_fleet`, `teslemetry`, `tessie`, `bmw_connected_drive`, `renault`, `nissan_leaf`, `volvo` | – | HA core |
 | E-Auto | übrige Fahrzeug-Integrationen der Vorschlagsliste (z. B. `volkswagen_we_connect_id`, `volkswagencarnet`, `kia_uvo`, `myskoda`, `mbapi2020`, `polestar_api`, `ford`) | – | nur Name |
 | Wallbox | `openevse` | Wallbox über Home Assistant: Ladeleistung, Ladestrom, Stecker; Freigabe und Phasen bleiben leer | HA core und echtes Register |
-| Wallbox | `shelly` (Shelly EV Charger „Top AC Portable“) | Wallbox über Home Assistant: Ladeleistung, Status, Freigabe, Ladestrom; die Phasen kommen aus einem Template-Sensor, siehe [Einrichtung](docs/PLUGINS.md#shelly-ev-charger-top-ac-portable) | HA core, am Gerät geprüft |
+| Wallbox | `shelly` (Shelly EV Charger „Top AC Portable“) | Wallbox über Home Assistant: Ladeleistung, Status, Freigabe, Ladestrom; Phasen bleiben leer (dreiphasig), Phasenumschaltung aus, siehe [Einrichtung](docs/PLUGINS.md#shelly-ev-charger-top-ac-portable) | HA core, am Gerät geprüft |
 | Wallbox | `nrgkick`, `wallbox`, `keba` | NRGkick, sonst Wallbox über Home Assistant | HA core |
 | Wallbox | `goecharger_api2`, `goecharger`, `ocpp`, `easee`, `openwbmqtt` | go-e (HTTP v2), OCPP, sonst Wallbox über Home Assistant | nur Name |
 | Haushaltsgerät | `home_connect`, `miele`, `lg_thinq`, `electrolux` | – | HA core |
@@ -724,6 +724,18 @@ Add-on-Build `0.3.0.dev2611122196862169`.
 Die EOS-Ressource eines Fahrzeugs gehört zum Fahrzeug: **Fahrzeug hinzufügen** bzw.
 **Neu konfigurieren → Steuerung der Wallbox** bietet eine neue ID oder ein in EOS vorhandenes
 Fahrzeug zur Auswahl.
+
+Läuft EOS als Add-on, ist `http://ec9bffb2-eos:8503` die beste Adresse. Sie gilt nur innerhalb von Home
+Assistant und braucht keinen veröffentlichten Port. Nutzt sonst nichts die API von EOS über das Netz, kannst
+du den Port schließen, denn EOS hat keine Anmeldung:
+
+1. Unter **Konfigurieren → Verbindung** `http://ec9bffb2-eos:8503` eintragen und speichern. Bestehende
+   Einträge behalten sonst ihre bisherige Adresse.
+2. Beim Add-on EOS unter **Konfiguration → Netzwerk** das Feld für `8503/tcp` leeren, speichern und das
+   Add-on neu starten.
+
+`ec9bffb2` steht für das Repository `https://github.com/Akkudoktor-EOS/EOS`. Bei einem Fork oder einer
+anders geschriebenen Adresse (etwa mit `.git`) lautet es anders; den Hostnamen zeigt die Seite des Add-ons.
 
 Die Adresse enthält nur Schema, Host und gegebenenfalls Port, beispielsweise
 `http://192.168.178.56:8503`. Pfade wie `/v1/config` werden von der Integration
@@ -1284,6 +1296,17 @@ Offizielle Referenz: [Home Assistant InfluxDB](https://www.home-assistant.io/int
 EOS liest den Start-Ladestand jedes Speichers und Fahrzeugs für die Optimierung
 aus seinem Messwertspeicher (`<Ressource>-soc-factor`). Fehlt ein aktueller Wert,
 rechnet EOS mit 0 % und plant zum Beispiel eine volle Ladung aus dem Netz.
+Einem solchen Plan folgt die Energiezentrale nicht, wenn sie den Ladestand des Geräts
+selbst kennt (EOS meldet den fehlenden Wert ab Version 0.4.0, bei älteren Versionen
+bleibt alles wie bisher): Der Speicher folgt weiter dem letzten gültigen Plan, höchstens
+bis eine Stunde nach dessen Berechnung, danach greift der
+[Ausfallschutz](#ladestand-halten-und-ausfallschutz). Ein Fahrzeug folgt ihm noch fünf
+Minuten und kann danach wie bei einem Ausfall von EOS ersatzweise laden. Das Panel nennt
+die Ursache. Gibt es nach einem Neustart noch keinen Plan mit Ladestand, beginnt die Regelung
+trotzdem: der Speicher im Ausfallschutz, ein Fahrzeug nach seinem Plan. Wird
+[EOS von außen geplant](#eos-wird-von-außen-geplant), gilt das nur für den Speicher: Ein
+Fahrzeug folgt dort auch einem Plan ohne Ladestand, denn sein Ziel liegt im anderen Werkzeug,
+und es gibt kein Ersatzladen.
 
 Die Energiezentrale überträgt deshalb automatisch, was sie selbst geprüft gemessen hat:
 
@@ -1294,14 +1317,14 @@ Die Energiezentrale überträgt deshalb automatisch, was sie selbst geprüft gem
 | `<Fahrzeugressource>-soc-factor` | Fahrzeug-SoC, wie ihn Panel und Regelung verwenden |
 | `<Fahrzeugressource>-charge-power-w` | Ladeleistung der Wallbox in W |
 
-Gesendet wird über `PUT /v1/measurement/value` mindestens einmal pro Minute,
-eine SoC-Änderung ab einem Prozentpunkt sofort, neben der Regelung: Ein langsames EOS
-hält sie nicht auf. Lehnt EOS einen Schlüssel ab, folgen die übrigen trotzdem; der
-abgelehnte wird nach einer Minute wieder versucht. Antwortet EOS gar nicht, fragt die
-Energiezentrale nicht auch noch für die übrigen Werte an, sondern versucht es eine Minute
-später erneut; der Wert ohne Antwort kommt dann zuletzt an die Reihe.
-Nur Schlüssel, die EOS unter `GET /v1/measurement/keys` anbietet, werden geschrieben;
-die Liste wird alle 15 Minuten neu gelesen. Fehlt ein Messwert oder ist er ungültig, wird nichts
+Gesendet wird über `PUT /v1/measurement/dataframe`: alle bekannten Werte in einem
+Aufruf, mindestens einmal pro Minute, eine SoC-Änderung ab einem Prozentpunkt sofort,
+neben der Regelung: Ein langsames EOS hält sie nicht auf. Lehnt EOS den Aufruf ab oder
+antwortet es nicht, gilt das für alle Werte; die Energiezentrale versucht es eine Minute
+später erneut.
+Nur Schlüssel, die EOS unter `GET /v1/measurement/keys` anbietet, werden geschrieben
+(EOS übergeht unbekannte Schlüssel in diesem Aufruf stillschweigend); die Liste wird alle
+15 Minuten neu gelesen. Fehlt ein Messwert oder ist er ungültig, wird für ihn nichts
 gesendet, nie eine Null. Bei mehreren Fahrzeugen sendet jedes Fahrzeug seine eigenen
 Werte; der gemeinsame Speicher wird einmal gesendet. Ältere EOS-Versionen ohne
 Mess-API bleiben unberührt (Hinweis im Log). Ein eigener EOS-Messeingang für
@@ -1430,14 +1453,16 @@ Energiezentrale legt nichts in EOS an und ändert nichts an vorhandenen Geräten
 
 - **Speicher:** In den Optionen unter **Speicher in EOS** einen vorhandenen Speicher wählen,
   etwa `pv_akku`. Die Steuerung folgt wie bisher dem Plan; die Speichergrenzen gelten in EOS
-  nicht als verwaltet (`battery_limits_status`: `unmanaged`), ein Problem ist das nie.
+  nicht als verwaltet (`battery_limits_status`: `unmanaged`), ein Problem ist das nie. Den
+  Ladestand muss das andere Werkzeug an EOS senden: Einem Plan, den EOS ohne ihn gerechnet hat,
+  folgt der Speicher nicht, siehe [Messwerte an EOS übertragen](#messwerte-an-eos-übertragen).
 - **Fahrzeug:** Beim Hinzufügen oder unter **Steuerung der Wallbox** ein vorhandenes
   EOS-Fahrzeug wählen, etwa `e-auto`; eine neue Kennung wird in diesem Modus nicht angeboten.
   Maßgeblich ist die Anweisung des Plans für diese Ressource. Ziel-SoC, Abfahrt und
-  „heute Spülmaschine“ bleiben im anderen Werkzeug: Ein gültiger Plan genügt, ein eigenes Ziel
-  oder Fahrzeug-SoC braucht es nicht, und es wird nichts bestätigt (kein „Ziel wird gesendet“,
-  keine 120-Sekunden-Regel). `FORCED_CHARGE` und `GRID_SUPPORT_IMPORT` laden mit dem geplanten
-  Anteil der Planleistung, `NON_EXPORT` mit PV-Überschuss, jeweils ohne Zielgrenze. Spätes
+  „heute Spülmaschine“ bleiben im anderen Werkzeug: Ein gültiger Plan genügt, auch wenn EOS ihn
+  ohne Ladestand des Fahrzeugs gerechnet hat. Ein eigenes Ziel oder Fahrzeug-SoC braucht es
+  nicht, und es wird nichts bestätigt (kein „Ziel wird gesendet“, keine 120-Sekunden-Regel).
+  `FORCED_CHARGE` und `GRID_SUPPORT_IMPORT` laden mit dem geplanten Anteil der Planleistung, `NON_EXPORT` mit PV-Überschuss, jeweils ohne Zielgrenze. Spätes
   Laden und der Planersatz sind aus, weil sie Abfahrt und Ziel der Energiezentrale brauchen; die
   lokalen Betriebsarten **Schnell** und **PV** funktionieren wie bisher.
 - **Haushaltsgeräte:** Je Gerät gibt es das Feld **Kennung im Plan des externen Werkzeugs**
@@ -2337,6 +2362,10 @@ Alle Auswertungen sind gleich aufgebaut. Oben wechseln Chips zwischen PV-Erzeugu
 Die neue lokale Bilanz speichert Stundenaggregate dauerhaft in
 `.storage/eos_energiezentrale/<entry_id>/accounting.sqlite3` und ist unabhängig vom
 kurzen Diagrammcache. Datenbank und Kostenbestand gehören in die HA-Sicherung.
+Während Home Assistant eine Sicherung erstellt, schreibt die Energiezentrale nicht in ihre Datenbanken,
+damit die kopierten Dateien vollständig sind. Die Gerätesteuerung läuft weiter. Die Bilanz holt die Zeit
+danach angenähert nach (**≈**, siehe unten); im Kurzzeitverlauf fehlen diese Minuten. Kosteneinstellungen
+lassen sich so lange nicht speichern. Meldet Home Assistant kein Ende, schreibt sie nach einer Stunde weiter.
 Der letzte Messpunkt wird zusammen mit dem Kostenbestand gespeichert. Nach einem
 Neustart oder bei Messlücken bis **sechs Stunden** werden die Werte zwischen dem
 letzten und dem nächsten Messpunkt linear angenähert und in höchstens fünf Minuten
@@ -2802,7 +2831,8 @@ Oberfläche neu laden.
 
 Ohne Passwort-Umgebungsvariable speichert Home Assistant das eingegebene Passwort in
 seinem Konfigurationseintrag. Es wird beim späteren Öffnen des Formulars nicht
-wieder angezeigt; ein leeres, nicht übermitteltes Feld behält das Passwort bei.
+wieder angezeigt; ein leeres, nicht übermitteltes Feld behält das Passwort bei, nach einem
+Fehler in einem anderen Feld das zuletzt eingegebene.
 Vorhandene Backups und Logdateien werden durch die Migration nicht bereinigt.
 
 Alternativ stellt der Administrator das Passwort vor dem Start des

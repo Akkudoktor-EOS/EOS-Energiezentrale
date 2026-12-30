@@ -13,6 +13,7 @@ import math
 import sqlite3
 from threading import Lock
 
+from ..adapters.storage_pause import skipped_during_backup
 from ..adapters.write_log import RECENT, WriteLog
 from ..sdk.contracts import BatteryDriver, WallboxDriver
 from .devices import DeviceSite
@@ -107,6 +108,7 @@ class WriteMonitor:
                             'devices keep written settings in flash memory, which wears out: check what changes it',
                             entry['plugin'], setting, DAILY_WARNING)
 
+    @skipped_during_backup  # The counts stay in memory for the next call.
     def flush(self):
         """Store what was counted since the last call (file access)."""
         with self._file_lock:
