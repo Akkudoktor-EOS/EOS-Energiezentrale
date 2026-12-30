@@ -17,7 +17,7 @@ from homeassistant.util import dt as dt_util
 
 from ..const import DEFAULTS
 from ..energy.adapters.storage import save_json
-from ..energy.measurements.plausibility import Frame, Hour, check
+from ..energy.measurements.plausibility import Frame, Hour, battery_direction, check
 from ..energy.sdk.measurements import grid_factor
 from ..energy.sdk.values import instant, number
 
@@ -141,6 +141,20 @@ async def async_check(hass, sensors, frame, *, history=None, now=None):
     report = check(hours, Frame(frame.pv_peak_w, frame.annual_kwh, frame.grid_limit_w,
                                 frame.battery or any(hour.battery is not None for hour in hours)))
     return {**result, 'source': 'both' if len(sources) > 1 else next(iter(sources)), 'reason': reason, **report.to_dict()}
+
+
+async def async_battery_direction(hass, soc, power, now=None):
+    """1 when the sensor ``power`` counts charging as positive, -1 for discharging, None when the recorder does not
+    say it clearly; never raises, the setup page then keeps the default."""
+    end = (now or datetime.now(timezone.utc)).replace(minute=0, second=0, microsecond=0)
+    try:
+        rows = await read_statistics(hass, {soc, power}, end - timedelta(days=CHECK_DAYS), end)
+        return battery_direction(hourly(rows.get(soc)), hourly(rows.get(power)))
+    except KeyError:
+        return None  # The recorder is not loaded.
+    except Exception as error:  # noqa: BLE001 - only a suggestion depends on it; the type is logged
+        _LOGGER.warning('Sign of the battery power: the recorder statistics could not be read (%s)', type(error).__name__)
+        return None
 
 
 # The daily check on the own history of the running integration --------------------------------------------------

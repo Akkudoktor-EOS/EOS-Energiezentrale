@@ -73,3 +73,36 @@ def test_a_wallbox_status_is_never_the_state_of_something_else():
         assert status(hass, [*pool, 'sensor.box_state']) is None
         # Without a kind the hint alone decides, as for any other field.
         assert best_entity(hass, HINTS['status'], ('sensor',), pool[:1]) == 'sensor.backup_backup_manager_state'
+
+
+def power(name):
+    return entry('sensor.sh10rt_' + name.lower().replace(' ', '_'), 'modbus_local', 'power', 'W', 'SH10RT ' + name)
+
+
+def suggested_power(key, *names, kind='battery'):
+    rows = [power(name) for name in names]
+    hass, registry = home(*rows)
+    with registry:
+        found = best_entity(hass, HINTS[key], ('sensor',), sorted(row.entity_id for row in rows), key=key, kind=kind)
+    return found and found.removeprefix('sensor.sh10rt_')
+
+
+def test_a_hybrid_inverter_is_suggested_its_pv_and_ac_power_never_a_rating_or_the_meter():
+    names = ('BDC Rated Power', 'Battery Power', 'Meter Active Power', 'Meter Phase A Active Power', 'Phase A Active Power',
+             'Load Power', 'Nominal Active Power', 'Total Active Power', 'Total DC Power')
+    assert suggested_power('solar', *names) == 'total_dc_power'
+    assert suggested_power('inverter_ac', *names) == 'total_active_power'
+
+
+def test_without_a_fitting_sensor_nothing_is_suggested_for_pv_and_ac_power():
+    assert suggested_power('solar', 'BDC Rated Power', 'BDC Power', 'Battery DC Power', 'PV Nominal Power') is None
+    assert suggested_power('inverter_ac', 'Meter Active Power', 'Rated Active Power', 'Phase B Active Power') is None
+    assert suggested_power('battery_power', 'Battery Rated Power', 'Batterie Nennleistung') is None
+
+
+def test_usual_names_of_pv_and_ac_power_are_still_suggested():
+    for name in ('PV Power', 'PV1 Power', 'Solar Power', 'DC Power', 'MPPT DC Power', 'PV Generated Power'):
+        assert suggested_power('solar', name) == name.lower().replace(' ', '_')
+    for name in ('AC Power', 'Inverter Power', 'Active Power', 'Wechselrichter Leistung'):
+        assert suggested_power('inverter_ac', name) == name.lower().replace(' ', '_')
+    assert suggested_power('battery_power', 'Battery Rated Power', 'Battery Power') == 'battery_power'

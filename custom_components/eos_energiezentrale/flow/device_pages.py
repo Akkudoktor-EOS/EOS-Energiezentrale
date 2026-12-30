@@ -383,6 +383,10 @@ MEASURED = frozenset({'soc', 'charge_power', 'discharge_power', 'battery_power',
 # Words of a name: up to three letters or with "$" a whole part of the name, else the beginning of a part.
 SETTING_WORDS = ('limit', 'target', 'setpoint', 'sollwert', 'grenz', 'vorgabe', 'ziel', 'max', 'min', 'maximum',
                  'minimum', 'threshold', 'schwelle', 'reserve')
+# Words of the type plate: a rated power is a fixed number, no reading.
+RATING_WORDS = ('rated', 'rating', 'nominal', 'nenn', 'nennleistung')
+# What the AC power of an inverter is not: the grid meter, one phase of it, the consumption of the house.
+NOT_AC = ('grid', 'netz', 'meter', 'smartmeter', 'zaehler', 'import', 'export', 'load', 'phase', 'l1', 'l2', 'l3')
 KIND_WORDS = {
     'storage': ('batter', 'akku', 'speicher', 'storage', 'bms', 'powerwall'),
     'vehicle': ('wallbox', 'charger', 'evse', 'ev', 'car', 'auto$', 'fahrzeug', 'vehicle', 'pkw', 'eauto',
@@ -427,6 +431,13 @@ def one_direction(text):
     return any(word in text for word in ('charg', 'lade')) != discharging
 
 
+def _solar(parts):
+    """Whether a name speaks of PV power: of PV, or of DC power that is not the battery's ("BDC" is its converter)."""
+    if any(part.startswith(('pv', 'solar', 'photovolta')) for part in parts):
+        return True
+    return any(part.startswith('dc') for part in parts) and not _named(parts, KIND_WORDS['storage'])
+
+
 def fits(key, kind, hint, attributes, text):
     """Score of an entity for the field ``key`` of a device of ``kind``, rather 0 than a wrong suggestion.
 
@@ -446,6 +457,10 @@ def fits(key, kind, hint, attributes, text):
             return 0
         if hint.device_class == 'power' and hint.words and not any(word in text for word in hint.words):
             return 0
+        if hint.device_class == 'power' and _named(parts, RATING_WORDS):
+            return 0
+        if key == 'solar' and kind == 'battery' and not _solar(parts) or key == 'inverter_ac' and _named(parts, NOT_AC):
+            return 0
         if key in SIGNED_POWER and one_direction(text):
             return 0
         joined = '_'.join(parts)
@@ -453,7 +468,10 @@ def fits(key, kind, hint, attributes, text):
                                                        or any(word in joined for word in STORAGE_SOC_WORDS)):
             # Every battery-powered sensor and every car has a state of charge: a storage's says so.
             return 0
-    return _fit(hint, attributes, text)
+    # Of several that fit, the sum of the inverter counts before the value of one string.
+    total = key in HYBRID_KEYS and _named(parts, ('total', 'gesamt'))
+    score = _fit(hint, attributes, text)
+    return score + 1 if score and total else score
 
 
 def consumer_devices(hass):
