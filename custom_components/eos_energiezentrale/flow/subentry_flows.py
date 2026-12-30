@@ -46,6 +46,7 @@ from .device_pages import (
     on_device, page_fields, power_layout, same_device, sibling, style_fields, suggest_fields, suggest_mode_map,
     uses_mapping,
 )
+from .counter_fields import ANCHORS, counter_input, device_counters, energy_picker, inserted, with_counters
 from .energy_prefs import async_suggestions
 from .menus import show_menu
 from .plugin_choice import async_default_plugin, async_plugin_choices, maker_of, maker_plugins, makers
@@ -133,8 +134,9 @@ def entities_of(rows):
         for key in ('parameters', 'wallbox_parameters'):
             values = row.get(key) if isinstance(row.get(key), dict) else {}
             found |= set(entity_values(values))
+        found |= set(entity_values(row.get('counters') or {}))
         appliance = row.get('pending') if isinstance(row.get('pending'), dict) else row
-        found |= {source[key] for source, keys in ((row, ('soc_entity', 'range_entity', 'connected_entity')),
+        found |= {source[key] for source, keys in ((row, ('soc_entity', 'range_entity', 'connected_entity', 'energy_entity')),
                                                    (appliance, ('entity', 'power_entity', 'power_switch')))
                   for key in keys if isinstance(source.get(key), str) and '.' in source[key]}
     return found
@@ -656,6 +658,7 @@ class StorageFlow(DeviceFlow):
                 if plugin != data['plugin']:
                     # Another plugin needs its own connection and entities.
                     data.update(plugin=plugin, parameters={})
+                    data.pop('counters', None)
                     self.sequence = True
                 if self.kind == 'battery' and self.subentry is not None and user_input.get('topology') in TOPOLOGIES:
                     data['topology'] = user_input['topology']
@@ -700,6 +703,8 @@ class StorageFlow(DeviceFlow):
         shown = tuple(field for field in page_fields(factory, 'measurements') if field not in inverter)
         errors, submitted = {}, None
         grid = self.data.get('grid_source', False)
+        counted, counted_inside = device_counters(factory, shown)
+        counters = self.data.get('counters') or {}
         if user_input is not None:
             # The values of the storage's own inverter sit in a collapsed section; one not sent stays as it was.
             extra = user_input.get(INVERTER_SECTION)
@@ -710,6 +715,10 @@ class StorageFlow(DeviceFlow):
             elif self.kind != 'battery':
                 grid = user_input.get('grid_source', grid) is True
             data = {**self.data, 'parameters': {**self.data['parameters'], **submitted}, 'grid_source': grid}
+            counters = counter_input(counters, (user_input, counted), (extra if isinstance(extra, dict) else None, counted_inside))
+            data.pop('counters', None)
+            if counters:
+                data['counters'] = counters
             if self.sequence and control_styles(factory):
                 errors = page_errors(factory, data['parameters'], (*shown, *inverter), self.hidden) \
                     or await self.unanswered(data)
@@ -727,8 +736,9 @@ class StorageFlow(DeviceFlow):
         values = await self.with_sign(values, suggestions) if self.sequence else values
         self.hidden = power_layout(factory, values, suggestions)
         fields = plugin_fields(factory, values, shown, suggestions, self.hidden, self.exists if self.sequence else None)
+        fields = with_counters(fields, counted, counters)
         if self.kind == 'battery':
-            extra = plugin_fields(factory, values, inverter)
+            extra = with_counters(plugin_fields(factory, values, inverter), counted_inside, counters)
             extra[vol.Required('grid_source', default=grid is True)] = selector.BooleanSelector()
             fields[vol.Optional(INVERTER_SECTION)] = section(vol.Schema(extra), {'collapsed': True})
         else:
@@ -1110,6 +1120,8 @@ class VehicleFlow(DeviceFlow):
         data = dict(self.data)
         if wallbox != data.get('wallbox_type'):
             found = self.wallbox_seed
+            # The counter belongs to the wallbox.
+            data.pop('energy_entity', None)
             # A found wallbox brings what it is read with; what it is controlled with is entered when control is
             # wanted ("Erweitert"): until then it is only shown.
             data.update(wallbox_type=wallbox, wallbox_parameters={
@@ -1192,7 +1204,7 @@ class VehicleFlow(DeviceFlow):
                             int(user_input.get('max_current_a', data['max_current_a'])),
                             max_phases=int(submitted['phases'] if own_phases and submitted.get('phases') in ('1', '3')
                                            else user_input.get('max_phases', data['max_phases'])),
-                            resource=resource)
+                            resource=resource, energy_entity=user_input.get('energy_entity') or '')
             except (ValueError, TypeError, KeyError) as error:
                 configuration_failure(self, 'vehicle_parameters', error, wallbox)
                 errors = plugin_field_errors(factory, submitted, error, None, hidden)
@@ -1204,6 +1216,8 @@ class VehicleFlow(DeviceFlow):
         values = submitted if submitted is not None else self.data.get('wallbox_parameters', {})
         suggestions = await self.wallbox_suggestions(factory, values) if self.sequence else {}
         fields = plugin_fields(factory, values, None, suggestions, hidden, self.exists if self.sequence else None)
+        energy = (user_input if user_input is not None else self.data).get('energy_entity')
+        fields = inserted(fields, {optional('energy_entity', energy): energy_picker()}, ANCHORS['car'])
         collapsed = {key: fields.pop(key) for key in list(fields) if str(key) == ADVANCED}
         if not own_current:
             fields[vol.Required('max_current_a', default=self.data.get('max_current_a', 16))] = number(6, 32, 1, 'A')

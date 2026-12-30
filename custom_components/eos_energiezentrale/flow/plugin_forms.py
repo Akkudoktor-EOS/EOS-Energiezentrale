@@ -17,6 +17,7 @@ from homeassistant.data_entry_flow import section
 from homeassistant.helpers import selector
 
 from ..energy.control.drivers import BATTERY_DRIVERS
+from ..energy.sdk.energy_counters import CounterReused
 from ..energy.sdk.failures import PluginParameterError
 from ..energy.sdk.parameters import parameters
 from .device_pages import advanced as collapsed
@@ -67,7 +68,7 @@ KIND_ERRORS = {'number': 'enter_number', 'boolean': 'pick_on_off', 'choice': 'pi
 EITHER_ERRORS = {('wallbox', 'generic', 'status'): 'status_or_plug'}
 # Errors the plugin fields can show; every flow that shows plugin fields translates them.
 FIELD_ERRORS = ENTITY_ERRORS | set(KIND_ERRORS.values()) | set(EITHER_ERRORS.values()) | {
-    'pick_entity', 'value_rejected', 'advanced_invalid', 'other_page_invalid'}
+    'pick_entity', 'value_rejected', 'counter_twice', 'advanced_invalid', 'other_page_invalid'}
 
 
 class OptionalEntitySelector(selector.EntitySelector):
@@ -79,6 +80,8 @@ class OptionalEntitySelector(selector.EntitySelector):
 
 def plugin_configuration_error(plugin, error):
     """Expose translated, fixed parameter errors without raw exception content."""
+    if isinstance(error,CounterReused):
+        return {'base':'counter_twice'}
     if plugin=='victron_modbus' and isinstance(error,PluginParameterError):
         keys={field.key for field in BATTERY_DRIVERS['victron_modbus'].configuration}
         return {'base':'victron_'+error.parameter if error.parameter in keys else 'victron_parameters'}

@@ -34,10 +34,11 @@ KINDS = {STORAGE: 'battery', INVERTER: 'inverter'}
 SINGLE_VEHICLE = {'vehicle_name': 'name', 'vehicle_resource': 'resource', 'car_soc_entity': 'soc_entity',
                   'car_soc_scale': 'soc_scale', 'car_range_entity': 'range_entity', 'capacity_wh': 'capacity_wh',
                   'charging_efficiency': 'charging_efficiency', 'max_current_a': 'max_current_a',
-                  'max_phases': 'max_phases', 'wallbox_type': 'wallbox_type'}
+                  'max_phases': 'max_phases', 'wallbox_type': 'wallbox_type',
+                  'car_energy_entity': 'energy_entity'}
 VEHICLE_FIELDS = frozenset({'id', 'name', 'resource', 'soc_entity', 'soc_scale', 'range_entity', 'capacity_wh',
                             'charging_efficiency', 'max_current_a', 'max_phases', 'wallbox_type',
-                            'wallbox_parameters', 'connected_entity'})
+                            'wallbox_parameters', 'connected_entity', 'energy_entity'})
 # Options that only devices own; the options flow no longer offers them.
 # Answers of the guided setup about the tariff; shown again when it runs once more, not read by the control.
 GUIDED_TARIFF = 'guided_tariff'

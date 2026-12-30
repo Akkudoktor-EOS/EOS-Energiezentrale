@@ -21,6 +21,10 @@ COUNTER_MAX_AGE_S = 600
 COUNTER_MAX_KWH = 1e9
 
 
+class CounterReused(ValueError):
+    """One counter entered for two energies: it would correct both with the same sum."""
+
+
 def checked_counters(values, declared, now):
     """Declared counters with a valid value and time; anything unusable is left out, never zero."""
     if not isinstance(values, Mapping) or values.keys() - (set(declared) & COUNTER_KEYS):

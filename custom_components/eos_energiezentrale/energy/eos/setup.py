@@ -7,6 +7,7 @@ never enter diagnostics; previews expire and are checked again before writing.
 from copy import deepcopy
 from hashlib import sha256
 import json
+import logging
 import re
 import secrets
 from time import monotonic
@@ -17,6 +18,8 @@ from ..sdk.http import request
 from ..sdk.values import number
 from ..sdk.failures import BackendError
 from .battery_profile import confirmed, limits_patch
+
+_LOGGER = logging.getLogger(__name__)
 
 TTL = 600
 NAME = re.compile(r'[A-Za-z0-9_.-]{1,64}\Z')
@@ -35,6 +38,11 @@ BIDDING_ZONES = ('DE-LU', 'AT', 'CH', 'FR', 'NL', 'BE', 'DK1', 'DK2', 'PL', 'CZ'
 SMARD_REGIONS = ('DE', 'DE-LU')
 # Draft fields an older panel does not send; build() writes them only when given.
 OPTIONAL_FIELDS = {'feedin_bidding_zone', 'feedin_fee_ct', 'direct_marketing', 'tibber_token', 'tibber_home_id', 'fee_zones'}
+# Where EOS lists its meters: ``<name>_entity_ids`` it reads through its Home Assistant adapter, ``<name>_keys`` as measurements.
+METER_SETTINGS = {'solar': 'pv_production_emr', 'grid_import': 'grid_import_emr', 'grid_export': 'grid_export_emr',
+                  'load': 'load_emr'}
+# Where the sensor of a meter comes from: entered by the user, an own one of a plugin's counter, or computed from power.
+ENTERED, OWN, COMPUTED = 'entered', 'own', 'computed'
 # EOS masks secrets in every configuration response (server/rest/secrets.py).
 MASK = '***'
 SECRET_NAMES = {'token', 'access_token', 'api_key', 'apikey', 'password', 'passwd', 'secret'}
@@ -304,6 +312,7 @@ class EOSSetup:
     def __init__(self, eos):
         self.eos = eos
         self.pending = None
+        self.bound = []  # The counter sensors EOS reads since the last successful apply.
 
     def get(self, path):
         return request(self.eos.url + path)
@@ -629,17 +638,66 @@ class EOSSetup:
             fees = patch.setdefault('elecfee', {'provider': 'ElecFeeFixed', 'elecfeefixed': {}})['elecfeefixed']
             fees.update(feedin_amt_kwh=window(amount), feedin_percent_amt=window(0))
 
+    @staticmethod
+    def meters(current, meters, schema, api):
+        """The energy meters of EOS, and its adapters: all off, except Home Assistant while EOS reads meters through it.
+
+        ``meters`` ({name: {entity: kind}}) are the energies of the Energiezentrale. EOS gets those it can see
+        in Home Assistant and then reads them itself; they replace the former meters, as EOS adds up all of a list.
+        A computed energy is no meter: it never replaces one EOS has. Without a counter here the meters EOS
+        already reads stay.
+        """
+        off = {'adapter': {'provider': []}}
+        settings = current['adapter'].get('homeassistant') or {}
+        # EOS leaves "sensor.eos_…" out of this list, and an own sensor may still be off: for those it counts
+        # that EOS reaches Home Assistant at all.
+        seen = set(settings.get('homeassistant_entity_ids') or ())
+        measured = current.get('measurement') or {}
+
+        def replaced(name, entities):
+            """A computed energy only fills an empty place, or its own."""
+            field = METER_SETTINGS[name]
+            present = {*(settings.get(field + '_entity_ids') or ()), *(measured.get(field + '_keys') or ())}
+            return COMPUTED not in entities.values() or not present - set(entities)
+
+        meters = {name: entities for name, entities in meters.items() if replaced(name, entities)}
+        known = {name: list(entities) for name, entities in meters.items()
+                 if seen and all(kind != ENTERED or entity in seen for entity, kind in entities.items())}
+        if len(known) < len(meters):
+            _LOGGER.info('EOS does not see these energy counters in Home Assistant (eos_meters_not_visible): %s',
+                         ', '.join(sorted(meters.keys() - known.keys())))
+        reading = 'HomeAssistant' in (current['adapter'].get('provider') or ()) and any(
+            settings.get(name + '_entity_ids') for name in METER_SETTINGS.values())
+        if not known and not reading:
+            return off
+        patch = {'adapter': {'provider': ['HomeAssistant']}}
+        for name, entities in known.items():
+            field = METER_SETTINGS[name]
+            patch['adapter'].setdefault('homeassistant', {})[field + '_entity_ids'] = entities
+            # EOS adds the sensors to its measurement keys but never removes one: a former meter without
+            # new readings would leave the sum unknown.
+            keys = measured.get(field + '_keys') or []
+            former = set(settings.get(field + '_entity_ids') or ()) - set(entities)
+            if former & set(keys):
+                patch.setdefault('measurement', {})[field + '_keys'] = [key for key in keys if key not in former]
+        try:
+            checked_schema(patch, schema, api)
+        except BackendError:
+            return off  # An EOS without these settings; the rest of the setup does not depend on them.
+        return patch
+
     def refuse_external(self):
         """The setup writes the EOS configuration and starts planning: not for an EOS another tool plans."""
         if getattr(self.eos, 'external', False):
             rejected('eos_external_planning')
 
-    def preview(self, draft, hardware):
+    def preview(self, draft, hardware, meters=None):
         self.refuse_external()
         with self.eos._configuration_lock:
             current = self.configuration()
             api, schema = self.schema()
             patch = self.build(draft, current, hardware, optimization_layout(schema, api))
+            patch.update(self.meters(current, meters or {}, schema, api))
             checked_schema(patch, schema, api)
             for kind, profile_kind in (('batteries', 'battery'), ('electric_vehicles', 'battery'), ('inverters', 'inverter')):
                 rows = patch.get('devices', {}).get(kind, {})
@@ -676,6 +734,7 @@ class EOSSetup:
 
     def apply(self, token, hardware, before_write=lambda: None):
         self.refuse_external()
+        self.bound = []
         with self.eos._configuration_lock:
             pending = self.pending
             if (not isinstance(token, str) or not pending or not secrets.compare_digest(token, pending['token'])
@@ -705,4 +764,5 @@ class EOSSetup:
                 raise BackendError('EOS configuration persistence was not confirmed', reason='setup_save_failed') from error
             if not contains(saved, patch):
                 rejected('setup_save_failed')
+            self.bound = [entity for entities in patch['adapter'].get('homeassistant', {}).values() for entity in entities]
             return {'ok': True, 'state': 'configured'}

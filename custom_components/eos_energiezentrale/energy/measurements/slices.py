@@ -406,6 +406,13 @@ class EnergySlices:
                        'marked': counter['t'] is not None} for name, counter in self.counters.items()}
 
 
+def _known(row, key):
+    """Whether a final slice has the energy of an expected source, from its power or its counter."""
+    if row['covered'].get(key, 0.) >= COVER_MIN * SLICE_S:
+        return True
+    return all(row['anchored'].get(name, 0.) >= COVER_MIN * SLICE_S for name in POWER[key] if name)
+
+
 def balance(row):
     """AC balance of one final slice in Wh; ``complete`` is False while a source of it is missing.
 
@@ -415,11 +422,7 @@ def balance(row):
     expected, final = set(row['expected']), row['final']
 
     def known(key):
-        if key not in expected:
-            return True
-        if row['covered'].get(key, 0.) >= COVER_MIN * SLICE_S:
-            return True
-        return all(row['anchored'].get(name, 0.) >= COVER_MIN * SLICE_S for name in POWER[key] if name)
+        return key not in expected or _known(row, key)
 
     def energy(name):
         return final.get(name, 0.) if KEY_OF[name] in expected else 0.
@@ -444,6 +447,39 @@ def balance(row):
     if 'house_total' in expected and known('house_total'):
         result['house_total_wh'] = final.get('house_total', 0.)
     return result
+
+
+class EnergyTotals:
+    """Running totals (kWh) of the final slices, like meters: PV, grid import and export, and the load.
+
+    The load is what the site uses without the car, which EOS plans on its own; a heat pump belongs to it.
+    A total only rises. ``values`` leaves out a total whose last slice had no measurement: standing still
+    would say that no energy flowed."""
+    NAMES = ('solar', 'grid_import', 'grid_export', 'load')
+
+    def __init__(self, state=None):
+        state = {} if state is None else state
+        if not isinstance(state, dict) or state.keys() - set(self.NAMES) or not all(
+                _finite(value) and value >= 0 for value in state.values()):
+            raise ValueError('Invalid energy totals')
+        self.kwh = {name: float(state.get(name, 0.)) for name in self.NAMES}
+        self.measured = frozenset()
+
+    def add(self, row):
+        found = {name: row['final'].get(name, 0.) for name in self.NAMES[:3]
+                 if KEY_OF[name] in row['expected'] and _known(row, KEY_OF[name])}
+        result = balance(row)
+        if result['complete']:
+            found['load'] = (result['house_wh'] or 0.) + (result['heat_wh'] or 0.)
+        for name, energy in found.items():
+            self.kwh[name] += energy / 1000
+        self.measured = frozenset(found)
+
+    def values(self):
+        return {name: round(self.kwh[name], 3) for name in self.NAMES if name in self.measured}
+
+    def state(self):
+        return dict(self.kwh)
 
 
 class HourTotals:

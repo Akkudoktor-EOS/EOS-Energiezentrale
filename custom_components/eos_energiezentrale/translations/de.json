@@ -414,7 +414,10 @@
           "readback_timeout_s": "Sekunden bis zum erneuten Schreiben",
           "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
           "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)",
-          "voltage_max_age_s": "Sekunden, die eine Batteriespannung als aktuell gilt"
+          "voltage_max_age_s": "Sekunden, die eine Batteriespannung als aktuell gilt",
+          "counter_battery_charge": "Zähler: geladene Energie (kWh, optional)",
+          "counter_battery_discharge": "Zähler: entladene Energie (kWh, optional)",
+          "counter_solar": "Zähler: erzeugte PV-Energie (kWh, optional)"
         },
         "data_description": {
           "grid_source": "Nur einschalten, wenn dieses Gerät den Zähler am Hausanschluss ausliest.",
@@ -485,7 +488,10 @@
           "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal; derselbe Wert wird dann erst nach sechs Stunden wieder geschrieben, ein geänderter Wert sofort.",
           "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
           "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben.",
-          "voltage_max_age_s": "Wie alt die Messung der Batteriespannung höchstens sein darf, um aus einer Leistung einen Strom zu rechnen. Ein Sensor, der nur bei Änderung meldet, schweigt lange. Dann oder bei „nicht verfügbar“ rechnet EOS mit der zuletzt gemessenen Spannung weiter, damit die Ströme nicht springen. Die Nennspannung gilt nur bis zur ersten Messung."
+          "voltage_max_age_s": "Wie alt die Messung der Batteriespannung höchstens sein darf, um aus einer Leistung einen Strom zu rechnen. Ein Sensor, der nur bei Änderung meldet, schweigt lange. Dann oder bei „nicht verfügbar“ rechnet EOS mit der zuletzt gemessenen Spannung weiter, damit die Ströme nicht springen. Die Nennspannung gilt nur bis zur ersten Messung.",
+          "counter_battery_charge": "Der Gesamtzähler dieses Geräts, der nur steigt (Wh, kWh oder MWh). Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Bei mehreren Speichern braucht jeder seinen eigenen. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
+          "counter_battery_discharge": "Der Gesamtzähler dieses Geräts, der nur steigt (Wh, kWh oder MWh). Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Bei mehreren Speichern braucht jeder seinen eigenen. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
+          "counter_solar": "Der Gesamtzähler dieses Geräts, der nur steigt (Wh, kWh oder MWh). Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Bei mehreren PV-Geräten braucht jedes seinen eigenen; er zählt nur, wenn die PV-Leistung von den Geräten kommt und nicht aus den Messwerten des Hauses. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert."
         },
         "sections": {
           "advanced": {
@@ -649,13 +655,19 @@
               "solar": "PV-Leistung",
               "inverter_ac": "Aktuelle Leistung des Wechselrichters (optional)",
               "grid": "Netzleistung",
-              "grid_source": "Misst den Netzanschluss"
+              "grid_source": "Misst den Netzanschluss",
+              "counter_solar": "Zähler: erzeugte PV-Energie (kWh, optional)",
+              "counter_grid_import": "Zähler: Netzbezug (kWh, optional)",
+              "counter_grid_export": "Zähler: Netzeinspeisung (kWh, optional)"
             },
             "data_description": {
               "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
               "inverter_ac": "Ein Messwert aus Home Assistant, der sich laufend ändert (W oder kW, positiv beim Abgeben) – nicht die Nennleistung vom Typenschild. Hast du keinen, lass das Feld leer.",
               "grid": "Positiv bei Bezug, negativ bei Einspeisung (W oder kW).",
-              "grid_source": "Nur einschalten, wenn dieses Gerät den Zähler am Hausanschluss ausliest."
+              "grid_source": "Nur einschalten, wenn dieses Gerät den Zähler am Hausanschluss ausliest.",
+              "counter_solar": "Der Gesamtzähler dieses Geräts, der nur steigt (Wh, kWh oder MWh). Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Bei mehreren PV-Geräten braucht jedes seinen eigenen; er zählt nur, wenn die PV-Leistung von den Geräten kommt und nicht aus den Messwerten des Hauses. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
+              "counter_grid_import": "Der Gesamtzähler am Hausanschluss, der nur steigt (Wh, kWh oder MWh). Trag ihn nur an einer Stelle ein. Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
+              "counter_grid_export": "Der Gesamtzähler am Hausanschluss, der nur steigt (Wh, kWh oder MWh). Trag ihn nur an einer Stelle ein. Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert."
             }
           }
         }
@@ -2591,7 +2603,8 @@
           "configure_meter_values": "Messwerte selbst einrichten",
           "tls_cert": "TLS-Zertifikat (optional)",
           "tls_key": "TLS-Schlüssel (optional)",
-          "switch": "Schalter der Steckdose"
+          "switch": "Schalter der Steckdose",
+          "energy_entity": "Zähler: geladene Energie der Wallbox (kWh, optional)"
         },
         "data_description": {
           "resource": "EOS kennt schon Fahrzeuge. Der erste Eintrag legt ein neues an; die anderen sind die vorhandenen.",
@@ -2621,7 +2634,8 @@
           "tls_cert": "Pfad zur Zertifikatsdatei für eine verschlüsselte Verbindung.",
           "tls_key": "Pfad zur Datei mit dem privaten Schlüssel.",
           "switch": "Schalter, der die Steckdose an- und ausschaltet.",
-          "max_current_a": "11 kW = 16, 22 kW = 32. Weißt du es nicht: 16."
+          "max_current_a": "11 kW = 16, 22 kW = 32. Weißt du es nicht: 16.",
+          "energy_entity": "Der Gesamtzähler dieser Wallbox, der nur steigt (Wh, kWh oder MWh), nicht der des einzelnen Ladevorgangs. Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Bei mehreren Wallboxen braucht jede ihren eigenen. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert."
         },
         "sections": {
           "advanced": {
@@ -2950,7 +2964,8 @@
       "device_unreachable": "Unter dieser Adresse antwortet das Gerät nicht. Stimmt die Adresse, und ist Modbus TCP am Gerät eingeschaltet? Ist es nur gerade aus, sende die Seite noch einmal ab.",
       "st_needed": "Bitte den Normaltarif (ST) eintragen. Er steht im Preisblatt deines Netzbetreibers.",
       "state_values_needed": "Mit Betriebszustand sind beide Zustandslisten nötig, ohne bleiben beide leer.",
-      "program_required": "Bitte ein Programm wählen."
+      "program_required": "Bitte ein Programm wählen.",
+      "counter_twice": "Derselbe Zähler ist schon für eine andere Energie oder ein anderes Gerät eingetragen. Jeder Zähler darf nur einmal vorkommen."
     },
     "abort": {
       "already_configured": "Bereits eingerichtet",
@@ -2995,23 +3010,18 @@
           "co2_entity": "CO2-Intensität Netzstrom (optional, z. B. Electricity Maps; leer = fester Faktor)",
           "backup_mode_entity": "Notstromstatus (optional; leer = automatisch)",
           "backup_active_state": "Zustand für Notstrombetrieb",
-          "backup_inactive_state": "Zustand für Netzbetrieb"
+          "backup_inactive_state": "Zustand für Netzbetrieb",
+          "pv_energy_entity": "Zähler: erzeugte PV-Energie (kWh, optional)",
+          "grid_import_energy_entity": "Zähler: Netzbezug (kWh, optional)",
+          "grid_export_energy_entity": "Zähler: Netzeinspeisung (kWh, optional)",
+          "heat_energy_entity": "Zähler: Verbrauch der Wärmepumpe (kWh, optional)"
         },
         "data_description": {
-          "grid_power_sign": "Vorgabe: Bezug positiv, Einspeisung negativ. Zählt dein Zähler andersherum, wähle „Einspeisung positiv“: Die Energiezentrale dreht den Wert dann selbst um, Anzeige, Regelung und Abrechnung bleiben gleich."
-        }
-      },
-      "energy_counters": {
-        "title": "Energiezähler",
-        "description": "Optional. Zähler (Wh, kWh oder MWh), die nur steigen, zum Beispiel die des Energie-Dashboards. Mit ihnen folgt die Energie im Vergleich auf Zeitscheiben dem Zähler und nicht allein den Leistungswerten; ohne sie ändert sich nichts.",
-        "data": {
-          "pv_energy_entity": "PV: erzeugte Energie",
-          "grid_import_energy_entity": "Netzbezug",
-          "grid_export_energy_entity": "Netzeinspeisung",
-          "battery_charge_energy_entity": "Speicher: geladene Energie",
-          "battery_discharge_energy_entity": "Speicher: entladene Energie",
-          "car_energy_entity": "Wallbox: geladene Energie (alle Wallboxen zusammen)",
-          "heat_energy_entity": "Wärmepumpe: verbrauchte Energie"
+          "grid_power_sign": "Vorgabe: Bezug positiv, Einspeisung negativ. Zählt dein Zähler andersherum, wähle „Einspeisung positiv“: Die Energiezentrale dreht den Wert dann selbst um, Anzeige, Regelung und Abrechnung bleiben gleich.",
+          "pv_energy_entity": "Der Gesamtzähler, der zu dieser Leistung gehört und nur steigt (Wh, kWh oder MWh), zum Beispiel aus dem Energie-Dashboard. Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
+          "grid_import_energy_entity": "Der Gesamtzähler am Hausanschluss, der nur steigt (Wh, kWh oder MWh). Trag ihn nur an einer Stelle ein. Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
+          "grid_export_energy_entity": "Der Gesamtzähler am Hausanschluss, der nur steigt (Wh, kWh oder MWh). Trag ihn nur an einer Stelle ein. Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
+          "heat_energy_entity": "Der Gesamtzähler, der zu dieser Leistung gehört und nur steigt (Wh, kWh oder MWh), zum Beispiel aus dem Energie-Dashboard. Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert."
         }
       },
       "grid_limits": {
@@ -3074,7 +3084,6 @@
         "menu_options": {
           "connection": "Verbindung",
           "house_sensors": "Messwerte des Hauses",
-          "energy_counters": "Energiezähler",
           "grid_limits": "Netz & Grenzen",
           "regulation": "Regelung (Experte)",
           "history": "Verlauf (InfluxDB)",
@@ -3411,7 +3420,8 @@
       "fee_needed": "Bitte den Aufschlag eintragen. Er steht im Vertrag oder Preisblatt deines Anbieters.",
       "feedin_price_needed": "Bitte die Vergütung je kWh eintragen, z. B. 8,03. Bekommst du nichts, wähle „Keine Vergütung“.",
       "pick_choice": "Bitte einen Eintrag aus der Liste wählen.",
-      "st_needed": "Bitte den Normaltarif (ST) eintragen. Er steht im Preisblatt deines Netzbetreibers."
+      "st_needed": "Bitte den Normaltarif (ST) eintragen. Er steht im Preisblatt deines Netzbetreibers.",
+      "counter_twice": "Derselbe Zähler ist schon für eine andere Energie oder ein anderes Gerät eingetragen. Jeder Zähler darf nur einmal vorkommen."
     },
     "abort": {
       "not_loaded": "Die Integration läuft gerade nicht.",
@@ -3423,6 +3433,45 @@
   },
   "entity": {
     "sensor": {
+      "counter_solar": {
+        "name": "PV-Energie (Zähler)"
+      },
+      "computed_solar": {
+        "name": "PV-Energie (berechnet)"
+      },
+      "computed_grid_import": {
+        "name": "Netzbezug (berechnet)"
+      },
+      "computed_grid_export": {
+        "name": "Netzeinspeisung (berechnet)"
+      },
+      "computed_load": {
+        "name": "Verbrauch ohne Auto (berechnet)"
+      },
+      "counter_grid_import": {
+        "name": "Netzbezug (Zähler)"
+      },
+      "counter_grid_export": {
+        "name": "Netzeinspeisung (Zähler)"
+      },
+      "counter_battery_charge": {
+        "name": "Speicher geladene Energie (Zähler)"
+      },
+      "counter_battery_discharge": {
+        "name": "Speicher entladene Energie (Zähler)"
+      },
+      "counter_heat": {
+        "name": "Wärmepumpe Energie (Zähler)"
+      },
+      "counter_car": {
+        "name": "Geladene Energie (Zähler)"
+      },
+      "own_counter_battery_charge": {
+        "name": "Geladene Energie (Zähler)"
+      },
+      "own_counter_battery_discharge": {
+        "name": "Entladene Energie (Zähler)"
+      },
       "solar": {
         "name": "Solarleistung"
       },
@@ -3862,6 +3911,9 @@
       },
       "own_tile_battery_cost_year": {
         "name": "Kosten der Entladung dieses Jahr"
+      },
+      "counter_solar_device": {
+        "name": "{device}: PV-Energie (Zähler)"
       }
     },
     "switch": {
@@ -4448,7 +4500,10 @@
             "readback_timeout_s": "Sekunden bis zum erneuten Schreiben",
             "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
             "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)",
-            "voltage_max_age_s": "Sekunden, die eine Batteriespannung als aktuell gilt"
+            "voltage_max_age_s": "Sekunden, die eine Batteriespannung als aktuell gilt",
+            "counter_battery_charge": "Zähler: geladene Energie (kWh, optional)",
+            "counter_battery_discharge": "Zähler: entladene Energie (kWh, optional)",
+            "counter_solar": "Zähler: erzeugte PV-Energie (kWh, optional)"
           },
           "data_description": {
             "grid_source": "Nur einschalten, wenn dieses Gerät den Zähler am Hausanschluss ausliest.",
@@ -4519,7 +4574,10 @@
             "readback_timeout_s": "So lange wartet EOS, bis der Wechselrichter einen geschriebenen Wert zurückmeldet. Er arbeitet die Befehle einzeln ab und braucht bis zu einer Minute. Danach schreibt EOS den Wert erneut, höchstens dreimal; derselbe Wert wird dann erst nach sechs Stunden wieder geschrieben, ein geänderter Wert sofort.",
             "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
             "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben.",
-            "voltage_max_age_s": "Wie alt die Messung der Batteriespannung höchstens sein darf, um aus einer Leistung einen Strom zu rechnen. Ein Sensor, der nur bei Änderung meldet, schweigt lange. Dann oder bei „nicht verfügbar“ rechnet EOS mit der zuletzt gemessenen Spannung weiter, damit die Ströme nicht springen. Die Nennspannung gilt nur bis zur ersten Messung."
+            "voltage_max_age_s": "Wie alt die Messung der Batteriespannung höchstens sein darf, um aus einer Leistung einen Strom zu rechnen. Ein Sensor, der nur bei Änderung meldet, schweigt lange. Dann oder bei „nicht verfügbar“ rechnet EOS mit der zuletzt gemessenen Spannung weiter, damit die Ströme nicht springen. Die Nennspannung gilt nur bis zur ersten Messung.",
+            "counter_battery_charge": "Der Gesamtzähler dieses Geräts, der nur steigt (Wh, kWh oder MWh). Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Bei mehreren Speichern braucht jeder seinen eigenen. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
+            "counter_battery_discharge": "Der Gesamtzähler dieses Geräts, der nur steigt (Wh, kWh oder MWh). Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Bei mehreren Speichern braucht jeder seinen eigenen. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
+            "counter_solar": "Der Gesamtzähler dieses Geräts, der nur steigt (Wh, kWh oder MWh). Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Bei mehreren PV-Geräten braucht jedes seinen eigenen; er zählt nur, wenn die PV-Leistung von den Geräten kommt und nicht aus den Messwerten des Hauses. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert."
           },
           "sections": {
             "advanced": {
@@ -4683,13 +4741,19 @@
                 "solar": "PV-Leistung",
                 "inverter_ac": "Aktuelle Leistung des Wechselrichters (optional)",
                 "grid": "Netzleistung",
-                "grid_source": "Misst den Netzanschluss"
+                "grid_source": "Misst den Netzanschluss",
+                "counter_solar": "Zähler: erzeugte PV-Energie (kWh, optional)",
+                "counter_grid_import": "Zähler: Netzbezug (kWh, optional)",
+                "counter_grid_export": "Zähler: Netzeinspeisung (kWh, optional)"
               },
               "data_description": {
                 "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
                 "inverter_ac": "Ein Messwert aus Home Assistant, der sich laufend ändert (W oder kW, positiv beim Abgeben) – nicht die Nennleistung vom Typenschild. Hast du keinen, lass das Feld leer.",
                 "grid": "Positiv bei Bezug, negativ bei Einspeisung (W oder kW).",
-                "grid_source": "Nur einschalten, wenn dieses Gerät den Zähler am Hausanschluss ausliest."
+                "grid_source": "Nur einschalten, wenn dieses Gerät den Zähler am Hausanschluss ausliest.",
+                "counter_solar": "Der Gesamtzähler dieses Geräts, der nur steigt (Wh, kWh oder MWh). Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Bei mehreren PV-Geräten braucht jedes seinen eigenen; er zählt nur, wenn die PV-Leistung von den Geräten kommt und nicht aus den Messwerten des Hauses. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
+                "counter_grid_import": "Der Gesamtzähler am Hausanschluss, der nur steigt (Wh, kWh oder MWh). Trag ihn nur an einer Stelle ein. Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
+                "counter_grid_export": "Der Gesamtzähler am Hausanschluss, der nur steigt (Wh, kWh oder MWh). Trag ihn nur an einer Stelle ein. Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert."
               }
             }
           }
@@ -6601,7 +6665,8 @@
         "advanced_invalid": "Unter „Erweitert“ passt ein Wert nicht. Bitte dort prüfen; leere Felder und die Vorgaben funktionieren.",
         "other_page_invalid": "Dafür fehlt noch ein Wert auf einer anderen Seite (Messwerte oder Steuerung). Bitte dort ergänzen.",
         "capacity_missing": "Bitte die Größe in kWh eintragen. Sie steht im Datenblatt oder in der App des Herstellers.",
-        "device_unreachable": "Unter dieser Adresse antwortet das Gerät nicht. Stimmt die Adresse, und ist Modbus TCP am Gerät eingeschaltet? Ist es nur gerade aus, sende die Seite noch einmal ab."
+        "device_unreachable": "Unter dieser Adresse antwortet das Gerät nicht. Stimmt die Adresse, und ist Modbus TCP am Gerät eingeschaltet? Ist es nur gerade aus, sende die Seite noch einmal ab.",
+        "counter_twice": "Derselbe Zähler ist schon für eine andere Energie oder ein anderes Gerät eingetragen. Jeder Zähler darf nur einmal vorkommen."
       },
       "abort": {
         "invalid_plugin": "Dieses Plugin gibt es nicht.",
@@ -6658,7 +6723,10 @@
             "grid_meter_port": "Port des Netzzählers",
             "solar": "PV-Leistung",
             "inverter_ac": "Aktuelle Leistung des Wechselrichters (optional)",
-            "grid": "Netzleistung"
+            "grid": "Netzleistung",
+            "counter_solar": "Zähler: erzeugte PV-Energie (kWh, optional)",
+            "counter_grid_import": "Zähler: Netzbezug (kWh, optional)",
+            "counter_grid_export": "Zähler: Netzeinspeisung (kWh, optional)"
           },
           "data_description": {
             "grid_source": "Nur einschalten, wenn dieses Gerät den Zähler am Hausanschluss ausliest.",
@@ -6672,7 +6740,10 @@
             "grid_meter_port": "0 = derselbe Port wie beim Wechselrichter.",
             "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
             "inverter_ac": "Ein Messwert aus Home Assistant, der sich laufend ändert (W oder kW, positiv beim Abgeben) – nicht die Nennleistung vom Typenschild. Hast du keinen, lass das Feld leer.",
-            "grid": "Positiv bei Bezug, negativ bei Einspeisung (W oder kW)."
+            "grid": "Positiv bei Bezug, negativ bei Einspeisung (W oder kW).",
+            "counter_solar": "Der Gesamtzähler dieses Geräts, der nur steigt (Wh, kWh oder MWh). Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Bei mehreren PV-Geräten braucht jedes seinen eigenen; er zählt nur, wenn die PV-Leistung von den Geräten kommt und nicht aus den Messwerten des Hauses. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
+            "counter_grid_import": "Der Gesamtzähler am Hausanschluss, der nur steigt (Wh, kWh oder MWh). Trag ihn nur an einer Stelle ein. Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
+            "counter_grid_export": "Der Gesamtzähler am Hausanschluss, der nur steigt (Wh, kWh oder MWh). Trag ihn nur an einer Stelle ein. Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert."
           },
           "sections": {
             "advanced": {
@@ -6749,7 +6820,8 @@
         "value_rejected": "Dieser Wert passt nicht zum Gerät. Bitte prüfen.",
         "other_page_invalid": "Dafür fehlt noch ein Wert auf einer anderen Seite (Messwerte oder Steuerung). Bitte dort ergänzen.",
         "capacity_missing": "Bitte die Größe in kWh eintragen. Sie steht im Datenblatt oder in der App des Herstellers.",
-        "device_unreachable": "Unter dieser Adresse antwortet das Gerät nicht. Stimmt die Adresse, und ist Modbus TCP am Gerät eingeschaltet? Ist es nur gerade aus, sende die Seite noch einmal ab."
+        "device_unreachable": "Unter dieser Adresse antwortet das Gerät nicht. Stimmt die Adresse, und ist Modbus TCP am Gerät eingeschaltet? Ist es nur gerade aus, sende die Seite noch einmal ab.",
+        "counter_twice": "Derselbe Zähler ist schon für eine andere Energie oder ein anderes Gerät eingetragen. Jeder Zähler darf nur einmal vorkommen."
       },
       "abort": {
         "invalid_plugin": "Dieses Plugin gibt es nicht.",
@@ -6840,7 +6912,8 @@
             "configure_meter_values": "Messwerte selbst einrichten",
             "tls_cert": "TLS-Zertifikat (optional)",
             "tls_key": "TLS-Schlüssel (optional)",
-            "switch": "Schalter der Steckdose"
+            "switch": "Schalter der Steckdose",
+            "energy_entity": "Zähler: geladene Energie der Wallbox (kWh, optional)"
           },
           "data_description": {
             "resource": "EOS kennt schon Fahrzeuge. Der erste Eintrag legt ein neues an; die anderen sind die vorhandenen.",
@@ -6870,7 +6943,8 @@
             "tls_cert": "Pfad zur Zertifikatsdatei für eine verschlüsselte Verbindung.",
             "tls_key": "Pfad zur Datei mit dem privaten Schlüssel.",
             "switch": "Schalter, der die Steckdose an- und ausschaltet.",
-            "max_current_a": "11 kW = 16, 22 kW = 32. Weißt du es nicht: 16."
+            "max_current_a": "11 kW = 16, 22 kW = 32. Weißt du es nicht: 16.",
+            "energy_entity": "Der Gesamtzähler dieser Wallbox, der nur steigt (Wh, kWh oder MWh), nicht der des einzelnen Ladevorgangs. Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Bei mehreren Wallboxen braucht jede ihren eigenen. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert."
           },
           "sections": {
             "advanced": {
@@ -7031,7 +7105,8 @@
         "value_rejected": "Dieser Wert passt nicht zum Gerät. Bitte prüfen.",
         "other_page_invalid": "Dafür fehlt noch ein Wert auf einer anderen Seite (Messwerte oder Steuerung). Bitte dort ergänzen.",
         "capacity_missing": "Bitte die Größe in kWh eintragen. Sie steht im Datenblatt oder in der App des Herstellers.",
-        "device_unreachable": "Unter dieser Adresse antwortet das Gerät nicht. Stimmt die Adresse, und ist Modbus TCP am Gerät eingeschaltet? Ist es nur gerade aus, sende die Seite noch einmal ab."
+        "device_unreachable": "Unter dieser Adresse antwortet das Gerät nicht. Stimmt die Adresse, und ist Modbus TCP am Gerät eingeschaltet? Ist es nur gerade aus, sende die Seite noch einmal ab.",
+        "counter_twice": "Derselbe Zähler ist schon für eine andere Energie oder ein anderes Gerät eingetragen. Jeder Zähler darf nur einmal vorkommen."
       },
       "abort": {
         "invalid_plugin": "Dieses Plugin gibt es nicht.",

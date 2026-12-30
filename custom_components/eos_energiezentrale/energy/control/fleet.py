@@ -18,7 +18,7 @@ from ..adapters.history import History
 from ..vehicles.projection import average_power
 from ..views.display import DisplayValues
 from .alignment import ChargeTransitionDisplay, report_times
-from ..measurements.plugin_counters import counter_source, fleet_counters, plugin_counters
+from ..measurements.plugin_counters import counter_source, counter_values, fleet_counters, plugin_counters, site_values
 from ..measurements.slice_inputs import oldest, slice_inputs
 from ..vehicles.limits import optional_charger
 from ..sdk.power_supply import configured_supply, requires_pause, supply_view
@@ -41,7 +41,7 @@ def vehicle_options(options, *, include_vehicles=False):
     devices=set()
     allowed={"id","name","resource","soc_entity","soc_scale","range_entity","capacity_wh",
              "charging_efficiency","max_current_a","max_phases","wallbox_type","wallbox_parameters",
-             "connected_entity"}
+             "connected_entity","energy_entity"}
     vehicles_only=[]
     for row in rows:
         if not isinstance(row,dict) or row.keys()-allowed:
@@ -57,7 +57,8 @@ def vehicle_options(options, *, include_vehicles=False):
                 "car_range_entity":row.get("range_entity") or (options.get("car_range_entity","") if len(rows)==1 else ""),
                 "wallbox_type":row.get("wallbox_type","nrgkick"),
                 "wallbox_parameters":json.dumps(row.get("wallbox_parameters",{})),
-                "car_connected_entity":row.get("connected_entity","")}
+                "car_connected_entity":row.get("connected_entity",""),
+                "car_energy_entity":row.get("energy_entity","")}
         for key in ("capacity_wh","charging_efficiency","max_current_a","max_phases"):
             if key in row:
                 values[key]=row[key]
@@ -428,12 +429,15 @@ class FleetController(Controller):
             self.display['solar'] = retained
         car_times=[instant(rows.get(proxy.ids["power"],{}).get("last_reported") or rows.get(proxy.ids["power"],{}).get("last_updated")) for _,_,proxy in self.controllers]
         times["car"]=min(car_times) if all(car_times) else None
+        self.device_counters={**site_values(self.battery_driver,battery),
+            'vehicles':{identity:counter_values(plugin_counters(app.config.wallbox,boxes[identity])).get('car')
+                        for identity,app,_ in self.controllers}}
         # The sum of the wallboxes is as old as its oldest reading.
-        self.energy_inputs=slice_inputs(self.live,times,rows,opts,now,{
+        self.energy_inputs=slice_inputs(self.live,times,rows,{**opts,'car_energy_entity':''},now,{
             'battery_charge':battery.charge_sample,'battery_discharge':battery.discharge_sample,
             'car':oldest(box.sample for box in boxes.values())},
             {**plugin_counters(self.battery_driver,battery),
-             **fleet_counters([(app.config.wallbox,boxes[identity]) for identity,app,_ in self.controllers])})
+             **fleet_counters([(app.config.wallbox,boxes[identity],app.config.options.get('car_energy_entity')) for identity,app,_ in self.controllers],rows,now)})
         commands=[app.last_write for _,app,_ in self.controllers if app.last_write is not None]
         expected=sum(max(self.targets.get(identity,0),actual[identity] or 0) for identity,_,_ in self.controllers) if 'vehicle' in self.real_domains() else None
         self.flow_display=self.fleet_alignment.update(self.live,times,now,True,bool(opts["heat_entity"]),self.display,

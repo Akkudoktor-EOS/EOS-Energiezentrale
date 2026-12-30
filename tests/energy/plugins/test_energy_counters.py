@@ -205,12 +205,12 @@ def test_a_mixed_site_counts_the_grid_but_no_storage_that_has_no_counter():
 def test_wallboxes_are_summed_only_while_every_one_of_them_counts():
     def box(name, kwh, seconds=0, keys=('car',)):
         counters = {} if kwh is None else {'car': Measurement(kwh, later(-seconds))}
-        return SimpleNamespace(counter_keys=keys, device_key=name), SimpleNamespace(counters=counters)
-    assert fleet_counters([box('a', 10.), box('b', 5., 30)]) == {'car': ('a+b', Measurement(15., later(-30)))}
+        return SimpleNamespace(counter_keys=keys, device_key=name), SimpleNamespace(counters=counters), ''
+    assert fleet_counters([box('a', 10.), box('b', 5., 30)], {}, NOW) == {'car': ('a+b', Measurement(15., later(-30)))}
     # One is away for now: the sum is unknown, not smaller.
-    assert fleet_counters([box('a', 10.), box('b', None)]) == {'car': ('a+b', None)}
+    assert fleet_counters([box('a', 10.), box('b', None)], {}, NOW) == {'car': ('a+b', None)}
     # One never counts: the fleet has no counter.
-    assert fleet_counters([box('a', 10.), box('b', None, keys=())]) == {} == fleet_counters([])
+    assert fleet_counters([box('a', 10.), box('b', None, keys=())], {}, NOW) == {} == fleet_counters([], {}, NOW)
 
 
 def test_a_plugin_without_counters_offers_none():

@@ -1,10 +1,12 @@
 """Native metering, SoC estimates, EOS modes and every value of the start page tiles."""
 from datetime import datetime, timedelta, timezone
 
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
+from homeassistant.components.sensor import RestoreSensor, SensorDeviceClass, SensorEntity, SensorStateClass
 
 from .bridge.devices import names_device, site_devices
-from .energy.sdk.values import instant
+from .energy.measurements.plugin_counters import declared_counters
+from .energy.measurements.slices import EnergyTotals
+from .energy.sdk.values import instant, number
 from .energy.views.overview_layout import DEFAULT_ENTITIES, VEHICLE_TILE, entity_items, tile_key
 from .entity import ApplianceEntity, EnergyEntity, add_entities, track_appliances
 
@@ -36,6 +38,12 @@ async def async_setup_entry(hass, entry, async_add_entities):
     if len(devices.storages) > 1:
         # The group values stay on the hub; each storage shows its own reading on its device.
         entities.extend(StorageSensor(coordinator, device, key) for device in devices.storages for key in STORAGE_SENSORS)
+    site, counting, vehicles = declared_counters(coordinator.app)
+    entities.extend(CounterSensor(coordinator, name, devices.hub, ("site",)) for name in site)
+    entities.extend(DeviceCounterSensor(coordinator, name, devices, row) for row, name in counting)
+    entities.extend(CounterSensor(coordinator, "car", devices.vehicle(identity), ("vehicles", identity or ""),
+                                  f"vehicle_{identity}_" if identity else "") for identity in vehicles)
+    entities.extend(EnergyTotalSensor(coordinator, name, devices.hub) for name in EnergyTotals.NAMES)
     add_entities(async_add_entities, entities)
     track_appliances(coordinator, entry, async_add_entities,
                      lambda row: [ApplianceState(coordinator, row, "state"), ApplianceNextStart(coordinator, row, "next_start")])
@@ -330,6 +338,79 @@ class StorageSensor(EnergyEntity, SensorEntity):
         if not isinstance(value, (int, float)) or isinstance(value, bool):
             return None
         return value / 1000 if self.native_unit_of_measurement == "kW" else value
+
+
+class CounterSensor(EnergyEntity, RestoreSensor):
+    """Total energy (kWh) as the device itself counts it, e.g. for the energy dashboard.
+
+    Off by default: many homes have the same counter from another integration. The last reading stays
+    while the device is away (also over a restart): a counter does not lose what it counted, and a
+    zero or a gap would look like a new meter."""
+    _attr_native_unit_of_measurement = "kWh"
+    _attr_device_class = SensorDeviceClass.ENERGY
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_suggested_display_precision = 1
+    _attr_entity_registry_enabled_default = False
+
+    def __init__(self, coordinator, name, device, path, prefix=""):
+        super().__init__(coordinator, f"counter_{name}", device)
+        # Where the snapshot has the value below ``device_counters``; a vehicle has only one.
+        self.path = path if path[0] == "vehicles" else (*path, name)
+        self.last = None
+        self._attr_unique_id = f"{coordinator.entry.entry_id}_{prefix}counter_{name}"
+
+    async def async_added_to_hass(self):
+        await super().async_added_to_hass()
+        saved = await self.async_get_last_sensor_data()
+        if self.last is None and saved is not None:
+            self.last = number(saved.native_value)
+
+    @property
+    def native_value(self):
+        value = (self.coordinator.data or {}).get("device_counters")
+        for part in self.path:
+            value = (value or {}).get(part)
+        value = number(value)
+        if value is not None:
+            self.last = round(value, 3)
+        return self.last
+
+
+class DeviceCounterSensor(CounterSensor):
+    """A counter of one storage, on its device, or of one PV inverter: it has no device of its own, so
+    the entity on the hub carries its name."""
+
+    def __init__(self, coordinator, name, devices, row):
+        entry_id = devices.hub.identifier
+        storage = next((device for device in devices.storages if device.identifier == f"{entry_id}_storage_{row['id']}"), None)
+        super().__init__(coordinator, name, storage or devices.hub, ("devices", row["id"]),
+                         f"{'storage' if storage else 'inverter'}_{row['id']}_")
+        if name == "solar" and storage is None:
+            self._attr_translation_key = "counter_solar_device"
+            self._attr_translation_placeholders = {"device": str(row.get("name") or row["id"])}
+
+
+class EnergyTotalSensor(EnergyEntity, SensorEntity):
+    """Running total (kWh) the Energiezentrale computes from the power readings, for homes without a counter.
+
+    Off by default; the EOS setup turns on what EOS reads. Unavailable while the power is not measured."""
+    _attr_native_unit_of_measurement = "kWh"
+    _attr_device_class = SensorDeviceClass.ENERGY
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_suggested_display_precision = 1
+    _attr_entity_registry_enabled_default = False
+
+    def __init__(self, coordinator, name, device):
+        super().__init__(coordinator, f"computed_{name}", device)
+        self.name_of_total = name
+
+    @property
+    def native_value(self):
+        return ((self.coordinator.data or {}).get("energy_totals") or {}).get(self.name_of_total)
+
+    @property
+    def available(self):
+        return super().available and self.native_value is not None
 
 
 # States of an appliance as the panel shows them (energy/control/appliances.py, ``Appliances._view``).

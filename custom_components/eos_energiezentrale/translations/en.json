@@ -414,7 +414,10 @@
           "readback_timeout_s": "Seconds until a setting is written again",
           "current_step_a": "Smallest current change that is written (A)",
           "current_step_percent": "Smallest current change that is written (% of the value)",
-          "voltage_max_age_s": "Seconds a battery voltage counts as current"
+          "voltage_max_age_s": "Seconds a battery voltage counts as current",
+          "counter_battery_charge": "Counter: energy charged (kWh, optional)",
+          "counter_battery_discharge": "Counter: energy discharged (kWh, optional)",
+          "counter_solar": "Counter: PV energy produced (kWh, optional)"
         },
         "data_description": {
           "grid_source": "Only turn on if this device reads the meter at the house connection.",
@@ -485,7 +488,10 @@
           "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
           "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
           "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
-          "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
+          "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement.",
+          "counter_battery_charge": "The total counter of this device, which only ever rises (Wh, kWh or MWh). The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. With several batteries each one needs its own. Leave empty if you have none or the device provides it itself.",
+          "counter_battery_discharge": "The total counter of this device, which only ever rises (Wh, kWh or MWh). The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. With several batteries each one needs its own. Leave empty if you have none or the device provides it itself.",
+          "counter_solar": "The total counter of this device, which only ever rises (Wh, kWh or MWh). The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. With several PV devices each one needs its own; it only counts if the PV power comes from the devices and not from the house measurements. Leave empty if you have none or the device provides it itself."
         },
         "sections": {
           "advanced": {
@@ -649,13 +655,19 @@
               "solar": "PV power",
               "inverter_ac": "Current power of the inverter (optional)",
               "grid": "Grid power",
-              "grid_source": "Measures the grid connection"
+              "grid_source": "Measures the grid connection",
+              "counter_solar": "Counter: PV energy produced (kWh, optional)",
+              "counter_grid_import": "Counter: grid import (kWh, optional)",
+              "counter_grid_export": "Counter: grid export (kWh, optional)"
             },
             "data_description": {
               "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
               "inverter_ac": "A reading from Home Assistant that changes all the time (W or kW, positive when supplying) – not the rated power on the type plate. If you have none, leave the field empty.",
               "grid": "Positive when importing, negative when exporting (W or kW).",
-              "grid_source": "Only turn on if this device reads the meter at the house connection."
+              "grid_source": "Only turn on if this device reads the meter at the house connection.",
+              "counter_solar": "The total counter of this device, which only ever rises (Wh, kWh or MWh). The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. With several PV devices each one needs its own; it only counts if the PV power comes from the devices and not from the house measurements. Leave empty if you have none or the device provides it itself.",
+              "counter_grid_import": "The total counter at the house connection, which only ever rises (Wh, kWh or MWh). Enter it in one place only. The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. Leave empty if you have none or the device provides it itself.",
+              "counter_grid_export": "The total counter at the house connection, which only ever rises (Wh, kWh or MWh). Enter it in one place only. The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. Leave empty if you have none or the device provides it itself."
             }
           }
         }
@@ -2591,7 +2603,8 @@
           "configure_meter_values": "Set up meter values",
           "tls_cert": "TLS certificate (optional)",
           "tls_key": "TLS key (optional)",
-          "switch": "Socket switch"
+          "switch": "Socket switch",
+          "energy_entity": "Counter: energy charged by the wallbox (kWh, optional)"
         },
         "data_description": {
           "resource": "EOS already knows vehicles. The first entry creates a new one; the others are the existing ones.",
@@ -2621,7 +2634,8 @@
           "tls_cert": "Path to the certificate file for an encrypted connection.",
           "tls_key": "Path to the file with the private key.",
           "switch": "Switch that turns the socket on and off.",
-          "max_current_a": "11 kW = 16, 22 kW = 32. If you do not know: 16."
+          "max_current_a": "11 kW = 16, 22 kW = 32. If you do not know: 16.",
+          "energy_entity": "The total counter of this wallbox, which only ever rises (Wh, kWh or MWh), not that of a single charging session. The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. With several wallboxes each one needs its own. Leave empty if you have none or the device provides it itself."
         },
         "sections": {
           "advanced": {
@@ -2950,7 +2964,8 @@
       "device_unreachable": "The device does not answer at this address. Is the address right, and is Modbus TCP switched on at the device? If it is just off right now, submit the page again.",
       "st_needed": "Please enter the standard tariff (ST). It is in the price sheet of your grid operator.",
       "state_values_needed": "With an operating state both lists of states are needed; without one both stay empty.",
-      "program_required": "Please choose a program."
+      "program_required": "Please choose a program.",
+      "counter_twice": "The same counter is already entered for another energy or another device. Each counter may be used only once."
     },
     "abort": {
       "already_configured": "Already configured",
@@ -2995,23 +3010,18 @@
           "co2_entity": "Grid CO2 intensity (optional, e.g. Electricity Maps; empty = fixed factor)",
           "backup_mode_entity": "Backup-mode status (optional; empty = automatic)",
           "backup_active_state": "State for backup power",
-          "backup_inactive_state": "State for grid operation"
+          "backup_inactive_state": "State for grid operation",
+          "pv_energy_entity": "Counter: PV energy produced (kWh, optional)",
+          "grid_import_energy_entity": "Counter: grid import (kWh, optional)",
+          "grid_export_energy_entity": "Counter: grid export (kWh, optional)",
+          "heat_energy_entity": "Counter: heat pump consumption (kWh, optional)"
         },
         "data_description": {
-          "grid_power_sign": "Default: import is positive, export negative. If your meter counts the other way round, choose \"Export positive\": the Energiezentrale then turns the value itself, and display, control and accounting stay as they are."
-        }
-      },
-      "energy_counters": {
-        "title": "Energy counters",
-        "description": "Optional. Counters (Wh, kWh or MWh) that only ever rise, for example those of the energy dashboard. With them, the energy of the comparison on time slices follows the counter and not the power readings alone; without them nothing changes.",
-        "data": {
-          "pv_energy_entity": "PV: energy produced",
-          "grid_import_energy_entity": "Grid import",
-          "grid_export_energy_entity": "Grid export",
-          "battery_charge_energy_entity": "Battery: energy charged",
-          "battery_discharge_energy_entity": "Battery: energy discharged",
-          "car_energy_entity": "Wallbox: energy charged (all wallboxes together)",
-          "heat_energy_entity": "Heat pump: energy used"
+          "grid_power_sign": "Default: import is positive, export negative. If your meter counts the other way round, choose \"Export positive\": the Energiezentrale then turns the value itself, and display, control and accounting stay as they are.",
+          "pv_energy_entity": "The total counter that belongs to this power and only ever rises (Wh, kWh or MWh), for example from the energy dashboard. The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. Leave empty if you have none or the device provides it itself.",
+          "grid_import_energy_entity": "The total counter at the house connection, which only ever rises (Wh, kWh or MWh). Enter it in one place only. The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. Leave empty if you have none or the device provides it itself.",
+          "grid_export_energy_entity": "The total counter at the house connection, which only ever rises (Wh, kWh or MWh). Enter it in one place only. The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. Leave empty if you have none or the device provides it itself.",
+          "heat_energy_entity": "The total counter that belongs to this power and only ever rises (Wh, kWh or MWh), for example from the energy dashboard. The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. Leave empty if you have none or the device provides it itself."
         }
       },
       "grid_limits": {
@@ -3074,7 +3084,6 @@
         "menu_options": {
           "connection": "Connection",
           "house_sensors": "House measurements",
-          "energy_counters": "Energy counters",
           "grid_limits": "Grid & limits",
           "regulation": "Control (expert)",
           "history": "History (InfluxDB)",
@@ -3411,7 +3420,8 @@
       "fee_needed": "Please enter the surcharge. It is in the contract or price sheet of your supplier.",
       "feedin_price_needed": "Please enter the payment per kWh, e.g. 8.03. If you get nothing, choose \"No payment\".",
       "pick_choice": "Please pick an entry from the list.",
-      "st_needed": "Please enter the standard tariff (ST). It is in the price sheet of your grid operator."
+      "st_needed": "Please enter the standard tariff (ST). It is in the price sheet of your grid operator.",
+      "counter_twice": "The same counter is already entered for another energy or another device. Each counter may be used only once."
     },
     "abort": {
       "not_loaded": "The integration is not running right now.",
@@ -3423,6 +3433,45 @@
   },
   "entity": {
     "sensor": {
+      "counter_solar": {
+        "name": "PV energy (counter)"
+      },
+      "computed_solar": {
+        "name": "PV energy (computed)"
+      },
+      "computed_grid_import": {
+        "name": "Grid import (computed)"
+      },
+      "computed_grid_export": {
+        "name": "Grid export (computed)"
+      },
+      "computed_load": {
+        "name": "Consumption without car (computed)"
+      },
+      "counter_grid_import": {
+        "name": "Grid import (counter)"
+      },
+      "counter_grid_export": {
+        "name": "Grid export (counter)"
+      },
+      "counter_battery_charge": {
+        "name": "Battery energy charged (counter)"
+      },
+      "counter_battery_discharge": {
+        "name": "Battery energy discharged (counter)"
+      },
+      "counter_heat": {
+        "name": "Heat pump energy (counter)"
+      },
+      "counter_car": {
+        "name": "Energy charged (counter)"
+      },
+      "own_counter_battery_charge": {
+        "name": "Energy charged (counter)"
+      },
+      "own_counter_battery_discharge": {
+        "name": "Energy discharged (counter)"
+      },
       "solar": {
         "name": "Solar power"
       },
@@ -3862,6 +3911,9 @@
       },
       "own_tile_battery_cost_year": {
         "name": "Discharge cost this year"
+      },
+      "counter_solar_device": {
+        "name": "{device}: PV energy (counter)"
       }
     },
     "switch": {
@@ -4448,7 +4500,10 @@
             "readback_timeout_s": "Seconds until a setting is written again",
             "current_step_a": "Smallest current change that is written (A)",
             "current_step_percent": "Smallest current change that is written (% of the value)",
-            "voltage_max_age_s": "Seconds a battery voltage counts as current"
+            "voltage_max_age_s": "Seconds a battery voltage counts as current",
+            "counter_battery_charge": "Counter: energy charged (kWh, optional)",
+            "counter_battery_discharge": "Counter: energy discharged (kWh, optional)",
+            "counter_solar": "Counter: PV energy produced (kWh, optional)"
           },
           "data_description": {
             "grid_source": "Only turn on if this device reads the meter at the house connection.",
@@ -4519,7 +4574,10 @@
             "readback_timeout_s": "How long EOS waits for the inverter to report a written setting. The inverter works through writes one by one and may need up to a minute. After that EOS writes the value again, three times at most; the same value is then written again only after six hours, and a changed value at once.",
             "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
             "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
-            "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement."
+            "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement.",
+            "counter_battery_charge": "The total counter of this device, which only ever rises (Wh, kWh or MWh). The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. With several batteries each one needs its own. Leave empty if you have none or the device provides it itself.",
+            "counter_battery_discharge": "The total counter of this device, which only ever rises (Wh, kWh or MWh). The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. With several batteries each one needs its own. Leave empty if you have none or the device provides it itself.",
+            "counter_solar": "The total counter of this device, which only ever rises (Wh, kWh or MWh). The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. With several PV devices each one needs its own; it only counts if the PV power comes from the devices and not from the house measurements. Leave empty if you have none or the device provides it itself."
           },
           "sections": {
             "advanced": {
@@ -4683,13 +4741,19 @@
                 "solar": "PV power",
                 "inverter_ac": "Current power of the inverter (optional)",
                 "grid": "Grid power",
-                "grid_source": "Measures the grid connection"
+                "grid_source": "Measures the grid connection",
+                "counter_solar": "Counter: PV energy produced (kWh, optional)",
+                "counter_grid_import": "Counter: grid import (kWh, optional)",
+                "counter_grid_export": "Counter: grid export (kWh, optional)"
               },
               "data_description": {
                 "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
                 "inverter_ac": "A reading from Home Assistant that changes all the time (W or kW, positive when supplying) – not the rated power on the type plate. If you have none, leave the field empty.",
                 "grid": "Positive when importing, negative when exporting (W or kW).",
-                "grid_source": "Only turn on if this device reads the meter at the house connection."
+                "grid_source": "Only turn on if this device reads the meter at the house connection.",
+                "counter_solar": "The total counter of this device, which only ever rises (Wh, kWh or MWh). The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. With several PV devices each one needs its own; it only counts if the PV power comes from the devices and not from the house measurements. Leave empty if you have none or the device provides it itself.",
+                "counter_grid_import": "The total counter at the house connection, which only ever rises (Wh, kWh or MWh). Enter it in one place only. The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. Leave empty if you have none or the device provides it itself.",
+                "counter_grid_export": "The total counter at the house connection, which only ever rises (Wh, kWh or MWh). Enter it in one place only. The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. Leave empty if you have none or the device provides it itself."
               }
             }
           }
@@ -6601,7 +6665,8 @@
         "advanced_invalid": "A value under \"Advanced\" does not fit. Please check it there; empty fields and the defaults work.",
         "other_page_invalid": "A value on another page (measurements or control) is still missing. Please add it there.",
         "capacity_missing": "Please enter the size in kWh. It is on the data sheet or in the app of the maker.",
-        "device_unreachable": "The device does not answer at this address. Is the address right, and is Modbus TCP switched on at the device? If it is just off right now, submit the page again."
+        "device_unreachable": "The device does not answer at this address. Is the address right, and is Modbus TCP switched on at the device? If it is just off right now, submit the page again.",
+        "counter_twice": "The same counter is already entered for another energy or another device. Each counter may be used only once."
       },
       "abort": {
         "invalid_plugin": "This plugin does not exist.",
@@ -6658,7 +6723,10 @@
             "grid_meter_port": "Grid meter port",
             "solar": "PV power",
             "inverter_ac": "Current power of the inverter (optional)",
-            "grid": "Grid power"
+            "grid": "Grid power",
+            "counter_solar": "Counter: PV energy produced (kWh, optional)",
+            "counter_grid_import": "Counter: grid import (kWh, optional)",
+            "counter_grid_export": "Counter: grid export (kWh, optional)"
           },
           "data_description": {
             "grid_source": "Only turn on if this device reads the meter at the house connection.",
@@ -6672,7 +6740,10 @@
             "grid_meter_port": "0 = the same port as the inverter.",
             "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
             "inverter_ac": "A reading from Home Assistant that changes all the time (W or kW, positive when supplying) – not the rated power on the type plate. If you have none, leave the field empty.",
-            "grid": "Positive when importing, negative when exporting (W or kW)."
+            "grid": "Positive when importing, negative when exporting (W or kW).",
+            "counter_solar": "The total counter of this device, which only ever rises (Wh, kWh or MWh). The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. With several PV devices each one needs its own; it only counts if the PV power comes from the devices and not from the house measurements. Leave empty if you have none or the device provides it itself.",
+            "counter_grid_import": "The total counter at the house connection, which only ever rises (Wh, kWh or MWh). Enter it in one place only. The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. Leave empty if you have none or the device provides it itself.",
+            "counter_grid_export": "The total counter at the house connection, which only ever rises (Wh, kWh or MWh). Enter it in one place only. The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. Leave empty if you have none or the device provides it itself."
           },
           "sections": {
             "advanced": {
@@ -6749,7 +6820,8 @@
         "value_rejected": "This value does not fit the device. Please check it.",
         "other_page_invalid": "A value on another page (measurements or control) is still missing. Please add it there.",
         "capacity_missing": "Please enter the size in kWh. It is on the data sheet or in the app of the maker.",
-        "device_unreachable": "The device does not answer at this address. Is the address right, and is Modbus TCP switched on at the device? If it is just off right now, submit the page again."
+        "device_unreachable": "The device does not answer at this address. Is the address right, and is Modbus TCP switched on at the device? If it is just off right now, submit the page again.",
+        "counter_twice": "The same counter is already entered for another energy or another device. Each counter may be used only once."
       },
       "abort": {
         "invalid_plugin": "This plugin does not exist.",
@@ -6840,7 +6912,8 @@
             "configure_meter_values": "Set up meter values",
             "tls_cert": "TLS certificate (optional)",
             "tls_key": "TLS key (optional)",
-            "switch": "Socket switch"
+            "switch": "Socket switch",
+            "energy_entity": "Counter: energy charged by the wallbox (kWh, optional)"
           },
           "data_description": {
             "resource": "EOS already knows vehicles. The first entry creates a new one; the others are the existing ones.",
@@ -6870,7 +6943,8 @@
             "tls_cert": "Path to the certificate file for an encrypted connection.",
             "tls_key": "Path to the file with the private key.",
             "switch": "Switch that turns the socket on and off.",
-            "max_current_a": "11 kW = 16, 22 kW = 32. If you do not know: 16."
+            "max_current_a": "11 kW = 16, 22 kW = 32. If you do not know: 16.",
+            "energy_entity": "The total counter of this wallbox, which only ever rises (Wh, kWh or MWh), not that of a single charging session. The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. With several wallboxes each one needs its own. Leave empty if you have none or the device provides it itself."
           },
           "sections": {
             "advanced": {
@@ -7031,7 +7105,8 @@
         "value_rejected": "This value does not fit the device. Please check it.",
         "other_page_invalid": "A value on another page (measurements or control) is still missing. Please add it there.",
         "capacity_missing": "Please enter the size in kWh. It is on the data sheet or in the app of the maker.",
-        "device_unreachable": "The device does not answer at this address. Is the address right, and is Modbus TCP switched on at the device? If it is just off right now, submit the page again."
+        "device_unreachable": "The device does not answer at this address. Is the address right, and is Modbus TCP switched on at the device? If it is just off right now, submit the page again.",
+        "counter_twice": "The same counter is already entered for another energy or another device. Each counter may be used only once."
       },
       "abort": {
         "invalid_plugin": "This plugin does not exist.",

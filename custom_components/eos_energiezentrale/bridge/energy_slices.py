@@ -2,7 +2,8 @@
 
 The poll hands the readings of each cycle with their report times to ``EnergySlices``
 (``energy/measurements/slices.py``). Final slices are summed per hour and compared with the hour
-of the ledger; nothing here changes the ledger, the display or device control. The state is saved
+of the ledger; nothing here changes the ledger, the display or device control. Their running totals
+are the computed energy sensors, for EOS where the site has no counter. The state is saved
 every ``SAVE_INTERVAL_S`` and when the integration stops, so a restart continues the open slices.
 """
 from datetime import datetime, timezone
@@ -11,7 +12,7 @@ import logging
 from time import monotonic
 
 from ..energy.adapters.storage import save_json
-from ..energy.measurements.slices import COUNTERS, POWER, QUANTITIES, SLICE_S, EnergySlices, HourTotals
+from ..energy.measurements.slices import COUNTERS, POWER, QUANTITIES, SLICE_S, EnergySlices, EnergyTotals, HourTotals
 from ..energy.sdk.values import instant
 
 _LOGGER = logging.getLogger(__name__)
@@ -35,6 +36,7 @@ class EnergySliceService:
         self.coordinator = coordinator
         self.recorder = None
         self.hours = None
+        self.energy = None
         # Where each counter came from when it was last read ('sensor:…' or 'plugin:…').
         self.sources = {}
         self.saved_at = None
@@ -52,15 +54,16 @@ class EnergySliceService:
         try:
             text = self.path.read_text(encoding='utf-8')
         except FileNotFoundError:
-            self.recorder, self.hours = EnergySlices(), HourTotals()
+            self.recorder, self.hours, self.energy = EnergySlices(), HourTotals(), EnergyTotals()
             return
         try:
             saved = json.loads(text)
-            self.recorder, self.hours = EnergySlices(saved['slices']), HourTotals(saved['hours'])
+            recorder, hours, energy = EnergySlices(saved['slices']), HourTotals(saved['hours']), EnergyTotals(saved.get('totals'))
+            self.recorder, self.hours, self.energy = recorder, hours, energy
             # Not in a state of the first version: the counters then start again.
             self.sources = dict(saved.get('sources') or {})
         except (ValueError, KeyError, TypeError):
-            self.recorder, self.hours, self.sources = EnergySlices(), HourTotals(), {}
+            self.recorder, self.hours, self.energy, self.sources = EnergySlices(), HourTotals(), EnergyTotals(), {}
             self.path.replace(self.path.with_name(REJECTED_FILE))
             _LOGGER.warning('Energy slices: the saved state is damaged and was set aside (energy_slices_state_rejected); '
                             'the comparison starts again')
@@ -71,7 +74,8 @@ class EnergySliceService:
         """Executor only."""
         if self.recorder is None or not self.dirty:
             return
-        save_json(self.path, {'slices': self.recorder.state(), 'hours': self.hours.state(), 'sources': self.sources})
+        save_json(self.path, {'slices': self.recorder.state(), 'hours': self.hours.state(), 'sources': self.sources,
+                              'totals': self.energy.state()})
         self.saved_at, self.dirty = monotonic(), False
 
     def observe(self, ledger):
@@ -97,12 +101,17 @@ class EnergySliceService:
                                         inputs['expected'])
         for row in settled:
             self.hours.add(row)
+            self.energy.add(row)
         self.dirty = True
         if self.saved_at is None or monotonic() - self.saved_at >= SAVE_INTERVAL_S:
             self.save()
         if settled or self.summary is None:
             self.summary = self.view(ledger, now)
         return self.summary
+
+    def totals(self):
+        """{name: kWh} of the energies measured in the last final slice, for the computed sensors."""
+        return self.energy.values() if self.energy is not None else {}
 
     def view(self, ledger, now):
         """Comparison of the last full hours without energy amounts: shares and relative deviations only."""

@@ -389,7 +389,7 @@ mit einem Plan von EOS; danach gibt es drei Orte für Änderungen:
   **Neu konfigurieren** ein Menü „Was willst du ändern?“ mit den Seiten des Geräts
   (siehe [Geräte Seite für Seite](#geräte-seite-für-seite)); **Löschen** entfernt es.
 - **Optionen** (**Konfigurieren**): nur Einstellungen der ganzen Anlage, je Thema ein
-  kurzer Schritt: Verbindung, Messwerte des Hauses, Energiezähler, Netz & Grenzen, Regelung (Experte),
+  kurzer Schritt: Verbindung, Messwerte des Hauses, Netz & Grenzen, Regelung (Experte),
   Verlauf (InfluxDB), Sprache & Wartezeit (Experte) und **Einrichtung erneut ausführen**.
 - Alltägliche Einstellungen im Panel.
 
@@ -1284,9 +1284,49 @@ Werte; der gemeinsame Speicher wird einmal gesendet. Ältere EOS-Versionen ohne
 Mess-API bleiben unberührt (Hinweis im Log). Ein eigener EOS-Messeingang für
 dieselben Schlüssel ist damit nicht mehr nötig; die Werte stimmen überein.
 
-Zählerstände (`load_emr_keys`, `pv_production_emr_keys`, Netzbezug/-einspeisung)
-werden nicht gesendet: EOS erwartet dort echte, fortlaufende Zählerstände in kWh,
-die Energiezentrale misst aber Leistungen.
+**Zählerstände** für PV und Netz liest EOS selbst aus Home Assistant. Der
+[EOS-Einrichtungsassistent](docs/EOS_SETUP.md) trägt dafür die Sensoren der Energiezähler (siehe
+„Energiezähler (optional)“) in EOS ein, auch über **Einrichtung erneut ausführen**. Für einen
+Zähler, den ein Geräte-Plugin liest (Fronius über Modbus TCP), nimmt er den eigenen Sensor der
+Energiezentrale, etwa „Netzbezug (Zähler)“, und schaltet ihn ein, falls er noch aus ist:
+
+| Zähler | EOS-Einstellung unter `adapter.homeassistant` |
+|---|---|
+| PV-Energie (bei mehreren Geräten jeder Zähler einzeln) | `pv_production_emr_entity_ids` |
+| Netzbezug | `grid_import_emr_entity_ids` |
+| Netzeinspeisung | `grid_export_emr_entity_ids` |
+| Verbrauch ohne Auto (nur berechnet) | `load_emr_entity_ids` |
+
+Mit dem PV-Zähler kann EOS seine PV-Prognose kalibrieren (`PVForecastAkkudoktorLocal`, in EOS
+einzuschalten), mit dem Verbrauch die Lastprognose (`LoadAkkudoktorAdjusted`, in EOS zu wählen);
+die Netzzähler speichert EOS nur.
+
+**Ohne Zähler** nimmt der Assistent die Energie, die die Energiezentrale aus den Leistungswerten
+berechnet: die Sensoren „PV-Energie (berechnet)“, „Netzbezug (berechnet)“, „Netzeinspeisung
+(berechnet)“ und „Verbrauch ohne Auto (berechnet)“. Sie sind aus, bis der Assistent sie einträgt,
+zählen ab dem ersten Lauf dieser Version und laufen nach einem Neustart weiter. Der Verbrauch
+enthält die Wärmepumpe, nicht aber das Auto, das EOS getrennt plant.
+
+- Berechnete Werte ersetzen keinen Zähler: Liest EOS für eine Energie schon einen anderen Zähler
+  oder steht dort ein anderer Messschlüssel, bleibt er. Ein später eingetragener Zähler ersetzt
+  den berechneten Wert beim nächsten Durchlauf.
+- Fehlt eine Leistung, ist der Sensor nicht verfügbar, statt stillzustehen; angeboten wird nur, was
+  gerade gemessen wird. Die Energie einer Lücke über 10 Minuten fehlt im Stand.
+- Die Werte folgen der Messung um etwa eine bis drei Minuten, mit Zählern bis zehn Minuten.
+
+Für alle Zähler gilt:
+
+- Voraussetzung ist, dass EOS Home Assistant erreicht: als Add-on von selbst, sonst mit
+  `base_url` und `token` unter `adapter.homeassistant` in EOS. Einen Zähler, den EOS dort nicht
+  sieht, trägt der Assistent nicht ein (`eos_meters_not_visible` im Log).
+- Nach dem Eintragen oder Wechseln eines Zählers den Assistenten erneut ausführen. Er ersetzt
+  den bisherigen Zähler derselben Art, damit EOS nichts doppelt zählt. Ohne eigenen Zähler
+  bleiben die Zähler, die EOS schon liest.
+- Eigene Sensoren gibt es erst nach der Ersteinrichtung: Für Zähler eines Plugins und berechnete Werte danach
+  einmal **Einrichtung erneut ausführen** oder den Assistenten im Panel nutzen. Nach dem
+  Einschalten lädt Home Assistant die Integration nach etwa 30 Sekunden neu. Einen Sensor, den
+  du selbst deaktiviert hast, lässt der Assistent aus und trägt ihn nicht ein.
+- Speicher, Wallbox und Wärmepumpe haben in EOS keine eigene Zählerliste.
 
 ### Optionaler Speicher-SoC-Faktor für einen EOS-Eingang
 
@@ -1744,6 +1784,7 @@ dabei gleich; Verlauf, Statistiken und Automationen bleiben erhalten.
 | Kachelsensoren Energie und Kosten aus dem Speicher, „Speicher voll oder leer um“ (`tile_…`) | der Speicher; bei mehreren Speichern EOS Energiezentrale |
 | Kachelsensoren Verbrauch, Kosten und Ersparnis eines Fahrzeugs und die Werte „E-Auto“ (`tile_…`) | dieses Fahrzeug; die „E-Auto“-Werte beim einzigen Fahrzeug, sonst EOS Energiezentrale |
 | Je Haushaltsgerät: Automatik erlauben, Status, Nächster geplanter Start, Verbrauch je Lauf, Laufzeit (`appliance_<id>_<schlüssel>`) | dieses Haushaltsgerät |
+| Zähler der Geräte (`counter_<name>`, je Fahrzeug der Fahrzeugliste `vehicle_<id>_counter_car`), siehe unten | geladene Energie der Wallbox am Fahrzeug, Energie des Speichers am Speicher, Netz und PV an EOS Energiezentrale |
 | Solarleistung, Haus ohne Auto und Wärmepumpe, Wärmepumpenleistung, Netzbezug / Einspeisung, Haus gesamt, Bezugspreis, Energiesteuerung (`control`), PV-Einspeisereserve (`reserve_w`), Regelintervall (`regulation_interval_s`), EOS-Plan aktuell, Reglerstörung, Gerätefreigabe ausstehend, Notstrombetrieb, alle übrigen Kachelsensoren | EOS Energiezentrale |
 
 Ohne Wallbox bleiben die Fahrzeugentitäten an EOS Energiezentrale, ohne Speicher in der Geräteliste
@@ -1768,6 +1809,17 @@ bleiben Steuerelemente, ebenso **Automatik erlauben** eines Haushaltsgeräts, da
 der Energiesteuerung zurückgesetzt wird; Reglerstörung bleibt ein Sensor. Home Assistant zeigt Entitäten unter
 Konfiguration und Diagnose nicht im automatisch erstellten Dashboard; in eigenen Dashboards und
 Automationen bleiben sie nutzbar.
+
+### Zähler der Geräte als Sensoren
+
+Liest ein Geräte-Plugin Energiezähler (Fronius über Modbus TCP: Netzbezug und Netzeinspeisung;
+NRGkick lokal: geladene Energie), gibt es dafür je einen Sensor in kWh (`total_increasing`), der
+sich für das Energie-Dashboard eignet. Diese Sensoren sind **deaktiviert** angelegt, weil viele
+Anlagen denselben Zähler schon über eine andere Integration haben; aktiviert werden sie unter
+**Einstellungen → Geräte & Dienste → Entitäten**. Sie zeigen immer den Zähler des Geräts, auch wenn
+für die Auswertung ein anderer Sensor eingetragen ist. Jeder Speicher und jede Wallbox hat eigene
+Sensoren an ihrem Gerät, ein PV-Wechselrichter einen mit seinem Namen. Ist das Gerät nicht erreichbar, bleibt
+der letzte Stand stehen, auch über einen Neustart; ein Gerät ohne Zähler bleibt „unbekannt“.
 
 ### Kachelwerte als Sensoren
 
@@ -2232,16 +2284,29 @@ Integration unter `energy_slices`.
   Neustart läuft die angefangene Minute weiter. Eine beschädigte Datei wird nicht fortgeführt,
   sondern als `energy_slices.rejected.json` beiseitegelegt und im Protokoll genannt.
 
-**Energiezähler (optional).** Unter **Konfigurieren → Energiezähler** lassen sich bis zu
-sieben Zähler angeben, die nur steigen (Wh, kWh oder MWh): PV-Erzeugung, Netzbezug,
-Netzeinspeisung, geladene und entladene Energie des Speichers, geladene Energie der
-Wallboxen (alle zusammen) und Verbrauch der Wärmepumpe. Jeder Zähler ist einzeln
-freiwillig; ohne Zähler folgt die Energie allein aus den Leistungswerten.
+**Energiezähler (optional).** Der Vorteil: Mit Zählern werden genauere Auswertungen möglich,
+denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Zurzeit nutzt sie der
+Vergleichslauf, und EOS kann die Zähler für PV und Netz selbst lesen (siehe „Messwerte an EOS
+übertragen“); Kostenbilanz und Anzeige rechnen noch wie bisher. Angegeben wird jeder Zähler
+dort, wo auch die zugehörige Leistung steht. Er steigt nur (Wh, kWh oder MWh):
+
+| Zähler | Wo |
+|---|---|
+| Speicher: geladene und entladene Energie | beim Speicher unter **Neu konfigurieren → Messwerte** |
+| PV-Energie eines Geräts | beim PV-Wechselrichter unter **Messwerte**, beim Speicher dort unter „Werte vom Speicher-Wechselrichter“ |
+| geladene Energie der Wallbox | beim Fahrzeug auf der Seite der Wallbox, neben der Ladeleistung |
+| PV-Energie, Netzbezug, Netzeinspeisung, Wärmepumpe des Hauses | **Konfigurieren → Messwerte des Hauses**, neben der jeweiligen Leistung |
+
+Jeder Zähler ist einzeln freiwillig; ohne Zähler folgt die Energie allein aus den
+Leistungswerten. Jeder Speicher, jeder PV-Wechselrichter und jede Wallbox hat einen eigenen.
+Bei mehreren Geräten gilt ihre Summe, aber nur, wenn jedes einen Zähler hat und gerade
+meldet. PV-Zähler der Geräte zählen nur, wenn auch die PV-Leistung von den Geräten kommt und
+nicht aus den Messwerten des Hauses. Ein Zähler des Hauses hat Vorrang vor dem eines Geräts;
+für Netzbezug und Netzeinspeisung gibt es je nur einen.
 
 Einige Geräte-Plugins lesen Zähler selbst, dann bleibt das Feld leer: **Fronius über
 Modbus TCP** Netzbezug und Netzeinspeisung des Netzanschlusszählers, **NRGkick lokal** die
 gesamte geladene Energie. Ein eingetragener Sensor hat Vorrang, auch während er ausfällt.
-Bei mehreren Wallboxen gilt die Summe nur, wenn jede einen Zähler hat und gerade meldet.
 Wechselt die Quelle eines Zählers, beginnt der Vergleich neu. Keine echten Zähler sind
 Sensoren, die Home Assistant aus einer Leistung errechnet (Integral-Helfer): Sie prüfen den
 Leistungswert nicht und bringen deshalb nichts.

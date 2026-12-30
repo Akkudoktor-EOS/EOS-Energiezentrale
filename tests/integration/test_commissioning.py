@@ -1,11 +1,17 @@
 """EOS commissioning from the panel: review first, only with control off, no plan of the old configuration."""
 from datetime import datetime, timedelta, timezone
 import json
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from homeassistant.helpers import entity_registry as er
+
+from custom_components.eos_energiezentrale.const import DOMAIN
+from custom_components.eos_energiezentrale.bridge.first_setup import setup_hardware
 from custom_components.eos_energiezentrale.coordinator import EnergyCoordinator
 from custom_components.eos_energiezentrale.energy.control.controller import Controller
 from custom_components.eos_energiezentrale.energy.control.settings import Configuration
+from custom_components.eos_energiezentrale.energy.eos.setup import ENTERED
 from helpers.common import DEFAULTS, instruction
 from helpers.eos_setup import Backend
 from helpers.homeassistant import HomeAssistantCase, WebSocketClient
@@ -89,6 +95,64 @@ class Commissioning(HomeAssistantCase):
         # running synchronisation sends the same values. No substitute for a switched-off direction.
         self.assertEqual((storage['charge_w'], storage['discharge_w']), (1500, 0))
         self.assertEqual(self.app.battery_limits_request()[3:] or (1500, 0), (1500, 0))
+
+    async def test_the_counters_of_the_devices_and_the_house_are_bound_in_eos(self):
+        roofs = [{'id': name, 'name': name, 'kind': 'inverter', 'plugin': 'generic', 'grid_source': False,
+                  'parameters': {'solar': f'sensor.{name}', 'inverter_ac': f'sensor.{name}_ac'},
+                  'counters': {'solar': f'sensor.{name}_total'}} for name in ('east', 'west')]
+        options = {'devices': json.dumps(roofs), 'wallbox_type': 'none', 'pv_entity': '',
+                   'grid_import_energy_entity': 'sensor.import_total'}
+        self.backend.current['adapter']['homeassistant']['homeassistant_entity_ids'] = [
+            'sensor.east_total', 'sensor.west_total', 'sensor.import_total']
+        # The first setup builds the same from the options, before there is a running controller.
+        expected = {'solar': {'sensor.east_total': ENTERED, 'sensor.west_total': ENTERED},
+                    'grid_import': {'sensor.import_total': ENTERED}}
+        self.assertEqual(setup_hardware({**DEFAULTS, **options}), ([], expected))
+        self.configure(**options)
+        preview = await self.review()
+        self.assertTrue(preview['success'], preview)
+        changes = {row['path'].rsplit('/', 1)[-1]: row['after'] for row in preview['result']['changes']
+                   if row['path'].startswith('adapter/')}
+        self.assertEqual(changes, {'pv_production_emr_entity_ids': ['sensor.east_total', 'sensor.west_total'],
+                                   'grid_import_emr_entity_ids': ['sensor.import_total']})
+
+    async def test_a_plugin_counter_is_bound_by_its_own_sensor_which_is_turned_on(self):
+        registry = er.async_get(self.hass)
+        self.app.config.battery = SimpleNamespace(counter_keys=('grid_import', 'grid_export'), driver=None)
+        self.app.config.battery.driver = self.app.config.battery
+        self.backend.current['adapter']['homeassistant']['homeassistant_entity_ids'] = ['sensor.anything']
+
+        def sensor(name, disabler):
+            return registry.async_get_or_create('sensor', DOMAIN, f'{self.entry.entry_id}_counter_{name}',
+                                                config_entry=self.entry, disabled_by=disabler).entity_id
+        # The user turned the export sensor off: it stays off and EOS does not get it.
+        own = sensor('grid_import', er.RegistryEntryDisabler.INTEGRATION)
+        refused = sensor('grid_export', er.RegistryEntryDisabler.USER)
+        preview = await self.review()
+        self.assertIsNotNone(registry.async_get(own).disabled_by)
+        answer = await self.client.request('eos_setup', {'operation': 'apply', 'token': preview['result']['token'], 'confirm': True})
+        self.assertTrue(answer['success'], answer)
+        adapter = self.backend.current['adapter']
+        self.assertEqual((adapter['provider'], adapter['homeassistant']['grid_import_emr_entity_ids']), (['HomeAssistant'], [own]))
+        self.assertNotIn('grid_export_emr_entity_ids', adapter['homeassistant'])
+        self.assertIsNone(registry.async_get(own).disabled_by)
+        self.assertEqual(registry.async_get(refused).disabled_by, er.RegistryEntryDisabler.USER)
+
+    async def test_without_a_counter_the_computed_energies_that_are_measured_are_bound(self):
+        registry = er.async_get(self.hass)
+        self.backend.current['adapter']['homeassistant']['homeassistant_entity_ids'] = ['sensor.import_total']
+        self.configure(grid_import_energy_entity='sensor.import_total')
+        own = {name: registry.async_get_or_create(
+            'sensor', DOMAIN, f'{self.entry.entry_id}_computed_{name}', config_entry=self.entry,
+            disabled_by=er.RegistryEntryDisabler.INTEGRATION).entity_id for name in ('solar', 'grid_import', 'grid_export', 'load')}
+        with patch.object(self.coordinator.energy_slices, 'totals', return_value={'grid_import': 1., 'grid_export': 0., 'load': 2.}):
+            preview = await self.review()
+        await self.client.request('eos_setup', {'operation': 'apply', 'token': preview['result']['token'], 'confirm': True})
+        bound = {key: value for key, value in self.backend.current['adapter']['homeassistant'].items() if key.endswith('_emr_entity_ids')}
+        # The import has a counter, and there is no PV measurement.
+        self.assertEqual(bound, {'grid_import_emr_entity_ids': ['sensor.import_total'],
+                                 'grid_export_emr_entity_ids': [own['grid_export']], 'load_emr_entity_ids': [own['load']]})
+        self.assertEqual({name for name, entity in own.items() if registry.async_get(entity).disabled_by is None}, {'grid_export', 'load'})
 
     async def test_a_device_list_without_storage_configures_no_eos_battery(self):
         inverter = {'id': 'roof', 'name': 'Roof', 'kind': 'inverter', 'plugin': 'generic',

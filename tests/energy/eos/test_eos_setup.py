@@ -2,12 +2,14 @@
 from copy import deepcopy
 from datetime import timedelta
 import json
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
 
 from custom_components.eos_energiezentrale.energy.adapters.eos_api import EOS
-from custom_components.eos_energiezentrale.energy.eos.setup import EOSSetup, TTL
+from custom_components.eos_energiezentrale.energy.eos.setup import COMPUTED, ENTERED, OWN, EOSSetup, TTL
+from custom_components.eos_energiezentrale.energy.measurements.plugin_counters import OwnCounter, site_meters
 from custom_components.eos_energiezentrale.energy.sdk.failures import BackendError
 from custom_components.eos_energiezentrale.energy.control.settings import Configuration, save
 from custom_components.eos_energiezentrale.energy.control.controller import Controller
@@ -627,3 +629,123 @@ def test_invalid_fee_zones_never_write_configuration(setup_backend, zones):
         setup.preview(values, HARDWARE)
     assert error.value.fields == ['fee_zones']
     assert not any(method == 'PUT' for method, _, _ in backend.calls)
+
+
+METERS = {'solar': {'sensor.pv_east': ENTERED, 'sensor.pv_west': ENTERED}, 'grid_import': {'sensor.import': ENTERED}}
+
+
+def visible(backend, *entities, **settings):
+    backend.current['adapter']['homeassistant'].update(homeassistant_entity_ids=list(entities), **settings)
+
+
+def test_entered_counters_are_bound_in_eos_by_their_entity_ids_and_only_that_adapter_stays_on(setup_backend):
+    setup, backend = setup_backend
+    backend.current['adapter']['provider'] = ['NodeRED']
+    visible(backend, 'sensor.pv_east', 'sensor.pv_west', 'sensor.import')
+    preview = setup.preview(draft(setup), HARDWARE, METERS)
+    assert {'path': 'adapter/homeassistant/grid_import_emr_entity_ids', 'before': None, 'after': ['sensor.import']} in preview['changes']
+    assert setup.apply(preview['token'], HARDWARE)['ok']
+    adapter = backend.current['adapter']
+    assert adapter['provider'] == ['HomeAssistant'] and adapter['homeassistant']['token'] == 'another-secret'
+    assert adapter['homeassistant']['pv_production_emr_entity_ids'] == ['sensor.pv_east', 'sensor.pv_west']
+    assert 'grid_export_emr_entity_ids' not in adapter['homeassistant'] and 'measurement' not in backend.current
+
+
+def test_a_counter_eos_does_not_see_is_not_bound_and_never_stops_the_setup(setup_backend, caplog):
+    setup, backend = setup_backend
+    # One of two PV counters would be only a part of the production.
+    visible(backend, 'sensor.pv_east', 'sensor.import')
+    with caplog.at_level('INFO'):
+        patch_ = setup.meters(backend.current, METERS, *reversed(setup.schema()))
+    assert patch_ == {'adapter': {'provider': ['HomeAssistant'], 'homeassistant': {'grid_import_emr_entity_ids': ['sensor.import']}}}
+    assert 'eos_meters_not_visible' in caplog.text and 'solar' in caplog.text and 'sensor.' not in caplog.text
+    visible(backend)  # EOS without access to Home Assistant.
+    preview = setup.preview(draft(setup), HARDWARE, METERS)
+    assert setup.apply(preview['token'], HARDWARE)['ok']
+    assert backend.current['adapter']['provider'] == []
+
+
+def test_a_changed_counter_replaces_the_former_one_also_in_the_measurement_keys(setup_backend):
+    setup, backend = setup_backend
+    visible(backend, 'sensor.import', grid_import_emr_entity_ids=['sensor.old'])
+    backend.current['measurement'] = {'grid_import_emr_keys': ['own_meter', 'sensor.old']}
+    preview = setup.preview(draft(setup), HARDWARE, {'grid_import': {'sensor.import': ENTERED}})
+    assert setup.apply(preview['token'], HARDWARE)['ok']
+    assert backend.current['adapter']['homeassistant']['grid_import_emr_entity_ids'] == ['sensor.import']
+    assert backend.current['measurement']['grid_import_emr_keys'] == ['own_meter']
+
+
+def test_meters_eos_already_reads_survive_a_setup_without_own_counters(setup_backend):
+    setup, backend = setup_backend
+    visible(backend, load_emr_entity_ids=['sensor.house'])
+    preview = setup.preview(draft(setup), HARDWARE)
+    assert setup.apply(preview['token'], HARDWARE)['ok']
+    assert backend.current['adapter']['provider'] == ['HomeAssistant']
+    assert backend.current['adapter']['homeassistant']['load_emr_entity_ids'] == ['sensor.house']
+
+
+def test_an_eos_without_the_meter_settings_is_set_up_as_before(setup_backend):
+    setup, backend = setup_backend
+    del backend.api['components']['schemas']['AdapterCommonSettings-Input']['properties']['homeassistant']
+    visible(backend, 'sensor.pv_east', 'sensor.pv_west', 'sensor.import')
+    preview = setup.preview(draft(setup), HARDWARE, METERS)
+    assert setup.apply(preview['token'], HARDWARE)['ok']
+    assert backend.current['adapter']['provider'] == []
+
+
+def test_an_own_sensor_eos_never_lists_is_bound_once_eos_reaches_home_assistant(setup_backend):
+    setup, backend = setup_backend
+    own = {'grid_import': {'sensor.eos_energiezentrale_import': OWN}}
+    visible(backend)
+    preview = setup.preview(draft(setup), HARDWARE, own)
+    assert setup.apply(preview['token'], HARDWARE)['ok']
+    assert backend.current['adapter']['provider'] == [] and setup.bound == []
+    visible(backend, 'sensor.anything')
+    preview = setup.preview(draft(setup), HARDWARE, own)
+    assert setup.bound == []
+    assert setup.apply(preview['token'], HARDWARE)['ok']
+    assert backend.current['adapter']['homeassistant']['grid_import_emr_entity_ids'] == ['sensor.eos_energiezentrale_import']
+    assert setup.bound == ['sensor.eos_energiezentrale_import']
+
+
+def test_the_counters_for_eos_are_chosen_like_those_of_the_energy_slices():
+    east, west = object(), object()
+    site = SimpleNamespace(
+        devices=[({'id': 'e'}, east), ({'id': 'w'}, west)], counter_keys=('battery_charge', 'grid_import', 'solar'),
+        counter_drivers={'solar': [east, west], 'grid_import': [east], 'battery_charge': [east]},
+        sensors={id(east): {'solar': 'sensor.east', 'grid_import': 'sensor.device_import'}, id(west): {}})
+    assert site_meters(site, {}) == {'solar': ['sensor.east', OwnCounter('solar', 'w')], 'grid_import': ['sensor.device_import']}
+    # The sensors of the house win; its PV power is not the one the devices count.
+    assert site_meters(site, {'pv_entity': 'sensor.pv', 'grid_import_energy_entity': 'sensor.house_import'}) == {
+        'grid_import': ['sensor.house_import']}
+    assert site_meters(site, {'pv_entity': 'sensor.pv', 'pv_energy_entity': 'sensor.pv_total'})['solar'] == ['sensor.pv_total']
+    # A single storage whose plugin counts the grid.
+    single = SimpleNamespace(counter_keys=('grid_import', 'grid_export'))
+    assert site_meters(single, {'grid_export_energy_entity': 'sensor.export'}) == {
+        'grid_import': [OwnCounter('grid_import')], 'grid_export': ['sensor.export']}
+    assert site_meters(object(), {}) == {}
+
+
+@pytest.mark.parametrize('settings, keys, bound', [
+    ({}, None, True),
+    ({'load_emr_entity_ids': ['sensor.eos_load']}, ['sensor.eos_load'], True),
+    ({'load_emr_entity_ids': ['sensor.real_meter']}, None, False),
+    ({}, ['meter_fed_by_node_red'], False)])
+def test_a_computed_energy_only_takes_the_place_of_a_missing_meter(setup_backend, settings, keys, bound):
+    setup, backend = setup_backend
+    visible(backend, 'sensor.anything', **settings)
+    backend.current['measurement'] = {'load_emr_keys': keys}
+    preview = setup.preview(draft(setup), HARDWARE, {'load': {'sensor.eos_load': COMPUTED}})
+    assert setup.apply(preview['token'], HARDWARE)['ok']
+    assert (backend.current['adapter']['homeassistant'].get('load_emr_entity_ids') == ['sensor.eos_load']) is bound
+    assert backend.current['measurement'] == {'load_emr_keys': keys}
+
+
+def test_a_counter_entered_later_replaces_the_computed_energy(setup_backend):
+    setup, backend = setup_backend
+    visible(backend, 'sensor.import', grid_import_emr_entity_ids=['sensor.eos_import'])
+    backend.current['measurement'] = {'grid_import_emr_keys': ['sensor.eos_import']}
+    preview = setup.preview(draft(setup), HARDWARE, {'grid_import': {'sensor.import': ENTERED}})
+    assert setup.apply(preview['token'], HARDWARE)['ok']
+    assert backend.current['adapter']['homeassistant']['grid_import_emr_entity_ids'] == ['sensor.import']
+    assert backend.current['measurement']['grid_import_emr_keys'] == []

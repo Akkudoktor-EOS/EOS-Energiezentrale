@@ -142,11 +142,13 @@ class EnergyCoordinator(DataUpdateCoordinator):
                     self.app.record_failure("accounting", error)
             try:
                 result['energy_slices'] = self.energy_slices.observe(self.accounting.current)
+                result['energy_totals'] = self.energy_slices.totals()
                 self.report_success('energy_slices')
             except (OSError, sqlite3.Error, ValueError, TypeError, KeyError) as error:
                 # A comparison next to the ledger: its failure stops neither control nor accounting
                 # and is no notice of the panel; the log and the diagnostics name it.
                 result['energy_slices'] = None
+                result['energy_totals'] = {}
                 self.report_failure('energy_slices', error, 'energy_slices')
             # Appliances come after storage and vehicles and only reserve import for a start.
             result['appliances'] = self.appliances.tick(now)

@@ -38,8 +38,12 @@ def slice_inputs(live, times, states, options, now, samples=None, plugin_counter
     readings = {key: [value, _time(stamps.get(key))] if value is not None and _time(stamps.get(key)) else None
                 for key, value in values.items()}
     counters, sources = {}, {}
+    pv = options.get('pv_entity') or ''
     for name, (source, item) in (plugin_counters or {}).items():
-        sources[name] = 'plugin:' + source
+        if name == 'solar' and pv and not pv.startswith('@'):
+            # The PV power is a sensor of the house, which the devices may only be a part of.
+            continue
+        sources[name] = source if source.startswith('sensor:') else 'plugin:' + source
         counters[name] = [item.value, _time(item.sample)] if item is not None and _time(item.sample) else None
     for name, option in COUNTER_OPTIONS.items():
         entity = options.get(option)

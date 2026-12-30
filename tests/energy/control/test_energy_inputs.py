@@ -1,7 +1,9 @@
 """What a control cycle hands to the energy slices: readings with the report time of their source."""
+from dataclasses import replace
 from datetime import timedelta
+import json
 
-from custom_components.eos_energiezentrale.energy.sdk import BatteryReading
+from custom_components.eos_energiezentrale.energy.sdk import BatteryReading, Measurement
 
 from helpers.common import NOW
 from helpers.controller import ControllerCase, FleetCase, definitions, state, wallbox
@@ -36,6 +38,19 @@ class ControllerEnergyInputsTest(ControllerCase):
                          {'solar': [18250.4, NOW.isoformat()], 'grid_import': None, 'car': None})
         self.assertNotIn('runtime', self.app.errors)
 
+    def test_the_counters_of_the_devices_are_shown_even_when_a_sensor_counts_for_the_slices(self):
+        self.config.options.update(grid_import_energy_entity='sensor.import_total')
+        self.battery.counter_keys, self.box.counter_keys = ('grid_import', 'grid_export'), ('car',)
+        self.battery.counter_source = self.box.counter_source = lambda key: 'device'
+        self.battery.read.return_value = BatteryReading(50, 0, 0, counters={'grid_import': Measurement(8453.9, NOW)})
+        self.box.read.return_value = replace(wallbox(), counters={'car': Measurement(6863.2, NOW)})
+        self.ha.states.return_value = {**self.states(), 'sensor.import_total': state(12, 'kWh')}
+        self.app.tick(LATER, 1)
+        self.assertEqual(self.app.snapshot(LATER)['device_counters'],
+                         {'site': {'grid_import': 8453.9, 'grid_export': None}, 'devices': {'primary': {}}, 'vehicles': {'': 6863.2}})
+        self.assertEqual(self.app.energy_inputs['counters'],
+                         {'grid_import': [12, NOW.isoformat()], 'grid_export': None, 'car': [6863.2, NOW.isoformat()]})
+
     def test_a_stale_grid_reading_is_handed_on_as_missing(self):
         self.ha.states.return_value = {**self.states(), 'sensor.grid': state(350, when=NOW - timedelta(minutes=5))}
         self.app.tick(LATER, 1)
@@ -53,3 +68,16 @@ class FleetEnergyInputsTest(FleetCase):
         self.assertEqual(inputs['readings']['car'], [3000.0, (NOW - timedelta(seconds=10)).isoformat()])
         self.assertEqual((inputs['readings']['grid'], inputs['time']), ([-6000.0, NOW.isoformat()], NOW.isoformat()))
         self.assertEqual(inputs['expected'], ['solar', 'grid', 'battery_charge', 'battery_discharge', 'car', 'house_total'])
+        self.assertEqual(app.snapshot(NOW)['device_counters'], {'site': {}, 'devices': {'primary': {}}, 'vehicles': {'first': None, 'second': None}})
+
+    def test_every_car_has_its_own_counter_and_the_sum_needs_all_of_them(self):
+        rows = definitions()
+        rows[0]['energy_entity'], rows[1]['energy_entity'] = 'sensor.first_total', 'sensor.second_total'
+        app, ha, _, _ = self.setup_fleet(vehicles=json.dumps(rows))
+        ha.rows.update({'sensor.first_total': state(100, 'kWh'), 'sensor.second_total': state(50000, 'Wh')})
+        app.tick(NOW, 0)
+        self.assertEqual(app.energy_inputs['counters'], {'car': [150, NOW.isoformat()]})
+        self.assertEqual(app.energy_inputs['counter_sources'], {'car': 'sensor:sensor.first_total+sensor:sensor.second_total'})
+        ha.rows['sensor.second_total'] = state('unavailable', 'kWh')
+        app.tick(NOW, 0)
+        self.assertEqual(app.energy_inputs['counters'], {'car': None})

@@ -32,6 +32,9 @@ Konfigurationskonflikte sowie fehlende Schreib-/Speicherbestätigungen werden do
 mit festen Ursachenkennungen erfasst und dedupliziert. Koordinaten, vollständige
 Konfigurationen, Vorschauwerte, Tokens und Anbieterzugangsdaten werden nicht
 protokolliert. Ein Smartphone-Ortungsfehler bleibt ausschließlich im Browser.
+Sieht EOS eingetragene Energiezähler nicht in Home Assistant, nennt
+`eos_meters_not_visible` (INFO) deren Art (`solar`, `grid_import`, `grid_export`), nie die
+Entität; die übrige Einrichtung läuft weiter.
 Die Plansperre nach einer Änderung wird als `setup_plan_pending` im bestehenden
 EOS-Planfehler erfasst und mit einem neuen gültigen Plan behoben.
 

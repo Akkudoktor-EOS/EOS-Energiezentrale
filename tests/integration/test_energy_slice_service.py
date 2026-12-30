@@ -3,17 +3,17 @@ from datetime import datetime, timedelta, timezone
 import json
 from unittest.mock import patch
 
+from custom_components.eos_energiezentrale import sensor
 from custom_components.eos_energiezentrale.bridge import energy_slices
+from custom_components.eos_energiezentrale.bridge.configuration import entry_options
 from custom_components.eos_energiezentrale.config_flow import OptionsFlow, schema_for
-from custom_components.eos_energiezentrale.const import DEFAULTS
 from custom_components.eos_energiezentrale.diagnostics import async_get_config_entry_diagnostics
 from helpers.homeassistant import HomeAssistantCase
 
 T0 = datetime(2026, 11, 18, 17, 0, tzinfo=timezone.utc)
 START = int(T0.timestamp())
 LOGGER = 'custom_components.eos_energiezentrale'
-COUNTER_KEYS = ('pv_energy_entity', 'grid_import_energy_entity', 'grid_export_energy_entity', 'battery_charge_energy_entity',
-                'battery_discharge_energy_entity', 'car_energy_entity', 'heat_energy_entity')
+COUNTER_KEYS = ('pv_energy_entity', 'grid_import_energy_entity', 'grid_export_energy_entity', 'heat_energy_entity')
 
 
 def inputs(second, counters=None):
@@ -48,6 +48,46 @@ class EnergySliceServiceTest(HomeAssistantCase):
         self.assertEqual((hour['slices'], hour['complete'], hour['estimated']), (5, 5, 2))
         self.assertAlmostEqual(hour['wh']['grid_import'], 600 * 300 / 3600, places=6)
         self.assertAlmostEqual(hour['house_wh'], 900 * 300 / 3600, places=6)
+
+    async def test_the_computed_energies_rise_over_a_restart_and_are_gone_while_a_source_is_missing(self):
+        coordinator, app = self.controller()
+        await self.run_polls(coordinator, app, range(0, 90, 5))
+        first = coordinator.data['energy_totals']
+        # 1.2 kW PV and 600 W import for one minute; of the 1.8 kW the car takes 900 W.
+        self.assertEqual(first, {'solar': 0.02, 'grid_import': 0.01, 'grid_export': 0.0, 'load': 0.015})
+        await coordinator.async_stop()
+        coordinator, app = self.controller()
+        app.controllers = []
+        await self.run_polls(coordinator, app, (160,))
+        found = []
+        await sensor.async_setup_entry(self.hass, self.entry, lambda entities, config_subentry_id=None: found.extend(entities))
+        load = next(entity for entity in found if entity.unique_id == f'{self.entry.entry_id}_computed_load')
+        self.assertFalse(load.entity_registry_enabled_default)
+        await self.run_polls(coordinator, app, range(165, 320, 5))
+        self.assertAlmostEqual(coordinator.data['energy_totals']['load'], 5 * 0.015, places=3)
+        self.assertTrue(load.available)
+        self.assertAlmostEqual(load.native_value, 5 * 0.015, places=3)
+        for second in range(320, 900, 5):
+            values = inputs(second)
+            values['readings']['solar'] = None
+            app.energy_inputs = values
+            await self.poll(coordinator)
+        # Without PV the load is unknown too; the grid is still measured.
+        self.assertEqual(set(coordinator.data['energy_totals']), {'grid_import', 'grid_export'})
+        self.assertFalse(load.available)
+
+    async def test_a_state_without_totals_continues_and_damaged_totals_are_set_aside(self):
+        coordinator, app = self.controller()
+        await self.run_polls(coordinator, app, range(0, 90, 5))
+        await coordinator.async_stop()
+        saved = self.saved()
+        for totals, kept in ((None, True), ({'load': -1}, False), ({'other': 1}, False)):
+            state = {key: value for key, value in saved.items() if key != 'totals'}
+            (self.directory / energy_slices.FILE).write_text(
+                json.dumps(state if totals is None else {**state, 'totals': totals}), encoding='utf-8')
+            service = energy_slices.EnergySliceService(self.controller()[0])
+            service.open()
+            self.assertEqual((bool(service.hours.hours), service.energy.kwh['load']), (kept, 0))
 
     async def test_without_a_regular_stop_at_most_the_save_interval_is_lost(self):
         coordinator, app = self.controller()
@@ -154,25 +194,29 @@ class EnergyCounterOptionsTest(HomeAssistantCase):
         flow.hass, flow.handler, flow.context = self.hass, self.entry.entry_id, {'entry_id': self.entry.entry_id}
         return flow
 
-    async def test_counters_are_optional_pickers_and_a_cleared_one_is_no_longer_used(self):
-        form = await self.flow().async_step_energy_counters()
-        self.assertEqual([str(key) for key in form['data_schema'].schema], list(COUNTER_KEYS))
-        self.assertEqual(schema_for('energy_counters', DEFAULTS)({}), {})
-        result = await self.flow().async_step_energy_counters({'pv_energy_entity': 'sensor.pv_total', 'car_energy_entity': 'sensor.wallbox_total'})
+    async def test_house_counters_stand_next_to_their_power_and_a_cleared_one_is_no_longer_used(self):
+        form = await self.flow().async_step_house_sensors()
+        keys = [str(key) for key in form['data_schema'].schema]
+        for power, counters in (('pv_entity', ['pv_energy_entity']), ('heat_entity', ['heat_energy_entity']),
+                                ('grid_power_sign', ['grid_import_energy_entity', 'grid_export_energy_entity'])):
+            at = keys.index(power) + 1
+            self.assertEqual(keys[at:at + len(counters)], counters)
+        base = schema_for('house_sensors', entry_options(self.entry))({})
+        result = await self.flow().async_step_house_sensors({**base, 'pv_energy_entity': 'sensor.pv_total', 'heat_energy_entity': 'sensor.heat_total'})
         self.assertEqual(result['type'], 'create_entry')
         self.assertEqual({key: result['data'][key] for key in COUNTER_KEYS},
-                         {**dict.fromkeys(COUNTER_KEYS, ''), 'pv_energy_entity': 'sensor.pv_total', 'car_energy_entity': 'sensor.wallbox_total'})
+                         {**dict.fromkeys(COUNTER_KEYS, ''), 'pv_energy_entity': 'sensor.pv_total', 'heat_energy_entity': 'sensor.heat_total'})
         self.hass.config_entries.async_update_entry(self.entry, options=result['data'])
-        form = await self.flow().async_step_energy_counters()
-        suggested = {str(key): key.description.get('suggested_value') for key in form['data_schema'].schema}
+        form = await self.flow().async_step_house_sensors()
+        suggested = {str(key): (key.description or {}).get('suggested_value') for key in form['data_schema'].schema}
         self.assertEqual((suggested['pv_energy_entity'], suggested['grid_import_energy_entity']), ('sensor.pv_total', None))
         # The form leaves a cleared picker out.
-        result = await self.flow().async_step_energy_counters({'car_energy_entity': 'sensor.wallbox_total'})
-        self.assertEqual((result['data']['pv_energy_entity'], result['data']['car_energy_entity']), ('', 'sensor.wallbox_total'))
+        result = await self.flow().async_step_house_sensors({**base, 'heat_energy_entity': 'sensor.heat_total'})
+        self.assertEqual((result['data']['pv_energy_entity'], result['data']['heat_energy_entity']), ('', 'sensor.heat_total'))
 
     async def test_a_counter_for_two_energies_or_no_sensor_is_rejected(self):
-        for values in ({'grid_import_energy_entity': 'sensor.meter', 'grid_export_energy_entity': 'sensor.meter'},
-                       {'pv_energy_entity': 'switch.pv'}, {'heat_energy_entity': 'sensor.Heat Total'}):
-            result = await self.flow().async_step_energy_counters(values)
-            self.assertEqual(result['type'], 'form', values)
-            self.assertTrue(result['errors'], values)
+        base = schema_for('house_sensors', entry_options(self.entry))({})
+        for values, error in (({'grid_import_energy_entity': 'sensor.meter', 'grid_export_energy_entity': 'sensor.meter'}, 'counter_twice'),
+                              ({'pv_energy_entity': 'switch.pv'}, 'invalid_config'), ({'heat_energy_entity': 'sensor.Heat Total'}, 'invalid_config')):
+            result = await self.flow().async_step_house_sensors({**base, **values})
+            self.assertEqual((result['type'], result['errors']), ('form', {'base': error}), values)

@@ -290,10 +290,10 @@ def fill_draft(loaded, answers):
     return draft
 
 
-def configure(setup, hardware, location, answers, before_write=lambda: None):
+def configure(setup, hardware, location, answers, before_write=lambda: None, meters=None):
     """Write the answers to EOS through preview and apply (blocking, executor)."""
     loaded = setup.load(hardware, location)
-    token = setup.preview(fill_draft(loaded, answers), hardware)['token']
+    token = setup.preview(fill_draft(loaded, answers), hardware, meters)['token']
     return setup.apply(token, hardware, before_write)
 
 
@@ -418,11 +418,11 @@ def failure(error):
     return {'valid': False, 'reasons': ['setup_rejected'], 'missing': [], 'detail': None}
 
 
-def run(setup, url, hardware, location, answers, before_write=lambda: None):
+def run(setup, url, hardware, location, answers, before_write=lambda: None, meters=None):
     """Apply, plan and check (blocking, executor); never raises for EOS failures."""
     try:
         setup.refuse_external()
-        configure(setup, hardware, location, answers, before_write)
+        configure(setup, hardware, location, answers, before_write, meters)
         plan = optimize(url)
     except (BackendError, OSError, ValueError) as error:
         _LOGGER.warning('Guided setup did not end with a plan: reason=%s',

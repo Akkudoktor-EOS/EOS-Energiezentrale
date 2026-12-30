@@ -26,7 +26,7 @@ from .plugin_registry import describe
 from .alignment import ChargeTransitionDisplay, report_times
 from ..sdk.measurements import CAR_SOC_MAX_AGE_S
 from ..measurements.sources import resolve_sources
-from ..measurements.plugin_counters import plugin_counters
+from ..measurements.plugin_counters import counter_values, plugin_counters, site_values
 from ..measurements.slice_inputs import slice_inputs
 from ..vehicles.limits import (
     VEHICLE_MAX_W, charging_profile, fixed_phases, optional_charger, plan_power, reported_box, vehicle_box,
@@ -180,6 +180,8 @@ class Controller:
         self.pv_availability = PVAvailability()
         self.flow_display = {}
         self.energy_inputs = None
+        # Energy counters of the devices themselves (kWh) for their entities, whatever the slices use.
+        self.device_counters = {}
         settings=getattr(config,"options",{})
         self.flow_alignment=ChargeTransitionDisplay(settings.get("display_hold_s",900),settings.get("display_transition_s",30))
         self.display_values = DisplayValues(getattr(config,"options",{}).get("display_hold_s",900))
@@ -1857,9 +1859,11 @@ class Controller:
                            wallbox_ids if isinstance(wallbox_ids,Mapping) else {},now)
         self.flow_display=self.flow_alignment.update(live,times,now,car_enabled,heat_enabled,self.display,expected_car_w=self.commanded_car_w if 'vehicle' in self.real_domains() else None,command_at=self.last_write)
         # Accounting on time slices (bridge/energy_slices.py); never read by control.
+        site_counters, box_counters = plugin_counters(self.config.battery, battery), plugin_counters(self.config.wallbox, box)
+        self.device_counters = {**site_values(self.config.battery, battery), 'vehicles': {'': counter_values(box_counters).get('car')}}
         self.energy_inputs = slice_inputs(live, times, states, opts, now, {
             'battery_charge': battery.charge_sample, 'battery_discharge': battery.discharge_sample, 'car': box.sample},
-            {**plugin_counters(self.config.battery, battery), **plugin_counters(self.config.wallbox, box)})
+            {**site_counters, **box_counters})
         battery_order = self.order_for(opts["battery_resource"], now)
         car_order = self.order_for(opts["vehicle_resource"], now) if car_enabled else None
         live["battery_mode"] = battery_order.mode if battery_order else None
@@ -2511,6 +2515,7 @@ class Controller:
                     "assignment": self.assignment_view(),
                     "vehicle_plan_hold": self.plan_hold_since is not None,
                     "power_reference":power_references(opts,self.live,getattr(self.config.wallbox,"features",None)),
+                    "device_counters": deepcopy(self.device_counters),
                     "heat_load_configured":bool(opts.get("heat_load_entity")), "live": dict(self.live), "display": dict(self.display), "flow_display": dict(self.flow_display), "settings": dict(self.config.daily),
                     "battery_limits": {
                         "managed": self.battery_sync_managed(),

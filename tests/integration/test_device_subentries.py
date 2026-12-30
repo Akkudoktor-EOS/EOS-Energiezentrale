@@ -153,12 +153,12 @@ class Storages(SubentryCase):
             # One signed power sensor is asked for; a sensor per direction, the sign and the unit are collapsed, as
             # are the values of the storage's own inverter, which would duplicate the house values.
             self.assertEqual({str(key) for key in form['data_schema'].schema},
-                             {'soc', 'battery_power', 'advanced', 'inverter_values'})
+                             {'soc', 'battery_power', 'counter_battery_charge', 'counter_battery_discharge', 'advanced', 'inverter_values'})
             self.assertEqual({str(key) for key in fields(form, 'advanced').schema.schema},
                              {'soc_scale', 'battery_power_sign', 'charge_power', 'discharge_power'})
             inverter = fields(form, 'inverter_values')
             self.assertEqual(({str(key) for key in inverter.schema.schema}, inverter.options['collapsed']),
-                             ({'solar', 'inverter_ac', 'grid', 'grid_source'}, True))
+                             ({'solar', 'inverter_ac', 'grid', 'grid_source', 'counter_solar', 'counter_grid_import', 'counter_grid_export'}, True))
             form = await flow.async_step_measurements({
                 'soc': GENERIC['soc'], 'inverter_values': {'grid_source': False},
                 'advanced': {key: GENERIC[key] for key in ('charge_power', 'discharge_power')}})
@@ -294,7 +294,8 @@ class Storages(SubentryCase):
                          {'soc': soc, 'charge_power': charge, 'discharge_power': discharge, 'battery_power': None})
         # The device has a sensor per direction and no signed one: those are shown, the signed one is collapsed.
         self.assertEqual({str(key) for key in form['data_schema'].schema},
-                         {'soc', 'charge_power', 'discharge_power', 'advanced', 'inverter_values'})
+                         {'soc', 'charge_power', 'discharge_power', 'counter_battery_charge',
+                          'counter_battery_discharge', 'advanced', 'inverter_values'})
         # Optional fields stay empty: the device would report them twice. The PV power is no charging power.
         self.assertEqual((shown['solar'], shown['grid']), (None, None))
         await flow.async_step_measurements({'soc': soc, 'charge_power': charge, 'discharge_power': discharge,
@@ -352,7 +353,8 @@ class Storages(SubentryCase):
         form = await flow.async_step_basics({'name': 'Hybrid', 'capacity_kwh': 10, 'charge_kw': 5, 'discharge_kw': 5})
         top = {str(key) for key in form['data_schema'].schema}
         self.assertTrue({'soc', 'charge_power', 'discharge_power', 'solar', 'inverter_ac'} <= top, top)
-        self.assertEqual({str(key) for key in fields(form, 'inverter_values').schema.schema}, {'grid', 'grid_source'})
+        self.assertEqual({str(key) for key in fields(form, 'inverter_values').schema.schema},
+                         {'grid', 'grid_source', 'counter_grid_import', 'counter_grid_export'})
         shown = {key: suggested(marker) for key, (marker, _) in form_fields(form).items()}
         self.assertEqual({key: shown[key] for key in ('soc', 'charge_power', 'discharge_power', 'solar', 'inverter_ac')},
                          {'soc': soc, 'charge_power': charge, 'discharge_power': discharge, 'solar': pv, 'inverter_ac': ac})
@@ -614,7 +616,8 @@ class Storages(SubentryCase):
                              'capacity_wh': 10000, 'charge_w': 5000, 'discharge_w': 5000, 'parameters': {'host': 'main.local'}})
         flow, form = await self.through_basics('inverter', 'generic', name='Main')
         self.assertEqual(flow.data['id'], 'main_2')
-        self.assertEqual(set(form_fields(form)), {'solar', 'inverter_ac', 'grid', 'grid_source'})
+        self.assertEqual(set(form_fields(form)), {'solar', 'inverter_ac', 'grid', 'grid_source', 'counter_solar',
+                                                  'counter_grid_import', 'counter_grid_export'})
         result = await flow.async_step_measurements({'grid_source': True, 'solar': 'sensor.pv', 'inverter_ac': 'sensor.ac',
                                                      'grid': 'sensor.grid'})
         self.assertEqual(result['errors'], {'base': 'invalid_config'})
@@ -739,7 +742,7 @@ class Vehicles(SubentryCase):
             self.assertEqual(form['step_id'], 'control')
             # What the wallbox is read with is asked; what it is controlled with is collapsed.
             self.assertEqual([str(key) for key in form['data_schema'].schema],
-                             ['power', 'status', 'plugged', 'soc', 'max_current_a', 'max_phases', 'advanced'])
+                             ['power', 'energy_entity', 'status', 'plugged', 'soc', 'max_current_a', 'max_phases', 'advanced'])
             self.assertTrue(set(WALLBOX_CONTROLS) <= {str(key) for key in fields(form, 'advanced').schema.schema})
             self.assertIn('input_boolean', form_fields(form)['enable'][1].config['domain'])
             # EOS has no vehicle to take over: the new resource is not asked for.

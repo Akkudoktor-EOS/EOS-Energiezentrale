@@ -10,6 +10,8 @@ from ..energy.control.devices import DeviceSite
 from ..energy.control.settings import save
 from ..energy.eos.measurements import MeasurementSync
 from ..energy.eos.setup import EOSSetup, rejected
+from ..energy.measurements.plugin_counters import site_meters
+from .counter_meters import meter_entities, turn_on
 from ..energy.vehicles.limits import current_steps, optional_charger, plan_power
 
 ALLOWED_FIELDS = {'load': {'operation'}, 'preview': {'operation', 'draft'},
@@ -73,6 +75,19 @@ class Commissioning:
                 rows.append(row)
         return rows
 
+    def meters(self):
+        """The energy counters of the site for EOS (``EOSSetup.meters``); in the event loop.
+
+        Before the first setup ends the integration has no sensors of its own yet."""
+        config, slices = self.coordinator.app.config, getattr(self.coordinator, 'energy_slices', None)
+        return meter_entities(getattr(self.coordinator, 'hass', None), getattr(self.coordinator, 'entry', None),
+                              site_meters(getattr(config.battery, 'driver', config.battery), config.options),
+                              slices.totals() if slices is not None else ())
+
+    def turn_on_meters(self):
+        """Turn on the own energy sensors EOS now reads (event loop)."""
+        turn_on(self.coordinator.hass, self.setup.bound)
+
     def reset(self):
         """Persist a plan barrier before a possibly successful external configuration write."""
         coordinator = self.coordinator
@@ -103,6 +118,8 @@ class Commissioning:
             location = {'latitude': coordinator.hass.config.latitude, 'longitude': coordinator.hass.config.longitude,
                         'timezone': app.config.options['timezone']}
 
+            meters = self.meters() if operation == 'preview' else {}
+
             def run():
                 with app.lock:
                     hardware = self.hardware()
@@ -111,13 +128,16 @@ class Commissioning:
                     if operation == 'load':
                         return self.setup.load(hardware, location)
                     if operation == 'preview':
-                        return self.setup.preview(values['draft'], hardware)
+                        return self.setup.preview(values['draft'], hardware, meters)
                     if values['confirm'] is not True:
                         rejected('invalid_type')
                     return self.setup.apply(values['token'], hardware, self.reset)
 
             try:
-                return await coordinator.hass.async_add_executor_job(run)
+                result = await coordinator.hass.async_add_executor_job(run)
+                if operation == 'apply':
+                    self.turn_on_meters()
+                return result
             finally:
                 if operation == 'apply':
                     await coordinator.publish_snapshot()
