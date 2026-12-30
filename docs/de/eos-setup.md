@@ -89,8 +89,9 @@ nicht: sie gelangen erst mit der laufenden Integration zu EOS.
    den Adapter `HomeAssistant` eingeschaltet. Er bleibt auch an, wenn EOS darüber schon
    Zähler liest. Für einen Zähler, den ein Geräte-Plugin liest, trägt er den eigenen
    Zählersensor der Energiezentrale ein und schaltet ihn nach dem Übertragen ein. Ohne Zähler
-   nimmt er die berechnete Energie (PV, Netzbezug, Netzeinspeisung, Verbrauch ohne Auto), sofern
-   EOS dafür nicht schon einen anderen Zähler hat. Andere Zuordnungen dieses Adapters (`device_measurement_entity_ids`,
+   nimmt er die berechnete Energie (PV, Netzbezug, Netzeinspeisung, Hausverbrauch), sofern
+   EOS dafür nicht schon einen anderen Zähler hat; beim Hausverbrauch ersetzt er ihn, wenn EOS ein Auto plant
+   (siehe [Messwerte an EOS übertragen](setup.md#messwerte-an-eos-übertragen)). Andere Zuordnungen dieses Adapters (`device_measurement_entity_ids`,
    `config_entity_ids`) ändert der Assistent nicht; sind sie gesetzt, wirken sie weiter.
 7. **Prüfen & übertragen:** Änderungen vergleichen, bestätigen und in EOS
    übernehmen. EOS muss die Werte, wirksamen Profilgrenzen und die dauerhafte

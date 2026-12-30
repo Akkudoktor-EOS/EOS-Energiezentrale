@@ -3260,14 +3260,16 @@
           "pv_energy_entity": "Contador: energía FV producida (kWh, opcional)",
           "grid_import_energy_entity": "Contador: importación de la red (kWh, opcional)",
           "grid_export_energy_entity": "Contador: exportación a la red (kWh, opcional)",
-          "heat_energy_entity": "Contador: consumo de la bomba de calor (kWh, opcional)"
+          "heat_energy_entity": "Contador: consumo de la bomba de calor (kWh, opcional)",
+          "load_energy_entity": "Contador: consumo de la casa sin coche ni bomba de calor (kWh, opcional)"
         },
         "data_description": {
           "grid_power_sign": "Por defecto: consumo de red positivo, inyección negativa. Si tu contador cuenta al revés, elige «Inyección positiva»: la Energiezentrale invierte entonces el valor por sí misma, y la visualización, el control y la contabilidad siguen igual.",
           "pv_energy_entity": "El contador total que corresponde a esta potencia y solo aumenta (Wh, kWh o MWh), por ejemplo del panel de energía. La ventaja: permite evaluaciones más precisas, porque un contador también registra la energía entre dos lecturas de potencia. Déjalo vacío si no tienes ninguno o si el equipo lo proporciona él mismo.",
           "grid_import_energy_entity": "El contador total de la acometida, que solo aumenta (Wh, kWh o MWh). Indícalo en un solo lugar. La ventaja: permite evaluaciones más precisas, porque un contador también registra la energía entre dos lecturas de potencia. Déjalo vacío si no tienes ninguno o si el equipo lo proporciona él mismo.",
           "grid_export_energy_entity": "El contador total de la acometida, que solo aumenta (Wh, kWh o MWh). Indícalo en un solo lugar. La ventaja: permite evaluaciones más precisas, porque un contador también registra la energía entre dos lecturas de potencia. Déjalo vacío si no tienes ninguno o si el equipo lo proporciona él mismo.",
-          "heat_energy_entity": "El contador total que corresponde a esta potencia y solo aumenta (Wh, kWh o MWh), por ejemplo del panel de energía. La ventaja: permite evaluaciones más precisas, porque un contador también registra la energía entre dos lecturas de potencia. Déjalo vacío si no tienes ninguno o si el equipo lo proporciona él mismo."
+          "heat_energy_entity": "El contador total que corresponde a esta potencia y solo aumenta (Wh, kWh o MWh), por ejemplo del panel de energía. La ventaja: permite evaluaciones más precisas, porque un contador también registra la energía entre dos lecturas de potencia. Déjalo vacío si no tienes ninguno o si el equipo lo proporciona él mismo.",
+          "load_energy_entity": "Solo para EOS: un contador total (Wh, kWh o MWh) que no incluye el coche ni la bomba de calor, porque EOS los planifica por separado. Si EOS no planifica la bomba de calor, esta debe estar incluida. El asistente de EOS lo indica en EOS como consumo de la casa. Déjalo vacío si no tienes un contador así: entonces usa el valor que calcula la Energiezentrale."
         }
       },
       "grid_limits": {
@@ -4138,6 +4140,9 @@
       },
       "computed_load": {
         "name": "Consumo sin coche (calculado)"
+      },
+      "computed_house": {
+        "name": "Consumo de la casa sin coche ni bomba de calor (calculado)"
       },
       "counter_grid_import": {
         "name": "Importación de la red (contador)"

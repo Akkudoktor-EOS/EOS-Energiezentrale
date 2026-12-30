@@ -44,7 +44,7 @@ SENSOR_OPTIONS = frozenset(item[0] for item in SOURCES.values())
 # house and stand next to its power sensors; storages and PV inverters keep theirs in their device row.
 SITE_COUNTER_OPTIONS = {
     "solar": "pv_energy_entity", "grid_import": "grid_import_energy_entity", "grid_export": "grid_export_energy_entity",
-    "heat": "heat_energy_entity",
+    "heat": "heat_energy_entity", "load": "load_energy_entity",
 }
 # The counter of a wallbox comes from its vehicle (``energy_entity``).
 COUNTER_OPTIONS = {**SITE_COUNTER_OPTIONS, "car": "car_energy_entity"}

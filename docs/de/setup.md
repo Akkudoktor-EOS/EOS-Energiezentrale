@@ -589,7 +589,7 @@ Energiezentrale, etwa „Netzbezug (Zähler)“, und schaltet ihn ein, falls er 
 | PV-Energie (bei mehreren Geräten jeder Zähler einzeln) | `pv_production_emr_entity_ids` |
 | Netzbezug | `grid_import_emr_entity_ids` |
 | Netzeinspeisung | `grid_export_emr_entity_ids` |
-| Verbrauch ohne Auto (nur berechnet) | `load_emr_entity_ids` |
+| Hausverbrauch ohne Auto und, falls EOS sie plant, ohne Wärmepumpe | `load_emr_entity_ids` |
 
 Mit dem PV-Zähler kann EOS seine PV-Prognose kalibrieren (`PVForecastAkkudoktorLocal`, in EOS
 einzuschalten), mit dem Verbrauch die Lastprognose (`LoadAkkudoktorAdjusted`, in EOS zu wählen);
@@ -597,11 +597,20 @@ die Netzzähler speichert EOS nur.
 
 **Ohne Zähler** nimmt der Assistent die Energie, die die Energiezentrale aus den Leistungswerten
 berechnet: die Sensoren „PV-Energie (berechnet)“, „Netzbezug (berechnet)“, „Netzeinspeisung
-(berechnet)“ und „Verbrauch ohne Auto (berechnet)“. Sie sind aus, bis der Assistent sie einträgt,
+(berechnet)“, „Verbrauch ohne Auto (berechnet)“ und „Hausverbrauch ohne Auto und Wärmepumpe
+(berechnet)“. Sie sind aus, bis der Assistent sie einträgt,
 zählen ab dem ersten Lauf dieser Version und laufen nach einem Neustart weiter. Der Verbrauch
-enthält die Wärmepumpe, nicht aber das Auto, das EOS getrennt plant.
+ohne Auto enthält die Wärmepumpe; plant EOS sie selbst, trägt der Assistent den Hausverbrauch ohne
+sie ein. Dafür muss die Leistung der Wärmepumpe gemessen werden (`heat_entity`).
 
-- Berechnete Werte ersetzen keinen Zähler: Liest EOS für eine Energie schon einen anderen Zähler
+**Hausverbrauch.** Was EOS selbst plant, darf der Zähler nicht enthalten, sonst zählt es doppelt.
+Einen Zähler ohne Auto und Wärmepumpe gibst du unter **Konfigurieren → Messwerte des Hauses** an
+(`load_energy_entity`); der Assistent reicht ihn durch. Ohne ihn trägt er den berechneten Wert ein
+und ersetzt damit auch einen Zähler, der in EOS schon steht, sobald EOS ein Auto oder die
+Wärmepumpe plant: Ob dieser sie mitzählt, ist ihm nicht anzusehen. Weitere Messschlüssel unter
+`measurement.load_emr_keys` entfernt er dabei, weil EOS alle addiert. Die Vorschau zeigt beides.
+
+- Sonst ersetzen berechnete Werte keinen Zähler: Liest EOS für eine Energie schon einen anderen Zähler
   oder steht dort ein anderer Messschlüssel, bleibt er. Ein später eingetragener Zähler ersetzt
   den berechneten Wert beim nächsten Durchlauf.
 - Fehlt eine Leistung, ist der Sensor nicht verfügbar, statt stillzustehen; angeboten wird nur, was

@@ -688,13 +688,16 @@ class EOSSetup:
         return {**({'base_url': url} if url and url != stored.rstrip('/') else {}), **({'token': token} if token else {})}
 
     @staticmethod
-    def meters(current, meters, schema, api, access_given=False):
+    def meters(current, meters, schema, api, planned=(), access_given=False):
         """The energy meters of EOS, and its adapters: all off, except Home Assistant while EOS reads meters through it.
 
         ``meters`` ({name: {entity: kind}}) are the energies of the Energiezentrale. EOS gets those it can see
         in Home Assistant and then reads them itself; they replace the former meters, as EOS adds up all of a list.
         A computed energy is no meter: it never replaces one EOS has. Without a counter here the meters EOS
-        already reads stay. With a token just given (``access_given``) EOS cannot have seen anything yet: the
+        already reads stay. The load is the exception: what EOS plans on its own (``planned``: 'car', 'heat')
+        counts twice in a meter of the whole house, and nothing tells whether a foreign meter leaves it out. Then
+        the computed load takes its place: 'house', without the heat pump, while EOS plans that one, else 'load'.
+        A counter for the load the user entered wins over both. With a token just given (``access_given``) EOS cannot have seen anything yet: the
         counters are bound at once, they exist in the Home Assistant this runs in.
         """
         off = {'adapter': {'provider': []}}
@@ -704,11 +707,24 @@ class EOSSetup:
         seen = set(settings.get('homeassistant_entity_ids') or ())
         measured = current.get('measurement') or {}
 
+        meters = dict(meters)
+        house, load = meters.pop('house', {}), meters.get('load', {})
+        own_load = {*house, *(entity for entity, kind in load.items() if kind == COMPUTED)}
+        if 'heat' in planned and (not load or COMPUTED in load.values()):
+            # Without a power of the heat pump there is no load EOS could use; a foreign meter then stays.
+            meters.pop('load', None)
+            if house:
+                meters['load'] = house
+            elif own_load & set(settings.get(METER_SETTINGS['load'] + '_entity_ids') or ()):
+                meters['load'] = {}
+
         def replaced(name, entities):
-            """A computed energy only fills an empty place, or its own."""
+            """A computed energy only fills an empty place, or its own; the load also that of a meter that may count twice."""
             field = METER_SETTINGS[name]
+            if name == 'load' and planned:
+                return True
             present = {*(settings.get(field + '_entity_ids') or ()), *(measured.get(field + '_keys') or ())}
-            return COMPUTED not in entities.values() or not present - set(entities)
+            return COMPUTED not in entities.values() or not present - set(entities) - (own_load if name == 'load' else set())
 
         meters = {name: entities for name, entities in meters.items() if replaced(name, entities)}
         known = {name: list(entities) for name, entities in meters.items()
@@ -727,7 +743,8 @@ class EOSSetup:
             # EOS adds the sensors to its measurement keys but never removes one: a former meter without
             # new readings would leave the sum unknown.
             keys = measured.get(field + '_keys') or []
-            former = set(settings.get(field + '_entity_ids') or ()) - set(entities)
+            # Whatever else counts the load would be added to it.
+            former = set(keys if name == 'load' and entities else settings.get(field + '_entity_ids') or ()) - set(entities)
             if former & set(keys):
                 patch.setdefault('measurement', {})[field + '_keys'] = [key for key in keys if key not in former]
         try:
@@ -748,7 +765,8 @@ class EOSSetup:
             api, schema = self.schema()
             patch = self.build(draft, current, hardware, optimization_layout(schema, api))
             access = self.new_access(draft, current)
-            patch.update(self.meters(current, meters or {}, schema, api, 'token' in access))
+            planned = {'car'} if any(row['kind'] == 'electric_vehicles' for row in hardware) else set()
+            patch.update(self.meters(current, meters or {}, schema, api, planned, 'token' in access))
             if access:
                 patch['adapter'].setdefault('homeassistant', {}).update(access)
             checked_schema(patch, schema, api)

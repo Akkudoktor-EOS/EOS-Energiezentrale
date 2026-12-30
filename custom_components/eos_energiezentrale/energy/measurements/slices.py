@@ -452,10 +452,11 @@ def balance(row):
 class EnergyTotals:
     """Running totals (kWh) of the final slices, like meters: PV, grid import and export, and the load.
 
-    The load is what the site uses without the car, which EOS plans on its own; a heat pump belongs to it.
+    The load is what the site uses without the car, which EOS plans on its own; a heat pump belongs to it. The
+    house is the load without the heat pump, for an EOS that plans that one too; it needs the heat pump's power.
     A total only rises. ``values`` leaves out a total whose last slice had no measurement: standing still
     would say that no energy flowed."""
-    NAMES = ('solar', 'grid_import', 'grid_export', 'load')
+    NAMES = ('solar', 'grid_import', 'grid_export', 'load', 'house')
 
     def __init__(self, state=None):
         state = {} if state is None else state
@@ -471,6 +472,8 @@ class EnergyTotals:
         result = balance(row)
         if result['complete']:
             found['load'] = (result['house_wh'] or 0.) + (result['heat_wh'] or 0.)
+            if 'heat' in row['expected'] and result['heat_wh'] is not None:
+                found['house'] = result['house_wh']
         for name, energy in found.items():
             self.kwh[name] += energy / 1000
         self.measured = frozenset(found)

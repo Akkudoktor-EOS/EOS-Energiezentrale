@@ -74,8 +74,9 @@ class OwnCounter:
 
 
 def site_meters(driver, options):
-    """{'solar', 'grid_import', 'grid_export': [counter sensor or OwnCounter]}, chosen as ``slice_inputs`` does:
-    the sensor of the house wins, and the PV of the devices needs a counter at every device."""
+    """{'solar', 'grid_import', 'grid_export', 'load': [counter sensor or OwnCounter]}, chosen as ``slice_inputs``
+    does: the sensor of the house wins, and the PV of the devices needs a counter at every device. Only the user
+    can name a counter for the load, as no device counts it."""
     groups, pv = getattr(driver, 'counter_drivers', None), options.get('pv_entity') or ''
     rows = {id(item): row['id'] for row, item in _listed(driver)}
     result = {}
@@ -87,6 +88,8 @@ def site_meters(driver, options):
             sensors = getattr(driver, 'sensors', {}) if isinstance(groups, dict) else {}
             result[name] = [sensors.get(id(item), {}).get(name) or OwnCounter(name, None if name in GRID else rows[id(item)])
                             for item in members]
+    if options.get(SITE_COUNTER_OPTIONS['load']):
+        result['load'] = [options[SITE_COUNTER_OPTIONS['load']]]
     return result
 
 

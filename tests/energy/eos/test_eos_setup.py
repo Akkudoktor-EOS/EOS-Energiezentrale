@@ -734,6 +734,8 @@ def test_the_counters_for_eos_are_chosen_like_those_of_the_energy_slices():
     assert site_meters(single, {'grid_export_energy_entity': 'sensor.export'}) == {
         'grid_import': [OwnCounter('grid_import')], 'grid_export': ['sensor.export']}
     assert site_meters(object(), {}) == {}
+    # No device counts the load of the house; a counter the user names is handed on.
+    assert site_meters(object(), {'load_energy_entity': 'sensor.house_only'}) == {'load': ['sensor.house_only']}
 
 
 @pytest.mark.parametrize('settings, keys, bound', [
@@ -745,10 +747,52 @@ def test_a_computed_energy_only_takes_the_place_of_a_missing_meter(setup_backend
     setup, backend = setup_backend
     visible(backend, 'sensor.anything', **settings)
     backend.current['measurement'] = {'load_emr_keys': keys}
-    preview = setup.preview(draft(setup), HARDWARE, {'load': {'sensor.eos_load': COMPUTED}})
-    assert setup.apply(preview['token'], HARDWARE)['ok']
+    hardware = [row for row in HARDWARE if row['kind'] != 'electric_vehicles']
+    values = setup.load(hardware, LOCATION)['draft']
+    preview = setup.preview(values, hardware, {'load': {'sensor.eos_load': COMPUTED}})
+    assert setup.apply(preview['token'], hardware)['ok']
     assert (backend.current['adapter']['homeassistant'].get('load_emr_entity_ids') == ['sensor.eos_load']) is bound
     assert backend.current['measurement'] == {'load_emr_keys': keys}
+
+
+@pytest.mark.parametrize('load, bound', [
+    ({'sensor.eos_load': COMPUTED}, 'sensor.eos_load'), ({'sensor.house_only': ENTERED}, 'sensor.house_only')])
+def test_a_load_meter_that_may_contain_the_planned_car_is_replaced_with_all_that_adds_to_it(setup_backend, load, bound):
+    setup, backend = setup_backend
+    visible(backend, 'sensor.whole_house', 'sensor.house_only', load_emr_entity_ids=['sensor.whole_house'],
+            pv_production_emr_entity_ids=['sensor.real_pv'])
+    backend.current['measurement'] = {'load_emr_keys': ['sensor.without_values', 'sensor.whole_house']}
+    preview = setup.preview(draft(setup), HARDWARE, {'load': load, 'solar': {'sensor.eos_pv': COMPUTED}})
+    assert {'path': 'adapter/homeassistant/load_emr_entity_ids', 'before': ['sensor.whole_house'], 'after': [bound]} in preview['changes']
+    assert setup.apply(preview['token'], HARDWARE)['ok']
+    assert backend.current['adapter']['homeassistant']['load_emr_entity_ids'] == [bound]
+    assert backend.current['measurement'] == {'load_emr_keys': []}
+    # Nothing counts twice in the PV meter.
+    assert backend.current['adapter']['homeassistant']['pv_production_emr_entity_ids'] == ['sensor.real_pv']
+
+
+LOAD, HOUSE = {'sensor.load': COMPUTED}, {'sensor.house': COMPUTED}
+
+
+@pytest.mark.parametrize('meters, planned, bound, after', [
+    # EOS plans the heat pump: only the house without it, also in place of a foreign meter.
+    ({'load': LOAD, 'house': HOUSE}, {'heat'}, ['sensor.whole_house'], ['sensor.house']),
+    ({'load': LOAD, 'house': HOUSE}, {'car', 'heat'}, ['sensor.load'], ['sensor.house']),
+    # Not planned (any more): the load that contains it, but no foreign meter is touched.
+    ({'load': LOAD, 'house': HOUSE}, (), ['sensor.house'], ['sensor.load']),
+    ({'load': LOAD, 'house': HOUSE}, (), ['sensor.whole_house'], None),
+    ({'load': LOAD, 'house': HOUSE}, {'car'}, ['sensor.whole_house'], ['sensor.load']),
+    # The power of the heat pump is not measured: nothing better than the foreign meter.
+    ({'load': LOAD}, {'heat'}, ['sensor.whole_house'], None),
+    ({'load': LOAD}, {'heat'}, ['sensor.load'], []),
+    # A counter of the user wins.
+    ({'load': {'sensor.entered': ENTERED}, 'house': HOUSE}, {'car', 'heat'}, ['sensor.whole_house'], ['sensor.entered'])])
+def test_the_load_for_eos_leaves_out_what_eos_plans_itself(setup_backend, meters, planned, bound, after):
+    setup, backend = setup_backend
+    visible(backend, 'sensor.entered', 'sensor.whole_house', load_emr_entity_ids=bound)
+    api, schema = setup.schema()
+    patch = setup.meters(setup.configuration(), meters, schema, api, planned)
+    assert patch['adapter'].get('homeassistant', {}).get('load_emr_entity_ids') == after
 
 
 def test_a_counter_entered_later_replaces_the_computed_energy(setup_backend):

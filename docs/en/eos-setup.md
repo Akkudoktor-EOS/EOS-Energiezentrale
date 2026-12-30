@@ -71,8 +71,9 @@ only reach EOS once the integration is running.
    enters them under `adapter.homeassistant.*_emr_entity_ids` and leaves only the adapter `HomeAssistant` on.
    It also stays on if EOS already reads counters through it. For a counter read by a device plugin, the wizard
    enters the counter sensor of the Energiezentrale and turns it on after applying. Without counters it uses the
-   calculated energy (PV, grid import, grid export, consumption without the car), unless EOS already has another
-   counter for it. The wizard does not change other assignments of this adapter
+   calculated energy (PV, grid import, grid export, house consumption), unless EOS already has another
+   counter for it; for the house consumption it replaces that one if EOS plans a car (see
+   [Sending measurements to EOS](setup.md#sending-measurements-to-eos)). The wizard does not change other assignments of this adapter
    (`device_measurement_entity_ids`, `config_entity_ids`); if they are set, they stay in effect.
 7. **Review & apply:** Compare and confirm the changes and apply them in EOS. EOS must confirm the values, the
    effective profile limits and the permanent storage. The preview is valid for ten minutes and is rejected if

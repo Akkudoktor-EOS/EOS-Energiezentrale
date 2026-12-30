@@ -3260,14 +3260,16 @@
           "pv_energy_entity": "Zähler: erzeugte PV-Energie (kWh, optional)",
           "grid_import_energy_entity": "Zähler: Netzbezug (kWh, optional)",
           "grid_export_energy_entity": "Zähler: Netzeinspeisung (kWh, optional)",
-          "heat_energy_entity": "Zähler: Verbrauch der Wärmepumpe (kWh, optional)"
+          "heat_energy_entity": "Zähler: Verbrauch der Wärmepumpe (kWh, optional)",
+          "load_energy_entity": "Zähler: Hausverbrauch ohne Auto und Wärmepumpe (kWh, optional)"
         },
         "data_description": {
           "grid_power_sign": "Vorgabe: Bezug positiv, Einspeisung negativ. Zählt dein Zähler andersherum, wähle „Einspeisung positiv“: Die Energiezentrale dreht den Wert dann selbst um, Anzeige, Regelung und Abrechnung bleiben gleich.",
           "pv_energy_entity": "Der Gesamtzähler, der zu dieser Leistung gehört und nur steigt (Wh, kWh oder MWh), zum Beispiel aus dem Energie-Dashboard. Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
           "grid_import_energy_entity": "Der Gesamtzähler am Hausanschluss, der nur steigt (Wh, kWh oder MWh). Trag ihn nur an einer Stelle ein. Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
           "grid_export_energy_entity": "Der Gesamtzähler am Hausanschluss, der nur steigt (Wh, kWh oder MWh). Trag ihn nur an einer Stelle ein. Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
-          "heat_energy_entity": "Der Gesamtzähler, der zu dieser Leistung gehört und nur steigt (Wh, kWh oder MWh), zum Beispiel aus dem Energie-Dashboard. Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert."
+          "heat_energy_entity": "Der Gesamtzähler, der zu dieser Leistung gehört und nur steigt (Wh, kWh oder MWh), zum Beispiel aus dem Energie-Dashboard. Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
+          "load_energy_entity": "Nur für EOS: ein Gesamtzähler (Wh, kWh oder MWh), der das Auto und die Wärmepumpe nicht mitzählt, denn EOS plant sie getrennt. Plant EOS die Wärmepumpe nicht, gehört sie dazu. Der EOS-Assistent trägt ihn als Hausverbrauch in EOS ein. Leer lassen, wenn du keinen solchen Zähler hast: Dann nimmt er den Wert, den die Energiezentrale berechnet."
         }
       },
       "grid_limits": {
@@ -4138,6 +4140,9 @@
       },
       "computed_load": {
         "name": "Verbrauch ohne Auto (berechnet)"
+      },
+      "computed_house": {
+        "name": "Hausverbrauch ohne Auto und Wärmepumpe (berechnet)"
       },
       "counter_grid_import": {
         "name": "Netzbezug (Zähler)"

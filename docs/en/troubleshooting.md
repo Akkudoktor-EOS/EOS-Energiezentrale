@@ -136,6 +136,7 @@ the display still calculate as before. Each counter is entered where the matchin
 | PV energy of a device | at the PV inverter on the page of the measurements; at the battery there in the section of the battery inverter |
 | Charged energy of the wallbox | at the vehicle on the page of the wallbox, next to the charging power |
 | PV energy, grid import, grid export, heat pump of the house | **Configure → House measurements**, next to the respective power |
+| House consumption without car and heat pump (only for EOS, not in the comparison run) | **Configure → House measurements** |
 
 Every counter is optional; without counters the energy follows from the power values alone. Every battery, PV
 inverter and wallbox has its own. With several devices their sum applies, but only if each has a counter and is

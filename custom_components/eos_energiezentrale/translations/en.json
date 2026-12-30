@@ -3260,14 +3260,16 @@
           "pv_energy_entity": "Counter: PV energy produced (kWh, optional)",
           "grid_import_energy_entity": "Counter: grid import (kWh, optional)",
           "grid_export_energy_entity": "Counter: grid export (kWh, optional)",
-          "heat_energy_entity": "Counter: heat pump consumption (kWh, optional)"
+          "heat_energy_entity": "Counter: heat pump consumption (kWh, optional)",
+          "load_energy_entity": "Counter: house consumption without car and heat pump (kWh, optional)"
         },
         "data_description": {
           "grid_power_sign": "Default: import is positive, export negative. If your meter counts the other way round, choose \"Export positive\": the Energiezentrale then turns the value itself, and display, control and accounting stay as they are.",
           "pv_energy_entity": "The total counter that belongs to this power and only ever rises (Wh, kWh or MWh), for example from the energy dashboard. The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. Leave empty if you have none or the device provides it itself.",
           "grid_import_energy_entity": "The total counter at the house connection, which only ever rises (Wh, kWh or MWh). Enter it in one place only. The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. Leave empty if you have none or the device provides it itself.",
           "grid_export_energy_entity": "The total counter at the house connection, which only ever rises (Wh, kWh or MWh). Enter it in one place only. The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. Leave empty if you have none or the device provides it itself.",
-          "heat_energy_entity": "The total counter that belongs to this power and only ever rises (Wh, kWh or MWh), for example from the energy dashboard. The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. Leave empty if you have none or the device provides it itself."
+          "heat_energy_entity": "The total counter that belongs to this power and only ever rises (Wh, kWh or MWh), for example from the energy dashboard. The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. Leave empty if you have none or the device provides it itself.",
+          "load_energy_entity": "Only for EOS: a total counter (Wh, kWh or MWh) that leaves out the car and the heat pump, because EOS plans them separately. If EOS does not plan the heat pump, it belongs to the counter. The EOS wizard enters it in EOS as the house consumption. Leave empty if you have no such counter: the wizard then uses the value the Energiezentrale computes."
         }
       },
       "grid_limits": {
@@ -4138,6 +4140,9 @@
       },
       "computed_load": {
         "name": "Consumption without car (computed)"
+      },
+      "computed_house": {
+        "name": "House consumption without car and heat pump (computed)"
       },
       "counter_grid_import": {
         "name": "Grid import (counter)"

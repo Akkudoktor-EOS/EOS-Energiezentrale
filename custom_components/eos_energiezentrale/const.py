@@ -32,6 +32,7 @@ DEFAULTS = {'display_transition_s': 30, 'sensor_alignment_s': 10, 'command_settl
  'grid_export_energy_entity': '',
  'car_energy_entity': '',
  'heat_energy_entity': '',
+ 'load_energy_entity': '',
  'car_soc_entity': '',
  'car_soc_scale': 'factor',
  'car_range_entity': '',
@@ -60,7 +61,7 @@ LANGUAGES = ('auto', 'en', 'de', 'es')
 # Global settings, one short step per topic in the options. Devices are subentries
 # (``bridge/configuration.py``): their plugins, entities and EOS resources are not here.
 GROUPS = {'connection': ['eos_url', 'eos_planning', 'battery_resource'],
- 'house_sensors': ['pv_entity', 'pv_energy_entity', 'house_entity', 'grid_entity', 'grid_power_sign',
+ 'house_sensors': ['pv_entity', 'pv_energy_entity', 'house_entity', 'load_energy_entity', 'grid_entity', 'grid_power_sign',
                    'grid_import_energy_entity', 'grid_export_energy_entity', 'price_entity', 'weather_entity',
                    'heat_entity', 'heat_energy_entity', 'heat_load_entity', 'heat_load_scale', 'co2_entity',
                    'backup_mode_entity', 'backup_active_state', 'backup_inactive_state'],

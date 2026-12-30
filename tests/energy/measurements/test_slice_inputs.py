@@ -56,7 +56,7 @@ def test_the_oldest_report_time_needs_every_time_to_be_known():
 def test_only_configured_counters_are_read_in_kwh_and_an_unavailable_one_stays_named():
     options = {**DEFAULTS, 'pv_energy_entity': 'sensor.pv_total', 'grid_import_energy_entity': 'sensor.import',
                'grid_export_energy_entity': 'sensor.export', 'car_energy_entity': 'sensor.wallbox_total',
-               'heat_energy_entity': 'sensor.gone'}
+               'heat_energy_entity': 'sensor.gone', 'load_energy_entity': 'sensor.house_only'}
     states = {'sensor.pv_total': counter('12345600', 'Wh'), 'sensor.import': counter('8.5', 'MWh', NOW),
               'sensor.export': counter('unavailable'), 'sensor.wallbox_total': counter('420.5', 'km')}
     assert slice_inputs(LIVE, TIMES, states, options, NOW)['counters'] == {

@@ -533,19 +533,27 @@ sensor, such as "Grid import (counter)", and turns it on if it is still off:
 | PV energy (with several devices, each counter separately) | `pv_production_emr_entity_ids` |
 | Grid import | `grid_import_emr_entity_ids` |
 | Grid export | `grid_export_emr_entity_ids` |
-| Consumption without the car (calculated only) | `load_emr_entity_ids` |
+| House consumption without the car and, if EOS plans it, without the heat pump | `load_emr_entity_ids` |
 
 With the PV counter EOS can calibrate its PV forecast (`PVForecastAkkudoktorLocal`, to be turned on in EOS),
 with the consumption its load forecast (`LoadAkkudoktorAdjusted`, to be selected in EOS); EOS only stores the
 grid counters.
 
 **Without counters** the wizard uses the energy the Energiezentrale calculates from the power values: the
-sensors "PV energy (computed)", "Grid import (computed)", "Grid export (computed)" and "Consumption without
-car (computed)". They are off until the
+sensors "PV energy (computed)", "Grid import (computed)", "Grid export (computed)", "Consumption without
+car (computed)" and "House consumption without car and heat pump (computed)". They are off until the
 wizard enters them, count from the first run of this version and continue after a restart. The consumption
-contains the heat pump, but not the car, which EOS plans separately.
+without car contains the heat pump; if EOS plans that itself, the wizard enters the house consumption without it.
+This needs a measured power of the heat pump (`heat_entity`).
 
-- Calculated values never replace a counter: if EOS already reads another counter for an energy, or another
+**House consumption.** The counter must not contain what EOS plans itself, or it counts twice. Enter a counter
+without car and heat pump under **Configure → House measurements** (`load_energy_entity`); the wizard passes it
+on. Without one it enters the calculated value, and as soon as EOS plans a car or the heat pump this also
+replaces a counter that is already set in EOS: nothing shows whether that one contains them. It then removes
+further measurement keys under `measurement.load_emr_keys`, because EOS adds all of them up. The preview shows
+both.
+
+- Otherwise calculated values never replace a counter: if EOS already reads another counter for an energy, or another
   measurement key is set there, it stays. A counter entered later replaces the calculated value the next time
   the wizard runs.
 - If a power value is missing, the sensor is unavailable instead of standing still; only what is being measured

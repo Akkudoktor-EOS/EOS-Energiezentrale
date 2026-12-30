@@ -46,6 +46,8 @@ def slice_inputs(live, times, states, options, now, samples=None, plugin_counter
         sources[name] = source if source.startswith('sensor:') else 'plugin:' + source
         counters[name] = [item.value, _time(item.sample)] if item is not None and _time(item.sample) else None
     for name, option in COUNTER_OPTIONS.items():
+        if name == 'load':
+            continue  # No source of the balance: only handed on to EOS.
         entity = options.get(option)
         if not isinstance(entity, str) or not entity:
             continue

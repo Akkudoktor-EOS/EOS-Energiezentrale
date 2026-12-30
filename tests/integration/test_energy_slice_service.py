@@ -13,7 +13,8 @@ from helpers.homeassistant import HomeAssistantCase
 T0 = datetime(2026, 11, 18, 17, 0, tzinfo=timezone.utc)
 START = int(T0.timestamp())
 LOGGER = 'custom_components.eos_energiezentrale'
-COUNTER_KEYS = ('pv_energy_entity', 'grid_import_energy_entity', 'grid_export_energy_entity', 'heat_energy_entity')
+COUNTER_KEYS = ('pv_energy_entity', 'grid_import_energy_entity', 'grid_export_energy_entity', 'heat_energy_entity',
+                'load_energy_entity')
 
 
 def inputs(second, counters=None):
@@ -75,6 +76,24 @@ class EnergySliceServiceTest(HomeAssistantCase):
         # Without PV the load is unknown too; the grid is still measured.
         self.assertEqual(set(coordinator.data['energy_totals']), {'grid_import', 'grid_export'})
         self.assertFalse(load.available)
+
+    async def test_the_house_without_the_heat_pump_counts_only_while_its_power_is_measured(self):
+        coordinator, app = self.controller()
+
+        async def run(seconds, watts):
+            for second in seconds:
+                values = inputs(second)
+                values['expected'].append('heat')
+                values['readings']['heat'] = [watts, values['time']] if watts is not None else None
+                app.energy_inputs = values
+                await self.poll(coordinator)
+
+        await run(range(0, 90, 5), 600)
+        # Of 1.8 kW the car takes 900 W and the heat pump 600 W.
+        self.assertEqual({name: coordinator.data['energy_totals'][name] for name in ('load', 'house')}, {'load': 0.015, 'house': 0.005})
+        await run(range(90, 900, 5), None)
+        self.assertIn('load', coordinator.data['energy_totals'])
+        self.assertNotIn('house', coordinator.data['energy_totals'])
 
     async def test_a_state_without_totals_continues_and_damaged_totals_are_set_aside(self):
         coordinator, app = self.controller()
@@ -198,6 +217,7 @@ class EnergyCounterOptionsTest(HomeAssistantCase):
         form = await self.flow().async_step_house_sensors()
         keys = [str(key) for key in form['data_schema'].schema]
         for power, counters in (('pv_entity', ['pv_energy_entity']), ('heat_entity', ['heat_energy_entity']),
+                                ('house_entity', ['load_energy_entity']),
                                 ('grid_power_sign', ['grid_import_energy_entity', 'grid_export_energy_entity'])):
             at = keys.index(power) + 1
             self.assertEqual(keys[at:at + len(counters)], counters)

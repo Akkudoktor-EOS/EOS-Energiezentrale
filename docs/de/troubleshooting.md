@@ -159,6 +159,7 @@ dort, wo auch die zugehörige Leistung steht. Er steigt nur (Wh, kWh oder MWh):
 | PV-Energie eines Geräts | beim PV-Wechselrichter unter **Messwerte**, beim Speicher dort unter „Werte vom Speicher-Wechselrichter“ |
 | geladene Energie der Wallbox | beim Fahrzeug auf der Seite der Wallbox, neben der Ladeleistung |
 | PV-Energie, Netzbezug, Netzeinspeisung, Wärmepumpe des Hauses | **Konfigurieren → Messwerte des Hauses**, neben der jeweiligen Leistung |
+| Hausverbrauch ohne Auto und Wärmepumpe (nur für EOS, nicht im Vergleichslauf) | **Konfigurieren → Messwerte des Hauses** |
 
 Jeder Zähler ist einzeln freiwillig; ohne Zähler folgt die Energie allein aus den
 Leistungswerten. Jeder Speicher, jeder PV-Wechselrichter und jede Wallbox hat einen eigenen.
