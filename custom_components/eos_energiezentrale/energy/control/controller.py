@@ -15,7 +15,7 @@ from ..sdk.contracts import BatteryCommand
 from ..model.domain import (
     battery_command, current_for_power, current_instruction, estimate_soc, house_only, plan_series,
     plan_valid, pv_budget, vehicle_within_import_limit, within_import_limit,
-    THREE_PHASES_HOLD_S, VEHICLE_READING_WAIT_S,
+    GRID_CHARGE_HOLD_S, SHORT_CHARGE_HOLD_S, THREE_PHASES_HOLD_S, VEHICLE_READING_WAIT_S,
 )
 from ..sdk.planning import external_planning
 from ..sdk.values import instant
@@ -242,6 +242,8 @@ class Controller:
         self.commanded_car_w = None
         # Monotonic time of the last change of the charging power by the import limit, None without one.
         self.car_limited_at = None
+        # Monotonic time of the last start of the charge, and how long the limit holds the vehicle after a stop.
+        self.car_started_at, self.car_hold_s = None, GRID_CHARGE_HOLD_S
         # Monotonic time of the last change to one phase by the import limit.
         self.phases_cut_at = None
         # Display, history and accounting only; never a control input.
@@ -2310,7 +2312,7 @@ class Controller:
             one_phase = self.phases_cut_at is not None and clock - self.phases_cut_at < THREE_PHASES_HOLD_S
             # The margin is for the import, not for the greatest power of the vehicle.
             hard = min(limit, vehicle_within_import_limit(
-                free, current, None if self.car_limited_at is None else clock - self.car_limited_at))
+                free, current, None if self.car_limited_at is None else clock - self.car_limited_at, self.car_hold_s))
             restricted = hard < wanted
             if not restricted:
                 self.car_limited_at = None
@@ -2376,6 +2378,10 @@ class Controller:
             self.note_car_pause('below_minimum_power', box)
             if restricted and (box.enabled or current or self.phase_target is not None):
                 self.car_limited_at = clock
+                if current:
+                    short = (fixed_current and self.car_started_at is not None
+                             and clock - self.car_started_at < GRID_CHARGE_HOLD_S)
+                    self.car_hold_s = SHORT_CHARGE_HOLD_S if short else GRID_CHARGE_HOLD_S
             self.stop_car(box, grid)
             self.release_car(0)
             self.pv_session = False
@@ -2394,6 +2400,8 @@ class Controller:
             released = amps*phase*voltage
             before = self.metered_car(box, sample)
             reserved = (self.commanded_car_w, self.car_before_w, self.last_write, self.car_reduced_at, self.car_reduced_w)
+            if not self.commanded_car_w:
+                self.car_started_at = clock
             if released > (self.commanded_car_w or 0):
                 # Reserved before it is sent: without an answer the start may still have arrived.
                 self.release_car(released, before, self.command_time(now))

@@ -7,7 +7,7 @@ import pytest
 
 from custom_components.eos_energiezentrale.energy.control.storage_power import StoragePower
 from custom_components.eos_energiezentrale.energy.model.domain import (
-    GRID_CHARGE_HOLD_S, THREE_PHASES_HOLD_S, VEHICLE_IMPORT_MARGIN_W, vehicle_within_import_limit,
+    GRID_CHARGE_HOLD_S, SHORT_CHARGE_HOLD_S, THREE_PHASES_HOLD_S, VEHICLE_IMPORT_MARGIN_W, vehicle_within_import_limit,
 )
 from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryCommand
 from helpers.common import NOW
@@ -213,6 +213,73 @@ def test_a_vehicle_gets_its_full_power_back_after_the_hold_time(plant, fixed_cur
     site.run(60, 9000)
     rows = site.run(GRID_CHARGE_HOLD_S + 60, 6000)
     assert rows[-1]['car'] == (0 if fixed_current else pytest.approx(15.7 * 690))
+
+
+def test_an_on_off_charger_stopped_soon_after_its_start_waits_longer_for_the_next_one(plant):
+    """Otherwise its contactor switches every few minutes for seconds of charging."""
+    site = plant({'grid_limit_w': 17250}, fast=True, phase_auto=False)
+    driver = site.app.config.wallbox
+    driver.features = replace(driver.features, phase_switching=False, fixed_current=True)
+
+    def off_after(charge_s):
+        """Seconds without a charge after the limit ended one of ``charge_s``."""
+        begin = site.log[-1]['seconds'] if site.log else 0
+        while not (site.log and site.log[-1]['car']):
+            site.run(5, 3000)
+        site.run(charge_s, 3000)
+        site.run(20, 9000)
+        site.run(SHORT_CHARGE_HOLD_S + 60, 3000)
+        (stop, off), (start, on) = switched(site, begin)[-2:]
+        assert (off, on) == (False, True)
+        return start - stop
+
+    assert SHORT_CHARGE_HOLD_S <= off_after(60) <= SHORT_CHARGE_HOLD_S + 20
+    # The charge now under way is no short one any more, only the one before was.
+    site.run(GRID_CHARGE_HOLD_S, 3000)
+    assert GRID_CHARGE_HOLD_S <= off_after(GRID_CHARGE_HOLD_S) <= GRID_CHARGE_HOLD_S + 20
+
+
+def test_a_repeated_start_command_does_not_make_the_charge_a_short_one(plant):
+    """As in shadow mode: the start is never reported."""
+    site = plant({'grid_limit_w': 17250}, fast=True, phase_auto=False)
+    driver = site.app.config.wallbox
+    driver.features = replace(driver.features, phase_switching=False, fixed_current=True)
+    site.start_report_s = 10**6
+    site.run(GRID_CHARGE_HOLD_S + 60, 3000)
+    site.run(20, 9000)
+    site.start_report_s = 0
+    site.run(GRID_CHARGE_HOLD_S + 60, 3000)
+    (stop, off), (start, on) = switched(site)[-2:]
+    assert (off, on) == (False, True)
+    assert GRID_CHARGE_HOLD_S <= start - stop <= GRID_CHARGE_HOLD_S + 20
+
+
+def test_a_stop_that_is_carried_out_late_does_not_make_the_charge_a_long_one(plant):
+    site = plant({'grid_limit_w': 17250}, fast=True, phase_auto=False)
+    driver = site.app.config.wallbox
+    driver.features = replace(driver.features, phase_switching=False, fixed_current=True)
+    site.run(GRID_CHARGE_HOLD_S - 20, 3000)
+    for _ in range(8):
+        # Stopped before the charge counts as a long one, but the wallbox goes on until after that.
+        site.step(9000)
+        site.ha.rows[WALLBOX['enable']]['state'] = 'on'
+    site.ha.rows[WALLBOX['enable']]['state'] = 'off'
+    site.run(SHORT_CHARGE_HOLD_S + 60, 3000)
+    (stop, off), (start, on) = switched(site)[-2:]
+    assert (off, on) == (False, True)
+    assert SHORT_CHARGE_HOLD_S <= start - stop <= SHORT_CHARGE_HOLD_S + 20
+
+
+@pytest.mark.parametrize('seed', range(3))
+def test_a_varying_house_load_switches_an_on_off_charger_only_a_few_times_per_hour(plant, seed):
+    site, random = plant({'grid_limit_w': 17250}, fast=True, phase_auto=False), Random(seed)
+    driver = site.app.config.wallbox
+    driver.features = replace(driver.features, phase_switching=False, fixed_current=True)
+    site.run(300, 3000)
+    rows = []
+    for _ in range(720):
+        rows += site.run(5, 5900 + random.uniform(-800, 800))
+    assert writes(rows, WALLBOX['enable']).count(True) <= 4  # With the usual hold time 11.
 
 
 def test_a_pv_surplus_during_planned_charging_does_not_exceed_the_limit_of_the_vehicle(plant):
