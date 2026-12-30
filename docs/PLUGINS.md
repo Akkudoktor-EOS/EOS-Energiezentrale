@@ -118,7 +118,7 @@ kein Notstromnachweis.
 - **Victron GX direkt:** Register 826 (`/Ac/ActiveIn/Source`) liefert
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
-- **Andere Systeme oder explizite Quelle:** Unter **Quellsensoren** kann ein
+- **Andere Systeme oder explizite Quelle:** Unter **Messwerte des Hauses** kann ein
   optionaler Notstromstatus aus `binary_sensor` oder `sensor` gewählt werden.
   Die Felder für aktiven/inaktiven Zustand legen die Zuordnung fest
   (Standard: `on` = Notstrom, `off` = Netz). Die ausgewählte Quelle hat Vorrang;
@@ -143,7 +143,10 @@ Protokollreferenzen: [HA-Fronius-Notstromsensor](https://github.com/home-assista
 Ohne weitere HA-Integration: **Victron GX direct Modbus TCP** (`victron_modbus`)
 verbindet das GX-Gerät direkt über dessen IP-Adresse. Es liest Systemmesswerte
 und bietet optionale ESS-Mode-2-Steuerung mit bestätigten Registerwerten.
-[Direkte Anbindung einrichten](VICTRON_MODBUS.md).
+Gesteuert werden nur MultiPlus- und Quattro-Anlagen (VE.Bus). Wechselrichter der
+RS-Serie (z. B. Multi RS) regeln ESS im Gerät; der GX bietet dafür keinen
+Netz-Sollwert an. Die Steuerung pausiert mit `ess_service_missing` und schaltet sich
+nach 30 Minuten ab, Lesen funktioniert weiter. [Direkte Anbindung einrichten](VICTRON_MODBUS.md).
 
 `victron_gx` verbindet die offizielle HA-Integration **Victron GX**;
 `victron_ha` verbindet **Victron Venus MQTT** aus HACS. Beide übernehmen Messwerte
@@ -380,7 +383,7 @@ lokalen Modbus-TCP-Geräteemulatoren geprüft; ein Test an realer Hardware steht
 
 Für dieses Plugin sind keine zusätzlichen HA-Sensoren, Templates oder
 `select`-/`number`-Steuerentitäten erforderlich. Für den Netzanschlusswert unter
-**Quellsensoren** die Netzsensor-Auswahl leeren. Ein dort ausgewählter Sensor hat
+**Messwerte des Hauses** die Netzsensor-Auswahl leeren. Ein dort ausgewählter Sensor hat
 weiterhin Vorrang. Der am GEN24 angebundene Netzanschlusszähler wird über seine
 Gateway-Unit-ID gelesen; SunSpec 201–203 und 211–213 werden erkannt. Fehlt der Zähler
 oder ist er unerreichbar, bleibt der Netzwert unbekannt, während die verfügbaren
@@ -815,7 +818,7 @@ jeweils kurz geprüft. Ein Dauerbetrieb und die anderen Bauarten stehen aus.
 Dieses Plugin steuert einen Speicher über die Entitäten, die **SolarAssistant** per MQTT in
 Home Assistant anlegt. Es braucht keine eigene Verbindung zum Wechselrichter: Alles, was die
 Energiezentrale liest und setzt, sind Home-Assistant-Entitäten. Deshalb funktioniert hier auch der
-[Probebetrieb](../README.md#probebetrieb-mitrechnen-ohne-zu-schreiben).
+[Probebetrieb](de/control.md#probebetrieb-mitrechnen-ohne-zu-schreiben).
 
 ### Wie die Verbindung gedacht ist
 
@@ -1679,7 +1682,7 @@ bei direktem Zugriff aber leere Werte enthalten.
 Ein Plugin, dessen Schreibzugriffe alle über den von der Energiezentrale übergebenen
 Home-Assistant-Adapter (`self.ha.set`) laufen, setzt `writes_via_home_assistant = True` (Klassenattribut
 von `BatteryDriver` und `WallboxDriver`, Standard `False`). Nur dann bietet die Energiezentrale den
-Probebetrieb an, der Schreibzugriffe zurückhält und festhält (siehe `README.md`). Ein Plugin mit eigenem
+Probebetrieb an, der Schreibzugriffe zurückhält und festhält (siehe `docs/de/control.md`). Ein Plugin mit eigenem
 Transport (Modbus, HTTP, OCPP) lässt das Attribut auf `False`; auch ein einzelner Schreibzugriff daran
 vorbei würde den Probebetrieb unterlaufen. Bestätigungen laufen über `confirmed_state`; im Probebetrieb
 kehrt es sofort mit dem gelesenen Zustand zurück.
@@ -1696,6 +1699,13 @@ Einstellungen im Arbeitsspeicher, steht das mit Quelle in `write_durability`
 Vorgabewert, eigene Grenzen werden nicht erfunden. Bei Speichern warnt der Schreibmonitor im Log,
 wenn eine Einstellung an einem Tag öfter als 48 Mal befohlen wird (außer den Einstellungen in
 `volatile`); ein Plugin braucht dafür keinen eigenen Zähler.
+
+**Gesetzte Grenzen merken.** Kann ein Speicher-Plugin mit eigenem Transport eine Rückgabe unter
+Umständen nicht abschließen, ruft es vor dem ersten Schreibzugriff `self.hold_limits(True)` und nach
+der vollständigen Rückgabe `self.hold_limits(False)` auf. `self.limits_held` sagt dann auch nach einem
+Neustart, ob am Gerät noch eigene Grenzen stehen (`None`: unbekannt). Voraussetzung ist ein `device_key`.
+Die Regelung speichert nur Änderungen, sofort auf den Datenträger (`held_limits.json`), und holt eine
+offene Rückgabe nach dem Start nach. Derzeit nutzt das `victron_modbus`.
 
 Ein Plugin mit eigenem Transport kann den Probebetrieb trotzdem anbieten, wenn es `shadow_capable = True`
 setzt (Klassenattribut von `WallboxDriver`). Es übergibt dann **jeden** Schreibzugriff zuerst an
