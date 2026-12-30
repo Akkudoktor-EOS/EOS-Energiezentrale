@@ -70,6 +70,39 @@ def test_after_a_power_cut_the_limits_are_restored_even_with_control_off_and_wit
     assert not plant.start().owned
 
 
+def test_an_open_release_is_completed_after_control_was_disabled_in_the_plugin_options(plant):
+    interrupted(plant)
+    plant.params['control_enabled'] = False
+    app = plant.start()
+    with without_ess_service(app.config.battery):
+        app.retry_release({}, NOW)
+        assert app.owned and 'release' in app.errors
+    app.retry_release({}, NOW)
+    assert limits(plant.server) == NATIVE
+    assert not app.owned and 'release' not in app.errors
+    assert json.loads(plant.file.read_text(encoding='utf-8')) == {'devices': []}
+    writes = len(plant.server.writes)
+    plant.start().config.battery.release({})  # Nothing is held any more: the GX is left alone.
+    assert len(plant.server.writes) == writes
+
+
+@pytest.mark.parametrize('missing', ['release_charge_current', 'release_discharge_power'])
+def test_an_open_release_without_release_values_stays_unconfirmed_and_writes_nothing(plant, missing):
+    interrupted(plant)
+    value = plant.params.pop(missing)
+    plant.params['control_enabled'] = False
+    writes = len(plant.server.writes)
+    app = plant.start()
+    app.retry_release({}, NOW)
+    assert app.owned and 'release' in app.errors
+    assert len(plant.server.writes) == writes
+    assert len(json.loads(plant.file.read_text(encoding='utf-8'))['devices']) == 1
+    plant.params[missing] = value
+    app = plant.start()
+    app.retry_release({}, NOW)
+    assert limits(plant.server) == NATIVE and not app.owned
+
+
 def test_a_gx_that_never_got_limits_is_not_touched_after_a_restart(plant):
     driver = plant.start().config.battery
     with without_ess_service(driver), pytest.raises(ModbusError):

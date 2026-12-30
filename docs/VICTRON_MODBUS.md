@@ -87,6 +87,16 @@ Stromausfall: Eine offene Rückgabe wird dann nachgeholt, auch bei ausgeschaltet
 Steuerung. Ist die Datei nicht lesbar und fehlt der Dienst, schreibt das Plugin nichts
 und zeigt die Rückgabe als unbestätigt an; die Grenzen dann am GX selbst prüfen.
 Lässt sie sich nicht speichern, läuft die Steuerung mit einem Hinweis weiter.
+Eine offene Rückgabe wird auch nachgeholt, wenn die ESS-Steuerung inzwischen in den
+Plugin-Optionen ausgeschaltet ist. Dafür müssen Ladestrom und Entladegrenze bei Rückgabe
+eingetragen bleiben; fehlt ein Wert, schreibt das Plugin nichts und die Rückgabe bleibt
+als unbestätigt sichtbar.
+
+**Nach dem Update von einer älteren Version prüfen:** War die Steuerung mit einem
+Wechselrichter der RS-Serie schon einmal eingeschaltet, können am GX noch Grenzen der
+Energiezentrale stehen. Ältere Versionen haben das nicht vermerkt, deshalb erscheint kein
+Hinweis. Register 2705 (Ladestrom) und 2704 (Entladeleistung) einmal am GX prüfen und bei
+Bedarf zurücksetzen.
 
 Für ältere Versionen zusätzlich **„ESS-Steuerung vor Venus OS 3.50 erlauben“**
 aktivieren und damit bestätigen, dass **Dynamic ESS am GX ausgeschaltet** ist.
@@ -249,6 +259,7 @@ Port, Seriennummer, Kapazität, Messwerte und rohe Fehlermeldungen fehlen bewuss
   Versionscodierung. Fehlt nur die Versionsangabe, gilt die manuelle Angabe oder
   die Standardannahme 3.50–3.69.
   `firmware_legacy_opt_in_required`: Legacy-Freigabe für Steuerung vor 3.50 fehlt.
+- `release_limits_missing`: Wert für die Rückgabe fehlt in den Plugin-Optionen (`parameter` nennt das Feld).
 - `legacy_setpoint_range` / 2700: Sollwert oder nativer Rückgabesollwert liegt
   außerhalb von −32768 bis 32767 W; kein Schreibzugriff erfolgt.
 - `battery` / 840–843: Akkuspannung, Leistung und SoC am GX prüfen.
@@ -338,6 +349,15 @@ release is then completed, even with control switched off. If the file cannot be
 and the service is missing, the plugin writes nothing and shows the release as
 unconfirmed; check the limits on the GX yourself then. If it cannot be stored, control
 keeps running with a notice.
+An open release is also completed if ESS control has been disabled in the plugin options
+since. The charge current and discharge limit on release must stay filled in for this; if
+one is missing, the plugin writes nothing and the release stays visible as unconfirmed.
+
+**Check after updating from an older version:** if control was ever switched on with an
+RS series inverter, limits of the Energiezentrale may still be set on the GX. Older
+versions did not record this, so no notice appears. Check registers 2705 (charge current)
+and 2704 (discharge power) on the GX once and reset them if needed.
+
 Only an explicit illegal-register response (code 2) for Dynamic ESS register
 5423 on older firmware may use the legacy opt-in's manual confirmation instead;
 the backend logs `legacy_dynamic_ess_manual`. Active Dynamic ESS, transport

@@ -434,7 +434,13 @@ class VictronModbus(BatteryDriver):
 
     @plugin_operation('release')
     def _release(self,states):
-        if not self.enabled: return
+        # Control disabled in the plugin options: only limits set before that are still given back.
+        if not self.enabled and not self.limits_held: return
+        for key in ('release_charge_current','release_discharge_power'):
+            # Optional while control is disabled; without them nothing is written and the release stays unconfirmed.
+            if self.values[key] in (None,''):
+                self._operation_context={'stage':'release_limits_missing','parameter':key}
+                raise PluginParameterError('Explicit Victron release limits are required',key)
         self._current=SteadyCurrent()
         self._identity(control=True)
         try: self._guard()
