@@ -57,6 +57,7 @@ class LanguageTests(unittest.TestCase):
                 "en": "Settings → Devices & services → EOS Energiezentrale",
                 "es": "Ajustes → Dispositivos y servicios → EOS Energiezentrale"}
         configure = {"de": "Konfigurieren", "en": "Configure", "es": "Configurar"}
+        reconfigure = {"de": "Neu konfigurieren", "en": "Reconfigure", "es": "Reconfigurar"}
         for language, way in ways.items():
             messages = json.loads((PACKS / f"{language}.json").read_text(encoding="utf-8"))["messages"]
             native = json.loads((ROOT / "custom_components" / "eos_energiezentrale" / "translations"
@@ -67,6 +68,17 @@ class LanguageTests(unittest.TestCase):
                         "check.finding.grid_sign"):
                 with self.subTest(language=language, key=key):
                     self.assertIn(f"{way} → {configure[language]} → {house}", messages[key])
+            storage = native["config_subentries"]["storage"]
+            measurements = storage["step"]["measurements"]
+            advanced = measurements["sections"]["advanced"]
+            sign = messages["check.finding.battery_sign"]
+            self.assertIn(f"{way} → {storage['entry_type']} → {reconfigure[language]} → "
+                          f"{storage['step']['reconfigure']['menu_options']['measurements']} → {advanced['name']}", sign)
+            self.assertIn(advanced["data"]["battery_power_sign"], sign)
+            for key in ("control.area_unavailable.battery", "control.area_unavailable.vehicle",
+                        "check.finding.battery_sign"):
+                with self.subTest(language=language, key=key):
+                    self.assertIn("Home Assistant", messages[key])
 
     def test_optional_pack_merges_and_invalid_language_falls_back(self):
         with temporary_project_directory() as directory:
