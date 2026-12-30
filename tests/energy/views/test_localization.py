@@ -51,6 +51,23 @@ class LanguageTests(unittest.TestCase):
         self.assertEqual(spanish["messages"].keys(), pack["messages"].keys())
         self.assertEqual(load_language("auto", ha_language="es-ES")["messages"]["settings.save"], "Guardar")
 
+    def test_panel_names_the_complete_way_to_the_options_in_home_assistant(self):
+        """The panel has no "Configure" itself, and the menu names come from the native translations."""
+        ways = {"de": "Einstellungen → Geräte & Dienste → EOS Energiezentrale",
+                "en": "Settings → Devices & services → EOS Energiezentrale",
+                "es": "Ajustes → Dispositivos y servicios → EOS Energiezentrale"}
+        configure = {"de": "Konfigurieren", "en": "Configure", "es": "Configurar"}
+        for language, way in ways.items():
+            messages = json.loads((PACKS / f"{language}.json").read_text(encoding="utf-8"))["messages"]
+            native = json.loads((ROOT / "custom_components" / "eos_energiezentrale" / "translations"
+                                 / f"{language}.json").read_text(encoding="utf-8"))
+            house = native["options"]["step"]["init"]["menu_options"]["house_sensors"]
+            self.assertIn(way, messages["settings.setup_info"])
+            for key in ("notice.sources_missing", "notice.sources_optional", "forecast.missing_source",
+                        "check.finding.grid_sign"):
+                with self.subTest(language=language, key=key):
+                    self.assertIn(f"{way} → {configure[language]} → {house}", messages[key])
+
     def test_optional_pack_merges_and_invalid_language_falls_back(self):
         with temporary_project_directory() as directory:
             english = load_language()

@@ -847,7 +847,7 @@ DC-Leistungsdefinition und Rückgabe an die Automatik stehen in
 
 Auch die Netzanschlussleistung kann dieses Plugin über den am GEN24 angebundenen
 Primärzähler liefern (Gateway-Unit-ID üblicherweise 200). Dafür den Netzsensor unter
-**Konfigurieren → Quellsensoren** leeren. Allgemein gilt für Messwerte: Ein explizit
+**Konfigurieren → Messwerte des Hauses** leeren. Allgemein gilt für Messwerte: Ein explizit
 gewählter Sensor hat Vorrang; ohne Sensor kann ein Plugin mit entsprechender
 Messfähigkeit einspringen. Fehlt beides, nennt das Panel die fehlende Konfiguration.
 Ein vorübergehender Ausfall einer eingerichteten Quelle wird separat angezeigt.
@@ -2766,7 +2766,7 @@ Die frühere pauschale Anzeige `EOS Energiezentrale · /api/language` wurde entf
 ### Wetter im Energieflussdiagramm
 
 Unter **Einstellungen → Geräte & Dienste → EOS Energiezentrale → Konfigurieren →
-Quellsensoren** kann eine optionale `weather.*`-Entität ausgewählt werden. Das
+Messwerte des Hauses** kann eine optionale `weather.*`-Entität ausgewählt werden. Das
 Diagramm zeigt deren aktuelle Wetterlage und Temperatur (°C, °F oder K).
 Ohne Auswahl wird die alphabetisch erste verfügbare Wetterentität verwendet;
 ohne Wetterentität bleibt die Anzeige verborgen. Nicht verfügbare oder länger
