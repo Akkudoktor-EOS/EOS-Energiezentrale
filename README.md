@@ -1303,7 +1303,10 @@ bis eine Stunde nach dessen Berechnung, danach greift der
 [Ausfallschutz](#ladestand-halten-und-ausfallschutz). Ein Fahrzeug folgt ihm noch fünf
 Minuten und kann danach wie bei einem Ausfall von EOS ersatzweise laden. Das Panel nennt
 die Ursache. Gibt es nach einem Neustart noch keinen Plan mit Ladestand, beginnt die Regelung
-trotzdem: der Speicher im Ausfallschutz, ein Fahrzeug nach seinem Plan.
+trotzdem: der Speicher im Ausfallschutz, ein Fahrzeug nach seinem Plan. Wird
+[EOS von außen geplant](#eos-wird-von-außen-geplant), gilt das nur für den Speicher: Ein
+Fahrzeug folgt dort auch einem Plan ohne Ladestand, denn sein Ziel liegt im anderen Werkzeug,
+und es gibt kein Ersatzladen.
 
 Die Energiezentrale überträgt deshalb automatisch, was sie selbst geprüft gemessen hat:
 
@@ -1450,14 +1453,16 @@ Energiezentrale legt nichts in EOS an und ändert nichts an vorhandenen Geräten
 
 - **Speicher:** In den Optionen unter **Speicher in EOS** einen vorhandenen Speicher wählen,
   etwa `pv_akku`. Die Steuerung folgt wie bisher dem Plan; die Speichergrenzen gelten in EOS
-  nicht als verwaltet (`battery_limits_status`: `unmanaged`), ein Problem ist das nie.
+  nicht als verwaltet (`battery_limits_status`: `unmanaged`), ein Problem ist das nie. Den
+  Ladestand muss das andere Werkzeug an EOS senden: Einem Plan, den EOS ohne ihn gerechnet hat,
+  folgt der Speicher nicht, siehe [Messwerte an EOS übertragen](#messwerte-an-eos-übertragen).
 - **Fahrzeug:** Beim Hinzufügen oder unter **Steuerung der Wallbox** ein vorhandenes
   EOS-Fahrzeug wählen, etwa `e-auto`; eine neue Kennung wird in diesem Modus nicht angeboten.
   Maßgeblich ist die Anweisung des Plans für diese Ressource. Ziel-SoC, Abfahrt und
-  „heute Spülmaschine“ bleiben im anderen Werkzeug: Ein gültiger Plan genügt, ein eigenes Ziel
-  oder Fahrzeug-SoC braucht es nicht, und es wird nichts bestätigt (kein „Ziel wird gesendet“,
-  keine 120-Sekunden-Regel). `FORCED_CHARGE` und `GRID_SUPPORT_IMPORT` laden mit dem geplanten
-  Anteil der Planleistung, `NON_EXPORT` mit PV-Überschuss, jeweils ohne Zielgrenze. Spätes
+  „heute Spülmaschine“ bleiben im anderen Werkzeug: Ein gültiger Plan genügt, auch wenn EOS ihn
+  ohne Ladestand des Fahrzeugs gerechnet hat. Ein eigenes Ziel oder Fahrzeug-SoC braucht es
+  nicht, und es wird nichts bestätigt (kein „Ziel wird gesendet“, keine 120-Sekunden-Regel).
+  `FORCED_CHARGE` und `GRID_SUPPORT_IMPORT` laden mit dem geplanten Anteil der Planleistung, `NON_EXPORT` mit PV-Überschuss, jeweils ohne Zielgrenze. Spätes
   Laden und der Planersatz sind aus, weil sie Abfahrt und Ziel der Energiezentrale brauchen; die
   lokalen Betriebsarten **Schnell** und **PV** funktionieren wie bisher.
 - **Haushaltsgeräte:** Je Gerät gibt es das Feld **Kennung im Plan des externen Werkzeugs**

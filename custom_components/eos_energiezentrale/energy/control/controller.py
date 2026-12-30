@@ -996,7 +996,12 @@ class Controller:
                    for app in self.assignment_controllers())
 
     def planned_without_known_soc(self,plan,resource):
-        """EOS planned this device as empty although its state of charge is known here."""
+        """EOS planned this device as empty although its state of charge is known here.
+
+        A vehicle planned by another tool follows that plan all the same: its goal lives there,
+        and without the plan nothing here would charge it."""
+        if self.external_eos() and resource!=self.config.options["battery_resource"]:
+            return False
         return (isinstance(plan,dict) and resource in plan.get("soc_missing",())
                 and self.knows_soc(resource))
 

@@ -161,6 +161,19 @@ def test_an_externally_planned_eos_is_treated_the_same(directory):
     assert 'notice.eos_plan_without_soc' in site.messages()
 
 
+@pytest.mark.parametrize('storage_missing', [False, True])
+def test_an_externally_planned_vehicle_still_follows_its_plan(directory, storage_missing):
+    # Its goal lives in the other tool, there is no fallback here, and no value is sent to EOS.
+    site = Site(directory, eos_planning='external')
+    site.app.set_control(vehicle=True)
+    site.answer = site.planned('NON_EXPORT', car='GRID_SUPPORT_IMPORT',
+                               missing=[site.vehicle, *[site.storage] * storage_missing])
+    site.run(0, 2400)
+    assert site.app.soc == pytest.approx(40)
+    assert site.app.live['car_mode'] == 'GRID_SUPPORT_IMPORT' and site.app.commanded_car_w > 0
+    assert ('notice.eos_plan_without_soc' in site.messages()) is storage_missing
+
+
 def test_a_vehicle_keeps_its_last_plan_for_five_minutes_while_the_storage_takes_the_new_one(directory):
     site = Site(directory)
     site.answer = site.planned('NON_EXPORT', car='GRID_SUPPORT_IMPORT')
@@ -253,19 +266,25 @@ def test_a_new_plan_waits_while_its_solution_is_unanswered(directory, failure):
 
 
 class FleetWithoutSoc(FleetCase):
+    @staticmethod
+    def plan(seconds, battery, cars, missing=()):
+        when = NOW - timedelta(minutes=5)
+        result = {'id': f'plan@{seconds}', 'generated_at': (NOW + timedelta(seconds=seconds)).isoformat(),
+                  'instructions': [instruction(when, battery),
+                                   *({**instruction(when, mode), 'resource_id': car}
+                                     for car, mode in zip(('ev1', 'ev2'), cars))]}
+        return {**result, 'soc_missing': list(missing)} if missing else result
+
+    @staticmethod
+    def car_modes(app):
+        return {child.config.options['vehicle_resource']: child.live['car_mode'] for _, child, _ in app.controllers}
+
     def test_only_the_vehicle_eos_planned_without_its_state_of_charge_keeps_its_last_plan(self):
         app, _, _, _ = self.setup_fleet()
-
-        def plan(seconds, battery, cars, missing=()):
-            when = NOW - timedelta(minutes=5)
-            result = {'id': f'plan@{seconds}', 'generated_at': (NOW + timedelta(seconds=seconds)).isoformat(),
-                      'instructions': [instruction(when, battery),
-                                       *({**instruction(when, mode), 'resource_id': car}
-                                         for car, mode in zip(('ev1', 'ev2'), cars))]}
-            return {**result, 'soc_missing': list(missing)} if missing else result
+        plan = self.plan
 
         def modes():
-            return {child.config.options['vehicle_resource']: child.live['car_mode'] for _, child, _ in app.controllers}
+            return self.car_modes(app)
 
         app.set_armed(True)
         app.config.eos.plan.return_value = plan(0, 'NON_EXPORT', ('NON_EXPORT', 'NON_EXPORT'))
@@ -280,3 +299,12 @@ class FleetWithoutSoc(FleetCase):
         self.assertEqual(modes(), {'ev1': 'IDLE', 'ev2': 'NON_EXPORT'})
         app.tick(NOW + timedelta(seconds=315), 315)
         self.assertEqual(modes(), {'ev1': 'IDLE', 'ev2': None})
+
+    def test_externally_planned_vehicles_take_the_newest_plan_without_their_state_of_charge(self):
+        app, _, _, _ = self.setup_fleet(eos_planning='external')
+        app.set_armed(True)
+        for seconds, mode in ((0, 'NON_EXPORT'), (15, 'IDLE')):
+            app.config.eos.plan.return_value = self.plan(seconds, 'NON_EXPORT', (mode, mode), missing=['ev1', 'ev2'])
+            app.tick(NOW + timedelta(seconds=seconds), seconds)
+            self.assertEqual([child.soc for _, child, _ in app.controllers], [40, 40])
+            self.assertEqual(self.car_modes(app), {'ev1': mode, 'ev2': mode})

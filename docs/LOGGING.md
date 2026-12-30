@@ -421,8 +421,8 @@ Plan liefert (häufig ein ausgefallener Prognoseanbieter in EOS, siehe EOS-Log),
 `plan_incomplete`, wenn dem Plan eine aktuelle Anweisung für ein Gerät fehlt, oder
 `plan_without_soc`, wenn EOS ein Gerät ohne dessen Ladestand geplant hat (Warnung
 `battery_soc_missing` oder `vehicle_soc_missing` in der EOS-Lösung), obwohl die
-Energiezentrale ihn kennt. Die Anweisung dieses Plans gilt dann für das Gerät nicht. Lädt die
-Energiezentrale deshalb ein Ladeziel ersatzweise selbst, erscheint `plan_fallback`
+Energiezentrale ihn kennt. Die Anweisung dieses Plans gilt dann für das Gerät nicht (wird EOS
+von außen geplant, betrifft das nur den Speicher). Lädt die Energiezentrale deshalb ein Ladeziel ersatzweise selbst, erscheint `plan_fallback`
 (Kennung `system/plan_fallback` bzw. `vehicle/<n>/plan_fallback`) als Warnung mit
 `details.reason` `charge` oder `wait` und `details.prices`. Das Log enthält nur
 `Vehicle plan fallback: state=…`, ohne Ladestand, Ziel oder Preise; fehlen die Preise, zusätzlich
@@ -755,8 +755,8 @@ failed prediction provider in EOS, see the EOS log), `plan_incomplete` when the 
 current instruction for a device, or `plan_without_soc` when EOS planned a device without its
 state of charge (warning `battery_soc_missing` or `vehicle_soc_missing` in the EOS solution)
 although the Energiezentrale knows it. The instruction of that plan then does not count for the
-device. If the Energiezentrale therefore charges a charge goal on its
-own, `plan_fallback` (ID `system/plan_fallback` or `vehicle/<n>/plan_fallback`) appears as a
+device (with external planning, this concerns the storage only). If the Energiezentrale
+therefore charges a charge goal on its own, `plan_fallback` (ID `system/plan_fallback` or `vehicle/<n>/plan_fallback`) appears as a
 warning with `details.reason` `charge` or `wait` and `details.prices`. The log only contains
 `Vehicle plan fallback: state=…` without SoC, goal or prices; without prices also the exception
 type. A valid plan logs the notice as resolved.

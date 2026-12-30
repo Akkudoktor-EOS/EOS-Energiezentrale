@@ -101,7 +101,8 @@ Die Diagramme lesen die nativen Antworten des Optimierers:
   Die Warnungen `battery_soc_missing` und `vehicle_soc_missing` nennen Geräte, die EOS ohne
   Ladestand als leer geplant hat. Zugeordnet wird über `energy_management_plan_id`; passt sie
   nicht zum Plan, liest die Energiezentrale beide noch einmal. Kennt sie den Ladestand selbst,
-  gilt die Anweisung dieses Plans für das Gerät nicht. Antwortet EOS mit 404 oder 422 (ältere
+  gilt die Anweisung dieses Plans für das Gerät nicht; wird EOS von außen geplant, betrifft
+  das nur den Speicher. Antwortet EOS mit 404 oder 422 (ältere
   Version ohne OHMRAKEL42), wird nichts geprüft.
 - `/v1/energy-management/optimization/solution` (nur nach einem neuen Lauf): Verläufe je
   Slot für Netz, Last, PV, Preis und **jeden** Speicher und **jedes** Fahrzeug. Beide
@@ -378,7 +379,8 @@ show the mean of the raw predictions and are left out when EOS does not know all
 `/solution/OHMRAKEL42` is also read once for each new plan: its warnings `battery_soc_missing`
 and `vehicle_soc_missing` name the devices EOS planned as empty without a state of charge,
 matched to the plan through `energy_management_plan_id`. While the Energiezentrale knows the
-state of charge itself, it does not take that plan's instruction for the device. With HTTP 404
+state of charge itself, it does not take that plan's instruction for the device; with external
+planning, this concerns the storage only. With HTTP 404
 or 422 (older EOS without OHMRAKEL42) nothing is checked.
 
 In OHMRAKEL42 plans (`id` starts with `plan-ohmrakel42@`) the factor of `SELF_CONSUMPTION` is the
