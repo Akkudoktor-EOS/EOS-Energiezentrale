@@ -227,23 +227,27 @@ VEHICLE_IMPORT_MARGIN_W = 300
 # After a cut to one phase three phases wait longer than a rise of the current: each change stops the
 # charge, and with a plan just above the least power of three phases the next peak would end them again.
 THREE_PHASES_HOLD_S = 900
+# A charger that can only be switched on and off, stopped by the limit sooner than GRID_CHARGE_HOLD_S after its
+# start, waits this long for the next one: otherwise a house load near the limit would switch its contactor every
+# few minutes for seconds of charging.
+SHORT_CHARGE_HOLD_S = 900
 # So long after a command an older power reading of the wallbox does not count as "not charging".
 VEHICLE_READING_WAIT_S = 90
 
 
-def vehicle_within_import_limit(free, current, limited_s=None):
+def vehicle_within_import_limit(free, current, limited_s=None, hold_s=GRID_CHARGE_HOLD_S):
     """Grid power a vehicle may draw of the ``free`` import.
 
     ``current`` is the power commanded so far (0: stopped), ``limited_s`` the seconds since the
     import limit last changed it (None: the limit did not restrict the vehicle).
 
     A cut or a stop takes effect at once. A rise, also a restart or a change to three phases,
-    waits ``GRID_CHARGE_HOLD_S`` after the last change and keeps ``VEHICLE_IMPORT_MARGIN_W``
+    waits ``hold_s`` after the last change and keeps ``VEHICLE_IMPORT_MARGIN_W``
     below the limit; otherwise a house load near the limit would switch the wallbox all the time.
     """
     if limited_s is None or free <= current:
         return free
-    if limited_s < GRID_CHARGE_HOLD_S:
+    if limited_s < hold_s:
         return current
     return max(current, free - VEHICLE_IMPORT_MARGIN_W)
 

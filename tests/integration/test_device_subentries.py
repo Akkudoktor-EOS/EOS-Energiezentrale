@@ -18,7 +18,7 @@ from custom_components.eos_energiezentrale.flow.device_pages import MODES
 from custom_components.eos_energiezentrale.flow.subentry_flows import ApplianceFlow, InverterFlow, StorageFlow, VehicleFlow
 from custom_components.eos_energiezentrale.flow.validation import validate_options
 from helpers.common import ROOT
-from helpers.forms import form_fields, suggested
+from helpers.forms import browser_start, browser_view, form_fields, suggested
 from helpers.homeassistant import HomeAssistantCase
 from helpers.plugins import generic_wallbox
 
@@ -1247,7 +1247,7 @@ class Vehicles(SubentryCase):
                          ('menu', 'control_unreadable', ['control_retry', 'control_cancel']))
         # A form sent in from before is no way around it.
         with patch(EOS_CONFIG, side_effect=TimeoutError('timed out')):
-            result = await flow.async_step_control({**params, 'max_current_a': 16, 'max_phases': '3', 'resource': 'ev2'})
+            result = await flow.async_step_control({**params, 'max_current_a': 10, 'max_phases': '1', 'resource': 'ev2'})
             self.assertEqual((result['type'], result['step_id']), ('menu', 'control_unreadable'))
             result = await flow.async_step_control_retry()
             self.assertEqual((result['type'], result['step_id']), ('menu', 'control_unreadable'))
@@ -1258,6 +1258,12 @@ class Vehicles(SubentryCase):
             form = await flow.async_step_control_retry()
             self.assertEqual(form['step_id'], 'control')
             self.assertEqual(fields(form, 'resource').config['options'], ['ev2', 'e-auto'])
+            # The page is shown as it was sent, also after an error in another field.
+            again = browser_start(browser_view(form))
+            self.assertEqual((again['max_current_a'], again['max_phases'], again['resource']), (10, '1', 'ev2'))
+            form = await flow.async_step_control({**again, 'power': '', 'max_current_a': 12, 'resource': 'e-auto'})
+            again = browser_start(browser_view(form))
+            self.assertEqual((bool(form['errors']), again['max_current_a'], again['max_phases'], again['resource']), (True, 12, '1', 'e-auto'))
             result = await flow.async_step_control({**params, 'max_current_a': 16, 'max_phases': '3', 'resource': 'e-auto'})
         self.assertEqual(self.saved('vehicle', result).data['resource'], 'e-auto')
 
