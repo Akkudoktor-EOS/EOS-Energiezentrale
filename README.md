@@ -2347,6 +2347,10 @@ Alle Auswertungen sind gleich aufgebaut. Oben wechseln Chips zwischen PV-Erzeugu
 Die neue lokale Bilanz speichert Stundenaggregate dauerhaft in
 `.storage/eos_energiezentrale/<entry_id>/accounting.sqlite3` und ist unabhängig vom
 kurzen Diagrammcache. Datenbank und Kostenbestand gehören in die HA-Sicherung.
+Während Home Assistant eine Sicherung erstellt, schreibt die Energiezentrale nicht in ihre Datenbanken,
+damit die kopierten Dateien vollständig sind. Die Gerätesteuerung läuft weiter. Die Bilanz holt die Zeit
+danach angenähert nach (**≈**, siehe unten); im Kurzzeitverlauf fehlen diese Minuten. Kosteneinstellungen
+lassen sich so lange nicht speichern. Meldet Home Assistant kein Ende, schreibt sie nach einer Stunde weiter.
 Der letzte Messpunkt wird zusammen mit dem Kostenbestand gespeichert. Nach einem
 Neustart oder bei Messlücken bis **sechs Stunden** werden die Werte zwischen dem
 letzten und dem nächsten Messpunkt linear angenähert und in höchstens fünf Minuten
