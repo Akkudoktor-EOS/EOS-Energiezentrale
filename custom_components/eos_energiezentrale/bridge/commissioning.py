@@ -151,7 +151,7 @@ class Commissioning:
                 result = await coordinator.hass.async_add_executor_job(run)
                 if operation == 'apply':
                     self.turn_on_meters()
-                access = result['homeassistant'] if operation == 'load' else None
+                access = result.get('homeassistant') if operation == 'load' else None
                 if access and not access['url'] and not access['connected']:
                     result['draft']['ha_url'] = own_url(coordinator.hass)
                 return result
