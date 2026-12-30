@@ -1,5 +1,6 @@
 """A periodic full charge of EOS may exceed the maximum SoC set here."""
 from datetime import timedelta
+import logging
 from unittest.mock import Mock
 
 import pytest
@@ -82,6 +83,7 @@ class TestSeveralVehicles(FleetCase):
         app.apply_eos_forecast(solution(60, 80, 100), NOW)
         app.tick(NOW + timedelta(seconds=20), 20)
         assert app.battery_driver.apply.call_args.args[0].charge_w == 4760
+        assert app.storage_log.logged is not None and 'max_soc' not in app.storage_log.logged
         app.apply_eos_forecast(solution(60, 60, 60), NOW)
         app.tick(NOW + timedelta(seconds=40), 40)
         assert app.battery_driver.apply.call_args.args[0].charge_w == 0
@@ -202,3 +204,22 @@ def test_a_lost_confirmation_ends_the_full_charge_until_eos_plans_with_the_next_
     new_plan(case, 3, NOW + timedelta(seconds=40))
     new_solution(case, 3, NOW + timedelta(seconds=40), 88, 95, 100)
     assert later(case, 40, 94).max_soc == 100
+
+
+def test_the_log_names_no_cut_during_the_full_charge(case, caplog):
+    caplog.set_level(logging.INFO)
+    assert polled(case, 88, 95, 100, 98, now_soc=94).mode == 'grid_charge'
+    assert 'mode=grid_charge charge=allowed discharge=blocked cut=none' in caplog.text
+
+
+def test_the_log_names_the_import_limit_that_cuts_the_full_charge(case, caplog):
+    caplog.set_level(logging.INFO)
+    case.config.options['grid_limit_w'] = 1
+    polled(case, 88, 95, 100, 98, now_soc=94)
+    assert 'cut=import_limit' in caplog.text
+
+
+def test_the_log_names_the_maximum_without_a_full_charge(case, caplog):
+    caplog.set_level(logging.INFO)
+    polled(case, 88, 90, 90, now_soc=94)
+    assert 'cut=max_soc' in caplog.text

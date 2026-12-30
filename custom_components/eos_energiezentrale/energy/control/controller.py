@@ -824,12 +824,21 @@ class Controller:
         capacity=self.battery_group_capacity()
         return limits+(capacity,self.config.options['battery_charge_w'],self.config.options['battery_discharge_w']) if capacity is not None else limits
 
+    def battery_limits_due(self, now, elapsed_s):
+        """Whether to send the limits to EOS again; both ways of synchronising them ask here.
+
+        Confirmed limits are only verified, which can wait for the end of a calculation: a busy EOS
+        may not answer, and a lost confirmation ends a periodic full charge (see storage_maximum).
+        """
+        if self.battery_limits_confirmed != self.battery_limits_request():
+            return elapsed_s >= 30
+        return elapsed_s >= 60 and not self.eos_run.busy(now, EOS_RUN_HOLD_S)
+
     def sync_battery_limits(self, now, clock, *, force=False):
         if self.external_battery_sync or not self.battery_sync_managed():
             return
         desired = self.battery_limits_request()
-        interval = 60 if self.battery_limits_confirmed == desired else 30
-        if not force and clock - self.last_battery_limits_attempt < interval:
+        if not force and not self.battery_limits_due(now, clock - self.last_battery_limits_attempt):
             return
         self.last_battery_limits_attempt = clock
         try:
@@ -868,18 +877,19 @@ class Controller:
         self.import_cut = import_cut(command, result, limited(None), None not in readings)
         return result
 
-    def log_storage(self, order, soc, planned, command, effective, clock, *, pv_support=False):
+    def log_storage(self, order, soc, maximum_soc, planned, command, effective, clock, *, pv_support=False):
         """Log the storage command in effect and why a grid charge ordered by EOS is cut.
 
-        ``planned`` is the command before the import limit, ``command`` the one sent.
+        ``maximum_soc`` is the maximum of this cycle (storage_maximum), ``planned`` the command
+        before the import limit and ``command`` the one sent.
         """
         daily = self.config.daily
         # Without meter readings battery_command leaves the threshold of EOS out: what the mode
         # alone asks for. A grid charge needs no readings.
         ordered = battery_command(order, soc, {**self.config.options, **self.planned_powers(),
                                                'battery_min_soc': daily['battery_min_soc'],
-                                               'battery_max_soc': daily['battery_max_soc']}, False, None, None, None)
-        cut = charge_cut(order, soc, daily['battery_max_soc'], planned, self.import_cut, ordered, pv_support)
+                                               'battery_max_soc': maximum_soc}, False, None, None, None)
+        cut = charge_cut(order, soc, maximum_soc, planned, self.import_cut, ordered, pv_support)
         if command is not None and command.mode == 'grid_charge' != effective.mode:
             cut = 'refused_by_storage'
         self.storage_log.note(order, effective, cut, appliance_reserve=self.appliance_reserve_w > 0,
@@ -2176,7 +2186,7 @@ class Controller:
             command = self.battery_call(self.apply_battery, self.config.battery, command, states)
         if getattr(self.config.battery, 'meter_only', False) is not True:
             # One vehicle of a fleet commands no storage; the fleet logs the shared one.
-            self.log_storage(command_order, command_soc, planned_command, sent, command, clock,
+            self.log_storage(command_order, command_soc, maximum_soc, planned_command, sent, command, clock,
                              pv_support=self.pv_support.active)
         live["battery_control"] = self.battery_control_mode = command.mode if command else "auto"
 

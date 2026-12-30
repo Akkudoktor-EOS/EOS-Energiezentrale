@@ -38,7 +38,8 @@ auch dann aktiv, wenn die Standardwerte unverändert gespeichert werden.
 
 Ein fehlgeschlagener Ziel- oder Grenzenabgleich wird nach 30 Sekunden erneut
 versucht; bestätigte Speicher- und Fahrzeuggrenzen werden alle 60 Sekunden
-nachgeprüft. Kommunikations- und Bestätigungsfehler bleiben Warnungen.
+nachgeprüft, die Speichergrenzen während einer EOS-Berechnung erst nach deren Ende
+(spätestens nach 15 Minuten). Kommunikations- und Bestätigungsfehler bleiben Warnungen.
 Fehlgeschlagene Abgleiche werden beim ersten Auftreten mit Vorgang und
 Fehlerklasse im HA-Protokoll festgehalten, ohne private Fehlermeldungen.
 Die EOS-Ersatzplan-Warnung entsteht durch einen fehlgeschlagenen Planabruf, nicht

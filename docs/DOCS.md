@@ -262,7 +262,8 @@ EOS-Grenzen werden ohne diese ausdrückliche Übergabe nicht automatisch überno
 
 Gespeicherte Vorgaben werden nach Neustarts weiter synchronisiert. Bei Fehlern
 erfolgt nach 30 Sekunden ein weiterer Versuch; bestätigte Werte werden alle
-60 Sekunden überprüft und bei externen Abweichungen wiederhergestellt. Andere
+60 Sekunden überprüft (rechnet EOS gerade, erst danach) und bei externen
+Abweichungen wiederhergestellt. Andere
 Batterieparameter und Geräte bleiben erhalten. Die nächste EOS-Optimierung
 erstellt den Plan unter Berücksichtigung der geänderten Konfiguration.
 

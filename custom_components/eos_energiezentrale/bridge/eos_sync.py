@@ -255,8 +255,8 @@ class EOSSync:
                 or (self.battery_task and not self.battery_task.done())):
             return
         desired = app.battery_limits_request()
-        interval = 60 if app.battery_limits_confirmed == desired else 30
-        if self.battery_last_revision == self.battery_revision and monotonic() - self.battery_last < interval:
+        if (self.battery_last_revision == self.battery_revision
+                and not app.battery_limits_due(datetime.now(timezone.utc), monotonic() - self.battery_last)):
             return
         self.battery_last = monotonic()
         self.battery_last_revision = self.battery_revision

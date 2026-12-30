@@ -1540,6 +1540,32 @@ class HomeAssistantRequirements(HomeAssistantCase):
         coordinator.eos_sync.schedule_battery()
         self.assertIsNone(coordinator.eos_sync.battery_task)
 
+    async def test_confirmed_battery_limits_wait_for_the_end_of_a_calculation(self):
+        app = Controller(Mock(), Configuration(dict(DEFAULTS), Mock(), self.directory))
+        app.config.eos = Mock()
+        app.config.battery_limits_managed = True
+        app.battery_limits_confirmed = app.battery_limits_request()
+        sync, now = EnergyCoordinator(self.hass, self.entry, app).eos_sync, datetime.now(timezone.utc)
+        sync.battery_last_revision = sync.battery_revision
+        app.apply_eos_health({'status': 'alive', 'energy-management': {'stage': 'OPTIMIZATION'}}, now)
+        sync.schedule_battery()
+        self.assertIsNone(sync.battery_task)
+        # Changed limits go out at once.
+        app.battery_limits_confirmed = None
+        sync.battery_limits_changed()
+        sync.schedule_battery()
+        await self.hass.async_block_till_done(wait_background_tasks=True)
+        app.config.eos.set_battery_limits.assert_called_once_with('battery1', *app.battery_limits_request())
+        # The next verification is due again when the calculation ends.
+        sync.battery_last = float('-inf')
+        sync.schedule_battery()
+        await self.hass.async_block_till_done(wait_background_tasks=True)
+        app.config.eos.set_battery_limits.assert_called_once()
+        app.apply_eos_health({'status': 'alive', 'energy-management': {'stage': 'IDLE'}}, now)
+        sync.schedule_battery()
+        await self.hass.async_block_till_done(wait_background_tasks=True)
+        self.assertEqual(app.config.eos.set_battery_limits.call_count, 2)
+
     async def test_eos_sync_failure_log_excludes_exception_details_and_repeated_retries(self):
         app = Controller(Mock(), Configuration(dict(DEFAULTS), Mock(), self.directory))
         coordinator = EnergyCoordinator(self.hass, self.entry, app)

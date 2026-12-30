@@ -472,10 +472,11 @@ class FleetController(Controller):
             if self.held_charge_unsafe(grid):
                 command=self.battery_dispatch(self.export_guard(BatteryCommand('limits'),now),self.live)
                 self.battery_call(self.battery_driver.apply,command,rows,grid=grid)
-                order,soc=failsafe_inputs(self.order_for(opts["battery_resource"],now),battery.soc,
-                                          self.config.daily["battery_min_soc"])
+                order=self.order_for(opts["battery_resource"],now)
+                maximum_soc=self.storage_maximum(order,now)
+                order,soc=failsafe_inputs(order,battery.soc,self.config.daily["battery_min_soc"])
                 self.import_cut='measurement_missing' if grid is None else 'import_limit'
-                self.log_storage(order,soc,None,command,command,clock)
+                self.log_storage(order,soc,maximum_soc,None,command,command,clock)
             return
         order=self.order_for(opts["battery_resource"],now)
         self.live['battery_failsafe']=self.update_failsafe(order,battery.soc)
@@ -515,7 +516,7 @@ class FleetController(Controller):
             if command.net_demand_w is not None and required:
                 command=replace(command,required_discharge_w=required)
             command=self.battery_call(self.apply_battery,self.battery_driver,command,rows,grid=grid)
-        self.log_storage(order,soc,planned_command,sent,command,clock,pv_support=pv_support)
+        self.log_storage(order,soc,maximum_soc,planned_command,sent,command,clock,pv_support=pv_support)
 
     def release_battery(self,states):
         self.battery_driver.release(states)

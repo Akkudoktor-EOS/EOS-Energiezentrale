@@ -127,6 +127,36 @@ class BatteryLimitsRequirements(unittest.TestCase):
             self.assertEqual(config.file.read_bytes(),before)
             self.assertEqual((config.daily["battery_min_soc"],config.daily["battery_max_soc"]),(30,90))
 
+    def test_confirmed_limits_are_verified_after_a_running_calculation(self):
+        """EOS may not answer while it calculates; a timeout would end a periodic full charge."""
+        with temporary_project_directory() as directory:
+            config = Configuration(dict(DEFAULTS), Mock(), directory)
+            config.update({**config.daily,"battery_min_soc":30,"battery_max_soc":90}, manage_battery_limits=True)
+            config.eos = Mock()
+            app, sent = Controller(Mock(), config), config.eos.set_battery_limits
+
+            def sync(seconds, stage=None):
+                now = NOW+timedelta(seconds=seconds)
+                if stage:
+                    app.apply_eos_health({"status": "alive", "energy-management": {"stage": stage}}, now)
+                app.sync_battery_limits(now, seconds)
+                return sent.call_count
+            self.assertEqual(sync(0), 1)
+            self.assertEqual(sync(60, "OPTIMIZATION"), 1)
+            self.assertEqual(sync(120), 1)
+            self.assertEqual(sync(130, "IDLE"), 2)
+            # Changed limits do not wait, and a failure is retried also during a calculation.
+            sync(140, "OPTIMIZATION")
+            config.update({**config.daily,"battery_max_soc":80}, manage_battery_limits=True)
+            sent.side_effect = OSError("offline")
+            self.assertEqual(sync(170), 3)
+            self.assertIsNone(app.battery_limits_confirmed)
+            sent.side_effect = None
+            self.assertEqual(sync(200), 4)
+            # A calculation that never ends does not hold the verification back forever.
+            self.assertEqual(sync(1039), 4)
+            self.assertEqual(sync(1040), 5)
+
     def test_external_reset_is_detected_and_repaired_on_periodic_verification(self):
         with temporary_project_directory() as directory:
             config = Configuration(dict(DEFAULTS), Mock(), directory)
