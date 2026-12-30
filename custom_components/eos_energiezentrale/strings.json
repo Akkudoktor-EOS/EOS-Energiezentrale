@@ -2836,7 +2836,7 @@
           "plugged": "On/off sensor that reports whether the car is plugged in.",
           "enable": "Switch from Home Assistant that turns charging on and off. Empty = EOS only shows the wallbox.",
           "current": "For a wallbox through Home Assistant the control that sets the current (for control only); for a socket the fixed current.",
-          "phases": "How many phases are used for charging, or the control from Home Assistant that sets them.",
+          "phases": "How many phases are used for charging, or the control from Home Assistant that sets them. Empty without phase switching: three phases.",
           "phase_feedback": "Reports how many phases are in use. Needed with phase helpers.",
           "phase_switching": "On if the wallbox can switch between one and three phases.",
           "soc": "Wallbox sensor with the state of charge in %.",
@@ -2906,7 +2906,7 @@
               "password_env": "Name of a Home Assistant environment variable that holds the password.",
               "phase_feedback": "Reports how many phases are in use. Needed with phase helpers.",
               "phase_switching": "On if the wallbox can switch between one and three phases.",
-              "phases": "How many phases are used for charging, or the control from Home Assistant that sets them.",
+              "phases": "How many phases are used for charging, or the control from Home Assistant that sets them. Empty without phase switching: three phases.",
               "plugged": "On/off sensor that reports whether the car is plugged in.",
               "port": "One port per wallbox, e.g. 9000.",
               "power": "Sensor with the current charging power (W or kW).",
@@ -3194,7 +3194,8 @@
       "address_duplicate": "Another device is already set up with this address, port and Modbus address. Change one of them.",
       "device_configured": "The device found is already set up. You find it on the integration page. To add another one, enter its address.",
       "wallbox_shared": "This wallbox is already set up for “{other}”. A wallbox belongs to one electric car only. Change the fields or choose below how to continue.",
-      "wallbox_shared_advanced": "A value under \"Advanced\" already belongs to the wallbox of “{other}”. A wallbox belongs to one electric car only. Change it there or choose below how to continue."
+      "wallbox_shared_advanced": "A value under \"Advanced\" already belongs to the wallbox of “{other}”. A wallbox belongs to one electric car only. Change it there or choose below how to continue.",
+      "phases_or_no_switching": "Without a phase entity, please turn off \"Use phase switching\". The wallbox then charges on three phases, or on one for a single-phase vehicle."
     },
     "abort": {
       "already_configured": "Already configured",
@@ -7090,6 +7091,7 @@
         "pick_binary_sensor": "Please choose an on/off sensor.",
         "pick_select_sensor": "Please choose a sensor or a select entity.",
         "status_or_plug": "Please choose the wallbox status or \"Plug connected\" below. One of the two is needed so that EOS knows when a car is plugged in.",
+        "phases_or_no_switching": "Without a phase entity, please turn off \"Use phase switching\". The wallbox then charges on three phases, or on one for a single-phase vehicle.",
         "pick_number_select_sensor": "Please pick a sensor, a control with a number or a selection list.",
         "pick_entity": "Please pick a fitting measurement or switch from Home Assistant.",
         "enter_number": "Please enter a number.",
@@ -7253,7 +7255,8 @@
         "capacity_missing": "Please enter the size in kWh. It is on the data sheet or in the app of the maker.",
         "inverter_has_storage": "This inverter has a battery. Add it with \"Add storage\" instead, otherwise EOS does not plan with the battery. If you only want the PV values, submit the page again.",
         "device_unreachable": "The device does not answer at this address. Is the address right, and is Modbus TCP switched on at the device? If it is just off right now, submit the page again.",
-        "address_duplicate": "Another device is already set up with this address, port and Modbus address. Change one of them."
+        "address_duplicate": "Another device is already set up with this address, port and Modbus address. Change one of them.",
+        "phases_or_no_switching": "Without a phase entity, please turn off \"Use phase switching\". The wallbox then charges on three phases, or on one for a single-phase vehicle."
       },
       "abort": {
         "invalid_plugin": "This plugin does not exist.",
@@ -7355,7 +7358,7 @@
             "plugged": "On/off sensor that reports whether the car is plugged in.",
             "enable": "Switch from Home Assistant that turns charging on and off. Empty = EOS only shows the wallbox.",
             "current": "For a wallbox through Home Assistant the control that sets the current (for control only); for a socket the fixed current.",
-            "phases": "How many phases are used for charging, or the control from Home Assistant that sets them.",
+            "phases": "How many phases are used for charging, or the control from Home Assistant that sets them. Empty without phase switching: three phases.",
             "phase_feedback": "Reports how many phases are in use. Needed with phase helpers.",
             "phase_switching": "On if the wallbox can switch between one and three phases.",
             "soc": "Wallbox sensor with the state of charge in %.",
@@ -7425,7 +7428,7 @@
                 "password_env": "Name of a Home Assistant environment variable that holds the password.",
                 "phase_feedback": "Reports how many phases are in use. Needed with phase helpers.",
                 "phase_switching": "On if the wallbox can switch between one and three phases.",
-                "phases": "How many phases are used for charging, or the control from Home Assistant that sets them.",
+                "phases": "How many phases are used for charging, or the control from Home Assistant that sets them. Empty without phase switching: three phases.",
                 "plugged": "On/off sensor that reports whether the car is plugged in.",
                 "port": "One port per wallbox, e.g. 9000.",
                 "power": "Sensor with the current charging power (W or kW).",
@@ -7539,7 +7542,8 @@
         "capacity_missing": "Please enter the size in kWh. It is on the data sheet or in the app of the maker.",
         "device_unreachable": "The device does not answer at this address. Is the address right, and is Modbus TCP switched on at the device? If it is just off right now, submit the page again.",
         "wallbox_shared": "This wallbox is already set up for “{other}”. A wallbox belongs to one electric car only. Change the fields or choose below how to continue.",
-        "wallbox_shared_advanced": "A value under \"Advanced\" already belongs to the wallbox of “{other}”. A wallbox belongs to one electric car only. Change it there or choose below how to continue."
+        "wallbox_shared_advanced": "A value under \"Advanced\" already belongs to the wallbox of “{other}”. A wallbox belongs to one electric car only. Change it there or choose below how to continue.",
+        "phases_or_no_switching": "Without a phase entity, please turn off \"Use phase switching\". The wallbox then charges on three phases, or on one for a single-phase vehicle."
       },
       "abort": {
         "invalid_plugin": "This plugin does not exist.",

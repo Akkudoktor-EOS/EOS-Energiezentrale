@@ -120,6 +120,7 @@ class MeteredAdapter:
         # A charger with a fixed current has no entities for current and phases. Only a plugin
         # that names its current and phases has a known power; others are reserved as before.
         amps,phases=getattr(driver,"amps",None),getattr(driver,"phase_count",None)
+        self.phases=phases
         self.fixed_w=(amps*phases*230 if getattr(driver.features,"fixed_current",False) is True
                       and isinstance(amps,(int,float)) and isinstance(phases,(int,float)) else None)
     def states(self):
@@ -145,7 +146,8 @@ class MeteredAdapter:
             return self.fixed_w
         try:
             amps=float(commanded.get(self.ids["current"],self.ha.state(self.ids["current"]).get("state")))
-            phases=float(commanded.get(self.ids["phases"],self.ha.state(self.ids["phases"]).get("state")))
+            phases=(float(commanded.get(self.ids["phases"],self.ha.state(self.ids["phases"]).get("state")))
+                    if self.ids["phases"] else self.phases)
             return amps*phases*230
         except (KeyError,ValueError,TypeError):
             raise ValueError("Wallbox setpoint cannot be reserved") from None
