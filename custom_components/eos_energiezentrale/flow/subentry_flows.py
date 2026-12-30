@@ -16,6 +16,7 @@ on its own. Every change is checked against the whole configuration, as the setu
 would check it, before anything is saved. Device ids derive from the name once and never change,
 so devices and entities keep their identity; the stored data keeps its format.
 """
+import asyncio
 import json
 import logging
 import re
@@ -30,17 +31,18 @@ from ..bridge.configuration import (
     APPLIANCE, INVERTER, STORAGE, VEHICLE, global_options, legacy_storage, options_from, subentry_rows,
     unique_id,
 )
+from ..bridge.speedwire import async_search as search_sma
 from ..energy.control.appliances import (
     FIELDS as APPLIANCE_FIELDS, KINDS as APPLIANCE_KINDS, MAX_DURATION_MIN, REPEATS, STEP_MIN,
 )
-from ..energy.control.devices import DeviceSite, REGISTRIES, device_rows
+from ..energy.control.devices import DeviceSite, DuplicateDevice, REGISTRIES, device_rows
 from ..energy.control.drivers import WALLBOX_DRIVERS
 from ..energy.sdk.failures import BackendError
 from ..energy.sdk.planning import external_planning
 from ..energy.sdk.values import number as numeric
 from .config_logging import configuration_failure, configuration_success
 from .device_pages import (
-    APPLIANCE_DEFAULTS, CAR_PLATFORMS, CONTROL_NEEDS, HINTS, HYBRID, HYBRID_KEYS, INVERTER_SECTION, MAPPED, MODES,
+    APPLIANCE_DEFAULTS, CAR_PLATFORMS, CONTROL_NEEDS, HINTS, HOST_PLATFORMS, HYBRID, HYBRID_KEYS, INVERTER_SECTION, MAPPED, MODES,
     PLUGIN_PLATFORMS, PLUGIN_TOPOLOGY, SEPARATE, STYLE_KEYS, TOPOLOGIES, TOPOLOGY_ANSWERS, WALLBOX_CONTROLS, Hint,
     affinity, appliance_hint, best_entity, candidates, control_styles, current_style, entity_values, inverter_fields,
     on_device, page_fields, power_layout, same_device, sibling, style_fields, suggest_fields, suggest_mode_map,
@@ -51,12 +53,15 @@ from .energy_prefs import async_suggestions
 from .menus import show_menu
 from .plugin_choice import async_default_plugin, async_plugin_choices, maker_of, maker_plugins, makers
 from .plugin_forms import (
-    ADVANCED, FoldedSchema, configured, needed, page_errors, plugin_configuration_error, plugin_field_errors, plugin_fields, plugin_input,
+    ADVANCED, FoldedSchema, configured, field_error, keep_secrets, needed, page_errors, plugin_configuration_error,
+    plugin_field_errors, plugin_fields, plugin_input, typed_secrets,
 )
 from .translations import _translations, flow_language
 from .validation import validate_options
 
 _LOGGER = logging.getLogger(__name__)
+# Plugins whose devices can be searched for in the network, when Home Assistant does not know them.
+SEARCHES = {'sma_modbus': search_sma}
 DEVICE_ID = re.compile(r'[A-Za-z0-9_-]{1,32}\Z')
 # Example addresses of a wallbox in a help text: Home Assistant allows no web addresses in translations.
 GOE_EXAMPLES = {'goe_host_url': 'http://go-echarger.local', 'goe_ip_url': 'http://192.0.2.20'}
@@ -159,6 +164,8 @@ def house_entities(entry, dashboard):
 
 
 MANUAL = 'manual'
+# Name an integration gives a device that says nothing but its serial number (``sma``).
+SERIAL_NAME = re.compile(r'SN: ?\w+\Z')
 SIZE_IN_NAME = re.compile(r'(?<![\d.,])(\d{1,3}(?:[.,]\d)?) ?kwh', re.IGNORECASE)
 
 
@@ -170,7 +177,7 @@ def device_names(hass, row, texts=None):
     The note is what the detection calls the device ("Speicher", "E-Auto an der Wallbox"). Battery packs are one
     storage of several devices: they are called what they are ("2 Akkupacks"), in the language of ``texts``."""
     from homeassistant.helpers import device_registry as dr
-    from .detect import KIND_NAMES, PACK, PACK_TITLE
+    from .detect import KIND_NAMES, PACK, PACK_TITLE, registry_text
     base, _, note = row.name.rpartition(' (')
     base, note = (base, note.rstrip(')')) if base else (row.name, '')
     if not row.title:
@@ -182,7 +189,11 @@ def device_names(hass, row, texts=None):
         many = count.isdigit() and texts.get('packs', '').replace('{count}', count)
         return many or texts.get('pack_title') or row.title, many or texts.get('pack_title') or base, note
     device = dr.async_get(hass).async_get(row.device_id) if row.device_id else None
-    name = (device.name_by_user or device.name or '').strip() if device is not None else ''
+    name = registry_text(device.name_by_user, device.name).strip() if device is not None else ''
+    if device is not None and not device.name_by_user and SERIAL_NAME.match(name):
+        parts = (registry_text(device.manufacturer), registry_text(device.model))
+        said = ' '.join(dict.fromkeys(filter(None, parts))) or row.title
+        return said, said, note
     if not name or name.casefold() in base.casefold():
         return row.title, base, note
     return name, name if base.casefold() in name.casefold() else f'{name} ({base})', note
@@ -408,7 +419,7 @@ class StorageFlow(DeviceFlow):
     """A storage (battery) of the device list; ``InverterFlow`` the same for a PV inverter."""
     kind = 'battery'
     detected_kind = 'storage'
-    STEPS = ('user', 'found', 'connection', 'topology', *(f'topology_{answer}' for answer in TOPOLOGY_ANSWERS), 'quick',
+    STEPS = ('user', 'found', 'connection', 'address', 'topology', *(f'topology_{answer}' for answer in TOPOLOGY_ANSWERS), 'quick',
              'basics', 'measurements', 'control', *(f'control_{key}' for key in STYLE_KEYS), 'mode_map')
     # Answer of "Hängen PV und Speicher an einem Gerät?"; the first setup may know it before the storage pages.
     topology = None
@@ -420,6 +431,15 @@ class StorageFlow(DeviceFlow):
     fitting = ()
     # Address that did not answer; sent again it is taken as it is.
     unreachable = None
+    # Address of an inverter with a battery; sent again it is taken as it is.
+    with_storage = None
+    # Plugin and the addresses found for it (``addresses``); None: not looked for yet.
+    found_addresses = None
+    #: Whether a device found is already configured, and an address in use that was sent once.
+    found_in_use = False
+    used_again = None
+    # What the device said about itself (``BatteryNameplate``), None: not asked or no answer.
+    nameplate = None
 
     def __init__(self):
         super().__init__()
@@ -506,6 +526,79 @@ class StorageFlow(DeviceFlow):
             self.data.update(name=self.seed_name(), parameters=dict(self.seed.values))
         if self.kind == 'battery' and self.topology is None:
             self.topology = PLUGIN_TOPOLOGY.get(plugin)
+        if self.kind == 'battery' and plugin in SEARCHES and not self.data['parameters'].get('host'):
+            # First of all the device itself: it knows its size, powers and whether PV hangs on it as well.
+            return await self.async_step_address()
+        return await self.ask_topology()
+
+    async def async_step_address(self, user_input=None):
+        """The address of a storage that can be searched for, with the devices found; then it is asked for its key data."""
+        if not self.data.get('plugin'):
+            return await self.async_step_user()
+        factory = self.factory
+        shown = tuple(field for field in factory.configuration if field.key == 'host')
+        errors, values = {}, self.data['parameters']
+        if user_input is not None:
+            values = {**values, 'host': str(user_input.get('host') or '').strip()}
+            data = {**self.data, 'parameters': values}
+            errors = page_errors(factory, values, shown) or self.in_use(values['host']) or await self.unanswered(data)
+            if not errors:
+                self.data = data
+                await self.ask_nameplate()
+                return await self.ask_topology()
+        self.sequence = True
+        fields = await self.with_addresses(plugin_fields(factory, values, shown, {}, (), None), values)
+        if user_input is None and self.found_in_use and not self.found_addresses[1]:
+            errors = {'base': 'device_configured'}
+        return self.async_show_form(step_id='address', data_schema=FoldedSchema(fields), errors=errors, last_step=False)
+
+    async def ask_nameplate(self):
+        """Fill the key data with what the device says; without an answer they are asked for as usual."""
+        factory, parameters = self.factory, self.data['parameters']
+
+        def ask():
+            try:
+                return factory(None, configured(factory, parameters)).nameplate()
+            except (OSError, ValueError, TypeError, KeyError):
+                return None
+        self.nameplate = plate = await self.hass.async_add_executor_job(ask)
+        if plate is None:
+            return
+        said = {key: getattr(plate, key) for key in ('capacity_wh', 'charge_w', 'discharge_w')}
+        self.data = {**self.data, **{key: value for key, value in said.items() if value}}
+        if plate.hybrid is not None:
+            self.topology = HYBRID if plate.hybrid else SEPARATE
+        if plate.grid_meter and not self.grid_known():
+            self.data['grid_source'] = True
+
+    def grid_known(self):
+        """Whether the house already has a source for the power at the grid connection."""
+        return bool(global_options(self.entry).get('grid_entity')
+                    or any(row.data.get('grid_source') for row in self.others().values()))
+
+    def in_use(self, host):
+        """A field error when another device already has this address; the same address sent again is taken."""
+        if host.lower() not in self.used_addresses() or host == self.used_again:
+            return {}
+        self.used_again = host
+        return {'host': 'address_in_use'}
+
+    def duplicate(self, data):
+        """A field error when another device has the same address, port and unit: that cannot be saved."""
+        try:
+            data = {**data, 'parameters': configured(self.factory, data['parameters'])}
+            DeviceSite(None, json.loads(self.candidate(data, self.extra)['devices']))
+        except DuplicateDevice:
+            return {'host' if any(field.key == 'host' for field in self.factory.configuration) else 'base':
+                    'address_duplicate'}
+        except (ValueError, TypeError, KeyError):
+            pass  # Said when the device is saved.
+        return {}
+
+    def used_addresses(self):
+        return {str((row.data.get('parameters') or {}).get('host', '')).lower() for row in self.others().values()} - {''}
+
+    async def ask_topology(self):
         if self.kind == 'battery' and self.topology is None:
             return await show_menu(self, ('config_subentries', self._subentry_type), 'topology',
                                    [f'topology_{answer}' for answer in TOPOLOGY_ANSWERS])
@@ -563,10 +656,12 @@ class StorageFlow(DeviceFlow):
                         'parameters': {**self.data['parameters'], **submitted}}
                 for key in ('charge', 'discharge'):
                     power = numeric(section_values.get(f'{key}_kw'))
-                    data[f'{key}_w'] = round((power if power and power > 0 else size * POWER_PER_SIZE) * 1000)
+                    said = getattr(self.nameplate, f'{key}_w', None)
+                    data[f'{key}_w'] = round(power * 1000 if power and power > 0 else said or size * POWER_PER_SIZE * 1000)
                 if not data.get('id'):
                     data['id'] = slug(name, self.taken_ids((STORAGE, INVERTER)), 'device')
-                errors = page_errors(factory, data['parameters'], shown, self.hidden) or await self.unanswered(data)
+                errors = page_errors(factory, data['parameters'], shown, self.hidden) or self.duplicate(data) \
+                    or await self.unanswered(data)
                 if not errors and observe is not None and (not active or user_input.get('control') != 'control'):
                     data['parameters'].update(dict(observe.fixed))
                     errors, result = await self.complete(data, shown)
@@ -575,7 +670,7 @@ class StorageFlow(DeviceFlow):
                 elif not errors:
                     self.data = data
                     self.sequence = True
-                    if any(field.required and field.kind == 'entity' or field.key == 'mode'
+                    if any(field.kind == 'entity'
                            for style in active for field in style_fields(factory, style)) or len(active) > 1:
                         return await self.control_pages(active)
                     # Nothing to ask: the device is controlled as its plugin does, with the control switch off.
@@ -597,8 +692,10 @@ class StorageFlow(DeviceFlow):
         given = user_input or {}
         size = given.get('capacity_kwh') or (self.data.get('capacity_wh') or 0) / 1000 or await self.size_suggestion()
         name = given.get('name') or self.data.get('name') or await self.name_suggestion(self.kind)
-        extra = {vol.Optional(f'{key}_kw'): number(0.1, 1000, 0.1, 'kW') for key in ('charge', 'discharge')}
-        own = plugin_fields(factory, values, shown, suggestions, self.hidden, self.exists, extra)
+        extra = {vol.Optional(f'{key}_kw', description={'suggested_value': said / 1000} if (
+            said := getattr(self.nameplate, f'{key}_w', None)) else None): number(0.1, 1000, 0.1, 'kW')
+                 for key in ('charge', 'discharge')}
+        own = await self.with_addresses(plugin_fields(factory, values, shown, suggestions, self.hidden, self.exists, extra), values)
         collapsed = {key: own.pop(key) for key in list(own) if str(key) == ADVANCED}
         fields = {vol.Required('name', default=name): text(),
                   needed('capacity_kwh', size or None): number(0.1, 1000, 0.1, 'kWh'),
@@ -631,6 +728,73 @@ class StorageFlow(DeviceFlow):
             return {}
         self.unreachable = host
         return {'host': 'device_unreachable'}
+
+    async def misplaced(self, data):
+        """A field error when a PV inverter says that it has a battery: as a storage EOS plans with it.
+
+        The same address sent again is taken; a device that does not answer is not judged."""
+        host = data['parameters'].get('host')
+        if self.kind != 'inverter' or not host or host == self.with_storage:
+            return {}
+        factory = self.factory
+
+        def ask():
+            try:
+                return factory(None, configured(factory, data['parameters'])).has_storage()
+            except (OSError, ValueError, TypeError, KeyError):
+                return False
+        if not await self.hass.async_add_executor_job(ask):
+            return {}
+        self.with_storage = host
+        return {'host': 'inverter_has_storage'}
+
+    async def addresses(self):
+        """Addresses the device of this plugin may have, without those of configured devices.
+
+        The integration in Home Assistant that reads the same device knows its address; only without
+        one are devices searched for in the network, once, and kept when their port accepts connections
+        (an SMA energy meter answers the search as well, but has no Modbus)."""
+        plugin = self.data['plugin']
+        if self.found_addresses is not None and self.found_addresses[0] == plugin:
+            return self.found_addresses[1]
+        used = self.used_addresses()
+        found = self.known_addresses(HOST_PLATFORMS.get(plugin))
+        if not found and plugin in SEARCHES:
+            port = next(field.default for field in self.factory.configuration if field.key == 'port')
+            hosts = await SEARCHES[plugin](self.hass)
+            self.found_in_use = any(host.lower() in used for host in hosts)
+            hosts = [host for host in hosts if host.lower() not in used]
+            open_ports = await asyncio.gather(*(self.hass.async_add_executor_job(answers, host, port) for host in hosts))
+            found = [host for host, is_open in zip(hosts, open_ports) if is_open]
+        self.found_in_use = self.found_in_use or any(host.lower() in used for host in found)
+        found = tuple(host for host in found if host.lower() not in used)
+        self.found_addresses = (plugin, found)
+        return found
+
+    def known_addresses(self, platform):
+        """Addresses in the config entries of an integration; only that of the found device, if one was chosen."""
+        entries = self.hass.config_entries.async_entries(platform) if platform else []
+        if self.seed and self.seed.device_id:
+            from homeassistant.helpers import device_registry as dr
+            device = dr.async_get(self.hass).async_get(self.seed.device_id)
+            # Home Assistant 2026.12 names the config entry of a device ``config_entry_id``; before, the primary one.
+            own = getattr(device, 'config_entry_id', None) or getattr(device, 'primary_config_entry', None)
+            entries = [entry for entry in entries if entry.entry_id == own]
+        hosts = [entry.data.get('host') for entry in entries]
+        return list(dict.fromkeys(host.strip() for host in hosts if isinstance(host, str) and host.strip()))
+
+    async def with_addresses(self, fields, values):
+        """``fields`` with the address found for a new device; several are offered as a list that also takes another."""
+        marker = next((key for key in fields if str(key) == 'host'), None)
+        if marker is None or values.get('host') or not self.sequence:
+            return fields
+        found = await self.addresses()
+        if not found:
+            return fields
+        control = fields[marker] if len(found) == 1 else selector.SelectSelector(selector.SelectSelectorConfig(
+            options=list(found), custom_value=True, mode=selector.SelectSelectorMode.DROPDOWN))
+        new = needed('host', found[0]) if len(found) == 1 else marker
+        return {new if key is marker else key: control if key is marker else value for key, value in fields.items()}
 
     async def control_pages(self, styles):
         """The page of the only way to control the storage, else the menu of the ways."""
@@ -721,12 +885,14 @@ class StorageFlow(DeviceFlow):
                 data['counters'] = counters
             if self.sequence and control_styles(factory):
                 errors = page_errors(factory, data['parameters'], (*shown, *inverter), self.hidden) \
-                    or await self.unanswered(data)
+                    or self.duplicate(data) or await self.unanswered(data)
                 if not errors:
                     self.data = data
                     return await self.async_step_control()
             else:
-                errors, result = await self.complete(data, (*shown, *inverter))
+                errors, result = self.duplicate(data) or await self.misplaced(data), None
+                if not errors:
+                    errors, result = await self.complete(data, (*shown, *inverter))
                 if result is not None:
                     return result
             errors = section_errors(errors, (*inverter, *(field for field in shown if field.key in self.hidden)))
@@ -736,11 +902,12 @@ class StorageFlow(DeviceFlow):
         values = await self.with_sign(values, suggestions) if self.sequence else values
         self.hidden = power_layout(factory, values, suggestions)
         fields = plugin_fields(factory, values, shown, suggestions, self.hidden, self.exists if self.sequence else None)
+        fields = await self.with_addresses(fields, values)
         fields = with_counters(fields, counted, counters)
         if self.kind == 'battery':
             extra = with_counters(plugin_fields(factory, values, inverter), counted_inside, counters)
             extra[vol.Required('grid_source', default=grid is True)] = selector.BooleanSelector()
-            fields[vol.Optional(INVERTER_SECTION)] = section(vol.Schema(extra), {'collapsed': True})
+            fields[vol.Optional(INVERTER_SECTION)] = section(vol.Schema(extra), {'collapsed': grid is not True})
         else:
             fields[vol.Required('grid_source', default=grid is True)] = selector.BooleanSelector()
         return self.async_show_form(step_id='measurements', data_schema=FoldedSchema(fields), errors=errors,
@@ -861,6 +1028,9 @@ class StorageFlow(DeviceFlow):
         try:
             data = {**data, 'parameters': configured(factory, data['parameters'])}
             DeviceSite(None, json.loads(self.candidate(data, self.extra)['devices']))
+        except DuplicateDevice as error:
+            configuration_failure(self, 'device_parameters', error, factory.info.identifier)
+            return {'host' if any(field.key == 'host' for field in shown) else 'base': 'address_duplicate'}, None
         except (ValueError, TypeError, KeyError) as error:
             configuration_failure(self, 'device_parameters', error, factory.info.identifier)
             return plugin_field_errors(factory, data['parameters'], error, shown), None
@@ -938,6 +1108,10 @@ class VehicleFlow(DeviceFlow):
     detected_kind = VEHICLE
     # The wallbox found with the car (``detect.pair``).
     wallbox_seed = None
+    # A password typed on a control page that was rejected for another field: the form never shows it again.
+    typed_wallbox = None
+    # The control page sent while EOS did not answer (values of the wallbox, whole page, error): shown again on the next try.
+    unsent_control = None
     # EOS vehicles not taken by another vehicle, as read by the last ``resources`` call.
     eos_existing = ()
     # First setup: one page per vehicle (``async_step_quick``), the wallbox page only for what is not known.
@@ -1176,30 +1350,61 @@ class VehicleFlow(DeviceFlow):
         return next(f'ev{index}' for index in range(1, 100) if f'ev{index}' not in taken)
 
     # 4. Control of the wallbox ------------------------------------------------------------------
+    def shared_wallbox(self, data):
+        """The rejection naming the vehicle that is on the wallbox of ``data`` already, or None."""
+        from ..energy.control.fleet import SharedWallbox, vehicle_options
+        try:
+            vehicle_options(self.candidate(data))
+        except SharedWallbox as error:
+            return error
+        except (ValueError, TypeError, KeyError):
+            pass
+        return None
+
     async def async_step_control(self, user_input=None):
         wallbox = self.data.get('wallbox_type', 'none')
         if wallbox == 'none':
             return self.async_abort(reason='no_wallbox')
         factory = WALLBOX_DRIVERS[wallbox]
-        errors = {}
+        errors, shared = {}, None
+        # The answer of a page that found the wallbox taken by another vehicle (``shared_wallbox``).
+        way = (user_input or {}).get('shared_wallbox')
+        if way == 'skip':
+            return self.async_abort(reason='same_vehicle')
+        if way == 'no_wallbox':
+            errors, result = await self.wallbox_chosen('none')
+            if not errors:
+                return result
+            user_input = None
+        hidden, submitted, accepted, rejected = WALLBOX_CONTROLS.get(wallbox, ()), None, None, None
+        if user_input is not None:
+            submitted = keep_secrets(factory, plugin_input(factory, user_input, None, hidden),
+                                     self.data.get('wallbox_parameters'), self.typed_wallbox)
+            # Checked before EOS is asked: a page that comes back because EOS did not answer shows its error too.
+            try:
+                accepted = configured(factory, submitted)
+            except (ValueError, TypeError, KeyError) as error:
+                rejected = error
+            self.typed_wallbox = typed_secrets(factory, submitted, self.typed_wallbox)
         resources = await self.resources()
         if resources is None:
+            if submitted is not None:
+                self.unsent_control = submitted, user_input, rejected
             return await self.unreadable()
-        hidden = WALLBOX_CONTROLS.get(wallbox, ())
         # A wallbox with its own current or phases is not asked twice.
         own_current = next((field.key for field in factory.configuration
                             if field.kind == 'number' and field.key in ('current', 'max_current')), None)
         own_phases = any(field.key == 'phases' and field.kind == 'choice' for field in factory.configuration)
-        submitted = None
         if user_input is not None:
             data = dict(self.data)
-            submitted = plugin_input(factory, user_input, None, hidden)
             try:
+                if rejected is not None:
+                    raise rejected
                 resource = user_input.get('resource', data.get('resource') or resources[0])
                 if resource not in resources:
                     raise ValueError('Unknown EOS resource')
                 current = numeric(submitted.get(own_current)) if own_current else None
-                data.update(wallbox_parameters=configured(factory, submitted),
+                data.update(wallbox_parameters=accepted,
                             max_current_a=int(current) if current and 6 <= current <= 32 else
                             int(user_input.get('max_current_a', data['max_current_a'])),
                             max_phases=int(submitted['phases'] if own_phases and submitted.get('phases') in ('1', '3')
@@ -1210,26 +1415,41 @@ class VehicleFlow(DeviceFlow):
                 errors = plugin_field_errors(factory, submitted, error, None, hidden)
             if not errors:
                 errors = await self.checked(data, 'vehicle_parameters', wallbox)
+                shared = self.shared_wallbox(data) if errors else None
+                if shared:
+                    errors = field_error(factory, shared.parameter, 'wallbox_shared', hidden)
             if not errors:
                 self.data = data
                 return self.save_vehicle()
-        values = submitted if submitted is not None else self.data.get('wallbox_parameters', {})
+        values, given = submitted, user_input
+        if submitted is None:
+            values, given, rejected = self.unsent_control or (self.data.get('wallbox_parameters', {}), {}, None)
+            if rejected is not None and not errors:
+                errors = plugin_field_errors(factory, values, rejected, None, hidden)
+        # A cleared counter is missing in the answer: only a page without an answer shows the stored one.
+        energy = (self.data if submitted is None and self.unsent_control is None else given).get('energy_entity')
+        given = {**self.data, **given}
         suggestions = await self.wallbox_suggestions(factory, values) if self.sequence else {}
         fields = plugin_fields(factory, values, None, suggestions, hidden, self.exists if self.sequence else None)
-        energy = (user_input if user_input is not None else self.data).get('energy_entity')
         fields = inserted(fields, {optional('energy_entity', energy): energy_picker()}, ANCHORS['car'])
         collapsed = {key: fields.pop(key) for key in list(fields) if str(key) == ADVANCED}
         if not own_current:
-            fields[vol.Required('max_current_a', default=self.data.get('max_current_a', 16))] = number(6, 32, 1, 'A')
+            fields[vol.Required('max_current_a', default=given.get('max_current_a', 16))] = number(6, 32, 1, 'A')
         if not own_phases:
-            fields[vol.Required('max_phases', default=str(self.data.get('max_phases', 3)))] = choice(['1', '3'], 'phases')
+            fields[vol.Required('max_phases', default=str(given.get('max_phases', 3)))] = choice(['1', '3'], 'phases')
         if len(resources) > 1 or external_planning(global_options(self.entry)) and self.eos_existing:
             # Only asked when EOS already has vehicles to take over; a new one is created without a question.
-            default = self.data.get('resource')
+            default = given.get('resource')
             fields[vol.Required('resource', default=default if default in resources else resources[0])] = choice(resources)
+        placeholders = {'new': resources[0], **GOE_EXAMPLES}
+        if shared:
+            # Ways on besides changing the fields; skipping only fits while the car is being added.
+            ways = ['change', 'no_wallbox', *(['skip'] if self.subentry is None else [])]
+            fields[vol.Optional('shared_wallbox', default='change')] = choice(ways, 'shared_wallbox')
+            placeholders['other'] = shared.vehicle
         fields.update(collapsed)
         return self.async_show_form(step_id='control', data_schema=FoldedSchema(fields), errors=errors, last_step=True,
-                                    description_placeholders={'new': resources[0], **GOE_EXAMPLES})
+                                    description_placeholders=placeholders)
 
     def exists(self, entity_id):
         return self.hass.states.get(entity_id) is not None

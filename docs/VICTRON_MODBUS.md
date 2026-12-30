@@ -65,6 +65,39 @@ jede braucht eine passende lokale Netzmessung für ihren ESS-Regelkreis. Die
 ## ESS-Steuerung einschalten
 
 Ab Venus OS **3.50** verwendet die Steuerung den flüchtigen Sollwert 2716/2717.
+Er gehört zur ESS-Regelung des GX (Dienst `hub4`), die es nur mit MultiPlus- und
+Quattro-Geräten (VE.Bus) gibt. Wechselrichter der **RS-Serie (z. B. Multi RS)**
+regeln ESS im Gerät; der GX hat dann keinen `hub4`-Dienst und antwortet auf
+2716/2717 mit Modbus-Ausnahme 10. Die Energiezentrale prüft das einmal je
+Verbindung vor dem ersten Steuerbefehl. Fehlt der Dienst, sendet sie keinen Befehl,
+pausiert die Steuerung und nennt sofort den Grund `ess_service_missing`. Sie prüft
+jede Minute erneut, denn nach einem Neustart des GX kann der Dienst noch kommen;
+dann läuft die Steuerung von selbst weiter. Nach 30 Minuten schaltet sie sich ab.
+Antwortet der GX erst später beim Sollwert mit Ausnahme 10, prüft der nächste
+Regelzyklus den Dienst vor weiteren Befehlen. Lesen funktioniert mit der RS-Serie
+weiterhin.
+
+Eine Rückgabe ohne ESS-Dienst endet ohne Fehler, wenn am GX keine Grenzen der
+Energiezentrale stehen. Sonst setzt das Plugin Lade- und Entladegrenze (2705, 2704)
+zurück; die Rückgabe bleibt als unbestätigt sichtbar, bis der Dienst wieder antwortet.
+Ob Grenzen gesetzt sind, steht in `held_limits.json` im Datenverzeichnis der
+Integration. Die Datei wird vor dem ersten Befehl und nach der bestätigten Rückgabe
+geschrieben, nicht in jedem Regelzyklus, und gilt auch nach einem Neustart oder
+Stromausfall: Eine offene Rückgabe wird dann nachgeholt, auch bei ausgeschalteter
+Steuerung. Ist die Datei nicht lesbar und fehlt der Dienst, schreibt das Plugin nichts
+und zeigt die Rückgabe als unbestätigt an; die Grenzen dann am GX selbst prüfen.
+Lässt sie sich nicht speichern, läuft die Steuerung mit einem Hinweis weiter.
+Eine offene Rückgabe wird auch nachgeholt, wenn die ESS-Steuerung inzwischen in den
+Plugin-Optionen ausgeschaltet ist. Dafür müssen Ladestrom und Entladegrenze bei Rückgabe
+eingetragen bleiben; fehlt ein Wert, schreibt das Plugin nichts und die Rückgabe bleibt
+als unbestätigt sichtbar.
+
+**Nach dem Update von einer älteren Version prüfen:** War die Steuerung mit einem
+Wechselrichter der RS-Serie schon einmal eingeschaltet, können am GX noch Grenzen der
+Energiezentrale stehen. Ältere Versionen haben das nicht vermerkt, deshalb erscheint kein
+Hinweis. Register 2705 (Ladestrom) und 2704 (Entladeleistung) einmal am GX prüfen und bei
+Bedarf zurücksetzen.
+
 Für ältere Versionen zusätzlich **„ESS-Steuerung vor Venus OS 3.50 erlauben“**
 aktivieren und damit bestätigen, dass **Dynamic ESS am GX ausgeschaltet** ist.
 Die Freigabe ist standardmäßig aus; ohne sie bleibt Lesen möglich, Steuerung und
@@ -139,6 +172,15 @@ Writes auf die alten Sollwertregister. Bei einem Kommunikationsausfall gibt es
 Sie können am GX bestehen bleiben; Geräte-/BMS-Schutz und eine passende lokale
 Ausfallstrategie sind weiter erforderlich.
 
+### Netzsollwert bei gesperrter Entladung
+
+Darf der Speicher nicht entladen (EOS-Vorgabe, Mindestladestand oder Entladeleistung 0) und
+bezieht das Haus Strom, schreibt das Plugin den Netzsollwert **0 W**. Die Entladegrenze 0 in
+Register 2704 wird vorher geschrieben und bestätigt; sie verhindert das Entladen. Der aktuelle
+Bedarf des Hauses eignet sich hier nicht als Sollwert: Der Wechselrichter müsste einen Netzbezug
+halten, der ohnehin anliegt, und bliebe dafür in Betrieb, statt einzuschlafen. Bei PV-Überschuss
+und beim Netzladen gilt weiter der berechnete Sollwert.
+
 ## Messungen, Register und Grenzen
 
 | Funktion | Register (Unit-ID 100, direkte Adressen) | Format |
@@ -153,6 +195,12 @@ Ausfallstrategie sind weiter erforderlich.
 | Entladegrenze / DVCC-Ladestrom | 2704 / 2705 | W = signed Register × 10 / ganze A |
 | Flüchtiger Netzsollwert | 2716–2717 | signed 32-Bit W, höchstes Wort zuerst |
 | Älterer Netzsollwert, vor 3.50 mit Legacy-Freigabe | 2700 | signed 16-Bit W, persistent |
+
+Die Register 2704 und 2705 schreibt das Plugin nur, wenn sich der Wert ändert. Der Ladestrom
+folgt der Leistung aus dem Plan und kleineren Werten sofort; steigt er nur, weil die
+Batteriespannung sinkt, erst ab 2 A oder 5 %. Eine Spannung an einer Rundungsgrenze löst so
+nicht in jedem Zyklus einen Schreibzugriff aus. Ob das GX diese Werte dauerhaft speichert, ist
+nicht belegt.
 
 Die verwendeten Leistungs-Messregister sind 16 Bit: Akkuleistung und Netzleistung
 je Phase müssen strikt zwischen −32768 und 32766 W liegen; PV/Verbrauch je Phase
@@ -211,6 +259,7 @@ Port, Seriennummer, Kapazität, Messwerte und rohe Fehlermeldungen fehlen bewuss
   Versionscodierung. Fehlt nur die Versionsangabe, gilt die manuelle Angabe oder
   die Standardannahme 3.50–3.69.
   `firmware_legacy_opt_in_required`: Legacy-Freigabe für Steuerung vor 3.50 fehlt.
+- `release_limits_missing`: Wert für die Rückgabe fehlt in den Plugin-Optionen (`parameter` nennt das Feld).
 - `legacy_setpoint_range` / 2700: Sollwert oder nativer Rückgabesollwert liegt
   außerhalb von −32768 bis 32767 W; kein Schreibzugriff erfolgt.
 - `battery` / 840–843: Akkuspannung, Leistung und SoC am GX prüfen.
@@ -279,7 +328,36 @@ overflow fails with `legacy_setpoint_range`, without clamping, wrapping or
 coarse rounding through register 2703. Unchanged values are not rewritten.
 Changed legacy setpoints can cause flash writes and VRM logging; the backend
 logs `legacy_persistent_setpoint` once per plugin instance. Venus OS 3.50 and
-newer continue to use volatile 32-bit registers 2716/2717.
+newer continue to use volatile 32-bit registers 2716/2717. They belong to the GX
+ESS service (`hub4`), which exists only with MultiPlus and Quattro (VE.Bus)
+units. Inverter/chargers of the **RS series (e.g. Multi RS)** run ESS in the
+device; the GX then has no `hub4` service and answers 2716/2717 with Modbus
+exception 10. The Energiezentrale checks this once per connection before the
+first control command. Without the service it sends no command, pauses control and
+names the reason `ess_service_missing` at once. It checks again every minute,
+because the service may still start after a restart of the GX; control then resumes
+on its own. After 30 minutes control switches off. If the GX answers the setpoint
+with exception 10 only later, the next control cycle checks the service before any
+further command. Reading still works with the RS series.
+A release without the ESS service ends without an error if the GX holds no limits of
+the Energiezentrale. Otherwise the plugin restores the charge and discharge limits
+(2705, 2704), and the release stays visible as unconfirmed until the service answers
+again. Whether limits are set is kept in `held_limits.json` in the data directory of
+the integration. The file is written before the first command and after a confirmed
+release, not in every control cycle, and survives a restart or power cut: an open
+release is then completed, even with control switched off. If the file cannot be read
+and the service is missing, the plugin writes nothing and shows the release as
+unconfirmed; check the limits on the GX yourself then. If it cannot be stored, control
+keeps running with a notice.
+An open release is also completed if ESS control has been disabled in the plugin options
+since. The charge current and discharge limit on release must stay filled in for this; if
+one is missing, the plugin writes nothing and the release stays visible as unconfirmed.
+
+**Check after updating from an older version:** if control was ever switched on with an
+RS series inverter, limits of the Energiezentrale may still be set on the GX. Older
+versions did not record this, so no notice appears. Check registers 2705 (charge current)
+and 2704 (discharge power) on the GX once and reset them if needed.
+
 Only an explicit illegal-register response (code 2) for Dynamic ESS register
 5423 on older firmware may use the legacy opt-in's manual confirmation instead;
 the backend logs `legacy_dynamic_ess_manual`. Active Dynamic ESS, transport
@@ -296,6 +374,13 @@ finite and nonnegative because legacy register 2704 has a 0.1 scale factor.
 Restore values work after restart. Forced export needs separate opt-in. Writes
 require readback confirmation. Snapshot duration is bounded to 10 seconds; failed
 reads, invalid values or wrong operating modes prevent new commands.
+
+While discharging is blocked (EOS command, minimum SoC or zero discharge power) and the
+house imports, the plugin writes a grid setpoint of 0 W. The discharge limit of 0 in
+register 2704 is written and confirmed first and prevents discharging. With the current
+demand of the house as setpoint, the inverter would have to hold a grid import that is
+there anyway, and would keep running instead of going to sleep. PV surplus and grid
+charging still use the calculated setpoint.
 
 Telemetry uses 16-bit registers: battery/grid power per phase must be strictly
 inside −32768…32766 W, PV/consumption below 65534 W per phase. Endpoints, including

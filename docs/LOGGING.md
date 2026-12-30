@@ -59,6 +59,26 @@ einer Änderung; Messwerte, Ziel-SoC und Abfahrtszeit werden nicht protokolliert
   Start ist erreicht, es wird mit voller Leistung geladen, auch ohne EOS-Plan).
   SoC, Ziel und Startzeit werden nicht protokolliert.
 
+Für den Speicher protokolliert die Integration als Information, was sie vorgibt und
+warum sie geplantes Netzladen kürzt, einmal je Änderung und höchstens alle 60 Sekunden:
+`Storage control: order=… mode=… charge=… discharge=… cut=… appliance_reserve=… shadow=…`.
+Leistungen, Ladestand und Grenzwerte stehen nicht darin.
+
+- `order`: die geplante EOS-Betriebsart; `mode`: der wirksame Speicherbefehl, `released`
+  für einen Speicher, der sich selbst regelt. Gibt die Energiezentrale den Speicher zurück,
+  etwa beim Ausschalten der Steuerung, steht dafür eine eigene Zeile (`order=None mode=released`).
+- `charge`, `discharge`: `blocked` (Vorgabe 0 W), `allowed` oder `own` (bei `released`).
+  Zeigt ein Victron GX #6 (Laden gesperrt), während hier `charge=allowed` steht, kommt die
+  Sperre nicht aus dem Befehl der Energiezentrale.
+- `cut`: warum geplantes Netzladen gekürzt oder gesperrt ist: `import_limit`
+  (Netzbezugsgrenze), `import_limit_hold` (wieder Platz, aber noch in der Haltezeit von
+  5 Minuten), `measurement_missing`, `eos_threshold` (die Lastspitzenschwelle von EOS kürzt
+  oder sperrt), `eos_grid_power` (EOS gibt keine Netzladeleistung frei), `pv_support`
+  (die PV-Unterstützung des Fahrzeugs sperrt das Laden), `max_soc`, `refused_by_storage`
+  oder `none`.
+- `appliance_reserve=True`: Bei der Kürzung zählt ein startendes Haushaltsgerät mit.
+- `shadow=True`: Probebetrieb, nichts wird gesendet.
+
 Änderungen an Einstellungen und Steuerung stehen als INFO mit ihrer Quelle im Log:
 `Charging mode changed: mode=<fast|pv|phase_auto|battery_pv_support|battery_pv_start>
 state=<on|off> scope=vehicle/<n> source=<quelle>` für die Schalter,
@@ -150,13 +170,13 @@ Meldungen erzeugen die HA-Problemanzeige und Einträge unter
   Vorgangsbezeichnungen wie `eos_plan` oder `eos_vehicle_config`.
 
 Die Übertragung der Messwerte an EOS (Ladestand und Leistung von Speicher und
-Fahrzeugen) meldet Fehler als Warnung `eos_measurements` und wiederholt sie nach
+Fahrzeugen) schickt alle Werte in einem Aufruf (`PUT /v1/measurement/dataframe`),
+meldet Fehler als Warnung `eos_measurements` und wiederholt den Aufruf nach
 einer Minute. Rechnet EOS gerade, gilt eine Zeitüberschreitung nicht als Fehler: Die
-Energiezentrale wartet dann höchstens 5 Sekunden auf die Antwort, versucht es während
-der Berechnung nicht erneut und sendet die Werte, sobald EOS fertig ist (DEBUG
-`EOS measurements postponed while EOS calculates`). Als laufend gilt die zuletzt
-gemeldete Berechnung auch dann, wenn EOS die Statusabfrage währenddessen nicht
-beantwortet, höchstens aber 15 Minuten. Bietet EOS keine Mess-API, steht einmalig
+Energiezentrale versucht es nach einer Minute erneut, spätestens aber, sobald EOS
+fertig ist (DEBUG `EOS measurements postponed while EOS calculates`). Als laufend gilt
+die zuletzt gemeldete Berechnung auch dann, wenn EOS die Statusabfrage währenddessen
+nicht beantwortet, höchstens aber 15 Minuten. Bietet EOS keine Mess-API, steht einmalig
 `eos_measurements_unsupported` im Log (INFO); fehlen Schlüssel in EOS, nennt
 `eos_measurement_keys_missing` einmalig die betroffenen Schlüssel. Die Diagnosedatei
 enthält unter `eos_measurements`, ob die API unterstützt wird, welche Schlüssel
@@ -230,7 +250,8 @@ nach einem Planwechsel), erscheint so nicht mehr sofort als Fehler.
 
 Verbietet der Zustand eines Speichers einen Befehl, wird nichts geschrieben und nicht
 wiederholt; `runtime` nennt die Ursache unter `details.reason` mit eigenem Hinweistext:
-`storage_mode` (Huawei: nicht „Eigenverbrauch maximieren“), `forcible_foreign` (fremde
+`storage_mode` (Huawei: nicht „Eigenverbrauch maximieren“), `remote_block_unreadable`
+(Deye: Register 1100 liefert `0xFFFF`), `forcible_foreign` (fremde
 erzwungene Ladung/Entladung), `telemetry_missing` (kein gültiger Akkuzustand),
 `device_identity` (anderes Gerät am Anschluss) oder `power_limits_invalid`. Lehnt der
 Speicher ein von EOS geplantes Netzladen ab, weil „Laden aus dem Netz“ im Wechselrichter
@@ -247,6 +268,14 @@ protokolliert. Nach 30 Minuten ohne Verbindung wird daraus der Fehler `runtime`,
 und die Steuerung bleibt aus. Eine nicht bestätigte Freigabe während des Ausfalls
 bleibt der Fehler `release` und wird in jedem Zyklus wiederholt. Er endet, sobald eine
 Freigabe bestätigt ist oder die wieder aufgenommene Steuerung das Gerät erneut regelt.
+
+Genauso pausiert die Steuerung, wenn ein Victron GX keine ESS-Regelung (`hub4`) anbietet,
+z. B. mit Multi RS oder kurz nach einem Neustart des GX. `control_resume` erscheint dann
+sofort, mit `details.reason` `ess_service_missing` und eigenem Hinweistext; nach 30 Minuten
+nennt `runtime` denselben Grund.
+
+Die Warnung `held_limits` erscheint, wenn sich die Datei `held_limits.json` nicht lesen oder
+speichern lässt (gesetzte Speichergrenzen, siehe `VICTRON_MODBUS.md`). Die Steuerung läuft weiter.
 
 Die Meldungskennung bleibt zwischen Anzeige, Log und Diagnosedaten gleich.
 `sources_unavailable` enthält beispielsweise den Messwerttyp `solar`, die Ursache
@@ -307,8 +336,14 @@ exception=…`. HTTP-Debugmeldungen der Profil-Endpunkte verwenden `eos_profile`
 `curve` (Verlustmodell anpassen) und `check` (physikalische Prüfung) protokollieren nichts. `check` rechnet nur mit den Angaben
 der Anfrage, greift nicht auf EOS zu und wartet nicht auf die Arbeitssperre; es läuft im Executor, damit eine große Karte
 die Ereignisschleife nicht blockiert. `curve` liest die Geräte aus EOS (für die Achse des Verlustmodells, die höchste C-Rate der
-Geräte, die die Kurve nutzen), unter der Arbeitssperre wie jede andere EOS-Abfrage und ebenfalls im Executor. Scheitert dieses Lesen,
+Geräte, die die Kurve nutzen), unter der eigenen Sperre der Kennfeld-Ansicht statt unter der Arbeitssperre und ebenfalls im Executor. Scheitert dieses Lesen,
 erscheint wie oben die Kennung `profiles` mit festen Fehlerdetails; die Kurve selbst ist reine Rechnung und verändert nichts.
+
+Während einer Home-Assistant-Sicherung schreibt die Integration nicht in ihre Datenbanken.
+`storage_paused` und `storage_resumed` melden Beginn und Ende als Information. Die Warnung
+`storage_pause_expired` heißt: Home Assistant hat nach 60 Minuten kein Ende gemeldet, die
+Integration schreibt wieder, und eine noch laufende Sicherung kann beschädigte Datenbanken
+enthalten.
 
 ## Plugin- und Konfigurationsfehler
 
@@ -350,6 +385,14 @@ Neustart mit simuliertem Ausstecken (höchstens zwei je Fahrzeugsitzung) als INF
 `go-e simulated unplugging` mit Versuchsnummer und Fahrzeugzustand im Log,
 einschließlich, ob die go-e-Einstellung `sua` dafür eingeschaltet wurde.
 
+Das Plugin `generic` schaltet einen Shelly EV Charger, der auf das Auto wartet
+(`charger_wait`) und dessen Schalter schon „aus“ meldet, zum Beenden kurz ein und wieder
+aus. Der erste Versuch steht als INFO-Eintrag `Waiting charger is switched on and off` im
+Log. Wartet der Charger beim nächsten Versuch noch immer, folgt einmal die Warnung
+`Charger still waits for the vehicle`: Das Auto könnte trotz Stopp laden. Weitere Versuche
+erscheinen nicht, bis der Charger das Warten verlässt oder die Energiezentrale das Laden
+neu freigibt. Im Probebetrieb entfallen beide Einträge.
+
 Gibt die Wallbox seit drei Minuten bestätigt frei, will die Energiezentrale laden und
 nimmt das angeschlossene Fahrzeug höchstens 30 W auf, erscheint der Hinweis
 `vehicle_idle` („Fahrzeug lädt trotz Freigabe nicht“, Kennung `system/vehicle_idle`
@@ -384,9 +427,13 @@ erfolgreicher Abruf als Behebung protokolliert.
 
 Kann ein EOS-Plan nicht verwendet werden, nennt der Hinweis `eos` (`PlanIncomplete`) die
 Ursache unter `details.reason`: `plan_stale`, wenn EOS seit über einer Stunde keinen neuen
-Plan liefert (häufig ein ausgefallener Prognoseanbieter in EOS, siehe EOS-Log), oder
-`plan_incomplete`, wenn dem Plan eine aktuelle Anweisung für ein Gerät fehlt. Lädt die
-Energiezentrale deshalb ein Ladeziel ersatzweise selbst, erscheint `plan_fallback`
+Plan liefert (häufig ein ausgefallener Prognoseanbieter in EOS, siehe EOS-Log),
+`plan_incomplete`, wenn dem Plan eine aktuelle Anweisung für ein Gerät fehlt, oder
+`plan_without_soc`, wenn EOS ein Gerät ohne dessen Ladestand geplant hat (Warnung
+`battery_soc_missing` oder `vehicle_soc_missing` in der EOS-Lösung), obwohl die
+Energiezentrale ihn kennt. Die Anweisung dieses Plans gilt dann für das Gerät nicht. (Wird EOS
+von außen geplant, gilt beides nur für den Speicher: Ein Fahrzeug folgt dem Plan, ohne Hinweis.)
+Lädt die Energiezentrale ein Ladeziel mangels Plan ersatzweise selbst, erscheint `plan_fallback`
 (Kennung `system/plan_fallback` bzw. `vehicle/<n>/plan_fallback`) als Warnung mit
 `details.reason` `charge` oder `wait` und `details.prices`. Das Log enthält nur
 `Vehicle plan fallback: state=…`, ohne Ladestand, Ziel oder Preise; fehlen die Preise, zusätzlich
@@ -485,7 +532,8 @@ Speicher ohne Batterieprofil, erscheint einmalig eine Warnung
 `profile_api_missing`, `battery_profile_invalid`, `inverter_unassigned` oder
 `inverter_profile_unavailable`. Derselbe Grund steht in den Kosteneinstellungen.
 
-Der Vergleichslauf der Energie auf Zeitscheiben (siehe `README.md`) protokolliert beim
+Der Vergleichslauf der Energie auf Zeitscheiben (siehe
+[Messwerte prüfen](de/troubleshooting.md#energie-auf-zeitscheiben-vergleichslauf)) protokolliert beim
 Start `Energy slices restored: open=… hours=…` (INFO), wenn er einen gespeicherten Stand
 fortsetzt. Eine beschädigte `energy_slices.json` wird einmalig mit
 `energy_slices_state_rejected` gewarnt und als `energy_slices.rejected.json` beiseitegelegt.
@@ -543,6 +591,11 @@ they never include addresses, credentials, device names, measurements, targets o
 raw exception messages. Diagnostics retain the last 50 transitions in memory.
 INFO includes recovery/normal waiting; DEBUG adds bounded HTTP operation timings.
 
+While Home Assistant creates a backup, the integration does not write to its databases:
+`storage_paused` and `storage_resumed` (INFO) mark start and end. The warning
+`storage_pause_expired` means that no end was reported within 60 minutes: the integration
+writes again, and a backup still running may contain damaged databases.
+
 Short EOS communication failures (timeout, refused or dropped connection, HTTP
 408/409/423/429/500/502/503/504) become a notice and a log warning only once they
 last two minutes. This covers `system/eos`, `system/eos_price`,
@@ -557,9 +610,10 @@ is still logged at DEBUG as `Backend request failed`. Other failures, such as HT
 resolved. The EOS response timeout is configurable as `eos_timeout_s` (default
 10 seconds); InfluxDB and the Fronius Solar API keep 5 seconds.
 
-Sending measurements to EOS while EOS calculates waits at most 5 seconds for an
-answer. A timeout then is no failure: the values are not retried during the run and
-are sent as soon as it ends (DEBUG `EOS measurements postponed while EOS calculates`).
+All measured values go to EOS in one call (`PUT /v1/measurement/dataframe`); a failed call
+is repeated as a whole after one minute. A timeout while EOS calculates is no failure: the
+values are sent again after one minute, or as soon as the run ends (DEBUG
+`EOS measurements postponed while EOS calculates`).
 The last reported run counts as ongoing even if EOS does not answer the health check
 meanwhile, for at most 15 minutes.
 
@@ -570,6 +624,14 @@ an EOS plan are valid. After 30 minutes it becomes the `runtime` error and contr
 stays off. Refusals and wrong confirmations of a device still switch control off.
 An unconfirmed release during the outage remains the `release` error and is retried
 every cycle. It ends once a release is confirmed or resumed control commands the device again.
+
+Control pauses in the same way if a Victron GX offers no ESS control (`hub4`), e.g. with a
+Multi RS or shortly after a restart of the GX. `control_resume` then appears at once, with
+`details.reason` `ess_service_missing` and its own notice text; after 30 minutes `runtime`
+names the same cause.
+
+The warning `held_limits` appears if the file `held_limits.json` cannot be read or stored
+(limits set on the storage, see `VICTRON_MODBUS.md`). Control keeps running.
 
 A single failed read of a storage device that reports the power supply raises
 `backup_power_unknown` only once the last confirmed grid report is older than
@@ -602,6 +664,16 @@ which plan controls charging: `Vehicle goal sent to EOS: reason=…`,
 `Vehicle plan decision: state=… order=… factor=… since=… plan=…` and, for a goal
 "as late as possible", `Vehicle late charging decision: state=<off|hold|charge>`.
 Measurements, target SoC, departure and the latest start time are not logged.
+
+For the storage it logs at INFO, once per change and at most every 60 seconds, what it
+commands and why planned grid charging is cut: `Storage control: order=… mode=…
+charge=<allowed|blocked|own> discharge=<allowed|blocked|own> cut=… appliance_reserve=…
+shadow=…`. `cut` is `import_limit`, `import_limit_hold` (room again, but within the hold time
+of 5 minutes), `measurement_missing`, `eos_threshold` (the peak shaving threshold of EOS cuts
+or blocks), `eos_grid_power` (EOS gives no grid charging power), `pv_support` (the battery
+support of a vehicle blocks charging), `max_soc`, `refused_by_storage` or `none`. Handing the
+storage back, for example when control is switched off, gets its own line
+(`order=None mode=released`). Powers, SoC and limits are not logged.
 
 Settings and control changes are logged at INFO with their source:
 `Charging mode changed: mode=<fast|pv|phase_auto|battery_pv_support|battery_pv_start>
@@ -653,7 +725,8 @@ no longer appears as an error at once.
 
 If the state of a storage forbids a command, nothing is written and nothing is retried;
 `runtime` names the cause under `details.reason` with its own notice text: `storage_mode`
-(Huawei: not "Maximise self-consumption"), `forcible_foreign` (a forced charge/discharge
+(Huawei: not "Maximise self-consumption"), `remote_block_unreadable` (Deye: register 1100
+reads `0xFFFF`), `forcible_foreign` (a forced charge/discharge
 from elsewhere), `telemetry_missing` (no valid battery state), `device_identity` (another
 device at the connection) or `power_limits_invalid`. If the storage refuses a grid charge
 planned by EOS because "Charge from grid" is off in the inverter (`reason`
@@ -681,6 +754,13 @@ power for 60 seconds (at most two until the vehicle is unplugged or charges with
 power for 60 seconds; a brief "charging" report after a restart does not count) is logged at INFO as
 `go-e simulated unplugging` with attempt number and vehicle state, including whether
 the charger setting `sua` was switched on for it.
+
+To stop a Shelly EV charger that waits for the vehicle (`charger_wait`) while its switch
+already reports "off", the plugin `generic` switches it on and off again. The first attempt
+is logged at INFO as `Waiting charger is switched on and off`. If the charger still waits at
+the next attempt, the warning `Charger still waits for the vehicle` follows once: the vehicle
+may charge despite the stop. Further attempts are not logged until the charger leaves the
+waiting or the Energiezentrale releases the charge again. Shadow mode logs neither.
 
 If the wallbox has confirmed the release for three minutes, the Energiezentrale wants
 to charge and the connected vehicle takes at most 30 W, the warning notice
@@ -715,10 +795,14 @@ cause is logged as a change, a successful read as resolved.
 
 If an EOS plan cannot be used, the `eos` notice (`PlanIncomplete`) names the cause in
 `details.reason`: `plan_stale` when EOS has not delivered a new plan for over an hour (often a
-failed prediction provider in EOS, see the EOS log), or `plan_incomplete` when the plan lacks a
-current instruction for a device. If the Energiezentrale therefore charges a charge goal on its
-own, `plan_fallback` (ID `system/plan_fallback` or `vehicle/<n>/plan_fallback`) appears as a
-warning with `details.reason` `charge` or `wait` and `details.prices`. The log only contains
+failed prediction provider in EOS, see the EOS log), `plan_incomplete` when the plan lacks a
+current instruction for a device, or `plan_without_soc` when EOS planned a device without its
+state of charge (warning `battery_soc_missing` or `vehicle_soc_missing` in the EOS solution)
+although the Energiezentrale knows it. The instruction of that plan then does not count for the
+device. (With external planning both apply to the storage only: a vehicle follows the plan,
+without a notice.) If the Energiezentrale charges a charge goal on its own for lack of a plan,
+`plan_fallback` (ID `system/plan_fallback` or `vehicle/<n>/plan_fallback`) appears as a warning
+with `details.reason` `charge` or `wait` and `details.prices`. The log only contains
 `Vehicle plan fallback: state=…` without SoC, goal or prices; without prices also the exception
 type. A valid plan logs the notice as resolved.
 
@@ -838,5 +922,5 @@ exception=…`. HTTP debug messages of the profile endpoints use `eos_profile`, 
 `curve` (fit the loss model) and `check` (physical check) log nothing. `check` computes only from the data of the request,
 does not access EOS and does not wait for the work lock; it runs in the executor so that a large map does not block the event
 loop. `curve` reads the devices from EOS (for the axis of the loss model: the highest C-rate of the devices that use the curve),
-under the work lock like every other EOS request and in the executor as well. If that read fails, the notice `profiles` appears
+under the map view's own lock instead of the work lock and in the executor as well. If that read fails, the notice `profiles` appears
 with fixed details as above; the curve itself is plain arithmetic and changes nothing.

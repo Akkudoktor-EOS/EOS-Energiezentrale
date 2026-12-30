@@ -145,7 +145,7 @@ def test_the_controller_keeps_storage_charging_within_the_import_limit(case):
     case.app.set_armed(True)
     assert storage_cycle(case, 0, 16000) == BatteryCommand('grid_charge', 1200)
     # A load switched on meanwhile takes its power from the same limit.
-    assert storage_cycle(case, 20, 18500, charge=1200) == BatteryCommand('limits')
+    assert storage_cycle(case, 20, 18500, charge=1200) == BatteryCommand('block_discharge', 4760)
 
 
 @NO_HOLD
@@ -236,7 +236,7 @@ def test_storage_charging_leaves_room_for_an_appliance_about_to_start(case):
 def test_an_appliance_started_on_pv_surplus_takes_it_from_the_others(case):
     case.app.appliance_reserve_w = 20000
     command = case.app.limit_import(BatteryCommand('grid_charge', 4000), -2000, 0, 0, 0, NOW)
-    assert command == BatteryCommand('limits')
+    assert command == BatteryCommand('block_discharge', 4760)
     assert case.app.held_charge_unsafe(-2000) is False
     case.app.storage_power.charge_w = 4000
     assert case.app.held_charge_unsafe(-2000) is True
@@ -304,7 +304,7 @@ def test_a_storage_reading_from_before_a_reduction_frees_no_import():
 def test_storage_power_is_free_again_with_a_new_reading_of_the_storage(case, sample, expected):
     case.app.set_armed(True)
     storage_cycle(case, 0, 16000)
-    assert storage_cycle(case, 20, 18500, charge=1200) == BatteryCommand('limits')
+    assert storage_cycle(case, 20, 18500, charge=1200) == BatteryCommand('block_discharge', 4760)
     # Still reported from before the stop, the storage power frees no import.
     command = storage_cycle(case, 60, 16000, charge=3000, sample=NOW + timedelta(seconds=sample))
     assert command == expected
@@ -544,7 +544,10 @@ def test_the_controller_keeps_the_peak_shaving_threshold(case):
 
 
 class TestPeakShaving:
-    """EOS names an import limit that the storage has to keep in every mode."""
+    """EOS names an import limit that the storage keeps in every mode, apart from a planned share.
+
+    A discharge share in SELF_CONSUMPTION stays the upper bound (test_plan_discharge_share.py).
+    """
 
     def command(self, mode, grid, charge=0, soc=50, factor=1., **values):
         return battery_command(order(mode, factor, native=True, peak_shaving_w=3000, **values), soc, SETTINGS,
@@ -570,8 +573,8 @@ class TestPeakShaving:
     def test_the_lowest_charge_level_is_kept(self):
         assert self.command('NON_EXPORT', 4900, soc=10).discharge_w == 0
 
-    def test_a_partial_discharge_limit_yields_to_the_peak(self):
-        assert self.command('SELF_CONSUMPTION', 7000, discharge_ceiling=.1).discharge_w == 4000
+    def test_a_partial_discharge_limit_is_kept_above_the_threshold(self):
+        assert self.command('SELF_CONSUMPTION', 7000, discharge_ceiling=.1).discharge_w == 476
 
 
 def test_an_appliance_about_to_start_counts_against_the_peak_shaving_threshold(case):
@@ -598,7 +601,7 @@ def test_grid_charging_stays_within_the_inverter_power_eos_planned_with():
     planned = {**SETTINGS, 'eos_charge_w': 4000, 'eos_grid_charge_w': 1500}
     forced = order('FORCED_CHARGE', .75, native=True)
     assert battery_command(forced, 50, planned, False, 0, 0, 0).charge_w == 1500
-    assert battery_command(forced, 50, {**planned, 'eos_grid_charge_w': 0}, False, 0, 0, 0) == BatteryCommand('limits')
+    assert battery_command(forced, 50, {**planned, 'eos_grid_charge_w': 0}, False, 0, 0, 0) == BatteryCommand('block_discharge', 4760)
 
 
 def test_the_planned_powers_come_from_the_native_solution():

@@ -11,13 +11,14 @@ from copy import deepcopy
 from contextlib import closing
 from datetime import date, datetime, time, timedelta, timezone
 
+from ..adapters.storage_pause import refused_during_backup, skipped_during_backup
 from ..model.domain import energy_balance
 from ..sdk.values import instant, number
 from ..sdk.failures import BackendError, BatteryMissing
 from .estimates import FIELDS, MAX_GAP_SECONDS, interpolate, repair, known_rate
 from ..measurements.estimates import estimate_sources
 from .base_prices import checked_history, fixed_grid_price, reprice_grid
-from . import grid_inventory
+from . import grid_inventory, stock_history
 from ..eos.efficiency_curves import CurveError, checked_curves, efficiency, summary
 from . import savings
 from . import co2
@@ -37,6 +38,11 @@ DEFAULTS = {"pv_price_ct": 0.0, "pv_price_source": "eos", "efficiency_source": "
 SOURCES = ("pv", "battery", "grid", "unknown")
 # Ledger rows besides consumers: grid export valued with the feed-in tariff, battery charging by origin.
 EXPORT, STORAGE = "export", "storage"
+# Battery energy that was fed in, with the cost it was charged with; EXPORT holds its revenue.
+EXPORTED_STOCK = "exported_stock"
+FLOW_ROWS = (EXPORT, STORAGE, EXPORTED_STOCK)
+# The database as the older version left it, copied before its hours are converted.
+COPY_FILE = "accounting-before-conversion.sqlite3"
 # Origin of stored energy: the stock tracks how much of its content (and cost) came from
 # PV or the grid; discharged energy passes these shares on to the battery source.
 ORIGINS = ("pv", "grid")
@@ -99,7 +105,16 @@ def add(target, source):
         target['sources']['battery']['grid_charges_estimated'] = True
 
 
+def open_shares(pv, grid, discharge):
+    """Shares (PV, grid) of the supply in a reading whose balance does not add up; 0 where a reading is missing."""
+    if pv is None or grid is None or discharge is None:
+        return 0., 0.
+    supplied = pv+max(0, grid)+discharge
+    return (pv/supplied, max(0, grid)/supplied) if supplied > 0 else (0., 0.)
+
+
 class Accounting:
+    @refused_during_backup
     def __init__(self, directory, zone):
         self.path = directory / "accounting.sqlite3"
         self.zone = zone
@@ -145,14 +160,118 @@ class Accounting:
         self.last_rate=json.loads(rows.get('last_rate','null'))
         self.cached_effective=stored_effective(json.loads(rows.get('effective','null')))
         state=json.loads(rows.get('savings','null'))
-        if state is not None and (not isinstance(state,dict) or state.get('version')!=savings.VERSION):
+        converted=self.twice_valued(state)
+        if state is not None and not converted and (not isinstance(state,dict) or state.get('version')!=savings.VERSION):
             # A comparison booked by another version would mix incompatible amounts.
             with closing(self.connect()) as db, db:
                 db.execute('DELETE FROM savings')
                 db.execute("DELETE FROM meta WHERE key='savings'")
             state=None
         self.savings=savings.SavingsModel(state)
+        if converted or rows.get('exported_stock')!='complete':
+            # Also after a downgrade: the older version booked its hours without these amounts.
+            self.upgrade_hours()
         self.restore_session_slots()
+
+    @staticmethod
+    def twice_valued(state):
+        """Whether the stored comparison is one to convert (see ``savings.PV_TWICE_VERSION``)."""
+        return isinstance(state,dict) and state.get('version')==savings.PV_TWICE_VERSION
+
+    def upgrade_hours(self):
+        """Bring the stored hours of older versions to this one, once and completely or not at all.
+
+        The amounts cannot be converted back, so the database is copied first. A damaged row stays
+        as it is and is left out: it must not keep the ledger from opening.
+        """
+        with closing(self.connect()) as db, db:
+            # Whoever opens the ledger at the same time waits here and finds the work done.
+            db.execute('BEGIN IMMEDIATE')
+            meta=dict(db.execute("SELECT key,value FROM meta WHERE key IN ('savings','exported_stock')"))
+            state=json.loads(meta.get('savings','null'))
+            if not self.twice_valued(state) and meta.get('exported_stock')=='complete':
+                self.savings=savings.SavingsModel(state)
+                return
+            rows,damaged=self.stored_rows(
+                db.execute('SELECT hour,day,consumer,payload FROM energy ORDER BY hour,day,consumer'),self.readable)
+            hours,damaged_hours=self.stored_rows(db.execute('SELECT hour,day,payload FROM savings'),savings.readable)
+            if rows or hours:
+                self.keep_copy()
+            if damaged or damaged_hours:
+                _LOGGER.warning('Damaged ledger rows left out of the conversion: energy=%d savings=%d',damaged,damaged_hours)
+            self.complete_ledger(db,rows,hours)
+            if self.twice_valued(state):
+                self.convert_savings(db,rows,hours)
+
+    def keep_copy(self):
+        """Copy the database before its hours change, for a return to the older version.
+
+        An existing copy stays: after such a return it is the only one with the earlier comparison.
+        """
+        target=self.path.with_name(COPY_FILE)
+        if target.exists():
+            return
+        partial=target.with_suffix('.tmp')
+        partial.unlink(missing_ok=True)
+        with closing(self.connect()) as source, closing(sqlite3.connect(partial)) as copy:
+            source.backup(copy)
+        partial.replace(target)
+        _LOGGER.info('Ledger copied before the conversion: file=%s',target.name)
+
+    @staticmethod
+    def stored_rows(found, usable):
+        """The readable ones of the database rows ``(hour, ..., payload)`` with their amounts, and the number of damaged ones."""
+        rows,damaged=[],0
+        for *key,payload in found:
+            try:
+                amount=json.loads(payload)
+            except (ValueError,TypeError):
+                amount=None
+            if isinstance(key[0],int) and usable(amount):
+                rows.append((*key,amount))
+            else:
+                damaged+=1
+        return rows,damaged
+
+    @staticmethod
+    def readable(amount):
+        """Whether a ledger row holds the numbers every row has had since the first version."""
+        try:
+            values=[amount['kwh'],amount['cost_eur'],amount['cost_unknown_kwh'],amount['seconds']]
+            values+=[amount['sources'][name][key] for name in SOURCES for key in ('kwh','cost_eur')]
+        except (KeyError,TypeError):
+            return False
+        return all(savings.stored_number(value) for value in values)
+
+    def complete_ledger(self, db, rows, hours):
+        """Add the battery costs that older versions did not book (see ``stock_history``)."""
+        count=0
+        flows={(hour,day):amount for hour,day,amount in hours}
+        for hour,day,consumer,amount in stock_history.completed(rows,self.effective() or self.settings,flows,
+                                                                lambda day:fixed_grid_price(self.settings,day)):
+            db.execute('INSERT OR REPLACE INTO energy VALUES (?,?,?,?)',(hour,day,consumer,json.dumps(amount)))
+            count+=1
+        db.execute("INSERT OR REPLACE INTO meta VALUES ('exported_stock','complete')")
+        if count:
+            _LOGGER.info('Battery costs of earlier hours completed: rows=%d',count)
+
+    def convert_savings(self, db, rows, hours):
+        """Convert the stored comparison of the previous version instead of discarding it."""
+        rates={}
+        # The tariff an hour was booked with: from its ledger rows, else from its own costs, else of the closest hour.
+        prices=stock_history.tariffs(rows)[0]
+        for hour,day,amount in hours:
+            if (hour,day) not in prices and (price:=savings.booked_feed_in(amount)) is not None:
+                prices[hour,day]=price
+        nearest=stock_history.Nearest(prices)
+        for hour,day,amount in hours:
+            price=prices.get((hour,day))
+            rates[f'{hour}|{day}']=savings.convert_hour(amount,price if price is not None else nearest.at(hour) or 0.,
+                                                        estimated=price is None)
+            db.execute('UPDATE savings SET payload=? WHERE hour=? AND day=?',(json.dumps(amount),hour,day))
+        self.savings.convert_sessions(rates)
+        db.execute("INSERT OR REPLACE INTO meta VALUES ('savings',?)",(json.dumps(self.savings.state()),))
+        _LOGGER.info('Savings comparison converted: hours=%d',len(rates))
 
     def connect(self):
         return sqlite3.connect(self.path)
@@ -176,6 +295,7 @@ class Accounting:
         intensities = {hour: total / samples for hour, total, samples in rows if samples > 0}
         return co2.summary(own_by_hour, intensities, self.settings['co2_factor_g'])
 
+    @refused_during_backup
     def configure(self, values):
         if not isinstance(values, dict):
             raise ValueError("Accounting settings must be an object")
@@ -329,7 +449,8 @@ class Accounting:
         return price/100/effective['charge_efficiency'] if price is not None and effective is not None else None
 
     def value_unknown(self,row,effective):
-        if self.stock is None: return
+        """Value stock of unknown cost; returns the rate [EUR per stored kWh], or None without one."""
+        if self.stock is None: return None
         self.stock.setdefault('estimated',0.)
         rate=self.fallback_rate(row,effective)
         if rate is not None and self.stock['unknown']>0:
@@ -338,10 +459,11 @@ class Accounting:
             self.stock['estimated']=min(self.stock['kwh'],self.stock['estimated']+self.stock['unknown'])
             self.stock['unknown']=0.
             self.initial_pv_valued=True
-        rate=known_rate(self.stock)
-        if rate is not None:
-            self.last_rate=rate
+        known=known_rate(self.stock)
+        if known is not None:
+            self.last_rate=known
             if self.stock['unknown']==0: self.initial_pv_valued=True
+        return rate
 
     def reconcile_stock(self,row,effective,estimated=True):
         soc=number(row.get('battery_soc'))
@@ -369,6 +491,7 @@ class Accounting:
         if self.started is not None:
             db.execute("INSERT OR REPLACE INTO meta VALUES ('started',?)",(self.started,))
 
+    @skipped_during_backup  # The next reading books the gap by interpolation.
     def observe(self, live, vehicles=(), context=None):
         """Book the interval since the previous observation.
 
@@ -540,10 +663,10 @@ class Accounting:
                 value=deepcopy(value)
                 if name not in (EXPORT,STORAGE): self.estimate_unpriced_battery(value,now)
                 consumers[name]=value
-            export=consumers.pop(EXPORT,None)
-            consumers.pop(STORAGE,None)
+            export,stored,exported_stock=(consumers.pop(name,None) for name in FLOW_ROWS)
             # Only the part of the ledger hour that the comparison covers counts.
-            savings.add(amount,savings.ledger_amounts(consumers,export,savings.coverage(amount,consumers)))
+            savings.add(amount,savings.ledger_amounts(consumers,export,savings.coverage(amount,consumers),
+                                                      stored,exported_stock))
             savings.add(total,amount)
             savings.add(bins.setdefault(key,savings.empty()),amount)
         if not bins:
@@ -626,6 +749,14 @@ class Accounting:
         pv_price = self.pv_price(row.get("time"))
         rates = {"pv": pv_price/100 if pv_price is not None else 0., "grid": price/100 if price is not None else 0., "battery": battery_rate}
         unknowns = {"pv": 1. if pv_price is None else 0., "grid": 1. if price is None else 0., "battery": battery_unknown}
+
+        def add_origin(source, part):
+            """Charge origin and charging lots of ``part`` kWh taken from the battery."""
+            source.update({key: part*share for key, share in origin.items()})
+            if grid_charges and part > 0:
+                source['grid_charges'] = {}
+                grid_inventory.merge(source['grid_charges'], grid_charges, part)
+
         for name, watts in row["consumers"].items():
             if number(watts) is None:
                 continue
@@ -641,10 +772,7 @@ class Accounting:
                 estimated=part*(1 if row.get('estimated') else battery_estimated if source=='battery' else 0)
                 amount["sources"][source] = {"kwh":part,"cost_eur":cost,"cost_unknown_kwh":unknown,'estimated_kwh':estimated}
                 if source == "battery":
-                    amount["sources"][source].update({key: part*share for key, share in origin.items()})
-                    if grid_charges and part > 0:
-                        amount['sources'][source]['grid_charges'] = {}
-                        grid_inventory.merge(amount['sources'][source]['grid_charges'], grid_charges, part)
+                    add_origin(amount["sources"][source], part)
                 amount["cost_eur"] += cost
                 amount["cost_unknown_kwh"] += unknown
                 amount['estimated_kwh']+=estimated
@@ -663,6 +791,15 @@ class Accounting:
                 amount["sources"][source] = {"kwh":energy*share, "cost_eur":energy*share*rates["pv"],
                     "cost_unknown_kwh":energy*share*unknowns["pv"], "estimated_kwh":energy*share if row.get('estimated') else 0.}
             outputs[EXPORT] = amount
+            part = energy*shares.get("battery", 0)
+            if part > 0:
+                amount = empty()
+                value = {"kwh":part, "cost_eur":part*battery_rate, "cost_unknown_kwh":part*battery_unknown,
+                         "estimated_kwh":part if row.get('estimated') else part*battery_estimated}
+                amount.update(value, seconds=seconds, estimated_seconds=seconds if row.get('estimated') else 0.)
+                amount["sources"]["battery"] = value.copy()
+                add_origin(amount["sources"]["battery"], part)
+                outputs[EXPORTED_STOCK] = amount
         if charge is not None and charge > 0:
             energy = charge*hours_per_thousand
             amount = empty()
@@ -684,7 +821,10 @@ class Accounting:
             # A charging battery cannot be its own energy source.
             pv_ratio, grid_ratio = ratios.get("pv",0), ratios.get("grid",0)
             known_ratio = pv_ratio+grid_ratio
-            self.stock["kwh"] += energy*charge_efficiency
+            # An open balance leaves the origin unknown. The part the readings trace to the grid was paid for.
+            open_pv, open_grid = open_shares(pv, grid, discharge) if not ratios else (0., 0.)
+            paid = open_grid if price is not None else 0.
+            self.stock["kwh"] += energy*charge_efficiency*(1-paid)
             self.stock["cost"] += energy*(pv_ratio*rates["pv"]+grid_ratio*rates["grid"])
             for kind, share in (("pv", pv_ratio), ("grid", grid_ratio)):
                 self.stock[kind+"_kwh"] = self.stock.get(kind+"_kwh",0) + energy*charge_efficiency*share
@@ -693,9 +833,23 @@ class Accounting:
             day = stamp.astimezone(self.zone).date().isoformat() if stamp else ''
             grid_inventory.merge(self.stock.setdefault('grid_lots', {}), grid_inventory.charging_lot(
                 day, energy*grid_ratio, charge_efficiency, price))
-            self.stock["unknown"] += energy*charge_efficiency*min(1.,1-known_ratio+grid_ratio*unknowns["grid"]+pv_ratio*unknowns["pv"])
+            self.stock["unknown"] += energy*charge_efficiency*min(1.,1-known_ratio-paid+grid_ratio*unknowns["grid"]+pv_ratio*unknowns["pv"])
             if row.get('estimated'): self.stock['estimated']=min(self.stock['kwh'],self.stock.get('estimated',0)+energy*charge_efficiency)
-            self.value_unknown(row,effective)
+            rate=self.value_unknown(row,effective)
+            source=outputs[STORAGE]['sources']['unknown']
+            # Added after the rest is valued, so that this price does not change the value of the rest.
+            self.stock["kwh"] += energy*charge_efficiency*paid
+            self.stock["cost"] += energy*paid*rates["grid"]
+            self.stock["estimated"] = min(self.stock["kwh"], self.stock["estimated"]+energy*charge_efficiency*paid)
+            if rate is not None and not ratios:
+                # Its withdrawal will cost what it entered the battery with. Like stored PV, only the part that
+                # can be PV is credited until then; anything else would take paid grid energy out of the costs.
+                value=source['kwh']*open_pv*charge_efficiency*rate
+                source.update(cost_eur=value,cost_unknown_kwh=0.,estimated_kwh=source['kwh'])
+                total=outputs[STORAGE]
+                total['cost_eur']+=value
+                total['cost_unknown_kwh']=max(0.,total['cost_unknown_kwh']-source['kwh'])
+                total['estimated_kwh']=min(total['kwh'],max(total['estimated_kwh'],source['kwh']))
         return outputs
 
     def hour_totals(self, first, last):

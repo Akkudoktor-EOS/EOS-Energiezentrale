@@ -222,6 +222,17 @@ describe('report pages', () => {
     }
   })
 
+  it('show the daily average of the PV generation next to it', async () => {
+    const bins = Array.from({ length: 30 }, (_, index) => ({ time: `2026-11-${String(index + 1).padStart(2, '0')}`, ...pvAmount(8) }))
+    const data = report({ period: 'month', date: '2026-11-01', end: '2026-12-01', base_start: '2026-11-01', base_days: 30, settings: {},
+      consumers: { house: { total: pvAmount(240), bins } } })
+    const page = open(() => data)
+    page.page.show('pv')
+    await flush()
+    expect(page.kpis()[0]?.[1]).toBe('240 kWh')
+    expect(page.kpis()[0]?.[2]).toBe('Ø 8 kWh pro Tag')
+  })
+
   it('place the backend unit price under the cost figure of every consumer and mark estimates', async () => {
     for (const key of ['house', 'heat', 'car', 'car/one']) {
       const data = report({ date: '2026-02-01', end: '2026-03-01', consumers: { [key]: { total: amount(4, 1), bins: [] } } }, ['house', 'heat', 'car', key])
@@ -486,6 +497,15 @@ describe('report pages', () => {
     expect(prices({ views: { house: { ...view, self_origin: { ...view.self_origin, battery_unknown: part(0.5, 0.15, 30) } } } })).toContain(de['usage.self_battery_unknown']!.split('{')[0])
     // Reports without the split keep the combined row.
     expect(prices({ views: { house: { ...view, self_origin: undefined } } })).toContain(de['usage.self_power']!.split('{')[0])
+  })
+
+  it('list what the net takes out of the PV cost rate, so the rows add up to the net', () => {
+    const view = { grid_kwh: 1, grid_price_ct: 30, grid_cost_eur: 0.3, self_kwh: 4, self_price_ct: 8, self_cost_eur: 0.32, cost_available: true, cost_eur: 0.62 }
+    const balance = { base_days: 1, base_eur: 0.1, export_kwh: 5, export_eur: 0.4, feed_in_price_ct: 8, net_eur: 0, net_correction_eur: -0.32 }
+    const page = open(() => ({}))
+    const labels = (extra: object) => page.page.store.text.prices('total', { consumers: {}, views: { total: view }, balance: { ...balance, ...extra } } as unknown as Report).rows.map(row => row.label)
+    expect(labels({})).toContain(de['usage.net_correction'])
+    expect(labels({ net_correction_eur: 0 })).not.toContain(de['usage.net_correction'])
   })
 
   it('word the facts the backend selected', () => {

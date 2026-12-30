@@ -43,7 +43,8 @@ Fehlgeschlagene Abgleiche werden beim ersten Auftreten mit Vorgang und
 Fehlerklasse im HA-Protokoll festgehalten, ohne private Fehlermeldungen.
 Die EOS-Ersatzplan-Warnung entsteht durch einen fehlgeschlagenen Planabruf, nicht
 allein durch eine laufende Neuberechnung. Ein vorhandener gültiger Plan darf
-dann höchstens fünf Minuten weiterverwendet werden. Fehlende oder veraltete
+dann weiterverwendet werden: für ein Fahrzeug höchstens fünf Minuten, für den Speicher bis eine
+Stunde nach der Berechnung des Plans, nie über `valid_until` hinaus. Fehlende oder veraltete
 PV-Messwerte bleiben ebenfalls sichtbar und werden nicht durch null ersetzt.
 
 ## Wenn eine Bestätigung weiterhin fehlt
@@ -96,6 +97,13 @@ Die Diagramme lesen die nativen Antworten des Optimierers:
 
 - `/v1/energy-management/optimization/solution/OHMRAKEL42` (jede Minute): Lauf, Start,
   Slotlänge, geplanter Anteil des ersten Slots, Speicherdaten.
+- `/v1/energy-management/optimization/solution/OHMRAKEL42` außerdem einmal je neuem Plan:
+  Die Warnungen `battery_soc_missing` und `vehicle_soc_missing` nennen Geräte, die EOS ohne
+  Ladestand als leer geplant hat. Zugeordnet wird über `energy_management_plan_id`; passt sie
+  nicht zum Plan, liest die Energiezentrale beide noch einmal. Kennt sie den Ladestand selbst,
+  gilt die Anweisung dieses Plans für das Gerät nicht; wird EOS von außen geplant, betrifft
+  das nur den Speicher. Antwortet EOS mit 404 oder 422 (ältere
+  Version ohne OHMRAKEL42), wird nichts geprüft.
 - `/v1/energy-management/optimization/solution` (nur nach einem neuen Lauf): Verläufe je
   Slot für Netz, Last, PV, Preis und **jeden** Speicher und **jedes** Fahrzeug. Beide
   Antworten müssen zum selben Lauf gehören (`optimization_solution_id`); sonst wird einmal
@@ -128,6 +136,10 @@ Netzladen bleibt außerdem unter der Leistung, die EOS dem Wechselrichter dafür
 (`max_grid_charge_power_dc_w`). Solange die Lösung zu einem neuen Plan noch nicht gelesen ist,
 gilt als Bezug der kleinere Wert aus bisheriger Angabe und lokaler Einstellung; die Lösung wird
 nach einem neuen Plan sofort gelesen.
+Ist **Speichereinspeisung erlauben** aus, gilt der Anteil einer geplanten Einspeisung nicht: Der
+Speicher deckt dann den Hausverbrauch bis `battery_discharge_w` und lädt nicht aus PV. EOS kennt
+die Einstellung nicht und plant die Einspeisung weiter ein; mit leerem `grid_export_rates` beim
+Speicher in EOS entfällt sie auch im Plan.
 Während der ausdrücklich erlaubten PV-Unterstützung des Fahrzeugs gilt weiter die
 eingestellte Entladeleistung.
 
@@ -135,7 +147,9 @@ eingestellte Entladeleistung.
 Anweisung die Bezugsgrenze `peak_shaving_threshold_w`. Die Energiezentrale verringert dann das
 Netzladen bis zu dieser Grenze und deckt Bezug darüber in jedem Modus aus dem Speicher, soweit
 Ladestand und `battery_discharge_w` es zulassen. Gerade gestartete, am Zähler noch nicht sichtbare
-Fahrzeuge und Haushaltsgeräte zählen dabei mit. `grid_limit_w` gilt unabhängig davon weiter.
+Fahrzeuge und Haushaltsgeräte zählen dabei mit. Entlädt der Speicher schon für das Haus
+(`SELF_CONSUMPTION`) und plant EOS dafür nur einen Anteil der Leistung, bleibt dieser Anteil die
+Obergrenze; nur Bezug über `grid_limit_w` deckt der Speicher darüber hinaus. `grid_limit_w` gilt unabhängig davon weiter.
 
 Anonymisierte Antworten eines echten Laufs mit zwei Speichern und zwei Fahrzeugen liegen
 in `tests/fixtures/eos/` (`solution_OHMRAKEL42.json`, `solution.json`,
@@ -348,7 +362,8 @@ warnings. Failed synchronizations log their operation and exception class on fir
 occurrence, without private exception messages. The cached-plan warning means a
 plan fetch failed, rather than simply that a new optimization is running.
 A valid cached plan can be used for at most
-five minutes. Missing/stale PV readings remain visible and are never replaced
+five minutes by a vehicle, and by the storage until one hour after its calculation, never past
+`valid_until`. Missing/stale PV readings remain visible and are never replaced
 with zero.
 
 ### Optimizer OHMRAKEL42 (EOS 0.4.0rc4 and newer)
@@ -361,6 +376,13 @@ storages, inverters or vehicles, or a partial discharge limit) are therefore sho
 planned charging power of the storage is the power at the cells, without charging losses. The slots after the plan
 show the mean of the raw predictions and are left out when EOS does not know all of them.
 
+`/solution/OHMRAKEL42` is also read once for each new plan: its warnings `battery_soc_missing`
+and `vehicle_soc_missing` name the devices EOS planned as empty without a state of charge,
+matched to the plan through `energy_management_plan_id`. While the Energiezentrale knows the
+state of charge itself, it does not take that plan's instruction for the device; with external
+planning, this concerns the storage only. With HTTP 404
+or 422 (older EOS without OHMRAKEL42) nothing is checked.
+
 In OHMRAKEL42 plans (`id` starts with `plan-ohmrakel42@`) the factor of `SELF_CONSUMPTION` is the
 permitted share of the discharge power EOS planned with (`max_discharge_power_w`), and the storage is
 limited to it, except while the opt-in PV support of a vehicle is active. Until that figure has been
@@ -370,9 +392,14 @@ The shares of grid charging, of discharging into the grid and of vehicle chargin
 power EOS planned with (`max_charge_power_w`, `max_discharge_power_w`), at most the local setting;
 grid charging also stays below `max_grid_charge_power_dc_w`. Until the solution of a new plan has
 been read, the smaller one of the former figure and the local setting is the base; the solution is
-read at once after a new plan. If EOS names `peak_shaving_threshold_w` in an instruction
+read at once after a new plan. While **Allow battery export** is off, the share of a planned
+discharge into the grid does not apply: the storage covers the house up to `battery_discharge_w`
+and does not charge from PV. EOS does not know this setting and keeps planning the export; with an
+empty `grid_export_rates` for the storage in EOS the plan has none either. If EOS names
+`peak_shaving_threshold_w` in an instruction
 (`adapter_supports_peak_shaving`), grid charging stays below it and import above it is covered from
-the storage in every mode, within its SoC and `battery_discharge_w`.
+the storage in every mode, within its SoC and `battery_discharge_w`. A planned share of the discharge
+power (`SELF_CONSUMPTION`) stays the upper bound; only import above `grid_limit_w` is covered beyond it.
 
 ### Chart forecast from the GENETIC solution
 

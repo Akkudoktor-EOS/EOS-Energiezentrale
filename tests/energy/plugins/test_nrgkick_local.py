@@ -10,6 +10,7 @@ import pytest
 from custom_components.eos_energiezentrale.energy.sdk.contracts import UnsupportedFeature
 from custom_components.eos_energiezentrale.energy.control.drivers import WALLBOX_DRIVERS
 from custom_components.eos_energiezentrale.energy.control.plugin_registry import describe
+from custom_components.eos_energiezentrale.energy.plugins import nrgkick_local
 from custom_components.eos_energiezentrale.energy.plugins.nrgkick_local import NRGkickAPIError
 
 from helpers.common import instruction, NOW, temporary_project_directory
@@ -189,7 +190,8 @@ def test_a_phase_count_the_box_never_takes_over_fails_after_the_wait():
     with api(phase_switching=True) as (driver,server):
         server.ignore.add('phase_count')
         idle_for_switch(driver)
-        with patch('custom_components.eos_energiezentrale.energy.plugins.nrgkick_local.monotonic',return_value=10**6):
+        # Relative to the real clock, which counts from the start of the computer.
+        with patch.object(nrgkick_local,'monotonic',return_value=nrgkick_local.monotonic()+45):
             with pytest.raises(NRGkickAPIError, match='not confirmed'):
                 driver.phase(1,driver.read({},NOW+timedelta(seconds=6)))
         assert server.control['phase_count']==3 and server.control['charge_pause']==1

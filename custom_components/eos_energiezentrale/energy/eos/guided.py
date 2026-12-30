@@ -15,7 +15,7 @@ from urllib.error import HTTPError, URLError
 
 from ..sdk.failures import BackendError
 from ..sdk.http import request
-from .setup import BIDDING_ZONES, MAX_PRICE_ZONES
+from .setup import BIDDING_ZONES, MAX_PRICE_ZONES, PLANE_FIELDS, START_INVERTER_W
 
 _LOGGER = logging.getLogger(__name__)
 # Planning with OHMRAKEL42 takes seconds to a minute on small computers; the first run of a fresh EOS also loads
@@ -67,6 +67,39 @@ def plane(name, kwp, azimuth, tilt):
     """One PV plane as EOS reads it; azimuth clockwise from north (south = 180)."""
     return {'name': name, 'peakpower': float(kwp), 'surface_tilt': float(tilt), 'surface_azimuth': float(azimuth),
             'inverter_paco': max(1, round(float(kwp) * 1000)), 'loss': PLANE_LOSS_PERCENT}
+
+
+def stored_plane(row, index):
+    """A plane EOS already has, with every value it holds; ``source`` keeps its further fields (horizon, trackers).
+
+    A blank name and a power limit of 0 count as missing: the setup does not accept them."""
+    values = {key: row[key] for key in PLANE_FIELDS if row.get(key) is not None}
+    if not str(values.get('name', '')).strip():
+        values.pop('name', None)
+    if not values.get('inverter_paco'):
+        values.pop('inverter_paco', None)
+    return {**plane(f'PV {index}', row['peakpower'], row['surface_azimuth'], row['surface_tilt']), **values,
+            'source': row.get('source') or ''}
+
+
+def plane_rows(planes, loaded):
+    """Planes of the answers for the draft, each tied to the plane EOS has now.
+
+    An earlier try of the same setup may have written a plane again: its ``source`` then changed, and the plane
+    with the same name, size and position is meant. Planes with the same values share one ``source``.
+    """
+    free = list(loaded)
+    rows = []
+    for row in planes:
+        source = row.get('source') or ''
+        if source:
+            match = next((value for value in free if value['source'] == source), None) or next((value for value in free if all(
+                value.get(field) == row[field] for field in ('name', 'peakpower', 'surface_tilt', 'surface_azimuth'))), None)
+            if match is not None:
+                free.remove(match)
+                source = match['source']
+        rows.append({**row, 'source': source})
+    return rows
 
 
 def provider(available, preferred):
@@ -236,20 +269,37 @@ def grid_fee_patch(answers):
     return result
 
 
+def inverter_w(answers):
+    """Rated power [W] the answers give the inverter: the one entered, else as large as the solar system, so its
+    yield is not cut, else the starting value."""
+    if answers.get('inverter_kw'):
+        return round(float(answers['inverter_kw']) * 1000)
+    planes = answers.get('planes') or []
+    return max(1000, round(sum(float(row['peakpower']) for row in planes) * 1000)) if planes else START_INVERTER_W
+
+
+def power_before_setup(loaded, own_inverters):
+    """Rated power [W] EOS had for the inverter before the tries of this setup, None without one, and the powers the
+    tries wrote since.
+
+    ``own_inverters``: both by inverter (``configure``). A power none of them wrote was set in EOS meanwhile."""
+    known = loaded.get('inverter_power_w') or None
+    before, written = own_inverters.get(loaded['draft'].get('inverter_id'), (None, frozenset()))
+    return (before, written) if known in written else (known, frozenset())
+
+
 def fill_draft(loaded, answers):
     """Draft of ``EOSSetup.load`` with the answers of the setup."""
     draft = dict(loaded['draft'])
     providers = loaded.get('providers', {})
     draft.update(latitude=answers['latitude'], longitude=answers['longitude'])
     planes = answers.get('planes') or []
-    draft['planes'] = [{**row, 'source': ''} for row in planes]
+    draft['planes'] = plane_rows(planes, loaded['draft'].get('planes') or [])
     if planes:
         draft['pv_provider'] = provider(providers.get('pvforecast', []), 'PVForecastAkkudoktor')
-    if answers.get('inverter_kw'):
-        draft['inverter_power_w'] = round(float(answers['inverter_kw']) * 1000)
-    elif planes and not loaded.get('inverter_power_w'):
-        # No inverter in EOS yet and no rated power given: as large as the solar system, so its yield is not cut.
-        draft['inverter_power_w'] = max(1000, round(sum(float(row['peakpower']) for row in planes) * 1000))
+    before, _ = power_before_setup(loaded, answers.get('own_inverters') or {})
+    # Without an entered power the inverter EOS had before the setup keeps its own.
+    draft['inverter_power_w'] = inverter_w(answers) if answers.get('inverter_kw') or not before else before
     tariff = answers['tariff']
     if tariff['kind'] == CURRENT:
         # Nothing of the price is written: the provider, its zone, fees and taxes stay as they are.
@@ -291,10 +341,19 @@ def fill_draft(loaded, answers):
 
 
 def configure(setup, hardware, location, answers, before_write=lambda: None, meters=None):
-    """Write the answers to EOS through preview and apply (blocking, executor)."""
+    """Write the answers to EOS through preview and apply (blocking, executor).
+
+    Right before the write the power of the inverter is noted in ``answers['own_inverters']``."""
     loaded = setup.load(hardware, location)
-    token = setup.preview(fill_draft(loaded, answers), hardware, meters)['token']
-    return setup.apply(token, hardware, before_write)
+    draft, own = fill_draft(loaded, answers), answers.get('own_inverters')
+    token = setup.preview(draft, hardware, meters)['token']
+
+    def note_and_write():
+        before_write()
+        if own is not None:
+            before, written = power_before_setup(loaded, own)
+            own[draft['inverter_id']] = before, written | {draft['inverter_power_w']}
+    return setup.apply(token, hardware, note_and_write)
 
 
 def http_detail(error):

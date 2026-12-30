@@ -119,6 +119,17 @@ def test_every_field_has_a_label_and_a_help_text_in_every_step_that_shows_it(lan
         assert all(errors[key].strip() for key in FIELD_ERRORS), path
 
 
+@pytest.mark.parametrize('language', ['de', 'en', 'es'])
+def test_a_taken_wallbox_names_the_other_car_and_the_folded_section(language):
+    resource = texts(language)
+    for errors, step in (('config/error', 'config/step/vehicle_control'),
+                         ('config_subentries/vehicle/error', 'config_subentries/vehicle/step/control')):
+        messages = at(resource, errors.split('/'))
+        section = at(resource, step.split('/'))['sections'][ADVANCED]['name']
+        assert '{other}' in messages['wallbox_shared'] and '{other}' in messages['wallbox_shared_advanced']
+        assert section in messages['wallbox_shared_advanced']
+
+
 def test_the_copies_of_the_field_texts_are_up_to_date():
     spec = importlib.util.spec_from_file_location('plugin_form_texts', ROOT / 'tools' / 'plugin_form_texts.py')
     tool = importlib.util.module_from_spec(spec)
@@ -175,6 +186,18 @@ def test_the_wallbox_status_asks_for_a_sensor_or_a_select_entity_or_else_the_plu
     errors = texts('de')['config_subentries']['vehicle']['error']
     assert errors['pick_select_sensor'] == 'Bitte einen Sensor oder eine Auswahlliste wählen.'
     assert 'Stecker verbunden' in errors['status_or_plug']
+
+
+def test_an_empty_phase_entity_with_phase_switching_on_says_to_turn_switching_off():
+    factory = WALLBOX_DRIVERS['generic']
+    values = plugin_input(factory, {'power': 'sensor.ev_w', 'plugged': 'binary_sensor.ev', 'enable': 'switch.ev',
+                                    'current': 'number.ev_a'})
+    with pytest.raises(PluginParameterError) as error:
+        configured(factory, values)
+    assert plugin_field_errors(factory, values, error.value) == {'base': 'phases_or_no_switching'}
+    assert plugin_field_errors(factory, {**values, 'phases': 'sensor.ev_phases'},
+                               PluginParameterError('x', 'phases')) == {'base': 'advanced_invalid'}
+    assert 'Phasenumschaltung nutzen' in texts('de')['config_subentries']['vehicle']['error']['phases_or_no_switching']
 
 
 def test_other_wrong_values_name_their_field_and_mappings_point_to_the_advanced_section():

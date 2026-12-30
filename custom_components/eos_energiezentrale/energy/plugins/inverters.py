@@ -36,6 +36,9 @@ class FroniusInverter(InverterDriver):
     def device_key(self):
         return self.driver.device_key
 
+    def close(self):
+        self.driver.close()
+
 
 class GenericInverter(InverterDriver):
     info = PluginInfo('generic', 'Home Assistant PV inverter', 'inverter')

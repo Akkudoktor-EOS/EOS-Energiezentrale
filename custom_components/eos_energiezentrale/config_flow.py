@@ -47,6 +47,10 @@ class OptionalWeatherSelector(selector.EntitySelector):
         return "" if value == "" else super().__call__(value)
 
 
+# Optional fields besides the sensors: a cleared one is missing in the answer of the form and means empty.
+CLEARABLE = ('weather_entity', 'backup_mode_entity', 'influx_url', 'influx_user', 'influx_password_env')
+
+
 def schema_for(group, values, resources=None):
     """Form of one topic; ``resources`` lists the EOS storages for ``battery_resource``."""
     fields = {}
@@ -86,17 +90,15 @@ def schema_for(group, values, resources=None):
             field = selector.TextSelector(selector.TextSelectorConfig(
                 type=selector.TextSelectorType.PASSWORD if key == "influx_password"
                 else selector.TextSelectorType.TEXT))
-        counter = key in SITE_COUNTER_OPTIONS.values()
-        optional_source = key in SENSOR_OPTIONS or counter or key in ('weather_entity', 'backup_mode_entity')
-        marker = vol.Optional if optional_source or key in {"influx_url", "influx_user", "influx_password", "influx_password_env"} else vol.Required
-        # Password fields must not send the saved credential back as a form default.
-        omit_default = key == "influx_password" or (optional_source and not default)
-        if key in SENSOR_OPTIONS or counter or key == 'backup_mode_entity':
-            # Suggested values remain visible, but clearing an optional picker
-            # must not reinsert the old entity through schema defaults.
+        if key == "influx_password":
+            # Password fields must not send the saved credential back.
+            fields[vol.Optional(key)] = field
+        elif key in SENSOR_OPTIONS or key in SITE_COUNTER_OPTIONS.values() or key in CLEARABLE:
+            # Suggested values remain visible, but clearing an optional field
+            # must not reinsert the old value through schema defaults.
             fields[vol.Optional(key, description={"suggested_value": default} if default else {})] = field
         else:
-            fields[marker(key, **({} if omit_default else {"default": default}))] = field
+            fields[vol.Required(key, default=default)] = field
     return vol.Schema(fields)
 
 
@@ -142,9 +144,17 @@ async def check(hass, values, connection=False, stage='validation'):
     return {}
 
 
-# Where EOS usually runs: the add-on, the same computer, a container named "eos".
-URL_CANDIDATES = ('http://homeassistant.local:8503', 'http://localhost:8503', 'http://eos:8503',
-                  'http://local-eos:8503', 'http://a0d7b954-eos:8503')
+# The add-on from the repository https://github.com/Akkudoktor-EOS/EOS in the internal network of Home Assistant.
+# The Supervisor derives the prefix from the address of the repository, so a fork has another one.
+EOS_ADDON_URL = 'http://ec9bffb2-eos:8503'
+# The pattern for an add-on from another repository; its page in Home Assistant shows the host name.
+EOS_ADDON_URL_PATTERN = 'http://<hostname>:8503'
+# Shown as an example of an EOS on another computer.
+EOS_NETWORK_URL_EXAMPLE = 'http://192.0.2.20:8503'
+# Where EOS usually runs, the first one that answers is suggested: the add-on (also as a local one) by its internal
+# address, which works without a published port; a container named "eos"; the published port; the same computer.
+URL_CANDIDATES = (EOS_ADDON_URL, 'http://local-eos:8503', 'http://eos:8503', 'http://homeassistant.local:8503',
+                  'http://localhost:8503')
 HOUSE_FIELDS = ('pv_entity', 'grid_entity', 'house_entity')
 # What a sensor of each house measurement is called, for the page shown without an energy dashboard.
 HOUSE_HINTS = {'pv_entity': 'solar', 'grid_entity': 'grid', 'house_entity': 'house_total'}
@@ -297,7 +307,8 @@ class ConfigFlow(HouseCheckMixin, FirstSetupDevicesMixin, GuidedSetupMixin, conf
             which, configured = await self.found_text(shown, health, language, label)
         return self.async_show_form(step_id='user', errors=errors, last_step=False,
                                     description_placeholders={'found': note.format(
-                                        guides=EOS_GUIDES, eos_addon_url=URL_CANDIDATES[0], which=which, configured=configured)},
+                                        guides=EOS_GUIDES, eos_addon_url=EOS_ADDON_URL_PATTERN, eos_network_url=EOS_NETWORK_URL_EXAMPLE,
+                                        which=which, configured=configured)},
                                     data_schema=vol.Schema({
             vol.Required('eos_url', description={'suggested_value': shown} if shown else {}): selector.TextSelector(
                 selector.TextSelectorConfig(type=selector.TextSelectorType.URL))}))
@@ -382,6 +393,10 @@ class ConfigFlow(HouseCheckMixin, FirstSetupDevicesMixin, GuidedSetupMixin, conf
         Assistant has sensors that look like them; else none (EOS then plans with the yearly consumption)."""
         self.suggestions = await async_suggestions(self.hass)
         found = {key: self.suggestions[key] for key in HOUSE_FIELDS if self.suggestions.get(key)}
+        if self.suggestions.get('several_pv'):
+            # One sensor of several solar systems is not the PV power of the house: the page asks for their sum.
+            self.values = {**self.values, **found}
+            return await self.async_step_house()
         if found:
             values = {**self.values, **found}
             if not await check(self.hass, options_from(without_devices(values), self.pending), stage='house_sensors'):
@@ -419,6 +434,9 @@ class ConfigFlow(HouseCheckMixin, FirstSetupDevicesMixin, GuidedSetupMixin, conf
                 self.house_source = 'page' if any(values[key] for key in HOUSE_FIELDS) else None
                 return await self.start_site()
         guesses = self.house_guesses() if user_input is None else {}
+        if user_input is None and self.suggestions.get('several_pv'):
+            guesses.pop('pv_entity', None)
+            errors = {'pv_entity': 'several_pv'}
         shown = {key: (user_input or {}).get(key) or self.values.get(key) or guesses.get(key) for key in HOUSE_FIELDS}
         power = selector.EntitySelector(selector.EntitySelectorConfig(domain='sensor', device_class='power'))
         return self.async_show_form(step_id='house', errors=errors, last_step=False, data_schema=vol.Schema({
@@ -576,17 +594,28 @@ class OptionsFlow(HouseCheckMixin, GuidedSetupMixin, config_entries.OptionsFlow)
         # Only the tariff answers change, to show them again; the EOS configuration was written.
         return self.async_create_entry(title='', data={**self.config_entry.options, GUIDED_TARIFF: self.stored_tariff()})
 
+    # A password typed on a page that was rejected for another field: the form never shows it again.
+    typed_influx_password = None
+
     async def _step(self, group, user_input):
         if group == "house_sensors" and user_input is not None:
             user_input = {**dict.fromkeys((*SENSOR_OPTIONS,*SITE_COUNTER_OPTIONS.values(),'backup_mode_entity'), ""), "weather_entity":"", **user_input}
-        if group == "history" and user_input and user_input.get("influx_password_env") and not user_input.get("influx_password"):
-            user_input = {**user_input, "influx_password": ""}
+        if group == "history" and user_input is not None:
+            user_input = {"influx_url": "", "influx_user": "", "influx_password_env": "", **user_input}
+            typed = user_input.get("influx_password")
+            if user_input["influx_password_env"] and not typed:
+                user_input["influx_password"] = ""
+            elif not typed and self.typed_influx_password:
+                user_input["influx_password"] = self.typed_influx_password
+            self.typed_influx_password = typed or self.typed_influx_password
         from .bridge.configuration import entry_options
         base = entry_options(self.config_entry)
         values = {**base, **(user_input or {})}
         errors = {}
         if user_input is not None:
             errors = await check(self.hass, values, group == "connection", stage=group)
+            if group == "history" and values["influx_password"] and values["influx_password_env"]:
+                errors = {"influx_password_env": "influx_password_choice"}
             if not errors and group == 'house_sensors' and any(
                     user_input.get(key) and user_input.get(key) != base.get(key) for key in (*HOUSE_FIELDS, GRID_SIGN_OPTION)):
                 # New sensors are checked before they are saved; the page only shows the result.
@@ -594,10 +623,14 @@ class OptionsFlow(HouseCheckMixin, GuidedSetupMixin, config_entries.OptionsFlow)
                 await self.run_house_check()
                 return await self.house_check_form(last_step=True)
             if not errors:
+                if group == 'connection' and not same_url(base.get('eos_url'), values['eos_url']):
+                    # Another address may be another EOS: until it announces itself there, the entry follows none.
+                    self.hass.config_entries.async_update_entry(self.config_entry, unique_id=DOMAIN)
                 return self.async_create_entry(title="", data=without_devices(
                     {**global_options(self.config_entry), **user_input}))
         resources = await self.hass.async_add_executor_job(eos_batteries, values) if group == 'connection' else None
         return self.async_show_form(step_id=group, data_schema=schema_for(group, values, resources), errors=errors,
+                                    description_placeholders={'eos_addon_url': EOS_ADDON_URL} if group == 'connection' else None,
                                     last_step=True)
 
     def check_options(self):

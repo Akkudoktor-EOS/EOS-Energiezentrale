@@ -11,7 +11,7 @@ from custom_components.eos_energiezentrale.bridge.adapter import StateSnapshot
 from custom_components.eos_energiezentrale.energy.plugins.fronius import Fronius
 from custom_components.eos_energiezentrale.energy.sdk.contracts import Measurement
 from custom_components.eos_energiezentrale.energy.control.fleet import (
-    create_controller, reserved_grid, vehicle_options,
+    SharedWallbox, create_controller, reserved_grid, vehicle_options,
 )
 from custom_components.eos_energiezentrale.flow.validation import validate_options
 
@@ -24,16 +24,17 @@ class FleetRequirements(FleetCase):
         app,_,_,_=self.setup_fleet()
         keys=["battery1-soc-factor","battery1-charge-power-w","battery1-discharge-power-w",
               "ev1-soc-factor","ev1-charge-power-w","ev2-soc-factor","ev2-charge-power-w"]
-        writes=[]
+        calls=[]
         for _,controller,_ in app.controllers:
             controller.config.eos.measurement_keys=Mock(return_value=frozenset(keys))
-            controller.config.eos.put_measurement=Mock(side_effect=lambda key,value,when:writes.append((key,value)))
+            controller.config.eos.put_measurements=Mock(side_effect=lambda values,when:calls.append(values))
         app.tick(NOW,0)
-        sent=dict(writes)
+        sent={key:value for values in calls for key,value in values.items()}
         # Without the battery SoC EOS plans from 0 % and holds the battery (Issue #33).
         self.assertEqual(sent["battery1-soc-factor"],.6)
         self.assertEqual(sorted(sent),sorted(keys))
-        self.assertEqual(len(writes),len(keys))
+        self.assertEqual(sum(map(len,calls)),len(keys))  # every value once
+        self.assertEqual(len(calls),2)  # one call per vehicle controller
 
     def test_eos_price_is_shared_by_all_vehicles_and_their_persisted_history(self):
         app, _, _, _ = self.setup_fleet()
@@ -495,3 +496,16 @@ def test_vehicles_cannot_share_an_eos_resource_or_a_wallbox_control():
         vehicle_options(_fleet([first, {**second, "resource": first["resource"]}]))
     with pytest.raises(ValueError, match="cannot be shared"):
         vehicle_options(_fleet([first, {**second, "wallbox_parameters": first["wallbox_parameters"]}]))
+
+
+def test_a_shared_wallbox_names_the_vehicle_on_it_and_the_field_of_the_later_one():
+    first, second = definitions()
+    power = {**second, "wallbox_parameters": {"power": "sensor.first_power", "status": "sensor.second_status"}}
+    switch = {**second, "wallbox_type": "switched_socket",
+              "wallbox_parameters": {"power": "sensor.second_power", "switch": "switch.first_enabled"}}
+    address = {"wallbox_type": "goe_http_v2", "wallbox_parameters": {"url": "http://charger.local"}}
+    for rows, parameter in (([first, power], "power"), ([first, switch], "switch"),
+                            ([{**first, **address}, {**second, **address}], "url")):
+        with pytest.raises(SharedWallbox, match="cannot be shared") as caught:
+            vehicle_options(_fleet(rows))
+        assert (caught.value.vehicle, caught.value.parameter) == ("Auto first", parameter)

@@ -4,6 +4,7 @@ API reference: Akkudoktor-EOS/EOS openapi.json, SettingsEOS and /v1/config/file.
 Only a server-built patch is accepted. Configuration, secrets and GPS coordinates
 never enter diagnostics; previews expire and are checked again before writing.
 """
+from collections import Counter
 from copy import deepcopy
 from hashlib import sha256
 import json
@@ -49,6 +50,8 @@ SECRET_NAMES = {'token', 'access_token', 'api_key', 'apikey', 'password', 'passw
 SECRET_SUFFIXES = ('_token', '_password', '_secret', '_api_key', '_apikey')
 TIBBER_TOKEN = re.compile(r'[A-Za-z0-9_.:+/=-]{8,512}\Z')
 TIBBER_HOME = re.compile(r'[A-Za-z0-9-]{0,64}\Z')
+# Rated power [W] a new inverter starts with when neither its power nor a solar system is known.
+START_INVERTER_W = 10000
 PLANE_FIELDS = ('name', 'peakpower', 'surface_tilt', 'surface_azimuth', 'inverter_paco', 'loss')
 MAX_PRICE_ZONES = 12
 DAY_S = 86400
@@ -56,6 +59,8 @@ ZONE_START = re.compile(r'([01][0-9]|2[0-3]):[0-5][0-9]\Z')
 # EOS returns times as HH:MM:SS.ffffff and durations in words ("5 hours 30 minutes").
 CLOCK = re.compile(r'([0-9]{1,2}):([0-9]{2})(?::([0-9]{2})(?:\.[0-9]+)?)?\Z')
 ISO_DURATION = re.compile(r'P(?:([0-9]+)D)?(?:T(?:([0-9]+)H)?(?:([0-9]+)M)?(?:([0-9]+)S)?)?\Z')
+# A plan is valid for one hour, and EOS counts the interval from the end of a run: the rest is for the next run itself.
+MAX_INTERVAL_S = 3000
 DURATION_UNITS = {'week': 604800, 'day': DAY_S, 'hour': 3600, 'minute': 60, 'second': 1}
 WINDOW_FILTERS = ('date', 'month', 'day_of_week', 'locale', 'end_time')
 
@@ -425,10 +430,10 @@ class EOSSetup:
                 'devices': rows,
                 'inverter_id': inverter_id,
                 'inverter_profile': inverter.get('inverter_profile', 'generic-hybrid'),
-                'inverter_power_w': inverter.get('effective_nominal_power_w') or 10000,
+                'inverter_power_w': inverter.get('effective_nominal_power_w') or START_INVERTER_W,
                 'horizon_hours': horizon_settings(current.get('optimization'))[0] or 24,
                 'prediction_hours': max(72, current.get('prediction', {}).get('hours') or 0),
-                'interval_seconds': current.get('ems', {}).get('interval') or 300,
+                'interval_seconds': min(current.get('ems', {}).get('interval') or 300, MAX_INTERVAL_S),
             }
             # Whether EOS holds a Tibber token; the token itself never leaves EOS.
             stored_token = tariff.get('tibber', {}).get('access_token') if isinstance(tariff.get('tibber'), dict) else None
@@ -456,7 +461,7 @@ class EOSSetup:
             rejected('invalid_type', 'timezone')
         patch = {'general': {'latitude': numeric(d['latitude'], -90, 90, 'latitude'),
                              'longitude': numeric(d['longitude'], -180, 180, 'longitude'), 'timezone_override': d['timezone']},
-                 'ems': {'mode': 'OPTIMIZATION', 'interval': numeric(d['interval_seconds'], 60, 3600, 'interval_seconds')},
+                 'ems': {'mode': 'OPTIMIZATION', 'interval': numeric(d['interval_seconds'], 60, MAX_INTERVAL_S, 'interval_seconds')},
                  'optimization': {},
                  'prediction': {'hours': numeric(d['prediction_hours'], 24, 168, 'prediction_hours', integer=True)},
                  'adapter': {'provider': []}}
@@ -484,16 +489,17 @@ class EOSSetup:
             rejected('out_of_range', 'planes')
         old_planes = current.get('pvforecast', {}).get('planes') or []
         originals = {digest(plane): plane for plane in old_planes}
-        used = set()
+        # Planes with the same values share one digest: each may be named as often as EOS has it.
+        unused = Counter(digest(plane) for plane in old_planes)
         planes = []
         for plane in d['planes']:
             if not isinstance(plane, dict) or plane.keys() != set(PLANE_FIELDS) | {'source'}:
                 rejected('unknown_fields', 'planes')
             source = plane['source']
-            if not isinstance(source, str) or source and (source not in originals or source in used):
+            if not isinstance(source, str) or source and not unused[source]:
                 rejected('setup_conflict', 'planes')
             if source:
-                used.add(source)
+                unused[source] -= 1
             name = plane['name']
             if not isinstance(name, str) or not 1 <= len(name.strip()) <= 60 or any(ord(c) < 32 for c in name):
                 rejected('invalid_type', 'planes')

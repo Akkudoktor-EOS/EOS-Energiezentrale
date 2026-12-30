@@ -1,7 +1,7 @@
 """Energy counters on the pages of the devices: each storage, PV inverter and wallbox has its own."""
 import json
 from datetime import timedelta
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 
@@ -12,6 +12,10 @@ from helpers.common import NOW
 from helpers.controller import state
 from helpers.forms import suggested
 from test_device_subentries import EOS_CONFIG, EOS_WITHOUT_VEHICLES, SubentryCase, fields, wallbox_input
+
+
+def shown_counter(form):
+    return suggested(next(key for key in form['data_schema'].schema if str(key) == 'energy_entity'))
 
 
 def storage(name, **counters):
@@ -114,6 +118,22 @@ class DeviceCounterPages(SubentryCase):
             self.assertEqual([row['energy_entity'] for row in json.loads(self.options()['vehicles'])], ['sensor.first_total', 'sensor.second_total'])
             await flow.wallbox_chosen('nrgkick')
         self.assertNotIn('energy_entity', flow.data)
+
+    async def test_a_counter_entered_or_cleared_while_eos_does_not_answer_is_shown_again_as_it_was(self):
+        params = box('car')
+        car = self.add('vehicle', {
+            'id': 'car', 'name': 'Car', 'resource': 'ev1', 'wallbox_type': 'generic', 'wallbox_parameters': params,
+            'capacity_wh': 50000, 'charging_efficiency': 0.9, 'max_current_a': 16, 'max_phases': 3, 'soc_scale': 'percent',
+            'energy_entity': 'sensor.old_total'})
+        page = wallbox_input(params, max_current_a=16, max_phases='3')
+        for sent, shown in (({'energy_entity': 'sensor.new_total'}, 'sensor.new_total'), ({}, None)):
+            with self.subTest(sent=sent):
+                flow = self.flow('vehicle', car)
+                await flow.async_step_reconfigure()
+                with patch.object(flow, 'resources', new=AsyncMock(side_effect=[['ev1'], None, ['ev1']])):
+                    self.assertEqual(shown_counter(await flow.async_step_control()), 'sensor.old_total')
+                    self.assertEqual((await flow.async_step_control({**page, **sent}))['step_id'], 'control_unreadable')
+                    self.assertEqual(shown_counter(await flow.async_step_control_retry()), shown)
 
     async def test_the_same_counter_for_the_house_and_a_device_is_refused(self):
         self.add('inverter', inverter('west', solar='sensor.pv_total'))

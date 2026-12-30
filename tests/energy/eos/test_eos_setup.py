@@ -631,6 +631,16 @@ def test_invalid_fee_zones_never_write_configuration(setup_backend, zones):
     assert not any(method == 'PUT' for method, _, _ in backend.calls)
 
 
+def test_the_interval_leaves_time_for_the_next_plan_before_the_current_one_ends(setup_backend):
+    setup, backend = setup_backend
+    backend.current['ems']['interval'] = 3600
+    values = draft(setup)
+    assert values['interval_seconds'] == 3000
+    assert setup.preview(values, HARDWARE)['changes']
+    with pytest.raises(BackendError):
+        setup.preview({**values, 'interval_seconds': 3600}, HARDWARE)
+
+
 METERS = {'solar': {'sensor.pv_east': ENTERED, 'sensor.pv_west': ENTERED}, 'grid_import': {'sensor.import': ENTERED}}
 
 

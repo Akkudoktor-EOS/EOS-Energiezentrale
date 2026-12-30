@@ -405,8 +405,14 @@ class ApplianceService:
         try:
             async with asyncio.timeout(COMMAND_TIMEOUT_S):
                 await coordinator.hass.services.async_call(kind, service, data, blocking=True)
+        except asyncio.CancelledError:
+            # A newer command replaces this one; the call was made and may reach the device.
+            coordinator.write_monitor.appliance_command(appliances, command)
+            raise
         except Exception as caught:
             error = caught
+        if error is None or isinstance(error, TimeoutError):
+            coordinator.write_monitor.appliance_command(appliances, command)
         async with coordinator.work_lock:
             if coordinator.closing:
                 return
@@ -446,8 +452,9 @@ class ApplianceService:
         def send():
             eos, now = self.app.config.eos, datetime.now(timezone.utc)
             eos.set_home_appliances(owned, desired)
-            for name, start in due.items():
-                eos.put_measurement(name + '.run_started_at', start.timestamp(), now)
+            if due:
+                # EOS knows these keys: the appliances are confirmed in its configuration just above.
+                eos.put_measurements({name + '.run_started_at': start.timestamp() for name, start in due.items()}, now)
         try:
             async with coordinator.work_lock:
                 if coordinator.closing:

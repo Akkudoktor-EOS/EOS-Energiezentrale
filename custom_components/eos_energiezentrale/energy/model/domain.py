@@ -36,6 +36,8 @@ class Instruction:
     # Native plan: factors refer to the power EOS planned with.
     native: bool = False
     # Import above this power is to be covered from storage, whatever the mode (EOS peak shaving).
+    # Except in SELF_CONSUMPTION with a discharge ceiling below 1: there only import above the
+    # grid limit raises the planned share.
     peak_shaving_w: float | None = None
 
 
@@ -116,12 +118,24 @@ GRID_CHARGE_STEP_W = 500
 GRID_CHARGE_HOLD_S = 300
 
 
-def within_import_limit(command, limit, grid, discharge, charge, reserved=0, current=0, changed_s=None):
+def hold_charge(pv_charge_w):
+    """Command instead of a grid charge that is not possible: no discharge, PV may charge.
+
+    EOS plans a grid charge with PV charging on, so only its grid part falls away. Only for
+    present grid and storage readings: some storages follow the surplus with them and refuse
+    the command otherwise. Without them the storage stays at 0 W.
+    """
+    return BatteryCommand("block_discharge", pv_charge_w) if pv_charge_w > 0 else BatteryCommand("limits")
+
+
+def within_import_limit(command, limit, grid, discharge, charge, reserved=0, current=0, changed_s=None,
+                        pv_charge_w=0):
     """Charge from the grid only with what all other loads leave of the import limit.
 
     ``reserved`` is load already switched on but not measured yet, ``current`` the grid charging
     power commanded so far, ``changed_s`` the seconds since it last changed (None: no change
-    known). Without a fresh measurement nothing is charged from the grid.
+    known). Without a fresh measurement the storage is not charged at all. ``pv_charge_w`` is the
+    power PV may still charge with when no grid charge is left.
 
     EOS does not know the limit and plans with the full power, so the plan is cut here. A cut
     takes effect at once. A rise, also a start, only follows ``GRID_CHARGE_HOLD_S`` after the
@@ -142,7 +156,7 @@ def within_import_limit(command, limit, grid, discharge, charge, reserved=0, cur
         target = current
     if target == command.charge_w:
         return command
-    return replace(command, charge_w=target) if target > 0 else BatteryCommand("limits")
+    return replace(command, charge_w=target) if target > 0 else hold_charge(pv_charge_w)
 
 
 def battery_command(order, soc, settings, pv_car, grid, discharge, charge):
@@ -156,16 +170,23 @@ def battery_command(order, soc, settings, pv_car, grid, discharge, charge):
     if (command is None or threshold is None
             or any(value is None for value in (grid, discharge, charge))):
         return command
+    if order.mode == "SELF_CONSUMPTION" and order.discharge_ceiling < 1:
+        # The mode already discharges for the house: the threshold of EOS does not raise the
+        # planned share, whether it is below or above the limit of the grid connection. Only
+        # import above that limit does.
+        threshold = settings["grid_limit_w"]
     excess = grid + discharge - charge - threshold
     if excess <= 0:
         # Only cut here: the hysteresis of a rise applies once, with the grid limit (Controller.limit_import).
         return within_import_limit(command, threshold, grid, discharge, charge, settings.get("import_reserve_w", 0),
-                                   current=command.charge_w)
+                                   current=command.charge_w, pv_charge_w=settings["battery_charge_w"])
     if command.mode == "grid_discharge":
         return replace(command, discharge_w=max(command.discharge_w, min(settings["battery_discharge_w"], excess)))
+    # A grid charge ends here; charging from PV stays allowed.
+    charging = settings["battery_charge_w"] if command.mode == "grid_charge" else command.charge_w
     if soc <= settings["battery_min_soc"]:
-        return BatteryCommand("limits", 0 if command.mode == "grid_charge" else command.charge_w)
-    return BatteryCommand("limits", 0 if command.mode == "grid_charge" else command.charge_w,
+        return BatteryCommand("limits", charging)
+    return BatteryCommand("limits", charging,
                           max(command.discharge_w, min(settings["battery_discharge_w"], excess)))
 
 
@@ -203,13 +224,48 @@ def mode_command(order, soc, settings, pv_car, grid, discharge, charge):
         if ceiling is not None:
             # Grid power EOS lets the inverter convert for this storage; 0 means none.
             power = min(power, ceiling)
-        return BatteryCommand("grid_charge", power) if power > 0 else BatteryCommand("limits")
+        if power > 0:
+            return BatteryCommand("grid_charge", power)
+        return hold_charge(0 if any(value is None for value in (grid, discharge, charge)) else charging)
     if mode in {"FORCED_DISCHARGE", "GRID_SUPPORT_EXPORT"}:
         if not settings["allow_battery_export"]:
-            return BatteryCommand("limits")
+            # Without the export the storage still covers the house, as in the plan. PV is not
+            # stored: the plan feeds it into the grid.
+            return BatteryCommand("limits", 0, discharging)
         power = share(discharging, "eos_discharge_w")
         return BatteryCommand("grid_discharge", discharge_w=power) if power > 0 else BatteryCommand("limits")
     return None
+
+
+# After a cut a vehicle keeps this much below the free import. It covers the usual changes of the
+# house load, so that the next one does not cut again.
+VEHICLE_IMPORT_MARGIN_W = 300
+# After a cut to one phase three phases wait longer than a rise of the current: each change stops the
+# charge, and with a plan just above the least power of three phases the next peak would end them again.
+THREE_PHASES_HOLD_S = 900
+# A charger that can only be switched on and off, stopped by the limit sooner than GRID_CHARGE_HOLD_S after its
+# start, waits this long for the next one: otherwise a house load near the limit would switch its contactor every
+# few minutes for seconds of charging.
+SHORT_CHARGE_HOLD_S = 900
+# So long after a command an older power reading of the wallbox does not count as "not charging".
+VEHICLE_READING_WAIT_S = 90
+
+
+def vehicle_within_import_limit(free, current, limited_s=None, hold_s=GRID_CHARGE_HOLD_S):
+    """Grid power a vehicle may draw of the ``free`` import.
+
+    ``current`` is the power commanded so far (0: stopped), ``limited_s`` the seconds since the
+    import limit last changed it (None: the limit did not restrict the vehicle).
+
+    A cut or a stop takes effect at once. A rise, also a restart or a change to three phases,
+    waits ``hold_s`` after the last change and keeps ``VEHICLE_IMPORT_MARGIN_W``
+    below the limit; otherwise a house load near the limit would switch the wallbox all the time.
+    """
+    if limited_s is None or free <= current:
+        return free
+    if limited_s < hold_s:
+        return current
+    return max(current, free - VEHICLE_IMPORT_MARGIN_W)
 
 
 def current_for_power(power, phases, step, maximum, nearest=False, hard_limit=None, voltage=230):

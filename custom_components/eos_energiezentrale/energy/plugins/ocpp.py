@@ -26,7 +26,7 @@ class OCPPWallbox(WallboxDriver):
         PluginField('bind_address', 'Local HA IP address for the OCPP server', 'text', default='127.0.0.1'),
         PluginField('port', 'OCPP WebSocket port (one port per charge point)', 'number', default=9000),
         PluginField('charge_point_id', 'Charge point identity (URL and Basic Auth username)', 'text', default='wallbox'),
-        PluginField('password', 'OCPP password (at least 16 characters; re-enter when editing)', 'password', required=False, default=''),
+        PluginField('password', 'OCPP password (at least 16 characters; empty when editing: unchanged)', 'password', required=False, default=''),
         PluginField('password_env', 'Alternative: environment variable with OCPP password', 'text', required=False, default='EOS_OCPP_PASSWORD'),
         PluginField('connector', 'Connector ID', 'number', default=1),
         PluginField('phases', 'Connected phases', 'choice', default='3', choices=('1','3')),
@@ -39,6 +39,9 @@ class OCPPWallbox(WallboxDriver):
 
     def __init__(self, ha, params):
         self.settings = values = parameters(self.configuration, params)
+        # First: its field is always visible, those checked below may be in a folded section.
+        if values['password'] and not 16 <= len(values['password']) <= 200:
+            raise PluginParameterError('OCPP password must contain 16 to 200 characters', 'password')
         try:
             address = ipaddress.ip_address(values['bind_address'])
             if address.version != 4:
@@ -56,8 +59,6 @@ class OCPPWallbox(WallboxDriver):
                 raise PluginParameterError('Invalid OCPP identifier', field)
         if bool(values['tls_cert']) != bool(values['tls_key']):
             raise PluginParameterError('Configure both OCPP TLS certificate and key', 'tls_cert')
-        if values['password'] and not 16 <= len(values['password']) <= 200:
-            raise PluginParameterError('OCPP password must contain 16 to 200 characters', 'password')
         if not values['password'] and not values['password_env']:
             raise PluginParameterError('Configure an OCPP password or environment variable', 'password')
         self.ids = dict.fromkeys(('power','status','enable','current','phases'), '')
@@ -71,6 +72,7 @@ class OCPPWallbox(WallboxDriver):
         from ._transport.ocpp_server import Server, OCPPError
         if self.server is None:
             self.server = Server(self.settings)
+            self.server.on_write = self.written
         password = self.settings['password'] or os.environ.get(self.settings['password_env'] or '', '')
         if not 16 <= len(password) <= 200:
             raise OCPPError('OCPP password is unavailable', reason='credential_unavailable', fields=('password_env',))
@@ -154,6 +156,10 @@ class OCPPWallbox(WallboxDriver):
         finally:
             with server.changed:
                 server.start_pending = False
+
+    def stop_holds(self):
+        # Without its own confirmed 0 A profile (after a reconnect or reboot) a vehicle could start.
+        return self.server is not None and self.server.limit == 0
 
     @plugin_operation('pause')
     def _pause(self, state):

@@ -188,11 +188,11 @@ export function createUsageText(host: Host, zone: () => string | undefined, vehi
       // The forecast covers only the rest of the period; EOS plans about two days ahead.
       const forecast = report?.pv_forecast
       const more = forecast && !forecast.complete && forecast.kwh > 0 ? t('usage.pv_forecast_partial') : ''
-      const perDayPv = balance && balance.base_days > 1 && period !== 'day' ? balance.pv_kwh / balance.base_days : null
+      const average = view?.facts?.find(item => item.id === 'pv_per_day')?.kwh
       return {
         lead: balance ? t('usage.lead_pv', { energy: energy(balance.pv_kwh), share: percent(balance.self_consumption_percent) }) : '',
         kpis: [
-          card(t('usage.pv_produced'), energyOr(balance?.pv_kwh), perDay(perDayPv)),
+          card(t('usage.pv_produced'), energyOr(balance?.pv_kwh), isNumber(average) ? t('usage.per_day', { energy: energy(average) }) : t('billing.observed')),
           card(t('usage.self_consumption'), percent(balance?.self_consumption_percent), t('usage.self_consumption_note')),
           card(t('usage.feed_in'), energyOr(balance?.export_kwh), feedContext),
           card(t('usage.pv_forecast'), forecast ? energy(forecast.kwh) : '—', [t('usage.pv_forecast_note'), more].filter(Boolean).join(' ')),
@@ -316,7 +316,13 @@ export function createUsageText(host: Host, zone: () => string | undefined, vehi
       }
     } else rows.push(row(t('usage.self_power', { energy: energy(view.self_kwh ?? 0) }), price(view.self_price_ct), moneyOr(view.self_cost_eur, view.cost_partial)))
     if ((view.unknown_kwh ?? 0) > 0.0001) rows.push(row(t('usage.unknown_origin', { energy: energy(view.unknown_kwh ?? 0) }), '', '—'))
-    if (key === 'total' && balance) rows.push(feed(balance), row(t('usage.net'), '', moneyOr(balance.net_eur, balance.cost_partial), true))
+    if (key === 'total' && balance) {
+      rows.push(feed(balance))
+      // The rows above value PV at its lost feed-in revenue; the net counts that money once.
+      const correction = balance.net_correction_eur ?? 0
+      if (Math.abs(correction) >= 0.005) rows.push(row(t('usage.net_correction'), '', money(correction)))
+      rows.push(row(t('usage.net'), '', moneyOr(balance.net_eur, balance.cost_partial), true))
+    }
     else rows.push(row(t('billing.costs'), '', view.cost_available ? moneyOr(view.cost_eur, view.cost_partial) : '—', true))
     return { heading: averageCostLabel(entryOf(report, key)?.total), rows, note: t('usage.price_note') + (key === 'total' ? '' : ` ${t('usage.base_note')}`) }
   }
