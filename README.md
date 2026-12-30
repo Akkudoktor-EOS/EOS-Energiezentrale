@@ -450,7 +450,7 @@ Die Einrichtung schreibt den Tarif über den [EOS-Einrichtungsassistenten](docs/
 |---|---|---|
 | Fester Preis | Preis mit allen Steuern und Abgaben | `elecprice.provider: ElecPriceFixed`, ein Tagesfenster; Gebühren 0 |
 | Dynamischer Preis | Preiszone, Aufschlag (Netzentgelt, Abgaben, Marge), Mehrwertsteuer | Für DE-LU `ElecPriceResidualLoad` (Preisprognose bis 5 Tage), wenn EOS ihn kennt, sonst `ElecPriceEnergyCharts`, jeweils mit `energycharts.bidding_zone`; ein Börsenpreis-Anbieter, den EOS schon hat, bleibt. Aufschlag und Mehrwertsteuer in `elecfee.elecfeefixed.consumption_amt_kwh` / `consumption_percent_amt` |
-| Tibber | Token (Passwortfeld), Zuhause-ID optional | `ElecPriceTibber` mit `tibber.access_token`; Gebühren 0, weil Tibbers Preis Steuern und Netzentgelt enthält. Der Token geht nur an EOS; Home Assistant speichert ihn nicht, das Protokoll nennt ihn nicht. Hat EOS schon einen, bleibt das Feld leer. |
+| Tibber | Token (Passwortfeld), Zuhause-ID optional | `ElecPriceTibber` mit `tibber.access_token`; Gebühren 0, weil Tibbers Preis Steuern und Netzentgelt enthält. Der Token geht nur an EOS; Home Assistant speichert ihn nicht, das Protokoll nennt ihn nicht. Hat EOS schon einen, bleibt das Feld leer. Siehe [Tibber-Token nicht in EOS speichern](#tibber-token-nicht-in-eos-speichern). |
 | Zeitvariabler Tarif, eigene Zeitfenster | Abschnitte **Normalpreis**, **Günstige Zeiten** und **Teure Zeiten**, je Preis und Zeiten als Text, z. B. `0-6` oder `10:00-14:00, 22-24` (Gedankenstrich geht auch, `24` ist das Tagesende, `22-6` geht über Mitternacht; ohne Überschneidung, höchstens so viele Preiswechsel, wie EOS annimmt). Ein leerer Abschnitt wird nicht genutzt. Früher gespeicherte Fenster erscheinen beim erneuten Öffnen als Text; mehrere günstige Fenster mit verschiedenen Preisen zeigen dabei den Preis des ersten | `ElecPriceFixed` mit Tagesfenstern in `elecpricefixed.elecprice_marketprice_amt_kwh`; Gebühren 0 |
 | Zeitvariabler Tarif, später einrichten | Beispiel und normaler Preis, günstiger/teurer Preis optional | Wie oben mit Beispielwerten: „günstige Nacht (z. B. Go)“ 0–5 Uhr günstig; „Wärmepumpen-Tarif mit Mittags- und Nachtfenster (z. B. Heat)“ 2–6 und 12–16 Uhr günstig, 17–21 Uhr teuer. Ohne eigene Preise: günstig 10 ct/kWh unter, teuer 10 ct/kWh über dem normalen Preis. Die Zusammenfassung nennt sie Beispielwerte; anpassen unter **Optionen → Einrichtung erneut ausführen**. Es sind keine Tarife eines Anbieters. |
 | Feste Einspeisevergütung | Vergütung in ct/kWh | `feedintariff.provider: FeedInTariffFixed`; `direct_marketing_enabled: false` |
@@ -461,6 +461,29 @@ Bei fester Vergütung und ohne Vergütung setzt die Einrichtung die Gebühr des 
 und schaltet die Direktvermarktung aus, wo EOS den Schalter kennt. Die Antworten zum Tarif (ohne Token)
 merkt sich der Eintrag, damit **Einrichtung erneut ausführen** sie wieder zeigt; die Regelung liest sie
 nicht und wird ihretwegen nicht neu geladen.
+
+#### Tibber-Token nicht in EOS speichern
+
+Ein Token, den du in der Einrichtung eingibst, steht im Klartext in der Konfigurationsdatei
+von EOS (`EOS.config.json`) und damit in jedem Backup der EOS-App. In EOS-Versionen nach
+0.4.2 geht es ohne:
+
+1. In `/config/secrets.yaml` eintragen: `tibber_token: "DEIN_TOKEN"`.
+2. In der EOS-App unter **Konfiguration** die Option `env` ergänzen und die App neu starten:
+
+   ```yaml
+   env:
+     - name: EOS_ELECPRICE__TIBBER__ACCESS_TOKEN
+       value: "!secret tibber_token"
+   ```
+
+3. In der Einrichtung **Tibber** wählen und das Token-Feld leer lassen. Ein dort eingegebener
+   Token steht wieder in der Datei.
+
+Hat EOS schon einen Token gespeichert, danach im Dashboard von EOS bei
+`elecprice.tibber.access_token` zwei Anführungszeichen (`""`) eintragen, die Konfiguration
+speichern und die App neu starten. Ältere Backups enthalten den Token weiterhin, ebenso ein
+Backup von Home Assistant selbst mit der `secrets.yaml`.
 
 #### §14a EnWG
 
