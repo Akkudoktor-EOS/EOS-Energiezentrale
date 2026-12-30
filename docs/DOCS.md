@@ -142,6 +142,10 @@ Grund (EOS nicht erreichbar, kein gültiger Plan, Ladestand unbekannt), das Prot
 Änderung. Der Ausfallschutz wechselt nur mit seiner Ursache; solange sie besteht, bleibt der
 Befehl gleich. Ausschalten der Speicherregelung gibt den Speicher weiterhin ganz zurück.
 
+Ein Plan, den EOS ohne den Ladestand des Speichers gerechnet hat, obwohl die Regelung ihn
+kennt, wird nicht übernommen. Der letzte gültige Plan läuft bis zu seinem Ablauf weiter, danach
+greift der Ausfallschutz.
+
 ## Netzbezugsgrenze
 
 `grid_limit_w` begrenzt den gesamten Netzbezug. Fahrzeuge und das Netzladen des Speichers

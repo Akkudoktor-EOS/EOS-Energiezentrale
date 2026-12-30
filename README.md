@@ -1296,6 +1296,17 @@ Offizielle Referenz: [Home Assistant InfluxDB](https://www.home-assistant.io/int
 EOS liest den Start-Ladestand jedes Speichers und Fahrzeugs für die Optimierung
 aus seinem Messwertspeicher (`<Ressource>-soc-factor`). Fehlt ein aktueller Wert,
 rechnet EOS mit 0 % und plant zum Beispiel eine volle Ladung aus dem Netz.
+Einem solchen Plan folgt die Energiezentrale nicht, wenn sie den Ladestand des Geräts
+selbst kennt (EOS meldet den fehlenden Wert ab Version 0.4.0, bei älteren Versionen
+bleibt alles wie bisher): Der Speicher folgt weiter dem letzten gültigen Plan, höchstens
+bis eine Stunde nach dessen Berechnung, danach greift der
+[Ausfallschutz](#ladestand-halten-und-ausfallschutz). Ein Fahrzeug folgt ihm noch fünf
+Minuten und kann danach wie bei einem Ausfall von EOS ersatzweise laden. Das Panel nennt
+die Ursache. Gibt es nach einem Neustart noch keinen Plan mit Ladestand, beginnt die Regelung
+trotzdem: der Speicher im Ausfallschutz, ein Fahrzeug nach seinem Plan. Wird
+[EOS von außen geplant](#eos-wird-von-außen-geplant), gilt das nur für den Speicher: Ein
+Fahrzeug folgt dort auch einem Plan ohne Ladestand, denn sein Ziel liegt im anderen Werkzeug,
+und es gibt kein Ersatzladen.
 
 Die Energiezentrale überträgt deshalb automatisch, was sie selbst geprüft gemessen hat:
 
@@ -1306,14 +1317,14 @@ Die Energiezentrale überträgt deshalb automatisch, was sie selbst geprüft gem
 | `<Fahrzeugressource>-soc-factor` | Fahrzeug-SoC, wie ihn Panel und Regelung verwenden |
 | `<Fahrzeugressource>-charge-power-w` | Ladeleistung der Wallbox in W |
 
-Gesendet wird über `PUT /v1/measurement/value` mindestens einmal pro Minute,
-eine SoC-Änderung ab einem Prozentpunkt sofort, neben der Regelung: Ein langsames EOS
-hält sie nicht auf. Lehnt EOS einen Schlüssel ab, folgen die übrigen trotzdem; der
-abgelehnte wird nach einer Minute wieder versucht. Antwortet EOS gar nicht, fragt die
-Energiezentrale nicht auch noch für die übrigen Werte an, sondern versucht es eine Minute
-später erneut; der Wert ohne Antwort kommt dann zuletzt an die Reihe.
-Nur Schlüssel, die EOS unter `GET /v1/measurement/keys` anbietet, werden geschrieben;
-die Liste wird alle 15 Minuten neu gelesen. Fehlt ein Messwert oder ist er ungültig, wird nichts
+Gesendet wird über `PUT /v1/measurement/dataframe`: alle bekannten Werte in einem
+Aufruf, mindestens einmal pro Minute, eine SoC-Änderung ab einem Prozentpunkt sofort,
+neben der Regelung: Ein langsames EOS hält sie nicht auf. Lehnt EOS den Aufruf ab oder
+antwortet es nicht, gilt das für alle Werte; die Energiezentrale versucht es eine Minute
+später erneut.
+Nur Schlüssel, die EOS unter `GET /v1/measurement/keys` anbietet, werden geschrieben
+(EOS übergeht unbekannte Schlüssel in diesem Aufruf stillschweigend); die Liste wird alle
+15 Minuten neu gelesen. Fehlt ein Messwert oder ist er ungültig, wird für ihn nichts
 gesendet, nie eine Null. Bei mehreren Fahrzeugen sendet jedes Fahrzeug seine eigenen
 Werte; der gemeinsame Speicher wird einmal gesendet. Ältere EOS-Versionen ohne
 Mess-API bleiben unberührt (Hinweis im Log). Ein eigener EOS-Messeingang für
@@ -1442,14 +1453,16 @@ Energiezentrale legt nichts in EOS an und ändert nichts an vorhandenen Geräten
 
 - **Speicher:** In den Optionen unter **Speicher in EOS** einen vorhandenen Speicher wählen,
   etwa `pv_akku`. Die Steuerung folgt wie bisher dem Plan; die Speichergrenzen gelten in EOS
-  nicht als verwaltet (`battery_limits_status`: `unmanaged`), ein Problem ist das nie.
+  nicht als verwaltet (`battery_limits_status`: `unmanaged`), ein Problem ist das nie. Den
+  Ladestand muss das andere Werkzeug an EOS senden: Einem Plan, den EOS ohne ihn gerechnet hat,
+  folgt der Speicher nicht, siehe [Messwerte an EOS übertragen](#messwerte-an-eos-übertragen).
 - **Fahrzeug:** Beim Hinzufügen oder unter **Steuerung der Wallbox** ein vorhandenes
   EOS-Fahrzeug wählen, etwa `e-auto`; eine neue Kennung wird in diesem Modus nicht angeboten.
   Maßgeblich ist die Anweisung des Plans für diese Ressource. Ziel-SoC, Abfahrt und
-  „heute Spülmaschine“ bleiben im anderen Werkzeug: Ein gültiger Plan genügt, ein eigenes Ziel
-  oder Fahrzeug-SoC braucht es nicht, und es wird nichts bestätigt (kein „Ziel wird gesendet“,
-  keine 120-Sekunden-Regel). `FORCED_CHARGE` und `GRID_SUPPORT_IMPORT` laden mit dem geplanten
-  Anteil der Planleistung, `NON_EXPORT` mit PV-Überschuss, jeweils ohne Zielgrenze. Spätes
+  „heute Spülmaschine“ bleiben im anderen Werkzeug: Ein gültiger Plan genügt, auch wenn EOS ihn
+  ohne Ladestand des Fahrzeugs gerechnet hat. Ein eigenes Ziel oder Fahrzeug-SoC braucht es
+  nicht, und es wird nichts bestätigt (kein „Ziel wird gesendet“, keine 120-Sekunden-Regel).
+  `FORCED_CHARGE` und `GRID_SUPPORT_IMPORT` laden mit dem geplanten Anteil der Planleistung, `NON_EXPORT` mit PV-Überschuss, jeweils ohne Zielgrenze. Spätes
   Laden und der Planersatz sind aus, weil sie Abfahrt und Ziel der Energiezentrale brauchen; die
   lokalen Betriebsarten **Schnell** und **PV** funktionieren wie bisher.
 - **Haushaltsgeräte:** Je Gerät gibt es das Feld **Kennung im Plan des externen Werkzeugs**
