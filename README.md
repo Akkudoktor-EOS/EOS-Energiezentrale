@@ -2812,7 +2812,8 @@ Oberfläche neu laden.
 
 Ohne Passwort-Umgebungsvariable speichert Home Assistant das eingegebene Passwort in
 seinem Konfigurationseintrag. Es wird beim späteren Öffnen des Formulars nicht
-wieder angezeigt; ein leeres, nicht übermitteltes Feld behält das Passwort bei.
+wieder angezeigt; ein leeres, nicht übermitteltes Feld behält das Passwort bei, nach einem
+Fehler in einem anderen Feld das zuletzt eingegebene.
 Vorhandene Backups und Logdateien werden durch die Migration nicht bereinigt.
 
 Alternativ stellt der Administrator das Passwort vor dem Start des
