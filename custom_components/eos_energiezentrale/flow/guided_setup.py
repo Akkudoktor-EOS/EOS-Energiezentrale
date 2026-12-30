@@ -228,7 +228,7 @@ class GuidedSetupMixin:
     answers = None
     apply_task = None
     outcome = None
-    # The powers [W] the tries of this setup wrote for inverters EOS had none for (``guided.sized_by_setup``).
+    # What the tries of this setup wrote for each inverter, and its power before (``guided.power_before_setup``).
     own_inverters = None
 
     def location(self):

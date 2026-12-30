@@ -1021,8 +1021,12 @@ class Questions(GuidedSetup):
         # As large as the first solar system by chance: an empty field leaves it alone, only an entered power changes it.
         self.assertEqual(await self.corrected({'kwp': 6}, {'kwp': 9, 'replace': True}), (6000, 6000))
         self.assertEqual(await self.corrected({'kwp': 6}, {'kwp': 9, 'inverter_kw': 8}), (6000, 8000))
-        # Nor does a power entered once make it one of the setup.
-        self.assertEqual(await self.corrected({'kwp': 6, 'inverter_kw': 5}, {'kwp': 9}), (5000, 5000))
+        # A power entered by mistake and taken back does not stay either.
+        for between, expected in ((None, 6000), (7000., 7000)):
+            with self.subTest(changed_in_eos_between=between):
+                self.backend.current['devices']['inverters'] = {'inverter1': inverter(6000.)}
+                change = between and (lambda: self.backend.current['devices'].update(inverters={'inverter1': inverter(7000.)}))
+                self.assertEqual(await self.corrected({'kwp': 6, 'inverter_kw': 5}, {'kwp': 9}, between=change), (5000, expected))
 
     async def test_an_inverter_of_the_setup_next_to_another_or_without_a_power_follows_the_size_too(self):
         for name, existing in (('of another storage', {'inverter1': inverter(6000., 'battery7')}), ('without a power', {'inverter1': inverter(None)})):
@@ -1076,9 +1080,9 @@ class Questions(GuidedSetup):
         setup.refused = True
         with self.assertRaises(ValueError):
             guided.configure(setup, [], {}, answers)
-        self.assertEqual(own, {'inverter1': {1000, 5000, 10000}})
+        self.assertEqual(own, {'inverter1': (None, {1000, 5000, 10000})})
         # The same power at another inverter says nothing about who wrote it.
-        self.assertFalse(guided.sized_by_setup({'draft': {'inverter_id': 'inverter2'}, 'inverter_power_w': 5000}, own))
+        self.assertEqual(guided.power_before_setup({'draft': {'inverter_id': 'inverter2'}, 'inverter_power_w': 5000}, own), (5000, frozenset()))
 
     async def test_a_power_changed_in_eos_between_two_tries_stays(self):
         self.assertEqual(await self.corrected({'kwp': 1}, {'kwp': 10, 'replace': True},

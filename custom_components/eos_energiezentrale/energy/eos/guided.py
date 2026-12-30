@@ -278,12 +278,14 @@ def inverter_w(answers):
     return max(1000, round(sum(float(row['peakpower']) for row in planes) * 1000)) if planes else START_INVERTER_W
 
 
-def sized_by_setup(loaded, own_inverters):
-    """Whether the setup sizes the inverter: EOS knows no power for it, or the one an earlier try of this setup wrote.
+def power_before_setup(loaded, own_inverters):
+    """Rated power [W] EOS had for the inverter before the tries of this setup, None without one, and the powers the
+    tries wrote since.
 
-    ``own_inverters``: the powers [W] the tries wrote, by inverter (``configure``)."""
-    known = loaded.get('inverter_power_w')
-    return not known or known in own_inverters.get(loaded['draft'].get('inverter_id'), ())
+    ``own_inverters``: both by inverter (``configure``). A power none of them wrote was set in EOS meanwhile."""
+    known = loaded.get('inverter_power_w') or None
+    before, written = own_inverters.get(loaded['draft'].get('inverter_id'), (None, frozenset()))
+    return (before, written) if known in written else (known, frozenset())
 
 
 def fill_draft(loaded, answers):
@@ -295,9 +297,9 @@ def fill_draft(loaded, answers):
     draft['planes'] = plane_rows(planes, loaded['draft'].get('planes') or [])
     if planes:
         draft['pv_provider'] = provider(providers.get('pvforecast', []), 'PVForecastAkkudoktor')
-    if answers.get('inverter_kw') or sized_by_setup(loaded, answers.get('own_inverters') or {}):
-        # Without an entered power the inverter EOS had before the setup stays.
-        draft['inverter_power_w'] = inverter_w(answers)
+    before, _ = power_before_setup(loaded, answers.get('own_inverters') or {})
+    # Without an entered power the inverter EOS had before the setup keeps its own.
+    draft['inverter_power_w'] = inverter_w(answers) if answers.get('inverter_kw') or not before else before
     tariff = answers['tariff']
     if tariff['kind'] == CURRENT:
         # Nothing of the price is written: the provider, its zone, fees and taxes stay as they are.
@@ -341,15 +343,16 @@ def fill_draft(loaded, answers):
 def configure(setup, hardware, location, answers, before_write=lambda: None):
     """Write the answers to EOS through preview and apply (blocking, executor).
 
-    Right before the write the power of an inverter this setup sizes is added to ``answers['own_inverters']``."""
+    Right before the write the power of the inverter is noted in ``answers['own_inverters']``."""
     loaded = setup.load(hardware, location)
     draft, own = fill_draft(loaded, answers), answers.get('own_inverters')
     token = setup.preview(draft, hardware)['token']
 
     def note_and_write():
         before_write()
-        if own is not None and sized_by_setup(loaded, own):
-            own.setdefault(draft['inverter_id'], set()).add(draft['inverter_power_w'])
+        if own is not None:
+            before, written = power_before_setup(loaded, own)
+            own[draft['inverter_id']] = before, written | {draft['inverter_power_w']}
     return setup.apply(token, hardware, note_and_write)
 
 
