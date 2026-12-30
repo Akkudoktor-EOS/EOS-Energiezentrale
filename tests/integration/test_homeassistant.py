@@ -239,6 +239,21 @@ class HomeAssistantRequirements(HomeAssistantCase):
         values = flow.data['wallbox_parameters']
         self.assertEqual([values[key] for key in ('password', 'charge_point_id', 'port', 'phases')], ['new-password-0001', 'garage', 9001, '1'])
 
+    async def test_a_password_sent_while_eos_does_not_answer_is_kept_only_when_it_is_valid(self):
+        from custom_components.eos_energiezentrale.flow.subentry_flows import VehicleFlow
+        flow = VehicleFlow()
+        flow.hass, flow.handler, flow.context = self.hass, (self.entry.entry_id, 'vehicle'), {'source': 'reconfigure', 'language': 'de'}
+        flow.data = {'name': 'Auto', 'resource': 'ev1', 'capacity_wh': 60000, 'charging_efficiency': .9, 'max_current_a': 16,
+                     'max_phases': 3, 'wallbox_type': 'ocpp', 'wallbox_parameters': {'password': 'stored-password-1'}}
+        page = {'charge_point_id': 'garage', 'max_current': 10, 'advanced': {'port': 9001, 'phases': '1'}}
+        with patch.object(flow, 'resources', new=AsyncMock(side_effect=[None, ['ev1'], ['ev1'], ['ev1']])), \
+             patch.object(flow, 'checked', new=AsyncMock(return_value={})), patch.object(flow, 'save_vehicle', return_value='saved'):
+            self.assertEqual((await flow.async_step_control({**page, 'password': 'short'}))['step_id'], 'control_unreadable')
+            again = browser_start(browser_view(await flow.async_step_control_retry()))
+            self.assertEqual((await flow.async_step_control(again))['errors'], {'password': 'value_rejected'})
+            self.assertEqual(await flow.async_step_control(again), 'saved')
+        self.assertEqual(flow.data['wallbox_parameters']['password'], 'stored-password-1')
+
     async def test_ocpp_configuration_has_translated_labels_and_does_not_start_a_server(self):
         from custom_components.eos_energiezentrale.flow.plugin_forms import plugin_fields, configured
         from custom_components.eos_energiezentrale.energy.control.drivers import WALLBOX_DRIVERS
