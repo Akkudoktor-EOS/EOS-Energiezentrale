@@ -59,7 +59,7 @@
           "direction": "Bei einem Ost-West-Dach trägst du jede Seite als eigene Fläche ein.",
           "tilt": "Flachdach etwa 10°, normales Schrägdach 30–45°. Weißt du es nicht: 30.",
           "more": "Dann fragt die nächste Seite nach dieser Fläche.",
-          "inverter_kw": "Eine feste Zahl vom Typenschild oder aus dem Datenblatt, z. B. 8 – kein Messwert. Weißt du sie nicht, lass das Feld leer: Dann gilt die Größe der Solaranlage."
+          "inverter_kw": "Eine feste Zahl vom Typenschild oder aus dem Datenblatt, z. B. 8 – kein Messwert. Weißt du sie nicht, lass das Feld leer: Dann bleibt die Leistung, die EOS schon vor der Einrichtung hatte, sonst gilt die Größe der Solaranlage."
         }
       },
       "tariff": {
@@ -3341,7 +3341,7 @@
           "direction": "Bei einem Ost-West-Dach trägst du jede Seite als eigene Fläche ein.",
           "tilt": "Flachdach etwa 10°, normales Schrägdach 30–45°. Weißt du es nicht: 30.",
           "more": "Dann fragt die nächste Seite nach dieser Fläche.",
-          "inverter_kw": "Eine feste Zahl vom Typenschild oder aus dem Datenblatt, z. B. 8 – kein Messwert. Weißt du sie nicht, lass das Feld leer: Dann gilt die Größe der Solaranlage."
+          "inverter_kw": "Eine feste Zahl vom Typenschild oder aus dem Datenblatt, z. B. 8 – kein Messwert. Weißt du sie nicht, lass das Feld leer: Dann bleibt die Leistung, die EOS schon vor der Einrichtung hatte, sonst gilt die Größe der Solaranlage."
         }
       },
       "tariff": {
