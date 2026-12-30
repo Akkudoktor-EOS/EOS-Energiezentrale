@@ -10,7 +10,7 @@
           "eos_url": "Adresse von EOS"
         },
         "data_description": {
-          "eos_url": "Die Adresse, unter der du EOS im Browser öffnest, mit :8503 am Ende."
+          "eos_url": "Die Adresse, unter der Home Assistant EOS erreicht, mit :8503 am Ende."
         }
       },
       "zeroconf_confirm": {
@@ -3219,6 +3219,7 @@
           "battery_resource": "Speicher in EOS"
         },
         "data_description": {
+          "eos_url": "Die Adresse, unter der Home Assistant EOS erreicht, mit :8503 am Ende. Für das Add-on aus dem Repository Akkudoktor-EOS/EOS ist das `{eos_addon_url}`.",
           "eos_planning": "Wer EOS versorgt und die Planung startet. Wähle „EOS wird von außen versorgt und geplant“, wenn das ein anderes Werkzeug übernimmt: Die Energiezentrale liest dann nur den Plan, schreibt nichts nach EOS und legt dort weder Einrichtung noch Läufe an.",
           "battery_resource": "Die Liste zeigt die Speicher, die EOS kennt."
         }
@@ -4399,7 +4400,7 @@
         "eos_found": "Wir haben schon danach gesucht und EOS gefunden: {which}.{configured}\n\nStimmt die Adresse unten, geh einfach **Weiter**.",
         "eos_since": ", läuft seit {since}",
         "eos_configured": "Diese EOS ist schon eingerichtet. Die Einrichtung zeigt vor dem Speichern, was sie ändert.",
-        "eos_missing": "Wir haben schon danach gesucht, aber kein EOS gefunden. Läuft EOS als Add-on, heißt die Adresse `{eos_addon_url}`; läuft es auf einem anderen Rechner, steht statt `homeassistant.local` dessen Adresse. Hast du EOS noch nicht? [So installierst du EOS]({guides}).",
+        "eos_missing": "Wir haben schon danach gesucht, aber kein EOS gefunden. Läuft EOS als Add-on, prüfe, ob es gestartet ist. Stammt es aus einem anderen Repository, zeigt die Seite des Add-ons den Hostnamen; die Adresse ist dann `{eos_addon_url}`. Läuft es auf einem anderen Rechner, trage dessen Adresse ein, zum Beispiel `{eos_network_url}`. Hast du EOS noch nicht? [So installierst du EOS]({guides}).",
         "current": "Zurzeit: {current}.",
         "plane": "{kwp} kWp nach {direction}",
         "planes_so_far": "Schon eingetragen: {planes}.",
