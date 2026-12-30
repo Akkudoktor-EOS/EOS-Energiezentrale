@@ -60,7 +60,8 @@ FIELD_TOPICS = {'latitude': 'location', 'longitude': 'location', 'timezone': 'lo
                 'vat_percent': 'prices', 'bidding_zone': 'prices', 'feedin_ct': 'prices', 'feedin_provider': 'prices',
                 'feedin_bidding_zone': 'prices', 'feedin_fee_ct': 'prices', 'direct_marketing': 'prices',
                 'tibber_token': 'tibber', 'tibber_home_id': 'tibber', 'fee_zones': 'prices', 'weather_provider': 'weather',
-                'load_provider': 'load', 'annual_kwh': 'load', 'inverter_power_w': 'inverter'}
+                'load_provider': 'load', 'annual_kwh': 'load', 'inverter_power_w': 'inverter',
+                'horizon_hours': 'planning', 'prediction_hours': 'planning', 'interval_seconds': 'planning'}
 
 
 def plane(name, kwp, azimuth, tilt):
@@ -460,7 +461,7 @@ def topics(text):
 
 
 def failure(error):
-    """Result of a failed setup or planning, with reason codes only."""
+    """Result of a failed setup or planning, with reason codes and the names of the rejected ``fields`` only."""
     if isinstance(error, BackendError):
         reason = error.reason or 'setup_rejected'
         detail = getattr(error, 'detail', None)
@@ -470,8 +471,9 @@ def failure(error):
         named = [FIELD_TOPICS[field] for field in fields if field in FIELD_TOPICS]
         if reason in ('no_plan', 'run_timeout', 'setup_unsupported', 'setup_save_failed', 'settings_unconfirmed',
                       'setup_conflict', 'setup_control_active', 'eos_external_planning'):
-            return {'valid': False, 'reasons': [reason, *named], 'missing': [], 'detail': None}
-        return {'valid': False, 'reasons': ['setup_rejected', *dict.fromkeys(named)], 'missing': [], 'detail': None}
+            return {'valid': False, 'reasons': [reason, *named], 'missing': [], 'detail': None, 'fields': fields}
+        return {'valid': False, 'reasons': ['setup_rejected', *dict.fromkeys(named)], 'missing': [], 'detail': None,
+                'fields': fields}
     if isinstance(error, (OSError, TimeoutError)):
         return {'valid': False, 'reasons': ['eos_unreachable'], 'missing': [], 'detail': None}
     return {'valid': False, 'reasons': ['setup_rejected'], 'missing': [], 'detail': None}
@@ -484,8 +486,9 @@ def run(setup, url, hardware, location, answers, before_write=lambda: None):
         configure(setup, hardware, location, answers, before_write)
         plan = optimize(url)
     except (BackendError, OSError, ValueError) as error:
-        _LOGGER.warning('Guided setup did not end with a plan: reason=%s',
-                        getattr(error, 'reason', None) or type(error).__name__)
+        _LOGGER.warning('Guided setup did not end with a plan: reason=%s fields=%s',
+                        getattr(error, 'reason', None) or type(error).__name__,
+                        ','.join(getattr(error, 'fields', None) or ()) or '-')
         return failure(error)
     result = check_plan(plan, hardware)
     _LOGGER.info('Guided setup plan check: valid=%s instructions=%s missing=%d', result['valid'],

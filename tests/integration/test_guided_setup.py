@@ -15,6 +15,8 @@ from custom_components.eos_energiezentrale.bridge.discovery import async_announc
 from custom_components.eos_energiezentrale.config_flow import ConfigFlow, URL_CANDIDATES
 from custom_components.eos_energiezentrale.const import DOMAIN
 from custom_components.eos_energiezentrale.energy.eos import guided
+from custom_components.eos_energiezentrale.energy.sdk.failures import BackendError
+from custom_components.eos_energiezentrale.flow.guided_setup import reason_text
 from custom_components.eos_energiezentrale.flow.device_pages import MODES
 from custom_components.eos_energiezentrale.flow.energy_prefs import suggestions
 from helpers.common import ROOT as PROJECT
@@ -766,6 +768,31 @@ class Plan(GuidedSetup):
         await self.hass.async_block_till_done()
         result = await self.step(result)
         self.assertEqual(result['step_id'], 'result')
+
+    async def test_a_horizon_of_eos_above_the_limit_does_not_stop_the_setup(self):
+        result = await self.failed(lambda: self.backend.current.update(
+            optimization={'algorithm': 'GENETIC', 'genetic': {'horizon_hours': 72}}))
+        self.assertEqual(result['step_id'], 'result')
+        self.assertEqual(self.backend.current['optimization']['genetic']['horizon_hours'], 48)
+
+    async def test_a_refused_setting_is_named_in_the_dialog_and_in_the_log(self):
+        with self.assertLogs(guided.__name__, 'WARNING') as logs:
+            result = await self.failed(lambda: self.backend.current.update(
+                optimization={'algorithm': 'GENETIC', 'genetic': {'horizon_hours': 24, 'tail_horizon_hours': 168}}))
+        self.assertIn('reason=out_of_range fields=prediction_hours', logs.output[0])
+        self.assertEqual((result['type'], result['step_id']), ('menu', 'result_failed'))
+        reasons = result['description_placeholders']['reasons']
+        self.assertIn('Die Planungszeiten in EOS passen nicht', reasons)
+        self.assertIn('Betroffene Einstellungen: Prognosezeitraum (Stunden)', reasons)
+
+    def test_refused_fields_are_named_in_every_language(self):
+        outcome = guided.failure(BackendError('x', reason='out_of_range', fields=('horizon_hours', 'fee_zones')))
+        for language, label in (('de', 'Planungshorizont'), ('en', 'Planning horizon'), ('es', 'Horizonte de planificación')):
+            line = reason_text(language, outcome).splitlines()[-1]
+            self.assertIn(label, line)
+            # A setting without a label of its own keeps its name.
+            self.assertIn('fee_zones', line)
+            self.assertNotIn('{fields}', line)
 
     async def test_a_device_without_instructions_is_named_as_the_user_named_it_and_can_be_removed(self):
         result = await self.failed(lambda: setattr(self.backend, 'run_failure', 'skip:battery1'))

@@ -26,6 +26,7 @@ from ..bridge.configuration import APPLIANCE, ENTRY_VERSION, GUIDED_TARIFF, STOR
 from ..energy.control.appliances import validate as validate_appliance
 from ..energy.eos import guided
 from ..energy.sdk.failures import BackendError
+from ..energy.views.localization import load_language
 from .plugin_forms import FoldedSchema, needed
 from .subentry_flows import ApplianceFlow, StorageFlow, VehicleFlow, number, option_texts
 from .translations import _translations, flow_language
@@ -820,6 +821,12 @@ def reason_text(language, outcome, names=None):
             line = line.replace('{devices}', ', '.join(dict.fromkeys(
                 (names or {}).get(name) or name for name in outcome.get('missing') or ())))
         lines.append('- ' + line)
+    if outcome.get('fields'):
+        # The names the setup wizard of the panel shows for the same settings.
+        labels = load_language(language)['messages']
+        line = texts.get('reason_fields') or english['reason_fields']
+        lines.append('- ' + line.replace('{fields}', ', '.join(
+            labels.get('wizard.field_' + field) or field for field in outcome['fields'])))
     if outcome.get('detail'):
         lines.append('- EOS: ' + str(outcome['detail'])[:300])
     return '\n'.join(lines)
