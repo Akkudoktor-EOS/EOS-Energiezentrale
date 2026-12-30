@@ -13,6 +13,8 @@ the inverter conversion and the battery at the measured power.
 """
 from math import isfinite
 
+from .profile_estimate import CURVE_AXES, SINGLE_VALUES, estimate
+
 DIRECTIONS = ('charge', 'discharge')
 MAX_POINTS = 64
 # The accounting accepts efficiencies in this range (see accounting.checked_settings).
@@ -46,25 +48,51 @@ def checked_curve(document, axis):
     return {'x': x, 'y': y, 'mode': 'linear' if interpolation == 'linear' else 'nearest'}
 
 
-def battery_curves(profile, adjustment=None):
-    """Curves of a battery profile; like in EOS a constant efficiency of the adjustment replaces its curve."""
-    result = {}
-    for direction in DIRECTIONS:
-        key = direction + '_efficiency'
-        constant = adjustment.get(key) if isinstance(adjustment, dict) else None
-        document = ({'c_rate': [0.], 'efficiency': [constant]} if constant is not None
-                    else profile.get(key) if isinstance(profile, dict) else None)
-        result[direction] = checked_curve(document, 'c_rate')
+def adjusted_curve(kind, key, profile, row):
+    """The curve document of the profile as EOS applies it with the device's known efficiency.
+
+    ``row`` is the device (``profile_maps.device_rows``). ``profile_estimate`` decides whether the known
+    efficiency scales the curve or replaces it at every power.
+    """
+    profile = profile if isinstance(profile, dict) else {}
+    document, axis, overrides = profile.get(key), CURVE_AXES[key], (row or {}).get('overrides') or {}
+    points = overrides.get('dc_to_ac_efficiency_curve') if key == 'dc_to_ac_efficiency' else None
+    if points is not None:
+        if not isinstance(points, list) or any(not isinstance(point, (list, tuple)) or len(point) != 2 for point in points):
+            raise CurveError('Invalid device efficiency curve')
+        return {axis: [point[0] for point in points], 'efficiency': [point[1] for point in points]}
+    value = overrides.get(key)
+    if value is None:
+        return document
+    result = estimate(kind, row, profile, {key: value}).get(key) or {}
+    if result.get('mode') == 'off':
+        # AC charging is switched off; the direction is not used.
+        return document
+    if result.get('mode') == 'scaled':
+        return {**document, 'efficiency': result['y']}
+    return {axis: [0.], 'efficiency': [value]}
+
+
+def battery_curves(profile, row=None):
+    """Curves of a battery profile over the C-rate of the device's capacity, with its known efficiencies."""
+    result = {direction: checked_curve(adjusted_curve('battery', key, profile, row), 'c_rate')
+              for direction, key in zip(DIRECTIONS, SINGLE_VALUES['battery'])}
+    # EOS reads the C-rate of such a profile over its own reference capacity.
+    reference = _number(profile.get('efficiency_reference_capacity_wh'))
+    capacity = _number(((row or {}).get('effective') or {}).get('nominal_capacity_wh'))
+    if reference and capacity and reference > 0 and capacity > 0:
+        for curve in result.values():
+            curve['x'] = [value * reference / capacity for value in curve['x']]
     return result
 
 
-def inverter_curves(profile, nominal_power_w):
+def inverter_curves(profile, nominal_power_w, row=None):
     nominal = _number(nominal_power_w)
     if nominal is None or not 1 <= nominal <= 1000000:
         raise CurveError('Inverter nominal power missing')
     profile = profile if isinstance(profile, dict) else {}
-    return {'charge': checked_curve(profile.get('ac_to_dc_efficiency'), 'load_fraction'),
-            'discharge': checked_curve(profile.get('dc_to_ac_efficiency'), 'load_fraction'),
+    return {'charge': checked_curve(adjusted_curve('inverter', 'ac_to_dc_efficiency', profile, row), 'load_fraction'),
+            'discharge': checked_curve(adjusted_curve('inverter', 'dc_to_ac_efficiency', profile, row), 'load_fraction'),
             'nominal_power_w': nominal}
 
 
