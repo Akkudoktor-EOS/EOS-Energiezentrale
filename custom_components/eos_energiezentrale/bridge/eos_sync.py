@@ -12,7 +12,7 @@ import logging
 from time import monotonic
 
 from ..energy.control.charge_plans import next_departure
-from ..energy.control.controller import Controller
+from ..energy.control.controller import EOS_RUN_HOLD_S, Controller
 from ..energy.sdk.issues import failure_details
 from ..energy.sdk.planning import external_planning
 
@@ -265,6 +265,14 @@ class EOSSync:
 
     async def _sync_battery(self, desired, revision):
         coordinator, app, error = self.coordinator, self.app, None
+        if app.battery_limits_confirmed == desired:
+            # Only a verification: EOS may have begun to calculate since its state was last read.
+            await self._read_run_state()
+            changed = revision != self.battery_revision or desired != app.battery_limits_request()
+            if coordinator.closing or changed or app.eos_run.busy(datetime.now(timezone.utc), EOS_RUN_HOLD_S):
+                # Changed limits go out with the next cycle, see schedule_battery.
+                self.battery_task = None
+                return
         try:
             await coordinator.hass.async_add_executor_job(
                 app.config.eos.set_battery_limits, app.config.options['battery_resource'], *desired)
@@ -311,20 +319,28 @@ class EOSSync:
             self.poll_tasks[kind] = self.coordinator.hass.async_create_background_task(
                 self.poll(kind), 'EOS ' + kind + ' polling')
 
+    async def _read_run_state(self):
+        """Ask EOS whether it calculates."""
+        coordinator, app = self.coordinator, self.app
+        hass = coordinator.hass
+        try:
+            health = await hass.async_add_executor_job(app.config.eos.health)
+        except Exception:
+            health = None
+        async with coordinator.work_lock:
+            if coordinator.closing:
+                return
+            await hass.async_add_executor_job(app.apply_eos_health, health, datetime.now(timezone.utc))
+            if coordinator.data is not None:
+                await coordinator.publish_snapshot()
+
     async def poll(self, kind):
         coordinator, app = self.coordinator, self.app
         hass = coordinator.hass
         if kind == 'plan':
-            try:
-                health = await hass.async_add_executor_job(app.config.eos.health)
-            except Exception:
-                health = None
-            async with coordinator.work_lock:
-                if coordinator.closing:
-                    return
-                await hass.async_add_executor_job(app.apply_eos_health, health, datetime.now(timezone.utc))
-                if coordinator.data is not None:
-                    await coordinator.publish_snapshot()
+            await self._read_run_state()
+            if coordinator.closing:
+                return
         started = datetime.now(timezone.utc)
         try:
             call = (partial(app.config.eos.electricity_prices, started) if kind == 'prices' else

@@ -1566,6 +1566,34 @@ class HomeAssistantRequirements(HomeAssistantCase):
         await self.hass.async_block_till_done(wait_background_tasks=True)
         self.assertEqual(app.config.eos.set_battery_limits.call_count, 2)
 
+    async def test_a_calculation_not_noticed_yet_keeps_the_battery_limits_confirmed(self):
+        app = Controller(Mock(), Configuration(dict(DEFAULTS), Mock(), self.directory))
+        app.config.eos = Mock()
+        app.config.battery_limits_managed = True
+        app.battery_limits_confirmed = limits = app.battery_limits_request()
+        app.config.eos.set_battery_limits.side_effect = OSError('busy')
+        sync = EnergyCoordinator(self.hass, self.entry, app).eos_sync
+        sync.battery_last_revision = sync.battery_revision
+
+        async def verify():
+            sync.battery_last = float('-inf')
+            sync.schedule_battery()
+            await self.hass.async_block_till_done(wait_background_tasks=True)
+        # The state is only read every 15 seconds: EOS began to calculate after the last time.
+        app.config.eos.health.return_value = {'status': 'alive', 'energy-management': {'stage': 'OPTIMIZATION'}}
+        await verify()
+        app.config.eos.set_battery_limits.assert_not_called()
+        self.assertEqual(app.battery_limits_confirmed, limits)
+        # Without a calculation, or without an answer, a failure counts as before.
+        for health in ({'return_value': {'status': 'alive', 'energy-management': {'stage': 'IDLE'}}},
+                       {'side_effect': OSError('offline')}):
+            with self.subTest(health=health):
+                app.eos_run.running = False
+                app.battery_limits_confirmed = limits
+                app.config.eos.health.configure_mock(**health)
+                await verify()
+                self.assertIsNone(app.battery_limits_confirmed)
+
     async def test_eos_sync_failure_log_excludes_exception_details_and_repeated_retries(self):
         app = Controller(Mock(), Configuration(dict(DEFAULTS), Mock(), self.directory))
         coordinator = EnergyCoordinator(self.hass, self.entry, app)
