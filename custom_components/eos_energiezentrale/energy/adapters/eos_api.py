@@ -89,6 +89,21 @@ def eos_timeout(value):
 TIMEZONE_MAX_AGE_S = 3600
 
 
+# Solution warnings of EOS for a device it planned as 0 % because no state of charge reached it.
+SOC_MISSING = frozenset({'battery_soc_missing', 'vehicle_soc_missing'})
+
+
+def devices_without_soc(solution):
+    """The devices an EOS solution names as planned without a state of charge, sorted."""
+    found = set()
+    warnings = solution.get('warnings') if isinstance(solution, dict) else None
+    for warning in warnings if isinstance(warnings, list) else ():
+        if isinstance(warning, dict) and warning.get('code') in SOC_MISSING:
+            devices = warning.get('devices')
+            found.update(name for name in (devices if isinstance(devices, list) else ()) if isinstance(name, str))
+    return sorted(found)
+
+
 # EOS profile names as written by the setup wizard (eos_setup.NAME).
 PROFILE_NAME = re.compile(r'[A-Za-z0-9_.-]{1,64}\Z')
 
@@ -107,6 +122,8 @@ class EOS:
         # The last native answer and whether its outlook is final; a new run has another id.
         self._native = None
         self._outlook_final = False
+        # (plan id, devices EOS planned without a state of charge) of the last plan checked.
+        self._soc_check = (None, [])
 
     def writable(self):
         """Refuse a write to an EOS that another tool feeds (callers skip before; this is the safety net)."""
@@ -114,7 +131,32 @@ class EOS:
             raise BackendError('EOS is planned externally', reason='eos_external_planning')
 
     def plan(self):
-        return request(self.url + "/v1/energy-management/plan")
+        """The latest plan. ``soc_missing`` lists the devices EOS planned without a state of charge.
+
+        Only the solution of the same run names them, so every new plan is read together with it.
+        Without that answer the new plan counts as not read yet, like a failed request for the plan.
+        """
+        url = self.url + "/v1/energy-management/plan"
+        # A run that ends between the two requests leaves answers of different runs: read again once.
+        for _ in range(2):
+            plan = request(url)
+            identity = plan.get('id') if isinstance(plan, dict) else None
+            if not identity:
+                return plan
+            if identity != self._soc_check[0]:
+                try:
+                    solution = request(self.url + '/v1/energy-management/optimization/solution/' + ALGORITHM)
+                except HTTPError as error:
+                    if error.code not in (404, 422):
+                        raise
+                    solution = None  # GENETIC or an older EOS: nothing names the devices
+                planned = solution.get('energy_management_plan_id') if isinstance(solution, dict) else None
+                if planned and planned != identity:
+                    continue
+                self._soc_check = (identity, devices_without_soc(solution) if planned else [])
+            missing = self._soc_check[1]
+            return {**plan, 'soc_missing': missing} if missing else plan
+        raise ValueError('EOS plan and solution belong to different runs')
 
     def solution(self):
         """The latest optimization result: native from OHMRAKEL42, otherwise the GENETIC format."""
@@ -346,10 +388,10 @@ class EOS:
             return curves, "inverter_profile_invalid"
         return curves, None
 
-    def measurement_keys(self, timeout=None):
+    def measurement_keys(self):
         """Keys the EOS measurement store accepts; None for an EOS without measurement API."""
         try:
-            keys = request(self.url + '/v1/measurement/keys', timeout=timeout)
+            keys = request(self.url + '/v1/measurement/keys')
         except HTTPError as error:
             if error.code == 404:
                 return None
@@ -358,14 +400,18 @@ class EOS:
             raise ValueError('Invalid EOS measurement keys')
         return frozenset(keys)
 
-    def put_measurement(self, key, value, when, timeout=None):
-        """Store one measured value at its time (EOS: PUT /v1/measurement/value)."""
+    def put_measurements(self, values, when):
+        """Store measured values of one time in one call (EOS: PUT /v1/measurement/dataframe).
+
+        EOS leaves out a key it does not know without a word, so the caller checks ``measurement_keys``.
+        """
         self.writable()
-        if not isinstance(key, str) or number(value) is None or when.utcoffset() is None:
+        if (not values or when.utcoffset() is None
+                or not all(isinstance(key, str) and number(value) is not None for key, value in values.items())):
             raise ValueError('Invalid EOS measurement')
-        query = urlencode({'datetime': when.isoformat(), 'key': key, 'value': repr(float(value))})
-        # EOS answers with the whole stored series of the key, which grows with every value: only the status counts.
-        request(self.url + '/v1/measurement/value?' + query, method='PUT', timeout=timeout, discard=True)
+        payload = {'data': {when.isoformat(): {key: float(value) for key, value in values.items()}},
+                   'dtypes': {}, 'tz': 'UTC', 'datetime_columns': []}
+        request(self.url + '/v1/measurement/dataframe', method='PUT', payload=payload, discard=True)
 
     def set_battery_limits(self, resource, minimum, maximum, capacity_wh=None, charge_w=None, discharge_w=None):
         self.writable()

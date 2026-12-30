@@ -1,8 +1,11 @@
 """Config and options flows reject invalid input with a form error or abort, never with a saved entry."""
+import json
+from pathlib import Path
 from unittest.mock import patch
 
 from homeassistant.data_entry_flow import AbortFlow
 
+from custom_components.eos_energiezentrale import config_flow
 from custom_components.eos_energiezentrale.config_flow import ConfigFlow, OptionsFlow
 from custom_components.eos_energiezentrale.const import DOMAIN
 from helpers.homeassistant import HomeAssistantCase
@@ -31,6 +34,14 @@ class Flows(HomeAssistantCase):
         with self.assertRaises(AbortFlow) as aborted:
             await flow.async_step_user()
         self.assertEqual(aborted.exception.reason, 'already_configured')
+
+    async def test_the_connection_page_names_the_internal_address_of_the_add_on(self):
+        with patch(REQUEST, side_effect=OSError('offline')):
+            form = await self.options().async_step_connection()
+        for language in ('de', 'en', 'es'):
+            path = Path(config_flow.__file__).parent / 'translations' / f'{language}.json'
+            texts = json.loads(path.read_text(encoding='utf-8'))['options']['step']['connection']['data_description']
+            self.assertIn('http://ec9bffb2-eos:8503', texts['eos_url'].format(**form['description_placeholders']), language)
 
     async def test_an_unreachable_eos_is_a_form_error_and_keeps_the_options(self):
         with patch(REQUEST, side_effect=OSError('refused')):
