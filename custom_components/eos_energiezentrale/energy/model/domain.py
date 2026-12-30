@@ -118,12 +118,24 @@ GRID_CHARGE_STEP_W = 500
 GRID_CHARGE_HOLD_S = 300
 
 
-def within_import_limit(command, limit, grid, discharge, charge, reserved=0, current=0, changed_s=None):
+def hold_charge(pv_charge_w):
+    """Command instead of a grid charge that is not possible: no discharge, PV may charge.
+
+    EOS plans a grid charge with PV charging on, so only its grid part falls away. Only for
+    present grid and storage readings: some storages follow the surplus with them and refuse
+    the command otherwise. Without them the storage stays at 0 W.
+    """
+    return BatteryCommand("block_discharge", pv_charge_w) if pv_charge_w > 0 else BatteryCommand("limits")
+
+
+def within_import_limit(command, limit, grid, discharge, charge, reserved=0, current=0, changed_s=None,
+                        pv_charge_w=0):
     """Charge from the grid only with what all other loads leave of the import limit.
 
     ``reserved`` is load already switched on but not measured yet, ``current`` the grid charging
     power commanded so far, ``changed_s`` the seconds since it last changed (None: no change
-    known). Without a fresh measurement nothing is charged from the grid.
+    known). Without a fresh measurement the storage is not charged at all. ``pv_charge_w`` is the
+    power PV may still charge with when no grid charge is left.
 
     EOS does not know the limit and plans with the full power, so the plan is cut here. A cut
     takes effect at once. A rise, also a start, only follows ``GRID_CHARGE_HOLD_S`` after the
@@ -144,7 +156,7 @@ def within_import_limit(command, limit, grid, discharge, charge, reserved=0, cur
         target = current
     if target == command.charge_w:
         return command
-    return replace(command, charge_w=target) if target > 0 else BatteryCommand("limits")
+    return replace(command, charge_w=target) if target > 0 else hold_charge(pv_charge_w)
 
 
 def battery_command(order, soc, settings, pv_car, grid, discharge, charge):
@@ -167,12 +179,14 @@ def battery_command(order, soc, settings, pv_car, grid, discharge, charge):
     if excess <= 0:
         # Only cut here: the hysteresis of a rise applies once, with the grid limit (Controller.limit_import).
         return within_import_limit(command, threshold, grid, discharge, charge, settings.get("import_reserve_w", 0),
-                                   current=command.charge_w)
+                                   current=command.charge_w, pv_charge_w=settings["battery_charge_w"])
     if command.mode == "grid_discharge":
         return replace(command, discharge_w=max(command.discharge_w, min(settings["battery_discharge_w"], excess)))
+    # A grid charge ends here; charging from PV stays allowed.
+    charging = settings["battery_charge_w"] if command.mode == "grid_charge" else command.charge_w
     if soc <= settings["battery_min_soc"]:
-        return BatteryCommand("limits", 0 if command.mode == "grid_charge" else command.charge_w)
-    return BatteryCommand("limits", 0 if command.mode == "grid_charge" else command.charge_w,
+        return BatteryCommand("limits", charging)
+    return BatteryCommand("limits", charging,
                           max(command.discharge_w, min(settings["battery_discharge_w"], excess)))
 
 
@@ -210,7 +224,9 @@ def mode_command(order, soc, settings, pv_car, grid, discharge, charge):
         if ceiling is not None:
             # Grid power EOS lets the inverter convert for this storage; 0 means none.
             power = min(power, ceiling)
-        return BatteryCommand("grid_charge", power) if power > 0 else BatteryCommand("limits")
+        if power > 0:
+            return BatteryCommand("grid_charge", power)
+        return hold_charge(0 if any(value is None for value in (grid, discharge, charge)) else charging)
     if mode in {"FORCED_DISCHARGE", "GRID_SUPPORT_EXPORT"}:
         if not settings["allow_battery_export"]:
             # Without the export the storage still covers the house, as in the plan. PV is not

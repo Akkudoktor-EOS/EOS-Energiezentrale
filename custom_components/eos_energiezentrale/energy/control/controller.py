@@ -848,7 +848,8 @@ class Controller:
 
         def limited(changed_s):
             return within_import_limit(command, self.import_limit(), *readings, reserved,
-                                       current=self.storage_power.charge_w, changed_s=changed_s)
+                                       current=self.storage_power.charge_w, changed_s=changed_s,
+                                       pv_charge_w=self.config.options['battery_charge_w'])
         result = limited(self.storage_power.changed_seconds(now))
         self.import_cut = import_cut(command, result, limited(None), None not in readings)
         return result
