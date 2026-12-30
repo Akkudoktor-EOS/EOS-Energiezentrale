@@ -205,8 +205,11 @@ class HomeAssistantRequirements(HomeAssistantCase):
                  [folded, None], (new, 'OTHER')),
                 ('too short after a valid one', [{'password': new, 'advanced': bad}, {'password': 'short'}, {}],
                  [folded, {'password': 'value_rejected'}, None], (new, env)),
-                ('too short and the port wrong', [{'password': 'short', 'advanced': bad}, {}, {}],
-                 [folded, {'password': 'value_rejected'}, None], ('stored-password-1', env)),
+                ('too short and the port wrong', [{'password': 'short', 'advanced': bad}, {'advanced': bad}, {}],
+                 [{'password': 'value_rejected'}, folded, None], ('stored-password-1', env)),
+                ('too short and the port wrong after a valid one',
+                 [{'password': new, 'advanced': bad}, {'password': 'short', 'advanced': bad}, {'advanced': bad}, {}],
+                 [folded, {'password': 'value_rejected'}, folded, None], (new, env)),
                 ('password too short', [{'password': 'short'}, {}],
                  [{'password': 'value_rejected'}, None], ('stored-password-1', env)),
                 ('nothing typed', [{'advanced': bad}, {}], [folded, None], ('stored-password-1', env))):
