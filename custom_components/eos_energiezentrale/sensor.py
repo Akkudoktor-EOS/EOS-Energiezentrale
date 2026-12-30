@@ -3,8 +3,10 @@ from datetime import datetime, timedelta, timezone
 
 from homeassistant.components.sensor import RestoreSensor, SensorDeviceClass, SensorEntity, SensorStateClass
 
+from .bridge.counter_meters import edition_key, supersede
 from .bridge.devices import names_device, site_devices
 from .energy.measurements.plugin_counters import declared_counters
+from .energy.measurements.scopes import GRID_METER
 from .energy.measurements.slices import EnergyTotals
 from .energy.sdk.values import instant, number
 from .energy.views.overview_layout import DEFAULT_ENTITIES, VEHICLE_TILE, entity_items, tile_key
@@ -39,11 +41,11 @@ async def async_setup_entry(hass, entry, async_add_entities):
         # The group values stay on the hub; each storage shows its own reading on its device.
         entities.extend(StorageSensor(coordinator, device, key) for device in devices.storages for key in STORAGE_SENSORS)
     site, counting, vehicles = declared_counters(coordinator.app)
-    entities.extend(CounterSensor(coordinator, name, devices.hub, ("site",)) for name in site)
+    entities.extend(follow_sources(CounterSensor(coordinator, name, devices.hub, ("site",)), GRID_METER) for name in site)
     entities.extend(DeviceCounterSensor(coordinator, name, devices, row) for row, name in counting)
     entities.extend(CounterSensor(coordinator, "car", devices.vehicle(identity), ("vehicles", identity or ""),
                                   f"vehicle_{identity}_" if identity else "") for identity in vehicles)
-    entities.extend(EnergyTotalSensor(coordinator, name, devices.hub) for name in EnergyTotals.NAMES)
+    entities.extend(follow_sources(EnergyTotalSensor(coordinator, name, devices.hub), name) for name in EnergyTotals.NAMES)
     add_entities(async_add_entities, entities)
     track_appliances(coordinator, entry, async_add_entities,
                      lambda row: [ApplianceState(coordinator, row, "state"), ApplianceNextStart(coordinator, row, "next_start")])
@@ -338,6 +340,17 @@ class StorageSensor(EnergyEntity, SensorEntity):
         if not isinstance(value, (int, float)) or isinstance(value, bool):
             return None
         return value / 1000 if self.native_unit_of_measurement == "kW" else value
+
+
+def follow_sources(entity, name):
+    """Make ``entity`` the running edition of the total ``name``: with other sources it is another sensor with a
+    number in its name, so nothing that learnt from the old one continues with the new one."""
+    coordinator, number = entity.coordinator, entity.coordinator.energy_slices.edition(name)
+    entity._attr_translation_placeholders = {"number": f" {number}" if number > 1 else ""}
+    entity._attr_unique_id = f"{coordinator.entry.entry_id}_{edition_key(entity.key, number)}"
+    if number > 1 and supersede(coordinator.hass, coordinator.entry, entity.key, number):
+        entity._attr_entity_registry_enabled_default = True
+    return entity
 
 
 class CounterSensor(EnergyEntity, RestoreSensor):

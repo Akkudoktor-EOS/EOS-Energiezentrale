@@ -795,6 +795,18 @@ def test_the_load_for_eos_leaves_out_what_eos_plans_itself(setup_backend, meters
     assert patch['adapter'].get('homeassistant', {}).get('load_emr_entity_ids') == after
 
 
+def test_a_computed_energy_with_other_sources_takes_the_place_of_its_predecessor_only(setup_backend):
+    setup, backend = setup_backend
+    visible(backend, 'sensor.anything', pv_production_emr_entity_ids=['sensor.eos_pv'], grid_import_emr_entity_ids=['sensor.real_import'])
+    backend.current['measurement'] = {'pv_production_emr_keys': ['sensor.eos_pv']}
+    preview = setup.preview(draft(setup), HARDWARE, {'solar': {'sensor.eos_pv_2': COMPUTED}, 'grid_import': {'sensor.eos_import_2': COMPUTED},
+                                                    'former': {'sensor.eos_pv': COMPUTED, 'sensor.eos_import': COMPUTED}})
+    assert setup.apply(preview['token'], HARDWARE)['ok']
+    settings = backend.current['adapter']['homeassistant']
+    assert (settings['pv_production_emr_entity_ids'], settings['grid_import_emr_entity_ids']) == (['sensor.eos_pv_2'], ['sensor.real_import'])
+    assert backend.current['measurement'] == {'pv_production_emr_keys': []}
+
+
 def test_a_counter_entered_later_replaces_the_computed_energy(setup_backend):
     setup, backend = setup_backend
     visible(backend, 'sensor.import', grid_import_emr_entity_ids=['sensor.eos_import'])

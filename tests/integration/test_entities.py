@@ -97,7 +97,7 @@ class Entities(HomeAssistantCase):
         # Backup power, schedule and departure have their own conditions, and computed energies wait for a
         # measurement; all others follow the poll.
         following = [entity for entity in everything if not entity.unique_id.startswith(f'{self.entry.entry_id}_computed_')]
-        self.assertEqual(len(everything) - len(following), 4)
+        self.assertEqual(len(everything) - len(following), 5)
         self.assertGreater(sum(entity.available for entity in following), len(following) - 5)
         coordinator.closing = True
         self.assertFalse(any(entity.available for entities in found.values() for entity in entities))

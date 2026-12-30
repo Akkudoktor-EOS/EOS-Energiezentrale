@@ -697,7 +697,8 @@ class EOSSetup:
         already reads stay. The load is the exception: what EOS plans on its own (``planned``: 'car', 'heat')
         counts twice in a meter of the whole house, and nothing tells whether a foreign meter leaves it out. Then
         the computed load takes its place: 'house', without the heat pump, while EOS plans that one, else 'load'.
-        A counter for the load the user entered wins over both. With a token just given (``access_given``) EOS cannot have seen anything yet: the
+        A counter for the load the user entered wins over both. 'former' are computed energies whose sources
+        changed; their successors take their place. With a token just given (``access_given``) EOS cannot have seen anything yet: the
         counters are bound at once, they exist in the Home Assistant this runs in.
         """
         off = {'adapter': {'provider': []}}
@@ -708,14 +709,14 @@ class EOSSetup:
         measured = current.get('measurement') or {}
 
         meters = dict(meters)
-        house, load = meters.pop('house', {}), meters.get('load', {})
-        own_load = {*house, *(entity for entity, kind in load.items() if kind == COMPUTED)}
+        former, house, load = meters.pop('former', {}), meters.pop('house', {}), meters.get('load', {})
+        own = {*former, *house, *(entity for entity, kind in load.items() if kind == COMPUTED)}
         if 'heat' in planned and (not load or COMPUTED in load.values()):
             # Without a power of the heat pump there is no load EOS could use; a foreign meter then stays.
             meters.pop('load', None)
             if house:
                 meters['load'] = house
-            elif own_load & set(settings.get(METER_SETTINGS['load'] + '_entity_ids') or ()):
+            elif own & set(settings.get(METER_SETTINGS['load'] + '_entity_ids') or ()):
                 meters['load'] = {}
 
         def replaced(name, entities):
@@ -724,7 +725,7 @@ class EOSSetup:
             if name == 'load' and planned:
                 return True
             present = {*(settings.get(field + '_entity_ids') or ()), *(measured.get(field + '_keys') or ())}
-            return COMPUTED not in entities.values() or not present - set(entities) - (own_load if name == 'load' else set())
+            return COMPUTED not in entities.values() or not present - set(entities) - own
 
         meters = {name: entities for name, entities in meters.items() if replaced(name, entities)}
         known = {name: list(entities) for name, entities in meters.items()

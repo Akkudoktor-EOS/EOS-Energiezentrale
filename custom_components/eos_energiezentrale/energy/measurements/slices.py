@@ -478,6 +478,11 @@ class EnergyTotals:
             self.kwh[name] += energy / 1000
         self.measured = frozenset(found)
 
+    def restart(self, names):
+        """Begin again at zero: the sources of these totals changed, so they are other meters now."""
+        for name in self.kwh.keys() & set(names):
+            self.kwh[name] = 0.
+
     def values(self):
         return {name: round(self.kwh[name], 3) for name in self.NAMES if name in self.measured}
 

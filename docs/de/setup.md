@@ -617,6 +617,16 @@ Wärmepumpe plant: Ob dieser sie mitzählt, ist ihm nicht anzusehen. Weitere Mes
   gerade gemessen wird. Die Energie einer Lücke über 10 Minuten fehlt im Stand.
 - Die Werte folgen der Messung um etwa eine bis drei Minuten, mit Zählern bis zehn Minuten.
 
+**Geänderte Quellen.** Setzt sich ein Gesamtzähler anders zusammen, etwa durch einen weiteren
+PV-Wechselrichter, Speicher, eine weitere Wallbox oder eine andere Netz- oder Wärmepumpenmessung,
+legt die Energiezentrale dafür einen neuen Sensor an: mit einer Nummer im Namen („… (berechnet) 2“) und
+bei null. EOS lernt so neu, statt alte und neue Werte zu vermischen. Das gilt für die berechneten
+Werte und für „Netzbezug (Zähler)“ und „Netzeinspeisung (Zähler)“. Der bisherige Sensor wird deaktiviert,
+und unter **Einstellungen → System → Reparaturen** erscheint der Hinweis, den Assistenten erneut
+auszuführen; bis dahin bekommt EOS für diese Energie keine neuen Werte. Eine neue IP-Adresse, ein
+Passwort oder ein ergänzter Energiezähler gelten nicht als andere Quelle. Einen Zähler, den du
+selbst angibst, benennt die Energiezentrale nicht um.
+
 Für alle Zähler gilt:
 
 - Voraussetzung ist, dass EOS Home Assistant erreicht: als Add-on von selbst, sonst mit Adresse und

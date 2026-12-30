@@ -4,11 +4,49 @@ A counter a device plugin reads has a sensor of the Energiezentrale, which is of
 it to EOS like a sensor the user entered, and turns it on once EOS has it. One the user turned off stays off.
 Where the site has no counter, the energy the Energiezentrale computes from the power takes its place.
 """
-from homeassistant.helpers import entity_registry as er
+import re
+
+from homeassistant.helpers import entity_registry as er, issue_registry as ir
 
 from ..const import DOMAIN
 from ..energy.eos.setup import COMPUTED, ENTERED, OWN
-from ..energy.measurements.plugin_counters import OwnCounter
+from ..energy.measurements.plugin_counters import GRID, OwnCounter
+from ..energy.measurements.scopes import GRID_METER
+from ..energy.measurements.slices import EnergyTotals
+
+ISSUE = 'energy_sources_changed'
+
+
+def edition_key(key, number):
+    """The key of a sensor whose sources changed ``number`` - 1 times; the first keeps its plain key."""
+    return key if number == 1 else f'{key}_{number}'
+
+
+def editions(hass, entry, key):
+    """{number: registry entry} of every edition of an own sensor Home Assistant knows."""
+    if hass is None or entry is None:
+        return {}
+    pattern = re.compile(re.escape(f'{entry.entry_id}_{key}') + r'(?:_(\d+))?')
+    rows = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+    return {int(match[1] or 1): row for row in rows if row.domain == 'sensor' and (match := pattern.fullmatch(row.unique_id))}
+
+
+def registered_editions(hass, entry):
+    """{name: highest known number}, for a state that was lost."""
+    keys = {**{name: [f'computed_{name}'] for name in EnergyTotals.NAMES}, GRID_METER: [f'counter_{name}' for name in GRID]}
+    return {name: max((number for key in found for number in editions(hass, entry, key)), default=1) for name, found in keys.items()}
+
+
+def supersede(hass, entry, key, number):
+    """Turn off the earlier editions of a sensor. True if one of them was in use: the new one then is as well,
+    and a repair issue asks to name it to EOS, which only the setup may change."""
+    used = [row for old, row in editions(hass, entry, key).items() if old < number and row.disabled_by is None]
+    for row in used:
+        er.async_get(hass).async_update_entity(row.entity_id, disabled_by=er.RegistryEntryDisabler.INTEGRATION)
+    if used:
+        ir.async_create_issue(hass, DOMAIN, ISSUE, is_fixable=False, is_persistent=True, severity=ir.IssueSeverity.WARNING,
+                              translation_key=ISSUE)
+    return bool(used)
 
 
 def own_sensor(hass, entry, *keys):
@@ -25,30 +63,42 @@ def own_sensor(hass, entry, *keys):
 
 
 def counter_keys(counter):
-    """The keys the sensor of a counter may have: its device is a storage or a PV inverter."""
-    prefixes = ('',) if counter.device is None else (f'storage_{counter.device}_', f'inverter_{counter.device}_')
-    return [f'{prefix}counter_{counter.name}' for prefix in prefixes]
+    """The keys the sensor of a device counter may have: its device is a storage or a PV inverter."""
+    return [f'{kind}_{counter.device}_counter_{counter.name}' for kind in ('storage', 'inverter')]
 
 
-def meter_entities(hass, entry, meters, computed=()):
+def current_sensor(hass, entry, key, number):
+    """The running edition of an own sensor, unless the user turned it or an earlier one off."""
+    if number > 1 and any(row.disabled_by is er.RegistryEntryDisabler.USER for row in editions(hass, entry, key).values()):
+        return None
+    return own_sensor(hass, entry, edition_key(key, number))
+
+
+def meter_entities(hass, entry, meters, computed=(), edition=lambda name: 1):
     """{name: {entity id: kind}} for ``EOSSetup.meters``: the counters of ``site_meters``, where an energy needs
-    all of its counters, else the total the Energiezentrale computes (``computed`` names those it measures)."""
+    all of its counters, else the total the Energiezentrale computes (``computed`` names those it measures).
+    ``edition`` gives the running edition of a total; 'former' names the earlier ones, which EOS may still have."""
     result = {}
     for name, items in meters.items():
         found = {}
         for item in items:
             own = isinstance(item, OwnCounter)
-            entity_id = own_sensor(hass, entry, *counter_keys(item)) if own else item
+            if own and item.device is None:
+                entity_id = current_sensor(hass, entry, f'counter_{item.name}', edition(GRID_METER))
+            else:
+                entity_id = own_sensor(hass, entry, *counter_keys(item)) if own else item
             if entity_id is None:
                 break
             found[entity_id] = OWN if own else ENTERED
         else:
             result[name] = found
     for name in computed:
-        entity_id = own_sensor(hass, entry, f'computed_{name}') if name not in result else None
+        entity_id = current_sensor(hass, entry, f'computed_{name}', edition(name)) if name not in result else None
         if entity_id is not None:
             result[name] = {entity_id: COMPUTED}
-    return result
+    former = {row.entity_id: COMPUTED for name in EnergyTotals.NAMES
+              for number, row in editions(hass, entry, f'computed_{name}').items() if number < edition(name)}
+    return {**result, 'former': former} if former else result
 
 
 def turn_on(hass, entity_ids):

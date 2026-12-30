@@ -4130,25 +4130,25 @@
         "name": "Energía FV (contador)"
       },
       "computed_solar": {
-        "name": "Energía FV (calculada)"
+        "name": "Energía FV (calculada){number}"
       },
       "computed_grid_import": {
-        "name": "Importación de la red (calculada)"
+        "name": "Importación de la red (calculada){number}"
       },
       "computed_grid_export": {
-        "name": "Exportación a la red (calculada)"
+        "name": "Exportación a la red (calculada){number}"
       },
       "computed_load": {
-        "name": "Consumo sin coche (calculado)"
+        "name": "Consumo sin coche (calculado){number}"
       },
       "computed_house": {
-        "name": "Consumo de la casa sin coche ni bomba de calor (calculado)"
+        "name": "Consumo de la casa sin coche ni bomba de calor (calculado){number}"
       },
       "counter_grid_import": {
-        "name": "Importación de la red (contador)"
+        "name": "Importación de la red (contador){number}"
       },
       "counter_grid_export": {
-        "name": "Exportación a la red (contador)"
+        "name": "Exportación a la red (contador){number}"
       },
       "counter_battery_charge": {
         "name": "Energía cargada en la batería (contador)"
@@ -4654,6 +4654,12 @@
         "no_wallbox": "Guardar este coche sin cargador propio",
         "skip": "Es el mismo coche: no añadirlo otra vez"
       }
+    }
+  },
+  "issues": {
+    "energy_sources_changed": {
+      "title": "Han cambiado las fuentes de un contador de energía",
+      "description": "Un contador total de la Energiezentrale se compone ahora de otra forma, por ejemplo por un inversor fotovoltaico adicional. Para que EOS no mezcle valores antiguos y nuevos, hay sensores nuevos con un número en el nombre; los anteriores están desactivados. Vuelve a ejecutar el asistente de configuración de EOS para que EOS lea los sensores nuevos y aprenda de nuevo. Si usas uno de los sensores anteriores en el panel de energía, selecciona allí también el nuevo. Este aviso desaparece después del asistente."
     }
   },
   "exceptions": {

@@ -12,8 +12,11 @@ import logging
 from time import monotonic
 
 from ..energy.adapters.storage import save_json
+from ..energy.control.drivers import BATTERY_DRIVERS, INVERTER_DRIVERS, WALLBOX_DRIVERS
+from ..energy.measurements.scopes import Editions, scopes
 from ..energy.measurements.slices import COUNTERS, POWER, QUANTITIES, SLICE_S, EnergySlices, EnergyTotals, HourTotals
 from ..energy.sdk.values import instant
+from .counter_meters import registered_editions
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -31,6 +34,17 @@ def _ratio(value, reference):
     return round(value / reference, 4) if reference and reference >= MIN_KWH else None
 
 
+def plugin_defaults(plugin):
+    return {field.key: field.default for registry in (BATTERY_DRIVERS, INVERTER_DRIVERS, WALLBOX_DRIVERS)
+            if plugin in registry for field in registry[plugin].configuration}
+
+
+def site_options(app):
+    """The options of the whole site; with several vehicles those of the controller name only its own one."""
+    found = getattr(app, 'global_options', None)
+    return found if isinstance(found, dict) else app.config.options
+
+
 class EnergySliceService:
     def __init__(self, coordinator):
         self.coordinator = coordinator
@@ -39,6 +53,9 @@ class EnergySliceService:
         self.energy = None
         # Where each counter came from when it was last read ('sensor:…' or 'plugin:…').
         self.sources = {}
+        # The edition of each total; a new one starts with other sources (``energy/measurements/scopes.py``).
+        self.editions = Editions()
+        self.registered = registered_editions(getattr(coordinator, 'hass', None), getattr(coordinator, 'entry', None))
         self.saved_at = None
         self.dirty = False
         self.summary = None
@@ -48,9 +65,21 @@ class EnergySliceService:
         return self.coordinator.app.config.directory / FILE
 
     def open(self):
-        """Executor only: the saved state, or an empty one; a damaged file is set aside, not continued."""
+        """Executor only: the saved state, then the totals whose sources changed since start again."""
         if self.recorder is not None:
             return
+        self.restore()
+        changed = self.editions.follow(scopes(site_options(self.coordinator.app), plugin_defaults), self.registered)
+        if changed:
+            self.energy.restart(changed)
+            self.dirty = True
+            _LOGGER.info('Energy totals start again as new sensors, their sources changed (energy_total_sources_changed): %s',
+                         ', '.join(sorted(changed)))
+            # At once: after a crash the same change would otherwise count as another one.
+            self.save()
+
+    def restore(self):
+        """The saved state, or an empty one; a damaged file is set aside, not continued."""
         try:
             text = self.path.read_text(encoding='utf-8')
         except FileNotFoundError:
@@ -59,10 +88,11 @@ class EnergySliceService:
         try:
             saved = json.loads(text)
             recorder, hours, energy = EnergySlices(saved['slices']), HourTotals(saved['hours']), EnergyTotals(saved.get('totals'))
-            self.recorder, self.hours, self.energy = recorder, hours, energy
+            editions = Editions(saved.get('editions'))
+            self.recorder, self.hours, self.energy, self.editions = recorder, hours, energy, editions
             # Not in a state of the first version: the counters then start again.
             self.sources = dict(saved.get('sources') or {})
-        except (ValueError, KeyError, TypeError):
+        except (ValueError, KeyError, TypeError, AttributeError):
             self.recorder, self.hours, self.energy, self.sources = EnergySlices(), HourTotals(), EnergyTotals(), {}
             self.path.replace(self.path.with_name(REJECTED_FILE))
             _LOGGER.warning('Energy slices: the saved state is damaged and was set aside (energy_slices_state_rejected); '
@@ -75,7 +105,7 @@ class EnergySliceService:
         if self.recorder is None or not self.dirty:
             return
         save_json(self.path, {'slices': self.recorder.state(), 'hours': self.hours.state(), 'sources': self.sources,
-                              'totals': self.energy.state()})
+                              'totals': self.energy.state(), 'editions': self.editions.state()})
         self.saved_at, self.dirty = monotonic(), False
 
     def observe(self, ledger):
@@ -83,11 +113,12 @@ class EnergySliceService:
 
         Returns the comparison for the diagnostics; it only changes when a slice became final.
         """
+        # Before the first reading: the sensors are named after the editions.
+        self.open()
         inputs = getattr(self.coordinator.app, 'energy_inputs', None)
         now = instant(inputs.get('time')) if isinstance(inputs, dict) else None
         if now is None:
             return self.summary
-        self.open()
 
         def timed(rows, names):
             return {name: (row[0], instant(row[1])) if row else None for name, row in rows.items() if name in names}
@@ -112,6 +143,10 @@ class EnergySliceService:
     def totals(self):
         """{name: kWh} of the energies measured in the last final slice, for the computed sensors."""
         return self.energy.values() if self.energy is not None else {}
+
+    def edition(self, name):
+        """The number of the running edition of a total or of the grid meter."""
+        return self.editions.numbers().get(name) or self.registered.get(name, 1)
 
     def view(self, ledger, now):
         """Comparison of the last full hours without energy amounts: shares and relative deviations only."""

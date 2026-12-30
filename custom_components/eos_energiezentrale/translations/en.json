@@ -4130,25 +4130,25 @@
         "name": "PV energy (counter)"
       },
       "computed_solar": {
-        "name": "PV energy (computed)"
+        "name": "PV energy (computed){number}"
       },
       "computed_grid_import": {
-        "name": "Grid import (computed)"
+        "name": "Grid import (computed){number}"
       },
       "computed_grid_export": {
-        "name": "Grid export (computed)"
+        "name": "Grid export (computed){number}"
       },
       "computed_load": {
-        "name": "Consumption without car (computed)"
+        "name": "Consumption without car (computed){number}"
       },
       "computed_house": {
-        "name": "House consumption without car and heat pump (computed)"
+        "name": "House consumption without car and heat pump (computed){number}"
       },
       "counter_grid_import": {
-        "name": "Grid import (counter)"
+        "name": "Grid import (counter){number}"
       },
       "counter_grid_export": {
-        "name": "Grid export (counter)"
+        "name": "Grid export (counter){number}"
       },
       "counter_battery_charge": {
         "name": "Battery energy charged (counter)"
@@ -4654,6 +4654,12 @@
         "no_wallbox": "Save this car without a wallbox of its own",
         "skip": "It is the same car: do not add it again"
       }
+    }
+  },
+  "issues": {
+    "energy_sources_changed": {
+      "title": "The sources of an energy counter have changed",
+      "description": "A total counter of the Energiezentrale is now made up differently, for example because of another PV inverter. So that EOS does not mix old and new values, there are new sensors with a number in their name; the previous ones are disabled. Run the EOS setup wizard again so that EOS reads the new sensors and learns anew. If you use one of the previous sensors in the energy dashboard, select the new one there as well. This notice disappears after the wizard."
     }
   },
   "exceptions": {

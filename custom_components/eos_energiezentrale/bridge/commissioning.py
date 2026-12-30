@@ -5,15 +5,17 @@ previous configuration is used afterwards.
 """
 from datetime import datetime, timezone
 
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.network import NoURLAvailableError, get_url
 
+from ..const import DOMAIN
 from ..energy.control.controller import Controller
 from ..energy.control.devices import DeviceSite
 from ..energy.control.settings import save
 from ..energy.eos.measurements import MeasurementSync
 from ..energy.eos.setup import EOSSetup, rejected
 from ..energy.measurements.plugin_counters import site_meters
-from .counter_meters import meter_entities, turn_on
+from .counter_meters import ISSUE, meter_entities, turn_on
 from ..energy.vehicles.limits import current_steps, optional_charger, plan_power
 
 ALLOWED_FIELDS = {'load': {'operation'}, 'preview': {'operation', 'draft'},
@@ -92,11 +94,13 @@ class Commissioning:
         config, slices = self.coordinator.app.config, getattr(self.coordinator, 'energy_slices', None)
         return meter_entities(getattr(self.coordinator, 'hass', None), getattr(self.coordinator, 'entry', None),
                               site_meters(getattr(config.battery, 'driver', config.battery), config.options),
-                              slices.totals() if slices is not None else ())
+                              slices.totals() if slices is not None else (),
+                              slices.edition if slices is not None else lambda name: 1)
 
     def turn_on_meters(self):
-        """Turn on the own energy sensors EOS now reads (event loop)."""
+        """Turn on the own energy sensors EOS now reads (event loop); it knows the current ones again."""
         turn_on(self.coordinator.hass, self.setup.bound)
+        ir.async_delete_issue(self.coordinator.hass, DOMAIN, ISSUE)
 
     def reset(self):
         """Persist a plan barrier before a possibly successful external configuration write."""

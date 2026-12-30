@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 
 from homeassistant.auth.models import TOKEN_TYPE_LONG_LIVED_ACCESS_TOKEN
 from homeassistant.core_config import async_process_ha_core_config
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import entity_registry as er, issue_registry as ir
 
 from custom_components.eos_energiezentrale.const import DOMAIN
 from custom_components.eos_energiezentrale.bridge.first_setup import setup_hardware
@@ -14,7 +14,7 @@ from custom_components.eos_energiezentrale.coordinator import EnergyCoordinator
 from custom_components.eos_energiezentrale.energy.control.controller import Controller
 from custom_components.eos_energiezentrale.energy.control.settings import Configuration
 from custom_components.eos_energiezentrale.energy.eos.setup import ENTERED
-from helpers.common import DEFAULTS, instruction
+from helpers.common import DEFAULTS, ROOT, instruction
 from helpers.eos_setup import Backend
 from helpers.homeassistant import HomeAssistantCase, WebSocketClient
 
@@ -155,6 +155,77 @@ class Commissioning(HomeAssistantCase):
         self.assertEqual(bound, {'grid_import_emr_entity_ids': ['sensor.import_total'],
                                  'grid_export_emr_entity_ids': [own['grid_export']], 'load_emr_entity_ids': [own['load']]})
         self.assertEqual({name for name, entity in own.items() if registry.async_get(entity).disabled_by is None}, {'grid_export', 'load'})
+
+    async def test_another_pv_inverter_makes_new_sensors_which_eos_gets_with_the_next_setup(self):
+        await ir.async_load(self.hass, load_empty=True)
+        registry, issues = er.async_get(self.hass), ir.async_get(self.hass)
+        roofs = [{'id': name, 'name': name, 'kind': 'inverter', 'plugin': 'generic', 'grid_source': False,
+                  'parameters': {'solar': f'sensor.{name}', 'inverter_ac': f'sensor.{name}_ac'}} for name in ('east', 'west')]
+        options = {'wallbox_type': 'none', 'pv_entity': '', 'grid_entity': 'sensor.grid'}
+        totals = {'solar': 1., 'grid_import': 2.}
+        self.backend.current['adapter']['homeassistant']['homeassistant_entity_ids'] = ['sensor.anything']
+
+        platforms = []
+
+        async def start(rows):
+            """The integration starts with these devices and registers its sensors."""
+            self.configure(**options, devices=json.dumps(rows))
+            self.coordinator = EnergyCoordinator(self.hass, self.entry, self.app)
+            self.entry.runtime_data = self.coordinator
+            await self.hass.async_add_executor_job(self.coordinator.energy_slices.open)
+            for platform in platforms:
+                await platform.async_reset()
+            platforms[:] = (await self.add_platforms('sensor')).values()
+
+        async def set_up():
+            with patch.object(self.coordinator.energy_slices, 'totals', return_value=totals):
+                preview = await self.review()
+            answer = await self.client.request('eos_setup', {'operation': 'apply', 'token': preview['result']['token'], 'confirm': True})
+            self.assertTrue(answer['success'], answer)
+            return {key: value for key, value in self.backend.current['adapter']['homeassistant'].items() if key.endswith('_emr_entity_ids')}
+
+        def own(key):
+            return registry.async_get_entity_id('sensor', DOMAIN, f'{self.entry.entry_id}_computed_{key}')
+
+        def added():
+            return [entity for platform in platforms for entity in platform.entities.values()]
+
+        def issue():
+            return issues.async_get_issue(DOMAIN, 'energy_sources_changed')
+
+        await start(roofs[:1])
+        first = {name: own(name) for name in totals}
+        self.assertEqual(await set_up(), {'pv_production_emr_entity_ids': [first['solar']], 'grid_import_emr_entity_ids': [first['grid_import']]})
+        self.coordinator.energy_slices.energy.kwh.update(solar=5., grid_import=7.)
+        self.coordinator.energy_slices.dirty = True
+        self.coordinator.energy_slices.save()
+
+        # The same devices again: nothing changes.
+        await start(roofs[:1])
+        self.assertIsNone(own('solar_2'))
+        self.assertIsNone(issue())
+
+        await start(roofs)
+        second = own('solar_2')
+        # The number is part of the visible name, from which Home Assistant makes the entity id.
+        names = json.loads((ROOT / 'custom_components/eos_energiezentrale/translations/de.json').read_text(encoding='utf-8'))['entity']['sensor']
+        shown = {entity.unique_id: names[entity.translation_key]['name'].format(**entity.translation_placeholders)
+                 for entity in added() if entity.translation_key in ('computed_solar', 'computed_grid_import')}
+        self.assertEqual(sorted(shown.values()), ['Netzbezug (berechnet)', 'PV-Energie (berechnet) 2'])
+        self.assertEqual((self.coordinator.energy_slices.energy.kwh['solar'], self.coordinator.energy_slices.energy.kwh['grid_import']), (0, 7))
+        self.assertIsNotNone(registry.async_get(first['solar']).disabled_by)
+        self.assertIsNone(registry.async_get(second).disabled_by)
+        # A total nobody used is renamed silently; the grid is still the same meter.
+        self.assertIsNotNone(registry.async_get(own('load_2')).disabled_by)
+        self.assertIsNone(own('grid_import_2'))
+        self.assertIsNotNone(issue())
+
+        self.assertEqual(await set_up(), {'pv_production_emr_entity_ids': [second], 'grid_import_emr_entity_ids': [first['grid_import']]})
+        self.assertIsNone(issue())
+        # The number stays over a restart.
+        await start(roofs)
+        self.assertIsNone(own('solar_3'))
+        self.assertIsNone(issue())
 
     async def test_a_token_is_checked_by_home_assistant_before_eos_gets_it(self):
         self.backend.current['adapter']['homeassistant'] = {}

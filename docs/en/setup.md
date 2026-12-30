@@ -560,6 +560,14 @@ both.
   right now is offered. The energy of a gap of more than 10 minutes is missing from the total.
 - The values follow the measurement by about one to three minutes, with counters by up to ten minutes.
 
+**Changed sources.** If a total is made up differently, for example because of another PV inverter, battery or
+wallbox, or another grid or heat pump measurement, the Energiezentrale creates a new sensor for it: with a number
+in its name ("… (computed) 2") and starting at zero. EOS then learns anew instead of mixing old and new values.
+This applies to the calculated values and to "Grid import (counter)" and "Grid export (counter)". The previous
+sensor is disabled, and a notice under **Settings → System → Repairs** asks you to run the wizard again; until then
+EOS receives no new values for this energy. A new IP address, a password or an added energy counter do not count as
+another source. The Energiezentrale does not rename a counter you entered yourself.
+
 For all counters:
 
 - EOS must reach Home Assistant: as an add-on it does so by itself, otherwise with an address and a long-lived

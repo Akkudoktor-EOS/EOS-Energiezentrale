@@ -4130,25 +4130,25 @@
         "name": "PV-Energie (Zähler)"
       },
       "computed_solar": {
-        "name": "PV-Energie (berechnet)"
+        "name": "PV-Energie (berechnet){number}"
       },
       "computed_grid_import": {
-        "name": "Netzbezug (berechnet)"
+        "name": "Netzbezug (berechnet){number}"
       },
       "computed_grid_export": {
-        "name": "Netzeinspeisung (berechnet)"
+        "name": "Netzeinspeisung (berechnet){number}"
       },
       "computed_load": {
-        "name": "Verbrauch ohne Auto (berechnet)"
+        "name": "Verbrauch ohne Auto (berechnet){number}"
       },
       "computed_house": {
-        "name": "Hausverbrauch ohne Auto und Wärmepumpe (berechnet)"
+        "name": "Hausverbrauch ohne Auto und Wärmepumpe (berechnet){number}"
       },
       "counter_grid_import": {
-        "name": "Netzbezug (Zähler)"
+        "name": "Netzbezug (Zähler){number}"
       },
       "counter_grid_export": {
-        "name": "Netzeinspeisung (Zähler)"
+        "name": "Netzeinspeisung (Zähler){number}"
       },
       "counter_battery_charge": {
         "name": "Speicher geladene Energie (Zähler)"
@@ -4654,6 +4654,12 @@
         "no_wallbox": "Dieses Auto ohne eigene Wallbox speichern",
         "skip": "Es ist dasselbe Auto: nicht noch einmal anlegen"
       }
+    }
+  },
+  "issues": {
+    "energy_sources_changed": {
+      "title": "Die Quellen eines Energiezählers haben sich geändert",
+      "description": "Ein Gesamtzähler der Energiezentrale setzt sich jetzt anders zusammen, zum Beispiel wegen eines weiteren PV-Wechselrichters. Damit EOS alte und neue Werte nicht vermischt, gibt es dafür neue Sensoren mit einer Nummer im Namen; die bisherigen sind deaktiviert. Führe den EOS-Einrichtungsassistenten erneut aus, damit EOS die neuen Sensoren liest und neu lernt. Nutzt du einen der bisherigen Sensoren im Energie-Dashboard, wähle dort ebenfalls den neuen. Der Hinweis verschwindet nach dem Assistenten."
     }
   },
   "exceptions": {

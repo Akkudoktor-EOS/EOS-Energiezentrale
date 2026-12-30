@@ -537,6 +537,8 @@ Der Vergleichslauf der Energie auf Zeitscheiben (siehe
 Start `Energy slices restored: open=… hours=…` (INFO), wenn er einen gespeicherten Stand
 fortsetzt. Eine beschädigte `energy_slices.json` wird einmalig mit
 `energy_slices_state_rejected` gewarnt und als `energy_slices.rejected.json` beiseitegelegt.
+Haben sich die Quellen eines Gesamtzählers geändert, nennt `energy_total_sources_changed` (INFO)
+die Energien, die als neue Sensoren bei null beginnen, ohne Geräte oder Entitäten.
 Schlägt das Rechnen oder Speichern fehl, erscheint das Problem `energy_slices` einmal als
 Warnung und bei Behebung als erledigt; Regelung, Kostenbilanz und Panel laufen weiter, und
 das Panel zeigt dafür keinen Hinweis. Die Diagnose enthält unter `energy_slices` den
@@ -573,7 +575,9 @@ such as `profile_api_missing`, `battery_profile_invalid`, `inverter_unassigned` 
 `inverter_profile_unavailable`; the cost settings show the same reason.
 The comparison run of the energy on time slices logs `Energy slices restored: open=… hours=…`
 (INFO) when it continues a saved state. A damaged `energy_slices.json` is warned about once
-with `energy_slices_state_rejected` and set aside as `energy_slices.rejected.json`. A failing
+with `energy_slices_state_rejected` and set aside as `energy_slices.rejected.json`. When the
+sources of a total changed, `energy_total_sources_changed` (INFO) names the energies that start
+at zero as new sensors, without devices or entities. A failing
 calculation or save appears once as the issue `energy_slices` and as resolved afterwards;
 control, accounting and the panel go on, and the panel shows no notice for it. The diagnostics
 hold under `energy_slices` the comparison per hour as shares and ratios and, per counter, its
