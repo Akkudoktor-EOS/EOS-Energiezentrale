@@ -228,6 +228,8 @@ class GuidedSetupMixin:
     answers = None
     apply_task = None
     outcome = None
+    # What the tries of this setup wrote for each inverter, and its power before (``guided.power_before_setup``).
+    own_inverters = None
 
     def location(self):
         return {'latitude': self.hass.config.latitude, 'longitude': self.hass.config.longitude,
@@ -318,6 +320,7 @@ class GuidedSetupMixin:
         self.price_sources = {key: (loaded or {}).get(key) for key in ('providers', 'current_providers')}
         self.token_stored = bool((loaded or {}).get('tibber_token_stored'))
         self.tibber_token = ''
+        self.own_inverters = {}
 
     def exchange_provider(self):
         """The price provider an exchange tariff is written with, else None."""
@@ -326,7 +329,7 @@ class GuidedSetupMixin:
 
     def run_answers(self):
         """The answers for EOS, with a newly entered Tibber token."""
-        return {**self.answers, 'tibber_token': self.tibber_token}
+        return {**self.answers, 'tibber_token': self.tibber_token, 'own_inverters': self.own_inverters}
 
     def stored_tariff(self):
         """Tariff answers to keep in the entry; no token."""
