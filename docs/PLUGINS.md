@@ -497,9 +497,21 @@ negative Batterieleistung wird als Ladung ausgegeben. Messwerte werden nicht aus
 fehlenden Registern als 0 erfunden. Die Identifikation verlangt LV-Dreiphasentyp,
 12000 W Nennleistung, zwei MPPT und höchstens einen Batterieeingang. Andere
 Deye-Typen, insbesondere HP3 oder einphasige Geräte, benötigen ein eigenes Profil.
+Ein Gerät mit Protokoll V104 (Register 2 = `0x0104`) lässt MPPT-/Phasenzahl
+(Register 22) unbelegt und liefert für die Batterieeingänge (Register 24) einen
+Wert außerhalb des dokumentierten Bereichs (#198). Bei V104 wird Register 24
+deshalb nicht ausgewertet, und Register 22 muss `0x0203` oder unbelegt (`0xFFFF`)
+sein; Gerätetyp und Nennleistung werden immer geprüft. Ältere Protokolle als V104
+werden abgelehnt: Ihnen fehlen laut Tabelle die oberen 16 Bit der AC-Leistungen
+(Register 687–709), Einspeisung erschiene sonst als rund 64 kW Netzbezug.
 
 **Remote-Steuerung:** Die Firmware muss Register 1100/1101 sowie 1104/1105/1109
-gemäß dem verlinkten V105-Protokoll unterstützen. Bei freigeschalteter Steuerung
+gemäß dem verlinkten V105-Protokoll unterstützen. Ob der Block vorhanden ist,
+hängt vom Firmwarestand ab; eine Mindest-Firmware nennt Deye nicht. Liefert
+Register 1100 `0xFFFF`, ist der Block nicht lesbar: Die Firmware kennt ihn nicht,
+oder das Gateway gibt ihn nicht weiter. Befehle und Rückgabe enden dann ohne
+Schreibzugriff mit dem Grund `remote_block_unreadable`, den Protokoll und Panel
+nennen; die Messwerte bleiben nutzbar. Bei freigeschalteter Steuerung
 wird ein 300-Sekunden-Watchdog bestätigt, Batterie-Leistungsregelung gewählt und
 der Remote-Modus zuletzt aktiviert. Jeder Befehl erneuert den Watchdog.
 Leistung wird mit 0,1 % der geprüften 12 kW quantisiert (12 W je Schritt), stets
@@ -1367,7 +1379,8 @@ die Fahrzeugdatenquelle konfigurieren.
 1. Ein eigenes Passwort mit 16–200 Zeichen wählen und im Plugin-Feld
    **OCPP-Passwort** hinterlegen. Es wird in der HA-Konfiguration gespeichert,
    aber nie als Vorgabewert an den Dialog zurückgegeben; bleibt das Feld beim
-   Bearbeiten leer, gilt das gespeicherte Passwort weiter. Wer den Namen der
+   Bearbeiten leer, gilt das gespeicherte Passwort weiter, nach einem Fehler in einem
+   anderen Feld das zuletzt gültig eingegebene. Wer den Namen der
    Umgebungsvariablen ändert, entfernt es. Alternativ das Passwortfeld leer lassen und in der HA-Prozessumgebung
    die Variable `EOS_OCPP_PASSWORD` setzen; der Variablenname ist konfigurierbar.
    Ein Eintrag in `secrets.yaml` legt keine Prozessumgebungsvariable an.
@@ -1494,12 +1507,17 @@ Das Plugin `generic` bindet native HA-Entitäten oder Helfer an:
 | `plugged` | Optionaler `binary_sensor`/`input_boolean`; an/aus. Status oder Steckerkennung ist erforderlich. |
 | `enable` | Optional. `switch`/`input_boolean`, Ladefreigabe. |
 | `current` | Optional. `number`/`input_number`, Sollstrom in A mit `step` und `max`; z. B. 0,1 A. |
-| `phases` | Optional. Steuerung über `number`/`input_number`/`select`/`input_select`. Ohne Umschaltung ist auch ein `sensor` möglich. Werte 1 oder 3. |
+| `phases` | Optional. Steuerung über `number`/`input_number`/`select`/`input_select`. Ohne Umschaltung ist auch ein `sensor` möglich oder das Feld bleibt leer; dann gilt die Wallbox als dreiphasig. Werte 1 oder 3. |
 | `phase_feedback` | Tatsächliche Phasenanzahl aus `sensor`/`number`/`select`. Bei Phasen-Helfern und aktivierter Umschaltung erforderlich. |
 | `phase_switching` | Gibt die tatsächlich vorhandene Fähigkeit an. Bei `false` fordert der Regler keinen Phasenwechsel an. |
 | `status_map` | JSON-Objekt: gemeldeter Status → `connected`, `charging`, `wakeup`, `disconnected`, `unknown`, `unavailable` oder `error`. Groß-/Kleinschreibung der Eingänge wird normalisiert. Die Vorgabe enthält auch die Zustände `charger_…` des Shelly EV Chargers. |
 
-`enable`, `current` und `phases` gehören zusammen: alle drei oder keines. Ohne sie wird
+`enable` und `current` gehören zusammen: beide oder keines. `phases` setzt beide voraus und ist
+nur mit `phase_switching` erforderlich; ohne Phasen-Entität rechnet die Steuerung mit drei
+Phasen (ein einphasig ladendes Fahrzeug bleibt einphasig, und eine gültige `phase_feedback`
+gilt). Mit mehreren Wallboxen reserviert sie für diese Wallbox immer drei Phasen, auch für ein
+einphasiges Fahrzeug, denn ein Gast oder ein anderes Fahrzeug an dieser Wallbox kann dreiphasig laden. Bleibt
+`phase_switching` an, sagt das Formular, dass es ohne Phasen-Entität aus sein muss. Ohne `enable` und `current` wird
 die Wallbox nur gemessen und angezeigt (`WallboxFeatures.control` ist `False`): EOS plant
 das Fahrzeug, der Steuerungsschalter des Fahrzeugs wird nicht angelegt, und das Plugin
 sendet keine Befehle. `charging` kommt dann allein aus der gemessenen Leistung.
@@ -1525,7 +1543,6 @@ Beispiel für eine Wallbox mit fester Phasenanzahl:
   "plugged": "binary_sensor.meine_wallbox_eingesteckt",
   "enable": "input_boolean.eos_wallbox_laden",
   "current": "input_number.eos_wallbox_strom",
-  "phases": "sensor.meine_wallbox_phasen",
   "phase_switching": false
 }
 ```
@@ -1542,7 +1559,7 @@ Strom vor, wenn Name oder Modell in Home Assistant auf eine Wallbox hinweist.
 | `status` | Zustand des Ladegeräts |
 | `enable` | Schalter „Wird geladen“ (startet und beendet das Laden) |
 | `current` | Strombegrenzung |
-| `phases` | Der Charger meldet keine Phasenanzahl und schaltet sie nicht um: Template-Sensor mit dem festen Wert 3 (einphasiger Anschluss: 1) anlegen, `phase_switching` auf `false`. |
+| `phases` | Der Charger meldet keine Phasenanzahl und schaltet sie nicht um: leer lassen (dreiphasig) und `phase_switching` auf `false`; bei einphasigem Anschluss einen Template-Sensor mit dem Wert 1 eintragen. |
 
 Voraussetzungen: `auto_charge` am Gerät ausschalten, sonst lädt das Auto sofort nach dem
 Einstecken. Keine zweite Steuerung (evcc, Shelly-App, Lastausgleich `auto_balance`) darf

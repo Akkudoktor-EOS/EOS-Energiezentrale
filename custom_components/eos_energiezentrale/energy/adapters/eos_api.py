@@ -13,6 +13,7 @@ from ..eos.battery_profile import (
     accounting_values, confirmed, limits_patch, matches, profiled, updated_collection,
 )
 from ..eos.efficiency_curves import CurveError, battery_curves, inverter_curves
+from ..eos.profile_maps import device_rows
 from ..sdk.failures import BatteryMissing, BackendError, SolutionStartUnknown
 from ..sdk.http import base_url, configuration_lock, request, set_backend_timeout
 from ..sdk.values import instant, number
@@ -20,6 +21,37 @@ from .native_forecast import ALGORITHM, FORECAST_HOURS, OUTLOOK, OUTLOOK_HOLD, f
 from .native_forecast import plan_value as native_plan_value
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def constant_value(schedule):
+    """The value of an EOS setting that holds at any time, or None: a number or one window over the whole day."""
+    if not isinstance(schedule, dict):
+        return number(schedule)
+    windows = schedule.get('windows')
+    if not isinstance(windows, list) or len(windows) != 1 or not isinstance(windows[0], dict):
+        return None
+    window = windows[0]
+    if (window.get("start_time") in {"00:00", "00:00:00", "00:00:00.000000"}
+            and window.get("duration") in {"1 day", "24 hours", "PT24H", "P1D"}
+            and all(window.get(key) is None for key in ("end_time", "day_of_week", "date", "month", "locale"))):
+        return number(window.get("value"))
+    return None
+
+
+def feedin_fee(configuration, key):
+    """A fee EOS deducts from the feed-in tariff (``elecfee``); None if it is not the same at any time."""
+    fees = configuration.get('elecfee')
+    fixed = fees.get('elecfeefixed') if isinstance(fees, dict) and fees.get('provider') == 'ElecFeeFixed' else None
+    schedule = fixed.get(key) if isinstance(fixed, dict) else None
+    windows = schedule.get('windows') if isinstance(schedule, dict) else [{'value': schedule}]
+    if not any(isinstance(window, dict) and number(window.get('value')) for window in windows or []):
+        return 0.
+    return constant_value(schedule)
+
+
+def device_row(collection, device):
+    """Profile and known values of one EOS device, whatever its name in EOS is."""
+    return next(iter(device_rows({collection: {'device': device}})), None)
 
 
 def configured_vehicles(configuration):
@@ -275,18 +307,13 @@ class EOS:
         configuration = request(self.url + "/v1/config")
         tariff = configuration.get("feedintariff", {})
         if tariff.get("provider") == "FeedInTariffFixed":
-            fixed = tariff.get("feedintarifffixed", {}).get("feed_in_tariff_amt_kwh")
-            value = number(fixed) if not isinstance(fixed, dict) else None
-            windows = fixed.get("windows", []) if isinstance(fixed, dict) else []
-            if len(windows) == 1 and isinstance(windows[0], dict):
-                window = windows[0]
-                if (window.get("start_time") in {"00:00", "00:00:00", "00:00:00.000000"}
-                        and window.get("duration") in {"1 day", "24 hours", "PT24H", "P1D"}
-                        and all(window.get(key) is None for key in
-                                ("end_time", "day_of_week", "date", "month", "locale"))):
-                    value = number(window.get("value"))
-            if value is not None and -10 <= value <= 10:
-                return {"constant_ct": value*100}
+            value = constant_value(tariff.get("feedintarifffixed", {}).get("feed_in_tariff_amt_kwh"))
+            percent, amount = (feedin_fee(configuration, key) for key in ("feedin_percent_amt", "feedin_amt_kwh"))
+            if None not in (value, percent, amount):
+                # EOS deducts its feed-in fees the same way; the series below already contains them.
+                value = value*(100-percent)/100-amount
+                if -10 <= value <= 10:
+                    return {"constant_ct": value*100}
         # EOS prediction values use currency/Wh; preserve sign and interval bounds.
         # Missing values arrive as null: they end the interval before them.
         query = urlencode({"key":"feed_in_tariff_wh", "processing":"raw", "dropna":"false", "start_datetime":(now-timedelta(hours=1)).isoformat(),
@@ -340,7 +367,7 @@ class EOS:
             return None, "no_battery_profile"
         try:
             curves = {"battery": battery_curves(self.profile("battery", battery["battery_profile"]),
-                                                battery.get("profile_adjustment")), "inverter": None}
+                                                device_row("batteries", battery)), "inverter": None}
         except HTTPError as error:
             return None, "profile_api_missing" if error.code == 404 else "battery_profile_unavailable"
         except CurveError:
@@ -354,7 +381,7 @@ class EOS:
             nominal = inverter.get("effective_nominal_power_w")
             if nominal is None and isinstance(profile, dict):
                 nominal = profile.get("nominal_power_w")
-            curves["inverter"] = inverter_curves(profile, nominal)
+            curves["inverter"] = inverter_curves(profile, nominal, device_row("inverters", inverter))
         except HTTPError:
             return curves, "inverter_profile_unavailable"
         except CurveError:

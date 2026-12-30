@@ -9,6 +9,7 @@ from ..model.domain import house_only
 from ..sdk.measurements import grid_factor
 from ..sdk.values import instant, number
 from .native_forecast import is_native, native_rows
+from .storage_pause import skipped_during_backup
 
 
 def forecast_vehicle_resource(solution):
@@ -151,6 +152,7 @@ class History:
     def connect(self):
         return sqlite3.connect(self.path)
 
+    @skipped_during_backup
     def write(self, now, values):
         minute = int(now.timestamp()) // 60 * 60
         with closing(self.connect()) as db, db:

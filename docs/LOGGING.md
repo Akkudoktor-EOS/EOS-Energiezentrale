@@ -248,7 +248,8 @@ nach einem Planwechsel), erscheint so nicht mehr sofort als Fehler.
 
 Verbietet der Zustand eines Speichers einen Befehl, wird nichts geschrieben und nicht
 wiederholt; `runtime` nennt die Ursache unter `details.reason` mit eigenem Hinweistext:
-`storage_mode` (Huawei: nicht „Eigenverbrauch maximieren“), `forcible_foreign` (fremde
+`storage_mode` (Huawei: nicht „Eigenverbrauch maximieren“), `remote_block_unreadable`
+(Deye: Register 1100 liefert `0xFFFF`), `forcible_foreign` (fremde
 erzwungene Ladung/Entladung), `telemetry_missing` (kein gültiger Akkuzustand),
 `device_identity` (anderes Gerät am Anschluss) oder `power_limits_invalid`. Lehnt der
 Speicher ein von EOS geplantes Netzladen ab, weil „Laden aus dem Netz“ im Wechselrichter
@@ -327,6 +328,12 @@ der Anfrage, greift nicht auf EOS zu und wartet nicht auf die Arbeitssperre; es 
 die Ereignisschleife nicht blockiert. `curve` liest die Geräte aus EOS (für die Achse des Verlustmodells, die höchste C-Rate der
 Geräte, die die Kurve nutzen), unter der eigenen Sperre der Kennfeld-Ansicht statt unter der Arbeitssperre und ebenfalls im Executor. Scheitert dieses Lesen,
 erscheint wie oben die Kennung `profiles` mit festen Fehlerdetails; die Kurve selbst ist reine Rechnung und verändert nichts.
+
+Während einer Home-Assistant-Sicherung schreibt die Integration nicht in ihre Datenbanken.
+`storage_paused` und `storage_resumed` melden Beginn und Ende als Information. Die Warnung
+`storage_pause_expired` heißt: Home Assistant hat nach 60 Minuten kein Ende gemeldet, die
+Integration schreibt wieder, und eine noch laufende Sicherung kann beschädigte Datenbanken
+enthalten.
 
 ## Plugin- und Konfigurationsfehler
 
@@ -548,6 +555,11 @@ they never include addresses, credentials, device names, measurements, targets o
 raw exception messages. Diagnostics retain the last 50 transitions in memory.
 INFO includes recovery/normal waiting; DEBUG adds bounded HTTP operation timings.
 
+While Home Assistant creates a backup, the integration does not write to its databases:
+`storage_paused` and `storage_resumed` (INFO) mark start and end. The warning
+`storage_pause_expired` means that no end was reported within 60 minutes: the integration
+writes again, and a backup still running may contain damaged databases.
+
 Short EOS communication failures (timeout, refused or dropped connection, HTTP
 408/409/423/429/500/502/503/504) become a notice and a log warning only once they
 last two minutes. This covers `system/eos`, `system/eos_price`,
@@ -669,7 +681,8 @@ no longer appears as an error at once.
 
 If the state of a storage forbids a command, nothing is written and nothing is retried;
 `runtime` names the cause under `details.reason` with its own notice text: `storage_mode`
-(Huawei: not "Maximise self-consumption"), `forcible_foreign` (a forced charge/discharge
+(Huawei: not "Maximise self-consumption"), `remote_block_unreadable` (Deye: register 1100
+reads `0xFFFF`), `forcible_foreign` (a forced charge/discharge
 from elsewhere), `telemetry_missing` (no valid battery state), `device_identity` (another
 device at the connection) or `power_limits_invalid`. If the storage refuses a grid charge
 planned by EOS because "Charge from grid" is off in the inverter (`reason`
