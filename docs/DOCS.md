@@ -199,7 +199,8 @@ einer Kürzung bis zu 5 Minuten Ladeleistung ungenutzt.
 Für Fahrzeuge beim Schnell- und Planladen gilt dieselbe Haltezeit (`vehicle_within_import_limit`):
 Kürzen, Stoppen und der Wechsel auf eine Phase wirken sofort. Hat die Grenze die Ladeleistung
 verändert, folgen Erhöhung und Neustart frühestens 300 s später und bleiben 300 W unter der Grenze
-(`VEHICLE_IMPORT_MARGIN_W`). Hat sie auf eine Phase gekürzt, kommen drei Phasen beim Schnell- und
+(`VEHICLE_IMPORT_MARGIN_W`). Der Abstand gilt nur zur Netzbezugsgrenze: Ist genug Leistung frei, lädt
+das Auto wieder mit voller Leistung. Hat die Grenze auf eine Phase gekürzt, kommen drei Phasen beim Schnell- und
 Planladen frühestens nach 15 Minuten zurück (`THREE_PHASES_HOLD_S`), weil jeder Wechsel das Laden
 unterbricht. Bei im Mittel 4,5 kW freier Leistung, 4,14 kW dreiphasiger Mindestleistung und einer um
 ±800 W schwankenden Hauslast startet die Wallbox so in der Simulation etwa 12- bis 16-mal statt rund
@@ -212,7 +213,12 @@ Maßgeblich ist die zuletzt befohlene Leistung, auch wenn die Wallbox ihre Freig
 meldet. Ist auch ihr Leistungswert noch älter als der letzte Befehl, kürzt die Regelung das eigene
 Laden bis zu 90 s lang (`VEHICLE_READING_WAIT_S`) nicht, nur weil der Netzzähler es schon enthält;
 liegt der Netzbezug über der Grenze, kürzt sie sofort. Bei einer Wallbox, die nur ein- und
-ausschalten kann, zählt ihre volle Leistung, sobald der Plan sie einschaltet.
+ausschalten kann, zählt ihre volle Leistung, sobald der Plan sie einschaltet. Stoppt die Grenze sie
+weniger als 5 Minuten nach dem Start, startet sie erst nach 15 statt 5 Minuten wieder
+(`SHORT_CHARGE_HOLD_S`), sonst würde eine schnell schwankende Hauslast nahe der Grenze das Schütz alle
+paar Minuten für wenige Sekunden Laden schalten. In der Simulation (17.250 W Grenze, 5,9 kW ± 800 W
+Hauslast alle 5 s) sind es so etwa 4 statt 11 Starts pro Stunde. Dafür wartet das Auto auch dann bis zu
+15 Minuten, wenn vorher wieder genug Leistung frei ist.
 
 ## Einspeisesperre bei negativem Preis
 
