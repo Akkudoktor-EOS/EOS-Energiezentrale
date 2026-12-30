@@ -1,5 +1,5 @@
 /** A local commissioning draft. Coordinates stay here until an explicit preview request. */
-import { onBeforeUnmount, ref, shallowRef, toRaw, watch } from 'vue'
+import { nextTick, onBeforeUnmount, ref, shallowRef, toRaw, watch } from 'vue'
 import type { Host } from '@/types/host'
 import { RequestError } from '@/utils/bridge'
 
@@ -40,6 +40,8 @@ export interface SetupLoad {
   providers: Record<string, string[]>
   profiles: { battery: string[]; inverter: string[] }
   current_providers: Record<string, string | null>
+  /** How EOS reaches Home Assistant; null or missing for an EOS without these settings. */
+  homeassistant?: { url: string; token_stored: boolean; connected: boolean } | null
   ha_location: { latitude: number; longitude: number; timezone: string }
 }
 export interface SetupPreview {
@@ -102,6 +104,11 @@ export function useEOSSetup(host: Host) {
     confirmed.value = false
     await host.request('eos_setup', { operation: 'apply', token, confirm: true })
     if (!mounted) return
+    if (draft.value?.['ha_token']) {
+      // EOS has the token now; a changed draft resets `done`, so that comes first.
+      draft.value['ha_token'] = ''
+      await nextTick()
+    }
     done.value = true
     await host.refresh()
   })

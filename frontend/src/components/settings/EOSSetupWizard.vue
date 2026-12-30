@@ -167,6 +167,17 @@ function display(value: unknown): string {
           <template v-if="step === 5">
             <p class="footnote">{{ t('wizard.planning_note') }}</p>
             <div class="fields"><label v-for="[key, min, max, increment] in fields.planning" :key="key">{{ t(`wizard.field_${key}`) }}<input :name="key" :value="draft[key]" type="number" :min="min" :max="max" :step="increment" required @input="set(key, $event)"></label></div>
+            <fieldset v-if="loaded.homeassistant" class="wizard-device" data-ha-access>
+              <legend>{{ t('wizard.ha_title') }}</legend>
+              <p class="footnote">{{ t(loaded.homeassistant.connected ? 'wizard.ha_connected' : 'wizard.ha_missing') }}</p>
+              <template v-if="!loaded.homeassistant.connected || loaded.homeassistant.token_stored">
+                <div class="fields">
+                  <label>{{ t('wizard.field_ha_url') }}<input name="ha_url" :value="draft['ha_url']" type="url" maxlength="255" :required="Boolean(draft['ha_token'])" @input="set('ha_url', $event, true)"></label>
+                  <label>{{ t('wizard.field_ha_token') }}<input name="ha_token" :value="draft['ha_token']" type="password" autocomplete="off" maxlength="2048" :placeholder="loaded.homeassistant.token_stored ? t('wizard.ha_keep') : ''" @input="set('ha_token', $event, true)"></label>
+                </div>
+                <p class="footnote">{{ t('wizard.ha_note') }}</p>
+              </template>
+            </fieldset>
           </template>
           <template v-if="step === 6">
             <p>{{ t('wizard.review_note') }}</p>

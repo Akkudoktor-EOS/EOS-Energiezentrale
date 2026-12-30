@@ -759,3 +759,52 @@ def test_a_counter_entered_later_replaces_the_computed_energy(setup_backend):
     assert setup.apply(preview['token'], HARDWARE)['ok']
     assert backend.current['adapter']['homeassistant']['grid_import_emr_entity_ids'] == ['sensor.import']
     assert backend.current['measurement']['grid_import_emr_keys'] == []
+
+
+HA_TOKEN = 'eyJhbGciOiJIUzI1NiJ9.dGVzdC1vbmx5.c2lnbmF0dXJl'
+
+
+def test_a_token_goes_to_eos_with_the_counters_in_one_step_and_is_shown_nowhere(setup_backend, caplog):
+    setup, backend = setup_backend
+    backend.current['adapter'] = {'provider': [], 'homeassistant': {'base_url': None, 'token': None, 'homeassistant_entity_ids': []}}
+    loaded = setup.load(HARDWARE, LOCATION)
+    assert loaded['homeassistant'] == {'url': '', 'token_stored': False, 'connected': False}
+    values = {**loaded['draft'], 'ha_url': 'http://homeassistant.local:8123/', 'ha_token': HA_TOKEN}
+    with caplog.at_level('DEBUG'):
+        preview = setup.preview(values, HARDWARE, METERS)
+        assert {'path': 'adapter/homeassistant/token', 'before': None, 'after': '***'} in preview['changes']
+        assert setup.apply(preview['token'], HARDWARE)['ok']
+    adapter = backend.current['adapter']
+    assert adapter['provider'] == ['HomeAssistant'] and adapter['homeassistant']['token'] == HA_TOKEN
+    assert adapter['homeassistant']['base_url'] == 'http://homeassistant.local:8123'
+    assert adapter['homeassistant']['grid_import_emr_entity_ids'] == ['sensor.import']
+    assert setup.bound == ['sensor.pv_east', 'sensor.pv_west', 'sensor.import'] and setup.pending is None
+    again = setup.load(HARDWARE, LOCATION)
+    assert again['homeassistant']['token_stored'] and again['draft']['ha_token'] == ''
+    assert HA_TOKEN not in caplog.text + str(preview) + str(again)
+
+
+@pytest.mark.parametrize('stored, given, written', [
+    (None, {'ha_url': 'http://ha:8123', 'ha_token': ''}, {}),  # An add-on: an address alone would cut it off.
+    ('kept', {'ha_url': 'http://ha:8123/', 'ha_token': ''}, {}),
+    ('kept', {'ha_url': '', 'ha_token': ''}, {}),
+    ('kept', {'ha_url': 'https://other', 'ha_token': ''}, {'base_url': 'https://other'}),
+    ('kept', {'ha_url': '', 'ha_token': HA_TOKEN}, {'token': HA_TOKEN}),
+    ('kept', {}, {})])
+def test_the_access_of_eos_is_only_written_when_it_changes(stored, given, written):
+    current = {'adapter': {'homeassistant': {'token': stored, 'base_url': 'http://ha:8123' if stored else None}}}
+    assert EOSSetup.new_access(given, current) == written
+
+
+@pytest.mark.parametrize('given, field', [
+    ({'ha_url': 'http://ha:8123', 'ha_token': 'short'}, 'ha_token'), ({'ha_url': 'http://ha:8123', 'ha_token': HA_TOKEN + '\n'}, 'ha_token'),
+    ({'ha_url': 'http://ha:8123', 'ha_token': 5}, 'ha_token'), ({'ha_url': '', 'ha_token': HA_TOKEN}, 'ha_url'),
+    *(({'ha_url': url, 'ha_token': HA_TOKEN}, 'ha_url') for url in (
+        'ftp://ha', 'ha:8123', 'http://', 'http://user:pw@ha', 'http://ha/api', 'http://ha?x=1', 'http://ha:99999', 7))])
+def test_an_invalid_access_is_rejected_without_naming_its_value(setup_backend, given, field):
+    setup, backend = setup_backend
+    backend.current['adapter']['homeassistant'] = {}
+    with pytest.raises(BackendError) as error:
+        setup.preview({**draft(setup), **given}, HARDWARE)
+    assert error.value.fields == [field] and HA_TOKEN not in str(error.value)
+    assert not any(method == 'PUT' for method, _, _ in backend.calls)

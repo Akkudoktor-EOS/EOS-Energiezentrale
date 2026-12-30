@@ -13,6 +13,7 @@ import re
 import secrets
 from time import monotonic
 from urllib.error import HTTPError
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ..sdk.http import request
@@ -38,7 +39,8 @@ BIDDING_ZONES = ('DE-LU', 'AT', 'CH', 'FR', 'NL', 'BE', 'DK1', 'DK2', 'PL', 'CZ'
 # The SMARD regions the residual-load price works with (it fills gaps of SMARD from Energy-Charts for DE-LU).
 SMARD_REGIONS = ('DE', 'DE-LU')
 # Draft fields an older panel does not send; build() writes them only when given.
-OPTIONAL_FIELDS = {'feedin_bidding_zone', 'feedin_fee_ct', 'direct_marketing', 'tibber_token', 'tibber_home_id', 'fee_zones'}
+OPTIONAL_FIELDS = {'feedin_bidding_zone', 'feedin_fee_ct', 'direct_marketing', 'tibber_token', 'tibber_home_id', 'fee_zones',
+                   'ha_url', 'ha_token'}
 # Where EOS lists its meters: ``<name>_entity_ids`` it reads through its Home Assistant adapter, ``<name>_keys`` as measurements.
 METER_SETTINGS = {'solar': 'pv_production_emr', 'grid_import': 'grid_import_emr', 'grid_export': 'grid_export_emr',
                   'load': 'load_emr'}
@@ -49,6 +51,8 @@ MASK = '***'
 SECRET_NAMES = {'token', 'access_token', 'api_key', 'apikey', 'password', 'passwd', 'secret'}
 SECRET_SUFFIXES = ('_token', '_password', '_secret', '_api_key', '_apikey')
 TIBBER_TOKEN = re.compile(r'[A-Za-z0-9_.:+/=-]{8,512}\Z')
+# A long-lived access token of Home Assistant is a JWT.
+HA_TOKEN = re.compile(r'[A-Za-z0-9_.-]{20,2048}\Z')
 TIBBER_HOME = re.compile(r'[A-Za-z0-9-]{0,64}\Z')
 # Rated power [W] a new inverter starts with when neither its power nor a solar system is known.
 START_INVERTER_W = 10000
@@ -435,10 +439,14 @@ class EOSSetup:
                 'prediction_hours': max(72, current.get('prediction', {}).get('hours') or 0),
                 'interval_seconds': min(current.get('ems', {}).get('interval') or 300, MAX_INTERVAL_S),
             }
+            access = self.access(current, schema, api)
+            if access is not None:
+                draft.update(ha_url=access['url'], ha_token='')
             # Whether EOS holds a Tibber token; the token itself never leaves EOS.
             stored_token = tariff.get('tibber', {}).get('access_token') if isinstance(tariff.get('tibber'), dict) else None
             options['feedintariff'] = [name for name in FEEDIN_PROVIDERS if name in feedin.get('providers', FEEDIN_PROVIDERS)]
             return {'draft': draft, 'providers': options, 'tibber_token_stored': bool(stored_token),
+                    'homeassistant': access,
                     'profiles': {'battery': self.profiles('battery'), 'inverter': self.profiles('inverter')},
                     'current_providers': {key: current.get(key, {}).get('provider') for key in (*PROVIDERS, 'feedintariff')},
                     # None without an inverter in EOS: the draft then only holds the starting value.
@@ -645,13 +653,49 @@ class EOSSetup:
             fees.update(feedin_amt_kwh=window(amount), feedin_percent_amt=window(0))
 
     @staticmethod
-    def meters(current, meters, schema, api):
+    def access(current, schema, api):
+        """How EOS reaches Home Assistant, None for an EOS without these settings; the token never leaves EOS."""
+        try:
+            checked_schema({'adapter': {'homeassistant': {'base_url': 'http://host', 'token': MASK}}}, schema, api)
+        except BackendError:
+            return None
+        settings = current['adapter'].get('homeassistant') or {}
+        return {'url': settings.get('base_url') or '', 'token_stored': bool(settings.get('token')),
+                'connected': bool(settings.get('homeassistant_entity_ids'))}
+
+    @staticmethod
+    def new_access(d, current):
+        """The changed access of EOS to Home Assistant; the token is only passed on, never kept, logged or shown.
+
+        Without any token EOS runs as an add-on or has no access: an address alone would break the first and
+        not help the second."""
+        settings = current['adapter'].get('homeassistant') or {}
+        token, url = d.get('ha_token') or '', d.get('ha_url') or ''
+        if not isinstance(token, str) or token and not HA_TOKEN.fullmatch(token):
+            rejected('invalid_type', 'ha_token')
+        if not token and not settings.get('token'):
+            return {}
+        stored = settings.get('base_url') or ''
+        try:
+            parts = urlsplit(url)
+            valid = (not url or parts.scheme in ('http', 'https') and parts.hostname and parts.port != 0
+                     and parts.path in ('', '/') and not (parts.username or parts.password or parts.query or parts.fragment))
+        except (ValueError, TypeError, AttributeError):
+            valid = False
+        if not valid or token and not (url or stored):
+            rejected('invalid_type', 'ha_url')
+        url = url.rstrip('/')
+        return {**({'base_url': url} if url and url != stored.rstrip('/') else {}), **({'token': token} if token else {})}
+
+    @staticmethod
+    def meters(current, meters, schema, api, access_given=False):
         """The energy meters of EOS, and its adapters: all off, except Home Assistant while EOS reads meters through it.
 
         ``meters`` ({name: {entity: kind}}) are the energies of the Energiezentrale. EOS gets those it can see
         in Home Assistant and then reads them itself; they replace the former meters, as EOS adds up all of a list.
         A computed energy is no meter: it never replaces one EOS has. Without a counter here the meters EOS
-        already reads stay.
+        already reads stay. With a token just given (``access_given``) EOS cannot have seen anything yet: the
+        counters are bound at once, they exist in the Home Assistant this runs in.
         """
         off = {'adapter': {'provider': []}}
         settings = current['adapter'].get('homeassistant') or {}
@@ -668,7 +712,7 @@ class EOSSetup:
 
         meters = {name: entities for name, entities in meters.items() if replaced(name, entities)}
         known = {name: list(entities) for name, entities in meters.items()
-                 if seen and all(kind != ENTERED or entity in seen for entity, kind in entities.items())}
+                 if access_given or seen and all(kind != ENTERED or entity in seen for entity, kind in entities.items())}
         if len(known) < len(meters):
             _LOGGER.info('EOS does not see these energy counters in Home Assistant (eos_meters_not_visible): %s',
                          ', '.join(sorted(meters.keys() - known.keys())))
@@ -703,7 +747,10 @@ class EOSSetup:
             current = self.configuration()
             api, schema = self.schema()
             patch = self.build(draft, current, hardware, optimization_layout(schema, api))
-            patch.update(self.meters(current, meters or {}, schema, api))
+            access = self.new_access(draft, current)
+            patch.update(self.meters(current, meters or {}, schema, api, 'token' in access))
+            if access:
+                patch['adapter'].setdefault('homeassistant', {}).update(access)
             checked_schema(patch, schema, api)
             for kind, profile_kind in (('batteries', 'battery'), ('electric_vehicles', 'battery'), ('inverters', 'inverter')):
                 rows = patch.get('devices', {}).get(kind, {})
@@ -770,5 +817,6 @@ class EOSSetup:
                 raise BackendError('EOS configuration persistence was not confirmed', reason='setup_save_failed') from error
             if not contains(saved, patch):
                 rejected('setup_save_failed')
-            self.bound = [entity for entities in patch['adapter'].get('homeassistant', {}).values() for entity in entities]
+            self.bound = [entity for name, entities in patch['adapter'].get('homeassistant', {}).items()
+                          if name.endswith('_entity_ids') for entity in entities]
             return {'ok': True, 'state': 'configured'}

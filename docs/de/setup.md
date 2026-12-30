@@ -610,8 +610,10 @@ enthält die Wärmepumpe, nicht aber das Auto, das EOS getrennt plant.
 
 Für alle Zähler gilt:
 
-- Voraussetzung ist, dass EOS Home Assistant erreicht: als Add-on von selbst, sonst mit
-  `base_url` und `token` unter `adapter.homeassistant` in EOS. Einen Zähler, den EOS dort nicht
+- Voraussetzung ist, dass EOS Home Assistant erreicht: als Add-on von selbst, sonst mit Adresse und
+  langlebigem Zugriffstoken. Beides nimmt der Assistent im Panel im Schritt **Planung** entgegen und
+  gibt es an EOS weiter (`base_url`, `token` unter `adapter.homeassistant`); die Energiezentrale
+  prüft den Token und speichert ihn nicht. Die Zähler trägt er im selben Durchlauf ein. Einen Zähler, den EOS dort nicht
   sieht, trägt der Assistent nicht ein (`eos_meters_not_visible` im Log).
 - Nach dem Eintragen oder Wechseln eines Zählers den Assistenten erneut ausführen. Er ersetzt
   den bisherigen Zähler derselben Art, damit EOS nichts doppelt zählt. Ohne eigenen Zähler

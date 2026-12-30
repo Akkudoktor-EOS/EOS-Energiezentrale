@@ -5,6 +5,8 @@ previous configuration is used afterwards.
 """
 from datetime import datetime, timezone
 
+from homeassistant.helpers.network import NoURLAvailableError, get_url
+
 from ..energy.control.controller import Controller
 from ..energy.control.devices import DeviceSite
 from ..energy.control.settings import save
@@ -16,6 +18,14 @@ from ..energy.vehicles.limits import current_steps, optional_charger, plan_power
 
 ALLOWED_FIELDS = {'load': {'operation'}, 'preview': {'operation', 'draft'},
                   'apply': {'operation', 'token', 'confirm'}}
+
+
+def own_url(hass):
+    """The local address of this Home Assistant as a suggestion for EOS, empty when it is unknown."""
+    try:
+        return get_url(hass, allow_external=False, allow_cloud=False)
+    except NoURLAvailableError:
+        return ''
 
 
 class Commissioning:
@@ -119,6 +129,10 @@ class Commissioning:
                         'timezone': app.config.options['timezone']}
 
             meters = self.meters() if operation == 'preview' else {}
+            token = values['draft'].get('ha_token') if operation == 'preview' and isinstance(values['draft'], dict) else None
+            if token and (not isinstance(token, str) or coordinator.hass.auth.async_validate_access_token(token) is None):
+                # Checked here, where it was issued: EOS would only fail silently with a wrong one.
+                rejected('invalid_type', 'ha_token')
 
             def run():
                 with app.lock:
@@ -137,6 +151,9 @@ class Commissioning:
                 result = await coordinator.hass.async_add_executor_job(run)
                 if operation == 'apply':
                     self.turn_on_meters()
+                access = result['homeassistant'] if operation == 'load' else None
+                if access and not access['url'] and not access['connected']:
+                    result['draft']['ha_url'] = own_url(coordinator.hass)
                 return result
             finally:
                 if operation == 'apply':

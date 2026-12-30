@@ -174,6 +174,37 @@ describe('EOS setup wizard', () => {
     expect(row).toContain('05:30–24:00: 0,28')
   })
 
+  it('passes a Home Assistant token on with the review and forgets it once EOS has it', async () => {
+    const access = { url: '', token_stored: false, connected: false }
+    request.mockImplementation(async (_action: string, values: Record<string, unknown> = {}) => values['operation'] === 'load'
+      ? { ...structuredClone(response), homeassistant: access, draft: { ...structuredClone(response.draft), ha_url: 'http://ha:8123', ha_token: '' } }
+      : values['operation'] === 'preview' ? { token: 'review-token', changes: [], expires_seconds: 600 } : { ok: true })
+    mount()
+    await click(host.t('wizard.start'))
+    for (let index = 0; index < 4; index++) await submit()
+    expect(root.querySelector('[data-ha-access]')!.textContent).toContain(host.t('wizard.ha_missing'))
+    const token = root.querySelector<HTMLInputElement>('[name="ha_token"]')!
+    expect(token.type).toBe('password')
+    token.value = 'long-lived-test-token'; token.dispatchEvent(new Event('input')); await flush()
+    await submit()
+    const sent = request.mock.calls.find(call => call[1]?.['operation'] === 'preview')![1]['draft']
+    expect([sent['ha_url'], sent['ha_token']]).toEqual(['http://ha:8123', 'long-lived-test-token'])
+    const checkbox = root.querySelector<HTMLInputElement>('input[type="checkbox"]')!
+    checkbox.checked = true; checkbox.dispatchEvent(new Event('change')); await flush()
+    await click(host.t('wizard.apply'))
+    expect(root.textContent).toContain(host.t('wizard.success'))
+    expect(root.innerHTML).not.toContain('long-lived-test-token')
+  })
+
+  it('asks an EOS add-on that already reaches Home Assistant for no token', async () => {
+    request.mockImplementation(async () => ({ ...structuredClone(response), homeassistant: { url: '', token_stored: false, connected: true } }))
+    mount()
+    await click(host.t('wizard.start'))
+    for (let index = 0; index < 4; index++) await submit()
+    expect(root.querySelector('[data-ha-access]')!.textContent).toContain(host.t('wizard.ha_connected'))
+    expect(root.querySelector('[name="ha_token"]')).toBeNull()
+  })
+
   it('renders the same guided steps in English', async () => {
     mount(false, 'en')
     await review()

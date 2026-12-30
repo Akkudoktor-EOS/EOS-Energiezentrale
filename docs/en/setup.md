@@ -554,8 +554,10 @@ contains the heat pump, but not the car, which EOS plans separately.
 
 For all counters:
 
-- EOS must reach Home Assistant: as an add-on it does so by itself, otherwise with `base_url` and `token` under
-  `adapter.homeassistant` in EOS. The wizard does not enter a counter EOS does not see there
+- EOS must reach Home Assistant: as an add-on it does so by itself, otherwise with an address and a long-lived
+  access token. The wizard in the panel takes both in the step **Planning** and passes them to EOS (`base_url`,
+  `token` under `adapter.homeassistant`); the Energiezentrale checks the token and does not store it. The
+  counters are entered in the same run. The wizard does not enter a counter EOS does not see there
   (`eos_meters_not_visible` in the log).
 - Run the wizard again after entering or changing a counter. It replaces the previous counter of the same kind
   so that EOS counts nothing twice. Without a counter of your own, the counters EOS already reads stay.

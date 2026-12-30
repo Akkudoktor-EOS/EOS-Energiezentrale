@@ -4,6 +4,8 @@ import json
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from homeassistant.auth.models import TOKEN_TYPE_LONG_LIVED_ACCESS_TOKEN
+from homeassistant.core_config import async_process_ha_core_config
 from homeassistant.helpers import entity_registry as er
 
 from custom_components.eos_energiezentrale.const import DOMAIN
@@ -153,6 +155,29 @@ class Commissioning(HomeAssistantCase):
         self.assertEqual(bound, {'grid_import_emr_entity_ids': ['sensor.import_total'],
                                  'grid_export_emr_entity_ids': [own['grid_export']], 'load_emr_entity_ids': [own['load']]})
         self.assertEqual({name for name, entity in own.items() if registry.async_get(entity).disabled_by is None}, {'grid_export', 'load'})
+
+    async def test_a_token_is_checked_by_home_assistant_before_eos_gets_it(self):
+        self.backend.current['adapter']['homeassistant'] = {}
+        await async_process_ha_core_config(self.hass, {'internal_url': 'http://192.168.1.5:8123'})
+        user = await self.hass.auth.async_create_user('EOS')
+        refresh = await self.hass.auth.async_create_refresh_token(
+            user, client_name='EOS', token_type=TOKEN_TYPE_LONG_LIVED_ACCESS_TOKEN, access_token_expiration=timedelta(days=1))
+        valid = self.hass.auth.async_create_access_token(refresh)
+        draft = (await self.client.request('eos_setup', {'operation': 'load'}))['result']['draft']
+        self.assertEqual((draft['ha_url'], draft['ha_token']), ('http://192.168.1.5:8123', ''))
+        for token in ('eyJhbGciOiJIUzI1NiJ9.e30.unknown-token', 5, ['x']):
+            refused = await self.client.request('eos_setup', {'operation': 'preview', 'draft': {**draft, 'ha_token': token}})
+            self.assertFalse(refused['success'])
+            self.assertIn('ha_token', json.dumps(refused))
+            self.assertNotIn('unknown-token', json.dumps(refused))
+        preview = await self.client.request('eos_setup', {'operation': 'preview', 'draft': {**draft, 'ha_token': valid}})
+        self.assertTrue(preview['success'], preview)
+        self.assertNotIn(valid, json.dumps(preview))
+        await self.client.request('eos_setup', {'operation': 'apply', 'token': preview['result']['token'], 'confirm': True})
+        self.assertEqual(self.backend.current['adapter']['homeassistant']['token'], valid)
+        # Nothing of it stays in the files or the entry of the Energiezentrale.
+        self.assertFalse([path for path in self.directory.rglob('*') if path.is_file() and valid.encode() in path.read_bytes()])
+        self.assertNotIn(valid, str({**self.entry.data, **self.entry.options}))
 
     async def test_a_device_list_without_storage_configures_no_eos_battery(self):
         inverter = {'id': 'roof', 'name': 'Roof', 'kind': 'inverter', 'plugin': 'generic',
