@@ -249,6 +249,13 @@ class Address(GuidedSetup):
         self.assertEqual(len(self.backend.calls), len(URL_CANDIDATES) + 1)
         self.assertEqual([path for _, path, _ in self.backend.calls].count('/v1/config'), 1)
 
+    async def test_the_internal_address_of_the_add_on_comes_before_its_published_port(self):
+        # The internal address keeps working when the host port of the add-on is closed.
+        self.backend.hosts = {'homeassistant.local', 'ec9bffb2-eos'}
+        result = await self.start()
+        fields = {str(key): key for key in result['data_schema'].schema}
+        self.assertEqual(fields['eos_url'].description, {'suggested_value': 'http://ec9bffb2-eos:8503'})
+
     async def test_a_setup_left_open_does_not_turn_a_new_start_away(self):
         # A reloaded or closed page leaves the setup open in Home Assistant until a restart; the next start
         # replaces it instead of ending with "already in progress". A discovery waiting for confirmation stays.
@@ -314,6 +321,11 @@ class Address(GuidedSetup):
         # An address where nothing answers would look like a found EOS.
         self.assertFalse(fields['eos_url'].description)
         self.assertIs(fields['eos_url'].default, vol.UNDEFINED)
+        # The search just tried the usual address of the add-on in vain; the text says how to find another one.
+        found = result['description_placeholders']['found']
+        self.assertIn('http://<hostname>:8503', found)
+        self.assertIn('http://192.0.2.20:8503', found)
+        self.assertNotIn(URL_CANDIDATES[0], found)
         result = await self.step(result, {'eos_url': 'http://192.0.2.10:8503'})
         self.assertEqual(result['errors'], {'base': 'cannot_connect'})
         self.backend.hosts = None

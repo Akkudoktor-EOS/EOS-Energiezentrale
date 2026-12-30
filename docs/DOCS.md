@@ -3,7 +3,7 @@
 ## EOS-Verbindung
 
 Die Basisadresse enthält nur Schema, Host und Port, zum Beispiel
-`http://homeassistant.local:8503`. Kein `/v1/config` anhängen.
+`http://homeassistant.local:8503`, beim Add-on `http://ec9bffb2-eos:8503`. Kein `/v1/config` anhängen.
 Die Verbindung wird bei der Einrichtung mit `GET /v1/config` geprüft.
 Ein Optimierungsplan darf beim Start noch fehlen; Live-Werte bleiben dann nutzbar.
 Ressourcen heißen standardmäßig `battery1` und `ev1` und müssen unterschiedlich sein.
