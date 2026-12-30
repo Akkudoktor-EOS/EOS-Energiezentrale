@@ -11,6 +11,8 @@ from custom_components.eos_energiezentrale.energy.control.fleet import create_co
 from custom_components.eos_energiezentrale.energy.control.plugin_registry import describe
 from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryCommand, UnsupportedFeature
 from custom_components.eos_energiezentrale.energy.sdk.failures import PluginParameterError
+from custom_components.eos_energiezentrale.energy.sdk.issues import failure_details
+from custom_components.eos_energiezentrale.energy.views.status import view_state
 from custom_components.eos_energiezentrale.flow.validation import validate_options
 from helpers.common import NOW, instruction, temporary_project_directory
 from helpers.plugins import EntityHA, row
@@ -106,6 +108,64 @@ def test_without_a_mode_for_normal_and_for_limits_the_storage_is_only_measured(m
     battery, ha = measured_storage(**CONTROL, mode_map=mapping)
     assert not battery.features.charge_limit and not battery.features.discharge_limit
     battery.release(ha.rows)
+    assert ha.commands == []
+
+
+SHARED = {'auto': 'Normal', 'limits': 'Normal', 'grid_charge': 'Zwangsladen'}
+
+
+def limits_of(ha):
+    return tuple(float(ha.rows[entity]['state']) for entity in ('number.charge', 'number.discharge'))
+
+
+def test_release_lifts_the_limits_when_the_normal_mode_follows_them_too():
+    battery, ha = measured_storage(**CONTROL, mode_map=SHARED)
+    battery.apply(BatteryCommand('grid_charge', 2000, 0), ha.rows)
+    ha.commands.clear()
+    battery.release(ha.rows)
+    # The forced charge ends before its limit is raised.
+    assert ha.commands == [('select.mode', 'Normal'), ('number.charge', 5000), ('number.discharge', 5000)]
+    ha.commands.clear()
+    battery.release(ha.rows)
+    assert ha.commands == []
+
+
+def test_release_leaves_the_limits_alone_when_the_normal_mode_ignores_them():
+    battery, ha = measured_storage(**CONTROL, mode_map={'auto': 'Normal', 'limits': 'Manuell'})
+    battery.apply(BatteryCommand('limits', 2000, 1000), ha.rows)
+    battery.release(ha.rows)
+    assert ha.rows['select.mode']['state'] == 'Normal' and limits_of(ha) == (2000, 1000)
+
+
+def test_a_limit_that_cannot_be_lifted_is_reported_and_does_not_keep_the_other_one():
+    battery, ha = measured_storage(**CONTROL, mode_map=SHARED)
+    battery.apply(BatteryCommand('limits', 0, 0), ha.rows)
+    ha.rows['number.charge']['state'] = 'unavailable'
+    with pytest.raises(ValueError):
+        battery.release(ha.rows)
+    assert float(ha.rows['number.discharge']['state']) == 5000
+
+
+@pytest.mark.parametrize('unit,minimum,maximum', [('W', 10, 10000), ('W', 100, 10000), ('kW', 0.1, 10)])
+def test_the_lowest_limit_of_a_device_that_refuses_zero_blocks_the_power(unit, minimum, maximum):
+    battery, ha = measured_storage(**CONTROL, mode_map=SHARED)
+    for entity in ('number.charge', 'number.discharge'):
+        ha.rows[entity] = row(maximum, unit, min=minimum, max=maximum, step=minimum)
+    battery.apply(BatteryCommand('block_discharge', 0, 3000), ha.rows)
+    assert limits_of(ha) == (minimum, minimum)
+
+
+@pytest.mark.parametrize('unit,minimum,reason', [(None, 0, 'limit_unit_missing'), ('W', 101, 'limit_range_unsuitable'),
+                                                 ('kW', 0.5, 'limit_range_unsuitable')])
+def test_an_unsuitable_limit_entity_is_named_and_nothing_is_written(unit, minimum, reason):
+    battery, ha = measured_storage(**CONTROL, mode_map=SHARED)
+    ha.rows['number.charge'] = row(1000, unit, min=minimum, max=10000, step=1)
+    with pytest.raises(ValueError) as wrong:
+        battery.apply(BatteryCommand('limits', 3000, 2000), ha.rows)
+    details = failure_details(wrong.value)
+    assert details['reason'] == reason
+    view = view_state({'errors': {'runtime': 'x'}, 'error_details': {'runtime': details}}, NOW)
+    assert next(item for item in view['notices'] if item['code'] == 'runtime')['message'] == 'notice.runtime_' + reason
     assert ha.commands == []
 
 

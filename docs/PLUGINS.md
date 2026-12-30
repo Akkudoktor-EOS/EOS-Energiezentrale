@@ -1633,7 +1633,7 @@ Energiezentrale diese Grenzen nicht laufend.
 | `battery_power` / `battery_power_sign` | Optional. Ein Sensor mit Vorzeichen in W/kW für beide Richtungen; `charging_positive` (Vorgabe) oder `discharging_positive`. Die Akkuleistung des Energie-Dashboards ist beim Entladen positiv. |
 | `charge_power` / `discharge_power` | Optional, statt `battery_power`. Separate, nichtnegative Sensorwerte in W/kW; beide oder keiner. |
 | `mode` | Optional. `select`/`input_select` für den normalisierten Betriebsmodus. |
-| `charge_limit` / `discharge_limit` | Optional. `number`/`input_number` in W/kW; `min<=0`, `max>0`, `step>0`. |
+| `charge_limit` / `discharge_limit` | Optional. `number`/`input_number` mit Einheit W oder kW; `min` höchstens 100 W, `max` darüber, `step>0`. |
 | `grid_charge_supported` | Fähigkeit zum erzwungenen Laden aus dem Netz. |
 | `grid_discharge_supported` | Fähigkeit zum erzwungenen Einspeisen aus dem Akku; standardmäßig aus. Die globale Exportfreigabe bleibt zusätzlich erforderlich. |
 | `mode_map` | Normalisierter Modus → Option der eigenen HA-Entität. Ein nicht zugeordneter Modus wird nicht genutzt. |
@@ -1646,7 +1646,19 @@ mit Ladestand und Größe.
 Standardmodi sind `auto`, `limits`, `block_discharge`, `grid_charge`, `grid_discharge`.
 Die Limits werden vor dem Modus gesetzt. Bei `block_discharge` und `grid_charge` wird
 das Entladelimit auf 0 gesetzt. Bei `grid_discharge` wird das Ladelimit auf 0 gesetzt.
-`release()` gibt den Modus an `auto` zurück. Die Helfer aus
+`release()` gibt den Modus an `auto` zurück.
+
+Zum Steuern müssen `auto` und `limits` zugeordnet sein; die Einrichtung verlangt beide. Beide
+dürfen dieselbe Option sein, wenn die Grenzen auch im Normalbetrieb gelten (Sungrow:
+`Self-consumption`). Dann setzt die Rückgabe nach dem Modus auch `charge_limit` und
+`discharge_limit` auf das `max` der Entität, sonst bliebe der Speicher auf den letzten Grenzen
+stehen. Eine eigene, niedrigere Dauergrenze deshalb als `max` der Entität eintragen. Mit
+getrennten Optionen bleiben die Grenzen bei der Rückgabe unverändert.
+
+Nimmt das Gerät 0 W nicht an (Sungrow: mindestens 10 W), `min` der Entität auf den kleinsten
+erlaubten Wert setzen, höchstens 100 W. „Gesperrt“ heißt dann dieser Wert; der Speicher kann
+bis dahin weiter laden oder entladen. Fehlt die Einheit (`unit_of_measurement`), wird die
+Entität abgelehnt, weil W und kW nicht zu unterscheiden sind. Die Helfer aus
 `examples/generic_hardware_helpers.yaml` können für eigene Automationen verwendet werden.
 Es werden keine beliebigen HA-Dienste aus Konfigurationstext ausgeführt.
 
