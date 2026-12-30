@@ -151,6 +151,13 @@ IDLE_REASONS = frozenset({
     'phase_switch', 'min_pause', 'reconnect_delay', 'adapter', 'unknown'})
 
 
+class EOSUnanswered(OSError):
+    """EOS did not answer the first read of a synchronisation: nothing is known, nothing was written.
+
+    The network error is the cause. An HTTP error or a differing value is an answer.
+    """
+
+
 class SolutionStartUnknown(ValueError):
     """The start of an EOS solution could not be matched to its energy management run."""
 

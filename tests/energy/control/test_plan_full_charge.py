@@ -160,6 +160,19 @@ def test_a_new_plan_never_extends_the_slot_of_the_full_charge(case):
     assert later(case, 3600, 94).max_soc == 90
 
 
+def test_a_run_from_before_eos_was_corrected_no_longer_raises_the_maximum(case):
+    """EOS held another maximum, e.g. changed there: its plan may exceed the setting only for that."""
+    polled(case, 88, 95, 100, now_soc=94)
+    case.app.config.battery_limits_managed = True
+    for seconds, corrected, expected in ((60, False, 100), (120, True, 90)):
+        case.eos.set_battery_limits.return_value = corrected
+        case.app.sync_battery_limits(NOW + timedelta(seconds=seconds), seconds, force=True)
+        assert later(case, seconds, 94).max_soc == expected
+    new_plan(case, 2, NOW + timedelta(seconds=130))
+    new_solution(case, 2, NOW + timedelta(seconds=130), 88, 95, 100)
+    assert later(case, 130, 94).max_soc == 100
+
+
 def test_the_solution_of_the_new_plan_decides_at_once(case):
     polled(case, 88, 95, 100, now_soc=94)
     when = NOW + timedelta(seconds=10)

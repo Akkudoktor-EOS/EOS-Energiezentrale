@@ -39,7 +39,7 @@ from .failsafe import failsafe_inputs, failsafe_state
 from .plan_fallback import FALLBACK_AFTER_S, PlanFallback, charge_seconds
 from ..eos.measurements import MeasurementSync, device_samples
 from ..sdk.failures import (
-    BackendError, DeviceReadError, GridChargeUnavailable, brief_device_failure, connection_lost, forecast_failure_reason,
+    EOSUnanswered, BackendError, DeviceReadError, GridChargeUnavailable, brief_device_failure, connection_lost, forecast_failure_reason,
 )
 from ..sdk.issues import DEVICE_READ_GRACE_S, TransientGrace, failure_details
 from .held_wallbox import stop_reason, support_floor_reached
@@ -842,15 +842,35 @@ class Controller:
             return
         self.last_battery_limits_attempt = clock
         try:
-            self.config.eos.set_battery_limits(self.config.options["battery_resource"], *desired)
+            corrected = self.config.eos.set_battery_limits(self.config.options["battery_resource"], *desired)
         except Exception as error:
-            self.battery_limits_confirmed = None
-            self.battery_limits_confirmed_at = None
-            self.record_failure("battery_limits", error)
+            self.battery_limits_failed(desired, error, now)
         else:
-            self.battery_limits_confirmed = desired
-            self.battery_limits_confirmed_at = now
-            self.errors.pop("battery_limits", None)
+            self.battery_limits_synced(desired, corrected, now)
+
+    def battery_limits_synced(self, desired, corrected, now):
+        """EOS confirmed ``desired``; ``corrected`` is True if it held other values until now."""
+        self.battery_limits_confirmed = desired
+        self.battery_limits_confirmed_at = now
+        self.errors.pop("battery_limits", None)
+        if corrected is True:
+            # A run that began before may have planned with the other values, see storage_maximum.
+            self.confirmed_maximum = (None, None)
+
+    def battery_limits_failed(self, desired, error, now):
+        """Drop the confirmation, unless EOS merely did not answer the verification.
+
+        EOS may not answer while it calculates, and its health check does not reveal every run. The
+        last successful check then counts for at most EOS_RUN_HOLD_S; any other failure ends it at once.
+        """
+        unanswered = isinstance(error, EOSUnanswered)
+        checked = self.battery_limits_confirmed_at
+        if (unanswered and self.battery_limits_confirmed == desired and checked is not None
+                and 0 <= (now - checked).total_seconds() < EOS_RUN_HOLD_S):
+            return
+        self.battery_limits_confirmed = None
+        self.battery_limits_confirmed_at = None
+        self.record_failure("battery_limits", error.__cause__ or error if unanswered else error)
 
     # Import limit: commands and the readings that contain them -------------------------------
     # Devices and grid meter report at different times; docs/DOCS.md shows the time line.

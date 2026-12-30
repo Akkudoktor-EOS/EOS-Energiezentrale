@@ -14,7 +14,7 @@ from ..eos.battery_profile import (
 )
 from ..eos.efficiency_curves import CurveError, battery_curves, inverter_curves
 from ..eos.profile_maps import device_rows
-from ..sdk.failures import BatteryMissing, BackendError, SolutionStartUnknown
+from ..sdk.failures import BatteryMissing, BackendError, EOSUnanswered, SolutionStartUnknown, connection_lost
 from ..sdk.http import base_url, configuration_lock, request, set_backend_timeout
 from ..sdk.values import instant, number
 from .native_forecast import ALGORITHM, FORECAST_HOURS, OUTLOOK, OUTLOOK_HOLD, frame
@@ -414,6 +414,10 @@ class EOS:
         request(self.url + '/v1/measurement/dataframe', method='PUT', payload=payload, discard=True)
 
     def set_battery_limits(self, resource, minimum, maximum, capacity_wh=None, charge_w=None, discharge_w=None):
+        """Confirm the limits in EOS; True if EOS held other values and they had to be written.
+
+        Raises ``EOSUnanswered`` only when already the read of the current values got no answer.
+        """
         self.writable()
         if (type(minimum) is not int or type(maximum) is not int
                 or not 0 <= minimum < maximum <= 100):
@@ -425,10 +429,15 @@ class EOS:
             if power is not None and (not isinstance(power,(float,int)) or number(power) is None or not 0<=power<=1000000):
                 raise ValueError('Invalid stationary battery power limit')
         with self._configuration_lock:
-            self._set_battery_limits(resource, minimum, maximum, capacity_wh, charge_w, discharge_w)
+            return self._set_battery_limits(resource, minimum, maximum, capacity_wh, charge_w, discharge_w)
 
     def _set_battery_limits(self, resource, minimum, maximum, capacity_wh=None, charge_w=None, discharge_w=None):
-        configuration = request(self.url + "/v1/config")
+        try:
+            configuration = request(self.url + "/v1/config")
+        except (OSError, HTTPException) as error:
+            if connection_lost(error):
+                raise EOSUnanswered("EOS did not answer") from error
+            raise
         batteries = configuration.get("devices", {}).get("batteries")
         if (not isinstance(batteries, dict) or resource not in batteries
                 or not isinstance(batteries[resource], dict)):
@@ -441,12 +450,13 @@ class EOS:
         desired=limits_patch(batteries[resource],desired)
         if matches(batteries[resource],desired):
             confirmed(batteries[resource],desired)
-            return
+            return False
         updated = updated_collection(batteries,resource,desired)
         # Updating the collection avoids EOS versions rejecting a raw leaf dict.
         request(self.url + "/v1/config/devices/batteries", method="PUT", payload=updated)
         returned = request(self.url + "/v1/config").get("devices", {}).get("batteries", {}).get(resource)
         confirmed(returned,desired)
+        return True
 
     def set_vehicle_charging_limits(self, resource, maximum, minimum, rates, active, capacity_wh=None):
         """EOS requires positive maximum power; disable an absent EV via rates.

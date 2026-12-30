@@ -39,7 +39,8 @@ auch dann aktiv, wenn die Standardwerte unverändert gespeichert werden.
 Ein fehlgeschlagener Ziel- oder Grenzenabgleich wird nach 30 Sekunden erneut
 versucht; bestätigte Speicher- und Fahrzeuggrenzen werden alle 60 Sekunden
 nachgeprüft, die Speichergrenzen während einer EOS-Berechnung erst nach deren Ende
-(spätestens nach 15 Minuten). Kommunikations- und Bestätigungsfehler bleiben Warnungen.
+(spätestens nach 15 Minuten). Antwortet EOS auf die Nachprüfung der Speichergrenzen nicht, gilt die
+letzte Bestätigung weiter, höchstens 15 Minuten ab der letzten erfolgreichen Prüfung. Andere Kommunikations- und Bestätigungsfehler bleiben Warnungen.
 Fehlgeschlagene Abgleiche werden beim ersten Auftreten mit Vorgang und
 Fehlerklasse im HA-Protokoll festgehalten, ohne private Fehlermeldungen.
 Die EOS-Ersatzplan-Warnung entsteht durch einen fehlgeschlagenen Planabruf, nicht
@@ -149,9 +150,10 @@ eingestellte Entladeleistung.
 einen Ladestand über `battery_max_soc`, gilt so lange der geplante Höchstwert, auch für die Plugins.
 Voraussetzung ist, dass EOS die Einstellung kennt: Sie ist bestätigt, der Planungslauf begann danach
 (`native.observation_datetime`; `generated_at` ist das Ende des Laufs), und Plan und Lösung gehören
-zusammen. Sonst, ohne Plan und bei älteren Optimierern bleibt `battery_max_soc` die Grenze. Schlägt
-der Abgleich der Speichergrenzen fehl, auch nur einmal, gilt sie ebenfalls sofort wieder, bis EOS sie
-erneut bestätigt und danach geplant hat. Ist von einem neuen Lauf erst der Plan oder erst die Lösung
+zusammen. Sonst, ohne Plan und bei älteren Optimierern bleibt `battery_max_soc` die Grenze. Lehnt
+EOS die Speichergrenzen ab, meldet es einen Fehler oder weichen seine Werte ab, gilt sie ebenfalls sofort
+wieder, bis EOS sie erneut bestätigt und danach geplant hat. Antwortet EOS nur auf die Nachprüfung nicht,
+etwa während einer Berechnung, geschieht das erst 15 Minuten nach der letzten erfolgreichen Prüfung. Ist von einem neuen Lauf erst der Plan oder erst die Lösung
 gelesen, gilt eine laufende Anhebung weiter, höchstens zwei Minuten und nicht über ihren Zeitabschnitt
 hinaus. Eigene Grenzen eines Plugins oder Geräts gelten immer.
 

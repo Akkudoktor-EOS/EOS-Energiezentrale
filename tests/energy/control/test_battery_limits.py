@@ -15,6 +15,13 @@ from helpers.http import FixtureHandler, transport
 
 class BatteryConfigServer(FixtureHandler):
     def respond(self):
+        if getattr(self.server, 'faults', {}).get(self.command):
+            fault = self.server.faults[self.command]
+            if fault == 'silent':
+                self.close_connection = True  # The connection ends without an answer.
+            else:
+                self.send_error(fault)
+            return
         if self.path == "/v1/config" and self.command == "GET":
             payload = self.server.configuration
         elif self.path == "/v1/config/devices/batteries" and self.command == "PUT":
@@ -156,6 +163,38 @@ class BatteryLimitsRequirements(unittest.TestCase):
             # A calculation that never ends does not hold the verification back forever.
             self.assertEqual(sync(1039), 4)
             self.assertEqual(sync(1040), 5)
+
+    def test_only_an_unanswered_verification_keeps_the_confirmation_for_a_limited_time(self):
+        """EOS may not answer while it calculates, and its health check does not reveal every run."""
+        other = {"max_soc_percentage": 100}
+        for name, faults, changed, kept in (
+                ("no answer", {"GET": "silent"}, {}, True),
+                ("HTTP error", {"GET": 503}, {}, False),
+                ("other values, write unanswered", {"PUT": "silent"}, other, False),
+                ("other values, write rejected", {"PUT": 422}, other, False)):
+            with self.subTest(name), temporary_project_directory() as directory:
+                config = Configuration(dict(DEFAULTS), Mock(), directory)
+                config.update({**config.daily,"battery_min_soc":30,"battery_max_soc":90}, manage_battery_limits=True)
+                data, active = self.configuration(), {}
+                with transport(eos=(BatteryConfigServer,{"configuration":data,"writes":[],"apply_write":True,"faults":active})):
+                    config.eos = EOS("http://eos")
+                    app = Controller(Mock(),config)
+
+                    def confirmed(seconds):
+                        app.sync_battery_limits(NOW+timedelta(seconds=seconds),seconds)
+                        self.assertEqual("battery_limits" in app.errors, app.battery_limits_confirmed is None)
+                        return app.battery_limits_confirmed is not None
+                    self.assertTrue(confirmed(0))
+                    data["devices"]["batteries"]["battery1"].update(changed)
+                    active.update(faults)
+                    self.assertEqual(confirmed(60), kept)
+                    if kept:
+                        # Counted from the last successful check, not from the last attempt.
+                        self.assertTrue(confirmed(899))
+                        self.assertFalse(confirmed(960))
+                        self.assertNotEqual(app.errors["battery_limits"], "EOSUnanswered")
+                    active.clear()
+                    self.assertTrue(confirmed(1000))
 
     def test_external_reset_is_detected_and_repaired_on_periodic_verification(self):
         with temporary_project_directory() as directory:

@@ -264,7 +264,7 @@ class EOSSync:
             self._sync_battery(desired, self.battery_revision), 'EOS battery limits sync')
 
     async def _sync_battery(self, desired, revision):
-        coordinator, app, error = self.coordinator, self.app, None
+        coordinator, app, corrected, error = self.coordinator, self.app, False, None
         if app.battery_limits_confirmed == desired:
             # Only a verification: EOS may have begun to calculate since its state was last read.
             await self._read_run_state()
@@ -274,7 +274,7 @@ class EOSSync:
                 self.battery_task = None
                 return
         try:
-            await coordinator.hass.async_add_executor_job(
+            corrected = await coordinator.hass.async_add_executor_job(
                 app.config.eos.set_battery_limits, app.config.options['battery_resource'], *desired)
         except Exception as caught:
             error = caught
@@ -284,13 +284,9 @@ class EOSSync:
             current = app.battery_limits_request()
             if revision == self.battery_revision and desired == current:
                 if error is None:
-                    app.battery_limits_confirmed = desired
-                    app.battery_limits_confirmed_at = datetime.now(timezone.utc)
-                    app.errors.pop('battery_limits', None)
+                    app.battery_limits_synced(desired, corrected, datetime.now(timezone.utc))
                 else:
-                    app.battery_limits_confirmed = None
-                    app.battery_limits_confirmed_at = None
-                    sync_failure(app, 'battery_limits', error)
+                    app.battery_limits_failed(desired, error, datetime.now(timezone.utc))
                 await coordinator.publish_snapshot()
             self.battery_task = None
             if revision != self.battery_revision or desired != current:

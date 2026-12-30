@@ -19,6 +19,7 @@ from custom_components.eos_energiezentrale.config_flow import check, ConfigFlow,
 from custom_components.eos_energiezentrale.const import DOMAIN, GROUPS
 from custom_components.eos_energiezentrale.coordinator import EnergyCoordinator
 from custom_components.eos_energiezentrale.diagnostics import async_get_config_entry_diagnostics
+from custom_components.eos_energiezentrale.energy.sdk.failures import EOSUnanswered
 from custom_components.eos_energiezentrale.energy.control.controller import Controller
 from custom_components.eos_energiezentrale.energy.control.settings import Configuration
 from custom_components.eos_energiezentrale.panel.frontend import websocket_request
@@ -1593,6 +1594,30 @@ class HomeAssistantRequirements(HomeAssistantCase):
                 app.config.eos.health.configure_mock(**health)
                 await verify()
                 self.assertIsNone(app.battery_limits_confirmed)
+
+    async def test_a_calculation_eos_does_not_report_keeps_the_battery_limits_confirmed(self):
+        """Without ``stage`` a run looks finished: EOS rounds its start down to the planning slot."""
+        app = Controller(Mock(), Configuration(dict(DEFAULTS), Mock(), self.directory))
+        app.config.eos = Mock()
+        app.config.battery_limits_managed = True
+        now, limits = datetime.now(timezone.utc), app.battery_limits_request()
+        app.config.eos.health.return_value = {'status': 'alive', 'energy-management': {
+            'start_datetime': (now - timedelta(minutes=5)).isoformat(),
+            'last_run_datetime': (now - timedelta(minutes=4)).isoformat()}}
+        sync = EnergyCoordinator(self.hass, self.entry, app).eos_sync
+        sync.battery_last_revision = sync.battery_revision
+        for error, age, kept in ((EOSUnanswered('busy'), 60, True), (EOSUnanswered('busy'), 901, False),
+                                 (OSError('rejected'), 60, False)):
+            with self.subTest(error=error, age=age):
+                app.battery_limits_confirmed = limits
+                app.battery_limits_confirmed_at = now - timedelta(seconds=age)
+                app.errors.pop('battery_limits', None)
+                app.config.eos.set_battery_limits.side_effect = error
+                sync.battery_last = float('-inf')
+                sync.schedule_battery()
+                await self.hass.async_block_till_done(wait_background_tasks=True)
+                self.assertEqual(app.battery_limits_confirmed, limits if kept else None)
+                self.assertEqual('battery_limits' in app.errors, not kept)
 
     async def test_eos_sync_failure_log_excludes_exception_details_and_repeated_retries(self):
         app = Controller(Mock(), Configuration(dict(DEFAULTS), Mock(), self.directory))
