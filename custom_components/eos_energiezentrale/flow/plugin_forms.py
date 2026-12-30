@@ -194,14 +194,21 @@ def keep_secrets(factory, values, stored, typed=None):
     return result
 
 
-def typed_secrets(factory, values, typed, error=None):
-    """What ``keep_secrets`` keeps on the next try of a rejected page: ``values`` when they hold a password, else
-    ``typed`` of an earlier try. A password the ``error`` rejects itself is not kept."""
-    refused = getattr(error, 'parameter', None)
-    secrets = [field.key for field in factory.configuration if field.kind == 'password']
-    if refused in secrets:
-        return typed if typed and typed.get(refused) != values.get(refused) else None
-    return values if any(values.get(key) for key in secrets) else typed
+def typed_secrets(factory, values, typed):
+    """What ``keep_secrets`` keeps on the next try of a page that is not saved: ``values`` when they hold a valid
+    password, else ``typed`` of an earlier try."""
+    given = {field.key: values[field.key] for field in factory.configuration
+             if field.kind == 'password' and values.get(field.key)}
+    return values if given and not any(_refused_alone(factory, key, given[key]) for key in given) else typed
+
+
+def _refused_alone(factory, key, value):
+    """Whether the plugin refuses this value whatever the other fields hold: they have their defaults here."""
+    try:
+        configured(factory, {key: value})
+    except (ValueError, TypeError, KeyError) as error:
+        return getattr(error, 'parameter', None) == key
+    return False
 
 
 def _passes_type_check(field, value):

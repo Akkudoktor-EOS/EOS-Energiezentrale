@@ -145,6 +145,23 @@ class HomeAssistantRequirements(HomeAssistantCase):
         self.assertEqual(saved({'advanced':{'password_env':'OTHER_SECRET'}}),'')
         self.assertEqual(saved({'advanced':{}},None),'')
 
+    def test_a_password_is_remembered_when_only_the_other_fields_have_no_valid_default(self):
+        from custom_components.eos_energiezentrale.energy.sdk.failures import PluginParameterError
+        from custom_components.eos_energiezentrale.energy.sdk.contracts import PluginField
+        from custom_components.eos_energiezentrale.energy.sdk.parameters import parameters
+        from custom_components.eos_energiezentrale.flow.plugin_forms import typed_secrets
+
+        class Box:
+            configuration = (PluginField('password', 'Password', 'password', required=False, default=''),
+                             PluginField('host', 'Host', 'text'))
+
+            def __init__(self, ha, params):
+                if len(parameters(self.configuration, params)['password']) < 4:
+                    raise PluginParameterError('Too short', 'password')
+
+        page = {'password': 'long enough', 'host': ''}
+        self.assertEqual(typed_secrets(Box, page, None), page)
+
     async def test_editing_an_ocpp_wallbox_keeps_its_password(self):
         from custom_components.eos_energiezentrale.flow.subentry_flows import VehicleFlow
         flow=VehicleFlow()
@@ -156,7 +173,7 @@ class HomeAssistantRequirements(HomeAssistantCase):
              patch.object(flow,'checked',new=AsyncMock(return_value={})),patch.object(flow,'save_vehicle',return_value='saved'):
             self.assertEqual(await flow.async_step_control({'charge_point_id':'cp1','phases':'1','max_current':10,'advanced':{}}),'saved')
         values=flow.data['wallbox_parameters']
-        self.assertEqual((values['password'],values['max_current']),('test-only-password',10))
+        self.assertEqual((values['password'],values['max_current'],values['id_tag']),('test-only-password',10,'EOS'))
 
     async def ocpp_tries(self, *tries, checked=()):
         """The errors of each try on the page of an OCPP wallbox with a stored password, and what is saved."""
@@ -210,6 +227,9 @@ class HomeAssistantRequirements(HomeAssistantCase):
                 ('too short and the port wrong after a valid one',
                  [{'password': new, 'advanced': bad}, {'password': 'short', 'advanced': bad}, {'advanced': bad}, {}],
                  [folded, {'password': 'value_rejected'}, folded, None], (new, env)),
+                ('too short and the name empty after a valid one',
+                 [{'password': new, 'advanced': bad}, {'password': 'short', 'charge_point_id': ''}, {}],
+                 [folded, {'charge_point_id': 'enter_text'}, None], (new, env)),
                 ('password too short', [{'password': 'short'}, {}],
                  [{'password': 'value_rejected'}, None], ('stored-password-1', env)),
                 ('nothing typed', [{'advanced': bad}, {}], [folded, None], ('stored-password-1', env))):
@@ -239,20 +259,36 @@ class HomeAssistantRequirements(HomeAssistantCase):
         values = flow.data['wallbox_parameters']
         self.assertEqual([values[key] for key in ('password', 'charge_point_id', 'port', 'phases')], ['new-password-0001', 'garage', 9001, '1'])
 
-    async def test_a_password_sent_while_eos_does_not_answer_is_kept_only_when_it_is_valid(self):
+    async def test_a_page_with_an_error_sent_while_eos_does_not_answer_shows_it_on_the_next_try(self):
         from custom_components.eos_energiezentrale.flow.subentry_flows import VehicleFlow
-        flow = VehicleFlow()
-        flow.hass, flow.handler, flow.context = self.hass, (self.entry.entry_id, 'vehicle'), {'source': 'reconfigure', 'language': 'de'}
-        flow.data = {'name': 'Auto', 'resource': 'ev1', 'capacity_wh': 60000, 'charging_efficiency': .9, 'max_current_a': 16,
-                     'max_phases': 3, 'wallbox_type': 'ocpp', 'wallbox_parameters': {'password': 'stored-password-1'}}
         page = {'charge_point_id': 'garage', 'max_current': 10, 'advanced': {'port': 9001, 'phases': '1'}}
-        with patch.object(flow, 'resources', new=AsyncMock(side_effect=[None, ['ev1'], ['ev1'], ['ev1']])), \
-             patch.object(flow, 'checked', new=AsyncMock(return_value={})), patch.object(flow, 'save_vehicle', return_value='saved'):
-            self.assertEqual((await flow.async_step_control({**page, 'password': 'short'}))['step_id'], 'control_unreadable')
-            again = browser_start(browser_view(await flow.async_step_control_retry()))
-            self.assertEqual((await flow.async_step_control(again))['errors'], {'password': 'value_rejected'})
-            self.assertEqual(await flow.async_step_control(again), 'saved')
-        self.assertEqual(flow.data['wallbox_parameters']['password'], 'stored-password-1')
+        bad_port = {**page, 'advanced': {'port': 80, 'phases': '1'}}
+        refused, folded = {'password': 'value_rejected'}, {'base': 'advanced_invalid'}
+        # Without an answer of EOS: what is typed before and on that page, the error shown then, the password saved.
+        for name, stored, before, unsent, shown, expected in (
+                ('too short', 'stored-password-1', None, {**page, 'password': 'short'}, refused, 'stored-password-1'),
+                ('too short after a valid one', None, {**bad_port, 'password': 'new-password-0001'},
+                 {**page, 'password': 'short'}, refused, 'new-password-0001'),
+                ('valid, the port wrong', None, None, {**bad_port, 'password': 'new-password-0001'}, folded, 'new-password-0001')):
+            with self.subTest(name=name):
+                flow = VehicleFlow()
+                flow.hass, flow.handler, flow.context = self.hass, (self.entry.entry_id, 'vehicle'), {'source': 'user', 'language': 'de'}
+                flow.data = {'name': 'Auto', 'resource': 'ev1', 'capacity_wh': 60000, 'charging_efficiency': .9, 'max_current_a': 16,
+                             'max_phases': 3, 'wallbox_type': 'ocpp', 'wallbox_parameters': {'password': stored} if stored else {}}
+                eos = AsyncMock(return_value=['ev1'])
+                with patch.object(flow, 'resources', new=eos), patch.object(flow, 'checked', new=AsyncMock(return_value={})), \
+                     patch.object(flow, 'save_vehicle', return_value='saved'):
+                    if before:
+                        self.assertEqual((await flow.async_step_control(before))['errors'], folded)
+                    eos.return_value = None
+                    self.assertEqual((await flow.async_step_control(unsent))['step_id'], 'control_unreadable')
+                    eos.return_value = ['ev1']
+                    form = await flow.async_step_control_retry()
+                    again = browser_start(browser_view(form))
+                    self.assertEqual((form['errors'], again['charge_point_id']), (shown, 'garage'))
+                    self.assertNotIn('short', str(again))
+                    self.assertEqual(await flow.async_step_control({**again, 'advanced': {**again['advanced'], 'port': 9001}}), 'saved')
+                self.assertEqual(flow.data['wallbox_parameters']['password'], expected)
 
     async def test_ocpp_configuration_has_translated_labels_and_does_not_start_a_server(self):
         from custom_components.eos_energiezentrale.flow.plugin_forms import plugin_fields, configured

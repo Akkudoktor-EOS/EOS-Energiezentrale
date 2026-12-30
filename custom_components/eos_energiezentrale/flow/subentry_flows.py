@@ -1100,7 +1100,7 @@ class VehicleFlow(DeviceFlow):
     wallbox_seed = None
     # A password typed on a control page that was rejected for another field: the form never shows it again.
     typed_wallbox = None
-    # The control page sent while EOS did not answer (values of the wallbox, whole page): shown again on the next try.
+    # The control page sent while EOS did not answer (values of the wallbox, whole page, error): shown again on the next try.
     unsent_control = None
     # EOS vehicles not taken by another vehicle, as read by the last ``resources`` call.
     eos_existing = ()
@@ -1364,15 +1364,20 @@ class VehicleFlow(DeviceFlow):
             if not errors:
                 return result
             user_input = None
-        hidden, submitted, rejected = WALLBOX_CONTROLS.get(wallbox, ()), None, None
+        hidden, submitted, accepted, rejected = WALLBOX_CONTROLS.get(wallbox, ()), None, None, None
         if user_input is not None:
             submitted = keep_secrets(factory, plugin_input(factory, user_input, None, hidden),
                                      self.data.get('wallbox_parameters'), self.typed_wallbox)
+            # Checked before EOS is asked: a page that comes back because EOS did not answer shows its error too.
+            try:
+                accepted = configured(factory, submitted)
+            except (ValueError, TypeError, KeyError) as error:
+                rejected = error
+            self.typed_wallbox = typed_secrets(factory, submitted, self.typed_wallbox)
         resources = await self.resources()
         if resources is None:
             if submitted is not None:
-                self.unsent_control = submitted, user_input
-                self.typed_wallbox = typed_secrets(factory, submitted, self.typed_wallbox)
+                self.unsent_control = submitted, user_input, rejected
             return await self.unreadable()
         # A wallbox with its own current or phases is not asked twice.
         own_current = next((field.key for field in factory.configuration
@@ -1381,18 +1386,19 @@ class VehicleFlow(DeviceFlow):
         if user_input is not None:
             data = dict(self.data)
             try:
+                if rejected is not None:
+                    raise rejected
                 resource = user_input.get('resource', data.get('resource') or resources[0])
                 if resource not in resources:
                     raise ValueError('Unknown EOS resource')
                 current = numeric(submitted.get(own_current)) if own_current else None
-                data.update(wallbox_parameters=configured(factory, submitted),
+                data.update(wallbox_parameters=accepted,
                             max_current_a=int(current) if current and 6 <= current <= 32 else
                             int(user_input.get('max_current_a', data['max_current_a'])),
                             max_phases=int(submitted['phases'] if own_phases and submitted.get('phases') in ('1', '3')
                                            else user_input.get('max_phases', data['max_phases'])),
                             resource=resource)
             except (ValueError, TypeError, KeyError) as error:
-                rejected = error
                 configuration_failure(self, 'vehicle_parameters', error, wallbox)
                 errors = plugin_field_errors(factory, submitted, error, None, hidden)
             if not errors:
@@ -1403,9 +1409,11 @@ class VehicleFlow(DeviceFlow):
             if not errors:
                 self.data = data
                 return self.save_vehicle()
-            self.typed_wallbox = typed_secrets(factory, submitted, self.typed_wallbox, rejected)
-        values, given = (submitted, user_input) if submitted is not None else (
-            self.unsent_control or (self.data.get('wallbox_parameters', {}), {}))
+        values, given = submitted, user_input
+        if submitted is None:
+            values, given, rejected = self.unsent_control or (self.data.get('wallbox_parameters', {}), {}, None)
+            if rejected is not None and not errors:
+                errors = plugin_field_errors(factory, values, rejected, None, hidden)
         given = {**self.data, **given}
         suggestions = await self.wallbox_suggestions(factory, values) if self.sequence else {}
         fields = plugin_fields(factory, values, None, suggestions, hidden, self.exists if self.sequence else None)

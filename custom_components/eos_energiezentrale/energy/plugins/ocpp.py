@@ -39,7 +39,7 @@ class OCPPWallbox(WallboxDriver):
 
     def __init__(self, ha, params):
         self.settings = values = parameters(self.configuration, params)
-        # First: a page rejected for another field remembers the password, so it has to be a valid one.
+        # First: its field is always visible, those checked below may be in a folded section.
         if values['password'] and not 16 <= len(values['password']) <= 200:
             raise PluginParameterError('OCPP password must contain 16 to 200 characters', 'password')
         try:
