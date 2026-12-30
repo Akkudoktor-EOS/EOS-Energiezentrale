@@ -847,7 +847,7 @@ DC-Leistungsdefinition und Rückgabe an die Automatik stehen in
 
 Auch die Netzanschlussleistung kann dieses Plugin über den am GEN24 angebundenen
 Primärzähler liefern (Gateway-Unit-ID üblicherweise 200). Dafür den Netzsensor unter
-**Konfigurieren → Quellsensoren** leeren. Allgemein gilt für Messwerte: Ein explizit
+**Konfigurieren → Messwerte des Hauses** leeren. Allgemein gilt für Messwerte: Ein explizit
 gewählter Sensor hat Vorrang; ohne Sensor kann ein Plugin mit entsprechender
 Messfähigkeit einspringen. Fehlt beides, nennt das Panel die fehlende Konfiguration.
 Ein vorübergehender Ausfall einer eingerichteten Quelle wird separat angezeigt.
@@ -2753,7 +2753,7 @@ In den Fahrzeugkarten gilt dieselbe Darstellung für jedes Auto einzeln.
   höchstens 11 kW. Bei fester Phasenanzahl wird diese berücksichtigt, bei einem
   einphasigen Fahrzeug (`max_phases` = 1) eine Phase; bei mehreren Fahrzeugen werden
   deren Bezugsleistungen addiert.
-- **Wärmepumpe:** optional unter **Konfigurieren → Sensoren** eine Entität für die
+- **Wärmepumpe:** optional unter **Konfigurieren → Messwerte des Hauses** eine Entität für die
   Leistungsauslastung (`heat_load_entity`) und die Skalierung (`heat_load_scale`:
   `percent` für 0–100, `factor` für 0–1) auswählen. Ohne Entität bleibt der bisherige
   Ring unverändert. Ungültige Werte werden nicht als 0 interpretiert; bei fehlenden
@@ -2781,7 +2781,7 @@ Die frühere pauschale Anzeige `EOS Energiezentrale · /api/language` wurde entf
 ### Wetter im Energieflussdiagramm
 
 Unter **Einstellungen → Geräte & Dienste → EOS Energiezentrale → Konfigurieren →
-Quellsensoren** kann eine optionale `weather.*`-Entität ausgewählt werden. Das
+Messwerte des Hauses** kann eine optionale `weather.*`-Entität ausgewählt werden. Das
 Diagramm zeigt deren aktuelle Wetterlage und Temperatur (°C, °F oder K).
 Ohne Auswahl wird die alphabetisch erste verfügbare Wetterentität verwendet;
 ohne Wetterentität bleibt die Anzeige verborgen. Nicht verfügbare oder länger
