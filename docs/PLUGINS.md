@@ -1379,7 +1379,8 @@ die Fahrzeugdatenquelle konfigurieren.
 1. Ein eigenes Passwort mit 16–200 Zeichen wählen und im Plugin-Feld
    **OCPP-Passwort** hinterlegen. Es wird in der HA-Konfiguration gespeichert,
    aber nie als Vorgabewert an den Dialog zurückgegeben; bleibt das Feld beim
-   Bearbeiten leer, gilt das gespeicherte Passwort weiter. Wer den Namen der
+   Bearbeiten leer, gilt das gespeicherte Passwort weiter, nach einem Fehler in einem
+   anderen Feld das zuletzt gültig eingegebene. Wer den Namen der
    Umgebungsvariablen ändert, entfernt es. Alternativ das Passwortfeld leer lassen und in der HA-Prozessumgebung
    die Variable `EOS_OCPP_PASSWORD` setzen; der Variablenname ist konfigurierbar.
    Ein Eintrag in `secrets.yaml` legt keine Prozessumgebungsvariable an.

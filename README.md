@@ -422,7 +422,7 @@ Steuerung für ein Gerät eingeschaltet wird.
 
 | Seite | Fragt | Hinweis |
 |---|---|---|
-| Mit EOS verbinden | Adresse von EOS | Die Seite sagt, was EOS ist. Hat Home Assistant EOS schon im Netz gefunden (siehe [EOS automatisch finden](#eos-automatisch-finden)), steht dessen Adresse im Feld. Sonst sucht die Einrichtung EOS unter `http://homeassistant.local:8503`, `http://localhost:8503` und `http://eos:8503` und trägt nur eine Adresse ein, unter der EOS antwortet; findet sie keins, verweist sie auf die Installationsanleitungen von EOS. |
+| Mit EOS verbinden | Adresse von EOS | Die Seite sagt, was EOS ist. Hat Home Assistant EOS schon im Netz gefunden (siehe [EOS automatisch finden](#eos-automatisch-finden)), steht dessen Adresse im Feld. Sonst sucht die Einrichtung EOS zuerst als Add-on unter seiner internen Adresse (`http://ec9bffb2-eos:8503`, lokal installiert `http://local-eos:8503`), dann unter `http://eos:8503`, `http://homeassistant.local:8503` und `http://localhost:8503` und trägt nur eine Adresse ein, unter der EOS antwortet; findet sie keins, verweist sie auf die Installationsanleitungen von EOS. |
 | Messwerte des Hauses | Solarleistung, Netzleistung, Hausverbrauch | Nur wenn das Energie-Dashboard keine Leistungssensoren nennt und Home Assistant passende Messwerte kennt; sonst entfällt die Seite. Nennt das Dashboard mehrere Solaranlagen, fragt die Seite nach einem Sensor mit ihrer gesamten Leistung, auch wenn eine davon keinen Leistungssensor hat. Anlagen, die nur aus importierten Statistiken bestehen, zählen dabei nicht. Die übrigen Werte des Dashboards werden ohne Frage übernommen und in der Zusammenfassung genannt. Ohne Messwerte rechnet EOS mit dem Jahresverbrauch. |
 | Dein Zuhause | Standort, Stromverbrauch im Jahr | Standort aus Home Assistant vorbelegt. |
 | Deine Solaranlage | Größe in kWp, Himmelsrichtung, Dachneigung, „noch eine Dachfläche“ | Keine Solaranlage: Feld leer lassen. Dann gibt es keine PV-Vorhersage und keine Frage nach der Einspeisung. „Ja“ mit 0 kWp gibt es nicht. Flächen, die EOS schon hat, bleiben mit allen Angaben (Verluste, Horizont, Leistungsgrenze) erhalten; **Bisherige Flächen ersetzen** korrigiert eine Eingabe, statt eine weitere Fläche anzulegen. |
@@ -724,6 +724,18 @@ Add-on-Build `0.3.0.dev2611122196862169`.
 Die EOS-Ressource eines Fahrzeugs gehört zum Fahrzeug: **Fahrzeug hinzufügen** bzw.
 **Neu konfigurieren → Steuerung der Wallbox** bietet eine neue ID oder ein in EOS vorhandenes
 Fahrzeug zur Auswahl.
+
+Läuft EOS als Add-on, ist `http://ec9bffb2-eos:8503` die beste Adresse. Sie gilt nur innerhalb von Home
+Assistant und braucht keinen veröffentlichten Port. Nutzt sonst nichts die API von EOS über das Netz, kannst
+du den Port schließen, denn EOS hat keine Anmeldung:
+
+1. Unter **Konfigurieren → Verbindung** `http://ec9bffb2-eos:8503` eintragen und speichern. Bestehende
+   Einträge behalten sonst ihre bisherige Adresse.
+2. Beim Add-on EOS unter **Konfiguration → Netzwerk** das Feld für `8503/tcp` leeren, speichern und das
+   Add-on neu starten.
+
+`ec9bffb2` steht für das Repository `https://github.com/Akkudoktor-EOS/EOS`. Bei einem Fork oder einer
+anders geschriebenen Adresse (etwa mit `.git`) lautet es anders; den Hostnamen zeigt die Seite des Add-ons.
 
 Die Adresse enthält nur Schema, Host und gegebenenfalls Port, beispielsweise
 `http://192.168.178.56:8503`. Pfade wie `/v1/config` werden von der Integration
@@ -2800,7 +2812,8 @@ Oberfläche neu laden.
 
 Ohne Passwort-Umgebungsvariable speichert Home Assistant das eingegebene Passwort in
 seinem Konfigurationseintrag. Es wird beim späteren Öffnen des Formulars nicht
-wieder angezeigt; ein leeres, nicht übermitteltes Feld behält das Passwort bei.
+wieder angezeigt; ein leeres, nicht übermitteltes Feld behält das Passwort bei, nach einem
+Fehler in einem anderen Feld das zuletzt eingegebene.
 Vorhandene Backups und Logdateien werden durch die Migration nicht bereinigt.
 
 Alternativ stellt der Administrator das Passwort vor dem Start des
