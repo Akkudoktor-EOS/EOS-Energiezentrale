@@ -1881,6 +1881,24 @@ class GridFee(Tariffs):
         self.assertEqual([(row['start_time'][:5], row['value']) for row in windows],
                          [('00:00', .2386), ('06:00', .31), ('17:00', .3576), ('21:00', .31)])
 
+    async def test_a_tibber_token_typed_with_a_wrong_home_is_used_once_the_home_is_right(self):
+        for provider, first in (('ElecPriceFixed', 'Trag deinen Token ein.'),
+                                ('ElecPriceTibber', 'EOS hat schon einen Token. Lass das Feld leer, um ihn zu behalten.')):
+            with self.subTest(provider=provider):
+                self.backend.current['elecprice'] = {'provider': provider, **(
+                    {'tibber': {'access_token': 'tibber_pat_old'}} if provider == 'ElecPriceTibber' else {})}
+                result = await self.step(await self.until_tariff(), {'kind': 'tibber'})
+                self.assertEqual(result['description_placeholders']['token'], first)
+                result = await self.step(result, {'tibber_token': 'tibber_pat_new', 'home_id': 'Haus 1'})
+                self.assertEqual(result['errors'], {'home_id': 'tibber_home_invalid'})
+                self.assertEqual(result['description_placeholders']['token'],
+                                 'Dein zuletzt gültig eingegebener Token ist gemerkt. Lass das Feld leer, um ihn zu verwenden.')
+                result = await self.step(result, {})
+                result = await self.step(result, {'next_step_id': 'grid_fee_none'})
+                result = await self.apply(await self.step(result, {'kind': 'none'}))
+                self.assertEqual(self.backend.current['elecprice']['tibber']['access_token'], 'tibber_pat_new')
+                self.manager.async_abort(result['flow_id'])
+
     async def test_with_tibber_module_3_says_it_is_not_added(self):
         self.backend.current['elecprice'] = {'provider': 'ElecPriceFixed'}
         result = await self.step(await self.until_grid_fee('tibber'), {'next_step_id': 'grid_fee_modul3'})
@@ -2044,3 +2062,37 @@ class ClearedOptions(HomeAssistantCase):
         values = {**entry_options(self.entry), **stored}
         self.assertNotIn('weather_entity', schema_for('house_sensors', values)(
             {key: values[key] for key in ('grid_power_sign', 'heat_load_scale', 'backup_active_state', 'backup_inactive_state')}))
+
+    async def test_a_password_typed_before_another_field_is_corrected_is_saved(self):
+        """The form never shows the password again: the page is sent without it once the address is right."""
+        from custom_components.eos_energiezentrale.config_flow import OptionsFlow
+        site = {'influx_url': 'http://influx:8086', 'influx_database': 'homeassistant', 'influx_user': 'reader'}
+        wrong = {**site, 'influx_url': 'influx'}
+        for name, stored, tries, expected in (
+                ('stored password replaced', {'influx_password': 'old'}, [{**wrong, 'influx_password': 'new'}, site], ('new', '')),
+                ('from the variable to a password', {'influx_password': '', 'influx_password_env': 'EOS_INFLUX'},
+                 [{**wrong, 'influx_password': 'new'}, wrong, site], ('new', '')),
+                ('variable left in the field', {'influx_password': '', 'influx_password_env': 'EOS_INFLUX'},
+                 [{**site, 'influx_password': 'new', 'influx_password_env': 'EOS_INFLUX'}, site], ('new', '')),
+                ('variable kept after the hint', {'influx_password': '', 'influx_password_env': 'EOS_INFLUX'},
+                 [{**wrong, 'influx_password': 'new', 'influx_password_env': 'EOS_INFLUX'}, {**site, 'influx_password_env': 'EOS_INFLUX'}],
+                 ('', 'EOS_INFLUX')),
+                ('corrected once more', {'influx_password': 'old'},
+                 [{**wrong, 'influx_password': 'new'}, {**site, 'influx_password': 'newer'}], ('newer', '')),
+                ('variable after all', {'influx_password': 'old'},
+                 [{**wrong, 'influx_password': 'new'}, {**site, 'influx_password_env': 'EOS_INFLUX'}], ('', 'EOS_INFLUX')),
+                ('nothing typed', {'influx_password': 'old'}, [wrong, site], ('old', ''))):
+            with self.subTest(name=name):
+                self.hass.config_entries.async_update_entry(self.entry, options={**self.entry.options, 'influx_password_env': '', **stored})
+                flow = OptionsFlow()
+                flow.hass, flow.handler = self.hass, self.entry.entry_id
+                flow.context = {'entry_id': self.entry.entry_id, 'language': 'de'}
+                for given in tries[:-1]:
+                    form = await flow.async_step_history(given)
+                    self.assertEqual((form['type'], form['errors']), ('form', {'influx_password_env': 'influx_password_choice'}
+                                     if given.get('influx_password') and given.get('influx_password_env') else {'base': 'invalid_config'}))
+                    self.assertIsNone(suggested(form_fields(form)['influx_password'][0]))
+                result = await flow.async_step_history(tries[-1])
+                self.assertEqual(result['type'], 'create_entry')
+                values = {**entry_options(self.entry), **result['data']}
+                self.assertEqual((values['influx_password'], values['influx_password_env']), expected)
