@@ -15,7 +15,7 @@ from ..sdk.contracts import BatteryCommand
 from ..model.domain import (
     battery_command, current_for_power, current_instruction, estimate_soc, house_only, plan_series,
     plan_valid, pv_budget, vehicle_within_import_limit, within_import_limit,
-    THREE_PHASES_HOLD_S, VEHICLE_READING_WAIT_S,
+    GRID_CHARGE_HOLD_S, SHORT_CHARGE_HOLD_S, THREE_PHASES_HOLD_S, VEHICLE_READING_WAIT_S,
 )
 from ..sdk.planning import external_planning
 from ..sdk.values import instant
@@ -243,6 +243,8 @@ class Controller:
         self.commanded_car_w = None
         # Monotonic time of the last change of the charging power by the import limit, None without one.
         self.car_limited_at = None
+        # Monotonic time of the last start of the charge, and how long the limit holds the vehicle after a stop.
+        self.car_started_at, self.car_hold_s = None, GRID_CHARGE_HOLD_S
         # Monotonic time of the last change to one phase by the import limit.
         self.phases_cut_at = None
         # Display, history and accounting only; never a control input.
@@ -848,7 +850,8 @@ class Controller:
 
         def limited(changed_s):
             return within_import_limit(command, self.import_limit(), *readings, reserved,
-                                       current=self.storage_power.charge_w, changed_s=changed_s)
+                                       current=self.storage_power.charge_w, changed_s=changed_s,
+                                       pv_charge_w=self.config.options['battery_charge_w'])
         result = limited(self.storage_power.changed_seconds(now))
         self.import_cut = import_cut(command, result, limited(None), None not in readings)
         return result
@@ -2265,7 +2268,8 @@ class Controller:
         # Only what the grid reading contains is free again; storage charging under way is not.
         importable = (self.metered_car(box, sample) + self.import_limit() - grid - 100
                       - self.storage_increase(live.get('battery_charge'), now, grid))
-        hard = min(limit, max(0, importable - self.storage_power.metered_discharge(discharge, sample)))
+        free = max(0, importable - self.storage_power.metered_discharge(discharge, sample))
+        hard = min(limit, free)
         if supported:
             # The storage may go on discharging, but it follows a start only after a while.
             hard = min(limit, max(0, min(importable, box.watts-grid+live['battery_charge']
@@ -2317,10 +2321,11 @@ class Controller:
                 # The grid reading may contain the charge, the wallbox does not report it yet: it is no
                 # other load that the charge has to make room for.
                 others = importable - self.metered_car(box, sample) - self.storage_power.metered_discharge(discharge, sample)
-                hard = max(hard, min(limit, current, current + others))
+                free = max(free, min(limit, current, current + others))
             one_phase = self.phases_cut_at is not None and clock - self.phases_cut_at < THREE_PHASES_HOLD_S
-            hard = vehicle_within_import_limit(
-                hard, current, None if self.car_limited_at is None else clock - self.car_limited_at)
+            # The margin is for the import, not for the greatest power of the vehicle.
+            hard = min(limit, vehicle_within_import_limit(
+                free, current, None if self.car_limited_at is None else clock - self.car_limited_at, self.car_hold_s))
             restricted = hard < wanted
             if not restricted:
                 self.car_limited_at = None
@@ -2386,6 +2391,10 @@ class Controller:
             self.note_car_pause('below_minimum_power', box)
             if restricted and (box.enabled or current or self.phase_target is not None):
                 self.car_limited_at = clock
+                if current:
+                    short = (fixed_current and self.car_started_at is not None
+                             and clock - self.car_started_at < GRID_CHARGE_HOLD_S)
+                    self.car_hold_s = SHORT_CHARGE_HOLD_S if short else GRID_CHARGE_HOLD_S
             self.stop_car(box, grid)
             self.release_car(0)
             self.pv_session = False
@@ -2404,6 +2413,8 @@ class Controller:
             released = amps*phase*voltage
             before = self.metered_car(box, sample)
             reserved = (self.commanded_car_w, self.car_before_w, self.last_write, self.car_reduced_at, self.car_reduced_w)
+            if not self.commanded_car_w:
+                self.car_started_at = clock
             if released > (self.commanded_car_w or 0):
                 # Reserved before it is sent: without an answer the start may still have arrived.
                 self.release_car(released, before, self.command_time(now))

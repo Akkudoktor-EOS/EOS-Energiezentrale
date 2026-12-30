@@ -3,7 +3,7 @@
 ## EOS-Verbindung
 
 Die Basisadresse enthält nur Schema, Host und Port, zum Beispiel
-`http://homeassistant.local:8503`. Kein `/v1/config` anhängen.
+`http://homeassistant.local:8503`, beim Add-on `http://ec9bffb2-eos:8503`. Kein `/v1/config` anhängen.
 Die Verbindung wird bei der Einrichtung mit `GET /v1/config` geprüft.
 Ein Optimierungsplan darf beim Start noch fehlen; Live-Werte bleiben dann nutzbar.
 Ressourcen heißen standardmäßig `battery1` und `ev1` und müssen unterschiedlich sein.
@@ -147,7 +147,9 @@ Befehl gleich. Ausschalten der Speicherregelung gibt den Speicher weiterhin ganz
 `grid_limit_w` begrenzt den gesamten Netzbezug. Fahrzeuge und das Netzladen des Speichers
 teilen sich die Grenze. EOS kennt sie nicht und plant das Netzladen weiter mit voller
 Leistung; die Energiezentrale kürzt den Befehl auf das, was die übrigen Lasten übrig lassen.
-Ohne frischen Netzmesswert wird der Speicher nicht aus dem Netz geladen.
+Bleibt für das Netzladen nichts übrig, hält der Speicher: Er entlädt nicht, PV darf ihn aber weiter
+laden, wie EOS es plant. Fehlt während einer geplanten Netzladung ein frischer Messwert von Netz oder
+Speicher, wird der Speicher gar nicht geladen, auch nicht aus PV.
 
 Geräte und Netzzähler melden zu verschiedenen Zeiten. Kurz nach einem Befehl kann das Gerät
 schon die neue Leistung zeigen und der Zähler noch die alte, oder umgekehrt. Damit dieselbe
@@ -200,7 +202,8 @@ einer Kürzung bis zu 5 Minuten Ladeleistung ungenutzt.
 Für Fahrzeuge beim Schnell- und Planladen gilt dieselbe Haltezeit (`vehicle_within_import_limit`):
 Kürzen, Stoppen und der Wechsel auf eine Phase wirken sofort. Hat die Grenze die Ladeleistung
 verändert, folgen Erhöhung und Neustart frühestens 300 s später und bleiben 300 W unter der Grenze
-(`VEHICLE_IMPORT_MARGIN_W`). Hat sie auf eine Phase gekürzt, kommen drei Phasen beim Schnell- und
+(`VEHICLE_IMPORT_MARGIN_W`). Der Abstand gilt nur zur Netzbezugsgrenze: Ist genug Leistung frei, lädt
+das Auto wieder mit voller Leistung. Hat die Grenze auf eine Phase gekürzt, kommen drei Phasen beim Schnell- und
 Planladen frühestens nach 15 Minuten zurück (`THREE_PHASES_HOLD_S`), weil jeder Wechsel das Laden
 unterbricht. Bei im Mittel 4,5 kW freier Leistung, 4,14 kW dreiphasiger Mindestleistung und einer um
 ±800 W schwankenden Hauslast startet die Wallbox so in der Simulation etwa 12- bis 16-mal statt rund
@@ -213,7 +216,12 @@ Maßgeblich ist die zuletzt befohlene Leistung, auch wenn die Wallbox ihre Freig
 meldet. Ist auch ihr Leistungswert noch älter als der letzte Befehl, kürzt die Regelung das eigene
 Laden bis zu 90 s lang (`VEHICLE_READING_WAIT_S`) nicht, nur weil der Netzzähler es schon enthält;
 liegt der Netzbezug über der Grenze, kürzt sie sofort. Bei einer Wallbox, die nur ein- und
-ausschalten kann, zählt ihre volle Leistung, sobald der Plan sie einschaltet.
+ausschalten kann, zählt ihre volle Leistung, sobald der Plan sie einschaltet. Stoppt die Grenze sie
+weniger als 5 Minuten nach dem Start, startet sie erst nach 15 statt 5 Minuten wieder
+(`SHORT_CHARGE_HOLD_S`), sonst würde eine schnell schwankende Hauslast nahe der Grenze das Schütz alle
+paar Minuten für wenige Sekunden Laden schalten. In der Simulation (17.250 W Grenze, 5,9 kW ± 800 W
+Hauslast alle 5 s) sind es so etwa 4 statt 11 Starts pro Stunde. Dafür wartet das Auto auch dann bis zu
+15 Minuten, wenn vorher wieder genug Leistung frei ist.
 
 ## Einspeisesperre bei negativem Preis
 
@@ -223,8 +231,8 @@ Energiezentrale liest dafür den Einspeisetarif aus EOS (feste Vergütung oder d
 wird (auch im Probebetrieb). Ist der Preis im aktuellen Zeitabschnitt negativ, oder beginnt in
 den nächsten 120 Sekunden ein negativer Abschnitt (der Speicher-Baustein braucht Zeit zum
 Umschalten), trägt der Speicherbefehl `export_allowed=False`; ein geplantes Entladen ins Netz
-wird zu `limits`. Die Sperre endet am ersten Abschnitt, der nicht negativ ist. Bei einer festen,
-nicht negativen Vergütung sperrt sie nie.
+wird zu `limits`. Die Sperre endet am ersten Abschnitt, der nicht negativ ist. Bei einer festen
+Vergütung sperrt sie nur, wenn diese nach Abzug der in EOS eingetragenen Einspeisegebühr negativ ist.
 
 - Ein Speicher-Baustein, der die Einspeisung sperren kann (derzeit `solarassistant`), setzt dafür
   seine Einstellungen. Alle anderen Bausteine bekommen den Befehl nie; das Panel zeigt dann den
