@@ -42,6 +42,8 @@ SECRET_NAMES = {'token', 'access_token', 'api_key', 'apikey', 'password', 'passw
 SECRET_SUFFIXES = ('_token', '_password', '_secret', '_api_key', '_apikey')
 TIBBER_TOKEN = re.compile(r'[A-Za-z0-9_.:+/=-]{8,512}\Z')
 TIBBER_HOME = re.compile(r'[A-Za-z0-9-]{0,64}\Z')
+# Rated power [W] a new inverter starts with when neither its power nor a solar system is known.
+START_INVERTER_W = 10000
 PLANE_FIELDS = ('name', 'peakpower', 'surface_tilt', 'surface_azimuth', 'inverter_paco', 'loss')
 MAX_PRICE_ZONES = 12
 DAY_S = 86400
@@ -419,7 +421,7 @@ class EOSSetup:
                 'devices': rows,
                 'inverter_id': inverter_id,
                 'inverter_profile': inverter.get('inverter_profile', 'generic-hybrid'),
-                'inverter_power_w': inverter.get('effective_nominal_power_w') or 10000,
+                'inverter_power_w': inverter.get('effective_nominal_power_w') or START_INVERTER_W,
                 'horizon_hours': horizon_settings(current.get('optimization'))[0] or 24,
                 'prediction_hours': max(72, current.get('prediction', {}).get('hours') or 0),
                 'interval_seconds': min(current.get('ems', {}).get('interval') or 300, MAX_INTERVAL_S),
