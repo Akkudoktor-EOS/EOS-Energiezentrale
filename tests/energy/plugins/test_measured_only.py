@@ -4,6 +4,7 @@ import json
 from unittest.mock import Mock
 
 import pytest
+from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.eos_energiezentrale.const import DEFAULTS
 from custom_components.eos_energiezentrale.energy.control.drivers import BATTERY_DRIVERS, WALLBOX_DRIVERS
@@ -167,6 +168,70 @@ def test_an_unsuitable_limit_entity_is_named_and_nothing_is_written(unit, minimu
     view = view_state({'errors': {'runtime': 'x'}, 'error_details': {'runtime': details}}, NOW)
     assert next(item for item in view['notices'] if item['code'] == 'runtime')['message'] == 'notice.runtime_' + reason
     assert ha.commands == []
+
+
+@pytest.mark.parametrize('maximum', [4.6, 9.6, 10.6])
+def test_no_limit_exceeds_the_highest_value_of_an_entity_with_decimal_steps(maximum):
+    battery, ha = measured_storage(**CONTROL, mode_map=SHARED)
+    for entity in ('number.charge', 'number.discharge'):
+        ha.rows[entity] = row(0, 'kW', min=0, max=maximum, step=.1)
+    battery.apply(BatteryCommand('limits', 50000, 0), ha.rows)
+    battery.release(ha.rows)
+    written = [value for entity, value in ha.commands if entity.startswith('number.')]
+    assert written and all(value <= maximum for value in written)
+    assert limits_of(ha) == pytest.approx((maximum, maximum))
+
+
+def test_a_device_that_rounds_the_highest_value_down_to_a_step_confirms_the_release():
+    battery, ha = measured_storage(**CONTROL, mode_map=SHARED)
+    ha.rows['number.charge'] = row(0, 'W', min=0, max=5050, step=100)
+    write = ha.set
+    ha.set = lambda entity, value: write(entity, 5000 if entity == 'number.charge' else value)
+    battery.release(ha.rows)
+    assert limits_of(ha) == (5000, 5000)
+
+
+@pytest.mark.parametrize('failing,other,parameter', [('number.charge', 'number.discharge', 'charge_limit'),
+                                                     ('number.discharge', 'number.charge', 'discharge_limit')])
+def test_a_limit_refused_by_home_assistant_does_not_keep_the_other_one_and_is_named(failing, other, parameter):
+    battery, ha = measured_storage(**CONTROL, mode_map=SHARED)
+    write = ha.set
+
+    def refuse(entity, value):
+        if entity == failing:
+            raise HomeAssistantError('modbus write failed')
+        write(entity, value)
+
+    ha.set = refuse
+    with pytest.raises(HomeAssistantError) as refused:
+        battery.release(ha.rows)
+    assert float(ha.rows[other]['state']) == 5000
+    assert refused.value._plugin_failure_context['parameter'] == parameter
+
+
+@pytest.mark.parametrize('unit,minimum', [(None, 0), ('W', 500)])
+def test_control_that_never_worked_for_an_unsuitable_entity_can_be_switched_off(unit, minimum):
+    options = measured_site({'soc': 'sensor.soc', 'battery_power': 'sensor.battery_power', **CONTROL, 'mode_map': SHARED})
+    rows = {**storage_rows(0), **wallbox_rows(), 'sensor.pv': row(3000, 'W'), 'sensor.grid': row(-2000, 'W'),
+            'sensor.house': row(1000, 'W')}
+    for entity in ('number.charge', 'number.discharge'):
+        rows[entity] = row(1000, unit, min=minimum, max=5000, step=10)
+    ha = EntityHA(rows)
+    ha.states = lambda: {key: dict(value) for key, value in rows.items()}
+    with temporary_project_directory() as directory:
+        app = create_controller(ha, options, directory)
+        app.config.eos = Mock()
+        app.config.eos.solution.return_value = {}
+        app.config.eos.plan.return_value = {'generated_at': NOW.isoformat(),
+                                            'instructions': [instruction(NOW, 'NON_EXPORT')]}
+        app.set_control(battery=True)
+        app.set_armed(True)
+        with pytest.raises(ValueError) as refused:
+            app.tick(NOW, 0)
+        assert failure_details(refused.value)['reason'].startswith('limit_')
+        app.set_armed(False)
+        app.tick(NOW + timedelta(seconds=30), 30)
+        assert not app.owned and 'release' not in app.errors
 
 
 def test_a_mapping_with_an_unknown_mode_or_a_value_that_is_no_text_is_rejected():

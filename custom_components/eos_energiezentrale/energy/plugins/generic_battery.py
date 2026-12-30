@@ -5,7 +5,7 @@ or as two sensors for charging and discharging. Without the mode selection and b
 battery is measured and planned by EOS but never controlled (no charge or discharge limit feature);
 the same holds while the mode mapping names no option for the normal mode or for the limits.
 """
-from math import floor, inf
+from math import floor
 
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryReading, Measurement, PluginField, PluginInfo,
@@ -156,11 +156,35 @@ class GenericBattery(BatteryDriver):
         scale = UNITS[attrs["unit_of_measurement"]]
         maximum,minimum,step = (number(attrs[key]) for key in ("max","min","step"))
         # A minimum above 0 is the lowest limit the device takes: it stands for "blocked".
-        target = max(minimum,floor(min(maximum,watts/scale)/step+1e-9)*step)
+        # Capped again: decimal steps can round to slightly more than max (10.6 kW), which Home Assistant refuses.
+        target = min(maximum,max(minimum,floor(min(maximum,watts/scale)/step+1e-9)*step))
         if abs(float(row["state"])-target)>=step/2:
             self._operation_context['stage']='write_confirmation'
             self.ha.set(entity,target)
             confirmed_state(self.ha,entity,lambda value:number(value.get("state")) is not None and abs(float(value["state"])-target)<step/2)
+
+    def _lift(self,key):
+        """Set a limit to the highest value of its entity.
+
+        ``max`` is already in the unit of the entity. An entity that apply refuses (unit, range) can
+        therefore still be handed back; otherwise control would stay owned without ever having written.
+        """
+        entity = self.ids[key]
+        self._operation_context={'stage':'control_bounds','parameter':'charge_limit' if key=='pv_limit' else key}
+        row = self.ha.state(entity)
+        attrs = row.get("attributes",{})
+        maximum,step = number(attrs.get("max")),number(attrs.get("step"))
+        if maximum is None or number(row.get("state")) is None:
+            raise ValueError("Battery power limit unavailable")
+        # A device may round a max between two steps down to the lower one.
+        lowest = floor(maximum/step+1e-9)*step-step/2 if step is not None and step>0 else maximum
+        def lifted(value):
+            state = number(value.get("state"))
+            return state is not None and state>=lowest
+        if not lifted(row):
+            self._operation_context['stage']='write_confirmation'
+            self.ha.set(entity,maximum)
+            confirmed_state(self.ha,entity,lifted)
 
     @plugin_operation('apply')
     def _apply(self,command,states):
@@ -181,8 +205,11 @@ class GenericBattery(BatteryDriver):
         # The normal mode follows the limits as well: the last ones would keep the storage restricted.
         errors = []
         for key in ("pv_limit","discharge_limit"):
-            try: self._power(self.ids[key],inf)
-            except (OSError,ValueError,RuntimeError) as error: errors.append(error)
+            try: self._lift(key)
+            except Exception as error:  # Home Assistant's service errors share no narrower base class.
+                # Kept per limit: the next one replaces the context.
+                error._plugin_failure_context = dict(self._operation_context)
+                errors.append(error)
         if errors: raise errors[0]
 
 PLUGINS = (GenericBattery,)
