@@ -170,11 +170,10 @@ Die Übertragung der Messwerte an EOS (Ladestand und Leistung von Speicher und
 Fahrzeugen) schickt alle Werte in einem Aufruf (`PUT /v1/measurement/dataframe`),
 meldet Fehler als Warnung `eos_measurements` und wiederholt den Aufruf nach
 einer Minute. Rechnet EOS gerade, gilt eine Zeitüberschreitung nicht als Fehler: Die
-Energiezentrale wartet dann höchstens 5 Sekunden auf die Antwort, versucht es während
-der Berechnung nicht erneut und sendet die Werte, sobald EOS fertig ist (DEBUG
-`EOS measurements postponed while EOS calculates`). Als laufend gilt die zuletzt
-gemeldete Berechnung auch dann, wenn EOS die Statusabfrage währenddessen nicht
-beantwortet, höchstens aber 15 Minuten. Bietet EOS keine Mess-API, steht einmalig
+Energiezentrale versucht es nach einer Minute erneut, spätestens aber, sobald EOS
+fertig ist (DEBUG `EOS measurements postponed while EOS calculates`). Als laufend gilt
+die zuletzt gemeldete Berechnung auch dann, wenn EOS die Statusabfrage währenddessen
+nicht beantwortet, höchstens aber 15 Minuten. Bietet EOS keine Mess-API, steht einmalig
 `eos_measurements_unsupported` im Log (INFO); fehlen Schlüssel in EOS, nennt
 `eos_measurement_keys_missing` einmalig die betroffenen Schlüssel. Die Diagnosedatei
 enthält unter `eos_measurements`, ob die API unterstützt wird, welche Schlüssel
@@ -421,8 +420,9 @@ Plan liefert (häufig ein ausgefallener Prognoseanbieter in EOS, siehe EOS-Log),
 `plan_incomplete`, wenn dem Plan eine aktuelle Anweisung für ein Gerät fehlt, oder
 `plan_without_soc`, wenn EOS ein Gerät ohne dessen Ladestand geplant hat (Warnung
 `battery_soc_missing` oder `vehicle_soc_missing` in der EOS-Lösung), obwohl die
-Energiezentrale ihn kennt. Die Anweisung dieses Plans gilt dann für das Gerät nicht (wird EOS
-von außen geplant, betrifft das nur den Speicher). Lädt die Energiezentrale deshalb ein Ladeziel ersatzweise selbst, erscheint `plan_fallback`
+Energiezentrale ihn kennt. Die Anweisung dieses Plans gilt dann für das Gerät nicht. (Wird EOS
+von außen geplant, gilt beides nur für den Speicher: Ein Fahrzeug folgt dem Plan, ohne Hinweis.)
+Lädt die Energiezentrale ein Ladeziel mangels Plan ersatzweise selbst, erscheint `plan_fallback`
 (Kennung `system/plan_fallback` bzw. `vehicle/<n>/plan_fallback`) als Warnung mit
 `details.reason` `charge` oder `wait` und `details.prices`. Das Log enthält nur
 `Vehicle plan fallback: state=…`, ohne Ladestand, Ziel oder Preise; fehlen die Preise, zusätzlich
@@ -575,9 +575,9 @@ resolved. The EOS response timeout is configurable as `eos_timeout_s` (default
 10 seconds); InfluxDB and the Fronius Solar API keep 5 seconds.
 
 All measured values go to EOS in one call (`PUT /v1/measurement/dataframe`); a failed call
-is repeated as a whole after one minute. Sending measurements to EOS while EOS calculates
-waits at most 5 seconds for an answer. A timeout then is no failure: the values are not retried during the run and
-are sent as soon as it ends (DEBUG `EOS measurements postponed while EOS calculates`).
+is repeated as a whole after one minute. A timeout while EOS calculates is no failure: the
+values are sent again after one minute, or as soon as the run ends (DEBUG
+`EOS measurements postponed while EOS calculates`).
 The last reported run counts as ongoing even if EOS does not answer the health check
 meanwhile, for at most 15 minutes.
 
@@ -755,9 +755,10 @@ failed prediction provider in EOS, see the EOS log), `plan_incomplete` when the 
 current instruction for a device, or `plan_without_soc` when EOS planned a device without its
 state of charge (warning `battery_soc_missing` or `vehicle_soc_missing` in the EOS solution)
 although the Energiezentrale knows it. The instruction of that plan then does not count for the
-device (with external planning, this concerns the storage only). If the Energiezentrale
-therefore charges a charge goal on its own, `plan_fallback` (ID `system/plan_fallback` or `vehicle/<n>/plan_fallback`) appears as a
-warning with `details.reason` `charge` or `wait` and `details.prices`. The log only contains
+device. (With external planning both apply to the storage only: a vehicle follows the plan,
+without a notice.) If the Energiezentrale charges a charge goal on its own for lack of a plan,
+`plan_fallback` (ID `system/plan_fallback` or `vehicle/<n>/plan_fallback`) appears as a warning
+with `details.reason` `charge` or `wait` and `details.prices`. The log only contains
 `Vehicle plan fallback: state=…` without SoC, goal or prices; without prices also the exception
 type. A valid plan logs the notice as resolved.
 

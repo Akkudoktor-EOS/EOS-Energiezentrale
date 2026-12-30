@@ -1682,7 +1682,7 @@ class HomeAssistantRequirements(HomeAssistantCase):
         config.eos = Mock()
         config.eos.measurement_keys.return_value = frozenset({'ev1-soc-factor'})
 
-        def put(*_, **__):
+        def put(*_):
             started.set()
             if not finish.wait(10):
                 raise TimeoutError('test did not release EOS')

@@ -3,6 +3,7 @@ from datetime import timedelta
 import json
 from math import inf
 from types import SimpleNamespace
+from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
 import pytest
@@ -10,7 +11,7 @@ import pytest
 from custom_components.eos_energiezentrale.energy.adapters.eos_api import EOS, EOS_TIMEOUT_S
 from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryReading
 from custom_components.eos_energiezentrale.energy.eos.measurements import (
-    CALCULATING_TIMEOUT_S, KEYS_INTERVAL_S, SYNC_INTERVAL_S, MeasurementSync, Sample, device_samples,
+    KEYS_INTERVAL_S, SYNC_INTERVAL_S, MeasurementSync, Sample, device_samples,
 )
 from custom_components.eos_energiezentrale.energy.sdk.issues import EOS_ISSUE_GRACE_S
 from custom_components.eos_energiezentrale.energy.views.status import view_state
@@ -26,16 +27,16 @@ class FakeEOS:
                              'ev1-soc-factor', 'ev1-charge-power-w')):
         self.keys = None if keys is None else frozenset(keys)
         self.writes = []
-        self.calls = []  # the timeout of every call for values
+        self.calls = 0  # for values, also the failed ones
         self.key_reads = 0
         self.fail = None
 
-    def measurement_keys(self, timeout=None):
+    def measurement_keys(self):
         self.key_reads += 1
         return self.keys
 
-    def put_measurements(self, values, when, timeout=None):
-        self.calls.append(timeout)
+    def put_measurements(self, values, when):
+        self.calls += 1
         if self.fail:
             raise self.fail
         self.writes.extend((key, value, when) for key, value in values.items())
@@ -65,7 +66,7 @@ def test_only_keys_eos_knows_are_sent_and_unknown_keys_are_reported_once(caplog)
 def test_a_due_value_takes_all_known_values_to_eos_in_one_call():
     eos, sync = FakeEOS(), MeasurementSync()
     sync.sync(eos, [Sample('battery1-soc-factor', .6), Sample('battery1-charge-power-w', 1500)], NOW, 0)
-    assert eos.calls == [None] and [key for key, *_ in eos.writes] == ['battery1-soc-factor', 'battery1-charge-power-w']
+    assert eos.calls == 1 and [key for key, *_ in eos.writes] == ['battery1-soc-factor', 'battery1-charge-power-w']
     eos.writes.clear()
     # Power changes every cycle; it is refreshed per interval, not per poll.
     assert sync.sync(eos, [Sample('battery1-soc-factor', .605), Sample('battery1-charge-power-w', 1700)], NOW, 5) is None
@@ -77,7 +78,7 @@ def test_a_due_value_takes_all_known_values_to_eos_in_one_call():
     assert sync.sync(eos, stepped, NOW, 10 + SYNC_INTERVAL_S - 1) is None
     assert sync.sync(eos, stepped, NOW, 10 + SYNC_INTERVAL_S) is True
     assert [key for key, *_ in eos.writes] == ['battery1-soc-factor', 'battery1-charge-power-w']
-    assert len(eos.calls) == 3
+    assert eos.calls == 3
 
 
 def test_an_eos_without_measurement_api_is_left_alone_and_rechecked_later(caplog):
@@ -112,7 +113,7 @@ def test_a_call_eos_refuses_or_leaves_unanswered_is_repeated_whole_after_one_int
         sync.sync(eos, samples, NOW, 0)
     # One call, not one per value, and none again before the interval has passed.
     assert sync.sync(eos, samples, NOW, SYNC_INTERVAL_S - 1) is None
-    assert eos.calls == [None]
+    assert eos.calls == 1
     eos.fail = None
     assert sync.sync(eos, samples, NOW, SYNC_INTERVAL_S) is True
     assert [key for key, *_ in eos.writes] == [sample.key for sample in samples]
@@ -131,14 +132,14 @@ class SlowSingleValueEOS(FakeEOS):
         self.clock = 0
         self.stored = {}  # key -> clock at which EOS stored its latest value
 
-    def put_measurements(self, values, when, timeout=None):
+    def put_measurements(self, values, when):
         self.stored.update(dict.fromkeys(values, self.clock))
         self.clock += self.BATCH_S
 
-    def put_measurement(self, key, value, when, timeout=None):
+    def put_measurement(self, key, value, when):
         self.stored[key] = self.clock
-        self.clock += min(self.SINGLE_S, timeout or EOS_TIMEOUT_S)
-        if self.SINGLE_S > (timeout or EOS_TIMEOUT_S):
+        self.clock += min(self.SINGLE_S, EOS_TIMEOUT_S)
+        if self.SINGLE_S > EOS_TIMEOUT_S:
             raise TimeoutError('no answer in time')
 
 
@@ -167,17 +168,43 @@ def test_a_timeout_while_eos_calculates_postpones_the_values_until_the_run_ends(
     eos, sync = FakeEOS(), MeasurementSync()
     samples = [Sample('battery1-soc-factor', .6)]
     eos.fail = error
-    # No failure: a busy EOS only delays the values, with a short wait instead of the EOS timeout.
+    # No failure: a busy EOS only delays the values.
     assert sync.sync(eos, samples, NOW, 0, calculating=True) is None
-    assert eos.calls == [CALCULATING_TIMEOUT_S]
-    # Nothing is retried against the busy EOS while the calculation lasts.
-    assert sync.sync(eos, samples, NOW, 30, calculating=True) is None
-    assert sync.sync(eos, samples, NOW, 90, calculating=True) is None
-    assert eos.calls == [CALCULATING_TIMEOUT_S]
+    assert eos.calls == 1
+    # The busy EOS is asked again once per interval, not every control cycle.
+    for clock in (15, SYNC_INTERVAL_S - 1):
+        assert sync.sync(eos, samples, NOW, clock, calculating=True) is None
+    assert eos.calls == 1
+    for clock in (SYNC_INTERVAL_S, SYNC_INTERVAL_S + 15):
+        assert sync.sync(eos, samples, NOW, clock, calculating=True) is None
+    assert eos.calls == 2
     # The values follow as soon as the run ends, without waiting for the retry interval.
     eos.fail = None
-    assert sync.sync(eos, samples, NOW, 95) is True
-    assert eos.calls[-1] is None and eos.writes == [('battery1-soc-factor', .6, NOW)]
+    assert sync.sync(eos, samples, NOW, SYNC_INTERVAL_S + 20) is True
+    assert eos.writes == [('battery1-soc-factor', .6, NOW)]
+
+
+def test_a_long_calculation_leaves_no_gap_when_eos_answers_again_meanwhile():
+    eos, sync = FakeEOS(), MeasurementSync()
+    assert sync.sync(eos, [Sample('battery1-soc-factor', .6)], NOW, 0) is True
+    # EOS is blocked at the start of its run and answers again long before the run ends.
+    eos.fail = TimeoutError('busy')
+    assert sync.sync(eos, [Sample('battery1-soc-factor', .61)], NOW, 10, calculating=True) is None
+    eos.fail = None
+    later = NOW + timedelta(seconds=10 + SYNC_INTERVAL_S)
+    assert sync.sync(eos, [Sample('battery1-soc-factor', .62)], later, 10 + SYNC_INTERVAL_S, calculating=True) is True
+    assert eos.writes[-1] == ('battery1-soc-factor', .62, later)
+
+
+def test_a_key_list_unanswered_while_eos_calculates_only_postpones_the_values():
+    eos, sync = FakeEOS(), MeasurementSync()
+    samples = [Sample('battery1-soc-factor', .6)]
+    with patch.object(eos, 'measurement_keys', side_effect=TimeoutError('busy')) as keys:
+        for clock in (0, SYNC_INTERVAL_S - 1):
+            assert sync.sync(eos, samples, NOW, clock, calculating=True) is None
+        assert keys.call_count == 1 and sync.supported is None
+    assert sync.sync(eos, samples, NOW, SYNC_INTERVAL_S, calculating=True) is True
+    assert eos.writes == [('battery1-soc-factor', .6, NOW)]
 
 
 def test_a_timeout_after_the_run_or_another_error_during_it_remains_a_failure():
@@ -228,8 +255,7 @@ def test_the_client_sends_all_values_of_one_time_in_one_call():
     with transport(eos=(MeasurementServer, {'keys': ['battery1-soc-factor'], 'requests': requests})):
         client = EOS('http://eos')
         assert client.measurement_keys() == frozenset({'battery1-soc-factor'})
-        client.put_measurements({'battery1-soc-factor': .62, 'ev1-charge-power-w': 3700}, NOW,
-                                timeout=CALCULATING_TIMEOUT_S)
+        client.put_measurements({'battery1-soc-factor': .62, 'ev1-charge-power-w': 3700}, NOW)
     method, path, body = requests[-1]
     assert (method, path) == ('PUT', '/v1/measurement/dataframe')
     assert body == {'data': {NOW.isoformat(): {'battery1-soc-factor': .62, 'ev1-charge-power-w': 3700.0}},
@@ -271,7 +297,7 @@ def test_every_control_cycle_keeps_battery_and_vehicle_soc_current_in_eos(contro
     written = {key: value for key, value, _ in control.eos.writes}
     assert written == {'battery1-soc-factor': .62, 'battery1-charge-power-w': 1500, 'battery1-discharge-power-w': 0,
                        'ev1-soc-factor': .4, 'ev1-charge-power-w': 3700}
-    assert len(control.eos.calls) == 1
+    assert control.eos.calls == 1
     snapshot = tick(control, 5)
     assert snapshot['eos_measurements']['supported'] is True
     assert 'eos_measurements' not in control.app.errors
@@ -308,12 +334,12 @@ def test_measurements_sent_while_eos_calculates_and_stops_answering_raise_no_not
     control.app.apply_eos_health(started, NOW + timedelta(seconds=SYNC_INTERVAL_S - 5))
     # A busy EOS answers neither the health check nor the measurement write.
     control.app.apply_eos_health(None, NOW + timedelta(seconds=SYNC_INTERVAL_S))
-    control.eos.fail = TimeoutError('busy')
+    control.eos.fail, control.eos.calls = TimeoutError('busy'), 0
     for second in range(SYNC_INTERVAL_S, SYNC_INTERVAL_S + 3 * EOS_ISSUE_GRACE_S, 30):
         snapshot = tick(control, second)
         assert 'eos_measurements' not in control.app.errors
         assert not [row for row in view_state(snapshot, NOW)['notices'] if row['code'] == 'eos_measurements']
-    assert control.eos.calls.count(CALCULATING_TIMEOUT_S) == 1
+    assert control.eos.calls == 3 * EOS_ISSUE_GRACE_S / SYNC_INTERVAL_S
     control.eos.fail = None
     finished = {'status': 'alive', 'energy-management': {'stage': 'IDLE', 'start_datetime': NOW.isoformat(),
                                                          'last_run_datetime': NOW.isoformat()}}

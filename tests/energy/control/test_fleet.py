@@ -27,7 +27,7 @@ class FleetRequirements(FleetCase):
         calls=[]
         for _,controller,_ in app.controllers:
             controller.config.eos.measurement_keys=Mock(return_value=frozenset(keys))
-            controller.config.eos.put_measurements=Mock(side_effect=lambda values,when,timeout=None:calls.append(values))
+            controller.config.eos.put_measurements=Mock(side_effect=lambda values,when:calls.append(values))
         app.tick(NOW,0)
         sent={key:value for values in calls for key,value in values.items()}
         # Without the battery SoC EOS plans from 0 % and holds the battery (Issue #33).

@@ -388,10 +388,10 @@ class EOS:
             return curves, "inverter_profile_invalid"
         return curves, None
 
-    def measurement_keys(self, timeout=None):
+    def measurement_keys(self):
         """Keys the EOS measurement store accepts; None for an EOS without measurement API."""
         try:
-            keys = request(self.url + '/v1/measurement/keys', timeout=timeout)
+            keys = request(self.url + '/v1/measurement/keys')
         except HTTPError as error:
             if error.code == 404:
                 return None
@@ -400,7 +400,7 @@ class EOS:
             raise ValueError('Invalid EOS measurement keys')
         return frozenset(keys)
 
-    def put_measurements(self, values, when, timeout=None):
+    def put_measurements(self, values, when):
         """Store measured values of one time in one call (EOS: PUT /v1/measurement/dataframe).
 
         EOS leaves out a key it does not know without a word, so the caller checks ``measurement_keys``.
@@ -411,7 +411,7 @@ class EOS:
             raise ValueError('Invalid EOS measurement')
         payload = {'data': {when.isoformat(): {key: float(value) for key, value in values.items()}},
                    'dtypes': {}, 'tz': 'UTC', 'datetime_columns': []}
-        request(self.url + '/v1/measurement/dataframe', method='PUT', payload=payload, timeout=timeout, discard=True)
+        request(self.url + '/v1/measurement/dataframe', method='PUT', payload=payload, discard=True)
 
     def set_battery_limits(self, resource, minimum, maximum, capacity_wh=None, charge_w=None, discharge_w=None):
         self.writable()

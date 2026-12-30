@@ -17,8 +17,6 @@ SYNC_INTERVAL_S = 60
 SOC_STEP = 0.01
 # The accepted keys follow the EOS device configuration; re-read them now and then.
 KEYS_INTERVAL_S = 900
-# While EOS computes, a slow EOS may not answer; a write then waits at most this long.
-CALCULATING_TIMEOUT_S = 5
 
 
 @dataclass(frozen=True)
@@ -63,7 +61,7 @@ class MeasurementSync:
         self.sent = {}
         self.sent_at = None
         self.failed_at = None
-        self.deferred = False
+        self.deferred_at = None
 
     def due(self, sample, clock):
         previous = self.sent.get(sample.key)
@@ -80,31 +78,31 @@ class MeasurementSync:
         Once one value is due, all known values go to EOS in one call. Errors propagate and
         concern the whole call: the next attempt waits one interval, so a failing EOS is not
         flooded every control cycle. While EOS reports a running calculation (``calculating``),
-        a timeout only postpones the values: it is no failure, nothing is retried until the
-        calculation ends, and then the values are sent at once. EOS takes them at the start of
-        its next calculation, so the postponement changes no plan.
+        a timeout only postpones the values: it is no failure, they are tried again after one
+        interval, so that a long calculation leaves no gap, and at once when it ends, because
+        EOS takes them at the start of its next one.
         """
         if getattr(eos, 'external', False) is True:
             return None  # Another tool feeds this EOS.
-        if self.deferred:
-            if calculating:
+        if self.deferred_at is not None:
+            if calculating and clock - self.deferred_at < SYNC_INTERVAL_S:
                 return None
-            self.deferred = False
+            self.deferred_at = None
         elif self.failed_at is not None and clock - self.failed_at < SYNC_INTERVAL_S:
             return None
         try:
-            return self._sync(eos, samples, now, clock, CALCULATING_TIMEOUT_S if calculating else None)
+            return self._sync(eos, samples, now, clock)
         except Exception as error:
             if calculating and timed_out(error):
-                self.deferred = True
+                self.deferred_at = clock
                 _LOGGER.debug('EOS measurements postponed while EOS calculates: exception=%s', type(error).__name__)
                 return None
             self.failed_at = clock
             raise
 
-    def _sync(self, eos, samples, now, clock, timeout):
+    def _sync(self, eos, samples, now, clock):
         if self.keys_at is None or clock - self.keys_at >= KEYS_INTERVAL_S:
-            keys = eos.measurement_keys() if timeout is None else eos.measurement_keys(timeout=timeout)
+            keys = eos.measurement_keys()
             self.keys_at = clock
             # Only a key set counts; None (or anything else) means EOS offers no measurement API.
             supported = isinstance(keys, (set, frozenset))
@@ -123,7 +121,7 @@ class MeasurementSync:
         known = [sample for sample in samples if sample.key in self.keys]
         if not any(self.due(sample, clock) for sample in known):
             return None
-        eos.put_measurements({sample.key: sample.value for sample in known}, now, timeout=timeout)
+        eos.put_measurements({sample.key: sample.value for sample in known}, now)
         self.sent.update((sample.key, (sample.value, clock)) for sample in known)
         self.sent_at = now
         return True

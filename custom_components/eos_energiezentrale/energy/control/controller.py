@@ -1630,7 +1630,7 @@ class Controller:
     def measurement_exchange(self, now, clock, battery, box):
         """The call that sends the measurements of one cycle, or None; it uses nothing of the controller anymore.
 
-        A timeout while EOS calculates is no failure: the values follow when the run ends.
+        A timeout while EOS calculates is no failure: the values follow a minute later or when the run ends.
         """
         eos = self.config.eos
         if self.external_eos() or not callable(getattr(eos, 'put_measurements', None)):
