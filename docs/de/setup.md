@@ -218,7 +218,7 @@ kein Test am Gerät. **nur Name** heißt nach dem Namen der Integration erkannt 
 | E-Auto | `tesla_fleet`, `teslemetry`, `tessie`, `bmw_connected_drive`, `renault`, `nissan_leaf`, `volvo` | – | HA core |
 | E-Auto | übrige Fahrzeug-Integrationen der Vorschlagsliste (z. B. `volkswagen_we_connect_id`, `volkswagencarnet`, `kia_uvo`, `myskoda`, `mbapi2020`, `polestar_api`, `ford`) | – | nur Name |
 | Wallbox | `openevse` | Wallbox über Home Assistant: Ladeleistung, Ladestrom, Stecker; Freigabe und Phasen bleiben leer | HA core und echtes Register |
-| Wallbox | `shelly` (Shelly EV Charger „Top AC Portable“) | Wallbox über Home Assistant: Ladeleistung, Status, Freigabe, Ladestrom; die Phasen kommen aus einem Template-Sensor, siehe [Einrichtung](../PLUGINS.md#shelly-ev-charger-top-ac-portable) | HA core, am Gerät geprüft |
+| Wallbox | `shelly` (Shelly EV Charger „Top AC Portable“) | Wallbox über Home Assistant: Ladeleistung, Status, Freigabe, Ladestrom; Phasen bleiben leer (dreiphasig), Phasenumschaltung aus, siehe [Einrichtung](../PLUGINS.md#shelly-ev-charger-top-ac-portable) | HA core, am Gerät geprüft |
 | Wallbox | `nrgkick`, `wallbox`, `keba` | NRGkick, sonst Wallbox über Home Assistant | HA core |
 | Wallbox | `goecharger_api2`, `goecharger`, `ocpp`, `easee`, `openwbmqtt` | go-e (HTTP v2), OCPP, sonst Wallbox über Home Assistant | nur Name |
 | Haushaltsgerät | `home_connect`, `miele`, `lg_thinq`, `electrolux` | – | HA core |
@@ -544,6 +544,17 @@ Offizielle Referenz: [Home Assistant InfluxDB](https://www.home-assistant.io/int
 EOS liest den Start-Ladestand jedes Speichers und Fahrzeugs für die Optimierung
 aus seinem Messwertspeicher (`<Ressource>-soc-factor`). Fehlt ein aktueller Wert,
 rechnet EOS mit 0 % und plant zum Beispiel eine volle Ladung aus dem Netz.
+Einem solchen Plan folgt die Energiezentrale nicht, wenn sie den Ladestand des Geräts
+selbst kennt (EOS meldet den fehlenden Wert ab Version 0.4.0, bei älteren Versionen
+bleibt alles wie bisher): Der Speicher folgt weiter dem letzten gültigen Plan, höchstens
+bis eine Stunde nach dessen Berechnung, danach greift der
+[Ausfallschutz](control.md#ladestand-halten-und-ausfallschutz). Ein Fahrzeug folgt ihm noch fünf
+Minuten und kann danach wie bei einem Ausfall von EOS ersatzweise laden. Das Panel nennt
+die Ursache. Gibt es nach einem Neustart noch keinen Plan mit Ladestand, beginnt die Regelung
+trotzdem: der Speicher im Ausfallschutz, ein Fahrzeug nach seinem Plan. Wird
+[EOS von außen geplant](control.md#eos-wird-von-außen-geplant), gilt das nur für den Speicher: Ein
+Fahrzeug folgt dort auch einem Plan ohne Ladestand, denn sein Ziel liegt im anderen Werkzeug,
+und es gibt kein Ersatzladen.
 
 Die Energiezentrale überträgt deshalb automatisch, was sie selbst geprüft gemessen hat:
 
@@ -554,14 +565,14 @@ Die Energiezentrale überträgt deshalb automatisch, was sie selbst geprüft gem
 | `<Fahrzeugressource>-soc-factor` | Fahrzeug-SoC, wie ihn Panel und Regelung verwenden |
 | `<Fahrzeugressource>-charge-power-w` | Ladeleistung der Wallbox in W |
 
-Gesendet wird über `PUT /v1/measurement/value` mindestens einmal pro Minute,
-eine SoC-Änderung ab einem Prozentpunkt sofort, neben der Regelung: Ein langsames EOS
-hält sie nicht auf. Lehnt EOS einen Schlüssel ab, folgen die übrigen trotzdem; der
-abgelehnte wird nach einer Minute wieder versucht. Antwortet EOS gar nicht, fragt die
-Energiezentrale nicht auch noch für die übrigen Werte an, sondern versucht es eine Minute
-später erneut; der Wert ohne Antwort kommt dann zuletzt an die Reihe.
-Nur Schlüssel, die EOS unter `GET /v1/measurement/keys` anbietet, werden geschrieben;
-die Liste wird alle 15 Minuten neu gelesen. Fehlt ein Messwert oder ist er ungültig, wird nichts
+Gesendet wird über `PUT /v1/measurement/dataframe`: alle bekannten Werte in einem
+Aufruf, mindestens einmal pro Minute, eine SoC-Änderung ab einem Prozentpunkt sofort,
+neben der Regelung: Ein langsames EOS hält sie nicht auf. Lehnt EOS den Aufruf ab oder
+antwortet es nicht, gilt das für alle Werte; die Energiezentrale versucht es eine Minute
+später erneut.
+Nur Schlüssel, die EOS unter `GET /v1/measurement/keys` anbietet, werden geschrieben
+(EOS übergeht unbekannte Schlüssel in diesem Aufruf stillschweigend); die Liste wird alle
+15 Minuten neu gelesen. Fehlt ein Messwert oder ist er ungültig, wird für ihn nichts
 gesendet, nie eine Null. Bei mehreren Fahrzeugen sendet jedes Fahrzeug seine eigenen
 Werte; der gemeinsame Speicher wird einmal gesendet. Ältere EOS-Versionen ohne
 Mess-API bleiben unberührt (Hinweis im Log). Ein eigener EOS-Messeingang für
@@ -658,7 +669,8 @@ in `control.json` gespeichert; fehlt diese Datei bei der erstmaligen Einrichtung
 
 Ohne Passwort-Umgebungsvariable speichert Home Assistant das eingegebene Passwort in
 seinem Konfigurationseintrag. Es wird beim späteren Öffnen des Formulars nicht
-wieder angezeigt; ein leeres, nicht übermitteltes Feld behält das Passwort bei.
+wieder angezeigt; ein leeres, nicht übermitteltes Feld behält das Passwort bei, nach einem
+Fehler in einem anderen Feld das zuletzt eingegebene.
 Vorhandene Backups und Logdateien werden durch die Migration nicht bereinigt.
 
 Alternativ stellt der Administrator das Passwort vor dem Start des

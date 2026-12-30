@@ -202,7 +202,7 @@ detected by the name of the integration and untested.
 | Electric car | `tesla_fleet`, `teslemetry`, `tessie`, `bmw_connected_drive`, `renault`, `nissan_leaf`, `volvo` | – | HA core |
 | Electric car | other vehicle integrations of the suggestion list (e.g. `volkswagen_we_connect_id`, `volkswagencarnet`, `kia_uvo`, `myskoda`, `mbapi2020`, `polestar_api`, `ford`) | – | name only |
 | Wallbox | `openevse` | Wallbox through Home Assistant: charging power, charging current, plug; enable and phases stay empty | HA core and real registry |
-| Wallbox | `shelly` (Shelly EV Charger "Top AC Portable") | Wallbox through Home Assistant: charging power, status, enable, charging current; the phases come from a template sensor, see [setup](../PLUGINS.md#shelly-ev-charger-top-ac-portable) | HA core, checked on the device |
+| Wallbox | `shelly` (Shelly EV Charger "Top AC Portable") | Wallbox through Home Assistant: charging power, status, enable, charging current; phases stay empty (three-phase), phase switching off, see [setup](../PLUGINS.md#shelly-ev-charger-top-ac-portable) | HA core, checked on the device |
 | Wallbox | `nrgkick`, `wallbox`, `keba` | NRGkick, otherwise wallbox through Home Assistant | HA core |
 | Wallbox | `goecharger_api2`, `goecharger`, `ocpp`, `easee`, `openwbmqtt` | go-e (HTTP v2), OCPP, otherwise wallbox through Home Assistant | name only |
 | Household appliance | `home_connect`, `miele`, `lg_thinq`, `electrolux` | – | HA core |
@@ -494,6 +494,15 @@ Official reference: [Home Assistant InfluxDB](https://www.home-assistant.io/inte
 For the optimisation EOS reads the initial state of charge of every battery and vehicle from its
 measurement store (`<resource>-soc-factor`). If a current value is missing, EOS assumes 0 % and plans, for
 example, a full charge from the grid.
+The Energiezentrale does not follow such a plan if it knows the state of charge of the device itself (EOS
+reports the missing value from version 0.4.0; with older versions everything stays as before). The battery
+keeps following the last valid plan, at most until one hour after that plan was calculated; then the
+[failsafe](control.md#holding-the-state-of-charge-and-failsafe) applies. A vehicle follows that last plan for
+five more minutes and can then charge without a plan, as during an EOS failure. The panel names the cause. If there
+is no plan with a state of charge yet after a restart, control starts anyway: the battery in failsafe, a
+vehicle by its plan. If [EOS is planned from outside](control.md#eos-is-planned-from-outside), this only
+applies to the battery: a vehicle there also follows a plan without a state of charge, because its goal is
+in the other tool and there is no substitute charging.
 
 The Energiezentrale therefore automatically sends what it has measured and checked itself:
 
@@ -504,13 +513,12 @@ The Energiezentrale therefore automatically sends what it has measured and check
 | `<vehicle resource>-soc-factor` | Vehicle SoC as used by panel and control |
 | `<vehicle resource>-charge-power-w` | Charging power of the wallbox in W |
 
-Values are sent through `PUT /v1/measurement/value` at least once a minute, an SoC change of one percentage
-point or more immediately, separately from control: a slow EOS does not hold control up. If EOS rejects a
-key, the others still follow; the rejected one is tried again after a minute. If EOS does not answer at
-all, the Energiezentrale does not also ask for the remaining values but tries again a minute later; the
-value without an answer then comes last. Only keys that EOS offers under `GET /v1/measurement/keys` are
-written; the list is read again every 15 minutes. If a measurement is missing or invalid, nothing is sent,
-never a zero. With several vehicles, each sends its own values; the shared battery is sent once. Older EOS
+Values are sent through `PUT /v1/measurement/dataframe`: all known values in one call, at least once a
+minute, an SoC change of one percentage point or more immediately, separately from control: a slow EOS does
+not hold control up. If EOS rejects the call or does not answer, this applies to all values; the
+Energiezentrale tries again a minute later. Only keys that EOS offers under `GET /v1/measurement/keys` are
+written (EOS silently ignores unknown keys in this call); the list is read again every 15 minutes. If a
+measurement is missing or invalid, nothing is sent for it, never a zero. With several vehicles, each sends its own values; the shared battery is sent once. Older EOS
 versions without the measurement API are left alone (note in the log). A separate EOS measurement input for
 the same keys is therefore no longer needed; the values are the same.
 
@@ -592,7 +600,7 @@ separately in `control.json`; if this file is missing at the first setup, contro
 
 Without a password environment variable Home Assistant stores the password you entered in its config entry.
 It is not shown again when you open the form later; an empty field that is not submitted keeps the
-password. The migration does not clean existing backups and log files.
+password, or the one entered last after an error in another field. The migration does not clean existing backups and log files.
 
 Alternatively, the administrator provides the password through an environment variable before the **Home
 Assistant Core process** starts and enters only its name. How to provide it depends on the installation; a

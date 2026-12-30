@@ -52,7 +52,7 @@ DC-Leistungsdefinition und Rückgabe an die Automatik stehen in
 
 Auch die Netzanschlussleistung kann dieses Plugin über den am GEN24 angebundenen
 Primärzähler liefern (Gateway-Unit-ID üblicherweise 200). Dafür den Netzsensor unter
-**Konfigurieren → Quellsensoren** leeren. Allgemein gilt für Messwerte: Ein explizit
+**Konfigurieren → Messwerte des Hauses** leeren. Allgemein gilt für Messwerte: Ein explizit
 gewählter Sensor hat Vorrang; ohne Sensor kann ein Plugin mit entsprechender
 Messfähigkeit einspringen. Fehlt beides, nennt das Panel die fehlende Konfiguration.
 Ein vorübergehender Ausfall einer eingerichteten Quelle wird separat angezeigt.

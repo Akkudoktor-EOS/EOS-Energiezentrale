@@ -10,7 +10,7 @@ from .controller import SHARED_BATTERY_SETTINGS, Controller, snapshot_time
 from ..eos.measurements import device_samples
 from ..measurements.consumption import ConsumptionBalance, apply_balance, split_vehicles
 from ..sdk.contracts import BatteryCommand
-from ..model.domain import battery_command, house_only, within_import_limit
+from ..model.domain import battery_command, hold_charge, house_only
 from ..sdk.values import instant
 from .devices import close_all
 from .drivers import WALLBOX_DRIVERS
@@ -120,6 +120,7 @@ class MeteredAdapter:
         # A charger with a fixed current has no entities for current and phases. Only a plugin
         # that names its current and phases has a known power; others are reserved as before.
         amps,phases=getattr(driver,"amps",None),getattr(driver,"phase_count",None)
+        self.phases=phases
         self.fixed_w=(amps*phases*230 if getattr(driver.features,"fixed_current",False) is True
                       and isinstance(amps,(int,float)) and isinstance(phases,(int,float)) else None)
     def states(self):
@@ -145,7 +146,8 @@ class MeteredAdapter:
             return self.fixed_w
         try:
             amps=float(commanded.get(self.ids["current"],self.ha.state(self.ids["current"]).get("state")))
-            phases=float(commanded.get(self.ids["phases"],self.ha.state(self.ids["phases"]).get("state")))
+            phases=(float(commanded.get(self.ids["phases"],self.ha.state(self.ids["phases"]).get("state")))
+                    if self.ids["phases"] else self.phases)
             return amps*phases*230
         except (KeyError,ValueError,TypeError):
             raise ValueError("Wallbox setpoint cannot be reserved") from None
@@ -224,6 +226,7 @@ class FleetController(Controller):
             controller.export_block = self.export_block
             controller.owned = self.armed
             self.controllers.append((identity,controller,proxy))
+        self.hold_unreturned_limits()
         self.fleet_resources={self.config.options["battery_resource"],*(app.config.options["vehicle_resource"] for _,app,_ in self.controllers)}
         self.share_assignment(directory,cars if cars is not None else vehicles)
         self.share_general_settings()
@@ -266,6 +269,7 @@ class FleetController(Controller):
         child.plan=self.plan
         child.resource_plans=self.resource_plans
         child.plan_replaced=self.plan_replaced
+        child.plan_without_soc=self.plan_without_soc
         child.eos_failure_since=self.eos_failure_since
         child.plan_request_failed=self.plan_request_failed
         child.plan_failure_since=self.plan_failure_since
@@ -487,7 +491,10 @@ class FleetController(Controller):
         if grid is None or not (complete or portable_only or unreported_allowed):
             # Without a usable common grid reading nothing is charged from the grid.
             self.import_cut='measurement_missing'
-            command=within_import_limit(command,0,None,None,None)
+            if command is not None and command.mode=='grid_charge':
+                # A missing wallbox reading leaves PV charging on, a missing grid or storage reading does not.
+                measured=None not in (grid,battery.discharge,battery.charge)
+                command=hold_charge(opts['battery_charge_w'] if measured else 0)
         else:
             command=self.limit_import(command,grid,battery.discharge,battery.charge,pending,now)
         pv_support=any(app.pv_support.active for _,app,_ in self.controllers)

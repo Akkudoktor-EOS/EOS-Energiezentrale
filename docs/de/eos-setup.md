@@ -43,7 +43,7 @@ nicht: sie gelangen erst mit der laufenden Integration zu EOS.
    Der Wetteranbieter ist die Quelle, aus der EOS selbst Wetterdaten abruft
    (z. B. `ClearOutside`, `BrightSky` oder `OpenMeteo`, je nach EOS-Version).
    Eine Home-Assistant-Wetterentität wie `weather.forecast_home` wird nicht hier,
-   sondern optional unter **Quellsensoren** gewählt und nur für die Anzeige genutzt.
+   sondern optional unter **Messwerte des Hauses** gewählt und nur für die Anzeige genutzt.
    „Beibehalten“ erscheint nur, wenn EOS bereits einen Anbieter verwendet.
 4. **Speicher & Fahrzeuge:** Gerätezuordnungen und Profile prüfen. Bekannte
    Hardwaregrenzen sind übernommen und werden in der HA-Konfiguration geändert.

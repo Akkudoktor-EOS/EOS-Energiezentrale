@@ -50,7 +50,10 @@ vehicle), heat pump, grid & feed-in and total:
 - On narrow screens, prices, origin, savings and "Worth noting" are collapsed at first.
 
 The local accounting permanently stores hourly aggregates in `.storage/eos_energiezentrale/<entry_id>/accounting.sqlite3` and is
-independent of the short chart cache. Include the database and the cost inventory in the HA backup. The last measuring point is stored
+independent of the short chart cache. Include the database and the cost inventory in the HA backup.
+While Home Assistant creates a backup, the Energiezentrale does not write to its databases, so that the copied files are complete. Device
+control keeps running. Afterwards the accounting catches up on this time approximately (**≈**, see below); in the short-term history these
+minutes are missing. Cost settings cannot be saved during this time. If Home Assistant reports no end, writing resumes after one hour. The last measuring point is stored
 together with the cost inventory. After a restart or for gaps of up to **six hours**, the values between the last and the next measuring
 point are approximated linearly and evaluated in sections of at most five minutes. Hour, day and clock change boundaries are kept. Such
 consumption and its costs are marked with **≈**. If a value is missing on one side, the available neighbour serves as an approximation;

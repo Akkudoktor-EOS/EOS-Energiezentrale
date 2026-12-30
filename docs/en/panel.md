@@ -320,12 +320,12 @@ every car separately in the vehicle cards.
 - **Battery:** Relative to the maximum charging or discharging power of the integration, depending on the current direction of flow. The ring shows power, not the state of charge.
 - **Electric car:** Maximum possible charging power from the configured maximum current, at most 11 kW. A fixed number of phases is taken into account, for a single-phase vehicle (`max_phases` = 1) one phase; with several vehicles their
   reference powers are added.
-- **Heat pump:** Optionally choose an entity for the load (`heat_load_entity`) and the scale (`heat_load_scale`: `percent` for 0–100, `factor` for 0–1) under **Configure → Sensors**. Without an entity the previous ring stays unchanged.
+- **Heat pump:** Optionally choose an entity for the load (`heat_load_entity`) and the scale (`heat_load_scale`: `percent` for 0–100, `factor` for 0–1) under **Configure → House measurements**. Without an entity the previous ring stays unchanged.
   Invalid values are not interpreted as 0; if data is missing, the power ring stays dark. This is display only, so the longer display buffer applies, not the shorter control limit.
 
 ### Weather in the energy flow diagram
 
-Under **Settings → Devices & services → EOS Energiezentrale → Configure → Source sensors** you can choose an optional `weather.*` entity. The diagram shows its current weather and temperature (°C, °F or K). Without a choice, the first
+Under **Settings → Devices & services → EOS Energiezentrale → Configure → House measurements** you can choose an optional `weather.*` entity. The diagram shows its current weather and temperature (°C, °F or K). Without a choice, the first
 available weather entity in alphabetical order is used; without a weather entity the display stays hidden. Values that are unavailable or were not reported for more than an hour appear as unknown, not as 0 °C. The weather display has no
 influence on energy control or the EOS forecast.
 

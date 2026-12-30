@@ -43,7 +43,7 @@ power and the return to automatic operation are described in
 [hardware plugins](../PLUGINS.md#fronius-gen24-direkt-über-modbus-tcp).
 
 This plugin can also supply the grid connection power from the primary meter connected to the GEN24 (gateway
-unit ID usually 200). Clear the grid sensor under **Configure → Source sensors** for this. In general, a sensor
+unit ID usually 200). Clear the grid sensor under **Configure → House measurements** for this. In general, a sensor
 you choose explicitly has priority for measurements; without a sensor, a plugin that can measure the value steps
 in. If both are missing, the panel names the missing configuration. A temporary failure of a configured source
 is shown separately.

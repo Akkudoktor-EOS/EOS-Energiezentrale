@@ -198,11 +198,13 @@ and the log mentions it once at the start.
 changes nothing about existing devices.
 
 - **Battery:** Choose an existing battery in the options under **Storage in EOS**, such as `pv_akku`. Control follows the plan as
-  before; the battery limits do not count as managed in EOS (`battery_limits_status`: `unmanaged`), which is never a problem.
+  before; the battery limits do not count as managed in EOS (`battery_limits_status`: `unmanaged`), which is never a problem. The other
+  tool must send the state of charge to EOS: the battery does not follow a plan that EOS calculated without it, see
+  [Sending measurements to EOS](setup.md#sending-measurements-to-eos).
 - **Vehicle:** When adding it or under **Wallbox control**, choose an existing EOS vehicle, such as `e-auto`; no new identifier is
   offered in this mode. What counts is the instruction of the plan for this resource. Target SoC, departure and everyday decisions
-  such as running the dishwasher today stay in the other tool: a valid plan is enough, no goal of its own or vehicle SoC is needed,
-  and nothing is confirmed (no message about sending the goal, no 120-second rule). `FORCED_CHARGE` and `GRID_SUPPORT_IMPORT` charge
+  such as running the dishwasher today stay in the other tool: a valid plan is enough, even if EOS calculated it without the state of charge of the
+  vehicle. No goal of its own or vehicle SoC is needed, and nothing is confirmed (no message about sending the goal, no 120-second rule). `FORCED_CHARGE` and `GRID_SUPPORT_IMPORT` charge
   with the planned share of the plan power, `NON_EXPORT` with PV surplus, each without a target limit. Late charging and the plan
   substitute are off because they need departure and goal of the Energiezentrale; the local modes for fast and PV charging work as
   before.
@@ -306,7 +308,8 @@ A switch turned off deliberately stays off. A control error also disables contro
 if a device cannot be reached (timeout, refused or aborted connection, or a Modbus gateway such as the Victron GX reports its target device as unreachable), the Energiezentrale
 releases the devices as far as possible and pauses control (notice `control_resume`). Every minute it takes over the previously controlled areas again, and, as after turning control
 on by hand, only with valid measurements and EOS plan. If the failure lasts longer than 30 minutes, it turns control off permanently as with every other control error. If, however, a
-device answers with a rejection or a wrong confirmation, control is turned off immediately as before. Turning control on or off by hand ends the automatic resumption.
+device answers with a rejection or a wrong confirmation, control is turned off immediately as before. If a Victron GX offers no ESS control, for example shortly after it
+restarts, control pauses in the same way, with its own notice. Turning control on or off by hand ends the automatic resumption.
 
 If the battery (such as a Victron GX) reports the grid state itself, a single failed request no longer pauses control immediately as possible backup power: the last confirmed grid
 operation applies for up to another 60 seconds. If the device reports backup power or another explicit state, or cannot be read for longer, control pauses as before. A pause already

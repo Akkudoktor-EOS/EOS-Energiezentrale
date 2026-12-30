@@ -36,7 +36,7 @@ only reach EOS once the integration is running.
    North is 0°, east 90°, south 180°, west 270°. Without PV, create no area and keep the empty setting. The
    weather provider is the source from which EOS itself fetches weather data (e.g. `ClearOutside`,
    `BrightSky` or `OpenMeteo`, depending on the EOS version). A Home Assistant weather entity such as
-   `weather.forecast_home` is not chosen here but optionally under **Source sensors**, and is only used for
+   `weather.forecast_home` is not chosen here but optionally under **House measurements**, and is only used for
    display. "Keep" only appears if EOS already uses a provider.
 4. **Battery & vehicles:** Check device assignments and profiles. Known hardware limits are taken over and
    are changed in the HA configuration. With a device list, the capacity of all batteries counts together.
