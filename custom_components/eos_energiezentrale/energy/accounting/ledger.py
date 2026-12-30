@@ -11,6 +11,7 @@ from copy import deepcopy
 from contextlib import closing
 from datetime import date, datetime, time, timedelta, timezone
 
+from ..adapters.storage_pause import refused_during_backup, skipped_during_backup
 from ..model.domain import energy_balance
 from ..sdk.values import instant, number
 from ..sdk.failures import BackendError, BatteryMissing
@@ -113,6 +114,7 @@ def open_shares(pv, grid, discharge):
 
 
 class Accounting:
+    @refused_during_backup
     def __init__(self, directory, zone):
         self.path = directory / "accounting.sqlite3"
         self.zone = zone
@@ -293,6 +295,7 @@ class Accounting:
         intensities = {hour: total / samples for hour, total, samples in rows if samples > 0}
         return co2.summary(own_by_hour, intensities, self.settings['co2_factor_g'])
 
+    @refused_during_backup
     def configure(self, values):
         if not isinstance(values, dict):
             raise ValueError("Accounting settings must be an object")
@@ -488,6 +491,7 @@ class Accounting:
         if self.started is not None:
             db.execute("INSERT OR REPLACE INTO meta VALUES ('started',?)",(self.started,))
 
+    @skipped_during_backup  # The next reading books the gap by interpolation.
     def observe(self, live, vehicles=(), context=None):
         """Book the interval since the previous observation.
 

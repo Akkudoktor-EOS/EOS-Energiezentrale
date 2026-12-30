@@ -328,6 +328,12 @@ die Ereignisschleife nicht blockiert. `curve` liest die Geräte aus EOS (für di
 Geräte, die die Kurve nutzen), unter der eigenen Sperre der Kennfeld-Ansicht statt unter der Arbeitssperre und ebenfalls im Executor. Scheitert dieses Lesen,
 erscheint wie oben die Kennung `profiles` mit festen Fehlerdetails; die Kurve selbst ist reine Rechnung und verändert nichts.
 
+Während einer Home-Assistant-Sicherung schreibt die Integration nicht in ihre Datenbanken.
+`storage_paused` und `storage_resumed` melden Beginn und Ende als Information. Die Warnung
+`storage_pause_expired` heißt: Home Assistant hat nach 60 Minuten kein Ende gemeldet, die
+Integration schreibt wieder, und eine noch laufende Sicherung kann beschädigte Datenbanken
+enthalten.
+
 ## Plugin- und Konfigurationsfehler
 
 Die gemeinsame Plugin-Leseschnittstelle protokolliert auch Ausfälle, die nicht in
@@ -544,6 +550,11 @@ and error events contain stable codes, exception/HTTP context and safe field nam
 they never include addresses, credentials, device names, measurements, targets or
 raw exception messages. Diagnostics retain the last 50 transitions in memory.
 INFO includes recovery/normal waiting; DEBUG adds bounded HTTP operation timings.
+
+While Home Assistant creates a backup, the integration does not write to its databases:
+`storage_paused` and `storage_resumed` (INFO) mark start and end. The warning
+`storage_pause_expired` means that no end was reported within 60 minutes: the integration
+writes again, and a backup still running may contain damaged databases.
 
 Short EOS communication failures (timeout, refused or dropped connection, HTTP
 408/409/423/429/500/502/503/504) become a notice and a log warning only once they
