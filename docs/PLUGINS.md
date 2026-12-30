@@ -118,7 +118,7 @@ kein Notstromnachweis.
 - **Victron GX direkt:** Register 826 (`/Ac/ActiveIn/Source`) liefert
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
-- **Andere Systeme oder explizite Quelle:** Unter **Quellsensoren** kann ein
+- **Andere Systeme oder explizite Quelle:** Unter **Messwerte des Hauses** kann ein
   optionaler Notstromstatus aus `binary_sensor` oder `sensor` gewählt werden.
   Die Felder für aktiven/inaktiven Zustand legen die Zuordnung fest
   (Standard: `on` = Notstrom, `off` = Netz). Die ausgewählte Quelle hat Vorrang;
@@ -383,7 +383,7 @@ lokalen Modbus-TCP-Geräteemulatoren geprüft; ein Test an realer Hardware steht
 
 Für dieses Plugin sind keine zusätzlichen HA-Sensoren, Templates oder
 `select`-/`number`-Steuerentitäten erforderlich. Für den Netzanschlusswert unter
-**Quellsensoren** die Netzsensor-Auswahl leeren. Ein dort ausgewählter Sensor hat
+**Messwerte des Hauses** die Netzsensor-Auswahl leeren. Ein dort ausgewählter Sensor hat
 weiterhin Vorrang. Der am GEN24 angebundene Netzanschlusszähler wird über seine
 Gateway-Unit-ID gelesen; SunSpec 201–203 und 211–213 werden erkannt. Fehlt der Zähler
 oder ist er unerreichbar, bleibt der Netzwert unbekannt, während die verfügbaren
