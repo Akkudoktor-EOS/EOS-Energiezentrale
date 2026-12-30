@@ -266,6 +266,14 @@ und die Steuerung bleibt aus. Eine nicht bestätigte Freigabe während des Ausfa
 bleibt der Fehler `release` und wird in jedem Zyklus wiederholt. Er endet, sobald eine
 Freigabe bestätigt ist oder die wieder aufgenommene Steuerung das Gerät erneut regelt.
 
+Genauso pausiert die Steuerung, wenn ein Victron GX keine ESS-Regelung (`hub4`) anbietet,
+z. B. mit Multi RS oder kurz nach einem Neustart des GX. `control_resume` erscheint dann
+sofort, mit `details.reason` `ess_service_missing` und eigenem Hinweistext; nach 30 Minuten
+nennt `runtime` denselben Grund.
+
+Die Warnung `held_limits` erscheint, wenn sich die Datei `held_limits.json` nicht lesen oder
+speichern lässt (gesetzte Speichergrenzen, siehe `VICTRON_MODBUS.md`). Die Steuerung läuft weiter.
+
 Die Meldungskennung bleibt zwischen Anzeige, Log und Diagnosedaten gleich.
 `sources_unavailable` enthält beispielsweise den Messwerttyp `solar`, die Ursache
 `stale` und die erlaubte Höchstaltergrenze. EOS-Fehler enthalten nach Möglichkeit
@@ -588,6 +596,14 @@ an EOS plan are valid. After 30 minutes it becomes the `runtime` error and contr
 stays off. Refusals and wrong confirmations of a device still switch control off.
 An unconfirmed release during the outage remains the `release` error and is retried
 every cycle. It ends once a release is confirmed or resumed control commands the device again.
+
+Control pauses in the same way if a Victron GX offers no ESS control (`hub4`), e.g. with a
+Multi RS or shortly after a restart of the GX. `control_resume` then appears at once, with
+`details.reason` `ess_service_missing` and its own notice text; after 30 minutes `runtime`
+names the same cause.
+
+The warning `held_limits` appears if the file `held_limits.json` cannot be read or stored
+(limits set on the storage, see `VICTRON_MODBUS.md`). Control keeps running.
 
 A single failed read of a storage device that reports the power supply raises
 `backup_power_unknown` only once the last confirmed grid report is older than

@@ -1625,6 +1625,8 @@ wieder, und wie nach einem manuellen Einschalten erst mit gültigen Messwerten u
 EOS-Plan. Hält der Ausfall länger als 30 Minuten an, schaltet sie die Steuerung wie
 bei jedem anderen Regelfehler dauerhaft aus. Antwortet ein Gerät dagegen mit einer
 Ablehnung oder einer falschen Bestätigung, bleibt es beim sofortigen Ausschalten.
+Bietet ein Victron GX keine ESS-Regelung an, etwa kurz nach seinem Neustart, pausiert die
+Steuerung ebenso, mit eigenem Hinweistext.
 Ein manuelles Ein- oder Ausschalten beendet die automatische Wiederaufnahme.
 
 Meldet der Speicher (etwa ein Victron GX) den Netzstatus selbst, pausiert ein einzelner

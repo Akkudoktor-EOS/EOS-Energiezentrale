@@ -1847,6 +1847,43 @@ class HomeAssistantRequirements(HomeAssistantCase):
             self.assertIsNone(app.connection_pause)
             self.assertNotIn("control_resume", app.errors)
 
+    async def test_a_missing_ess_service_pauses_control_at_once_with_its_cause_and_ends_after_30_minutes(self):
+        from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_tcp import ModbusError
+        from custom_components.eos_energiezentrale.energy.control.controller import (
+            CONNECTION_GIVE_UP_S, CONNECTION_RETRY_S,
+        )
+        for returns in (True, False):
+            with self.subTest(service_returns=returns):
+                ha = Mock()
+                app = Controller(ha,Configuration(dict(DEFAULTS),ha,self.directory))
+                app.set_armed(True)
+                app.owned = True
+                app.release = Mock()
+                command = Mock(side_effect=ModbusError("ess", exception_code=10, reason="ess_service_missing"))
+                app.tick = Mock(side_effect=lambda now, clock: app.battery_call(command) if app.armed else None)
+                coordinator = EnergyCoordinator(self.hass,self.entry,app)
+                clock = Mock(return_value=0.0)
+                with patch("custom_components.eos_energiezentrale.coordinator.monotonic", clock):
+                    result = await self.poll(coordinator)
+                    self.assertFalse(result["armed"])
+                    self.assertIn("notice.control_resume_ess_service_missing",
+                                  [item["message"] for item in result["notices"]])
+                    self.assertNotIn("release", result["errors"])
+                    self.assertTrue(Controller(ha,Configuration(dict(DEFAULTS),ha,self.directory)).armed)
+                    if returns:
+                        command.side_effect = None
+                        clock.return_value = float(CONNECTION_RETRY_S)
+                        result = await self.poll(coordinator)
+                        self.assertTrue(result["armed"])
+                        self.assertNotIn("control_resume", result["errors"])
+                        continue
+                    for second in range(CONNECTION_RETRY_S, CONNECTION_GIVE_UP_S + CONNECTION_RETRY_S, CONNECTION_RETRY_S):
+                        clock.return_value = float(second)
+                        result = await self.poll(coordinator)
+                    self.assertIn("notice.runtime_ess_service_missing", [item["message"] for item in result["notices"]])
+                    self.assertNotIn("control_resume", result["errors"])
+                    self.assertFalse(Controller(ha,Configuration(dict(DEFAULTS),ha,self.directory)).armed)
+
     async def test_a_release_confirmed_in_a_later_failed_cycle_ends_the_release_notice(self):
         # Issue #169: the first release after a read timeout failed, the next one succeeded.
         ha = Mock()
