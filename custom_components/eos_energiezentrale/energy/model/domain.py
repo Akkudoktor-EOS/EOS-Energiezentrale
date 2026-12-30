@@ -191,8 +191,10 @@ def battery_command(order, soc, settings, pv_car, grid, discharge, charge, permi
     demand = grid + least
     excess = demand - threshold
     low = soc <= settings["battery_min_soc"]
-    # A forced discharge is no upper bound: what the house does not need would be exported.
-    most = max(0, demand) if command.mode == "grid_discharge" else None
+    # A forced discharge is no upper bound: what the house does not need would be exported. Counted with
+    # the greatest discharge the reading can contain: right after a rise the least is still the former one,
+    # and a need that seems smaller would end the rise at once.
+    most = max(0, grid + greatest) if command.mode == "grid_discharge" else None
     shaving = 0 if low else permit(excess, grid + greatest - threshold, most)
     if excess <= 0 and shaving <= 0:
         # Only cut here: the hysteresis of a rise applies once, with the grid limit (Controller.limit_import).

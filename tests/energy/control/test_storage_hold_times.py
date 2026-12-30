@@ -333,6 +333,37 @@ def test_a_new_instruction_or_threshold_ends_the_held_discharge(plant, after, th
     assert {row['discharge'] for row in site.run(60, 4500)[1:]} == {0}
 
 
+class ExportPlant(Plant):
+    """A site whose storage may also discharge to the grid."""
+    EXPORT = 'number.grid_discharge'
+
+    def __init__(self, directory, **options):
+        super().__init__(directory, allow_battery_export=True,
+                         battery_parameters=json.dumps({**STORAGE, 'grid_discharge': self.EXPORT}), **options)
+        self.ha.put(self.EXPORT, 0, 'W', min=0, max=RATED_W, step=10)
+        self.app.set_armed(True)
+
+    def powers(self, house, pv):
+        if self.value(STORAGE['mode']) != 'Discharge to Grid':
+            return super().powers(house, pv)
+        discharge = self.value(self.EXPORT)
+        return 0, 0, discharge, house - pv - discharge
+
+
+@pytest.mark.parametrize('meter, storage', [(5, 5), (10, 5), (15, 15)])
+@pytest.mark.parametrize('before, after, threshold', [(1500, 4500, 500), (3000, 6000, 2000)])
+def test_a_forced_discharge_keeps_its_rise_after_a_load_step(tmp_path, before, after, threshold, meter, storage):
+    site = ExportPlant(tmp_path / 'site')
+    site.report_every_s = {site.options[GRID]: meter, **dict.fromkeys(STORED, storage)}
+    site.battery_plan, site.threshold = ('FORCED_DISCHARGE', .2), threshold
+    site.run(120, before)
+    rows = site.run(300, after)
+    assert {row['discharge'] for row in rows[4:]} == {4000}
+    assert len(writes(rows, site.EXPORT)) == 1
+    # Afterwards it exports no more than planned, at most until the readings show its rise.
+    assert {row['discharge'] for row in site.run(60, 500)[4:]} == {950}
+
+
 def test_a_forced_discharge_follows_a_new_share_at_once(shave):
     assert shave('FORCED_DISCHARGE', .2, 0, 9000) == ('grid_discharge', 0, 4000)
     # The house still needs the held power, but the new instruction plans less.
