@@ -197,7 +197,7 @@ detected by the name of the integration and untested.
 | Battery | `solaredge_modbus` (also the HACS integration of the same name) | SolarEdge through Home Assistant, `solaredge_ha`: state of charge and battery power; the settings for control are chosen on the control page | HA core |
 | Battery | any integration (usually `mqtt`) with entities whose `unique_id` ends in `_inverter_<number>_<setting>` (SolarAssistant: Deye, Sunsynk, Sol-Ark) | SolarAssistant through Home Assistant, `solarassistant`; names missing or disabled control entities. Detected by the identifier, not the name | Identifier from one Deye system, not publicly documented |
 | Battery | `victron` (HACS, Victron over Modbus TCP) | Victron GX (Modbus), `victron_modbus`; only asks for the address of the GX. Never preselected | real registry |
-| Battery | `huawei_solar`, `victron_mqtt`, `fronius_modbus`, `sungrow`, `deye` | Huawei Modbus, Victron through HA, Fronius, otherwise battery through Home Assistant | name only (HACS) |
+| Battery | `huawei_solar`, `victron_mqtt`, `fronius_modbus`, `sungrow`, `sungrow_modbus`, `deye` | Huawei Modbus, Victron through HA, Fronius, Sungrow Modbus (not preselected), otherwise battery through Home Assistant | name only (HACS) |
 | Battery pack | `bms_ble` | – (measurements only) | real registry (HACS) |
 | Battery pack | `jk_bms`, `batmon`, `daly_bms` | – (measurements only) | name only |
 | Electric car | `tesla_fleet`, `teslemetry`, `tessie`, `bmw_connected_drive`, `renault`, `nissan_leaf`, `volvo` | – | HA core |
