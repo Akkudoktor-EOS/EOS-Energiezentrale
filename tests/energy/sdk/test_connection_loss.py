@@ -8,6 +8,7 @@ from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_tcp 
 from custom_components.eos_energiezentrale.energy.sdk.failures import (
     DeviceReadError, HardwareAPIError, connection_lost,
 )
+from custom_components.eos_energiezentrale.energy.sdk.issues import failure_details, transient_failure
 
 
 def wrapped(outer, inner):
@@ -24,6 +25,11 @@ def test_timeouts_refused_and_dropped_connections_are_connection_losses():
     for error in (TimeoutError(), socket.timeout(), ConnectionRefusedError(), ConnectionResetError(),
                   OSError(errno.EHOSTUNREACH, 'unreachable'), ModbusError('closed', reason='connection_closed'),
                   URLError(TimeoutError()), wrapped(HardwareAPIError('go-e'), TimeoutError()),
+                  # The router restarts: the name of a device cannot be resolved, or this machine has no address.
+                  socket.gaierror(socket.EAI_NONAME, 'not known'), socket.gaierror(socket.EAI_AGAIN, 'try again'),
+                  URLError(socket.gaierror(socket.EAI_NONAME, 'not known')),
+                  wrapped(HardwareAPIError('go-e'), socket.gaierror(socket.EAI_NONAME, 'not known')),
+                  OSError(errno.EADDRNOTAVAIL, 'no address'),
                   # A Victron GX that cannot reach the device behind the unit ID (Issue #33).
                   ModbusError('gateway', exception_code=10, reason='rejected'),
                   ModbusError('gateway', exception_code=11, reason='rejected'),
@@ -43,3 +49,11 @@ def test_answers_of_the_device_and_other_failures_are_not():
     for error in (ValueError('setpoint'), OSError('unconfirmed command'), KeyError('soc'), None,
                   DeviceReadError('no state')):
         assert not connection_lost(error)
+
+
+def test_a_name_that_is_not_found_is_as_brief_as_a_timeout():
+    # The notice about a failed read waits for both, so a restart of the router does not raise one at once.
+    for error in (TimeoutError(), socket.gaierror(socket.EAI_NONAME, 'not known'),
+                  wrapped(HardwareAPIError('go-e'), socket.gaierror(socket.EAI_NONAME, 'not known'))):
+        assert transient_failure(failure_details(error)), error
+    assert not transient_failure(failure_details(ValueError('setpoint')))
