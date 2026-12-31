@@ -44,7 +44,7 @@ SELF_USE, PASSIVE = 0, 3
 SETTINGS = {MODE:'operating_mode',TIMEOUT:'remote_timeout',WINDOW:'battery_power_window'}
 SIZES = {MODE:1,TIMEOUT:2,WINDOW:6}
 # Names of the values remembered for the release, in the order of the registers.
-HELD = ('operating_mode','timeout_s','timeout_action','grid_power','least_power','greatest_power')
+HELD = ('timeout_s','timeout_action','grid_power','least_power','greatest_power')
 
 # Serial numbers of SOFAR start with S, those of the same devices sold as Azzurro by ZCS with Z.
 SERIAL_NUMBER = re.compile(rb'[SZ][A-Z][0-9]')
@@ -54,22 +54,25 @@ NO_FIGURE = 0xFFFF
 # Running states: the house runs without the grid; the inverter charges the battery on its own.
 OFF_GRID, SELF_CHARGING = 3, 7
 
-# Longer than two of the slowest control cycles (120 s), so that one missed cycle does not end a command.
-TIMEOUT_S, PREVIOUS_MODE = 300, 1
+# Longer than two of the slowest control cycles (120 s), so that one missed cycle does not end a command. No round
+# number: it tells a passive mode of this plugin from that of another control.
+TIMEOUT_S, PREVIOUS_MODE = 310, 1
+OWN_TIMEOUT = [TIMEOUT_S,PREVIOUS_MODE]
 # A data logger may show a setting this much later than the inverter has it. A release waits a moment for it.
 SETTLE_S = 90
 CONFIRM_S, CONFIRM_STEP_S = 3, .5
 # A command the device did not keep is sent again, but only this often within an hour: its settings may be in EEPROM.
 LOST_S = 3600
 ATTEMPTS = 3
+# So is a former setting the release has written back; when that does not help, only this often.
+LATE_S = 6*3600
 # Changes of the window below STEP_W are not worth a write. In a group of storages the limits follow every cloud, so a
 # change below MINOR_W waits until the last one is MINOR_S old. Allowing and blocking a direction never waits.
 STEP_W, MINOR_W, MINOR_S = 100, 1000, 300
 # How fast the inverter follows is not documented. Beyond the window for this long, a command has no effect.
 EFFECT_S = 150
 EFFECT_MARGIN_W = 300
-# A charge from the grid without effect is given up, tried again after a pause, but only this often in a row. A wider
-# window the device refuses is tried again after the same pause.
+# A charge from the grid without effect is given up, tried again after a pause, but only ATTEMPTS times in a row.
 START_S = 180
 RETRY_S = 900
 IDLE_W = 100
@@ -88,6 +91,11 @@ def split(watts):
 def joined(high,low):
     value=high<<16 | low
     return value-(1<<32) if value>>31 else value
+
+
+def within(window,wish):
+    """A wished window, no wider than another one."""
+    return max(window[0],wish[0]),min(window[1],wish[1])
 
 
 def numbers(words):
@@ -228,9 +236,16 @@ class SofarModbus(BatteryDriver):
         self.grid_charge=self.enabled and values['grid_charge_supported']
         # Settings the device has acknowledged: register -> (words, when). When it did not keep them.
         self.sent={}
+        # Whether the passive mode may be on without the device having shown it. Settings whose display was still behind
+        # like that when they were given back: what it shows may be from before the command.
+        self.unseen=False
+        self.behind=set()
         self.lost=[]
-        # Until when a wider window is not tried again, because the device refused one.
-        self.narrow_until=None
+        # The widest window the device has taken, and whether it refused a wider one since.
+        self.taken,self.refused=None,False
+        # How often a release has written something again, and when; whether nothing is left to be released.
+        self.returns=(0,None)
+        self.released=False
         # Since when the battery power does not follow the window, with the last battery power and level;
         # attempts to charge without effect.
         self.deviation=self.watched_at=None
@@ -364,71 +379,115 @@ class SofarModbus(BatteryDriver):
         """The mode of the device; refuses to command a battery that something else drives."""
         connection=self.connection
         mode=connection.setting(MODE)[0]
-        if mode==PASSIVE and not self.limits_held and not self._left_over():
+        if mode==PASSIVE and not self.sent and not self._own_timeout():
             connection.fail('operating_mode',MODE,'The battery is driven by another control','forcible_foreign')
         if mode not in (SELF_USE,PASSIVE):
             connection.fail('operating_mode',MODE,'The inverter is not in self-consumption','storage_mode')
+        if mode==PASSIVE: self.unseen=False
         return mode
 
-    def _left_over(self):
-        """Whether a passive mode is from before a restart, when it is not known whether limits were held."""
-        return self.limits_held is None and self.connection.setting(TIMEOUT)==[TIMEOUT_S,PREVIOUS_MODE]
+    def _former_timeout(self):
+        """The one from before the first command; SOFAR's default is none."""
+        return [self.held_settings.get(name,0) for name in HELD[:2]]
+
+    def _own_timeout(self):
+        """Whether a passive mode may be one of this plugin: any other timeout was set by something else."""
+        shown=self.connection.setting(TIMEOUT)
+        # None or the former one: the device did not take or keep that of this plugin.
+        return shown==OWN_TIMEOUT or bool(self.limits_held) and shown in ([0,0],self._former_timeout())
 
     def _remember(self,mode):
         """Keep the settings of the device before the first write, for the release."""
         if self.limits_held: return
         connection,own=self.connection,{}
-        # Unknown whether limits were held: these settings may be ours, so they are not taken for the user's own.
-        if self.limits_held is False:
+        self.released=False
+        # Unknown whether limits were held, or an own passive mode is left from another address of the device: these
+        # settings may be ours, so they are not taken for the user's own.
+        if self.limits_held is False and mode==SELF_USE:
             window=numbers(connection.setting(WINDOW))
             # Without a figure the window is not written back; outside of the passive mode it has no effect.
             if any(watts & NO_FIGURE==NO_FIGURE for watts in window): window=()
-            own=dict(zip(HELD,(mode,*connection.setting(TIMEOUT),*window)))
+            timeout=connection.setting(TIMEOUT)
+            # One of this plugin is not the user's, wherever it is left from.
+            own=dict(zip(HELD,(*([0,0] if timeout==OWN_TIMEOUT else timeout),*window)))
         self.hold_limits(True,own)
+
+    def _enter(self):
+        if self._acknowledged(MODE)!=[PASSIVE]: self.unseen=True
+        self._set(MODE,[PASSIVE])
+
+    def _leave(self,mode):
+        """End the passive mode; ``mode`` is what the device shows."""
+        if mode==PASSIVE: self.unseen=False
+        if self._acknowledged(MODE)!=[SELF_USE]:
+            self.behind={MODE} if self.unseen else set()
+            self.unseen=False
+        self._set(MODE,[SELF_USE])
 
     def _self_use(self,mode):
         """No limit: the inverter regulates on its own. The other settings have no effect then and stay for now."""
         if self.limits_held or mode==PASSIVE:
             self._remember(mode)
-            self._set(MODE,[SELF_USE])
+            self._leave(mode)
         self._watch()
 
     def _keep_within(self,mode,least,greatest):
         """Let the inverter keep the battery power within a window (W, charging positive)."""
-        present=self._in_force()
-        # The window in effect, unless one of the two is a charge.
-        narrow=None if present is None or present[0]>0 or least>0 else present
-        if narrow and self.narrow_until is not None and monotonic()<self.narrow_until:
-            least,greatest=max(least,narrow[0]),min(greatest,narrow[1])
+        present,wish=self._in_force(),(least,greatest)
+        # After a refusal more is only asked for while the battery needs it.
+        if self.refused and least<=0 and not self._held_back(present,wish): wish=within(self.taken,wish)
         if present is not None:
             step=MINOR_W if monotonic()-self.sent[WINDOW][1]<MINOR_S else STEP_W
             if all(old==new or old and new and abs(new-old)<step
-                   for old,new in zip(present,(least,greatest))): return self._watch()
+                   for old,new in zip(present,wish)): return self._watch()
         self._remember(mode)
-        self._set(TIMEOUT,[TIMEOUT_S,PREVIOUS_MODE])
-        window=[0,0,*split(least),*split(greatest)]
-        try: self._set(WINDOW,window)
+        self._set(TIMEOUT,OWN_TIMEOUT)
+        try: self._offer(wish,present)
         except ModbusError as error:
-            if not refused(error) or present is not None and not narrow: raise
-            if narrow:
-                # The device would not allow more than now: go on with that, but let it allow less.
-                self.narrow_until=monotonic()+RETRY_S
-                self._set(WINDOW,[0,0,*split(max(least,narrow[0])),*split(min(greatest,narrow[1]))])
-                self.connection.diagnostics['failure']=None
-                return self._watch()
+            if not refused(error) or present is not None: raise
             # Some firmware takes the window only in the passive mode.
-            self._set(MODE,[PASSIVE])
-            try: self._set(WINDOW,window)
+            self._enter()
+            try: self._offer(wish,None)
             except (OSError,ValueError):
-                self._set(MODE,[SELF_USE])
+                self._leave(mode)
                 raise
         if present is None:
-            self._set(MODE,[PASSIVE])
+            self._enter()
+            window=self._acknowledged(WINDOW)
             if self.connection.setting(WINDOW)!=window:
                 # Ignored outside of the passive mode, or only shown late.
                 del self.sent[WINDOW]
                 self._set(WINDOW,window)
         self._watch()
+
+    def _held_back(self,present,wish):
+        """Whether the window in effect keeps the battery from what the wider one would allow."""
+        watts=self.seen[0]
+        if watts is None or present is None or present[0]>0: return True
+        return (wish[0]<self.taken[0] and watts<=present[0]+IDLE_W
+                or wish[1]>self.taken[1] and watts>=present[1]-IDLE_W)
+
+    def _offer(self,wish,present):
+        """Write a window. If the device refuses it: the widest one it took before, or at least a tighter one."""
+        charging,failure=wish[0]>0,None
+        known=[] if charging else [within(window,wish) for window in (self.taken,present)
+                                   if window is not None and window[0]<=0]
+        for window in dict.fromkeys((wish,*known)):
+            try: self._set(WINDOW,[0,0,*split(window[0]),*split(window[1])])
+            except ModbusError as error:
+                if not refused(error): raise
+                failure=error
+            else: break
+        else: raise failure
+        self.connection.diagnostics['failure']=None
+        if charging: return
+        less=None if self.taken is None else within(self.taken,wish)
+        if failure is not None:
+            self.refused=True
+            if window!=less: self.taken=window
+        elif less!=wish:
+            self.refused=False
+            self.taken=wish if less is None else (min(wish[0],self.taken[0]),max(wish[1],self.taken[1]))
 
     def _charge(self,mode,watts):
         """Charge the battery with ``watts``, from the grid as far as PV does not suffice."""
@@ -464,40 +523,53 @@ class SofarModbus(BatteryDriver):
     @plugin_operation('release')
     def _release(self,states):
         """Back to the settings the device had before; without a command of this plugin nothing is written."""
-        if self.limits_held is False: return
+        if self.limits_held is False or self.released: return
         connection,own=self.connection,self.held_settings
         connection.identity()
         mode=connection.setting(MODE)[0]
-        # Unknown whether limits were held: only an own passive mode is ended, and the mark stays unknown.
-        if self.limits_held is None and MODE not in self.sent and not (mode==PASSIVE and self._left_over()): return
+        if mode==PASSIVE and not self._own_timeout() or self.limits_held is None and not self.sent and mode!=PASSIVE:
+            # Something else drives the battery by now, or no command of this plugin is in effect.
+            return self._end_release()
         self.deviation=None
-        if mode in (SELF_USE,PASSIVE): self._set(MODE,[own.get('operating_mode',SELF_USE)])
+        if mode in (SELF_USE,PASSIVE): self._leave(mode)
         # Another mode was chosen at the device meanwhile: it stays.
         else: self.sent.pop(MODE,None)
-        window=[own.get(name) for name in HELD[3:]]
+        # Until the passive mode is over, its timeout stays as a safeguard.
+        self._await_former(MODE)
+        window=[own.get(name) for name in HELD[2:]]
         if None not in window:
             try: self._set(WINDOW,[word for watts in window for word in split(watts)])
             except ModbusError as error:
                 # Firmware that takes it only in the passive mode; outside of it the window has no effect.
                 if not refused(error): raise
                 connection.diagnostics['failure']=None
-        # SOFAR's default is no timeout.
-        self._set(TIMEOUT,[own.get(name,0) for name in HELD[1:3]])
-        self._await_former()
+        former=self._former_timeout()
+        if self._acknowledged(TIMEOUT)!=former and connection.setting(TIMEOUT)==former: self.behind.add(TIMEOUT)
+        self._set(TIMEOUT,former)
+        self._await_former(WINDOW,TIMEOUT)
+        self._end_release()
+
+    def _end_release(self):
         self.sent.clear()
+        self.behind.clear()
+        self.returns=(0,None)
+        self.released=True
         if self.limits_held: self.hold_limits(False)
 
-    def _await_former(self):
+    def _await_former(self,*addresses):
         """Until the device shows its former settings, they stay remembered and the release is not complete."""
         deadline=monotonic()+CONFIRM_S
         while True:
-            late=[address for address in self.sent if self._differs(address)]
+            late=[address for address in addresses if address in self.sent and (
+                self._differs(address) or address in self.behind and not self._due(address))]
             lost=[address for address in late if self._due(address)]
             # Some firmware ignores the window outside of the passive mode, where it has no effect.
             if not late or late==lost==[WINDOW]: return
             if monotonic()>=deadline: break
             sleep(CONFIRM_STEP_S)
-        if lost and self._may_repeat():
+        times,since=self.returns
+        if lost and (times<ATTEMPTS-1 or monotonic()-since>=LATE_S):
+            self.returns=(times+1,monotonic())
             for address in lost: del self.sent[address]
         self.connection.fail(SETTINGS[late[0]],late[0],'The device does not show its former settings yet',
                              'readback_mismatch',SIZES[late[0]])

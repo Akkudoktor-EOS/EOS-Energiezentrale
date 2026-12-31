@@ -39,6 +39,8 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.requests, self.writes = [], []
         # Register -> exception code of every request for it, or only of writes; 'lost': done, but no answer.
         self.errors, self.refused = {}, {}
+        # Register -> number of writes that are acknowledged without effect.
+        self.ignored = {}
         # The window is refused, or silently ignored, outside of the passive mode.
         self.strict = self.deaf = False
         # Reading alone does not count as communication.
@@ -105,7 +107,9 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         if max(-least, greatest) > self.ceiling:
             return 3
         self.writes.append((address, *(words if address != WINDOW else (least, greatest))))
-        if not (self.deaf and outside):
+        if self.ignored.get(address):
+            self.ignored[address] -= 1
+        elif not (self.deaf and outside):
             self.change(dict(enumerate(words, address)))
         self.balance()
         return code
