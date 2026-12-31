@@ -1,10 +1,13 @@
 """Sungrow hybrid inverters: register profile, limits and grid charging over a local Modbus TCP emulator."""
 from contextlib import contextmanager
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 
+from custom_components.eos_energiezentrale.const import DEFAULTS
+from custom_components.eos_energiezentrale.energy.control.controller import Controller
 from custom_components.eos_energiezentrale.energy.control.drivers import BATTERY_DRIVERS
+from custom_components.eos_energiezentrale.energy.control.settings import Configuration
 from custom_components.eos_energiezentrale.energy.plugins import sungrow_modbus as plugin
 from custom_components.eos_energiezentrale.energy.plugins._transport import modbus_device
 from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_tcp import ModbusError
@@ -15,7 +18,8 @@ from custom_components.eos_energiezentrale.energy.sdk.failures import (
     DeviceReadError, GridChargeUnavailable, brief_device_failure,
 )
 
-from helpers.common import NOW
+from helpers.common import NOW, temporary_project_directory
+from helpers.controller import ControllerCase
 from helpers.sungrow_modbus import EXTERNAL_EMS, UNSET, sungrow
 
 FREE, HOLD = BatteryCommand('limits', 10600, 10600), BatteryCommand('block_discharge', 10600, 0)
@@ -151,14 +155,38 @@ def test_older_firmware_without_a_clear_direction_gives_no_battery_power(raw, fl
         assert (value.charge, value.discharge) == expected
 
 
-def test_only_a_state_that_tells_reports_the_grid_and_backup_lasts_until_it_does():
-    with sungrow() as (driver, server):
-        for state, expected in ((0x0040, 'grid'), (0x0008, None), (0x0000, 'grid'), (0x9100, None), (0x1000, 'backup'),
-                                (0x0100, 'backup'), (0x4000, 'backup'), (0x8200, 'grid'), (0x0041, 'backup')):
+def test_the_supply_told_last_counts_while_a_state_does_not_tell():
+    with controlled() as (driver, server, advance):
+        for state, expected in ((0x0008, None), (0x0040, 'grid'), (0x0008, 'grid'), (0x4000, 'grid'), (0x1000, 'backup'),
+                                (0x0100, 'backup'), (0x4000, 'backup'), (0x0000, 'grid'), (0x0041, 'backup'),
+                                (0x8200, 'grid'), (0x9100, 'grid')):
             server.state = state
-            server.balance()
+            advance(5, reads=False)
             supply = driver.read({}, NOW).power_supply
             assert (supply and supply.mode) == expected and (supply is None or supply.sample == NOW)
+        # Identified again after an interruption at night.
+        server.state = 0x0008
+        driver.client.close()
+        advance(modbus_device.IDENTITY_RECHECK_S, reads=False)
+        assert driver.read({}, NOW).power_supply.mode == 'grid' and asked(server, 5000) == 2
+
+
+def test_only_backup_pauses_the_control_not_standby_or_a_charge_of_the_plugin():
+    with temporary_project_directory() as directory, controlled() as (driver, server, _):
+        ha = Mock()
+        config = Configuration({**DEFAULTS, 'wallbox_type': 'none'}, ha, directory)
+        config.battery = driver
+        app = Controller(ha, config)
+        app.external_eos_polling = True
+        app.sync_battery_limits = Mock()
+        ha.states.return_value = ControllerCase.states(when=NOW)
+        paused = []
+        for clock, state in enumerate((0x0008, 0x0040, 0x4000, 0x0800, 0x0008, 0x9100, 0x1000, 0x0100, 0x0040), 1):
+            server.state = state
+            server.balance()
+            app.tick(NOW, clock)
+            paused.append(app.backup_paused)
+        assert paused == [False] * 6 + [True, True, False]
 
 
 def test_an_inverter_without_a_battery_reports_none():

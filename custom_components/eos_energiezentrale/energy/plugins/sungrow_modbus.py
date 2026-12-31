@@ -45,7 +45,7 @@ HYBRIDS = (0x0D, 0x0E)
 # Running states: an energy manager drives the inverter; it charges an empty battery on its own.
 EXTERNAL, EMERGENCY_CHARGE = 0x4000, 0x4001
 # Running states with the grid, also while the portal limits the output, and without it (Sungrow, appendix 2). The
-# others, e.g. standby, a warning or a fault, do not tell.
+# others, e.g. standby, a warning, a fault or External EMS, do not tell.
 SUPPLY = {**dict.fromkeys((0x0000,0x0040,0x8200),'grid'),**dict.fromkeys((0x1000,0x0041),'backup')}
 # Direction of the battery power in the power flow (13001).
 CHARGING, DISCHARGING = 0x02, 0x04
@@ -119,7 +119,7 @@ class SungrowConnection(ModbusDevice):
         self.settings={}
 
     def identify(self):
-        self.rated_w=self.state=self.supply=None
+        self.rated_w=self.state=None
         self.settings.clear()
         code,rated=self.inputs(DEVICE_TYPE,2,'identity')
         if not code and not rated: self.unread('identity',DEVICE_TYPE,2)
@@ -169,9 +169,8 @@ class SungrowConnection(ModbusDevice):
         data=self.inputs(TELEMETRY,TELEMETRY_COUNT,'telemetry')
         if not any(data): self.unread('telemetry',TELEMETRY,TELEMETRY_COUNT)
         self.state=data[0]
-        supply=SUPPLY.get(self.state)
-        # Backup operation lasts until the grid is reported again.
-        if supply or self.supply!='backup': self.supply=supply
+        # What was told last goes on to count: a status that disappears would pause the control.
+        self.supply=SUPPLY.get(self.state,self.supply)
         soc=watts=None
         # Without a battery its voltage is 0.
         if data[VOLTAGE-TELEMETRY] not in (0,NAN_16):

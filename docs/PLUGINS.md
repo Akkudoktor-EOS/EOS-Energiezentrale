@@ -121,8 +121,8 @@ kein Notstromnachweis.
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
 - **Sungrow direkt über Modbus:** Der Betriebszustand (Register 13000) meldet Netzbetrieb
   (0x0000, 0x0040, 0x8200) oder Notstrom (0x1000, 0x0041). Andere Zustände wie Bereitschaft,
-  Warnung oder externes EMS sagen dazu nichts aus; dann gibt das Plugin keinen Status aus. Nach
-  einem Notstrom gilt er so lange weiter, bis das Gerät wieder Netzbetrieb meldet.
+  Warnung, Störung oder externes EMS (auch beim Netzladen des Plugins) sagen dazu nichts aus; dann
+  gilt die letzte Meldung weiter.
 - **Andere Systeme oder explizite Quelle:** Unter **Messwerte des Hauses** kann ein
   optionaler Notstromstatus aus `binary_sensor` oder `sensor` gewählt werden.
   Die Felder für aktiven/inaktiven Zustand legen die Zuordnung fest
