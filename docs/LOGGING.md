@@ -512,6 +512,12 @@ passt. `settings_unconfirmed` heißt, dass der Wechselrichter auch nach drei Wie
 Grenze zeigt, oder dass sich geänderte Grenzen 30 Minuten lang nicht prüfen ließen, etwa weil sie nicht lesbar sind oder
 unter der Adresse kein steuerbares Gerät mehr antwortet.
 
+Begrenzt ein Plugin den Speicher über Einstellungen, die im Gerät stehen bleiben, gibt es zwei Warnungen mit
+seinem Namen davor: `settings_assumed`, wenn die gemerkten eigenen Einstellungen nicht mehr lesbar sind und
+die im Gerät jetzt als die eigenen gelten, obwohl eine Begrenzung von früher darin stehen kann; und
+`device_exchanged`, wenn unter der Adresse ein anderes Gerät antwortet und im alten noch Begrenzungen
+stehen können.
+
 Das OCPP-Plugin protokolliert nach jeder Verbindung oder jedem Neustart der Wallbox
 das Ergebnis der automatischen Einrichtung als INFO `OCPP charge point setup`
 (Profilebene, Einheit, Remote Trigger und geänderte Konfigurationsschlüssel) und warnt,
@@ -875,6 +881,11 @@ For the INVT plugin `invt_modbus`, `sign_conflict` means that the direction of t
 its power. `settings_unconfirmed` means that the inverter still shows a former value of a limit after three
 repetitions, or that changed limits could not be checked for 30 minutes, for example because they cannot be read or no
 device that can be controlled answers at the address any more.
+
+If a plugin limits the storage by settings that stay in the device, there are two warnings with its name in
+front: `settings_assumed` when the remembered settings of the user cannot be read any more and those in the
+device now count as such, although a limit of before may be left among them; and `device_exchanged` when
+another device answers at the address and the former one may still have limits.
 
 After every connection or charger reboot, the OCPP plugin logs the result of its
 automatic setup at INFO as `OCPP charge point setup` (stack level, rate unit, remote

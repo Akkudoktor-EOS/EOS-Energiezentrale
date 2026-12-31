@@ -217,6 +217,36 @@ def test_every_setting_has_its_own_deadline():
         assert {LOW: 80} in device.writes
 
 
+@pytest.mark.parametrize('failure', [ConnectionResetError, Refused])
+def test_a_command_ends_with_the_first_setting_that_fails_and_the_return_does_not(failure):
+    both = {**BLOCK, **SLOW}
+    with limits() as (settings, device, run):
+        run(10, {})
+        device.failure = {LOW: failure}
+        with pytest.raises(failure):
+            limit(settings, both)
+        assert device.writes == [BLOCK] and settings.limit(RATE) is None
+        device.failure = {}
+        limit(settings, both)
+        assert device.writes[1:] == [BLOCK, SLOW] and device.values == both
+        # Every setting that is given back is worth having; the first failure is the one to report.
+        device.failure = {LOW: failure, RATE: TimeoutError}
+        with pytest.raises(failure):
+            settings.give_back()
+        assert device.writes[3:] == [{LOW: 10, HIGH: 20}, {RATE: 50}] and device.values[RATE] == 50
+
+
+def test_a_repeated_return_goes_on_after_a_setting_that_fails():
+    back = [{LOW: 10, HIGH: 20}, {RATE: 50}]
+    with limits() as (settings, device, run):
+        run(10, {**BLOCK, **SLOW})
+        device.ignored = set(OWN.items())
+        settings.give_back()
+        device.failure = {LOW: ConnectionResetError}
+        run(SETTLE)
+        assert device.writes[2:] == [*back, *back]
+
+
 def test_a_refused_setting_holds_up_no_other_one():
     with limits() as (settings, device, run):
         run(10, {**BLOCK, **SLOW})
