@@ -1365,6 +1365,33 @@ class Storages(SubentryCase):
         result, stored = await saved({'unlock_password': 'abc'})
         self.assertEqual((list(result['errors']), stored), (['unlock_password'], '4321'))
 
+    async def test_the_optional_password_of_a_storage_can_be_left_empty_after_a_rejected_one(self):
+        grid, wrong = {'grid_charge_supported': True}, {'unlock_password': 'abc'}
+        typed = {'unlock_password': '4321'}
+        for stored, pages, kept in (
+                # A rejected password is not kept: the next try without one has the stored one, or none.
+                ('', (wrong, grid), ''), ('1234', (wrong, grid), '1234'),
+                # A valid one typed before it is not lost, nor is one typed while the device cannot be saved.
+                ('', ({**typed, 'failed': True}, grid), '4321'), ('1234', ({**typed, 'failed': True}, grid), '4321'),
+                ('', ({**typed, 'failed': True}, wrong, grid), '4321'),
+                ('', (grid,), ''), ('1234', (grid,), '1234')):
+            with self.subTest(stored=stored, pages=pages):
+                storage = self.add('storage', {
+                    'id': 'solax', 'name': 'SolaX', 'kind': 'battery', 'plugin': 'solax_modbus', 'grid_source': True,
+                    'capacity_wh': 12000, 'charge_w': 9000, 'discharge_w': 9000,
+                    'parameters': {'host': '192.0.2.10', **({'unlock_password': stored} if stored else {})}})
+                flow = self.flow('storage', storage)
+                await flow.async_step_reconfigure()
+                for page in pages:
+                    page = dict(page)
+                    failure = {'side_effect': ValueError} if page.pop('failed', False) else {'wraps': subentry_flows.DeviceSite}
+                    with patch('socket.create_connection'), patch.object(subentry_flows, 'DeviceSite', **failure):
+                        result = await flow.async_step_control_remote(page)
+                saved = json.loads(self.options()['devices'])[0]['parameters']
+                self.hass.config_entries.async_remove_subentry(self.entry, storage.subentry_id)
+                self.assertEqual(result.get('reason'), 'reconfigure_successful', result.get('errors'))
+                self.assertEqual(saved.get('unlock_password') or '', kept)
+
     async def test_another_plugin_asks_for_its_own_parameters(self):
         inverter = self.add('inverter', {'id': 'roof', 'name': 'Roof', 'kind': 'inverter', 'plugin': 'generic',
                                          'grid_source': False, 'parameters': {'solar': 'sensor.pv', 'inverter_ac': 'sensor.ac'}})

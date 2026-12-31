@@ -427,8 +427,6 @@ class StorageFlow(DeviceFlow):
     hidden = ()
     # Plugins of the chosen maker when Home Assistant cannot tell which one fits.
     fitting = ()
-    # A password typed on a control page that was rejected for another field: the form never shows it again.
-    typed_password = None
     # A password typed on a page that was rejected for another field: the form never shows it again.
     typed = None
     # Address that did not answer; sent again it is taken as it is.
@@ -1038,9 +1036,7 @@ class StorageFlow(DeviceFlow):
             # Nothing to enter (e.g. "only show"): the choice saves the device.
             user_input = {}
         if user_input is not None:
-            submitted = keep_secrets(factory, self.page_input(user_input, shown), self.data['parameters'],
-                                     self.typed_password)
-            self.typed_password = typed_secrets(factory, submitted, self.typed_password)
+            submitted = self.page_input(user_input, shown)
             data = {**self.data, **self.entered_powers(submitted),
                     'parameters': {**self.data['parameters'], **dict(style.fixed), **submitted}}
             if uses_mapping(factory, style):
