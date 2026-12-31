@@ -1,7 +1,12 @@
 """The record of commands: what a device shows proves a command only after its delay, and never by an old value."""
+from unittest.mock import patch
+
 import pytest
 
-from custom_components.eos_energiezentrale.energy.plugins._transport.command_record import CommandRecord, Shown
+from custom_components.eos_energiezentrale.energy.plugins._transport import command_record
+from custom_components.eos_energiezentrale.energy.plugins._transport.command_record import (
+    CommandRecord, RecordedCommands, Shown,
+)
 
 SETTLE_S = 360
 
@@ -183,3 +188,226 @@ def test_a_refused_command_after_a_restart_does_not_start_the_time_for_the_earli
     clock.now += 5
     # A value from before the restart may still show: the command has only just been taken.
     assert record.judge('limit', 1234) is Shown.OPEN
+
+
+def shows(clock, record, seconds, value):
+    clock.now = 1000. + seconds
+    record.look({'limit': value})
+    return record.shows('limit', value)
+
+
+def test_a_device_shows_a_new_value_at_once_and_one_sent_before_only_when_the_look_cannot_be_older(case):
+    clock, record = case
+    at(clock, record, 0, 0)
+    assert not shows(clock, record, 1, 9000) and shows(clock, record, 2, 0)
+    # The own value again: what shows now may be from before the first command, until the 0 has shown.
+    at(clock, record, 3, 9000)
+    assert not shows(clock, record, 4, 0) and shows(clock, record, 5, 9000)
+    # And back at once: the 0 of before may still show.
+    at(clock, record, 6, 0)
+    assert shows(clock, record, 7, 0)
+    at(clock, record, 8, 9000)
+    at(clock, record, 9, 0)
+    assert not shows(clock, record, 10, 0)
+
+
+def test_a_value_sent_before_that_never_showed_counts_after_the_delay(case):
+    clock, record = case
+    at(clock, record, 0, 0)
+    at(clock, record, 10, 9000)
+    assert not shows(clock, record, 10 + SETTLE_S - 1 - 10, 9000) and shows(clock, record, SETTLE_S, 9000)
+
+
+def test_what_the_device_shows_after_a_restart_is_known_as_an_earlier_value():
+    clock = Clock()
+    record = CommandRecord(SETTLE_S, clock)
+    record.look({'limit': 4000})
+    at(clock, record, 0, 1000)
+    at(clock, record, 1, 4000)
+    assert not shows(clock, record, 2, 4000) and shows(clock, record, SETTLE_S, 4000)
+
+
+class Driver(RecordedCommands):
+    """Two settings in a device that does what the test says."""
+    LIMITS = ('limit',)
+    released_at = None
+
+    def __init__(self):
+        self.clock, self.shown = Clock(), {'limit': 9000, 'mode': 0}
+        self.drives, self.writes, self.wait = None, [], None
+        self.record = CommandRecord(SETTLE_S, self.clock)
+        self.record.start(self.shown)
+        self.error, self.unreadable, self.ignore = None, False, set()
+        self._own_charge, self.charging, self.over, self.held = False, None, False, True
+
+    def hold_limits(self, held):
+        self.held = held
+
+    def _look(self):
+        if self.unreadable:
+            raise OSError('no answer')
+        return dict(self.shown), self.drives
+
+    def _send(self, setting, value):
+        self.writes.append((setting, value))
+        if self.error:
+            raise self.error
+        if setting not in self.ignore:
+            self.shown[setting] = value
+
+    def _put(self, setting, value):
+        self._expect(setting, value)
+        self.record.put(setting, value, self._send)
+
+    def _answered(self, error):
+        return str(error) == 'declined'
+
+    def _measured(self):
+        pass
+
+    def _charge_over(self):
+        return self.over
+
+    def _forget_charge(self):
+        self._own_charge = False
+
+    def _given_back(self, setting):
+        return {'limit': 9000, 'mode': 0}[setting]
+
+    def _finish_release(self):
+        return self.wait
+
+    def at(self, seconds):
+        """Look at this time; returns whether something is reported, None without a look."""
+        self.clock.now = 1000. + seconds
+        with patch.object(command_record, 'report_plugin_read') as report:
+            self._compare(None)
+        return report.call_args.kwargs['error'] is not None if report.called else None
+
+
+def test_settings_that_cannot_be_read_are_reported_after_a_while_also_without_a_release():
+    driver = Driver()
+    driver._put('limit', 0)
+    driver.unreadable = True
+    assert [driver.at(seconds) for seconds in (0, SETTLE_S, SETTLE_S + 1799, SETTLE_S + 1800)] == [None] * 3 + [True]
+    driver.unreadable = False
+    assert driver.at(SETTLE_S + 1801) is False and driver.compare_at is None
+
+
+def test_a_setting_without_effect_stays_reported_when_another_one_is_looked_at():
+    driver = Driver()
+    driver.ignore = {'limit'}
+    driver._put('limit', 0)
+    for number in range(1, 4):
+        assert driver.at(number * SETTLE_S) is False
+        driver._put('limit', 0)
+    driver.at(4 * SETTLE_S)
+    driver._put('limit', 0)
+    driver.compare_at = 0
+    # Only seconds after it was sent once more its old value may still show, but it has not gone yet.
+    assert driver.at(4 * SETTLE_S + 5) is True
+
+
+@pytest.mark.parametrize('drives', ['other', 'unknown'])
+def test_nothing_is_repeated_after_the_release_while_another_control_drives_the_battery(drives):
+    driver = Driver()
+    driver.ignore = {'limit'}
+    driver._put('limit', 0)
+    driver.shown['limit'] = 0
+    driver.clock.now += SETTLE_S
+    driver._compare(None)
+    driver._put('limit', 9000)
+    driver.released_at, driver.drives, driver._own_charge = driver.clock.now, drives, True
+    writes = len(driver.writes)
+    for number in range(2, 9):
+        assert driver.at(number * SETTLE_S) is (number >= 6)
+    assert len(driver.writes) == writes and not driver.record.tries and driver.held
+    # A charge of our own is over then, but not one nobody can tell.
+    assert driver._own_charge == (drives == 'unknown')
+    driver.drives, driver.ignore = None, set()
+    driver.at(9 * SETTLE_S)
+    assert driver.writes[writes:] == [('limit', 9000)]
+    assert driver.at(10 * SETTLE_S) is False and not driver.held and not driver.released
+
+
+def test_a_released_device_is_repeated_three_times_and_answers_that_get_lost_do_not_count():
+    driver = Driver()
+    driver._put('limit', 0)
+    driver.at(SETTLE_S)
+    driver.ignore = {'limit'}
+    driver._put('limit', 9000)
+    driver.released_at = driver.clock.now
+    driver.error = OSError('lost')
+    for number in range(2, 5):
+        driver.at(number * SETTLE_S)
+    assert driver.record.tries['limit'] == 0 and len(driver.writes) == 5
+    driver.error = None
+    for number in range(5, 30):
+        driver.at(number * SETTLE_S)
+    assert len(driver.writes) == 8 and driver.held
+
+
+def test_one_the_device_declines_counts_and_the_next_setting_still_follows():
+    driver = Driver()
+    for setting in ('limit', 'mode'):
+        driver._put(setting, 1)
+    driver.at(SETTLE_S)
+    driver.ignore = {'limit', 'mode'}
+    for setting in ('limit', 'mode'):
+        driver._put(setting, driver._given_back(setting))
+    driver.released_at = driver.clock.now
+    driver.writes.clear()
+    driver.error = OSError('declined')
+    driver.at(2 * SETTLE_S)
+    assert sorted(driver.writes) == [('limit', 9000), ('mode', 0)] and set(driver.record.tries.values()) == {1}
+
+
+def test_a_running_charge_is_only_repeated_by_its_commands():
+    driver = Driver()
+    driver.ignore, driver.charging = {'limit', 'mode'}, 4000
+    for setting in ('limit', 'mode'):
+        driver._put(setting, 1)
+    driver.at(SETTLE_S)
+    assert set(driver.record.sent) == {'mode'}
+
+
+def test_the_mark_waits_for_what_has_to_follow_after_a_release():
+    driver = Driver()
+    driver._put('limit', 0)
+    driver.at(SETTLE_S)
+    driver._put('limit', 9000)
+    driver.released_at = driver.clock.now
+    driver.wait = 1000. + 2 * SETTLE_S + 30
+    assert driver.at(2 * SETTLE_S) is False and driver.held and driver.compare_at == driver.wait
+    driver.wait = None
+    assert driver.at(2 * SETTLE_S + 29) is None and driver.held
+    driver.at(2 * SETTLE_S + 30)
+    assert not driver.held and driver.compare_at is None and not driver.record.sent
+
+
+def test_the_mark_of_a_charge_ends_once_that_is_proven():
+    for over in (False, True):
+        driver = Driver()
+        driver._own_charge, driver.over = True, over
+        driver._put('mode', 1)
+        driver.at(SETTLE_S)
+        assert driver._own_charge != over
+
+
+def test_with_control_on_a_setting_without_effect_is_sent_again_after_three_times_only_rarely():
+    driver = Driver()
+    driver.LATE_S = 10 * SETTLE_S
+    driver.ignore = {'limit'}
+    for number in range(1, 30):
+        driver._put('limit', 0)
+        driver.at(number * SETTLE_S)
+    assert len(driver.writes) == 6
+
+
+def test_a_value_the_device_shows_after_a_lost_answer_counts_as_sent(case):
+    clock, record = case
+    with pytest.raises(OSError):
+        record.put('limit', 0, fail)
+    assert not record.sent
+    record.put('limit', 0, fail, shown=0)
+    assert record.sent == {'limit': 0} and not record.unanswered

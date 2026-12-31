@@ -741,11 +741,15 @@ Betriebsart. Das Plugin setzt ihr dafür nur Grenzen:
   noch einen älteren Wert, schreibt das Plugin bis zu dreimal neu und meldet dann
   `settings_unconfirmed`. Solange die Steuerung läuft, versucht es das alle 6 Stunden wieder. Nach
   der Freigabe schreibt es nicht mehr, denn der Nutzer kann den Wert inzwischen selbst geändert haben.
-  Dieselbe Meldung kommt, wenn die Grenzen 30 Minuten lang nicht lesbar sind. Neue Befehle in der
-  Zwischenzeit verschieben diese Prüfung nicht.
-- **Störung:** Vor jeder Änderung fragt das Plugin den Zustand der Anlage (30051). Meldet sie eine
-  Störung, eine Abschaltung oder unzulässige Umgebungsbedingungen (2, 3 oder 7), sendet es keinen neuen
-  Befehl, sondern meldet `storage_fault`. Die Freigabe geht trotzdem.
+  Dieselbe Meldung kommt, wenn die Grenzen 30 Minuten lang nicht lesbar sind oder die Freigabe so lange
+  offen bleibt, etwa weil eine andere Steuerung läuft. Neue Befehle in der Zwischenzeit verschieben diese
+  Prüfung nicht. Bleibt nur die Antwort des Geräts aus, zeigt es den Wert aber schon, schreibt das Plugin
+  ihn nicht noch einmal.
+- **Eine Prüfung vor jeder Änderung,** für alle Befehle gleich: Niemand sonst steuert die Anlage, Ladestand
+  und Akkuleistung sind frisch gelesen und gültig, das Haus ist am Netz und die Anlage (30051) meldet keine
+  Störung, keine Abschaltung und keine unzulässigen Umgebungsbedingungen (2, 3 oder 7; sonst
+  `storage_fault`). Erst danach merkt sich das Plugin die vorherigen Werte und schreibt. Eigene Grenzen
+  senken, ein eigenes Laden beenden und freigeben geht auch bei einer Störung.
 - Lehnt das Gerät eine höhere Grenze ab, setzt das Plugin wenigstens die Leistung, die der Akku
   gerade zulässt (30047 und 30049). Bremst die Grenze den Akku dann nicht, folgt der Rest nach
   5 Minuten, sonst mit dem nächsten Befehl und nach jeder weiteren Ablehnung 10 s später, höchstens
@@ -782,8 +786,11 @@ Betriebsart. Das Plugin setzt ihr dafür nur Grenzen:
 
 **Netzladen** (`grid_charge_supported`)
 
-- Das Plugin setzt die Ladeleistung (40032), die Betriebsart „Laden, PV zuerst“ (40031 = 4) und
-  schaltet dann die Fernsteuerung ein (40029 = 1).
+- Das Plugin setzt die Ladeleistung (40032) und die Betriebsart „Laden, PV zuerst“ (40031 = 4). Erst wenn
+  das Gerät beides anzeigt, schaltet es die Fernsteuerung ein (40029 = 1). Zeigt eine Anlage neue Werte
+  nicht gleich an, etwa hinter einem Datenlogger, lädt es deshalb nicht aus dem Netz.
+- Eine kleinere Ladegrenze des Nutzers gilt auch hier. Am Ende hebt das Plugin die Ladeleistung erst wieder
+  an, wenn das Gerät das Ende des Ladens zeigt.
 - **Bei einem Ausfall lädt der Akku weiter aus dem Netz, bis zur oberen Ladestandsgrenze der
   Anlage (30085).** Sigenergy bietet dafür kein Zeitlimit. Nach einem Neustart von Home Assistant
   beendet das Plugin zuerst den eigenen Rest.
@@ -795,8 +802,7 @@ Betriebsart. Das Plugin setzt ihr dafür nur Grenzen:
   Fehlschlag. Danach hält die Steuerung den Ladestand und meldet das. Das Plugin versucht es
   nach 15 Minuten erneut, nach drei Fehlschlägen in Folge erst nach dem Neuladen der Integration.
 - Entlädt der Akku trotz Ladebefehl, gilt das auch nahe der oberen Ladestandsgrenze als Fehlschlag.
-- Eine kleinere Ladeleistung sendet das Plugin sofort, eine größere erst ab 100 W Unterschied. Vor dem
-  Start und vor jeder Erhöhung liest es die Messwerte neu; gelingt das nicht, erhöht es nicht.
+- Eine kleinere Ladeleistung sendet das Plugin sofort, eine größere erst ab 100 W Unterschied.
 - Unter 100 W geplanter Ladeleistung sperrt es nur das Entladen.
 
 Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.

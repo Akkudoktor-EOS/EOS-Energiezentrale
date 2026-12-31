@@ -23,8 +23,8 @@ RATED = {40032: 8000, 40034: 9000}
 class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
     """Like a plant at address 247: measurements in input registers, high word first.
 
-    The battery follows PV, house, mode and limits at once. The device shows a written value and the operating
-    mode only ``delay`` seconds later; ``tick`` lets time pass.
+    The battery follows PV, house, mode and limits at once. The device shows a written value only ``delay`` seconds
+    later, and the operating mode at least ``mode_delay``; ``tick`` lets time pass.
     """
     allow_reuse_address = True
     daemon_threads = True
@@ -43,7 +43,7 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.empty = {}
         # A battery power that ignores every command (W, charging positive).
         self.forced = None
-        self.clock, self.delay, self.pending = 0, 0, []
+        self.clock, self.delay, self.mode_delay, self.pending = 0, 0, 0, []
         self.shown = dict(self.holdings)
         self.user_mode = self.inputs[30003]
         self.balance()
@@ -56,8 +56,10 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.balance()
 
     def show(self, register, value):
+        mode = register == 30003
         # In the order of the writes, also when the delay changes.
-        due = max([self.clock + self.delay, *(row[0] for row in self.pending)])
+        due = max([self.clock + max(self.delay, self.mode_delay if mode else 0),
+                   *(row[0] for row in self.pending if (row[1] == 30003) == mode)])
         self.pending.append((due, register, value))
         self.tick(0)
 
