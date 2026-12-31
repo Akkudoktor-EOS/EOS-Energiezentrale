@@ -352,6 +352,12 @@ def test_only_a_meter_at_the_grid_connection_is_proposed_for_the_grid(kind, prop
         assert driver.nameplate().grid_meter is proposed
 
 
+def test_a_meter_is_proposed_although_the_inverter_does_not_know_the_register_of_its_place():
+    with solis() as (driver, server):
+        server.errors[3, 43140] = 2
+        assert driver.nameplate().grid_meter is True
+
+
 # Control
 
 def test_without_consent_nothing_is_written():
@@ -1350,6 +1356,23 @@ def test_an_older_power_that_is_shown_for_good_is_an_own_one_the_inverter_does_n
                 server.house = house
                 run(driver, advance, LITTLE_DISCHARGE, 5)
         assert failure.value.reason == 'readback_mismatch' and server.house >= 1000 + 3 * modbus_late.LATE_S // 5
+
+
+def test_an_order_is_not_taken_for_an_older_one_a_few_watts_beside_it():
+    with controlled(solar=0, house=800) as (driver, server, advance):
+        run(driver, advance, LITTLE_DISCHARGE, 5)
+        server.house = 804
+        run(driver, advance, LITTLE_DISCHARGE, plugin.OVER_S + 2 * plugin.RENEW_S)
+        assert server.battery == -800
+
+
+def test_a_new_order_has_its_time_although_an_older_power_is_shown_for_long():
+    with controlled(solar=0) as (driver, server, advance):
+        run(driver, advance, BatteryCommand('grid_charge', 1000), 5)
+        server.freeze()
+        run(driver, advance, CHARGE, plugin.OVER_S - 60)
+        run(driver, advance, HOLD, modbus_late.LATE_S)
+        assert server.battery == 0
 
 
 def test_a_small_reduction_the_inverter_does_not_take_is_noticed():
