@@ -705,8 +705,9 @@ class Storages(SubentryCase):
         _, form = await self.through_basics('storage', 'huawei_modbus')
         self.assertEqual(self.host_of(form), (None, None))
 
-    async def test_the_control_of_a_sonnenbatterie_asks_for_its_token_and_never_shows_it_again(self):
-        page = {'name': 'Keller', 'capacity_kwh': 10, 'host': '192.0.2.30'}
+    async def test_the_control_of_a_sonnenbatterie_asks_for_its_powers_and_its_token_and_never_shows_that_again(self):
+        page = {'name': 'Keller', 'capacity_kwh': 5.5, 'host': '192.0.2.30'}
+        powers = {'battery_charge_power': 3300, 'battery_discharge_power': 3400}
         for quick in (True, False):
             with self.subTest(quick=quick), patch('socket.create_connection') as connect:
                 flow = self.flow('storage')
@@ -716,17 +717,24 @@ class Storages(SubentryCase):
                     form = await flow.async_step_quick({**page, 'control': 'control'})
                 else:
                     await flow.async_step_basics(
-                        {'name': 'Keller', 'capacity_kwh': 10, 'charge_kw': 4.6, 'discharge_kw': 4.6})
+                        {'name': 'Keller', 'capacity_kwh': 5.5, 'charge_kw': 3, 'discharge_kw': 3})
                     await flow.async_step_measurements({'host': '192.0.2.30', 'inverter_values': {'grid_source': True}})
                     form = await flow.async_step_control_remote()
                 self.assertEqual(connect.call_args.args[0], ('192.0.2.30', 80))
                 self.assertEqual((form['step_id'], {str(key) for key in form['data_schema'].schema}),
-                                 ('control_remote', {'api_token', 'grid_charge_supported'}))
-                form = await flow.async_step_control_remote({'grid_charge_supported': False})
+                                 ('control_remote', {'api_token', 'grid_charge_supported', *powers}))
+                form = await flow.async_step_control_remote({'grid_charge_supported': False, **powers})
                 self.assertEqual(form['errors'], {'api_token': 'enter_text'})
-                saved = await flow.async_step_control_remote({'api_token': 'made-up-1', 'grid_charge_supported': True})
+                typed = {'api_token': 'made-up-1', 'grid_charge_supported': True}
+                for missing in powers:
+                    form = await flow.async_step_control_remote({**typed, **powers, missing: None})
+                    self.assertEqual(list(form['errors']), [missing])
+                saved = await flow.async_step_control_remote({**typed, **powers})
                 stored = saved['data']['parameters']
                 self.assertEqual((stored['remote_control'], stored['api_token']), (True, 'made-up-1'))
+                # They replace an estimate from the size, which would be a limit; one that was entered stays.
+                self.assertEqual((saved['data']['charge_w'], saved['data']['discharge_w']),
+                                 (3300, 3400) if quick else (3000, 3000))
         storage = self.saved('storage', saved)
         for typed, kept in (({}, 'made-up-1'), ({'api_token': 'made-up-2'}, 'made-up-2')):
             flow = self.flow('storage', storage)
@@ -734,7 +742,7 @@ class Storages(SubentryCase):
             form = await flow.async_step_control_remote()
             self.assertNotIn('made-up', repr([(key.default, key.description) for key in form['data_schema'].schema]))
             charge = not storage.data['parameters']['grid_charge_supported']
-            result = await flow.async_step_control_remote({'grid_charge_supported': charge, **typed})
+            result = await flow.async_step_control_remote({'grid_charge_supported': charge, **powers, **typed})
             self.assertEqual(result.get('reason'), 'reconfigure_successful', result.get('errors'))
             storage = self.entry.subentries[storage.subentry_id]
             stored = storage.data['parameters']

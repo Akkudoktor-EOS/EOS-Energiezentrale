@@ -447,7 +447,9 @@
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
           "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
-          "api_token": "Clave API (token) de la sonnenBatterie"
+          "api_token": "Clave API (token) de la sonnenBatterie",
+          "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+          "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
         },
         "data_description": {
           "grid_source": "Actívalo solo si este equipo lee el contador de la acometida.",
@@ -527,7 +529,9 @@
           "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
           "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
-          "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
+          "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave.",
+          "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+          "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
         },
         "sections": {
           "advanced": {
@@ -615,7 +619,9 @@
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
               "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
-              "api_token": "Clave API (token) de la sonnenBatterie"
+              "api_token": "Clave API (token) de la sonnenBatterie",
+              "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+              "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -699,7 +705,9 @@
               "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
               "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
-              "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
+              "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave.",
+              "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+              "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
             }
           },
           "inverter_values": {
@@ -817,7 +825,9 @@
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
           "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
-          "api_token": "Clave API (token) de la sonnenBatterie"
+          "api_token": "Clave API (token) de la sonnenBatterie",
+          "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+          "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -896,7 +906,9 @@
           "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
           "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
-          "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
+          "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave.",
+          "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+          "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
         },
         "sections": {
           "advanced": {
@@ -984,7 +996,9 @@
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
               "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
-              "api_token": "Clave API (token) de la sonnenBatterie"
+              "api_token": "Clave API (token) de la sonnenBatterie",
+              "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+              "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -1068,7 +1082,9 @@
               "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
               "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
-              "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
+              "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave.",
+              "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+              "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
             }
           }
         }
@@ -1153,7 +1169,9 @@
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
           "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
-          "api_token": "Clave API (token) de la sonnenBatterie"
+          "api_token": "Clave API (token) de la sonnenBatterie",
+          "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+          "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -1232,7 +1250,9 @@
           "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
           "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
-          "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
+          "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave.",
+          "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+          "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
         },
         "sections": {
           "advanced": {
@@ -1320,7 +1340,9 @@
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
               "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
-              "api_token": "Clave API (token) de la sonnenBatterie"
+              "api_token": "Clave API (token) de la sonnenBatterie",
+              "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+              "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -1404,7 +1426,9 @@
               "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
               "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
-              "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
+              "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave.",
+              "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+              "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
             }
           }
         }
@@ -1489,7 +1513,9 @@
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
           "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
-          "api_token": "Clave API (token) de la sonnenBatterie"
+          "api_token": "Clave API (token) de la sonnenBatterie",
+          "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+          "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -1568,7 +1594,9 @@
           "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
           "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
-          "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
+          "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave.",
+          "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+          "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
         },
         "sections": {
           "advanced": {
@@ -1656,7 +1684,9 @@
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
               "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
-              "api_token": "Clave API (token) de la sonnenBatterie"
+              "api_token": "Clave API (token) de la sonnenBatterie",
+              "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+              "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -1740,7 +1770,9 @@
               "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
               "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
-              "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
+              "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave.",
+              "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+              "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
             }
           }
         }
@@ -1825,7 +1857,9 @@
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
           "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
-          "api_token": "Clave API (token) de la sonnenBatterie"
+          "api_token": "Clave API (token) de la sonnenBatterie",
+          "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+          "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -1904,7 +1938,9 @@
           "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
           "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
-          "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
+          "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave.",
+          "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+          "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
         },
         "sections": {
           "advanced": {
@@ -1992,7 +2028,9 @@
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
               "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
-              "api_token": "Clave API (token) de la sonnenBatterie"
+              "api_token": "Clave API (token) de la sonnenBatterie",
+              "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+              "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -2076,7 +2114,9 @@
               "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
               "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
-              "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
+              "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave.",
+              "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+              "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
             }
           }
         }
@@ -2161,7 +2201,9 @@
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
           "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
-          "api_token": "Clave API (token) de la sonnenBatterie"
+          "api_token": "Clave API (token) de la sonnenBatterie",
+          "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+          "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -2240,7 +2282,9 @@
           "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
           "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
-          "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
+          "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave.",
+          "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+          "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
         },
         "sections": {
           "advanced": {
@@ -2328,7 +2372,9 @@
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
               "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
-              "api_token": "Clave API (token) de la sonnenBatterie"
+              "api_token": "Clave API (token) de la sonnenBatterie",
+              "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+              "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -2412,7 +2458,9 @@
               "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
               "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
-              "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
+              "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave.",
+              "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+              "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
             }
           }
         }
@@ -2543,7 +2591,9 @@
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
           "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
-          "api_token": "Clave API (token) de la sonnenBatterie"
+          "api_token": "Clave API (token) de la sonnenBatterie",
+          "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+          "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
         },
         "data_description": {
           "capacity_kwh": "P. ej. 10. Toma el tamaño útil si se indican ambos.",
@@ -2624,7 +2674,9 @@
           "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
           "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
-          "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
+          "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave.",
+          "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+          "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
         },
         "sections": {
           "advanced": {
@@ -2712,7 +2764,9 @@
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
               "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
-              "api_token": "Clave API (token) de la sonnenBatterie"
+              "api_token": "Clave API (token) de la sonnenBatterie",
+              "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+              "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -2796,7 +2850,9 @@
               "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
               "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
-              "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
+              "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave.",
+              "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+              "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
             }
           }
         }
@@ -4793,7 +4849,9 @@
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
             "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
-            "api_token": "Clave API (token) de la sonnenBatterie"
+            "api_token": "Clave API (token) de la sonnenBatterie",
+            "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+            "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
           },
           "data_description": {
             "grid_source": "Actívalo solo si este equipo lee el contador de la acometida.",
@@ -4873,7 +4931,9 @@
             "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
             "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
-            "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
+            "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave.",
+            "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+            "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
           },
           "sections": {
             "advanced": {
@@ -4961,7 +5021,9 @@
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
                 "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
-                "api_token": "Clave API (token) de la sonnenBatterie"
+                "api_token": "Clave API (token) de la sonnenBatterie",
+                "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+                "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -5045,7 +5107,9 @@
                 "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
                 "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
-                "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
+                "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave.",
+                "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+                "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
               }
             },
             "inverter_values": {
@@ -5163,7 +5227,9 @@
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
             "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
-            "api_token": "Clave API (token) de la sonnenBatterie"
+            "api_token": "Clave API (token) de la sonnenBatterie",
+            "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+            "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -5242,7 +5308,9 @@
             "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
             "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
-            "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
+            "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave.",
+            "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+            "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
           },
           "sections": {
             "advanced": {
@@ -5330,7 +5398,9 @@
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
                 "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
-                "api_token": "Clave API (token) de la sonnenBatterie"
+                "api_token": "Clave API (token) de la sonnenBatterie",
+                "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+                "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -5414,7 +5484,9 @@
                 "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
                 "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
-                "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
+                "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave.",
+                "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+                "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
               }
             }
           }
@@ -5499,7 +5571,9 @@
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
             "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
-            "api_token": "Clave API (token) de la sonnenBatterie"
+            "api_token": "Clave API (token) de la sonnenBatterie",
+            "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+            "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -5578,7 +5652,9 @@
             "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
             "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
-            "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
+            "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave.",
+            "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+            "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
           },
           "sections": {
             "advanced": {
@@ -5666,7 +5742,9 @@
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
                 "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
-                "api_token": "Clave API (token) de la sonnenBatterie"
+                "api_token": "Clave API (token) de la sonnenBatterie",
+                "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+                "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -5750,7 +5828,9 @@
                 "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
                 "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
-                "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
+                "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave.",
+                "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+                "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
               }
             }
           }
@@ -5835,7 +5915,9 @@
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
             "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
-            "api_token": "Clave API (token) de la sonnenBatterie"
+            "api_token": "Clave API (token) de la sonnenBatterie",
+            "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+            "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -5914,7 +5996,9 @@
             "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
             "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
-            "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
+            "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave.",
+            "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+            "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
           },
           "sections": {
             "advanced": {
@@ -6002,7 +6086,9 @@
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
                 "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
-                "api_token": "Clave API (token) de la sonnenBatterie"
+                "api_token": "Clave API (token) de la sonnenBatterie",
+                "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+                "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -6086,7 +6172,9 @@
                 "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
                 "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
-                "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
+                "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave.",
+                "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+                "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
               }
             }
           }
@@ -6171,7 +6259,9 @@
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
             "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
-            "api_token": "Clave API (token) de la sonnenBatterie"
+            "api_token": "Clave API (token) de la sonnenBatterie",
+            "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+            "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -6250,7 +6340,9 @@
             "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
             "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
-            "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
+            "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave.",
+            "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+            "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
           },
           "sections": {
             "advanced": {
@@ -6338,7 +6430,9 @@
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
                 "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
-                "api_token": "Clave API (token) de la sonnenBatterie"
+                "api_token": "Clave API (token) de la sonnenBatterie",
+                "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+                "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -6422,7 +6516,9 @@
                 "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
                 "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
-                "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
+                "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave.",
+                "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+                "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
               }
             }
           }
@@ -6507,7 +6603,9 @@
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
             "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
-            "api_token": "Clave API (token) de la sonnenBatterie"
+            "api_token": "Clave API (token) de la sonnenBatterie",
+            "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+            "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -6586,7 +6684,9 @@
             "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
             "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
-            "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
+            "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave.",
+            "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+            "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
           },
           "sections": {
             "advanced": {
@@ -6674,7 +6774,9 @@
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
                 "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
-                "api_token": "Clave API (token) de la sonnenBatterie"
+                "api_token": "Clave API (token) de la sonnenBatterie",
+                "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+                "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -6758,7 +6860,9 @@
                 "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
                 "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
-                "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
+                "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave.",
+                "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+                "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
               }
             }
           }
@@ -6889,7 +6993,9 @@
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
             "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
-            "api_token": "Clave API (token) de la sonnenBatterie"
+            "api_token": "Clave API (token) de la sonnenBatterie",
+            "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+            "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
           },
           "data_description": {
             "capacity_kwh": "P. ej. 10. Toma el tamaño útil si se indican ambos.",
@@ -6970,7 +7076,9 @@
             "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
             "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
-            "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
+            "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave.",
+            "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+            "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
           },
           "sections": {
             "advanced": {
@@ -7058,7 +7166,9 @@
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
                 "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
-                "api_token": "Clave API (token) de la sonnenBatterie"
+                "api_token": "Clave API (token) de la sonnenBatterie",
+                "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+                "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -7142,7 +7252,9 @@
                 "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
                 "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
-                "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
+                "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave.",
+                "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+                "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
               }
             }
           }

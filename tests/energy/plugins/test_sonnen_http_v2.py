@@ -1,7 +1,9 @@
 """sonnenBatterie: measurements, reserve, setpoints and their return over a local emulator of the JSON API v2."""
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import timedelta
 import logging
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
@@ -22,11 +24,12 @@ from custom_components.eos_energiezentrale.energy.sdk.power_supply import supply
 
 from helpers.common import NOW, temporary_project_directory
 from helpers.controller import ControllerCase
-from helpers.sonnen import TOKEN, driver_for, sonnen
+from helpers.sonnen import TOKEN, control, driver_for, sonnen
 
 FREE, HOLD = BatteryCommand('limits', 4600, 4600), BatteryCommand('block_discharge', 4600)
 REST, CHARGE = BatteryCommand('limits'), BatteryCommand('grid_charge', 3000)
 STOP = ('setpoint', 0)
+CONTROL = {'remote_control': True, 'api_token': TOKEN}
 SETTLE_S = plugin.BackupReserve.SETTLE_S
 
 
@@ -266,7 +269,9 @@ def test_the_setup_learns_of_a_grid_meter_only_from_powers_that_fit_together(sit
 
 @pytest.mark.parametrize('params,field', [
     ({'host': 'http://192.0.2.1'}, 'host'), ({'port': 0}, 'port'), ({'port': 80.5}, 'port'),
-    ({'remote_control': True}, 'api_token'), ({'api_token': 'with\nbreak'}, 'api_token')])
+    ({'remote_control': True}, 'api_token'), ({'api_token': 'with\nbreak'}, 'api_token'),
+    *(({**CONTROL, 'battery_charge_power': value}, 'battery_charge_power') for value in (None, 0, 'much', 100001)),
+    ({**CONTROL, 'battery_charge_power': 3300}, 'battery_discharge_power')])
 def test_a_wrong_setting_is_named(params, field):
     with pytest.raises(PluginParameterError) as caught:
         BATTERY_DRIVERS['sonnen_http_v2'](None, {'host': '192.0.2.1', **params})
@@ -357,6 +362,8 @@ def test_a_grid_charge_is_repeated_follows_the_power_and_ends_at_once():
         assert sent(server, driver, BatteryCommand('grid_charge', 1500)) == [('setpoint', 1500)]
         assert sent(server, driver, FREE) == [STOP]
         assert sent(server, driver, FREE) == []
+        advance(30, FREE)
+        assert not server.writes
 
 
 def test_a_charge_that_could_not_be_ended_is_ended_with_the_next_command():
@@ -490,6 +497,87 @@ def test_rest_because_of_a_partial_limit_is_noted_once(caplog):
         assert caplog.text.count('rests_above_limit') == 1 and '2000 W discharging' in caplog.text
 
 
+@pytest.mark.parametrize('params,command,house,battery', [
+    # Its battery gives 3300 W, although its inverter could do more: that is no limit to rest for.
+    ({'battery_discharge_power': 3300}, (3300, 3300), 4000, -4000),
+    ({'battery_discharge_power': 9000}, (4600, 4600), 5000, -4600),
+    ({'battery_charge_power': 3300}, (3300, 4600), -4000, 4000),
+    ({}, (4600, 3300), 4000, 0), ({}, (3300, 4600), -4000, 0)])
+def test_a_limit_counts_against_the_power_the_storage_itself_has(params, command, house, battery):
+    with controlled(params=params, house=max(0, house), solar=max(0, -house)) as (driver, server, advance):
+        advance(30, BatteryCommand('limits', *command))
+        assert server.battery == battery
+
+
+def test_a_charge_is_no_more_than_the_storage_can_take():
+    with controlled(params={'battery_charge_power': 2500}) as (driver, server, _):
+        driver.apply(CHARGE, {})
+        assert server.battery == 2500 and driver.power_limits({}) == (2500, 4600)
+
+
+def test_a_full_battery_need_not_rest_to_take_no_more():
+    with controlled(solar=3000, soc=100) as (driver, server, advance):
+        advance(300, BatteryCommand('limits', 0, 4600))
+        assert not server.writes
+
+
+@pytest.mark.parametrize('before', [FREE, HOLD, REST, BatteryCommand('limits', 0, 4600)])
+@pytest.mark.parametrize('delay', [0, 15, 40])
+@pytest.mark.parametrize('limit', [4600, 3000])
+def test_a_vehicle_gets_its_support_without_a_rest_in_between(before, delay, limit):
+    """Control ends the support when more than 100 W come from the grid for 10 s."""
+    support = BatteryCommand('limits', 0, limit, required_discharge_w=580)
+    with controlled(house=300, solar=1100) as (driver, server, advance):
+        imported = []
+        for _ in range(3):
+            advance(60, before)
+            advance(delay, support)
+            server.house = 1680
+            advance(10, support)
+            imported.append(server.battery == 0)
+            server.house = 300
+        # A battery at rest needs one attempt to end that.
+        assert imported == [before not in (FREE, HOLD) and not delay, False, False]
+
+
+def test_control_tells_which_support_a_vehicle_needs():
+    with sonnen(remote_control=True) as (driver, _):
+        regulation = SimpleNamespace(
+            config=SimpleNamespace(battery=driver, daily={'battery_min_soc': 5, 'battery_max_soc': 100}),
+            pv_support=SimpleNamespace(active=True, required_w=580))
+        assert Controller.battery_dispatch(regulation, FREE, {}).required_discharge_w == 580
+
+
+def test_some_time_after_a_support_a_charging_limit_counts_again():
+    with controlled(house=300, solar=1100) as (driver, server, advance):
+        advance(30, BatteryCommand('limits', 0, 4600, required_discharge_w=580))
+        assert server.battery == 800
+        advance(plugin.SUPPORT_S+5, BatteryCommand('limits', 0, 4600))
+        assert server.battery == 0
+
+
+def test_a_rest_is_commanded_before_the_house_needs_power():
+    with controlled(house=500, solar=500) as (driver, server, _):
+        assert sent(server, driver, REST) == [STOP]
+
+
+def test_without_a_limit_the_rest_for_it_ends():
+    with controlled(house=3000) as (driver, server, advance):
+        advance(20, BatteryCommand('limits', 4600, 2000))
+        assert server.battery == 0
+        # As soon as the last setpoint has run out.
+        advance(plugin.SETPOINT_S+5, FREE)
+        assert server.battery == -3000
+
+
+def test_an_idle_battery_does_not_discharge_after_a_support():
+    with controlled(house=300, solar=1100) as (driver, server, advance):
+        advance(30, BatteryCommand('limits', 0, 4600, required_discharge_w=580))
+        server.solar = 0
+        advance(10, REST)
+        assert server.battery == 0 and driver.limits_held is False
+
+
 def test_rest_because_of_a_limit_does_not_flap_with_the_house_load():
     with controlled(house=2500) as (driver, server, advance):
         partly = BatteryCommand('limits', 4600, 2000)
@@ -521,6 +609,200 @@ def test_alternating_plans_do_not_wear_the_stored_reserve():
             advance(300, FREE)
         # Two hours: blocked by a setpoint of 0 W for a while after each return.
         assert sum(kind == 'reserve' for kind, _ in server.writes) <= 2*7200/plugin.RESERVE_PAUSE_S
+
+
+# In a group of storages
+
+@contextmanager
+def group(house, solar=0, socs=(60, 40), **params):
+    """Two devices at one grid connection, as control commands them; for each the power of the other is a load."""
+    now = [1000.]
+    with patch.object(plugin, 'monotonic', side_effect=lambda: now[0]), \
+            patch.object(kept_settings, 'monotonic', side_effect=lambda: now[0]), \
+            sonnen(soc=socs[0]) as (_, one), sonnen(soc=socs[1]) as (_, other):
+        servers = one, other
+        site = DeviceSite(None, [{'id': name, 'name': name, 'kind': 'battery', 'plugin': 'sonnen_http_v2',
+                                  'grid_source': name == 'a', 'capacity_wh': 11000, 'charge_w': 4600,
+                                  'discharge_w': 4600,
+                                  'parameters': control(server, **params)} for name, server in zip('ab', servers)])
+        power = {'house': house, 'solar': solar}
+
+        def grid():
+            return power['house']-power['solar']+one.battery+other.battery
+
+        def advance(seconds, plan=None, meter=True):
+            for _ in range(0, seconds, 5):
+                now[0] += 5
+                for server in servers:
+                    server.clock += 5
+                for this, that in [(one, other), (other, one)]*8:
+                    this.solar, this.house, before = power['solar'], round(power['house']+that.battery), this.battery
+                    this.follow()
+                    if this.setpoint is None:
+                        this.battery = round((this.battery+before)/2)
+                if plan is not None:
+                    demand = power['house']-power['solar'] if meter else None
+                    site.apply(replace(plan, min_soc=5, max_soc=100, net_demand_w=demand), {})
+        yield site, servers, power, advance, grid
+
+
+BOTH = BatteryCommand('limits', 9200, 9200)
+
+
+@pytest.mark.parametrize('house,solar', [
+    (60, 0), (250, 0), (800, 0), (2000, 0), (5000, 0), (9000, 0), (12000, 0), (500, 1500), (500, 6000), (500, 9000),
+    (500, 500)])
+def test_a_group_covers_the_house_as_without_control(house, solar):
+    with group(house, solar) as (_, servers, _, advance, grid):
+        advance(60)
+        alone = grid()
+        advance(300, BOTH)
+        assert grid() == pytest.approx(alone, abs=30)
+        assert not one_of(servers, 'writes')
+
+
+def one_of(servers, name):
+    return [item for server in servers for item in getattr(server, name)]
+
+
+def test_a_group_does_not_stand_still_when_the_sun_comes_and_goes():
+    with group(800) as (_, servers, power, advance, grid):
+        for moment in range(20):
+            power['solar'] = moment % 2*3000
+            advance(20, BOTH)
+            assert abs(grid()) < 30
+        assert not one_of(servers, 'writes')
+
+
+@pytest.mark.parametrize('plan', [BatteryCommand('block_discharge', 9200), BatteryCommand('limits', 9200)])
+def test_a_group_that_must_not_discharge_rests_only_while_the_house_needs_power(plan):
+    with group(800) as (_, servers, power, advance, grid):
+        advance(60, plan)
+        assert grid() == 800
+        power['solar'] = 3000
+        advance(60, plan)
+        assert abs(grid()) < 30
+        power['solar'] = 0
+        advance(20, plan)
+        assert grid() == 800
+        # Its share changes with every cloud: that would wear the stored reserve.
+        assert {kind for kind, _ in one_of(servers, 'writes')} == {'setpoint'}
+
+
+@pytest.mark.parametrize('solar', [0, 3000])
+def test_an_idle_group_rests(solar):
+    with group(800, solar) as (_, _, _, advance, grid):
+        advance(60, BatteryCommand('limits'))
+        assert grid() == 800-solar
+
+
+def test_a_limit_on_the_discharge_of_a_group_counts_for_the_share_of_each_storage():
+    limited = BatteryCommand('limits', 9200, 3000)
+    # A few watts more than the limit are the usual deviation.
+    with group(3060) as (_, _, power, advance, grid):
+        advance(60, limited)
+        assert abs(grid()) < 30
+        power['house'] = 4000
+        advance(60, limited)
+        assert grid() == 4000
+        # It does not flap with the load of the house.
+        power['house'] = 2000
+        advance(plugin.REST_MIN_S-10, limited)
+        assert grid() == 2000
+        advance(plugin.SETPOINT_S+20, limited)
+        assert abs(grid()) < 30
+
+
+def test_a_limit_on_the_charge_of_a_group_is_no_reason_to_rest():
+    # A share does not tell of how much; at rest the PV power would be lost.
+    with group(500, 6500) as (_, _, _, advance, grid):
+        advance(60, BatteryCommand('limits', 2000, 9200))
+        assert abs(grid()) < 30
+
+
+def test_an_empty_storage_of_a_group_rests_while_the_other_one_discharges():
+    with group(800, socs=(60, 5)) as (_, (one, other), _, advance, grid):
+        other.reserve = 0
+        advance(60, BOTH)
+        assert (one.battery, other.battery) == (pytest.approx(-800, abs=30), 0) and abs(grid()) < 30
+
+
+@pytest.mark.parametrize('plan,house,solar,expected', [
+    (BatteryCommand('limits', 0, 9200), 800, 0, 0), (BatteryCommand('limits', 9200), 800, 0, 800),
+    (BatteryCommand('limits', 9200), 800, 3000, 0), (BatteryCommand('limits', 0, 9200), 800, 3000, -2200)])
+def test_without_a_grid_meter_each_storage_of_a_group_goes_by_its_own(plan, house, solar, expected):
+    with group(house, solar) as (_, _, _, advance, grid):
+        advance(60, plan, meter=False)
+        assert grid() == pytest.approx(expected, abs=30)
+
+
+@pytest.mark.parametrize('before', [BOTH, BatteryCommand('limits')])
+def test_a_vehicle_gets_the_support_of_a_group(before):
+    support = BatteryCommand('limits', 0, 9200, required_discharge_w=580)
+    with group(300, 1100) as (_, _, power, advance, grid):
+        imported = []
+        for _ in range(3):
+            advance(60, before)
+            advance(5, support)
+            power['house'] = 1680
+            advance(5, support)
+            imported.append(grid() > 100)
+            power['house'] = 300
+        assert imported == [before is not BOTH, False, False]
+
+
+def test_a_storage_of_a_group_ends_its_grid_charge_before_the_others_discharge():
+    shared = dict(min_soc=5, max_soc=100, net_demand_w=800)
+    with controlled(house=800) as (driver, server, _):
+        driver.power_limits({})
+        driver.apply(replace(CHARGE, **shared), {})
+        assert sent(server, driver, replace(REST, **shared)) == [STOP]
+
+
+def test_a_tiny_share_of_a_grid_charge_means_rest():
+    with controlled(house=800) as (driver, server, advance):
+        driver.power_limits({})
+        advance(20, BatteryCommand('grid_charge', 50, min_soc=5, max_soc=100, net_demand_w=800))
+        assert server.battery == 0
+
+
+def test_a_group_charges_from_pv_as_soon_as_the_last_rest_has_run_out():
+    with group(800) as (_, servers, power, advance, grid):
+        advance(20, BatteryCommand('block_discharge', 9200))
+        for server in servers:
+            server.writes.clear()
+        power['solar'] = 3000
+        advance(plugin.SETPOINT_S+5, BatteryCommand('block_discharge', 9200))
+        assert abs(grid()) < 30 and not one_of(servers, 'writes')
+
+
+def test_full_storages_of_a_group_need_no_rest():
+    with group(800, 3000, socs=(100, 100)) as (_, servers, _, advance, _):
+        advance(60, BOTH)
+        assert not one_of(servers, 'writes')
+
+
+def test_a_group_without_any_power_of_the_house_does_not_discharge_against_the_plan():
+    with group(800) as (_, servers, _, advance, grid):
+        for server in servers:
+            server.status_changes['Consumption_W'] = None
+        advance(60, BatteryCommand('block_discharge', 9200), meter=False)
+        assert grid() == 800
+
+
+def test_a_storage_without_a_share_of_a_grid_charge_does_not_discharge_into_the_others():
+    with group(800, socs=(60, 100), grid_charge_supported=True) as (_, servers, _, advance, _):
+        advance(60, BatteryCommand('grid_charge', 2000))
+        assert [server.battery for server in servers] == [2000, 0]
+
+
+def test_a_group_that_leaves_a_reserve_behind_gives_it_back():
+    with group(800) as (site, (one, _), _, advance, grid):
+        one.reserve = 100
+        driver = site.batteries[0][1]
+        driver.hold_limits(True, {'backup_reserve': 20})
+        advance(60, BOTH)
+        assert one.reserve == 20 and abs(grid()) < 30
 
 
 # Return and restart
@@ -720,8 +1002,13 @@ def test_an_unreadable_mark_never_makes_a_full_reserve_the_users():
 
 @pytest.mark.parametrize('command', [HOLD, FREE, REST, CHARGE])
 def test_a_full_reserve_of_the_user_is_reported_instead_of_guessed(command):
-    with controlled(reserve=100) as (driver, server, _):
+    with controlled(reserve=100) as (driver, server, advance):
         assert reason(driver.apply, command, {}) == 'backup_reserve_full' and not server.writes
+        # Corrected by the user, who takes over control again at once.
+        server.reserve = 20
+        advance(5, command)
+        driver.release({})
+        assert server.reserve == 20
 
 
 @pytest.mark.parametrize('mode', [1, 4, 6])
@@ -729,6 +1016,36 @@ def test_a_full_reserve_of_the_user_is_reported_instead_of_guessed(command):
 def test_outside_the_automatic_modes_nothing_is_written(mode, command):
     with controlled(mode=mode) as (driver, server, _):
         assert reason(driver.apply, command, {}) == 'automatic_mode_off' and not server.writes
+
+
+@pytest.mark.parametrize('command', [FREE, HOLD, CHARGE])
+def test_a_missing_operating_mode_is_a_short_read_failure(command):
+    with controlled() as (driver, server, advance):
+        advance(5, FREE)
+        server.status_changes['OperatingMode'] = None
+        with pytest.raises(DeviceReadError) as caught:
+            advance(5, command)
+        assert brief_device_failure(caught.value) and not server.writes
+
+
+@pytest.mark.parametrize('mode,house,noted', [(1, 1000, True), (2, 1000, False), (1, 0, True)])
+def test_a_battery_that_goes_on_charging_in_manual_mode_is_noted_once_also_after_a_restart(mode, house, noted, caplog):
+    with controlled(house=house) as (driver, server, advance):
+        driver.apply(CHARGE, {})
+        server.mode = mode
+        after = restarted(driver, server)
+        advance(300, driver=after)
+        assert caplog.text.count('charges_in_manual_mode') == noted
+        assert not noted or '3000 W' in caplog.text
+
+
+@pytest.mark.parametrize('solar,may_control,seconds,noted', [
+    (0, True, 100, 0), (0, True, 200, 1), (5000, True, 300, 0), (0, False, 300, 0)])
+def test_only_a_lasting_charge_from_the_grid_is_noted_in_manual_mode(solar, may_control, seconds, noted, caplog):
+    with controlled(solar=solar, mode=1) as (driver, server, advance):
+        server.stuck = 3000
+        advance(seconds, driver=driver if may_control else driver_for(server))
+        assert caplog.text.count('charges_in_manual_mode') == noted
 
 
 @pytest.mark.parametrize('mode', [2, 10, 11])
@@ -989,6 +1306,27 @@ def test_a_reduction_that_is_not_carried_out_is_reported(before, command, power)
         assert caught.value.reason == 'readback_mismatch'
 
 
+@pytest.mark.parametrize('command', [REST, BatteryCommand('limits', 0, 4600), BatteryCommand('limits', 1000, 4600),
+                                     BatteryCommand('grid_charge', 1000)])
+def test_a_battery_that_pv_charges_in_spite_of_its_setpoint_is_noted_and_control_goes_on(command, caplog):
+    with controlled(house=500, solar=3000) as (driver, server, advance):
+        server.performance = True
+        advance(plugin.EFFECT_S-10, command)
+        assert 'pv_charges_on' not in caplog.text
+        advance(500, command)
+        assert server.battery == 2500 and caplog.text.count('pv_charges_on') == 1
+
+
+@pytest.mark.parametrize('power', [3000, -3000])
+def test_a_battery_that_charges_from_the_grid_or_discharges_in_spite_of_a_rest_is_reported(power):
+    with controlled(house=500, solar=3000) as (driver, server, advance):
+        advance(20, REST)
+        server.stuck = power
+        with pytest.raises(plugin.SonnenError) as caught:
+            advance(plugin.EFFECT_S+10, REST)
+        assert caught.value.reason == 'readback_mismatch'
+
+
 @pytest.mark.parametrize('command', [HOLD, CHARGE])
 def test_a_moment_without_a_battery_power_does_not_start_the_wait_for_an_effect_again(command):
     with controlled(house=2500) as (driver, server, advance):
@@ -1120,8 +1458,11 @@ def test_a_command_uses_no_old_measurement():
         assert driver.need == 1000
 
 
-def test_power_limits_are_the_rated_power_once_it_is_known():
+def test_power_limits_are_those_of_the_battery_and_of_the_inverter_once_that_is_known():
+    with sonnen() as (reader, _):
+        assert reader.power_limits({}) is None
     with controlled() as (driver, _, __):
-        assert driver.power_limits({}) is None
+        driver.highest = [5000, 3300]
+        assert driver.power_limits({}) == (5000, 3300)
         driver.apply(FREE, {})
-        assert driver.power_limits({}) == (4600, 4600)
+        assert driver.power_limits({}) == (4600, 3300)

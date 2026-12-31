@@ -28,6 +28,8 @@ class Sonnen(ThreadingHTTPServer):
         self.write_access, self.vpp = True, False
         # A 10 hybrid has PV strings of its own: PV charges it whatever the setpoint says.
         self.strings = strings
+        # An owner of a 10 performance reports: a setpoint of 0 W keeps it from discharging only, PV charges it.
+        self.performance = False
         # The reserve fills from the grid ("backup" charging strategy of the device).
         self.refills = False
         # Whether the battery follows a charging setpoint, and whether it keeps to its reserve.
@@ -59,6 +61,8 @@ class Sonnen(ThreadingHTTPServer):
             power = self.setpoint if self.setpoint <= 0 or self.charges else 0
             if self.strings:
                 power = max(power, self.solar)
+            if self.performance:
+                power = max(power, -need)
         elif self.mode == 1:
             power = 0
         elif self.refills and self.soc < self.reserve:
@@ -157,19 +161,26 @@ class Handler(BaseHTTPRequestHandler):
     do_GET = do_POST = do_PUT = handle_request
 
 
+def control(server, **params):
+    """The settings of a driver that may control ``server``."""
+    return {'host': '127.0.0.1', 'port': server.server_port, 'remote_control': True, 'api_token': TOKEN,
+            'battery_charge_power': 4600, 'battery_discharge_power': 4600, **params}
+
+
 def driver_for(server, **params):
-    return BATTERY_DRIVERS['sonnen_http_v2'](None, {'host': '127.0.0.1', 'port': server.server_port, **params})
+    settings = control(server) if params.get('remote_control') else {'host': '127.0.0.1', 'port': server.server_port}
+    return BATTERY_DRIVERS['sonnen_http_v2'](None, {**settings, **params})
 
 
 @contextmanager
-def sonnen(remote_control=False, grid_charge_supported=False, grid=True, **site):
+def sonnen(remote_control=False, grid_charge_supported=False, grid=True, params=None, **site):
     # Limits in real time, which a busy test machine must not reach.
     with patch.multiple(sonnen_http_v2, TIMEOUT_S=30, DEADLINE_S=30), Sonnen(**site) as server:
         thread = Thread(target=server.serve_forever, kwargs={'poll_interval': .01}, daemon=True)
         thread.start()
         try:
             yield driver_for(server, remote_control=remote_control, grid_charge_supported=grid_charge_supported,
-                             grid_meter_enabled=grid, **({'api_token': TOKEN} if remote_control else {})), server
+                             grid_meter_enabled=grid, **(params or {})), server
         finally:
             server.awake.set()
             server.shutdown()

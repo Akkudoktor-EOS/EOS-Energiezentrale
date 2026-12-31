@@ -1306,12 +1306,13 @@ erst einschalten, wenn Ladestand und Leistungen mit der Anzeige des Geräts übe
 | `grid_meter_enabled` | Netz-, PV- und Hauswerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
 | `remote_control` | Steuerung erlauben, Vorgabe aus. |
 | `api_token` | API-Schlüssel, nur zum Steuern nötig. Er ist ein Geheimnis: Die Einrichtung zeigt ihn nie wieder an, ein leeres Feld behält ihn, und er steht in keinem Log und keiner Diagnose. |
+| `battery_charge_power`, `battery_discharge_power` | Höchste Lade- und Entladeleistung in W, nötig mit Steuerung. Es gilt der kleinere Wert aus den Datenblättern von Akku und Wechselrichter. |
 | `grid_charge_supported` | Nur mit `remote_control`: Laden aus dem Netz erlauben, Vorgabe aus. |
 
-**Größte Lade- und Entladeleistung bitte eintragen**, und zwar mindestens die Nennleistung des Geräts
-(Datenblatt). Das Gerät kennt keine Leistungsgrenzen. Ist der eingetragene Wert kleiner, ruht der Akku,
-sobald das Haus mehr braucht. Bleibt das Feld leer, rechnet EOS mit der halben Größe je Stunde, bei
-5,5 kWh also mit 2,75 kW; das ist für die meisten sonnenBatterien zu wenig.
+**Keine kleineren Leistungen eintragen, als der Speicher kann.** Mit den beiden Werten plant EOS, außer
+beim Speicher ist schon eine eigene größte Lade- oder Entladeleistung eingetragen. Das Gerät selbst kennt
+keine Leistungsgrenzen. Ist die eigene kleiner, ruht der Akku deshalb ganz, sobald er sie überschreiten
+würde: Braucht das Haus mehr, entlädt er nicht, und liefert PV mehr Überschuss, lädt er auch nicht.
 
 **Messwerte** (`/api/v2/status`, ohne Schlüssel)
 
@@ -1339,7 +1340,7 @@ sobald das Haus mehr braucht. Bleibt das Feld leer, rechnet EOS mit der halben G
 | --- | --- |
 | Volle Leistung | Das Gerät regelt selbst, das Plugin schreibt nichts. |
 | Entladen sperren | Notstromreserve (`EM_USOC`) auf 100 %; PV-Laden bleibt möglich |
-| Ruhen | Sollwert 0 W, spätestens im ersten Regelzyklus nach 8 s wiederholt |
+| Ruhen | Sollwert 0 W, spätestens im ersten Regelzyklus nach 8 s wiederholt. Laut einem Nutzerbericht lädt die 10 performance dabei aus PV weiter. Das steht einmal als Warnung `pv_charges_on` im Log, die Steuerung läuft weiter. |
 | Teilgrenze | Der Akku regelt frei, solange er die Grenze einhält. Würde er sie überschreiten oder überschreitet er sie, etwa beim Auffüllen seiner Reserve, ruht er, mindestens 60 s lang. Die Warnung `rests_above_limit` im Log weist einmal darauf hin. |
 | Netzladen | Nur mit `grid_charge_supported`: Sollwert der Ladeleistung, ebenso wiederholt. Sonst sperrt die Steuerung stattdessen das Entladen und meldet das. |
 | Freigabe | Eigene Notstromreserve wieder einstellen, danach schreibt das Plugin nichts mehr |
@@ -1349,9 +1350,17 @@ sobald das Haus mehr braucht. Bleibt das Feld leer, rechnet EOS mit der halben G
   es ihn ändert, und stellt ihn nach einem Neustart mit dem ersten Befehl oder der Freigabe wieder ein, außer
   das Entladen bleibt gesperrt. Vor dem Entfernen der Energiezentrale
   die Steuerung ausschalten und prüfen, dass die Reserve am Gerät wieder stimmt.
-- **Bekannte Grenze:** Stellt jemand das Gerät während eines Netzladens auf „Manuell“ und startet Home
-  Assistant danach neu, weiß das Plugin nichts mehr von diesem Laden. Der Akku kann dann weiterladen, bis
-  jemand das am Gerät beendet.
+- **Bekannte Grenze:** Stellt jemand das Gerät während eines Netzladens auf „Manuell“, lädt der Akku weiter,
+  bis jemand das am Gerät beendet. Das Plugin kann es dort nicht beenden; die Steuerung schaltet sich mit
+  `automatic_mode_off` ab. Nach einem Neustart von Home Assistant kennt das Plugin dieses Laden nicht mehr.
+  Lädt der Akku in „Manuell“ zwei Minuten lang mit mindestens 300 W aus dem Netz, steht aber weiterhin die
+  Warnung `charges_in_manual_mode` im Log.
+- **Neue IP-Adresse:** Vorher bitte die Steuerung ausschalten, denn die gemerkte Reserve gehört zur Adresse.
+  Ändert sich die Adresse, während das Plugin das Entladen über die Reserve sperrt, bleibt sie auf 100 %.
+  Unter der neuen Adresse steuert das Plugin dann nicht und meldet `backup_reserve_full`: Die Reserve bitte am
+  Gerät von Hand zurückstellen. Ihr früherer Wert steht noch in `held_limits.json` im Datenverzeichnis der
+  Energiezentrale, bei der alten Adresse unter `backup_reserve`. Ist diese Datei verloren gegangen, kommt
+  dieselbe Meldung.
 - Vor dem ersten Ändern der Reserve sendet das Plugin einen Sollwert von 0 W. Lehnt das Gerät ihn ab
   (virtuelles Kraftwerk), bleibt die Reserve, wie sie ist. Nach diesem Sollwert ruht der Akku bis zu 30 s.
 - Die Reserve ist eine gespeicherte Einstellung. Nach dem Zurückstellen füllt das Plugin sie deshalb
@@ -1362,20 +1371,23 @@ sobald das Haus mehr braucht. Bleibt das Feld leer, rechnet EOS mit der halben G
   das alle 6 Stunden wieder, nach dem Zurückstellen nicht mehr. Zeigt das Gerät die volle Reserve eine
   Stunde nach dem letzten Schreiben noch, beginnt die Zählung neu. Dieselbe Meldung kommt, wenn sich die
   Reserve nach dem Zurückstellen 30 Minuten lang nicht prüfen lässt.
-- Steht die Reserve schon auf 100 %, ohne dass das Plugin es war, steuert es nicht und meldet
-  `backup_reserve_full`. Ändert jemand die Reserve, während das Plugin das Entladen sperrt, gilt der neue
-  Wert, und die Steuerung endet mit `forcible_foreign`. Auch die Freigabe überschreibt ihn nicht, ebenso
-  wenig nach einem Neustart.
+- Steht die Reserve schon auf 100 %, ohne dass sich das Plugin einen eigenen Wert gemerkt hat, steuert es
+  nicht und meldet `backup_reserve_full`. Ändert jemand die Reserve, während das Plugin das Entladen
+  sperrt, gilt der neue Wert, und die Steuerung endet mit `forcible_foreign`. Auch die Freigabe
+  überschreibt ihn nicht, ebenso wenig nach einem Neustart.
 - **Austausch des Geräts:** Die Schnittstelle nennt keine Seriennummer, das Plugin erkennt einen Austausch
   unter derselben Adresse deshalb nicht. Die Reserve des neuen Geräts gilt dann als die eigene, außer sie
   steht auf 100 %: Dann stellt die Freigabe dort den Wert des alten ein. Vor einem Austausch bitte die
   Steuerung ausschalten.
 - Meldet das Gerät eine Störung (`latestdata`: Zustand der Batterie, des Wechselrichters oder des Geräts),
   gibt das Plugin keine neuen Befehle; die Steuerung pausiert mit `storage_fault`. Das gilt, bis das Gerät
-  denselben Teil ohne Störung meldet. Nennt ein Gerät, das diese Zustände schon gemeldet hat, fünf Minuten
+  denselben Teil ohne Störung meldet. Dauert es länger als 30 Minuten, schaltet sich die Steuerung ab und
+  muss danach wieder übernommen werden. Nennt ein Gerät, das diese Zustände schon gemeldet hat, fünf Minuten
   lang keinen mehr, gibt das Plugin ebenfalls keine neuen Befehle (`invalid_response`). Die eigene Reserve
   stellt es trotzdem zurück. Scheitert diese Abfrage direkt nach einem Neustart, erfährt es eine Störung
   erst bei der nächsten, bis zu 60 s später.
+- Nennt das Gerät seine Betriebsart nicht, gibt das Plugin keine neuen Befehle, und die Steuerung pausiert.
+  Auch hier schaltet sie sich nach 30 Minuten ab.
 - Meldet das Gerät erst unmittelbar vor einem Befehl Notstrom, sendet das Plugin den Befehl nicht. Die
   Freigabe ist auch dann möglich.
 - Lässt sich ein Netzladen nicht beenden, gelten der nächste Befehl und die Freigabe als fehlgeschlagen,
@@ -1389,6 +1401,7 @@ sobald das Haus mehr braucht. Bleibt das Feld leer, rechnet EOS mit der halben G
   300 W, sendet es nach 75 s erneut und meldet nach 150 s `readback_mismatch`. Dann füllt es die Reserve
   nicht mehr, sondern stellt nur noch die eigene wieder ein. Dasselbe meldet es, wenn der Akku 120 s lang
   mehr als 10 % und 100 W über dem Sollwert lädt oder trotz Ruhen mit mindestens 300 W lädt oder entlädt.
+  Kommt das Laden aus PV-Überschuss, meldet es nur `pv_charges_on` im Log.
 - Lädt der Akku beim Netzladen 60 s lang nicht, etwa weil er zu kalt ist, beendet das Plugin den Versuch.
   Ab 98 % Ladestand gilt das nur, wenn er dabei entlädt. Danach hält die Steuerung den Ladestand und
   meldet das. Das Plugin versucht es nach 15 Minuten erneut, nach drei Fehlschlägen in Folge erst nach
@@ -1396,8 +1409,18 @@ sobald das Haus mehr braucht. Bleibt das Feld leer, rechnet EOS mit der halben G
 - **Eigene PV-Eingänge** erkennt das Plugin erst bei Tageslicht (ab 300 W PV-Leistung) an der
   PV-Spannung. Eine 10 hybrid, die nachts eingerichtet wird, kann bis dahin Befehle bekommen. Ihre eigene
   Reserve stellt die Freigabe danach trotzdem wieder ein.
-- Spitzenkappung und Speichergruppen arbeiten mit wechselnden Teilgrenzen. Sie sind mit diesem Gerät nur
-  eingeschränkt sinnvoll, weil es dann oft ruht.
+- **Mehrere Speicher:** Teilt EOS die Leistung auf mehrere Speicher auf, regelt sich die sonnenBatterie weiter
+  selbst und ruht, solange sie keinen Anteil bekommt. Das geht dann über den Sollwert, nicht über die
+  Reserve. Eine kleinere Entladeleistung als die höchste vergleicht das Plugin mit dem Anteil dieses
+  Speichers am Hausverbrauch. Eine Ladegrenze über 0 W hält es nicht ein, denn den Anteil am Überschuss
+  erfährt es nicht.
+- **Auto mit Akku-Unterstützung:** Braucht ein Auto Leistung aus dem Akku, wiederholt das Plugin den Sollwert
+  von 0 W nicht mehr. Der letzte gilt am Gerät noch bis zu 30 s; zieht das Auto schon in dieser Zeit Strom,
+  kann die Regelung es einmal stoppen und neu starten. Bis fünf Minuten nach dem letzten solchen Befehl hält
+  das Plugin keine Ladegrenze ein, auch keine von 0 W, damit der Akku bereit ist, wenn das Auto zu laden
+  beginnt.
+- Spitzenkappung arbeitet mit wechselnden Teilgrenzen. Sie ist mit diesem Gerät nur eingeschränkt sinnvoll,
+  weil es dann oft ruht.
 
 Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.
 

@@ -10,6 +10,7 @@ With a token and ``remote_control`` (off by default) it keeps the battery from d
   its own regulation after 30 s, also when Home Assistant fails. In manual mode the setpoint would stay for good, so
   nothing is written in that mode.
 - The device has no power limits: while the battery would exceed one, it rests.
+- In a group of storages each device goes on regulating itself and only rests while the group allots it nothing.
 - Not controlled: a device in sonnen's virtual power plant, which refuses setpoints, and the sonnenBatterie 10
   hybrid, which PV charges whatever the setpoint says.
 
@@ -66,6 +67,7 @@ SAMPLE_MAX_AGE_S = 15
 # The device drops a setpoint after 30 s; a charge may go on for a little longer. The control cycles of a real system
 # are 2.6 to 11 s apart, so a repetition every 10 s would often wait for 20 s.
 RENEW_S, SETPOINT_S, CHARGE_ENDS_S = 8, 30, 35
+MANUAL = '1'
 # Smaller powers count as none; smaller changes of a setpoint wait for its next repetition.
 STEP_W = 100
 # A battery that charges with more than this part above its setpoint, and STEP_W, does not follow it.
@@ -73,6 +75,9 @@ ABOVE = .1
 FLOW_MARGIN_W = 50
 # Rest because of a limit lasts at least this long, so that it does not flap with the house load.
 REST_MIN_S = 60
+# A vehicle that is supported draws power some time after its release and control then waits 10 s for the battery. A
+# rest would run out too late for that: this long after a support none begins while PV gives more than the house needs.
+SUPPORT_S = 300
 # The reserve is a stored setting: it is filled again only this long after it was given back. A setpoint of 0 W
 # blocks the discharge until then.
 RESERVE_PAUSE_S = 900
@@ -241,6 +246,8 @@ class BackupReserve(KeptSettings):
 class SonnenHTTPv2(BatteryDriver):
     info = PluginInfo('sonnen_http_v2', 'sonnenBatterie – local JSON API v2', 'battery')
     provides_site_consumption = True
+    # The support a vehicle needs ends a rest.
+    uses_dispatch_context = True
     # sonnen: outside the manual mode a setpoint only lasts as long as the timer of the remote command.
     write_durability = WriteDurability(maker='sonnen', volatile=frozenset({SETPOINT}))
     configuration = (
@@ -251,6 +258,9 @@ class SonnenHTTPv2(BatteryDriver):
         PluginField('api_token', 'API token, needed for control (empty when editing: unchanged)', 'password',
                     required=False, default=''),
         PluginField('grid_charge_supported', 'Allow charging from the grid', 'boolean', default=False),
+        PluginField('battery_charge_power', 'Highest charging power of the battery (W)', 'number', required=False),
+        PluginField('battery_discharge_power', 'Highest discharging power of the battery (W)', 'number',
+                    required=False),
     )
 
     def __init__(self, ha, params):
@@ -269,6 +279,13 @@ class SonnenHTTPv2(BatteryDriver):
             host = ipaddress.ip_address(host).compressed
         except ValueError:
             host = host.lower()
+        # The highest charging and discharging power of the storage. The device tells only that of its inverter, and
+        # only with the token: the setup would go on with an estimate, which may be a limit the battery rests for.
+        self.highest = []
+        for key in ('battery_charge_power', 'battery_discharge_power'):
+            if values['remote_control'] and bounded(values[key], EFFECT_W, MAX_W) is None:
+                raise PluginParameterError('Control needs the highest powers of the battery', key)
+            self.highest.append(values[key])
         self.api = SonnenAPI(host, int(port), token)
         self.device_key = f'sonnen:{host}:{int(port)}'
         enabled = values['remote_control']
@@ -281,7 +298,7 @@ class SonnenHTTPv2(BatteryDriver):
         self.stamp = (None, 0)
         # Last status: when, the power the house needs beyond PV, and the operating mode.
         self.sampled_at = -inf
-        self.solar = self.need = self.mode = self.battery = None
+        self.solar = self.need = self.mode = self.battery = self.soc = None
         # How long ago the device gave the last answer for the first time.
         self.age = 0
         # Grid or backup operation as the last answer tells it, and as last reported by the device.
@@ -302,9 +319,14 @@ class SonnenHTTPv2(BatteryDriver):
         # A grid charge may go on until its end is acknowledged or seen; when it was last sent.
         self.charging, self.charge_at = False, -inf
         self.rest_until = 0
+        self.supported_at = -inf  # When a vehicle was last supported.
+        # Whether this is one storage of a group, and whether the house needed power when its last share was nothing.
+        self.grouped, self.nothing = False, None
         self.limits = BackupReserve(self)
         self.given_back_at = None
-        self.refills = self.limit_noted = False
+        self.refills = False
+        # What has been noted in the log.
+        self.noted = set()
         # Since when the battery does not follow, as (kind, time).
         self.deviation = None
         self.retry_at, self.failures = 0, 0
@@ -338,7 +360,8 @@ class SonnenHTTPv2(BatteryDriver):
         solar, house = values['Production_W'], values['Consumption_W']
         self.solar = None if solar is None else max(0, solar)
         self.need = None if solar is None or house is None else house-self.solar
-        self.mode = str(data.get('OperatingMode'))
+        self.soc = soc
+        self.mode = None if data.get('OperatingMode') is None else str(data['OperatingMode'])
         self.sampled_at = clock
         if self.charging and self.mode not in AUTOMATIC and (self.battery is None or self.battery >= IDLE_W):
             # In manual mode a setpoint does not run out: the time begins once the battery has stopped charging.
@@ -428,13 +451,28 @@ class SonnenHTTPv2(BatteryDriver):
             self.hybrid = max(volts) >= PV_VOLTAGE_V if volts else None
 
     def power_limits(self, states):
-        return None if self.rated is None else (self.rated, self.rated)
+        """Asked before every command to a group of storages, and never of a single one."""
+        self.grouped = True
+        return self._most() if None not in self.highest else None
+
+    def _most(self):
+        return tuple(min(self.rated or watts, watts) for watts in self.highest)
 
     @property
     def grid_charge_available(self):
         return self.grid_charge and monotonic() >= self.retry_at
 
     # Watching the effect
+
+    def _note(self, name, message, *values):
+        """Write to the log once what is easily overlooked and does not end control."""
+        if name not in self.noted:
+            self.noted.add(name)
+            _LOGGER.warning('sonnen_http_v2 %s: '+message, name, *values)
+
+    def _from_grid(self, battery):
+        """The part of a charging power that is more than the surplus of PV."""
+        return battery-max(0, 0-(self.need or 0))
 
     def _watch(self, battery, soc):
         """Note since when the battery power (positive: charging) does not follow the command."""
@@ -443,9 +481,11 @@ class SonnenHTTPv2(BatteryDriver):
             return  # That does not tell whether it follows.
         kind = None
         watts, at = self.setpoint or (0, -inf)
-        if self.state == 'block':
-            # More than the surplus of PV: the rest comes from the grid.
-            kind = 'refill' if battery-max(0, 0-(self.need or 0)) >= EFFECT_W else None
+        if self.mode == MANUAL:
+            # There an own charge does not run out, and after a restart nothing else would tell of it.
+            kind = 'manual' if self.features.charge_limit and self._from_grid(battery) >= EFFECT_W else None
+        elif self.state == 'block':
+            kind = 'refill' if self._from_grid(battery) >= EFFECT_W else None
         # Without a repetition the setpoint has run out: the device regulates itself.
         elif monotonic()-at < SETPOINT_S:
             if self.state == 'charge':
@@ -457,10 +497,18 @@ class SonnenHTTPv2(BatteryDriver):
                     kind = 'excess' if battery > watts*(1+ABOVE)+STEP_W else None
             elif self.state == 'rest' and abs(battery) >= EFFECT_W:
                 kind = 'excess'
+            if kind == 'excess' and battery > 0 and self._from_grid(battery) < EFFECT_W:
+                kind = 'pv'  # That costs nothing, and an owner reports it of a 10 performance.
         if kind is None:
             self.deviation = None
         elif self.deviation is None or self.deviation[0] != kind:
             self.deviation = (kind, monotonic())
+        if self._deviates('manual', EFFECT_S):
+            self._note('charges_in_manual_mode', 'the battery charges with %d W and goes on until somebody ends that '
+                       'at the device', battery)
+        if self._deviates('pv', EFFECT_S):
+            self._note('pv_charges_on', 'PV charges the battery with %d W although it is told to take %d W',
+                       battery, watts)
 
     def _deviates(self, kind, seconds):
         return (self.deviation is not None and self.deviation[0] == kind
@@ -477,6 +525,7 @@ class SonnenHTTPv2(BatteryDriver):
         """
         def wanted(own):
             if own[RESERVE] == FULL:
+                self.limits.shown = None  # Asked again as soon as the user has corrected it.
                 raise SonnenError('The backup reserve of the sonnenBatterie is at 100 %', 'backup_reserve_full')
             setting = self.limits.settings[RESERVE]
             if full is None and (setting.sent is not None or setting.unanswered is not None):
@@ -532,7 +581,7 @@ class SonnenHTTPv2(BatteryDriver):
 
     def _charge(self, watts):
         """Charge with ``watts`` from PV and the grid; the device ends that on its own."""
-        watts = min(watts, floor(self.rated or watts))
+        watts = min(watts, floor(self._most()[0]))
         if self._deviates('idle', START_S):
             self._drop_charge()
             self._give_up_charging('The battery does not follow the charging command')
@@ -556,6 +605,8 @@ class SonnenHTTPv2(BatteryDriver):
     def _check_mode(self):
         if monotonic()-self.sampled_at >= SAMPLE_MAX_AGE_S:
             self._status()
+        if self.mode is None:
+            raise SonnenReadError('The sonnenBatterie does not tell its operating mode', 'invalid_response')
         if self.mode not in AUTOMATIC:
             raise SonnenError('The sonnenBatterie is in no automatic mode', 'automatic_mode_off')
 
@@ -574,17 +625,18 @@ class SonnenHTTPv2(BatteryDriver):
         if self.states_at is not None and monotonic()-self.states_at >= STATES_MAX_AGE_S:
             raise SonnenReadError('The sonnenBatterie does not tell its state any more', 'invalid_response')
 
-    def _exceeds(self, charge, discharge):
-        """True while the battery, left to itself, would exceed a limit."""
+    def _partial(self, charge, discharge):
+        """Those of the two limits that the storage could exceed, by whether they are for charging."""
+        return {charging: limit for charging, limit, most in zip((True, False), (charge, discharge), self._most())
+                if limit < most-STEP_W and not (charging and self.soc >= 100)}
+
+    def _exceeds(self, limits):
+        """True while the battery, left to itself, would exceed one of ``limits``."""
         if self.need is None:
-            return self._partial(min(charge, discharge))
+            return bool(limits)
         # What the house asks of it, and what it does while it regulates itself: it may also charge its reserve.
         powers = [0-self.need, *([self.battery] if self.battery and self.state not in ('rest', 'charge') else ())]
-        return any(self._partial(limit) and abs(power) > limit+FLOW_MARGIN_W
-                   for power in powers for limit in [charge if power > 0 else discharge])
-
-    def _partial(self, watts):
-        return self.rated is None or watts < self.rated-STEP_W
+        return any(abs(power) > limits.get(power > 0, inf)+FLOW_MARGIN_W for power in powers)
 
     @plugin_operation('apply')
     def _apply(self, command, states):
@@ -597,31 +649,68 @@ class SonnenHTTPv2(BatteryDriver):
             self._keep_reserve()
             self._charge(charge)
             return self._check_effect()
-        if charge < STEP_W and discharge < STEP_W:
+        if command.required_discharge_w > 0:
+            self._support()
+        supported = monotonic()-self.supported_at < SUPPORT_S
+        if self.grouped:
+            self._share(command.charge_w, command.discharge_w, command.net_demand_w, supported)
+        elif charge < STEP_W and discharge < STEP_W and not supported:
             self._keep_reserve()
             self._rest()
         else:
             self._end_charge()
             if self._deviates('refill', REFILL_S):
                 self.refills = True
-                _LOGGER.warning('sonnen_http_v2 reserve_refills: the battery fills its backup reserve from the grid')
-            block = discharge < STEP_W and not self.refills and (
+                self._note('reserve_refills', 'the battery fills its backup reserve from the grid')
+            block = discharge < STEP_W <= charge and not self.refills and (
                 self.given_back_at is None or monotonic()-self.given_back_at >= RESERVE_PAUSE_S)
             self._keep_reserve(block)
             state = 'block' if block else 'free'
-            limits = charge, MAX_W if state == 'block' else discharge
-            if self._exceeds(*limits):
+            limits = self._partial(MAX_W if supported else charge, MAX_W if block else discharge)
+            if self._exceeds(limits):
                 self.rest_until = monotonic()+REST_MIN_S
-                if min(limits) >= STEP_W and not self.limit_noted:
-                    # Easily overlooked: a maximum power below the rated one in the settings of the storage.
-                    self.limit_noted = True
-                    _LOGGER.warning('sonnen_http_v2 rests_above_limit: the battery rests while it would exceed '
-                                    '%d W charging or %d W discharging', charge, discharge)
-            if monotonic() < self.rest_until and self._partial(min(limits)):
+                if min(limits.values()) >= STEP_W:
+                    # Perhaps a maximum power below the highest one in the settings of the storage.
+                    self._note('rests_above_limit', 'the battery rests while it would exceed %d W charging or %d W '
+                               'discharging', charge, discharge)
+            if limits and monotonic() < self.rest_until:
                 self._rest()
             else:
                 self._free(state)
         self._check_effect()
+
+    def _support(self):
+        """A vehicle needs the battery: it regulates itself, even if it charges until the vehicle draws power."""
+        self.supported_at, self.rest_until = monotonic(), 0
+
+    def _share(self, charge, discharge, demand, supported):
+        """Follow the share of a group, which is cut to the ``demand`` of the house: in one direction at most.
+
+        A device that regulates itself at the common grid connection takes part by itself, whatever its share is. It
+        only rests without one, by a setpoint: with every cloud that changes, which would wear the reserve.
+        """
+        nothing, before = not charge and not discharge, self.nothing
+        self.nothing = (demand or 0) > 0 if nothing else None
+        if self.nothing not in (None, before):
+            # Sent to all storages before the direction changes; the share follows at once.
+            return self._end_charge()
+        if demand is None:
+            # Not cut to it: the device knows the power of the house itself, but not its share of that.
+            rests = self.need is None or not (discharge if self.need > 0 else charge)
+        elif nothing:
+            # A full battery takes nothing anyway. At 0 W none gets a share.
+            rests = demand > 0 or not supported and self.soc < 100 if demand else self.state == 'rest'
+        else:
+            if demand > self._partial(MAX_W, discharge).get(False, inf)+FLOW_MARGIN_W:
+                self.rest_until = monotonic()+REST_MIN_S
+            elif discharge > max(0, demand)+1:
+                self._support()  # More than the house needs: that is for a vehicle.
+            rests = monotonic() < self.rest_until
+        if rests:
+            self._keep_reserve()
+            return self._rest()
+        self._keep_reserve(False)
+        self._free()
 
     def _check_effect(self):
         if self._deviates('excess', EFFECT_S):

@@ -37,7 +37,7 @@ CONTROL_KEYS = frozenset({
     'battery_nominal_voltage', 'grid_to_battery_efficiency', 'max_current_a', 'normal_work_mode', 'export_work_mode',
     'solar_export_when_full', 'readback_timeout_s', 'current_step_a', 'current_step_percent', 'voltage_max_age_s',
     'storage_control_mode', 'storage_default_mode', 'battery_max_charge_w', 'battery_max_discharge_w', 'block_discharge_with',
-    'power_step_w', 'api_token',
+    'power_step_w', 'api_token', 'battery_charge_power', 'battery_discharge_power',
 })
 # Fields with valid defaults that are rarely changed: collapsed under "Erweitert".
 ADVANCED_KEYS = frozenset({
@@ -112,7 +112,9 @@ CONTROL_STYLES = {
     'sma_modbus': (ControlStyle('observe', (('remote_control', False),)),
                    ControlStyle('remote', (('remote_control', True),), ('grid_charge_supported',))),
     'sonnen_http_v2': (ControlStyle('observe', (('remote_control', False),)),
-                       ControlStyle('remote', (('remote_control', True),), ('api_token', 'grid_charge_supported'))),
+                       ControlStyle('remote', (('remote_control', True),),
+                                    ('api_token', 'battery_charge_power', 'battery_discharge_power',
+                                     'grid_charge_supported'))),
     'sungrow_modbus': (ControlStyle('observe', (('remote_control', False),)),
                        ControlStyle('remote', (('remote_control', True),), ('grid_charge_supported',))),
     'fronius_modbus': (ControlStyle('remote', (), ('grid_discharge_supported',)),),

@@ -447,7 +447,9 @@
           "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
           "block_discharge_with": "Entladen sperren mit",
           "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
-          "api_token": "API-Schlüssel (Token) der sonnenBatterie"
+          "api_token": "API-Schlüssel (Token) der sonnenBatterie",
+          "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+          "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)"
         },
         "data_description": {
           "grid_source": "Nur einschalten, wenn dieses Gerät den Zähler am Hausanschluss ausliest.",
@@ -527,7 +529,9 @@
           "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
           "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
-          "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn."
+          "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn.",
+          "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+          "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt."
         },
         "sections": {
           "advanced": {
@@ -615,7 +619,9 @@
               "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
               "block_discharge_with": "Entladen sperren mit",
               "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
-              "api_token": "API-Schlüssel (Token) der sonnenBatterie"
+              "api_token": "API-Schlüssel (Token) der sonnenBatterie",
+              "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+              "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -699,7 +705,9 @@
               "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
               "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
-              "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn."
+              "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn.",
+              "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+              "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt."
             }
           },
           "inverter_values": {
@@ -817,7 +825,9 @@
           "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
           "block_discharge_with": "Entladen sperren mit",
           "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
-          "api_token": "API-Schlüssel (Token) der sonnenBatterie"
+          "api_token": "API-Schlüssel (Token) der sonnenBatterie",
+          "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+          "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)"
         },
         "data_description": {
           "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -896,7 +906,9 @@
           "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
           "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
-          "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn."
+          "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn.",
+          "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+          "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt."
         },
         "sections": {
           "advanced": {
@@ -984,7 +996,9 @@
               "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
               "block_discharge_with": "Entladen sperren mit",
               "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
-              "api_token": "API-Schlüssel (Token) der sonnenBatterie"
+              "api_token": "API-Schlüssel (Token) der sonnenBatterie",
+              "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+              "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -1068,7 +1082,9 @@
               "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
               "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
-              "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn."
+              "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn.",
+              "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+              "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt."
             }
           }
         }
@@ -1153,7 +1169,9 @@
           "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
           "block_discharge_with": "Entladen sperren mit",
           "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
-          "api_token": "API-Schlüssel (Token) der sonnenBatterie"
+          "api_token": "API-Schlüssel (Token) der sonnenBatterie",
+          "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+          "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)"
         },
         "data_description": {
           "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -1232,7 +1250,9 @@
           "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
           "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
-          "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn."
+          "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn.",
+          "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+          "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt."
         },
         "sections": {
           "advanced": {
@@ -1320,7 +1340,9 @@
               "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
               "block_discharge_with": "Entladen sperren mit",
               "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
-              "api_token": "API-Schlüssel (Token) der sonnenBatterie"
+              "api_token": "API-Schlüssel (Token) der sonnenBatterie",
+              "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+              "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -1404,7 +1426,9 @@
               "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
               "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
-              "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn."
+              "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn.",
+              "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+              "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt."
             }
           }
         }
@@ -1489,7 +1513,9 @@
           "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
           "block_discharge_with": "Entladen sperren mit",
           "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
-          "api_token": "API-Schlüssel (Token) der sonnenBatterie"
+          "api_token": "API-Schlüssel (Token) der sonnenBatterie",
+          "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+          "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)"
         },
         "data_description": {
           "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -1568,7 +1594,9 @@
           "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
           "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
-          "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn."
+          "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn.",
+          "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+          "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt."
         },
         "sections": {
           "advanced": {
@@ -1656,7 +1684,9 @@
               "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
               "block_discharge_with": "Entladen sperren mit",
               "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
-              "api_token": "API-Schlüssel (Token) der sonnenBatterie"
+              "api_token": "API-Schlüssel (Token) der sonnenBatterie",
+              "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+              "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -1740,7 +1770,9 @@
               "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
               "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
-              "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn."
+              "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn.",
+              "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+              "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt."
             }
           }
         }
@@ -1825,7 +1857,9 @@
           "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
           "block_discharge_with": "Entladen sperren mit",
           "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
-          "api_token": "API-Schlüssel (Token) der sonnenBatterie"
+          "api_token": "API-Schlüssel (Token) der sonnenBatterie",
+          "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+          "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)"
         },
         "data_description": {
           "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -1904,7 +1938,9 @@
           "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
           "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
-          "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn."
+          "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn.",
+          "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+          "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt."
         },
         "sections": {
           "advanced": {
@@ -1992,7 +2028,9 @@
               "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
               "block_discharge_with": "Entladen sperren mit",
               "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
-              "api_token": "API-Schlüssel (Token) der sonnenBatterie"
+              "api_token": "API-Schlüssel (Token) der sonnenBatterie",
+              "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+              "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -2076,7 +2114,9 @@
               "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
               "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
-              "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn."
+              "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn.",
+              "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+              "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt."
             }
           }
         }
@@ -2161,7 +2201,9 @@
           "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
           "block_discharge_with": "Entladen sperren mit",
           "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
-          "api_token": "API-Schlüssel (Token) der sonnenBatterie"
+          "api_token": "API-Schlüssel (Token) der sonnenBatterie",
+          "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+          "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)"
         },
         "data_description": {
           "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -2240,7 +2282,9 @@
           "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
           "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
-          "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn."
+          "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn.",
+          "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+          "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt."
         },
         "sections": {
           "advanced": {
@@ -2328,7 +2372,9 @@
               "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
               "block_discharge_with": "Entladen sperren mit",
               "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
-              "api_token": "API-Schlüssel (Token) der sonnenBatterie"
+              "api_token": "API-Schlüssel (Token) der sonnenBatterie",
+              "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+              "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -2412,7 +2458,9 @@
               "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
               "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
-              "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn."
+              "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn.",
+              "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+              "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt."
             }
           }
         }
@@ -2543,7 +2591,9 @@
           "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
           "block_discharge_with": "Entladen sperren mit",
           "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
-          "api_token": "API-Schlüssel (Token) der sonnenBatterie"
+          "api_token": "API-Schlüssel (Token) der sonnenBatterie",
+          "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+          "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)"
         },
         "data_description": {
           "capacity_kwh": "Z. B. 10. Nimm die nutzbare Größe, wenn beide angegeben sind.",
@@ -2624,7 +2674,9 @@
           "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
           "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
-          "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn."
+          "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn.",
+          "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+          "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt."
         },
         "sections": {
           "advanced": {
@@ -2712,7 +2764,9 @@
               "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
               "block_discharge_with": "Entladen sperren mit",
               "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
-              "api_token": "API-Schlüssel (Token) der sonnenBatterie"
+              "api_token": "API-Schlüssel (Token) der sonnenBatterie",
+              "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+              "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -2796,7 +2850,9 @@
               "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
               "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
-              "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn."
+              "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn.",
+              "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+              "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt."
             }
           }
         }
@@ -4793,7 +4849,9 @@
             "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
             "block_discharge_with": "Entladen sperren mit",
             "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
-            "api_token": "API-Schlüssel (Token) der sonnenBatterie"
+            "api_token": "API-Schlüssel (Token) der sonnenBatterie",
+            "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+            "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)"
           },
           "data_description": {
             "grid_source": "Nur einschalten, wenn dieses Gerät den Zähler am Hausanschluss ausliest.",
@@ -4873,7 +4931,9 @@
             "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
             "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
-            "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn."
+            "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn.",
+            "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+            "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt."
           },
           "sections": {
             "advanced": {
@@ -4961,7 +5021,9 @@
                 "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
                 "block_discharge_with": "Entladen sperren mit",
                 "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
-                "api_token": "API-Schlüssel (Token) der sonnenBatterie"
+                "api_token": "API-Schlüssel (Token) der sonnenBatterie",
+                "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+                "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -5045,7 +5107,9 @@
                 "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
                 "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
-                "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn."
+                "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn.",
+                "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+                "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt."
               }
             },
             "inverter_values": {
@@ -5163,7 +5227,9 @@
             "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
             "block_discharge_with": "Entladen sperren mit",
             "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
-            "api_token": "API-Schlüssel (Token) der sonnenBatterie"
+            "api_token": "API-Schlüssel (Token) der sonnenBatterie",
+            "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+            "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)"
           },
           "data_description": {
             "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -5242,7 +5308,9 @@
             "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
             "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
-            "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn."
+            "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn.",
+            "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+            "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt."
           },
           "sections": {
             "advanced": {
@@ -5330,7 +5398,9 @@
                 "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
                 "block_discharge_with": "Entladen sperren mit",
                 "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
-                "api_token": "API-Schlüssel (Token) der sonnenBatterie"
+                "api_token": "API-Schlüssel (Token) der sonnenBatterie",
+                "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+                "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -5414,7 +5484,9 @@
                 "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
                 "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
-                "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn."
+                "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn.",
+                "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+                "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt."
               }
             }
           }
@@ -5499,7 +5571,9 @@
             "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
             "block_discharge_with": "Entladen sperren mit",
             "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
-            "api_token": "API-Schlüssel (Token) der sonnenBatterie"
+            "api_token": "API-Schlüssel (Token) der sonnenBatterie",
+            "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+            "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)"
           },
           "data_description": {
             "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -5578,7 +5652,9 @@
             "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
             "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
-            "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn."
+            "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn.",
+            "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+            "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt."
           },
           "sections": {
             "advanced": {
@@ -5666,7 +5742,9 @@
                 "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
                 "block_discharge_with": "Entladen sperren mit",
                 "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
-                "api_token": "API-Schlüssel (Token) der sonnenBatterie"
+                "api_token": "API-Schlüssel (Token) der sonnenBatterie",
+                "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+                "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -5750,7 +5828,9 @@
                 "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
                 "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
-                "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn."
+                "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn.",
+                "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+                "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt."
               }
             }
           }
@@ -5835,7 +5915,9 @@
             "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
             "block_discharge_with": "Entladen sperren mit",
             "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
-            "api_token": "API-Schlüssel (Token) der sonnenBatterie"
+            "api_token": "API-Schlüssel (Token) der sonnenBatterie",
+            "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+            "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)"
           },
           "data_description": {
             "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -5914,7 +5996,9 @@
             "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
             "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
-            "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn."
+            "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn.",
+            "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+            "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt."
           },
           "sections": {
             "advanced": {
@@ -6002,7 +6086,9 @@
                 "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
                 "block_discharge_with": "Entladen sperren mit",
                 "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
-                "api_token": "API-Schlüssel (Token) der sonnenBatterie"
+                "api_token": "API-Schlüssel (Token) der sonnenBatterie",
+                "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+                "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -6086,7 +6172,9 @@
                 "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
                 "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
-                "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn."
+                "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn.",
+                "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+                "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt."
               }
             }
           }
@@ -6171,7 +6259,9 @@
             "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
             "block_discharge_with": "Entladen sperren mit",
             "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
-            "api_token": "API-Schlüssel (Token) der sonnenBatterie"
+            "api_token": "API-Schlüssel (Token) der sonnenBatterie",
+            "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+            "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)"
           },
           "data_description": {
             "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -6250,7 +6340,9 @@
             "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
             "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
-            "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn."
+            "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn.",
+            "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+            "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt."
           },
           "sections": {
             "advanced": {
@@ -6338,7 +6430,9 @@
                 "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
                 "block_discharge_with": "Entladen sperren mit",
                 "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
-                "api_token": "API-Schlüssel (Token) der sonnenBatterie"
+                "api_token": "API-Schlüssel (Token) der sonnenBatterie",
+                "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+                "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -6422,7 +6516,9 @@
                 "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
                 "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
-                "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn."
+                "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn.",
+                "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+                "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt."
               }
             }
           }
@@ -6507,7 +6603,9 @@
             "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
             "block_discharge_with": "Entladen sperren mit",
             "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
-            "api_token": "API-Schlüssel (Token) der sonnenBatterie"
+            "api_token": "API-Schlüssel (Token) der sonnenBatterie",
+            "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+            "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)"
           },
           "data_description": {
             "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -6586,7 +6684,9 @@
             "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
             "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
-            "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn."
+            "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn.",
+            "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+            "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt."
           },
           "sections": {
             "advanced": {
@@ -6674,7 +6774,9 @@
                 "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
                 "block_discharge_with": "Entladen sperren mit",
                 "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
-                "api_token": "API-Schlüssel (Token) der sonnenBatterie"
+                "api_token": "API-Schlüssel (Token) der sonnenBatterie",
+                "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+                "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -6758,7 +6860,9 @@
                 "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
                 "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
-                "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn."
+                "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn.",
+                "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+                "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt."
               }
             }
           }
@@ -6889,7 +6993,9 @@
             "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
             "block_discharge_with": "Entladen sperren mit",
             "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
-            "api_token": "API-Schlüssel (Token) der sonnenBatterie"
+            "api_token": "API-Schlüssel (Token) der sonnenBatterie",
+            "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+            "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)"
           },
           "data_description": {
             "capacity_kwh": "Z. B. 10. Nimm die nutzbare Größe, wenn beide angegeben sind.",
@@ -6970,7 +7076,9 @@
             "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
             "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
-            "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn."
+            "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn.",
+            "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+            "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt."
           },
           "sections": {
             "advanced": {
@@ -7058,7 +7166,9 @@
                 "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
                 "block_discharge_with": "Entladen sperren mit",
                 "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
-                "api_token": "API-Schlüssel (Token) der sonnenBatterie"
+                "api_token": "API-Schlüssel (Token) der sonnenBatterie",
+                "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+                "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -7142,7 +7252,9 @@
                 "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
                 "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
-                "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn."
+                "api_token": "Nur für die Steuerung nötig. Er steht in der Weboberfläche deiner sonnenBatterie (ihre Adresse im Browser öffnen, als Benutzer anmelden) unter „Software-Integration“. Dort auch die JSON-API v2 mit Lese- und Schreibzugriff einschalten. Er bleibt geheim: Beim Bearbeiten ist das Feld leer, und leer lassen behält ihn.",
+                "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+                "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt."
               }
             }
           }
