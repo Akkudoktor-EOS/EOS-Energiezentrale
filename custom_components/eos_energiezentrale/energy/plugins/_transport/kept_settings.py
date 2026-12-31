@@ -13,6 +13,9 @@ For every setting on its own:
   value and is not written over. If it has replaced a limit, the next command fails.
 * Reading alone repeats only the return to the user's value. A limit is repeated by the next command, after its checks.
 
+A command ends with the first request that fails, so that no limit follows a write whose outcome is unknown. The return
+goes on with the other settings.
+
 Without usable remembered values (the file cannot be read, or they are impossible) a release writes nothing and fails.
 The next command takes what the device shows for the user's settings, except for a value in BLOCKS.
 """
@@ -159,7 +162,7 @@ class KeptSettings:
         try:
             # Not more often: after the return the value shown may be a new one of the user.
             self._write({address: own[address] for address in late if self.settings[address].sent == own[address]
-                         and self.settings[address].repeats < REPEATS})
+                         and self.settings[address].repeats < REPEATS}, limiting=False)
         except OSError:
             self.connection.diagnostics['failure'] = None  # It has the next turn after SETTLE_S.
         if not late and all(setting.at+self.SETTLE_S <= since for setting in self.settings.values()):
@@ -192,7 +195,7 @@ class KeptSettings:
         for address, word in words.items():
             if word not in self.RANGES[address]:
                 self._fail(address, 'The device would not show this limit', 'limit_not_returnable')
-        self._send(words, own, clock)
+        self._send(words, own, clock, limiting=True)
         self.repeated = self.repeated or repeat
         if self._passed(EFFECT_S):
             self._fail(next(iter(self.SETTINGS)), 'The battery passes the limit', 'readback_mismatch')
@@ -206,7 +209,7 @@ class KeptSettings:
             clock = monotonic()
             own, _ = self._compare(clock)
             self._send({address: word for address, word in own.items() if word != self.settings[address].sent},
-                       own, clock)
+                       own, clock, limiting=False)
         self.replaced = None
 
     # The settings one by one
@@ -310,7 +313,7 @@ class KeptSettings:
         self.driver.hold_limits(True, {**self.driver.held_settings, **({} if device is None else {DEVICE: device}),
                                        **{self.SETTINGS[address]: word for address, word in own.items()}})
 
-    def _send(self, words, own, since):
+    def _send(self, words, own, since, limiting):
         if not words:
             return
         if not self.proven:
@@ -318,10 +321,10 @@ class KeptSettings:
             self.proven = True
         if not self.driver.limits_held:
             self._mark(own, self.device(since))
-        self._write(words)
+        self._write(words, limiting)
 
-    def _write(self, words):
-        """Write every group; a refusal of one does not hold up the others and is raised at the end."""
+    def _write(self, words, limiting):
+        """Write the groups; ``limiting`` ends with the first failure, a return raises it after the last group."""
         failure = None
         for group in self.GROUPS or [(address,) for address in self.SETTINGS]:
             part = {address: words[address] for address in group if address in words}
@@ -341,6 +344,8 @@ class KeptSettings:
                     # Nothing has changed; only a repetition counts.
                     self.settings.update({address: setting for address, setting in before.items()
                                           if setting.sent != part[address]})
+                if limiting:
+                    break
             else:
                 self.settings.update({address: replace(self.settings[address], sent=word)
                                       for address, word in part.items()})
