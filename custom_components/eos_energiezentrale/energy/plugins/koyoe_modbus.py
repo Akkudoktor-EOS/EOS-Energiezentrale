@@ -7,11 +7,18 @@ counts is not documented, so the user has to say it. No public document names a 
 
 If Home Assistant fails, nothing happens to the inverter.
 """
+from ..sdk import (
+    BatteryDriver,
+    BatteryFeatures,
+    BatteryReading,
+    Measurement,
+    PluginField,
+    PluginInfo,
+    bounded,
+    parameters,
+)
 from ._transport.modbus_device import ModbusDevice, connection_fields, refused
 from ._transport.modbus_tcp import ModbusError
-from ..sdk import (
-    BatteryDriver, BatteryFeatures, BatteryReading, Measurement, PluginField, PluginInfo, bounded, parameters,
-)
 
 UNIT = 247
 # The inverter needs this long between an answer and the next request.
@@ -22,7 +29,14 @@ PV, GRID, AC, LOAD = (30163,2,False),(30167,2,True),(30181,2,True),(30214,2,Fals
 FREQUENCY = (30146,1,False)
 # Per unit of the register: % of the state of charge, and W of current (0.1 A) times voltage (0.1 V).
 SOC_SCALE, POWER_SCALE = 0.4, 0.01
-HIGHEST_POWER_W, HIGHEST_VOLTAGE = 100000, 10000
+# What the project above takes for a value the inverter does not have, in one word and in two.
+UNAVAILABLE = (0xFFFF,0xFFFFFFFF)
+# Limits of plausible values: the manual names 180 to 700 V and up to 25 kW for the battery. The voltage in 0.1 V.
+LOWEST_VOLTAGE, HIGHEST_VOLTAGE = 1500, 7500
+HIGHEST_BATTERY_W, HIGHEST_PV_W, HIGHEST_AC_W, HIGHEST_SITE_W = 30000, 60000, 30000, 100000
+# What the inverter needs for itself and loses of the power it converts. An AC power up to UNSURE_W is that small that
+# its direction hardly matters.
+IDLE_W, LOSS, UNSURE_W = 50, 0.04, 100
 # The mains frequency in 0.01 Hz; it is 0 in a power cut.
 LOWEST_FREQUENCY, HIGHEST_FREQUENCY = 4500, 6500
 
@@ -34,9 +48,20 @@ class KoyoeConnection(ModbusDevice):
     def value(self,register,stage):
         """One value of the inverter; two words have the high one first."""
         address,count,signed=register
+        return self.number(self.holdings(address,count,stage),signed)
+
+    def reading(self,register,stage):
+        """One value, None when the inverter does not know it or has no such register."""
+        address,count,signed=register
+        words=self.optional(self.holdings,address,count,stage)
+        number=None if words is None else self.number(words,signed)
+        return None if number in UNAVAILABLE else number
+
+    @staticmethod
+    def number(words,signed):
         number=0
-        for word in self.holdings(address,count,stage): number=number<<16 | word
-        return number-(1<<16*count) if signed and number>>16*count-1 else number
+        for word in words: number=number<<16 | word
+        return number-(1<<16*len(words)) if signed and number>>16*len(words)-1 else number
 
     def identify(self):
         """The inverter has no known register for its model: its state of charge and the mains frequency have to fit."""
@@ -51,6 +76,17 @@ class KoyoeConnection(ModbusDevice):
     @staticmethod
     def percent(value):
         return bounded(round(value*SOC_SCALE,1),0,100)
+
+
+def ac_power(shown,solar,battery):
+    """The AC power, output positive. Its direction is not documented either, but follows from PV and battery.
+
+    None when their sum, less the usual losses, is too close to zero to tell it.
+    """
+    amount,direct=abs(shown),solar+battery
+    expected=direct-IDLE_W-LOSS*(solar+abs(battery))
+    if direct>0 and amount>UNSURE_W and abs(expected)<amount/2: return None
+    return amount if expected>0 else -amount
 
 
 class KoyoeModbus(BatteryDriver):
@@ -87,33 +123,38 @@ class KoyoeModbus(BatteryDriver):
         connection.problems.clear()
         connection.identity()
 
-        def measured(key,register,least=0,most=HIGHEST_POWER_W):
-            value=bounded(connection.value(register,key),least,most)
-            if value is None: missing(key,register)
+        registers={'battery_voltage':BATTERY_VOLTAGE,'battery_current':BATTERY_CURRENT,'battery_soc':SOC,
+                   'solar':PV,'inverter_ac':AC,**({'grid':GRID,'house_total':LOAD} if connection.grid else {})}
+        shown={key:connection.reading(register,key) for key,register in registers.items()}
+        # The identity is only checked now and then, an empty answer of the gateway can come at any time.
+        if not any(shown.values()): connection.unread('battery_voltage',BATTERY_VOLTAGE[0])
+
+        def missing(key,source=None):
+            source=source or key
+            connection.problem(key,registers[source][0],registers[source][1],
+                               reason='not_reported' if shown[source] is None else 'out_of_range')
+
+        def measured(key,least,most):
+            value=bounded(shown[key],least,most)
+            if value is None: missing(key)
             return value
 
-        def missing(key,register):
-            connection.problem(key,register[0],register[1],reason='out_of_range')
-
-        shown=connection.value(BATTERY_VOLTAGE,'battery')
-        voltage=bounded(shown,1,HIGHEST_VOLTAGE)
+        voltage,current=bounded(shown['battery_voltage'],LOWEST_VOLTAGE,HIGHEST_VOLTAGE),shown['battery_current']
         # At 0 V the inverter knows nothing about its battery: 0 % would be no state of charge either.
-        soc=None if not shown else connection.percent(connection.value(SOC,'battery_soc'))
-        battery=None if voltage is None else bounded(
-            round(connection.value(BATTERY_CURRENT,'battery')*voltage*POWER_SCALE)*self.discharging,
-            -HIGHEST_POWER_W,HIGHEST_POWER_W)
-        if soc is None: missing('battery_soc',SOC)
+        connected=shown['battery_voltage']!=0
+        soc=connection.percent(shown['battery_soc']) if connected and shown['battery_soc'] is not None else None
+        if soc is None: missing('battery_soc',None if connected else 'battery_voltage')
+        battery=None if voltage is None or current is None else bounded(
+            round(current*voltage*POWER_SCALE)*self.discharging,-HIGHEST_BATTERY_W,HIGHEST_BATTERY_W)
         if battery is None:
-            for key in ('battery_charge','battery_discharge'): missing(key,BATTERY_CURRENT)
-        values={'solar':measured('solar',PV),'inverter_ac':measured('inverter_ac',AC,-HIGHEST_POWER_W)}
-        if None not in values.values() and battery is not None:
-            # The direction of the AC power is not documented either, but follows from PV and battery.
-            values['inverter_ac']=min(values['inverter_ac'],-values['inverter_ac'],
-                                      key=lambda ac: abs(ac-values['solar']-battery))
-        else: values['inverter_ac']=None
+            for key in ('battery_charge','battery_discharge'):
+                missing(key,'battery_voltage' if voltage is None else 'battery_current')
+        solar,ac=measured('solar',0,HIGHEST_PV_W),measured('inverter_ac',-HIGHEST_AC_W,HIGHEST_AC_W)
+        values={'solar':solar,'inverter_ac':None if None in (solar,ac,battery) else ac_power(ac,solar,battery)}
         if connection.grid:
-            grid=measured('grid',GRID,-HIGHEST_POWER_W)
-            values.update(grid=None if grid is None else grid*self.importing,house_total=measured('house_total',LOAD))
+            grid=measured('grid',-HIGHEST_SITE_W,HIGHEST_SITE_W)
+            values.update(grid=None if grid is None else grid*self.importing,
+                          house_total=measured('house_total',0,HIGHEST_SITE_W))
         charge,discharge,stamp=(None,)*3 if battery is None else (max(0,-battery),max(0,battery),now)
         return BatteryReading(soc,charge,discharge,None if soc is None else now,stamp,stamp,
                               {key:Measurement(value,None if value is None else now) for key,value in values.items()})

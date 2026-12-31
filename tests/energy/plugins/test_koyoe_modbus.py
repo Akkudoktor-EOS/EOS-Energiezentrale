@@ -1,15 +1,22 @@
 """Koyoe hybrid inverters: measurements over a local emulator of the RS485 gateway; nothing is ever written."""
 import pytest
-
-from custom_components.eos_energiezentrale.energy.control.drivers import BATTERY_DRIVERS
-from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_tcp import ModbusError
-from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryCommand, UnsupportedFeature
-from custom_components.eos_energiezentrale.energy.sdk.failures import (
-    DeviceReadError, PluginParameterError, brief_device_failure,
-)
-
 from helpers.common import NOW
 from helpers.koyoe_modbus import VALUES, koyoe
+
+from custom_components.eos_energiezentrale.energy.control.drivers import BATTERY_DRIVERS
+from custom_components.eos_energiezentrale.energy.plugins import koyoe_modbus as plugin
+from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_tcp import (
+    ModbusError,
+)
+from custom_components.eos_energiezentrale.energy.sdk.contracts import (
+    BatteryCommand,
+    UnsupportedFeature,
+)
+from custom_components.eos_energiezentrale.energy.sdk.failures import (
+    DeviceReadError,
+    PluginParameterError,
+    brief_device_failure,
+)
 
 
 def powers(reading):
@@ -58,15 +65,31 @@ def test_the_ac_power_goes_the_way_pv_and_battery_say(ac, pv, current, expected)
     (30303, [65535], {'battery_soc'}), (30302, [65535], {'battery_charge', 'battery_discharge'}),
     (30302, [0], {'battery_soc', 'battery_charge', 'battery_discharge'}), (30163, [65535, 65535], {'solar'}),
     (30167, [32767, 65535], {'grid'}), (30181, [32767, 65535], {'inverter_ac'}),
-    (30214, [65535, 65535], {'house_total'}),
+    (30214, [65535, 65535], {'house_total'}), (30301, [900], {'battery_charge', 'battery_discharge'}),
+    (30302, [1499], {'battery_charge', 'battery_discharge'}), (30302, [7501], {'battery_charge', 'battery_discharge'}),
+    (30163, [0, 60001], {'solar'}), (30181, [0, 30001], {'inverter_ac'}), (30181, [65535, 35535], {'inverter_ac'}),
+    (30167, [1, 34465], {'grid'}), (30214, [1, 34465], {'house_total'}),
+    # The word for "not available" and a register this inverter does not have.
+    *((address, [*[0] * high, 65535], {key}) for address, high, key in (
+        (30163, 1, 'solar'), (30167, 1, 'grid'), (30181, 1, 'inverter_ac'), (30214, 1, 'house_total'))),
+    *((address, None, keys) for address, keys in (
+        (30302, {'battery_charge', 'battery_discharge'}), (30301, {'battery_charge', 'battery_discharge'}),
+        (30163, {'solar'}), (30167, {'grid'}), (30181, {'inverter_ac'}), (30214, {'house_total'}))),
 ])
 def test_a_value_the_inverter_does_not_have_is_missing_and_named(address, words, missing):
     with koyoe() as (driver, server):
         driver.read({}, NOW)
         server.values[address] = words
         reading = driver.read({}, NOW)
-        assert set(driver.connection.problems) == missing
+        problems = driver.connection.problems
+        assert set(problems) == missing
+        # The register that is to blame, and whether it said nothing or something impossible.
+        said_nothing = words is None or words[-1] == 65535 and words[0] in (0, 65535) and words != [32767, 65535]
+        assert {(problem['address'], problem['reason']) for problem in problems.values()} == {
+            (address, 'not_reported' if said_nothing else 'out_of_range')}
+        assert driver.connection.diagnostics['failure'] is None
         server.values.update(VALUES)
+        driver.connection.absent.clear()
         driver.read({}, NOW)
         assert not driver.connection.problems
     assert (reading.soc is None) == ('battery_soc' in missing)
@@ -75,6 +98,28 @@ def test_a_value_the_inverter_does_not_have_is_missing_and_named(address, words,
     unknown = missing | ({'inverter_ac'} if missing & {'solar', 'battery_charge'} else set())
     assert {key for key, item in reading.measurements.items() if item.value is None} == unknown - {
         'battery_soc', 'battery_charge', 'battery_discharge'}
+
+
+@pytest.mark.parametrize('pv,battery,ac,expected', [
+    # Charging takes nearly all of the PV power and the losses the rest: the inverter draws from the grid.
+    (2120, -2100, 100, -100),
+    # Night, battery empty: it draws what it needs for itself, at any size.
+    (0, 0, 30, -30), (0, 0, 300, -300),
+    # Measured a little more than PV and battery give: still an output.
+    (1500, 0, 1520, 1520), (3000, -2400, 400, 400),
+    # Neither fits better.
+    (2400, -2100, 200, None), (2100, -1900, 150, None),
+    # The same with a power so small that the direction hardly matters.
+    (2350, -2100, 100, 100),
+])
+def test_the_ac_power_counts_the_losses_and_is_not_guessed(pv, battery, ac, expected):
+    assert plugin.ac_power(ac, pv, battery) == plugin.ac_power(-ac, pv, battery) == expected
+
+
+def test_a_power_of_minus_one_watt_is_a_value():
+    with koyoe() as (driver, server):
+        server.values[30167] = [65535, 65535]
+        assert powers(driver.read({}, NOW))['grid'] == -1
 
 
 def test_an_empty_battery_is_not_a_missing_one():
@@ -114,6 +159,11 @@ def test_an_empty_answer_is_a_brief_failure():
         assert brief_device_failure(failure.value)
         server.values.update(VALUES)
         assert driver.read({}, NOW).soc == 55.2
+        # The identity is known by now: an answer of nothing but zeros is no measurement all the same.
+        server.values.update({address: [0] * len(words) for address, words in VALUES.items()})
+        with pytest.raises(DeviceReadError) as failure:
+            driver.read({}, NOW)
+        assert brief_device_failure(failure.value) and not driver.connection.problems
 
 
 def test_a_gateway_without_its_inverter_is_a_brief_failure():

@@ -720,7 +720,12 @@ dieses Plugins. Auch die Option „Vorzeichen der Netzleistung“ unter den Haus
 | AC-Leistung des Wechselrichters | 30181 |
 | Netzleistung, Hausverbrauch | 30167, 30214 |
 
-- Die Richtung der AC-Leistung ist ebenfalls nicht dokumentiert. Das Plugin nimmt die, die zu PV- und Akkuleistung passt.
+- Die Richtung der AC-Leistung ist ebenfalls nicht dokumentiert. Das Plugin nimmt die, die zu PV- und Akkuleistung
+  abzüglich üblicher Verluste passt. Lässt sie sich so nicht bestimmen (über 100 W, während der Akku fast die ganze
+  PV-Leistung aufnimmt), fehlen AC-Leistung und berechneter Hausverbrauch, bis es wieder eindeutig ist.
+- Werte außerhalb des Möglichen zeigt das Plugin nicht an, zum Beispiel eine Akkuspannung unter 150 oder über 750 V
+  oder mehr als 30 kW am Akku. Kennt der Wechselrichter ein Register nicht, fehlen nur die Werte, die es brauchen;
+  ohne Ladestand oder Netzfrequenz lehnt das Plugin das Gerät ab.
 - Koyoe nennt kein Register für das Modell. Das Plugin prüft deshalb nur, ob Ladestand und Netzfrequenz (30146)
   möglich sind. **Es erkennt ein fremdes Gerät nicht sicher**; Adresse und Modbus-Adresse sorgfältig eintragen.
 - Kapazität sowie Lade- und Entladeleistung nennt das Gerät nicht; sie stehen im Datenblatt.

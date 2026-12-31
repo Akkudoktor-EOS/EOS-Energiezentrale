@@ -1,13 +1,12 @@
 """Shared test helpers (koyoe_modbus); no tests are defined here."""
-from contextlib import contextmanager
 import socketserver
 import struct
+from contextlib import contextmanager
 from threading import Thread
 from unittest.mock import patch
 
 from custom_components.eos_energiezentrale.energy.control.drivers import BATTERY_DRIVERS
 from custom_components.eos_energiezentrale.energy.plugins import koyoe_modbus as plugin
-
 from helpers.fronius_modbus import receive
 
 # 55.2 %, 420.0 V and 5.0 A at the battery, 3000 W PV, 400 W at the grid, 4900 W AC, 5300 W in the house, 50 Hz.
