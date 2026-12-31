@@ -604,6 +604,11 @@ per Modbus TCP. Messwerte von Wechselrichter, Akku und Huawei-Netzzähler brauch
 keine zusätzliche HA-Integration; die Akkusteuerung ist optional.
 [Voraussetzungen, Einrichtung und Grenzen](../PLUGINS.md#huawei-sun2000-mit-luna2000-über-modbus-tcp).
 
+Für **SAJ** H2, HS2 und HS3 und den **Ampere.StoragePro** gibt es eine lokale Anbindung per Modbus TCP. Bei H2, HS2 und
+Ampere.StoragePro kann sie optional Laden und Entladen begrenzen und, getrennt erlaubt, aus dem Netz laden; die HS3
+wird nur gelesen. Bisher nur mit einem Emulator geprüft, nicht an einem echten Gerät.
+[Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#saj-h2-hs2-hs3-und-amperestoragepro-über-modbus-tcp).
+
 Für **SMA** (Hybrid-, Batterie- und PV-Wechselrichter) gibt es eine lokale Anbindung per
 Modbus TCP. Beim Speicher kann sie optional Laden und Entladen begrenzen und, getrennt
 erlaubt, aus dem Netz laden (kurz an einem Sunny Tripower Smart Energy geprüft).

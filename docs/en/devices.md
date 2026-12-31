@@ -519,6 +519,11 @@ For **Huawei SUN2000 with LUNA2000** there is a local connection through the SDo
 grid meter need no additional HA integration; battery control is optional.
 [Requirements, setup and limits](../PLUGINS.md#huawei-sun2000-mit-luna2000-über-modbus-tcp).
 
+For **SAJ** H2, HS2 and HS3 and the **Ampere.StoragePro** there is a local connection over Modbus TCP. On the H2, HS2 and Ampere.StoragePro it can
+optionally limit charging and discharging and, with separate permission, charge from the grid; the HS3 is only read. So far it has only been
+checked with an emulator, not on a real device.
+[Requirements, measurements and control](../PLUGINS.md#saj-h2-hs2-hs3-und-amperestoragepro-über-modbus-tcp).
+
 For **SMA** (hybrid, battery and PV inverters) there is a local connection over Modbus TCP. For the battery it can optionally limit charging and
 discharging and, with separate permission, charge from the grid (checked briefly on a Sunny Tripower Smart Energy).
 [Requirements, measurements and control](../PLUGINS.md#sma-über-modbus-tcp).

@@ -14,6 +14,7 @@ wird die Tabelle angepasst.
 | NRGkick Gen2 local JSON API | `nrgkick_local` | ✅ An echter Hardware bestätigt | NRGkick Gen2 im Dauerbetrieb der Entwicklungsanlage, zusammen mit Fronius GEN24 |
 | Huawei SUN2000 with LUNA2000 / Modbus TCP | `huawei_modbus` | 🧪 Im Praxistest | SUN2000 mit LUNA2000 über SDongle; Steuerung stabil, vereinzelte Timeouts des SDongle ([#98](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/98)). Zweite Anlage im Aufbau: SUN2000 10 kWp mit 10-kWh-Akku |
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
+| SAJ H2, HS2, HS3, Ampere.StoragePro / Modbus TCP | `saj_modbus` | Emulator | Hardwaretest steht aus |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
@@ -115,6 +116,9 @@ kein Notstromnachweis.
   die obige URL direkt am Wechselrichter öffnen und `Head.Status`,
   `Head.Timestamp` und `Body.Data.Site` prüfen. Ein ausgefallener Smart Meter
   verhindert die Erkennung eines gültigen `BackupMode: true` nicht.
+- **SAJ und Ampere.StoragePro direkt:** Der Betriebszustand (Register `0x4004`) meldet 3 für Inselbetrieb und
+  2 oder 4 für Netzbetrieb. Bei anderen Werten (Warten, Störung) gilt die letzte dieser
+  Meldungen weiter; vor der ersten gibt das Plugin keinen Status aus.
 - **Victron GX direkt:** Register 826 (`/Ac/ActiveIn/Source`) liefert
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
@@ -664,6 +668,127 @@ Steuerung sind Vorzeichen, erzwungene Ladung und deren Dauer sowie die Rückgabe
 am Gerät zu bestätigen.
 
 Quelle: Huawei, „Solar Inverter Modbus Interface Definitions“ (SUN2000).
+
+## SAJ H2, HS2, HS3 und Ampere.StoragePro über Modbus TCP
+
+Das Plugin `saj_modbus` liest SAJ-Hybridwechselrichter lokal; der Ampere.StoragePro ist einer davon. Auf Wunsch steuert es den
+Akku an H2, HS2 und Ampere.StoragePro; ab Werk ist das aus, dann schreibt es nichts. Es ist nur mit einem lokalen
+Geräteemulator geprüft, **ein Hardwaretest steht aus**.
+
+Welches Gerät antwortet, erkennt das Plugin am Gerätetyp (`0x8F00`):
+
+| Gerätetyp | Lesen | Steuern |
+| --- | --- | --- |
+| `0x5A`, `0x5B`: H2, einphasig, 3 bis 10 kW | ja | ja |
+| `0x5C`, `0x5D`: HS2, 3 bis 10 kW | ja | ja |
+| `0x5E`: dreiphasig, unter anderem Ampere.StoragePro | ja | ja |
+| `0x1410`, `0x1610`: HS3 | ja | nein |
+| Übrige von `0x50` bis `0x6F` (z. B. Nachrüstspeicher AS2) | ja, ohne Gerätebericht | nein |
+| Andere (z. B. PV-Wechselrichter R5, R6 und C6) | nein | nein |
+
+**Warum die HS3 nur gelesen wird:** SAJ beschreibt für sie eine Entladegrenze nur für den Betrieb, in dem eine fremde Steuerung die
+Leistung des Wechselrichters vorgibt, nicht für den Eigenverbrauch. Der Sollwert 0 für den Akku würde auch das Laden mit PV-Strom
+anhalten, und allein aus dem Netz zu laden nutzt die Energiezentrale nicht.
+
+**Voraussetzungen**
+
+- **Modbus TCP auf Port 502** über die Netzwerkbuchse oder das Kommunikationsmodul (AIO3) des Wechselrichters.
+- **Höchstens zwei Verbindungen** nimmt der Wechselrichter laut Hersteller an; Nutzer berichten auch von nur einer. Andere Programme
+  und Integrationen, die ihn abfragen, möglichst ausschalten.
+- Feste IP-Adresse im lokalen Netz.
+- Zum Steuern den **Eigenverbrauch** als Betriebsart einstellen. In jeder anderen lehnt das Plugin ab (`storage_mode`, bei passivem
+  Betrieb durch eine andere Steuerung `forcible_foreign`).
+- Zum Netzladen muss die **Uhr des Wechselrichters** stimmen: Ein Ladefenster beginnt und endet nach ihr.
+- Für Netz- und Hauswerte ein Zähler am Netzanschluss, der am Wechselrichter eingerichtet ist.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Wechselrichters. |
+| `port` | Modbus-TCP-Port, Vorgabe 502. |
+| `unit_id` | Modbus-Adresse, Vorgabe 1; manche Anlagen antworten als 2. |
+| `grid_meter_enabled` | Netz- und Hauswerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+| `remote_control` | Steuerung erlauben, Vorgabe aus. |
+| `grid_charge_supported` | Nur mit `remote_control`: Laden aus dem Netz erlauben, Vorgabe aus. |
+
+Die Einrichtung fragt zuerst die Adresse und liest dann die größte Lade- und Entladeleistung vom Gerät. Die Größe des Akkus ist von
+Hand einzutragen; ihre Einheit im Wechselrichter ist nicht belegt. Ebenso die Leistung, wenn der Akku gerade weniger als die Hälfte
+der Nennleistung erlaubt, etwa weil er kalt, voll oder leer ist.
+
+**Messwerte** (Funktionscode 3)
+
+| Wert | Register |
+| --- | --- |
+| Ladestand | `0x406F`, 0,01 % |
+| Akkuleistung | `0x40A6`, Entladen positiv; das Plugin dreht das Vorzeichen um |
+| PV-Leistung | `0x40A5` plus PV-Leistung am zweiten Zähler |
+| AC-Leistung | `0x40A9` plus PV-Leistung am zweiten Zähler |
+| PV-Leistung am zweiten Zähler | H2-Familie `0x40A3`; HS3 `0xA056`, `0xA05C` und `0xA062`, wenn `0xA053` = 1 |
+| Netzleistung | H2-Familie `0x40AD`; HS3 `0xA03F`, `0xA045` und `0xA04B`, wenn `0xA03C` = 1; Bezug positiv |
+| Hausverbrauch | PV-Leistung minus Laden plus Entladen plus Netzleistung |
+| Höchstwerte des Akkus (H2-Familie) | Akkuspannung `0x4069` mal erlaubter Strom `0xA037` (Laden) und `0xA036` (Entladen), höchstens die Nennleistung `0x8F01` |
+
+- Ein **zweiter PV-Wechselrichter** am zweiten Zähler des SAJ zählt zur PV-Leistung dieses Geräts. Ist er in der Energiezentrale schon
+  selbst angelegt, wird er doppelt gezählt; dann einen der beiden Wege weglassen.
+- Den Hausverbrauch, den der Wechselrichter selbst meldet (`0x40A0`), nutzt das Plugin nicht: An einem Ampere.StoragePro lag er bei
+  aktivem Akku deutlich daneben.
+- Ist die Akkuspannung 0, fehlen Ladestand und Akkuleistung, statt 0 anzuzeigen.
+
+**Steuerung** (`remote_control`, nur H2, HS2 und Ampere.StoragePro)
+
+| Befehl | Wirkung |
+| --- | --- |
+| Volle Grenzen, Freigabe | Die Grenzen, die vor der Steuerung am Gerät standen |
+| Entladen sperren | Entladegrenze `0x364E` auf 0; das Laden begrenzt das Plugin dabei nicht |
+| Begrenzte Lade- oder Entladeleistung | Ladegrenze `0x364D` und Entladegrenze `0x364E`, auf ganze Prozent der Nennleistung abgerundet |
+| Netzladen | Nur mit `grid_charge_supported`: das siebte Ladefenster (`0x3618` bis `0x361A`) für jeweils 15 Minuten und die Betriebsart Zeitfenster (`0x3647` = 1). PV-Strom kommt obendrauf. Sonst sperrt die Steuerung stattdessen das Entladen und meldet das. |
+
+- Den Eigenverbrauch regelt der Wechselrichter selbst. Das Plugin schreibt eine Grenze, die nicht 0 und nicht voll ist, erst ab
+  5 % der Nennleistung Änderung neu.
+- Eine Grenze ab 85 % dessen, was der Akku gerade kann, gilt als keine Grenze.
+- **Die Grenzen haben keine Ablaufzeit.** Fällt Home Assistant bei gesperrtem Entladen aus, bleibt es gesperrt, bis Home
+  Assistant wieder läuft. Das Plugin merkt sich die früheren Werte über einen Neustart hinweg und schreibt sie bei der Freigabe zurück.
+  Stand eine Grenze vorher auf 0, schreibt es 100 % der Nennleistung zurück.
+- Der Wechselrichter darf neue Werte bis zu sechs Minuten verspätet zeigen. Zeigt er danach noch einen früheren, schreibt das
+  Plugin bis zu dreimal neu, meldet das dann (`settings_unconfirmed`) und versucht es während der Steuerung nur noch alle sechs
+  Stunden, nach der Freigabe gar nicht mehr. Endet so die Betriebsart Zeitfenster nach einer Netzladung nicht, lehnt es weitere
+  Befehle ab (`readback_mismatch`). Lassen sich die Einstellungen nach der Freigabe 30 Minuten lang nicht lesen, meldet das Plugin
+  auch das als `settings_unconfirmed`.
+- Lehnt der Wechselrichter eine höhere Grenze ab, läuft die Steuerung mit der niedrigeren weiter. Bremst die den Akku, setzt das
+  Plugin so viel, wie er gerade kann, und versucht den abgelehnten Wert bald wieder, nach jeder weiteren Ablehnung später, höchstens
+  nach einer Minute. Sonst versucht es ihn nach fünf Minuten wieder.
+- **Netzladen endet von selbst:** Fällt Home Assistant aus, endet das Laden mit dem Ladefenster, also nach höchstens 15 Minuten. Der
+  Wechselrichter bleibt dann in der Betriebsart Zeitfenster, und das Entladen bleibt gesperrt, bis Home Assistant wieder läuft. Dauert
+  der Ausfall eine Woche, lädt der Akku zur selben Zeit noch einmal bis zu 15 Minuten.
+- Steht die Uhr des Wechselrichters still, würde das Fenster nicht enden. Bemerkt das Plugin das, beendet es die Ladung und lädt erst
+  wieder aus dem Netz, wenn die Integration neu geladen wurde.
+- Das Plugin beendet nur eine Ladung, die es selbst begonnen hat; den Beginn merkt es sich über einen Neustart hinweg. Ist dieser
+  Merker nicht lesbar, ändert die Freigabe nichts und meldet `power_limits_invalid`. Dann Betriebsart, Ladefenster und Grenzen am
+  Gerät prüfen.
+- Solange Netzladen gewünscht ist, verlängert das Plugin das Fenster, wenn weniger als 5 Minuten bleiben. Um Mitternacht kann das
+  Laden einige Minuten aussetzen, weil ein Fenster nicht über das Tagesende reicht.
+- Während des Netzladens sind die eigenen Lade- und Entladefenster am Gerät ausgeschaltet. Danach stellt das Plugin sie, das siebte
+  Ladefenster und die Betriebsart Eigenverbrauch wieder her.
+- SAJ nennt nicht, ob der Wechselrichter die Einstellungen dauerhaft speichert. Das Plugin geht davon aus und startet höchstens zehn
+  Netzladungen in 24 Stunden (nach einem Neustart von Home Assistant zählt es neu); danach hält es den Ladestand.
+- Bleibt der Akku 10 Minuten fast ohne Leistung, obwohl er deutlich unter seinem höchsten Ladestand aus dem Netz laden soll, oder lädt er
+  150 s deutlich zu stark, beendet das Plugin die Ladung und hält den Ladestand. Nach 15 Minuten versucht es das erneut. Nach dem
+  dritten Fehlschlag nacheinander lädt es erst wieder aus dem Netz, wenn die Integration neu geladen wurde.
+- Überschreitet der Akku eine Grenze um mehr als 300 W, sendet das Plugin sie nach 75 s noch einmal. Nach 150 s meldet es
+  `readback_mismatch`, und die Steuerung endet, wenn das anhält.
+- **Nur ein Regler:** Ändert etwas anderes die Grenzen, die Betriebsart oder das Ladefenster, während das Plugin steuert, lehnt es ab
+  (`forcible_foreign`). Andere Steuerungen (App, evcc, eine zweite HA-Integration, die IQ-Box beim Ampere.StoragePro) ausschalten.
+- Einspeisen aus dem Akku und die Einspeisesperre bietet das Plugin nicht an.
+
+**Offen bis zum Test am Gerät:** ob der Akku bei gesperrtem Entladen im **Notstrombetrieb** trotzdem das Haus versorgt (solange das offen
+ist, sollte sich niemand darauf verlassen), ob PV-Strom bei gesperrtem Entladen weiter lädt, ob die Grenzen am Ampere.StoragePro und
+mit Werten zwischen 0 und 100 % wirken und was nach einem Neustart des Wechselrichters gilt. Belegt sind die Entladesperre durch
+Messungen eines Nutzers an einer H2 und das Netzladen an einer H2 und einem Ampere.StoragePro.
+
+Quellen: SAJ, „HS3 Communication Protocol“ V1.3 (Register der HS3; nur Zahlen übernommen);
+[OpenAmpere](https://github.com/Gr33ndev/OpenAmpere) (MIT) zu Registern und Ablauf des Netzladens am Ampere.StoragePro;
+[home-assistant-saj-h2-modbus](https://github.com/stanus74/home-assistant-saj-h2-modbus) (MIT),
+[ha-saj-local](https://github.com/Counterphase-Labs/ha-saj-local) (MIT) und [evcc](https://github.com/evcc-io/evcc) (MIT) zu Registern und
+Vorzeichen; Messungen aus [evcc #37127](https://github.com/evcc-io/evcc/pull/37127).
 
 ## SMA über Modbus TCP
 
