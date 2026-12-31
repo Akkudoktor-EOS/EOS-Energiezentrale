@@ -883,6 +883,8 @@
     "notice.runtime_inverter_stopped": "The inverter is or was set to “stopped” and then produces nothing, not even from PV. Control was switched off. Check at the device or in the maker’s app whether it runs, and do not stop Home Assistant until then. Ask the installer what the inverter does without commands (GoodWe: register 47505), and choose “Show only” until this is settled.",
     "notice.control_resume_limit_not_returnable": "The storage does not take back its own charge or discharge limit at the moment, for example because the battery is cold, nearly full or nearly empty and allows less power right now. So that no wrong value is left behind later, EOS has not changed this limit. Control is paused and checks again every minute for up to 30 minutes.",
     "notice.runtime_limit_not_returnable": "The storage does not take back its own charge or discharge limit; control was switched off and this limit was not changed. Take over control again once the battery allows more power (not too cold, not nearly full or nearly empty), or set lower maximum charge and discharge powers at the device.",
+    "notice.control_resume_device_fault": "The storage or its inverter reports a fault or updates its firmware and gets no commands meanwhile. Control is paused and checks again every minute for up to 30 minutes. Check the message at the device or in the maker’s app.",
+    "notice.runtime_device_fault": "The storage or its inverter reports a fault or updates its firmware; control was switched off. Check the message at the device or in the maker’s app, then take over control again.",
     "action.interface": "UI files",
     "weather.clear-night": "Clear night",
     "weather.cloudy": "Cloudy",

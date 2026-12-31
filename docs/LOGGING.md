@@ -273,7 +273,8 @@ Genauso pausiert die Steuerung, wenn ein Victron GX keine ESS-Regelung (`hub4`) 
 z. B. mit Multi RS oder kurz nach einem Neustart des GX. `control_resume` erscheint dann
 sofort, mit `details.reason` `ess_service_missing` und eigenem Hinweistext; nach 30 Minuten
 nennt `runtime` denselben Grund. Ebenso mit `limit_not_returnable`, wenn ein
-Sungrow-Wechselrichter seine eigene Lade- oder Entladegrenze zurzeit nicht annimmt.
+Sungrow-Wechselrichter seine eigene Lade- oder Entladegrenze zurzeit nicht annimmt, und mit
+`device_fault`, wenn ein GoodWe-Wechselrichter eine Störung oder ein Firmware-Update meldet.
 
 Die Warnung `held_limits` erscheint, wenn sich die Datei `held_limits.json` nicht lesen oder
 speichern lässt (gesetzte Speichergrenzen, siehe `VICTRON_MODBUS.md`). Die Steuerung läuft weiter.
@@ -512,9 +513,12 @@ Beim GoodWe-Plugin `goodwe_modbus` heißt `sign_conflict`, dass die Richtung ein
 Angaben des Wechselrichters widerspricht, und `second_battery`, dass zwei Akkus angeschlossen sind.
 Die Warnung `goodwe_modbus inverter_stopped` oder `goodwe_modbus fallback_unsafe` erscheint, wenn der
 Wechselrichter nach der Freigabe abschaltet oder das ohne Befehle täte. Das Plugin hält ihn dann mit
-einem Befehl alle 10 s in Betrieb. Dieselbe Ursache steht als `plugin_operation_failed` mit Stufe
-`after_release` in den Diagnosen. `settings_unconfirmed` mit dieser Stufe heißt, dass der
-Wechselrichter den Eigenverbrauch auch nach drei Wiederholungen nicht anzeigt.
+einem Befehl im Regeltakt, frühestens alle 8 s, in Betrieb. Dieselbe Ursache steht als
+`plugin_operation_failed` mit Stufe `after_release` in den Diagnosen. `settings_unconfirmed` mit
+dieser Stufe heißt, dass der Wechselrichter den Eigenverbrauch auch nach drei Wiederholungen nicht
+anzeigt. Die Stufe `keep_running` heißt, dass er diesen Befehl ablehnt oder nicht befolgt. Fehlt mit
+`grid_meter_enabled` aus der Zählerwert für die Steuerung, meldet das `plugin_measurements_incomplete`
+mit Stufe `control_meter`.
 
 Das OCPP-Plugin protokolliert nach jeder Verbindung oder jedem Neustart der Wallbox
 das Ergebnis der automatischen Einrichtung als INFO `OCPP charge point setup`
@@ -629,7 +633,8 @@ Control pauses in the same way if a Victron GX offers no ESS control (`hub4`), e
 Multi RS or shortly after a restart of the GX. `control_resume` then appears at once, with
 `details.reason` `ess_service_missing` and its own notice text; after 30 minutes `runtime`
 names the same cause. The same happens with `limit_not_returnable` if a Sungrow inverter
-does not accept its own charge or discharge limit at the moment.
+does not accept its own charge or discharge limit at the moment, and with `device_fault` if a
+GoodWe inverter reports a fault or a firmware update.
 
 The warning `held_limits` appears if the file `held_limits.json` cannot be read or stored
 (limits set on the storage, see `VICTRON_MODBUS.md`). Control keeps running.
@@ -879,9 +884,12 @@ For the GoodWe plugin `goodwe_modbus`, `sign_conflict` means that the direction 
 contradicts other values of the inverter, and `second_battery` that two batteries are connected.
 The warning `goodwe_modbus inverter_stopped` or `goodwe_modbus fallback_unsafe` appears if the
 inverter shuts down after the release or would do so without commands. The plugin then keeps it
-running with a command every 10 s. The same cause is listed as `plugin_operation_failed` with stage
-`after_release` in the diagnostics. `settings_unconfirmed` with this stage means that the inverter does
-not show self-use even after three repetitions.
+running with a command per control cycle, at the earliest every 8 s. The same cause is listed as
+`plugin_operation_failed` with stage `after_release` in the diagnostics. `settings_unconfirmed` with
+this stage means that the inverter does not show self-use even after three repetitions. The stage
+`keep_running` means that it refuses this command or does not follow it. If the meter reading that
+control needs is missing while `grid_meter_enabled` is off, `plugin_measurements_incomplete` with stage
+`control_meter` reports that.
 
 After every connection or charger reboot, the OCPP plugin logs the result of its
 automatic setup at INFO as `OCPP charge point setup` (stack level, rate unit, remote

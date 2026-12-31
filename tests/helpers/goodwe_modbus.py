@@ -36,8 +36,8 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         # Register -> exception code of every request for it ('lost': no answer), or only of writes ('landed': the
         # command arrived, its answer did not).
         self.errors, self.refused = {}, {}
-        # A battery power that ignores all commands (W, charging positive).
-        self.forced = None
+        # A battery power that ignores all commands (W, charging positive); commands acknowledged but not executed.
+        self.forced, self.deaf = None, False
         # The device shows a mode ``lag`` seconds late. Register -> number of answers for it with nothing but 0.
         self.lag, self.empty = 0, {}
         self.time, self.shown = 0, [(float('-inf'), AUTO, 0)]
@@ -100,7 +100,8 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
             return 'lost'
         if address in self.refused:
             return self.refused[address]
-        self.command_of_another(*words)
+        if not self.deaf:
+            self.command_of_another(*words)
         return None
 
 
