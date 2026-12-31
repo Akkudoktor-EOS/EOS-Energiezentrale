@@ -692,8 +692,8 @@ Steuerung erst einschalten, wenn die Messwerte mit der App mySigen übereinstimm
 - Feste IP-Adresse im lokalen Netz.
 - Für Netz- und Hauswerte ein Leistungssensor am Netzanschluss oder das Gateway.
 - **Zum Steuern eine Firmware, die Register 40162 kennt** (Protokoll V2.10 von November 2026).
-  Mit älterer hängt es vom Stand ab, ob die Grenzen wirken. Das Plugin liest dann nur; ein
-  Steuerbefehl endet mit `limits_unsupported`, ohne etwas zu schreiben.
+  Mit älterer hängt es vom Stand ab, ob die Grenzen wirken. Das Plugin liest dann nur; beim
+  ersten Befehl schaltet sich die Steuerung mit `limits_unsupported` ab, ohne etwas zu schreiben.
 
 | Parameter | Bedeutung |
 | --- | --- |
@@ -734,26 +734,28 @@ Betriebsart. Das Plugin setzt ihr dafür nur Grenzen:
 | Volle Leistung | Solange noch nichts begrenzt ist, schreibt das Plugin nichts |
 | Entladen sperren | Entladeleistung 0 W, Laden bleibt möglich |
 | Netzladen | Nur mit `grid_charge_supported`, siehe unten. Sonst sperrt die Steuerung stattdessen das Entladen und meldet das. |
-| Freigabe | Die vorher eingestellten Werte. Das Plugin merkt sie sich, bis das Gerät sie nach sechs Minuten wieder anzeigt. |
+| Freigabe | Die vorher eingestellten Werte. Das Plugin merkt sie sich, bis das Gerät sie nach sechs Minuten wieder anzeigt. Zeigt es noch ein laufendes Netzladen, gilt die Freigabe als gescheitert und die Steuerung wiederholt sie. |
 
 - **Bestätigt heißt nicht ausgeführt:** Sechs Minuten nach dem Schreiben vergleicht das Plugin die
   Grenzen mit der Anzeige des Geräts; über einen Datenlogger kann sie so lange nachhängen. Zeigt es
   noch einen älteren Wert, schreibt das Plugin bis zu dreimal neu und meldet dann
   `settings_unconfirmed`. Solange die Steuerung läuft, versucht es das alle 6 Stunden wieder. Nach
-  der Freigabe schreibt es nicht mehr, denn der Nutzer kann den Wert inzwischen selbst geändert haben.
+  der Freigabe schreibt es nicht mehr, denn der Nutzer kann den Wert inzwischen selbst geändert haben;
+  nur was das Gerät ausdrücklich ablehnt, bietet es jede Stunde wieder an.
   Dieselbe Meldung kommt, wenn die Grenzen 30 Minuten lang nicht lesbar sind oder die Freigabe so lange
   offen bleibt, etwa weil eine andere Steuerung läuft. Neue Befehle in der Zwischenzeit verschieben diese
   Prüfung nicht. Bleibt nur die Antwort des Geräts aus, zeigt es den Wert aber schon, schreibt das Plugin
   ihn nicht noch einmal.
 - **Eine Prüfung vor jeder Änderung,** für alle Befehle gleich: Niemand sonst steuert die Anlage, Ladestand
   und Akkuleistung sind frisch gelesen und gültig, das Haus ist am Netz und die Anlage (30051) meldet keine
-  Störung, keine Abschaltung und keine unzulässigen Umgebungsbedingungen (2, 3 oder 7; sonst
-  `storage_fault`). Erst danach merkt sich das Plugin die vorherigen Werte und schreibt. Eigene Grenzen
-  senken, ein eigenes Laden beenden und freigeben geht auch bei einer Störung.
-- Lehnt das Gerät eine höhere Grenze ab, setzt das Plugin wenigstens die Leistung, die der Akku
-  gerade zulässt (30047 und 30049). Bremst die Grenze den Akku dann nicht, folgt der Rest nach
-  5 Minuten, sonst mit dem nächsten Befehl und nach jeder weiteren Ablehnung 10 s später, höchstens
-  nach 60 s.
+  Störung, keine Abschaltung und keine unzulässigen Umgebungsbedingungen (2, 3 oder 7; sonst pausiert die
+  Steuerung mit `storage_fault`). Kommen nur leere Antworten, pausiert sie ebenfalls. Erst danach merkt sich
+  das Plugin die vorherigen Werte und schreibt, auch wenn es einen Befehl nur wiederholt. Scheitert die
+  Prüfung, senkt es trotzdem die Ladeleistung und beendet ein eigenes Laden. Freigeben geht auch bei einer
+  Störung.
+- Lehnt das Gerät eine Grenze ab, gilt die bisherige weiter und die Steuerung schaltet sich mit
+  `rejected` ab. Nach dem Protokoll nimmt es jeden Wert bis zur Nennleistung an, auch bei vollem, leerem
+  oder kaltem Akku.
 - Geschrieben wird nur bei Änderungen ab 100 W und beim Wechsel auf 0 W oder die volle Leistung.
   Ob das Gerät die Werte dauerhaft speichert und wie oft das geht, sagt Sigenergy nicht; der
   Schreibmonitor zählt sie mit. In einer Speichergruppe folgen die Grenzen dem Hausverbrauch: Eine
@@ -772,15 +774,20 @@ Betriebsart. Das Plugin setzt ihr dafür nur Grenzen:
   sie, hebt der erste Befehl mit voller Leistung sie auf. Bei der Freigabe stellt das Plugin dann die
   Nennleistung ein, ebenso bei „nicht gesetzt“.
 - Ob eine Grenze wirkt, prüft das Plugin an der Akkuleistung: Liegt sie länger mehr als 300 W
-  darüber, sendet es die Grenzen nach 60 s noch einmal und meldet nach 150 s `readback_mismatch`.
-- **Nur ein Regler:** Ist die Fernsteuerung (Remote EMS) schon durch etwas anderes aktiv, schreibt
-  das Plugin nicht und meldet `forcible_foreign`; bei Volleinspeisung und eigenen Betriebsarten
-  `storage_mode`. Vor und während eines Netzladens prüft es das bei jedem Befehl. Auch die Freigabe
-  wartet dann: Erst wenn die andere Steuerung endet, stellt das Plugin die vorherigen Werte ein. evcc,
-  andere Integrationen und Fernsteuerung durch Stromanbieter ausschalten.
+  darüber, sendet es die Grenzen nach 75 s noch einmal. Hilft das nicht, schaltet sich die
+  Steuerung nach drei Minuten mit `readback_mismatch` ab.
+- **Nur ein Regler:** Ist die Fernsteuerung (Remote EMS) schon durch etwas anderes aktiv, schreibt das
+  Plugin nicht, und die Steuerung schaltet sich mit `forcible_foreign` ab; bei Volleinspeisung und eigenen
+  Betriebsarten mit `storage_mode`. Vor und während eines Netzladens prüft es das bei jedem Befehl. Auch die
+  Freigabe wartet dann: Erst wenn die andere Steuerung endet, stellt das Plugin die vorherigen Werte ein,
+  auch wenn der Nutzer sie währenddessen geändert hat. evcc, andere Integrationen und Fernsteuerung durch
+  Stromanbieter ausschalten.
 - Lässt sich die Datei mit den gemerkten Werten nicht lesen, während Grenzen oder die Fernsteuerung
   aktiv sind, gibt das Plugin nichts zurück und meldet `power_limits_invalid`: Es könnten auch Werte des
-  Nutzers sein. Bei aktiver Fernsteuerung sendet es auch keine Befehle. Dann beides in mySigen prüfen.
+  Nutzers sein. Bei aktiver Fernsteuerung schaltet sich auch die Steuerung ab. Dann beides in mySigen prüfen.
+- **Bekannte Grenze:** Zeigt das Gerät einen Wert länger als sechs Minuten veraltet an und startet Home
+  Assistant in dieser Zeit neu, kann das Plugin seine eigene Grenze für die des Nutzers halten. Sie bleibt
+  dann nach der Freigabe stehen. Danach die Leistungsgrenzen in mySigen prüfen.
 - Die Ladestandsgrenzen (40046 bis 40048) schreibt das Plugin nie. Eine angehobene untere Grenze
   hat bei einem Nutzer im Netzausfall den Notstrom verhindert.
 
@@ -788,9 +795,14 @@ Betriebsart. Das Plugin setzt ihr dafür nur Grenzen:
 
 - Das Plugin setzt die Ladeleistung (40032) und die Betriebsart „Laden, PV zuerst“ (40031 = 4). Erst wenn
   das Gerät beides anzeigt, schaltet es die Fernsteuerung ein (40029 = 1). Zeigt eine Anlage neue Werte
-  nicht gleich an, etwa hinter einem Datenlogger, lädt es deshalb nicht aus dem Netz.
-- Eine kleinere Ladegrenze des Nutzers gilt auch hier. Am Ende hebt das Plugin die Ladeleistung erst wieder
-  an, wenn das Gerät das Ende des Ladens zeigt.
+  nicht gleich an, etwa hinter einem Datenlogger, lädt es deshalb nicht aus dem Netz. Steht die
+  Betriebsart vom letzten Laden noch auf 4, setzt das Plugin sie vorher auf 2: Nur ein sichtbarer Wechsel
+  beweist, dass die Anzeige aktuell ist.
+- Eine kleinere Ladegrenze des Nutzers gilt auch hier. **Solange ein Laden noch laufen kann, hebt das
+  Plugin die Ladeleistung nicht an,** auch nicht bei der Freigabe: erst wenn das Gerät das Ende zeigt oder
+  sechs Minuten danach keines mehr. Senken wartet nie.
+- Ein Ende, das scheitert oder unbeantwortet bleibt, sendet jeder folgende Befehl noch einmal. Nach einem
+  Neustart von Home Assistant sendet das Plugin es in jedem Fall, was immer das Gerät anzeigt.
 - **Bei einem Ausfall lädt der Akku weiter aus dem Netz, bis zur oberen Ladestandsgrenze der
   Anlage (30085).** Sigenergy bietet dafür kein Zeitlimit. Nach einem Neustart von Home Assistant
   beendet das Plugin zuerst den eigenen Rest.
@@ -800,7 +812,12 @@ Betriebsart. Das Plugin setzt ihr dafür nur Grenzen:
 - Lädt der Akku unterhalb seiner oberen Ladestandsgrenze 180 s lang nicht oder deutlich stärker
   als vorgegeben, oder lehnt das Gerät einen Schritt ab, beendet das Plugin den Versuch als
   Fehlschlag. Danach hält die Steuerung den Ladestand und meldet das. Das Plugin versucht es
-  nach 15 Minuten erneut, nach drei Fehlschlägen in Folge erst nach dem Neuladen der Integration.
+  nach 15 Minuten erneut, nach drei Fehlschlägen in Folge alle sechs Stunden: Eine Anlage in Bereitschaft
+  mit leerem Akku lädt nicht, eine später aufgewachte schon.
+- Nimmt der Akku gerade nichts an, etwa bei Kälte (30047 = 0 W, 30049 aber nicht), beginnt kein Netzladen.
+  Das zählt nicht als Fehlschlag.
+- Übernimmt eine andere Steuerung ein eigenes Laden, während Home Assistant aus ist, hält das Plugin es nach
+  dem Start für das eigene und beendet es einmal.
 - Entlädt der Akku trotz Ladebefehl, gilt das auch nahe der oberen Ladestandsgrenze als Fehlschlag.
 - Eine kleinere Ladeleistung sendet das Plugin sofort, eine größere erst ab 100 W Unterschied.
 - Unter 100 W geplanter Ladeleistung sperrt es nur das Entladen.
@@ -2009,6 +2026,15 @@ höchstens dreimal hintereinander gesendet, dann entscheidet nach `SETTLE_S`, wa
 gemerkten Werte nicht brauchbar, schreibt die Freigabe nichts und scheitert; der nächste Befehl nimmt die Werte
 im Gerät als die des Nutzers. Ausgenommen sind Werte in `BLOCKS`, die den Speicher sperren: Dann muss der Nutzer
 sie zuerst am Gerät ändern.
+
+**Netzladen, das im Gerät ohne Zeitlimit weiterläuft.** `ChargeSettings` (`energy/plugins/_transport/kept_charge.py`)
+erweitert `KeptSettings` darum. Das Plugin nennt den Schalter (`SWITCH`, `CHARGING`), alles, was nur ein Laden
+setzt (`CHARGES`), die Ladegrenze (`LIMIT`) und die Leistungen (`POWERS`), und liefert `put` und `declined` statt
+`write` und `refused`. In `read` meldet es mit `look`, ob das Gerät ein Laden zeigt. Solange ein beendetes Laden noch
+laufen kann, wird die Ladegrenze nicht angehoben, weder von einem Befehl noch von der Freigabe. Ein Ende und eine
+kleinere Ladeleistung gehen auch dann hinaus, wenn die Prüfung vor dem Befehl scheitert. Dass ein eigenes Laden laufen
+kann, steht in `held_settings`, bis das Gerät alle Einstellungen davon zurückgenommen zeigt. `foreign` überlässt den
+Speicher einer anderen Steuerung.
 
 Ein Plugin mit eigenem Transport kann den Probebetrieb trotzdem anbieten, wenn es `shadow_capable = True`
 setzt (Klassenattribut von `WallboxDriver`). Es übergibt dann **jeden** Schreibzugriff zuerst an

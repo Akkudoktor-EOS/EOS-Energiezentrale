@@ -41,6 +41,8 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.ignored = {}
         # Register -> number of answers that contain only zeros.
         self.empty = {}
+        # Registers whose new values are not shown until they are taken out of here.
+        self.stuck = set()
         # A battery power that ignores every command (W, charging positive).
         self.forced = None
         self.clock, self.delay, self.mode_delay, self.pending = 0, 0, 0, []
@@ -50,9 +52,10 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
 
     def tick(self, seconds):
         self.clock += seconds
-        for due, register, value in [item for item in self.pending if item[0] <= self.clock]:
+        due = [item for item in self.pending if item[0] <= self.clock and item[1] not in self.stuck]
+        for _, register, value in due:
             (self.inputs if register == 30003 else self.shown)[register] = value
-        self.pending = [item for item in self.pending if item[0] > self.clock]
+        self.pending = [item for item in self.pending if item not in due]
         self.balance()
 
     def show(self, register, value):
