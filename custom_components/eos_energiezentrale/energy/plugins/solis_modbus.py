@@ -667,8 +667,7 @@ class SolisModbus(BatteryDriver):
     def _anew(self):
         """Know of no order any more, as after a restart of Home Assistant."""
         self.commands=ShownCommand()
-        self.current=self.seen=None
-        self.charging=False
+        self.current=None
 
     def _after_gap(self):
         """After a time in which the own order has run out and can no longer be shown, start as after a restart."""
@@ -718,9 +717,10 @@ class SolisModbus(BatteryDriver):
             if self.limits_held is False or state==SCHEDULED: self._foreign()
             if former and state==RUNNING:
                 values=self._values(state)
-                # After a restart the power is not known any more.
-                own=[order.matches(values) for order in self.orders] or [runs(key,values) for key in former]
-                if not any(own): self._foreign()
+                own=any(order.matches(values) for order in self.orders)
+                # After a restart the power is not known any more, even if the end was sent since.
+                if all(order.mode==STANDBY for order in self.orders): own=own or any(runs(key,values) for key in former)
+                if not own: self._foreign()
             if former and not self.former_ended:
                 self._check_device()
                 self.connection.stop()

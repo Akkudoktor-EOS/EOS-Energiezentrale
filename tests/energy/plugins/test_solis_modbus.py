@@ -1016,6 +1016,24 @@ def test_an_end_without_an_acknowledgement_after_a_restart_is_repeated(shown, an
         assert (16, 44100, [0]) in server.writes and server.dispatch == (0, 0)
 
 
+@pytest.mark.parametrize('answer', ['dropped', 4])
+def test_a_charge_shown_late_after_a_restart_is_ended_even_after_a_failed_end_and_a_long_gap(answer):
+    with after_restart(2, CHARGE) as (driver, server, advance):
+        driver.client.timeout = .05
+        # Something else keeps it going.
+        shown, server.inputs[34504], server.left = server.inputs[34504], 0, 0
+        server.errors[REALTIME] = answer
+        with patch.object(server, 'balance'), pytest.raises(ModbusError):
+            driver.release({})
+        server.inputs[34504] = shown
+        server.tick(plugin.OVER_S)
+        server.errors.clear()
+        assert server.battery == 4000
+        with patch.object(plugin, 'monotonic', side_effect=lambda: 1000. + plugin.OVER_S):
+            driver.release({})
+        assert server.battery == -2000
+
+
 @pytest.mark.parametrize('held', [True, None])
 @pytest.mark.parametrize('version', [1, 2])
 @pytest.mark.parametrize('command', [None, FREE, HOLD, CHARGE])
