@@ -723,6 +723,8 @@ dieses Plugins. Auch die Option „Vorzeichen der Netzleistung“ unter den Haus
 - Die Richtung der AC-Leistung ist ebenfalls nicht dokumentiert. Das Plugin nimmt die, die zu PV- und Akkuleistung
   abzüglich üblicher Verluste passt. Lässt sie sich so nicht bestimmen (über 100 W, während der Akku fast die ganze
   PV-Leistung aufnimmt), fehlen AC-Leistung und berechneter Hausverbrauch, bis es wieder eindeutig ist.
+- Zeigt der Wechselrichter beim Einrichten Netzleistung und Hausverbrauch, übernimmt ihn die geführte Einrichtung als
+  Netzquelle, wenn das Haus noch keine hat.
 - Werte außerhalb des Möglichen zeigt das Plugin nicht an, zum Beispiel eine Akkuspannung unter 150 oder über 750 V
   oder mehr als 30 kW am Akku. Kennt der Wechselrichter ein Register nicht, fehlen nur die Werte, die es brauchen;
   ohne Ladestand oder Netzfrequenz lehnt das Plugin das Gerät ab.
