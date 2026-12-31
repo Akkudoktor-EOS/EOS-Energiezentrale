@@ -121,11 +121,10 @@ kein Notstromnachweis.
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
 - **E3/DC direkt über Modbus:** Register 40084 liefert 1 für Notstrombetrieb und 2 (nicht aktiv) für
-  Netzbetrieb. „Nicht verfügbar“ (3) und „Motorschalter aus“ (4) sagen nichts über das Netz: Dann gilt
-  die letzte dieser beiden Meldungen weiter, vor der ersten hat das Gerät keine Statusquelle, wie ein
-  Gerät ohne Notstromfunktion (0). War die letzte Meldung Notstrombetrieb, zeigt die Energiezentrale nach
-  2 Minuten „unbekannt“; die Regelung pausiert weiter, bis das Gerät Netzbetrieb meldet. Eine 0 oder ein
-  unbekannter Wert nach einer Meldung gilt als fehlende Antwort: Hält das 2 Minuten an, pausiert die Regelung.
+  Netzbetrieb. „Nicht verfügbar“ (3), „Motorschalter nicht in der richtigen Position“ (4), 0 und unbekannte
+  Werte sagen nichts über das Netz; E3/DC schließt sie auch für einen Netzausfall nicht aus. Hat das Gerät
+  noch nie 1 oder 2 gemeldet, gilt es als Gerät ohne Statusquelle. Danach zählen diese Werte als fehlende
+  Meldung: Halten sie 2 Minuten an, pausiert die Regelung, bis das Gerät wieder Netzbetrieb meldet.
 - **Sungrow direkt über Modbus:** Der Betriebszustand (Register 13000) meldet Netzbetrieb
   (0x0000, 0x0040, 0x8200) oder Notstrom (0x1000, 0x0041). Andere Zustände wie Bereitschaft,
   Warnung, Störung oder externes EMS (auch beim Netzladen des Plugins) sagen dazu nichts aus; dann
@@ -589,7 +588,7 @@ gilt das Gerät als Hybridgerät; sonst fragt die Einrichtung danach.
 | `host` | Lokale IP / Hostname des Hauskraftwerks. |
 | `port` | Modbus-TCP-Port, Vorgabe 502. |
 | `unit_id` | Modbus-Adresse des Geräts, Vorgabe 1. |
-| `grid_meter_enabled` | Netz- und Hauswerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+| `grid_meter_enabled` | Netz- und Hauswerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. Ausgeschaltet richtet sich auch die Steuerung nach dem gewählten Netzzähler; fehlt dessen Wert, während sie eingreift, ruht der Akku. |
 | `remote_control` | Steuerung erlauben, Vorgabe aus. |
 | `grid_charge_supported` | Nur mit `remote_control`: Laden aus dem Netz erlauben, Vorgabe aus. |
 
@@ -603,7 +602,7 @@ gilt das Gerät als Hybridgerät; sonst fragt die Einrichtung danach.
 | Netzleistung | 40074 (Bezug positiv) |
 | AC-Leistung | Hausverbrauch minus Netzleistung; ein eigener Wert mit belegtem Vorzeichen fehlt |
 | Ladestand | 40083, ganze Prozent |
-| Notstrom | 40084: 1 = Notstrombetrieb, 2 = Netzbetrieb; bei 3 und 4 gilt die letzte dieser Meldungen weiter |
+| Notstrom | 40084: 1 = Notstrombetrieb, 2 = Netzbetrieb; andere Werte sagen nichts über das Netz |
 | Größe und mögliche Leistung des Akkus | 40208, 40202 und 40204 |
 
 - Einen Erzeuger, den das Hauskraftwerk als zusätzlichen Einspeiser misst, nicht noch einmal als
@@ -627,11 +626,11 @@ Grenzen von selbst einhält, und schreibt dann nichts.
 
 - Liegt der Bedarf 30 s lang mindestens 200 W innerhalb der Grenzen, beendet das Plugin seine Vorgabe
   mit 40199 = 1. Der Abstand verhindert ständiges Umschalten bei wechselnder Bewölkung.
-- Ein Durchlauf der Regelung dauert je nach Rechner und Geräten etwa 3 bis 11 s, unabhängig vom
-  eingestellten Regelintervall (das bremst nur die Wallbox). Das Plugin erneuert eine Vorgabe nach
-  8 bis 16 s und ändert sie im nächsten Durchlauf ab 100 W Unterschied sowie von und auf 0 W. Weniger
-  Laden schreibt es immer im nächsten Durchlauf. Ändert sich der Verbrauch dazwischen, fließt so lange
-  etwas Strom aus dem Netz oder ins Netz.
+- Ein Durchlauf der Regelung dauert je nach Rechner und Geräten etwa 3 bis 11 s, unabhängig vom eingestellten
+  Regelintervall (das bremst nur die Wallbox). Das Plugin erneuert eine Vorgabe nach 8 bis 16 s und ändert sie im
+  nächsten Durchlauf ab 100 W Unterschied sowie von und auf 0 W. Weniger Laden und den Wechsel zwischen Laden und
+  Entladen schreibt es immer im nächsten Durchlauf. Ändert sich der Verbrauch dazwischen, fließt so lange etwas Strom
+  aus dem Netz oder ins Netz.
 - **Begrenztes Laden aus PV braucht kurz das Netz, wenn die Sonne weggeht,** auch ohne
   `grid_charge_supported`: Die vorgegebene Ladeleistung gilt bis zum nächsten Durchlauf (etwa 3 bis 11 s),
   fällt Home Assistant in diesem Moment aus, bis zu 30 s. Danach lädt der Akku nur noch, was die Sonne
@@ -651,22 +650,29 @@ Grenzen von selbst einhält, und schreibt dann nichts.
 - **Nur ein Regler:** Eine fremde Vorgabe ist nicht lesbar. Das Plugin erkennt sie daran, dass der Akku
   ohne eigene Vorgabe drei Minuten lang mit mindestens 300 W aus dem Netz lädt oder ins Netz entlädt, und
   lehnt dann ab (`forcible_foreign`). Unter 10 % Ladestand gilt das nicht, weil sich ein leerer Akku selbst
-  schützen darf. Solange es danach aussieht, beginnt das Plugin auch kein Netzladen. Übernimmt eine andere
+  schützen darf. Macht der Akku auch gegen eine eigene Vorgabe so weiter, lehnt das Plugin schon nach zwei
+  Minuten ab. Solange es nach einer anderen Steuerung aussieht, beginnt es kein Netzladen, und eine erkannte
+  beendet es auch bei der Freigabe nicht; die eigene Vorgabe verfällt dann von selbst. Übernimmt eine andere
   Steuerung während einer eigenen Vorgabe, fällt das nur auf, wenn der Akku ihr nicht mehr folgt. Zeitpläne
   und Netzladen am Gerät und andere Steuerungen (evcc, ioBroker) vorher ausschalten.
 - **Netzladen** gibt das Plugin auf, wenn der Akku unter 95 % Ladestand drei Minuten nicht lädt, wenn er
   zwei Minuten lang entlädt oder stärker lädt als vorgegeben oder wenn das Gerät die Leistung ablehnt.
   Danach hält die Steuerung den Ladestand und meldet das. Nach 15 Minuten versucht das Plugin es erneut,
-  nach drei vergeblichen Versuchen nacheinander erst wieder nach dem Neuladen der Integration.
+  nach drei vergeblichen Versuchen nacheinander erst wieder nach dem Neuladen der Integration. Meldet der Akku
+  unter 95 % Ladestand, dass er gerade nichts aufnimmt, hält die Steuerung nur den Ladestand, bis er es wieder tut.
 - **Schreibzugriffe:** Solange eine Vorgabe läuft, sind es bei gleichmäßigem Verbrauch rund 5.500 bis 11.000
   am Tag, bei schwankendem höchstens einer je Durchlauf; ohne Vorgabe keine. Der Verfall nach 30 s verlangt das
   Wiederholen. Ob E3/DC diese Register im Dauerspeicher ablegt, sagen die freien Quellen nicht. Der
   Schreibmonitor zählt sie deshalb mit und warnt im Log, wenn es mehr als 48 am Tag sind.
 - Zeigt das Gerät seine Messwerte bis zu einer Minute verspätet, arbeitet die Steuerung weiter; Haus und
-  Netz gleichen den Unterschied so lange aus. Eine Antwort nur aus Nullen oder ein unmöglicher Wert für
-  Ladestand, Akku- oder Netzleistung gilt als kurzer Lesefehler; dann ändert das Plugin keine Vorgabe.
+  Netz gleichen den Unterschied so lange aus. Lehnt das Gerät das Lesen ab, antwortet es nur mit Nullen oder
+  meldet es einen unmöglichen Wert für Ladestand, Akku- oder Netzleistung oder für die mögliche Leistung, gilt
+  das als kurzer Lesefehler; dann ändert das Plugin keine Vorgabe.
 - Lehnt das Gerät eine neue Grenze ab, versucht es das Plugin bis zu 30 s lang erneut, wenn die vorige Vorgabe
-  sie noch einhält und dabei weder aus dem Netz lädt noch ins Netz entlädt. Sonst meldet es den Fehler sofort.
+  sie noch einhält und dabei weder aus dem Netz lädt noch ins Netz entlädt. Sonst meldet es den Fehler sofort,
+  auch wenn die Antwort auf die vorige Vorgabe ausblieb.
+- Das Beenden bestätigt das Gerät nur mit der Antwort auf das Schreiben. Was 40199 danach beim Lesen liefert, ist
+  nicht dokumentiert; wirkt das Beenden nicht, endet die Vorgabe spätestens 30 s nach dem letzten Schreiben.
 - Lehnt das Gerät das Beenden einer Vorgabe ab, folgt das Plugin mit ihr dem Bedarf des Hauses und versucht das
   Beenden in jedem Durchlauf erneut. Bei der Freigabe meldet es den Fehler; die Vorgabe verfällt dann von selbst.
 

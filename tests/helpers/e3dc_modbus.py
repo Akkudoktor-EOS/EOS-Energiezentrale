@@ -33,7 +33,8 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         # A battery power that ignores the commands (W, charging positive), and one of an own schedule.
         self.forced = None
         self.requests, self.writes = [], []
-        # Register -> exception code of every request for it, or 'lost': carried out, but without an answer.
+        # Register -> exception code of every request for it, or without an answer 'lost', a write that is carried
+        # out, or 'unheard', one that is not. 'garbled': an answer without its content.
         self.errors = {}
         # The measurements shown are this old (s); requests answered with zeros only.
         self.delay, self.zeros = 0, 0
@@ -137,7 +138,9 @@ class Request(socketserver.BaseRequestHandler):
             if refused is None:
                 return request[:5]
             code = refused
-        return None if code == 'lost' else bytes([function | 128, code])
+        if code == 'garbled':
+            return bytes([function, 0])
+        return None if code in ('lost', 'unheard') else bytes([function | 128, code])
 
 
 @contextmanager
