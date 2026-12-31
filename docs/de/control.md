@@ -74,6 +74,7 @@ an Mindest- und Maximal-SoC, wenn der Mindestwert nicht kleiner ist). Die
 | Hausspeicher-Mindest-SoC für unterstützte PV-Ladestarts | Standard 50 %, einstellbar 0–98 %. Wirksam ist die höhere Grenze aus diesem Wert und dem allgemeinen Speicher-Mindest-SoC. Start ab zwei Prozentpunkten darüber, Ende der Unterstützung an der Grenze. |
 | Überschusswartezeit | Standard 60 s, einstellbar 10–600 s. Unterbrechungen, fehlende Messwerte oder zu niedriger SoC starten die Wartezeit neu. |
 | PV-Überschuss- und Defizitschwelle | Standard 150 W, einstellbar 1–5.000 W. Mindestens dieser Überschuss wird zum Start benötigt. Nach dem Start beendet ein durchgängiges PV-Defizit ab dieser Schwelle über 60 s die Unterstützung. |
+| Rest aus dem Netz, höchstens | Standard 0 W (nie), einstellbar 0–5.000 W. So viel darf beim unterstützten PV-Laden aus dem Netz kommen, wenn Überschuss und Speicher zusammen nicht für die Mindestleistung des Autos reichen. |
 | Einphasiges Fahrzeug | Unter **Konfigurieren → Grenzen** bzw. je Fahrzeug in der Fahrzeugliste **Ladephasen des Fahrzeugs** auf `1` setzen. Eine Wallbox mit Phasenumschaltung wird dann fest einphasig geregelt; bei einer Wallbox ohne Umschaltung rechnet die Energiezentrale Leistung und Strom für die eine genutzte Phase. Meldet diese Wallbox selbst drei Phasen, gibt sie die Ladung trotzdem frei; eine tatsächliche Phasenänderung zwischen Messung und Ladebefehl lehnt das Plugin weiterhin ab. Das Ladeprofil für EOS enthält nur einphasige Leistungen, sodass EOS mit der tatsächlich möglichen Ladeleistung plant. |
 | Ladeziele unter Auto | Bis zu 32 aktivierbare Ziele mit eigenem SoC, einmaliger Abfahrt oder wiederkehrend mit Wochentagen und zusätzlichen Feiertagen, wahlweise mit **Spät laden**. |
 
@@ -107,12 +108,19 @@ benötigt wird. Ein neuer Ladestart nach einem Stopp benötigt wieder die volle
 Startwartezeit und den SoC-Puffer.
 
 Das Auto startet nur, wenn die eingestellte Entladeleistung der Speicher für die Unterstützung
-reicht. Lehnt der Speicher sie ab, z. B. weil er zu kalt ist, pausiert das Auto und die Steuerung
+reicht. Fehlt etwas, darf es mit **Rest aus dem Netz, höchstens** aus dem Netz kommen. Das hilft vor
+allem bei dreiphasigen Wallboxen ohne Umschaltung (mindestens 4.140 W): Bei 500 W Überschuss und
+3.000 W aus dem Speicher fehlen 640 W. Mit 0 W lädt das Auto dann nicht, ab 640 W lädt es. Der
+Speicher wird zuerst genutzt, das Auto lädt nur mit seiner Mindestleistung, und die Grenze für den
+Netzbezug gilt weiter. Liefert der Speicher weniger als eingestellt, gleicht das Netz auch das bis zu
+diesem Wert aus. An der Speicher-Untergrenze pausiert das Auto wie sonst.
+
+Lehnt der Speicher sie ab, z. B. weil er zu kalt ist, pausiert das Auto und die Steuerung
 läuft weiter; der nächste Versuch folgt nach 15 Minuten.
 
 Ziel ist eine Netzleistung von 0 W. Mess- und Stellverzögerungen können kurzzeitig
-Netzbezug verursachen. Mehr als 100 W Netzbezug über 10 Sekunden stoppt die
-Unterstützung als Sicherheitsstopp. Fehlende Messwerte, nicht bestätigte
+Netzbezug verursachen. Mehr als 100 W Netzbezug über 10 Sekunden, zuzüglich des erlaubten Rests
+aus dem Netz, stoppt die Unterstützung als Sicherheitsstopp. Fehlende Messwerte, nicht bestätigte
 Gerätebefehle oder unzureichende Speicherleistung werden ebenfalls nicht durch
 die PV-Defizitwartezeit überbrückt.
 Ein Speicher ohne bestätigbare Lade- und Entladebegrenzung kann den unterstützten

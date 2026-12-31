@@ -113,6 +113,7 @@ GRID_CHARGE = 'battery_grid_charge'
 # Daily settings of the site, shared by all vehicles of a fleet and saved together in the panel.
 SHARED_BATTERY_SETTINGS = {'battery_min_soc','battery_max_soc','battery_pv_support',
                            'battery_pv_start','battery_pv_min_soc','battery_pv_wait_s','battery_pv_surplus_w',
+                           'battery_pv_grid_w',
                            'reserve_w', 'regulation_interval_s', 'holiday_state', 'holiday_locality', 'holiday_catholic'}
 # Errors from EOS requests; short communication failures are held back (status.TransientGrace).
 EOS_ISSUE_AREAS = ('eos', 'eos_price', 'eos_measurements', 'goal', 'battery_limits', 'vehicle_limits')
@@ -2297,7 +2298,7 @@ class Controller:
             minimum=support_minimum, required=support_minimum-balance if valid else 0,
             capacity=support_power, grid=live.get('grid'),
             threshold=daily['battery_pv_surplus_w'], pv_balance=pv_balance,
-            running=box.charging and self.pv_session)
+            running=box.charging and self.pv_session, grid_rest=daily['battery_pv_grid_w'])
         live['car_battery_support'] = supported
         if supported:
             # Confirm self-consumption discharge and block battery charging before
@@ -2359,7 +2360,7 @@ class Controller:
         if supported:
             # The storage may go on discharging, but it follows a start only after a while.
             hard = min(limit, max(0, min(importable, box.watts-grid+live['battery_charge']
-                                         +support_power-discharge-daily['reserve_w'])))
+                                         +support_power+daily['battery_pv_grid_w']-discharge-daily['reserve_w'])))
         if self.last_write is not None and grid<=opts["grid_limit_w"]:
             meter=states.get(opts["grid_entity"],{})
             grid_report=instant(meter.get("last_reported") or meter.get("last_updated"))

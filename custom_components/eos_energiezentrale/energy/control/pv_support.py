@@ -27,8 +27,9 @@ class PVSupport:
         self.refused_until, self.refused_policy = clock+REFUSED_WAIT_S, self.policy
 
     def update(self, *, enabled, eligible, soc, floor, wait, clock, surplus,
-               minimum, required, capacity, grid, threshold, pv_balance, running):
-        policy = (enabled, floor, wait, threshold)
+               minimum, required, capacity, grid, threshold, pv_balance, running, grid_rest=0):
+        """``grid_rest`` is the power in W that may come from the grid once the storage gives all it can."""
+        policy = (enabled, floor, wait, threshold, grid_rest)
         if self.last is not None and not 0 <= clock-self.last <= 45:
             self.reset()
             return False
@@ -45,12 +46,13 @@ class PVSupport:
         if not valid:
             self.reset()
             return False
+        enough = capacity > 0 and required <= capacity+grid_rest
         if not self.session:
             if running:
                 # Preserve an existing local PV charge through later PV dips.
                 self.session = True
             elif (soc >= floor + 2 and threshold <= surplus < minimum
-                  and 0 < required <= capacity):
+                  and required > 0 and enough):
                 self.since = clock if self.since is None else self.since
                 self.session = clock-self.since >= wait
             else:
@@ -58,7 +60,7 @@ class PVSupport:
         if not self.session:
             return False
         assisting = surplus < minimum
-        if assisting and required > capacity:
+        if assisting and not enough:
             self.reset()
             return False
         # Compare PV with all loads except this EV, independently of the export
@@ -70,7 +72,7 @@ class PVSupport:
                 return False
         else:
             self.deficit_since = None
-        if assisting and grid > 100:
+        if assisting and grid > 100+grid_rest:
             self.import_since = clock if self.import_since is None else self.import_since
             if clock-self.import_since >= 10:
                 self.reset()
@@ -79,5 +81,5 @@ class PVSupport:
             self.import_since = None
         self.active = assisting
         # A meter reading older than that of the wallbox can show more PV than the vehicle needs.
-        self.required_w = max(0, required) if self.active else 0
+        self.required_w = min(capacity, max(0, required)) if self.active else 0
         return self.active

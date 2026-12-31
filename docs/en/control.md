@@ -71,6 +71,7 @@ bar at the top of every page.
 | Home battery minimum SoC for supported PV charging starts | Default 50 %, adjustable 0–98 %. The higher of this value and the general battery minimum SoC applies. Starts from two percentage points above, support ends at the limit. |
 | Surplus waiting time | Default 60 s, adjustable 10–600 s. Interruptions, missing measurements or a low SoC restart the waiting time. |
 | PV surplus and deficit threshold | Default 150 W, adjustable 1–5,000 W. At least this surplus is needed to start. After the start, a continuous PV deficit of at least this threshold for 60 s ends the support. |
+| Rest from the grid, at most | Default 0 W (never), adjustable 0–5,000 W. This much may come from the grid during supported PV charging if surplus and battery together are not enough for the minimum power of the vehicle. |
 | Single-phase vehicle | Set the charging phases of the vehicle to `1` under **Configure → Limits** or per vehicle in the vehicle list. A wallbox with phase switching is then controlled on a fixed single phase; for a wallbox without switching the Energiezentrale calculates power and current for the one phase used. If this wallbox itself reports three phases, the Energiezentrale still allows charging; the plugin still refuses an actual change of phases between measurement and charging command. The charging profile for EOS only contains single-phase powers, so EOS plans with the charging power that is actually possible. |
 | Charging goals under Car | Up to 32 goals that can be switched on and off, each with its own SoC, a single departure or recurring with weekdays and additional public holidays, optionally with **Charge late**. |
 
@@ -95,12 +96,19 @@ For example, a deficit of 149 W is still bridged with the default threshold; at 
 timer starts. The lower SoC limit remains an immediate reason to stop where battery support is needed. A new
 start after a stop again needs the full waiting time and the SoC buffer.
 
-The vehicle only starts if the configured discharging power of the batteries is enough for the support. If the
-battery refuses it, e.g. because it is too cold, the vehicle pauses and control keeps running; the next attempt
+The vehicle only starts if the configured discharging power of the batteries is enough for the support. With
+**Rest from the grid, at most** the missing power may come from the grid. This mainly helps three-phase wallboxes
+that cannot switch phases (at least 4,140 W): with a surplus of 500 W and 3,000 W from the battery, 640 W are
+missing. At 0 W the vehicle then does not charge, from 640 W it does. The battery is used first, the vehicle only
+charges at its minimum power, and the grid import limit still applies. If the battery delivers less than
+configured, the grid makes up for that as well, up to this value. At the lower SoC limit the vehicle pauses as
+usual.
+
+If the battery refuses it, e.g. because it is too cold, the vehicle pauses and control keeps running; the next attempt
 follows after 15 minutes.
 
 The goal is a grid power of 0 W. Delays in measuring and controlling can briefly cause grid import. More than
-100 W of grid import for 10 seconds stops the support as a safety stop. Missing measurements, unconfirmed device
+100 W of grid import for 10 seconds, plus the allowed rest from the grid, stops the support as a safety stop. Missing measurements, unconfirmed device
 commands or insufficient battery power are likewise not bridged by the PV deficit waiting time. A battery without
 charging and discharging limits that can be confirmed cannot allow the supported start. The function also works
 with several vehicles, with common battery limits and a conservative reservation of grid power.

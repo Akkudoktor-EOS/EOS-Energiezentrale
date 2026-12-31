@@ -18,7 +18,7 @@ from helpers.homeassistant import HomeAssistantCase
 
 STORAGE = {'battery', 'battery_charge', 'battery_discharge', 'battery_soc', 'battery_mode', 'battery_limits_confirmed',
            'control_battery', 'battery_pv_support', 'battery_pv_start', 'battery_min_soc', 'battery_max_soc',
-           'battery_pv_min_soc', 'battery_pv_wait_s', 'battery_pv_surplus_w'}
+           'battery_pv_min_soc', 'battery_pv_wait_s', 'battery_pv_surplus_w', 'battery_pv_grid_w'}
 VEHICLE = {'car', 'car_soc', 'car_soc_factor', 'car_mode', 'car_status', 'control_vehicle', 'pv', 'fast', 'phase_auto',
            'target_soc', 'pv_target_soc', 'schedule', 'departure', 'departure_time'}
 HUB = {'solar', 'house', 'heat', 'grid', 'house_total', 'price', 'plan_current', 'problem', 'release_pending',
@@ -315,7 +315,7 @@ class Fleet(DeviceCase):
 
 class Categories(DeviceCase):
     CONFIG = {'battery_min_soc', 'battery_max_soc', 'battery_pv_support', 'battery_pv_start', 'battery_pv_min_soc',
-              'battery_pv_wait_s', 'battery_pv_surplus_w', 'reserve_w', 'regulation_interval_s', 'phase_auto'}
+              'battery_pv_wait_s', 'battery_pv_surplus_w', 'battery_pv_grid_w', 'reserve_w', 'regulation_interval_s', 'phase_auto'}
     DIAGNOSTIC = {'battery_limits_confirmed', 'release_pending', 'plan_current', 'car_soc_factor'}
 
     async def test_rare_settings_are_configuration_and_technical_status_is_diagnostic(self):

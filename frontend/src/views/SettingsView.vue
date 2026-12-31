@@ -139,6 +139,7 @@ const STATES = [['BW', 'Baden-Württemberg'], ['BY', 'Bayern'], ['BE', 'Berlin']
             <SettingField name="battery_pv_start" :label="t('settings.battery_pv_start')" toggle><input v-model="daily.battery_pv_start" name="battery_pv_start" type="checkbox" class="toggle"></SettingField>
             <div class="fields">
               <SettingField name="battery_pv_surplus_w" :label="t('settings.battery_pv_surplus_w')"><input v-model="daily.battery_pv_surplus_w" name="battery_pv_surplus_w" type="number" min="1" max="5000" step="1" required></SettingField>
+              <SettingField name="battery_pv_grid_w" :label="t('settings.battery_pv_grid_w')"><input v-model="daily.battery_pv_grid_w" name="battery_pv_grid_w" type="number" min="0" max="5000" step="1" required></SettingField>
             </div>
             <p class="footnote">{{ t('settings.battery_pv_info') }}</p>
           </section>

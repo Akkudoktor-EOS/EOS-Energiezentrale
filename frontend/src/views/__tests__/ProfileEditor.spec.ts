@@ -19,7 +19,7 @@ afterEach(() => root.remove())
 
 const settings = {
   schedule: [], battery_min_soc: 10, battery_max_soc: 90, battery_pv_support: true, reserve_w: 100, regulation_interval_s: 10,
-  battery_pv_min_soc: 30, battery_pv_wait_s: 60, battery_pv_start: false, battery_pv_surplus_w: 500,
+  battery_pv_min_soc: 30, battery_pv_wait_s: 60, battery_pv_start: false, battery_pv_surplus_w: 500, battery_pv_grid_w: 0,
   holiday_state: 'BY', holiday_locality: 'augsburg', holiday_catholic: true,
 }
 

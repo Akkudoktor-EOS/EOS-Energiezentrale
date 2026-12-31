@@ -4143,6 +4143,9 @@
       "battery_pv_surplus_w": {
         "name": "PV-Ladestart Überschuss- und Defizitschwelle"
       },
+      "battery_pv_grid_w": {
+        "name": "PV-Ladestart Rest aus dem Netz, höchstens"
+      },
       "battery_pv_min_soc": {
         "name": "Hausspeicher-Untergrenze für PV-Ladestart"
       },
