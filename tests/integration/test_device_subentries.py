@@ -663,6 +663,25 @@ class Storages(SubentryCase):
                 stored = saved['data']['parameters']
                 self.assertEqual((stored['remote_control'], stored.get('grid_charge_supported', False)), (enabled, False))
 
+    async def test_the_first_setup_asks_for_the_powers_an_rct_storage_is_controlled_with(self):
+        factory = subentry_flows.REGISTRIES['battery']['rct']
+        with patch('socket.create_connection'), \
+                patch.object(factory.plugin_class, 'nameplate', return_value=BatteryNameplate(hybrid=True)):
+            flow = self.flow('storage')
+            flow.quick = True
+            await flow.async_step_user({'plugin': 'rct'})
+            page = {'name': 'Keller', 'capacity_kwh': 10, 'host': 'rct.local'}
+            form = await flow.async_step_quick({**page, 'control': 'control'})
+            # The device does not tell them, and without them the plugin does not control.
+            self.assertEqual((form['step_id'], form['errors']), ('control_remote', {}))
+            self.assertLessEqual({'battery_max_charge_w', 'battery_max_discharge_w'}, set(form_fields(form)))
+            result = await flow.async_step_control_remote(
+                {'battery_max_charge_w': 8000, 'battery_max_discharge_w': 9000, 'grid_charge_supported': False})
+        self.assertEqual(result['type'], 'create_entry', result.get('errors'))
+        stored = result['data']['parameters']
+        self.assertEqual([stored[key] for key in ('remote_control', 'battery_max_charge_w', 'battery_max_discharge_w')],
+                         [True, 8000, 9000])
+
     def sma_entry(self, host, name='SMA'):
         self.device('sma', name, ('sensor', f'{name.lower()}_soc', 'battery', '%'))
         entry = self.hass.config_entries.async_entries('sma')[-1]

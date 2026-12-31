@@ -765,8 +765,9 @@ Lade- und Entladestrom des Akkus:
 - Einen vorgefundenen Strom bis 1 A hält das Plugin für den Rest einer anderen Steuerung. Der erste
   Befehl mit voller Leistung hebt ihn auf: Das Plugin stellt dann den Strom ein, der zur eingetragenen
   größten Leistung passt, und lässt ihn auch bei der Freigabe stehen.
-- **Bestätigt heißt nicht ausgeführt:** Die Anzeige des Geräts kann nachhängen. Sechs Minuten nach dem
-  letzten Befehl vergleicht das Plugin die Grenzen deshalb noch einmal. Zeigt das Gerät einen
+- **Bestätigt heißt nicht ausgeführt:** Die Anzeige des Geräts kann nachhängen. Sechs Minuten nach einem
+  Befehl vergleicht das Plugin die Grenzen deshalb noch einmal, nach einem Netzladen auch Betriebsart und
+  Netzbezug. Neue Befehle in der Zwischenzeit verschieben das nicht. Zeigt das Gerät einen
   früheren Wert, schreibt es sie neu und meldet beim vierten Mal in Folge
   `settings_unconfirmed`. Nach der Freigabe schreibt es höchstens dreimal neu, denn der Nutzer kann
   den Wert inzwischen selbst geändert haben. Dieselbe Meldung kommt, wenn die Grenzen 30 Minuten
@@ -774,8 +775,17 @@ Lade- und Entladestrom des Akkus:
 - Verschluckt das Gerät eine höhere Grenze, versucht es das Plugin nach einer Minute erneut. Bremst
   die alte Grenze den Akku, versucht es das schon mit dem nächsten Befehl und nach jedem weiteren
   Fehlschlag 10 s später, höchstens nach 60 s.
+- **Fehlermeldung am Gerät:** Vor jeder Änderung liest das Plugin die vier Fehlerfelder (`37F9D5CA`,
+  `234B4736`, `3B7FCD47`, `7F813D73`). Ist eines gesetzt, sendet es keinen neuen Befehl, sondern meldet
+  `storage_fault`, bis das Gerät ausdrücklich keinen Fehler mehr nennt. Die Freigabe geht trotzdem. Ob
+  ein Gerät dort auch harmlose Hinweise dauerhaft anzeigt, ist nicht bekannt.
 - **Nur ein Regler:** Steht die Betriebsart schon auf „Extern“, schreibt das Plugin nicht und
-  meldet `forcible_foreign`. evcc darf denselben Speicher nur lesen, nicht steuern.
+  meldet `forcible_foreign`. Auch die Freigabe wartet dann: Erst wenn die andere Steuerung endet, stellt
+  das Plugin die vorherigen Werte ein. evcc darf denselben Speicher nur lesen, nicht steuern.
+- Lässt sich die Datei mit den gemerkten Werten nicht lesen, während die Betriebsart auf „Extern“ steht
+  oder ein Strom gesenkt ist, gibt das Plugin nichts zurück und meldet `power_limits_invalid`: Es könnten
+  auch Werte des Nutzers sein. Bei „Extern“ sendet es auch keine Befehle. Dann die Betriebsart in der
+  RCT-App prüfen oder den Wechselrichter neu starten.
 - Alles andere lehnt das Plugin im Code ab, vor allem den Dienst zum dauerhaften Speichern und
   Löschen der Parameter, die Netzschutzwerte und die Ladestandsgrenzen. Ein Mindestladestand über
   dem Ladestand hat bei einem Nutzer Netzladen mit 9,6 kW ausgelöst.
@@ -795,7 +805,9 @@ Lade- und Entladestrom des Akkus:
   Wechselrichter den Zustand 13 verlässt oder einen Befehl auch nach Wiederholung nicht übernimmt.
 - Danach hält die Steuerung den Ladestand und meldet das. Das Plugin versucht es nach 15 Minuten
   erneut, nach drei Fehlschlägen in Folge erst nach dem Neuladen der Integration.
-- Eine kleinere Ladeleistung sendet das Plugin sofort, eine größere erst ab 100 W Unterschied.
+- Entlädt der Akku trotz Ladebefehl, gilt das auch nahe der oberen Ladestandsgrenze als Fehlschlag.
+- Eine kleinere Ladeleistung sendet das Plugin sofort, eine größere erst ab 100 W Unterschied. Vor dem
+  Start und vor jeder Erhöhung liest es den Zustand neu; gelingt das nicht, erhöht es nicht.
 - Unter 100 W geplanter Ladeleistung sperrt es nur das Entladen.
 
 Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.

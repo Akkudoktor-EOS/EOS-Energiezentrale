@@ -18,8 +18,9 @@ from math import ceil, floor
 from time import monotonic
 from typing import NamedTuple
 
+from ._transport.command_record import CommandRecord
 from ._transport.modbus_tcp import checked_host
-from ._transport.rct_tcp import FLOAT, S32, TEXT, U16, U8, Kind, RctError, RctTCP
+from ._transport.rct_tcp import FLOAT, S32, TEXT, U16, U32, U8, Kind, RctError, RctTCP
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, DeviceReadError, GridChargeUnavailable,
     HardwareAPIError, Measurement, PluginField, PluginInfo, PluginParameterError, PowerSupplyReading, WriteDurability,
@@ -47,6 +48,8 @@ LOAD, EXTERNAL_POWER = Item('house_total', 0x1AC87AA0), Item('external_power', 0
 STATE = Item('inverter_state', 0x5F33284E, U8)
 ISLAND = Item('grid_state', 0x3623D82A, U16)
 BATTERY_STATUS = Item('battery_status', 0x0DE3D20D, S32)
+# Bit fields of errors; 0 without one.
+FAULTS = tuple(Item('fault', identifier, U32) for identifier in (0x37F9D5CA, 0x234B4736, 0x3B7FCD47, 0x7F813D73))
 
 CHARGE_CURRENT = Item('max_charge_current', 0xB0FA4D23)
 DISCHARGE_CURRENT = Item('max_discharge_current', 0xC642B9D6)
@@ -54,6 +57,9 @@ STRATEGY = Item('operating_mode', 0xF168B748, U8)
 SETPOINT = Item('power_setpoint', 0xBD008E29)
 GRID_POWER = Item('grid_charging', 0x36A9E9A6, U8)
 LIMITS = (CHARGE_CURRENT, DISCHARGE_CURRENT)
+# What a charge from the grid sets besides, in the order in which it is taken back.
+CHARGING = (SETPOINT, STRATEGY, GRID_POWER)
+ORDER = (*CHARGING, *LIMITS)
 POWERS = ('battery_max_charge_w', 'battery_max_discharge_w')
 
 # Smallest current that has been reported to work; nobody has tried 0 A.
@@ -150,25 +156,25 @@ class RctPower(BatteryDriver):
         self.grid_charge = self.enabled and values['grid_charge_supported']
         # Family of the device; the connection it was checked on and when.
         self.family = self.identified_on = self.identified_at = None
-        # Settings the device has confirmed, and the connection they were sent on.
-        self.sent = {}
+        # Whether it belongs to a network of devices; None until it has told that.
+        self.grouped = None
+        # What was sent, what of it the device has confirmed and still shows, and since when; the connection it was
+        # sent on, and from when on it is compared with what the device shows.
+        self.record = CommandRecord(SETTLE_S, lambda: monotonic(), lambda item, value: item.kind.pack(value))
         self.sent_on = None
+        self.compare_at = None
         # Until when a limit the device did not raise is left alone, from which current on, and how often it failed.
         self.postponed = {}
         # The own settings are written, and the mark stays until the device has shown them for long enough.
         self.released = False
         # Whether the house has the grid, as the device told it last.
         self.supply = None
-        # When to look whether the device still has the last commands, and how often it did not.
-        self.compare_at = None
-        self.repeats = 0
-        # Every value sent since the mark was set, and whether there may be more from before a restart.
-        self.ours, self.unknown = set(), True
         # On which connection the limits were looked at, and whether one of them blocks the battery.
         self.looked = None
-        # Power of a charge from the grid in effect; the operating mode given back at the end of one and when.
+        # Power of a charge from the grid in effect.
         self.charging = None
-        self.stopped = None
+        # Error fields the device has set, and whether it was asked for them since the present command began.
+        self.faults, self.asked = set(), False
         # Last battery power, state of charge, voltage and inverter state.
         self.watts = self.soc = self.voltage = self.state = None
         # Since when the battery power does not follow the command, and whether the limits were sent once more
@@ -237,7 +243,10 @@ class RctPower(BatteryDriver):
             self._fail(SERIAL, 'Expected an RCT Power Storage', 'device_identity')
         if self._need(BATTERIES) != 1:
             self._fail(BATTERIES, 'Expected exactly one battery', 'device_identity')
-        if self._ask(NETWORK):
+        # A single zero may be an empty answer, and none at all does not take back what the device has told.
+        network = self._ask(NETWORK) or self._ask(NETWORK)
+        self.grouped = self.grouped if network is None else network != 0
+        if self.grouped:
             # Answers of the other devices could arrive on the same connection.
             self._fail(NETWORK, 'Expected a device that is not part of a network', 'device_identity')
         self.family, self.identified_on, self.identified_at = family, self.client.opened, monotonic()
@@ -304,7 +313,9 @@ class RctPower(BatteryDriver):
         """What kind of storage it is; it does not say its usable size nor its greatest powers."""
         try:
             self._identify()
-            return BatteryNameplate(hybrid=self.family == DC, grid_meter=bool(self._power(GRID)) or None)
+            # Without a sensor at the house connection there is no consumption of the house either.
+            metered = bool(self._power(GRID)) and bool(self._power(LOAD))
+            return BatteryNameplate(hybrid=self.family == DC, grid_meter=metered or None)
         finally:
             self.client.close()
 
@@ -316,15 +327,18 @@ class RctPower(BatteryDriver):
     def _watch(self):
         """Note since when the battery power does not follow the command."""
         kind, watts = None, self.watts
-        if watts is not None and self.charging is not None:
+        if watts is None or self.charging is None and self.voltage is None:
+            # Nothing is known, neither good nor bad.
+            return
+        if self.charging is not None:
             if watts > self.charging + EFFECT_MARGIN_W:
                 kind = 'excess'
             elif watts < IDLE_W:
                 kind = 'idle'
             elif watts >= self.charging - EFFECT_MARGIN_W:
                 self.failures = 0
-        elif watts is not None and self.voltage is not None and not self.released:
-            charge, discharge = (self.sent.get(item, LARGEST_A) * self.voltage for item in LIMITS)
+        elif not self.released:
+            charge, discharge = (self.record.sent.get(item, LARGEST_A) * self.voltage for item in LIMITS)
             if not -discharge - EFFECT_MARGIN_W <= watts <= charge + EFFECT_MARGIN_W:
                 kind = 'excess'
         if kind is None:
@@ -341,20 +355,28 @@ class RctPower(BatteryDriver):
 
     def _put(self, item, value):
         """Write one setting unless the device has confirmed this value already."""
-        if self.sent.get(item) == value:
+        if self.compare_at is None and self.record.sent.get(item) != value:
+            self.compare_at = monotonic() + SETTLE_S
+        self.record.put(item, value, self._command)
+
+    def _check_faults(self, item, value):
+        """No new command while the device reports an error; asked once, and only if the command changes something."""
+        if self.asked or self.record.sent.get(item) == value:
             return
-        self.sent.pop(item, None)
-        self.compare_at = monotonic() + SETTLE_S
-        self.ours.add((item, item.kind.pack(value)))
-        self._command(item, value)
-        self.sent[item] = value
+        for field in FAULTS:
+            bits = self._ask(field) or self._ask(field)
+            if bits is not None:
+                (self.faults.add if bits else self.faults.discard)(field)
+        if self.faults:
+            self._fail(FAULTS[0], 'The device reports an error', 'storage_fault')
+        self.asked = True
 
     def _restore(self, values, again=False):
         """Write every setting even if one fails, then look at all of them once more."""
         failure = None
         for item, value in values.items():
             if again:
-                self.sent.pop(item, None)
+                self.record.sent.pop(item, None)
             try:
                 self._put(item, value)
             except RctError as error:
@@ -365,7 +387,7 @@ class RctPower(BatteryDriver):
             raise failure
         for item, value in values.items():
             if not self._request(item, lambda: self.client.shows(item.identifier, item.kind, value)):
-                self.sent.pop(item)
+                self.record.sent.pop(item)
                 self._fail(item, 'The device does not keep its own settings', 'readback_mismatch')
 
     def _compare(self, now):
@@ -374,41 +396,50 @@ class RctPower(BatteryDriver):
         Right after a command it may show a value from before, which confirms nothing. Any value that is not from
         this plugin was set by the user or another control. After a release the mark ends here.
         """
-        since = self.compare_at
-        if since is None or monotonic() < since:
+        due, record = self.compare_at, self.record
+        if due is None or monotonic() < due:
             return
         try:
-            meant = self._own_limits() if self.released else {
-                item: self.sent[item] for item in LIMITS if item in self.sent}
-            late = [item for item, amps in meant.items() if self._is_ours(item, amps)]
-            if self.released and self._own_charge and self._need(STRATEGY) == EXTERNAL and self._is_ours(SETPOINT):
-                late.append(STRATEGY)
-            self._note(late and self.repeats >= ATTEMPTS, now)
-            self.compare_at = monotonic() + SETTLE_S if late else None
-            if not late:
-                self.repeats = 0
-                if self.released:
-                    self._forget()
-            elif not self.released:
-                # Written again with the next command.
-                self.repeats += 1
+            drives = self._drives(self._need(STRATEGY)) if self.released else None
+            if drives == 'other' and self._own_charge:
+                self._forget_charge()
+            late, again = record.compare({item: self._need(item) for item in record.open})
+            if (self._own_charge and self.charging is None and STRATEGY in record.sent
+                    and not record.open.intersection(CHARGING)):
+                # Its end is proven: from now on "External" is from another control.
+                self._forget_charge()
+            # A running charge is looked at with every command.
+            if self.charging is not None:
+                late = [item for item in late if item in LIMITS]
+            self._note(any(record.tries.get(item, 0) >= ATTEMPTS for item in late), now)
+            # After a release nothing is sent, nor counted as sent, while something else drives the battery.
+            if drives in (None, 'own'):
+                # After a release not for ever: the user may have set this value meanwhile.
+                given_up = {item for item in late if self.released and record.tries.get(item, 0) >= ATTEMPTS}
                 for item in late:
-                    del self.sent[item]
-            elif self.repeats < ATTEMPTS:
-                # Not for ever: the user may have set this value meanwhile.
-                self.repeats += 1
-                self.sent.clear()
-                self._give_back()
+                    if item not in given_up:
+                        # Written again with the next command, after a release now.
+                        record.retry(item)
+                if self.released:
+                    self._send_again(record.open - record.sent.keys() - given_up)
+            if self.released and not record.open:
+                self._forget()
+                return
+            self.compare_at = again
         except OSError:
             # The measurements are complete; compared again with later ones.
             self.read_diagnostics['failure'] = None
-            if monotonic() - since >= UNREAD_S:
+            if monotonic() - due >= UNREAD_S:
                 self._note(True, now)
 
-    def _is_ours(self, item, own=None):
-        """Whether the device shows a value of this plugin other than the ``own`` one of the device."""
-        shown = item.kind.pack(self._need(item))
-        return (own is None or shown != item.kind.pack(own)) and (self.unknown or (item, shown) in self.ours)
+    def _send_again(self, items):
+        """After a release: what was not carried out, and what got no answer."""
+        for item in sorted(items, key=ORDER.index):
+            try:
+                self._put(item, self._given_back()[item])
+            except RctError as error:
+                if not unconfirmed(error):
+                    raise
 
     def _note(self, failing, now):
         """One notice while the device goes on showing an earlier command of this plugin."""
@@ -422,8 +453,7 @@ class RctPower(BatteryDriver):
         """Mark the device before the first command, with what the release gives back (currents in mA)."""
         if self.limits_held is False:
             # Falls the device back to those of the user, the commands are not in effect either.
-            self.ours = {(item, item.kind.pack(self._need(item))) for item in LIMITS}
-            self.unknown = False
+            self.record.start({item: self._need(item) for item in LIMITS})
         self.hold_limits(True, {**{item.name: round(amps * 1000) for item, amps in own.items()}, **charge})
 
     def _voltage(self):
@@ -456,56 +486,94 @@ class RctPower(BatteryDriver):
         return STRATEGY.name in self.held_settings
 
     @property
+    def _remembered(self):
+        """Whether it is known what the device had before the first command, and so whether a charge was running."""
+        return all(item.name in self.held_settings for item in LIMITS)
+
+    def _given_back(self):
+        """All that the release writes, with the end of a charge."""
+        if not self._own_charge:
+            return self._own_limits()
+        # "External" is never the mode of the user: the battery would rest for good.
+        strategy = self.held_settings[STRATEGY.name]
+        if strategy == EXTERNAL or not 0 <= strategy <= WRITABLE[STRATEGY][1]:
+            strategy = INTERNAL
+        return {SETPOINT: 0, STRATEGY: strategy, GRID_POWER: 1 if self.held_settings.get(GRID_POWER.name) == 1 else 0,
+                **self._own_limits()}
+
+    @property
     def grid_charge_available(self):
         return (self.grid_charge and (self.retry_at is None or monotonic() >= self.retry_at)
                 and (self.charging is not None or self.state in (None, FEED_IN)))
 
+    def _drives(self, strategy):
+        """Who drives the battery by "External": None, 'own', 'other', or 'unknown' if a charge may be our own."""
+        if strategy != EXTERNAL:
+            return None
+        if self.limits_held is not False and not self._remembered:
+            return 'unknown'
+        return 'own' if self._own_charge and self.record.knows(SETPOINT, self._need(SETPOINT)) else 'other'
+
+    def _check_access(self):
+        """The one check before anything is sent: by a command, by the release and after a restart.
+
+        What another control has set is never written over, and what nobody can tell is left as it is; the mark stays.
+        Returns the operating mode in effect.
+        """
+        strategy = self._need(STRATEGY)
+        drives = self._drives(strategy)
+        if drives == 'unknown':
+            self._fail(STRATEGY, 'Unknown whose charge is running', 'power_limits_invalid')
+        if drives == 'other':
+            # It may have changed any setting.
+            self.record.sent.clear()
+            if self._own_charge:
+                self._forget_charge()
+            self._fail(STRATEGY, 'The battery is driven by another control', 'forcible_foreign')
+        if self.grouped is None:
+            raise DeviceReadError('Unknown whether the device is part of a network')
+        return strategy
+
     def _check_strategy(self):
         """End what is left of an own charge; refuse to command a battery that something else drives."""
-        strategy = self._need(STRATEGY)
-        if self.charging is None:
-            if not self._own_charge:
-                if strategy == EXTERNAL:
-                    self._fail(STRATEGY, 'The battery is driven by another control', 'forcible_foreign')
-                return strategy
-            if self.stopped is None:
-                self._stop_charging()
-            elif monotonic() - self.stopped[1] >= SETTLE_S:
-                self._forget_charge()
-                return self._check_strategy()
-            elif strategy == EXTERNAL:
-                if not self._is_ours(SETPOINT):
-                    self._forget_charge()
-                    self._fail(STRATEGY, 'Another control has taken over', 'forcible_foreign')
-                # Not back in the mode of the user yet, or it only shows late.
-                self._restore({STRATEGY: self.stopped[0]}, again=True)
-            return self.stopped[0]
-        if strategy == EXTERNAL and SETPOINT in self.sent and self._need(SETPOINT) != self.sent[SETPOINT]:
-            if (SETPOINT, SETPOINT.kind.pack(self._need(SETPOINT))) in self.ours:
-                # An earlier one of this plugin: the device has only seemed to take the last.
-                del self.sent[SETPOINT]
-                return strategy
-            # Another control uses the same operating mode now: leave it alone, also on release.
-            self.charging = self.deviation = None
-            self._forget_charge()
-            self._fail(SETPOINT, 'Another control has taken over', 'forcible_foreign')
-        return strategy
+        strategy = self._check_access()
+        if self.charging is not None or not self._own_charge:
+            return strategy
+        if STRATEGY not in self.record.sent:
+            # From before a restart, or its end was not carried out.
+            self._stop_charging()
+        elif strategy == EXTERNAL:
+            # Not back in the mode of the user yet, or it only shows late.
+            self._restore({STRATEGY: self.record.sent[STRATEGY]}, again=True)
+        else:
+            # What else the device has not carried out of the end, above all the permission to charge from the grid.
+            values = self._given_back()
+            self._restore({item: values[item] for item in CHARGING if item not in self.record.sent})
+        return self.record.sent[STRATEGY]
 
     def _charge(self, watts, strategy):
         """Charge the battery with ``watts``, from PV first and the rest from the grid."""
+        # A charge is never started or raised by what is known from before.
+        if self.charging is None or watts > self.charging:
+            self.state = self._ask(STATE) if self.charging is None else self._need(STATE)
         if self.charging is None:
-            self.state = self._ask(STATE)
             if self.state != FEED_IN or self._need(BATTERY_STATUS) not in READY:
                 raise GridChargeUnavailable('The battery is not ready for a charge from the grid')
+            self._check_faults(STRATEGY, EXTERNAL)
             grid_power = self.held_settings[GRID_POWER.name] if self._own_charge else self._need(GRID_POWER)
             self._remember(self._own_limits(), **{STRATEGY.name: strategy, GRID_POWER.name: grid_power})
+            self.record.saw(SETPOINT, self._need(SETPOINT))
         else:
             self._judge_charge(strategy)
             # Less at once: the import limit may be what asks for it.
             if 0 <= watts - self.charging < STEP_W:
                 watts = self.charging
+            self._check_faults(SETPOINT, -watts)
+            if self._need(SETPOINT) != self.record.sent.get(SETPOINT):
+                # An earlier one of this plugin: the device has only seemed to take the last.
+                self.record.sent.pop(SETPOINT, None)
         # From here on the device may charge, even if its answer gets lost.
-        self.charging, self.stopped, self.released = watts, None, False
+        self.charging, self.released = watts, False
         try:
             for item, value in ((CHARGE_CURRENT, self._own_limits()[CHARGE_CURRENT]), (SETPOINT, -watts),
                                 (GRID_POWER, 1), (STRATEGY, EXTERNAL)):
@@ -517,12 +585,14 @@ class RctPower(BatteryDriver):
 
     def _judge_charge(self, strategy):
         """End a charge that was ended at the device or that the battery does not follow."""
-        if strategy != EXTERNAL and self.sent.get(STRATEGY) == EXTERNAL:
+        if strategy != EXTERNAL and self.record.sent.get(STRATEGY) == EXTERNAL:
             self._give_up_charging('The charge was ended at the device')
         if self.state not in (None, FEED_IN) or self._deviates('excess', REPEAT_S):
             self._give_up_charging('The battery does not follow the charging command')
         if self._deviates('idle', START_S):
-            if self.soc is None or self.soc < self._need(SOC_MAX) * 100 - NEARLY_FULL:
+            # A nearly full battery takes little power, but it does not discharge.
+            highest = (bounded(self._ask(SOC_MAX), 0, 1) or 1) * 100
+            if self.soc is None or self.soc < highest - NEARLY_FULL or (self.watts or 0) < -IDLE_W:
                 self._give_up_charging('The battery does not follow the charging command')
             self.deviation = None
 
@@ -538,14 +608,15 @@ class RctPower(BatteryDriver):
     def _stop_charging(self):
         """Give back the operating mode; the charge stays marked until the device has shown that for long enough."""
         self.charging = self.deviation = None
-        strategy = self.held_settings[STRATEGY.name]
-        # "External" is never the mode of the user: the battery would rest for good.
-        strategy = INTERNAL if strategy == EXTERNAL else strategy
-        self._restore({SETPOINT: 0, STRATEGY: strategy, GRID_POWER: self.held_settings[GRID_POWER.name]})
-        self.stopped = (strategy, monotonic())
+        values = self._given_back()
+        # With a setpoint of this plugin that mode is ours, also if the device has never confirmed it.
+        self.record.saw(STRATEGY, EXTERNAL)
+        self._restore({item: values[item] for item in CHARGING})
 
     def _forget_charge(self):
-        self.hold_limits(True, {item.name: self.held_settings[item.name] for item in LIMITS})
+        self.charging = self.deviation = None
+        self.record.drop(*CHARGING)
+        self._remember(self._own_limits())
 
     # Limits
 
@@ -561,12 +632,12 @@ class RctPower(BatteryDriver):
         self.released = False
         if self._deviates('excess', REPEAT_S) and not self.repeated:
             for item in LIMITS:
-                self.sent.pop(item, None)
+                self.record.sent.pop(item, None)
             self.repeated = True
         failure = None
         for item, watts, most in wanted:
             amps = own[item] if watts >= most else min(own[item], max(SMALLEST_A, floor(watts / voltage * 10) / 10))
-            before = self.sent.get(item)
+            before = self.record.sent.get(item)
             if before is not None and amps not in (SMALLEST_A, own[item]) and abs(amps - before) * voltage < STEP_W:
                 continue
             # From which current on this is a rise; without a confirmed value only the full one is.
@@ -575,6 +646,7 @@ class RctPower(BatteryDriver):
                 rise = before + .05
             if amps >= rise and monotonic() < until:
                 continue
+            self._check_faults(item, amps)
             try:
                 self._put(item, amps)
                 self.postponed.pop(item, None)
@@ -606,6 +678,16 @@ class RctPower(BatteryDriver):
 
     def _give_back(self):
         """End an own charge and write back what the device had before."""
+        if self.limits_held is None:
+            # The marks cannot be read. Limits as large as the user has entered need no release; others may be the
+            # user's own.
+            if self._need(STRATEGY) != EXTERNAL and None not in self.maximum and all(
+                    self._need(item) >= self._greatest(key, watts)
+                    for item, key, watts in zip(LIMITS, POWERS, self.maximum)):
+                self.hold_limits(False)
+                return
+            self._fail(CHARGE_CURRENT, 'Unknown whether limits are still set', 'power_limits_invalid')
+        self._check_access()
         if self._own_charge:
             self._stop_charging()
         self._restore(self._own_limits())
@@ -616,17 +698,18 @@ class RctPower(BatteryDriver):
     def _forget(self):
         """The device has its own settings again."""
         self.hold_limits(False)
-        self.sent.clear()
-        self.released, self.looked = False, None
+        self.record.sent.clear()
+        self.released, self.looked, self.compare_at = False, None, None
 
     @plugin_operation('apply')
     def _apply(self, command, states):
         self._identify()
+        self.asked = False
         if self.sent_on != self.client.opened:
             # The inverter may have restarted and lost the commands.
-            for item, value in tuple(self.sent.items()):
+            for item, value in tuple(self.record.sent.items()):
                 if not self._request(item, lambda: self.client.shows(item.identifier, item.kind, value)):
-                    del self.sent[item]
+                    del self.record.sent[item]
             self.sent_on = self.client.opened
         strategy = self._check_strategy()
         charge = floor(min(self.maximum[0], command.charge_w))
@@ -645,7 +728,7 @@ class RctPower(BatteryDriver):
     @plugin_operation('release')
     def _release(self, states):
         """Back to the settings of the user; without a command of this plugin nothing is written."""
-        if not self.limits_held or self.released:
+        if self.limits_held is False or self.released:
             return
         self._identify()
         self._give_back()

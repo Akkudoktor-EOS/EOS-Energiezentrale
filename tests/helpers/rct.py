@@ -14,12 +14,12 @@ from custom_components.eos_energiezentrale.energy.plugins._transport.rct_tcp imp
 ITEMS = {item.identifier: item for item in (
     plugin.SERIAL, plugin.BATTERIES, plugin.NETWORK, plugin.SOC, plugin.SOC_MAX, plugin.VOLTAGE, plugin.BATTERY,
     *plugin.PV, plugin.GRID, plugin.LOAD, plugin.EXTERNAL_POWER, plugin.STATE, plugin.ISLAND, plugin.BATTERY_STATUS,
-    *plugin.WRITABLE)}
+    *plugin.FAULTS, *plugin.WRITABLE)}
 # A made-up Power Storage DC 10.0 with one battery of 400 V and 25 A.
 VALUES = {plugin.BATTERIES: 1, plugin.NETWORK: 0, plugin.SOC: .5, plugin.SOC_MAX: .97, plugin.VOLTAGE: 400,
           plugin.EXTERNAL_POWER: 0, plugin.STATE: 13, plugin.ISLAND: 0, plugin.BATTERY_STATUS: 0,
           plugin.CHARGE_CURRENT: 25, plugin.DISCHARGE_CURRENT: 25, plugin.STRATEGY: 4, plugin.SETPOINT: 0,
-          plugin.GRID_POWER: 0}
+          plugin.GRID_POWER: 0, **dict.fromkeys(plugin.FAULTS, 0)}
 SERIALS = {'DC': b'0065A4000001\0\0\0\0', 'AC': b'0064A3600001\0\0\0\0', 'inverter': b'0066A2400001\0\0\0\0'}
 
 

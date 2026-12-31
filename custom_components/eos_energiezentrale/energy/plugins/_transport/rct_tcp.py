@@ -105,7 +105,7 @@ class Kind:
         return struct.pack(self.code, value)
 
 
-FLOAT, U8, U16, S32, TEXT = Kind('>f'), Kind('>B'), Kind('>H'), Kind('>i'), Kind('text')
+FLOAT, U8, U16, U32, S32, TEXT = Kind('>f'), Kind('>B'), Kind('>H'), Kind('>I'), Kind('>i'), Kind('text')
 
 
 class RctTCP:

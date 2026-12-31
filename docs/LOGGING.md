@@ -270,7 +270,8 @@ Genauso pausiert die Steuerung, wenn ein Victron GX keine ESS-Regelung (`hub4`) 
 z. B. mit Multi RS oder kurz nach einem Neustart des GX. `control_resume` erscheint dann
 sofort, mit `details.reason` `ess_service_missing` und eigenem Hinweistext; nach 30 Minuten
 nennt `runtime` denselben Grund. Ebenso mit `limit_not_returnable`, wenn ein
-Sungrow-Wechselrichter seine eigene Lade- oder Entladegrenze zurzeit nicht annimmt.
+Sungrow-Wechselrichter seine eigene Lade- oder Entladegrenze zurzeit nicht annimmt, und mit
+`storage_fault`, wenn ein RCT-Wechselrichter einen Fehler meldet.
 
 Die Warnung `held_limits` erscheint, wenn sich die Datei `held_limits.json` nicht lesen oder
 speichern lässt (gesetzte Speichergrenzen, siehe `VICTRON_MODBUS.md`). Die Steuerung läuft weiter.
@@ -618,7 +619,8 @@ Control pauses in the same way if a Victron GX offers no ESS control (`hub4`), e
 Multi RS or shortly after a restart of the GX. `control_resume` then appears at once, with
 `details.reason` `ess_service_missing` and its own notice text; after 30 minutes `runtime`
 names the same cause. The same happens with `limit_not_returnable` if a Sungrow inverter
-does not accept its own charge or discharge limit at the moment.
+does not accept its own charge or discharge limit at the moment, and with `storage_fault` if an
+RCT inverter reports an error.
 
 The warning `held_limits` appears if the file `held_limits.json` cannot be read or stored
 (limits set on the storage, see `VICTRON_MODBUS.md`). Control keeps running.
