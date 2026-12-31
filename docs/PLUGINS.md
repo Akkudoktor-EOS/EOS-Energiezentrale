@@ -16,6 +16,7 @@ wird die Tabelle angepasst.
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
+| Hager flow (XEM470) / Modbus TCP | `hager_modbus` | Emulator | Hardwaretest steht aus; nur lesen |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
 | OCPP 1.6J – direct connection | `ocpp` | Emulator | Kein Hardwaretest dokumentiert |
@@ -812,6 +813,55 @@ Steuerung stammen aus Projekten wie evcc und Nutzerberichten, nicht aus einer SM
 Implementierung ist mit einem lokalen Geräteemulator geprüft. An einem Sunny Tripower Smart
 Energy (STP10.0-3SE-40) wurden Messwerte, Entladesperre, Entladegrenze, Netzladen und Freigabe
 jeweils kurz geprüft. Ein Dauerbetrieb und die anderen Bauarten stehen aus.
+
+## Hager flow über Modbus TCP
+
+Das Plugin `hager_modbus` liest eine Hager-flow-Anlage direkt vom Energiemanager XEM470. **Es liest
+nur:** Hagers Registertabelle enthält keinen Befehl für den Speicher. Die Energiezentrale kann ihn
+deshalb nicht steuern; er regelt sich weiter selbst.
+
+**Stand:** Bisher nur mit einem Geräteemulator geprüft, noch an keinem echten Gerät.
+
+| Gerät | Messwerte |
+| --- | --- |
+| Energiemanager XEM470 (flow R2 und R3) mit Hager-Speicher | ja |
+| ältere Reihen wie XEM800 | nein, das Plugin lehnt sie ab (`device_identity`) |
+
+Die Speicher von Hager sind mit denen von E3/DC verwandt, die Register aber nicht. Eine Anbindung für
+E3/DC passt hier nicht.
+
+**Voraussetzungen**
+
+1. In der Bedienoberfläche „Hager Flow UI“ unter **Konfiguration → Übersicht** beim Energiemanager den
+   **Modbus TCP server** einschalten. Fehlt der Schalter, muss ihn der Support von Hager freigeben.
+2. Feste IP-Adresse im lokalen Netz; Port 502 muss erreichbar sein.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Energiemanagers. |
+| `port` | Modbus-TCP-Port, Vorgabe 502. Die Geräteadresse ist fest 0. |
+| `grid_meter_enabled` | Netz- und Hauswerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+
+**Messwerte** (Funktion 3)
+
+| Wert | Register |
+| --- | --- |
+| Ladestand | 4146 |
+| Akkuleistung | 4138 |
+| PV-Leistung | 4126 |
+| Netzleistung | 4102 |
+| Hausverbrauch | 4151, vom Gerät gemeldet |
+| Notstrombetrieb | 514 |
+
+- Kapazität und höchste Leistungen nennt das Gerät nicht; bitte in der Einrichtung eintragen.
+- Den Notstrombetrieb kennt bisher nur Hagers Tabelle: 1 heißt aktiv, 2 nicht aktiv. Die übrigen Werte
+  sagen nichts über das Netz, dann gilt die letzte Meldung weiter. Meldet das Gerät ihn nicht, bleiben die
+  anderen Messwerte davon unberührt.
+- Ob das Gerät bei mehreren Speichern die Summe zeigt, ist nicht belegt.
+- Wallboxen, Zähler und Wärmepumpen am Energiemanager liest das Plugin nicht.
+
+Quellen: Hager, „ModbusTCPServer Table“ V0.1 (nur Adressen und Werte);
+[evcc](https://github.com/evcc-io/evcc) (MIT) und die Messungen eines Nutzers im openHAB-Issue 18711.
 
 ## SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant
 

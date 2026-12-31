@@ -4320,7 +4320,8 @@
         "victron_gx": "Victron – through the \"Victron GX\" integration",
         "victron_ha": "Victron – through the \"Victron MQTT\" integration (HACS)",
         "victron_modbus": "Victron – directly at the GX device (Modbus)",
-        "solaredge_ha": "SolarEdge – through the \"SolarEdge Modbus\" integration in Home Assistant"
+        "solaredge_ha": "SolarEdge – through the \"SolarEdge Modbus\" integration in Home Assistant",
+        "hager_modbus": "Hager flow – directly at the energy manager XEM470 (Modbus)"
       }
     },
     "plugin_choice_inverter": {
@@ -4513,7 +4514,8 @@
         "sma": "SMA",
         "victron": "Victron",
         "other": "Another maker (through Home Assistant)",
-        "solaredge": "SolarEdge"
+        "solaredge": "SolarEdge",
+        "hager": "Hager"
       }
     },
     "storage_control": {

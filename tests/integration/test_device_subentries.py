@@ -494,7 +494,7 @@ class Storages(SubentryCase):
     async def test_a_storage_is_chosen_by_its_maker_and_an_inverter_by_plain_names(self):
         form = await self.flow('storage').async_step_user()
         self.assertEqual([(row['value'], row['label']) for row in fields(form, 'maker').config['options']], [
-            ('deye', 'Deye'), ('fronius', 'Fronius'), ('huawei', 'Huawei'), ('sma', 'SMA'),
+            ('deye', 'Deye'), ('fronius', 'Fronius'), ('hager', 'Hager'), ('huawei', 'Huawei'), ('sma', 'SMA'),
             ('solaredge', 'SolarEdge'), ('victron', 'Victron'), ('other', 'Anderer Hersteller (über Home Assistant)')])
         self.assertEqual(form_fields(form)['maker'][0].default(), 'other')
         form = await self.flow('inverter').async_step_user()
@@ -669,6 +669,22 @@ class Storages(SubentryCase):
         # Another maker is never given the address of the SMA.
         _, form = await self.through_basics('storage', 'huawei_modbus')
         self.assertEqual(self.host_of(form), (None, None))
+
+    async def test_a_storage_that_can_only_be_read_is_not_asked_for_a_control(self):
+        with patch('socket.create_connection') as connect:
+            flow = self.flow('storage')
+            flow.quick = True
+            form = await flow.async_step_user({'maker': 'hager'})
+            self.assertNotIn('control', form_fields(form))
+            saved = await flow.async_step_quick({'name': 'Keller', 'capacity_kwh': 10, 'host': '192.0.2.30'})
+        self.assertEqual(connect.call_args.args[0], ('192.0.2.30', 502))
+        self.assertEqual((saved['type'], saved['data']['plugin']), ('create_entry', 'hager_modbus'))
+        flow = self.flow('storage')
+        await flow.async_step_user({'maker': 'hager'})
+        await flow.async_step_basics({'name': 'Keller', 'capacity_kwh': 10, 'charge_kw': 5, 'discharge_kw': 5})
+        with patch('socket.create_connection'):
+            saved = await flow.async_step_measurements({'host': '192.0.2.31', 'inverter_values': {'grid_source': True}})
+        self.assertEqual(saved['type'], 'create_entry')
 
     async def test_every_storage_that_says_its_key_data_is_asked_for_its_address_first(self):
         huawei = subentry_flows.REGISTRIES['battery']['huawei_modbus']

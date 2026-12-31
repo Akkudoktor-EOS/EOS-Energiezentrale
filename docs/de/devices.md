@@ -609,6 +609,11 @@ Modbus TCP. Beim Speicher kann sie optional Laden und Entladen begrenzen und, ge
 erlaubt, aus dem Netz laden (kurz an einem Sunny Tripower Smart Energy geprüft).
 [Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#sma-über-modbus-tcp).
 
+Für **Hager flow** mit dem Energiemanager XEM470 gibt es eine lokale Anbindung per Modbus TCP. Sie
+liest nur, denn Hager bietet darüber keinen Befehl für den Speicher an (bisher nur mit einem
+Geräteemulator geprüft).
+[Voraussetzungen und Messwerte](../PLUGINS.md#hager-flow-über-modbus-tcp).
+
 Speicher-/Wechselrichter und Wallboxen werden über versionierte Interfaces und lokale,
 dynamisch erkannte Plugins angebunden. Fronius und NRGkick sind eigene Plugins;
 zusätzlich gibt es für beide Gerätearten **Generic Home Assistant**. Plugin-Name,
