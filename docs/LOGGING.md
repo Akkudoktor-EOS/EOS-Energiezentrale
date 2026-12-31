@@ -512,6 +512,9 @@ statt am Netzanschluss misst, und `sign_conflict`, dass die Richtung der AC-Leis
 und Akkuleistung passt. Die Warnung `kostal_modbus battery_power_sign` erscheint einmal bis
 zum Neuladen der Integration, wenn Leistung und Strom des Akkus dreimal nacheinander
 entgegengesetzte Vorzeichen haben; das Plugin rechnet dann mit Strom mal Spannung.
+`readback_mismatch` mit der Stufe `other_control` heißt, dass der Wechselrichter einen neuen Befehl
+5 s nach dem Senden weder anzeigt noch der Akku ihm folgt, oder dass er 90 s nach einem angenommenen
+Befehl noch einen früheren oder keine Grenze anzeigt.
 
 Das OCPP-Plugin protokolliert nach jeder Verbindung oder jedem Neustart der Wallbox
 das Ergebnis der automatischen Einrichtung als INFO `OCPP charge point setup`
@@ -877,6 +880,9 @@ the house branch instead of the grid connection, and `sign_conflict` that the di
 AC power does not match PV and battery power. The warning `kostal_modbus battery_power_sign`
 appears once until the integration is reloaded if power and current of the battery have opposite
 signs three times in a row; the plugin then calculates with current times voltage.
+`readback_mismatch` with the stage `other_control` means that 5 s after a new command was sent the
+inverter does not show it and the battery does not follow it, or that the inverter still shows an
+earlier command or no limit 90 s after it has accepted a new one.
 
 After every connection or charger reboot, the OCPP plugin logs the result of its
 automatic setup at INFO as `OCPP charge point setup` (stack level, rate unit, remote

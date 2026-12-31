@@ -40,6 +40,8 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         # writes ('landed': the command arrived, its answer did not).
         self.errors, self.refused = {}, {}
         self.follows, self.house_side = True, False
+        # Commands are acknowledged, but nothing happens.
+        self.deaf = False
         # A battery power that ignores all commands (W, charging positive).
         self.forced = None
         # The device shows its commands ``lag`` seconds late. Register -> number of answers for it with nothing but 0.
@@ -109,7 +111,8 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
             return 3
         value = struct.unpack('>f', struct.pack('>2H', *(words if self.words.get(5) else words[::-1])))[0]
         self.writes.append((address, value))
-        self.command_of_another(address, value)
+        if not self.deaf:
+            self.command_of_another(address, value)
         return 'lost' if landed else None
 
 

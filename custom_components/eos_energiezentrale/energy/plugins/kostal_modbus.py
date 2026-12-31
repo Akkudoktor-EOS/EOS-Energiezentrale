@@ -9,24 +9,27 @@ Limits for charging and discharging leave self-consumption to the inverter; char
 default as well) uses the setpoint of the battery power. Every command ends with the time limit set in the
 inverter unless it is repeated: without Home Assistant the inverter regulates on its own again.
 
-Each write restarts that time limit for all commands. So limits and setpoint are never in use together: before
-one kind follows the other nothing is written until the time limit is over, and the inverter regulates meanwhile.
-For the same reason the last command stays remembered until then, also across a restart.
+Each write restarts that time limit for all commands. A setpoint of 0 W keeps the battery standing, so after a
+charge nothing is written until the time limit is over, and the inverter regulates for a moment before limits
+follow. A charge may follow limits at once: they go on with it, and one that would cap it is raised. For the same
+reason the last commands stay remembered until their end, also across a restart.
 
 Devices show a written value late and now and then answer with nothing but zeros. Neither may look like another
-control, another device or a reading.
+control, another device or a reading. ``Orders`` is the one place that knows what was sent, what of it is in effect
+or may be, and what the device may still show.
 """
+from dataclasses import replace
 import logging
-from math import floor, isfinite
+from math import floor, inf, isfinite
 import struct
-from time import monotonic
+from time import monotonic, sleep
 
 from ._transport.modbus_device import ModbusDevice, connection_fields, refused
 from ._transport.modbus_tcp import ModbusError
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, GridChargeUnavailable, InverterDriver,
     InverterReading, Measurement, PluginField, PluginInfo, PluginParameterError, PowerSupplyReading, bounded,
-    house_consumption, parameters, plugin_operation,
+    house_consumption, parameters, partial_read_failure, plugin_operation,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -39,8 +42,11 @@ STORAGE_PRODUCTS, PV_PRODUCTS = ('PLENTICORE',), ('PLENTICORE','PIKO IQ')
 GROUPED = (1, 2)
 
 # Measurements. HOME starts a block: consumption of the house from battery (+0), grid (+2) and PV (+10).
-# The working state and what it says about the grid; Kostal does not explain state 17, "ESB".
-STATE, SUPPLY = 56, {6:'grid',17:'backup'}
+# The working state and what it says about the grid; Kostal does not explain state 17, "ESB". Throttled and standby
+# say nothing about it, but follow the state before. All others are transitions, faults or unknown.
+STATE, SUPPLY, THROTTLED, STANDBY = 56, {6:'grid',17:'backup'}, 7, 10
+# A statement about the grid counts for this long.
+SUPPLY_AGE_S = 120
 ENERGY_MANAGER, HOME, HOME_COUNT, AC_POWER, BATTERY_CURRENT, BATTERY_VOLTAGE = 104, 106, 12, 172, 200, 216
 # Two more registers follow the state of charge: a version, never 0.
 GRID_POWER, SOC, SOC_COUNT, BATTERY_POWER, PV_POWER = 252, 514, 3, 582, 1066
@@ -55,20 +61,25 @@ LIMITS = (MAX_CHARGE, MAX_DISCHARGE)
 # Names of the settings in the write monitor and in the mark of what is to be given back.
 SETTINGS = {SETPOINT:'power_setpoint',MAX_CHARGE:'max_charge_power',MAX_DISCHARGE:'max_discharge_power'}
 
-# Commands are repeated this often, but at least three times within the time limit of the inverter.
-RENEW_S = 15
+# Commands are repeated this often, but at least so often that a single lost one does not let them end: control
+# calls every 3 to 11 s.
+RENEW_S, CYCLE_S = 15, 11
 TIMEOUT_DEFAULT_S, TIMEOUT_RANGE_S = 60, (30, 600)
 # Added to the time limit before the other kind of command, as in evcc.
 SETTLE_S = 5
-# So long the device may go on showing an earlier command.
-LAG_S = 90
+# So long the device may go on showing an earlier command; earlier ones are told from those of others for longer.
+LAG_S, EARLIER_S = 90, 600
 # A battery that allows less than this in both directions is cold: that says nothing about its size.
 COLD_W = 2000
 # Smaller changes wait for the next repetition; to and from 0 W counts at once.
 STEP_W = 100
+# What the device shows: a command it may show by now, or an earlier one that should have been replaced.
+OWN, EARLIER = 'own', 'earlier'
 # Some PLENTICORE G3 go on discharging with up to 260 W although it is blocked.
 EFFECT_MARGIN_W = 300
 EFFECT_S = 120
+# So long a command waits for the inverter to do less.
+CONFIRM_S, CONFIRM_STEP_S = 5, .5
 # A charge from the grid without effect is given up, tried again after a pause, but only this often in a row.
 START_S = 180
 RETRY_S = 900
@@ -91,6 +102,125 @@ def text(words):
     return struct.pack(f'>{len(words)}H',*words).decode('ascii','replace').replace('\0',' ').upper()
 
 
+class Orders:
+    """The commands of this plugin: what is in effect, what may be, and what the device may still show.
+
+    Every command ends with the time limit of the inverter. A write that arrived, or may have, gives all of them
+    another one; a refused one changes nothing."""
+
+    def __init__(self,timeout_s):
+        self.timeout_s=timeout_s
+        # Register -> power (W); None if it is not known: after a lost answer or a restart. After a lost answer it is
+        # one of ``maybe``.
+        self.values,self.maybe={},{}
+        # When a write was last tried, when one may have arrived last, and when the device last acknowledged one.
+        self.tried_at=self.sent_at=self.taken_at=-inf
+        # Since when there is a command at all, and when the device last showed the present one by register.
+        self.begun_at,self.seen_at=-inf,{}
+        # Registers whose present command has not shown yet: until then the device may do more than it asks for.
+        self.awaited=set()
+        # Register -> {earlier power: (until when the device may be late, whether it was sent by this plugin)}, and
+        # until when the device may show anything late because of a command of before a restart; the registers in which
+        # such a command may still be in effect.
+        self.earlier={address:{} for address in SETTINGS}
+        self.any_until,self.unknown={},set()
+
+    def recall(self,addresses,started):
+        """After a restart commands of before may be in effect: their time limit counts from the start."""
+        self.values=dict.fromkeys(addresses)
+        self.sent_at=self.begun_at=started
+        # One that had ended by then may still be shown, also in the other registers.
+        self.any_until,self.unknown=dict.fromkeys(SETTINGS,started+LAG_S),set(addresses)
+
+    def may_be(self,address):
+        """Whether a command may be in effect."""
+        return address in self.values and monotonic()-self.sent_at<self.timeout_s+SETTLE_S
+
+    def over(self):
+        return not any(self.may_be(address) for address in SETTINGS)
+
+    def get(self,address):
+        """The power that is in effect for sure, else None."""
+        return self.values.get(address) if monotonic()-self.taken_at<self.timeout_s else None
+
+    def note(self,address,watts,own=True):
+        """From now on the device may show this only because it is late."""
+        now=monotonic()
+        if watts is None:
+            if address in self.unknown: self.any_until[address]=now+LAG_S
+            self.unknown.discard(address)
+            return
+        self.earlier[address][watts]=now+LAG_S,own
+
+    def shown(self,address,watts,proof):
+        """What the device shows: ``OWN``, ``EARLIER``, or None for a power that is not of this plugin.
+
+        ``proof`` says that it would not show this power without a command."""
+        now,value=monotonic(),self.values.get(address)
+        possible=now<self.sent_at+self.timeout_s+SETTLE_S+LAG_S
+        if now<self.any_until.get(address,-inf) or possible and address in self.unknown: return OWN
+        # Some time later the same power is more likely the command of another control.
+        self.earlier[address]={old:row for old,row in self.earlier[address].items() if now<row[0]+EARLIER_S}
+        near=[row for old,row in self.earlier[address].items() if abs(watts-old)<STEP_W]
+        if any(now<until for until,_ in near): return OWN
+        if possible:
+            if value is not None and abs(watts-value)<STEP_W:
+                # Once it shows the present command, an earlier one is no late display any more.
+                if proof: self.earlier[address],self.seen_at[address]={},now
+                return OWN
+            if any(abs(watts-old)<STEP_W for old in self.maybe.get(address,())): return OWN
+        return EARLIER if any(own for _,own in near) else None
+
+    def obeyed(self,display):
+        """Whether the device shows, after the last write, no more than was ordered (register -> power)."""
+        for address in tuple(self.awaited):
+            shown,watts=display[address],self.values[address]
+            if shown is not None and (shown>watts-STEP_W if address==SETPOINT else shown<watts+STEP_W):
+                self.awaited.discard(address)
+        return not self.awaited
+
+    def overdue(self,address):
+        """Whether the device should have shown the present command by now."""
+        return monotonic()-max(self.begun_at,self.seen_at.get(address,-inf))>=LAG_S
+
+    def _replaced(self,address,watts):
+        """From now on what was in effect, or may have been, is only shown late."""
+        for old in {watts,*self.maybe.pop(address,())}: self.note(address,old)
+
+    def end(self):
+        """Nothing is given back any more: a command may still be in effect until its time limit is over, and the
+        device may still show it."""
+        for address,watts in self.values.items(): self._replaced(address,watts)
+        self.values,self.awaited={} if self.over() else dict.fromkeys(self.values),set()
+
+    def write(self,address,watts,send):
+        """Send a command and keep what is known afterwards."""
+        now=self.tried_at=monotonic()
+        if self.over():
+            self.end()
+            self.begun_at=now
+        before,old=dict(self.values),self.values.get(address)
+        # Whatever happens to the answer: the one before is no longer certain.
+        self.values[address]=None
+        try: send()
+        except OSError as error:
+            if isinstance(error,ModbusError) and refused(error): self.values=before
+            else:
+                self.sent_at=now
+                self.maybe[address]={old,watts,*self.maybe.get(address,())}-{None}
+                self.awaited.discard(address)
+            raise
+        if old!=watts:
+            self._replaced(address,old)
+            self.awaited.add(address)
+        # A command that ended before is not brought back by this one, or not for sure.
+        if now-self.taken_at>=self.timeout_s:
+            for other,power in self.values.items():
+                if power is not None: self.maybe[other]={power}
+            self.values,self.awaited=dict.fromkeys(self.values),{address}
+        self.values[address],self.sent_at,self.taken_at=watts,now,now
+
+
 class KostalConnection(ModbusDevice):
     def __init__(self,values,products):
         super().__init__(values)
@@ -100,10 +230,12 @@ class KostalConnection(ModbusDevice):
         self.conflicts=0
         # Whether the grid is there, as stated last: most states do not tell.
         self.supply=None
+        # Whether the meter sits at the grid connection, None as long as nothing has shown it.
+        self.meter_fits=None
 
     def identify(self):
         order=(self.filled(self.optional(self.holdings,UNIT,2,'identity'),UNIT)
-               or self.holdings(UNIT+1,1,'identity'))[-1]
+               or self.twice(lambda: self.holdings(UNIT+1,1,'identity')))[-1]
         maker=self.filled(self.optional(self.holdings,MAKER,16,'identity'),MAKER)
         product=text(self.filled(self.optional(self.holdings,PRODUCT,32,'identity'),PRODUCT) or ())
         if order not in (0,1) or maker is None or 'KOSTAL' not in text(maker) or not any(
@@ -120,6 +252,13 @@ class KostalConnection(ModbusDevice):
         watts,exponent=self.twice(lambda: self.holdings(RATING,2,'identity'))
         exponent-=exponent>>15<<16
         self.rated_w=(bounded(watts*10**exponent,1,1000000) if -10<=exponent<=10 else None) or self.rated_w
+
+    def check_writable(self):
+        """Every command starts here: limits, charge and release. Another device may answer at the address by now, so
+        the identity has to come from this connection."""
+        if self.identified!=self.client.opened or not self.client.connected: self.identified=None
+        self.identity()
+        if self.grouped: self.fail('identity',GROUP_ROLE,'The inverter belongs to a group of devices','device_group')
 
     def filled(self,words,address):
         """``words`` unless they are nothing but zeros where that cannot be."""
@@ -206,21 +345,28 @@ class KostalConnection(ModbusDevice):
         house uses the sum of both, on the house side the meter reads just what the house uses."""
         if management and low_byte(management[METER-MANAGEMENT])==NO_METER: return None
         grid=bounded(self.value(GRID_POWER,'grid'),-1000000,1000000)
-        if grid is None or ac is None: return grid
+        if grid is None: return None
         words=self.optional(self.holdings,HOME,HOME_COUNT,'home')
         parts=[self.number(words,offset) for offset in (0,2,10)] if words else [None]
-        if None in parts: return grid
-        # Exactly 0 W although the house needs something else: an empty answer.
-        if not grid and abs(sum(parts)-ac)>=SIGN_W: return None
-        if abs(ac)>=SIGN_W and abs(grid-sum(parts))<=SAME_W:
+        if ac is not None and None not in parts:
+            used=sum(parts)
+            # Exactly 0 W although the house needs something else: an empty answer.
+            if not grid and abs(used-ac)>=SIGN_W: return None
+            if abs(ac)>=SIGN_W:
+                if abs(grid-used)<=SAME_W: self.meter_fits=False
+                elif abs(grid+ac-used)<=SAME_W: self.meter_fits=True
+        # Once found in the wrong place it stays there until it shows the opposite.
+        if self.meter_fits is False:
             self.problem('grid',GRID_POWER,2,45,'meter_position')
             return None
         return grid
 
-    def read(self,now):
+    def read(self,now,storage=True):
         self.diagnostics['failure']=None
         self.problems.clear()
         self.identity()
+        # First, so that a measurement that fails does not hide it.
+        if storage: self.power_supply(now)
         solar,ac=self.solar(),bounded(self.value(AC_POWER,'inverter_ac'),-1000000,1000000)
         soc=watts=None
         if self.battery:
@@ -253,10 +399,24 @@ class KostalConnection(ModbusDevice):
         return soc,watts,{key:Measurement(value,now if value is not None else None) for key,value in values.items()}
 
     def power_supply(self,now):
-        words=self.optional(self.holdings,STATE,2,'inverter_state')
-        # A small number: one of the two words is 0, whatever their order.
-        if words: self.supply=SUPPLY.get(max(words),self.supply)
-        return PowerSupplyReading(self.supply,now) if self.supply else None
+        if self.supply is None: words=self.optional(self.holdings,STATE,2,'inverter_state')
+        else:
+            # Once it has told, a register that is refused by now is asked again and tells nothing meanwhile.
+            try: words=self.holdings(STATE,2,'inverter_state')
+            except ModbusError as error:
+                if not refused(error): raise
+                words=self.diagnostics['failure']=None
+        # A small number: one of the two words is 0, whatever their order. 0 is off, or an empty answer.
+        state,supply=max(words or (0,)),self.supply
+        if state in SUPPLY: self.supply=PowerSupplyReading(SUPPLY[state],now)
+        elif supply is None or supply.mode=='unknown':
+            # Not on the grid for sure, except where it delivers nothing. Without the register nothing is claimed.
+            if words is not None: self.supply=None if state==STANDBY else PowerSupplyReading('unknown',now)
+        elif supply.mode=='grid':
+            # In standby the inverter delivers nothing, so it is not what supplies the house. Throttled it does: that
+            # goes on with the statement before, but does not renew one that has expired.
+            if state==STANDBY or state==THROTTLED and (now-supply.sample).total_seconds()<SUPPLY_AGE_S:
+                self.supply=replace(supply,sample=now)
 
     def looks_after_itself(self):
         """The inverter charges an empty battery or keeps it up in winter, whatever the limits say."""
@@ -277,7 +437,7 @@ class KostalModbus(BatteryDriver):
         self.timeout_s=values['command_timeout_s']
         if not TIMEOUT_RANGE_S[0]<=self.timeout_s<=TIMEOUT_RANGE_S[1]:
             raise PluginParameterError('Time limit out of range','command_timeout_s')
-        self.renew_s=min(RENEW_S,self.timeout_s/3)
+        self.renew_s=min(RENEW_S,self.timeout_s/2-CYCLE_S)
         self.connection=KostalConnection(values,STORAGE_PRODUCTS)
         self.connection.owner=self
         self.read_diagnostics=self.connection.diagnostics
@@ -290,28 +450,26 @@ class KostalModbus(BatteryDriver):
         # Grid charging is declared, so that a planned one holds the charge instead of ending control.
         self.features=BatteryFeatures(self.enabled,self.enabled,self.enabled)
         self.grid_charge=self.enabled and values['grid_charge_supported']
-        # Kind of the last command (SETPOINT or LIMITS) and when the device may have received it.
-        self.kind=None
-        self.sent_at=self.started=monotonic()
-        # In effect: the limits (charge W, discharge W) and the power of a charge from the grid; None after
-        # a lost answer. 0 once the charge was ended. The limits last asked for differ if the device refused one.
-        self.limits=self.asked=None
-        self.charging=0
-        # What the battery allowed when it was last asked, and its power last read.
-        self.maximum=self.watts=None
-        # Given back, but the last command may still be in effect or on display.
+        self.orders=Orders(self.timeout_s)
+        self.started=monotonic()
+        # Whether the mark of before a restart was taken into account.
+        self.recalled=False
+        # The limits last asked for; they differ from those in effect if the device refused one.
+        self.asked=None
+        # What the battery allowed when it was last asked, whether that was a reading, and its power last read.
+        self.maximum=self.allowed=self.watts=None
+        # Given back, but the last command may still be in effect or on display; the refusal to give back.
         self.returned=False
-        # What the device may still show per register: value -> until when; after a restart it may be anything.
-        self.past={address:{} for address in SETTINGS}
-        self.latest={}
-        self.unsure_until=self.started
-        # Since when the battery power does not follow the command; attempts to charge without effect.
-        self.deviation=None
+        self.refusal=None
+        # Another control was found; the inverter shows something else than was sent.
+        self.foreign=self.mismatch=False
+        # Since when the battery takes nothing although it should, and since when it does something else than
+        # ordered; attempts to charge without effect.
+        self.idle_since=self.excess_since=None
         self.failures=0
         self.retry_at=None
 
     def _written_register(self,address,words):
-        self.sent_at=monotonic()
         self.written(SETTINGS[address],round(self.connection.number(words)))
 
     @property
@@ -328,18 +486,21 @@ class KostalModbus(BatteryDriver):
         self.client.close()
 
     def _read(self,states,now):
-        if self.returned and monotonic()-self.sent_at>=max(self.timeout_s+SETTLE_S,LAG_S):
-            self.returned=False
-            self.hold_limits(False)
-        soc,watts,measurements=self.connection.read(now)
-        supply=self.connection.power_supply(now)
+        if self.returned and monotonic()-self.orders.sent_at>=max(self.timeout_s+SETTLE_S,LAG_S): self._forget()
+        try: soc,watts,measurements=self.connection.read(now)
+        except OSError as error:
+            supply=self.connection.supply
+            if supply is None or supply.mode=='grid' or supply.sample!=now: raise
+            # Backup pauses the control although a measurement fails.
+            partial_read_failure(self,error,'battery')
+            return BatteryReading(None,None,None,power_supply=supply)
         self.watts=watts
         self._watch(watts,soc)
         charge=max(0,watts) if watts is not None else None
         discharge=max(0,-watts) if watts is not None else None
         stamp=now if watts is not None else None
         return BatteryReading(soc,charge,discharge,now if soc is not None else None,stamp,stamp,measurements,
-                              power_supply=supply)
+                              power_supply=self.connection.supply)
 
     def nameplate(self):
         """Size and maximum powers of the battery and whether the inverter measures the grid connection."""
@@ -354,11 +515,11 @@ class KostalModbus(BatteryDriver):
             allowed=[bounded(connection.number(management,MAX_ALLOWED-MANAGEMENT+offset),0,1000000) for offset in (0,2)]
             most=floor(min(max(value or 0 for value in allowed),connection.rated_w or 1000000))
             powers=[most if most>=COLD_W else None]*2
-            ac=connection.value(AC_POWER,'inverter_ac')
+            measured=connection.grid_power(connection.value(AC_POWER,'inverter_ac'),management) is not None
             # Without AC power a meter on the house side reads the same: then nothing is claimed.
-            measured=ac is not None and abs(ac)>=SIGN_W and connection.grid_power(ac,management) is not None
             return BatteryNameplate(round(capacity) if capacity else None,*powers,
-                                    hybrid=not connection.battery_inverter,grid_meter=True if measured else None)
+                                    hybrid=not connection.battery_inverter,
+                                    grid_meter=True if measured and connection.meter_fits else None)
         finally: self.client.close()
 
     @plugin_operation('power_limits')
@@ -368,106 +529,145 @@ class KostalModbus(BatteryDriver):
 
     def _watch(self,watts,soc):
         """Note since when the battery power does not follow the command."""
-        kind=None
-        if watts is not None and self.charging:
-            if watts>=IDLE_W: self.failures=0
+        if watts is None: return
+        now,charge=monotonic(),-(self.orders.get(SETPOINT) or 0)
+        idle,excess=False,self._beyond(watts)
+        if charge:
+            least=min(IDLE_W,charge/2)
             # A nearly full battery takes little power; that is no failure.
-            elif self.charging>EFFECT_MARGIN_W and soc is not None and soc<FULL_SOC: kind='idle'
-        elif watts is not None and self.limits is not None:
-            charge,discharge=self.limits
-            if not -discharge-EFFECT_MARGIN_W<=watts<=charge+EFFECT_MARGIN_W: kind='excess'
-        if kind is None: self.deviation=None
-        elif self.deviation is None or self.deviation[0]!=kind: self.deviation=(kind,monotonic())
+            idle=watts<least and soc is not None and soc<FULL_SOC
+            if watts>=least and not excess: self.failures=0
+        self.idle_since=(self.idle_since or now) if idle else None
+        self.excess_since=(self.excess_since or now) if excess else None
 
-    def _deviates(self,kind,seconds):
-        """True when the battery power has not followed the command for this long."""
-        return self.deviation is not None and self.deviation[0]==kind and monotonic()-self.deviation[1]>=seconds
+    def _beyond(self,watts):
+        """Whether the battery takes or gives more than ordered."""
+        setpoint,charge,discharge=(self.orders.get(address) for address in SETTINGS)
+        # A setpoint overrides the limits.
+        if setpoint is not None: charge,discharge=-setpoint,0
+        return (charge is not None and watts>charge+max(EFFECT_MARGIN_W,charge/10 if setpoint else 0)
+                or discharge is not None and watts<-discharge-EFFECT_MARGIN_W)
+
+    # Commands ------------------------------------------------------------------------------------------------
 
     def _recall(self):
-        """What was commanded before a restart; its time limit counts from the start of this driver."""
-        if self.kind is not None or self.limits_held is False: return
-        # Without knowing the kind neither may follow at once.
-        self.kind=SETPOINT if SETTINGS[SETPOINT] in self.held_settings else LIMITS if self.held_settings else 'unknown'
-        if self.kind==SETPOINT: self.charging=None
-        self.sent_at=self.started
-        self.unsure_until=self.started+LAG_S
+        """What may be in effect from before a restart: what the mark names, anything if it cannot say."""
+        if self.recalled: return
+        self.recalled=True
+        if self.limits_held is not False:
+            named=[address for address,name in SETTINGS.items() if name in self.held_settings]
+            self.orders.recall(named or list(SETTINGS),self.started)
 
-    def _waiting(self,kind):
-        """True while a command of the other kind may be in effect; any write now would keep it alive."""
-        return self.kind not in (None,kind) and monotonic()-self.sent_at<self.timeout_s+SETTLE_S
+    def _settled(self):
+        """Nothing is left to give back. An unreadable memory only counts where control is allowed."""
+        return self.returned or not (self.enabled if self.limits_held is None else self.limits_held)
+
+    def _forget(self):
+        """Nothing of this plugin is left to give back."""
+        self.orders.end()
+        self.returned=self.foreign=self.mismatch=False
+        self.asked=self.refusal=None
+        self.hold_limits(False)
 
     def _due(self):
-        return monotonic()-self.sent_at>=self.renew_s
+        return self.foreign or self.mismatch or monotonic()-self.orders.tried_at>=self.renew_s
 
     def _command(self,address,watts):
         """Send one command. What the release has to give back is stored before."""
-        kind=SETPOINT if address==SETPOINT else LIMITS
-        before,held,returned=self.kind,(self.limits_held,self.held_settings),self.returned
-        if before!=kind or not self.limits_held:
-            self.hold_limits(True,{SETTINGS[SETPOINT]:0} if kind==SETPOINT else
-                             {SETTINGS[key]:value for key,value in zip(LIMITS,self.maximum)})
-        self.kind,self.returned=kind,False
-        try: self.connection.command(address,watts)
+        self.connection.check_writable()
+        held,kept,returned=self.limits_held,self.held_settings,self.returned
+        named={address,*(other for other in SETTINGS if self.orders.may_be(other))}
+        marked={SETTINGS[SETPOINT]:0} if SETPOINT in named else {}
+        if named-{SETPOINT}:
+            marked.update({SETTINGS[limit]:kept.get(SETTINGS[limit],most) for limit,most in zip(LIMITS,self.maximum)})
+        if held is not True or marked!=kept: self.hold_limits(True,marked)
+        self.returned=False
+        try: self.orders.write(address,watts,lambda: self.connection.command(address,watts))
         except ModbusError as error:
             if refused(error):
                 # The device still follows what it had before; an unreadable memory stays marked.
-                self.kind,self.returned=before,returned
-                if held[0] is not None: self.hold_limits(*held)
+                self.returned=returned
+                if held is not None: self.hold_limits(held,kept)
             raise
-        finally:
-            # The former value is on display until this one takes over.
-            for value in (self.latest.get(address,watts),watts): self._remember(address,value)
-            self.latest[address]=watts
+        self.refusal=None
 
-    def _remember(self,address,watts):
-        now=monotonic()
-        self.past[address]={**{value:until for value,until in self.past[address].items() if until>now},watts:now+LAG_S}
-
-    def _former(self,address,watts):
-        """Whether the device may show ``watts`` only because it is late."""
-        now=monotonic()
-        return now<self.unsure_until or any(
-            abs(watts-value)<STEP_W and now<until for value,until in self.past[address].items())
-
-    def _allowed(self,management):
-        """The powers the battery allows; kept for the release."""
-        self.maximum=self.connection.limits(management) or self.connection.fail(
-            'battery_management',MAX_ALLOWED,'The battery reports no power limits','power_limits_invalid',4)
-        # The device may show these instead of a limit, also 0 W for a full battery.
-        for address in LIMITS if management else ():
-            watts=self.connection.number(management,address-MAX_CHARGE+MAX_ALLOWED-MANAGEMENT)
-            if watts is not None: self._remember(address,watts)
-        return self.maximum
-
-    def _check_foreign(self):
-        """Refuse to command a battery that another control drives as well."""
-        connection=self.connection
+    def _check_shown(self):
+        """Compare what the device shows with what was sent. Another control ends the command; what the device
+        has not carried out is sent again, but does not count as done."""
+        connection,orders=self.connection,self.orders
+        self.foreign=self.mismatch=False
         words=connection.twice(
             lambda: connection.optional(connection.holdings,SETPOINT,COMMANDS_COUNT,'other_control'))
+        # This device does not show its commands: only the battery power tells.
         if words is None: return
-        shown=[connection.number(words,address-SETPOINT) for address in SETTINGS]
-        if None in shown: return
-        setpoint,*limits=shown
-        # Once the time limit is over the device shows its own values again instead of those of this plugin.
-        fresh=monotonic()-self.sent_at<self.timeout_s
-        foreign=False
-        if self._former(SETPOINT,setpoint): pass
-        elif self.charging: foreign=fresh and not -self.charging-STEP_W<setpoint<STEP_W
-        elif self.charging==0:
-            # A setpoint the battery follows although this plugin set none.
-            foreign=(abs(setpoint)>=EFFECT_MARGIN_W and self.watts is not None
-                     and abs(self.watts+setpoint)<=EFFECT_MARGIN_W)
-        if fresh and self.limits is not None:
-            # Less than was sent may be the device's own maximum, but not 0 W; all the battery allows is no limit.
-            foreign=foreign or any((value<1 and own>=STEP_W or own+STEP_W<=value<=most-STEP_W)
-                                   and not self._former(address,value)
-                                   for address,own,value,most in zip(LIMITS,self.limits,limits,self.maximum))
-        if foreign:
+        nothing,display=orders.over(),{address:connection.number(words,address-SETPOINT) for address in SETTINGS}
+        for address,watts in display.items():
+            if watts is None: continue
+            # Without a command the device shows 0 W as the setpoint and what the battery allows as the limits.
+            if address==SETPOINT: proof=abs(watts)>=STEP_W
+            else:
+                index=LIMITS.index(address)
+                most=self.maximum[index] if self.allowed[index] is None else self.allowed[index]
+                proof=any(words) and watts<=most-STEP_W
+            whose=orders.shown(address,watts,proof)
+            if whose==OWN: continue
+            if address==SETPOINT: odd,ignored=self._odd_setpoint(watts),False
+            else: odd,ignored=self._odd_limit(address,watts)
+            if odd and whose==EARLIER or ignored: self.mismatch=True
+            elif odd: self.foreign=True
+        if self.foreign:
             connection.fail('other_control',SETPOINT,'The battery is driven by another control','forcible_foreign',
                             COMMANDS_COUNT)
-        if not self.charging and self.limits is None:
+        if nothing:
             # Shown before the first command, so maybe also for a while after it.
-            for address,watts in zip(SETTINGS,shown): self._remember(address,watts)
+            for address,watts in display.items(): orders.note(address,watts,own=False)
+
+    def _odd_setpoint(self,watts):
+        """Whether the setpoint shown is neither that of this plugin nor a leftover."""
+        own=self.orders.get(SETPOINT)
+        # Less may be all the battery takes; more than was sent, or a discharge, is not.
+        if own: return not own-STEP_W<watts<STEP_W
+        # A setpoint the battery follows although this plugin set none.
+        return abs(watts)>=EFFECT_MARGIN_W and self.watts is not None and abs(self.watts+watts)<=EFFECT_MARGIN_W
+
+    def _odd_limit(self,address,watts):
+        """Whether the limit shown is that of another control, and whether it is one the device has on its own."""
+        index,own=LIMITS.index(address),self.orders.get(address)
+        if own is None: return False,False
+        if watts>=own+STEP_W:
+            # What the battery allows is no limit of anybody.
+            if watts<=self.maximum[index]-STEP_W: return True,False
+            return False,self.orders.overdue(address)
+        # Less may be all the device takes, but 0 W only while the battery allows nothing.
+        allowed=self.allowed[index]
+        return watts<1 and own>=STEP_W and (allowed is None or allowed>=STEP_W),False
+
+    def _confirm(self):
+        """The commands were sent, but a success takes more: the inverter has to show and to follow them."""
+        connection,orders=self.connection,self.orders
+        # Another storage may get what this one gives up: a moment to do so, also for a display that is late.
+        deadline=monotonic()+CONFIRM_S
+        while orders.awaited:
+            words=connection.optional(connection.holdings,SETPOINT,COMMANDS_COUNT,'other_control')
+            # Nothing but zeros is an empty answer, not a display.
+            if words is not None and any(words) and orders.obeyed(
+                    {address:connection.number(words,address-SETPOINT) for address in SETTINGS}): break
+            watts=connection.battery_power()
+            if watts is not None and not self._beyond(watts) or connection.looks_after_itself(): break
+            if monotonic()>=deadline:
+                connection.fail('other_control',SETPOINT,'The inverter does not do less yet','readback_mismatch',
+                                COMMANDS_COUNT)
+            sleep(CONFIRM_STEP_S)
+        if self.mismatch:
+            connection.fail('other_control',SETPOINT,'The inverter does not show the commands','readback_mismatch',
+                            COMMANDS_COUNT)
+        if self._lasts(self.excess_since,EFFECT_S) and not connection.looks_after_itself():
+            connection.fail('battery_power',BATTERY_POWER,'The battery power stays beyond the limits',
+                            'readback_mismatch')
+
+    @staticmethod
+    def _lasts(since,seconds):
+        return since is not None and monotonic()-since>=seconds
 
     def _give_up_charging(self,message):
         """Control holds the charge instead until the next attempt, or until the integration is reloaded."""
@@ -478,105 +678,130 @@ class KostalModbus(BatteryDriver):
 
     def _charge(self,watts):
         """Charge the battery with ``watts`` from PV and the grid."""
-        if self.charging and self._deviates('idle',START_S):
+        orders=self.orders
+        charging=-(orders.get(SETPOINT) or 0)
+        if charging and (self._lasts(self.idle_since,START_S) or self._lasts(self.excess_since,EFFECT_S)):
             self._stop_charging()
             self._give_up_charging('The battery does not follow the charging command')
-        if self.limits is not None: self.limits=self.deviation=None  # They end on their own.
-        if self._waiting(SETPOINT): return
+        # A limit goes on with every command; one that would cap the charge is raised.
+        limit=orders.get(MAX_CHARGE)
+        capped=orders.may_be(MAX_CHARGE) and (limit is None or limit<watts)
         # Less power counts at once: the limit of the grid connection may be the reason.
-        if self.charging and not self._due() and 0<=watts-self.charging<STEP_W: return
-        self._check_foreign()
-        before,self.charging=self.charging,None
-        try: self._command(SETPOINT,-watts)
+        if charging and not capped and not self._due() and 0<=watts-charging<STEP_W: return
+        self._check_shown()
+        try:
+            self._command(SETPOINT,-watts)
+            if capped: self._command(MAX_CHARGE,self._full()[0])
         except ModbusError as error:
             if not refused(error): raise
-            self.charging=before
+            # Control holds the charge instead, so a charge that is still in effect has to end first.
+            if orders.may_be(SETPOINT): self._stop_charging()
             self._give_up_charging('The device refuses the charging command')
-        self.charging=watts
+        if not charging: self.idle_since=self.excess_since=None
+
+    def _full(self):
+        """The limits that leave the battery free. It may allow less at the moment than when it was limited."""
+        return [max(most,self.held_settings.get(SETTINGS[address],0)) for address,most in zip(LIMITS,self.maximum)]
+
+    def _end(self,commands):
+        """The last commands. Refused ones raise until the time limit is over, but are not sent again: that might
+        keep alive what has to end."""
+        self._check_shown()
+        if self.refusal is not None: raise self.refusal
+        if not commands: return
+        refusal=None
+        for address,watts in commands:
+            try: self._command(address,watts)
+            except ModbusError as error:
+                if not refused(error): raise
+                refusal=error
+        self.asked=self.idle_since=self.excess_since=None
+        if refusal is not None:
+            self.refusal=refusal
+            raise refusal
 
     def _stop_charging(self):
         """End a charge of this plugin: the battery stands until the time limit is over."""
-        if self.charging==0: return
-        try: self._command(SETPOINT,0)
-        except ModbusError as error:
-            # Nothing repeats the setpoint, so it ends with the time limit.
-            if not refused(error): raise
-        self.charging=0
-        self.deviation=None
+        self._end([(SETPOINT,0)] if self.orders.values[SETPOINT]!=0 else ())
 
     def _limit(self,limits):
         """Set the limits (charge W, discharge W) and repeat them."""
-        if self._waiting(LIMITS): return
-        due=self.limits is None or self._due()
-        if due or any(new!=old and (not new or not old or abs(new-old)>=STEP_W) for new,old in zip(limits,self.asked)):
-            self._check_foreign()
-            effective,refusal=list(self.limits or self.maximum),None
-            self.limits=None
-            for index,(address,watts,most) in enumerate(zip(LIMITS,limits,self.maximum)):
-                try:
-                    self._command(address,watts)
-                    effective[index]=watts
-                except ModbusError as error:
-                    if not refused(error): raise
-                    # Not allowed to do more than before: tried again with the next repetition.
-                    if watts<=effective[index] and watts<=most-STEP_W: refusal=error
-            if refusal is not None: raise refusal
-            self.limits,self.asked=tuple(effective),limits
-        if self._deviates('excess',EFFECT_S) and not self.connection.looks_after_itself():
-            self.connection.fail('battery_power',BATTERY_POWER,'The battery power stays beyond the limits',
-                                 'readback_mismatch')
+        own=[self.orders.get(address) for address in LIMITS]
+        if self.asked is not None and None not in own and not self._due() and not any(
+                new!=old and (not new or not old or abs(new-old)>=STEP_W) for new,old in zip(limits,self.asked)): return
+        self._check_shown()
+        self.asked=refusal=None
+        for address,watts,most,effective in zip(LIMITS,limits,self.maximum,own):
+            try: self._command(address,watts)
+            except ModbusError as error:
+                if not refused(error): raise
+                # Not allowed to do more than before: tried again with the next repetition. That is harmless only as
+                # long as the tighter limit is in effect, or if the battery allows no more anyway.
+                if watts<most and (effective is None or effective>watts): refusal=error
+        if refusal is not None: raise refusal
+        self.asked=limits
 
-    def _give_back(self,maximum):
-        """The last command: from here on nothing is repeated, and the inverter regulates on its own."""
-        if not self.limits_held or self.returned: return
-        if self.kind==SETPOINT: self._stop_charging()
-        else:
-            # Free the battery at once. It may allow less at the moment than when it was limited.
-            own=[max(watts,self.held_settings.get(SETTINGS[address],0)) for address,watts in zip(LIMITS,maximum)]
-            for address,watts in zip(LIMITS,own):
-                try: self._command(address,watts)
-                except ModbusError as error:
-                    # Nothing repeats the limit, so it ends with the time limit.
-                    if not refused(error): raise
-        self.limits=self.deviation=None
+    def _give_back(self):
+        """Leave the battery to the inverter. From here on nothing is repeated."""
+        if self.orders.may_be(SETPOINT): self._stop_charging()
+        elif not self.orders.over(): self._end(zip(LIMITS,self._full()))
         # Forgotten only later: until then a restart has to know what may be in effect or on display.
         self.returned=True
 
-    @plugin_operation('apply')
-    def _apply(self,command,states):
-        self._recall()
+    def _ready(self):
+        """Check whether this inverter may be written to, and what its battery allows."""
         connection=self.connection
-        connection.identity()
-        if command.mode=='grid_charge' and not self.grid_charge_available:
-            raise GridChargeUnavailable('Charging from the grid is switched off or has no effect')
-        if connection.grouped:
-            connection.fail('identity',GROUP_ROLE,'The inverter belongs to a group of devices','device_group')
+        connection.check_writable()
         management=connection.management()
         if management is not None and not connection.over_modbus(management):
             connection.fail('battery_management',CONTROLLED_BY,'The battery is not controlled over Modbus',
                             'external_control_off')
-        maximum=self._allowed(management)
+        self.maximum=connection.limits(management) or connection.fail(
+            'battery_management',MAX_ALLOWED,'The battery reports no power limits','power_limits_invalid',4)
+        first=MAX_ALLOWED-MANAGEMENT
+        self.allowed=[management and connection.number(management,offset) for offset in (first,first+2)]
+        return self.maximum
+
+    @plugin_operation('apply')
+    def _apply(self,command,states):
+        self._recall()
+        # First: whether it can be charged from the grid depends on the kind of inverter.
+        self.connection.check_writable()
+        if command.mode=='grid_charge' and not self.grid_charge_available:
+            raise GridChargeUnavailable('Charging from the grid is switched off or has no effect')
+        maximum=self._ready()
         charge=floor(min(maximum[0],command.charge_w))
-        if command.mode=='grid_charge' and charge>=STEP_W: return self._charge(charge)
-        if self.kind==SETPOINT: self._stop_charging()
-        discharge=0 if command.mode in ('block_discharge','grid_charge') else floor(min(maximum[1],command.discharge_w))
+        discharge=floor(min(maximum[1],command.discharge_w)) if command.mode=='limits' else 0
+        if command.mode=='grid_charge' and charge>=STEP_W: self._charge(charge)
+        # The setpoint of 0 W keeps the battery standing, and any write would keep it alive.
+        elif self.orders.may_be(SETPOINT): self._stop_charging()
         # Without a lower wish the inverter needs no command at all.
-        if all(watts and most-watts<STEP_W for most,watts in zip(maximum,(charge,discharge))): self._give_back(maximum)
+        elif all(watts and most-watts<STEP_W for most,watts in zip(maximum,(charge,discharge))): return self._leave()
         else: self._limit((charge,discharge))
+        self._confirm()
+
+    def _leave(self):
+        """Full power: a limit the inverter does not take back is harmless, it ends on its own."""
+        if self._settled(): return
+        try: self._give_back()
+        except ModbusError as error:
+            if not refused(error): raise
 
     @plugin_operation('release')
     def _release(self,states):
         """Back to the inverter's own regulation; without a command of this plugin nothing is written."""
-        if not self.limits_held or self.returned: return
+        if self._settled(): return
         self._recall()
-        self.connection.identity()
-        management=self.connection.management()
-        if management is not None and not self.connection.over_modbus(management):
-            # Switched back at the inverter: it ignores commands, so nothing of this plugin is in effect.
-            self.limits=self.deviation=None
-            self.charging=0
-            self.hold_limits(False)
-        else: self._give_back(self._allowed(management))
+        try:
+            self._ready()
+            if self.foreign: return self._forget()
+            self._give_back()
+        except ModbusError as error:
+            # Another control has taken over, or the inverter ignores commands.
+            if error.reason in ('forcible_foreign','external_control_off'): return self._forget()
+            # Nothing may be written to this device, but what may be in effect ends on its own.
+            if error.reason in ('device_identity','device_group') and self.orders.over(): return self._forget()
+            raise
 
 
 class KostalInverter(InverterDriver):
@@ -606,7 +831,7 @@ class KostalInverter(InverterDriver):
         finally: self.client.close()
 
     def _read(self,states,now):
-        return InverterReading(self.connection.read(now)[2])
+        return InverterReading(self.connection.read(now,storage=False)[2])
 
 
 PLUGINS=(KostalModbus,KostalInverter)

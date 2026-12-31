@@ -122,8 +122,10 @@ kein Notstromnachweis.
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
 - **Kostal direkt über Modbus:** Der Wechselrichterstatus (Register 56) meldet Netzbetrieb (6, „FeedIn“)
   oder Notstrom (17, „ESB“). Kostal erklärt „ESB“ nicht; dass es den Ersatzstrombetrieb meint, ist
-  **ungeprüft**. Andere Zustände sagen nichts über das Netz; dann gilt die letzte Meldung weiter, nach
-  einem Notstrom also, bis der Wechselrichter wieder einspeist.
+  **ungeprüft**. In Bereitschaft (10) gilt eine Netzmeldung weiter, gedrosselt (7) nur ohne Lücke von zwei
+  Minuten. Alle anderen Zustände, etwa Start, Abschaltung oder Übertemperatur, sagen nichts über das Netz: Nach
+  zwei Minuten ist es „unbekannt“, und die Steuerung pausiert. Ist so ein Zustand oder „gedrosselt“ nach einem
+  Start der erste, pausiert sie sofort. Nach einem Notstrom pausiert sie, bis der Wechselrichter wieder einspeist.
 - **Sungrow direkt über Modbus:** Der Betriebszustand (Register 13000) meldet Netzbetrieb
   (0x0000, 0x0040, 0x8200) oder Notstrom (0x1000, 0x0041). Andere Zustände wie Bereitschaft,
   Warnung, Störung oder externes EMS (auch beim Netzladen des Plugins) sagen dazu nichts aus; dann
@@ -888,8 +890,9 @@ vergleichen, der kleinere gilt. Lässt sich der Zähler gerade sicher dem Netzan
 - Passt die Richtung der AC-Leistung nicht zu PV- und Akkuleistung, fehlt der Wert
   (`sign_conflict`).
 - Wo der Zähler sitzt, ist nicht lesbar. Zeigt er bei mindestens 300 W AC-Leistung genau den
-  Hausverbrauch, misst er im Hauszweig: Dann fehlen Netz- und Hausleistung (`meter_position`), und
-  das Haus braucht eine andere Netzquelle.
+  Hausverbrauch, misst er im Hauszweig: Dann fehlen Netz- und Hausleistung (`meter_position`), bis sich
+  das Gegenteil zeigt, und das Haus braucht eine andere Netzquelle. Die Einrichtung schlägt den Zähler nur
+  vor, wenn sich sein Platz am Netzanschluss gezeigt hat.
 - Besteht eine Antwort nur aus Nullen und passt das nicht zu den übrigen Werten, gilt sie als Lesefehler.
   Eine Leistung von 0 W muss dafür um mindestens 300 W abweichen.
 - Speist ein weiterer Erzeuger ein, etwa ein Balkonkraftwerk, gehört er als eigener
@@ -904,46 +907,62 @@ vergleichen, der kleinere gilt. Lässt sich der Zähler gerade sicher dem Netzan
 | Netzladen | Nur mit `grid_charge_supported`: Sollwert der Akkuleistung (1034, negativ = Laden). Sonst sperrt die Steuerung stattdessen das Entladen und meldet das. |
 | Freigabe | Einmal volle Grenzen oder Sollwert 0 W, danach schreibt das Plugin nichts mehr |
 
-- Das Plugin wiederholt seine Befehle alle 15 s, bei einem Zeitlimit unter 45 s öfter, und sendet
-  Änderungen ab 100 W sowie von und auf 0 W sofort, eine kleinere Ladeleistung beim Netzladen immer.
+- Das Plugin wiederholt seine Befehle im Regeltakt, frühestens nach 15 s, bei einem Zeitlimit unter 52 s
+  früher. So endet ein Befehl nicht, wenn eine einzelne Wiederholung verloren geht. Änderungen ab 100 W sowie
+  von und auf 0 W sendet es sofort, eine kleinere Ladeleistung beim Netzladen immer.
 - Meldet der Wechselrichter Notstrom, pausiert die Steuerung und gibt die Grenzen frei, siehe
   [Notstrombetrieb erkennen](#notstrombetrieb-erkennen).
 - **Bei einem Ausfall regelt der Wechselrichter wieder selbst:** Ohne neuen Befehl enden Grenzen und
   Netzladen mit dem eingestellten Zeitlimit. Nutzer berichten von einzelnen Geräten der ersten und
   zweiten Generation, die danach nicht oder erst nach Minuten zur eigenen Regelung zurückkehrten.
-- **Pause beim Wechsel zwischen Grenzen und Netzladen:** Jeder Befehl verlängert auch den vorigen.
-  Deshalb schreibt das Plugin beim Wechsel für Zeitlimit + 5 s nichts, mit der Vorgabe also gut eine
-  Minute. Das ist kein Fehler und wird nicht gemeldet.
-  - Vor einem Netzladen laufen die bisherigen Grenzen aus, danach regelt der Wechselrichter einige
-    Sekunden selbst.
-  - Nach einem Netzladen steht der Akku bei 0 W, bis das Zeitlimit abgelaufen ist. Danach regelt der
-    Wechselrichter einige Sekunden selbst und **kann dabei entladen, auch wenn EOS das Entladen
-    sperrt**. Erst dann gelten die neuen Grenzen.
-- Ob eine Grenze wirkt, prüft das Plugin an der Akkuleistung: Liegt sie 120 s lang mehr als 300 W
-  darüber, meldet es `readback_mismatch`. Nutzer berichten, dass ein PLENTICORE G3 trotz Sperre mit
-  130 bis 260 W weiter entlädt; das bleibt darunter. Ebenso berichten sie, dass die Entladesperre an
-  einem G2 zeitweise auch das Laden aus PV verhinderte.
-- Lädt der Akku beim Netzladen 180 s lang nicht (unter 95 % Ladestand), beendet das Plugin den
-  Versuch. Danach hält die Steuerung den Ladestand und meldet das. Das Plugin versucht es nach
-  15 Minuten erneut, nach drei Fehlschlägen in Folge erst nach dem Neuladen der Integration.
+- **Pause nach einem Netzladen:** Jeder Befehl verlängert auch den vorigen. Deshalb beendet das Plugin ein
+  Netzladen mit 0 W und schreibt dann für Zeitlimit + 5 s nichts, mit der Vorgabe also gut eine Minute. So
+  lange steht der Akku, auch ohne Laden aus PV. Danach regelt der Wechselrichter einige Sekunden selbst und
+  **kann dabei entladen, auch wenn EOS das Entladen sperrt**. Erst dann gelten die neuen Grenzen. Das ist kein
+  Fehler und wird nicht gemeldet.
+- Ein Netzladen beginnt dagegen sofort. Die bisherigen Grenzen laufen dabei weiter; eine Ladegrenze, die es
+  bremsen würde, hebt das Plugin dabei an. Kostal beschreibt Sollwert und Grenzen als getrennte Register;
+  dass der Wechselrichter beide zugleich befolgt, ist **an keinem Gerät geprüft**.
+- Ein neuer Befehl gilt erst als ausgeführt, wenn der Wechselrichter ihn zeigt oder der Akku nicht mehr tut als
+  verlangt. Das Plugin wartet darauf bis zu 5 s und meldet sonst `readback_mismatch`. So lange bekommt kein
+  zweiter Speicher die Leistung, die dieser abgeben soll. Hält das länger als 30 s an, endet die Steuerung mit
+  einem Hinweis.
+- Ob ein Befehl weiter wirkt, prüft das Plugin zweifach: Zeigt der Wechselrichter 90 s nach dem Senden noch einen
+  früheren Befehl oder keine Grenze, oder liegt die Akkuleistung 120 s lang mehr als 300 W über der Grenze,
+  meldet es `readback_mismatch` und sendet den Befehl weiter. Nutzer berichten, dass ein PLENTICORE G3
+  trotz Sperre mit 130 bis 260 W weiter entlädt; das bleibt darunter. Ebenso berichten sie, dass die
+  Entladesperre an einem G2 zeitweise auch das Laden aus PV verhinderte.
+- Lädt der Akku beim Netzladen 180 s lang nicht (unter 95 % Ladestand), entlädt er stattdessen 120 s lang mit
+  mehr als 300 W oder lädt er deutlich stärker als verlangt, beendet das Plugin den Versuch. Danach hält die
+  Steuerung den Ladestand und meldet das. Das Plugin versucht es nach 15 Minuten erneut, nach drei
+  Fehlschlägen in Folge erst nach dem Neuladen der Integration.
+- Lehnt der Wechselrichter das Ende eines Netzladens ab, meldet das Plugin den Fehler, bis das Zeitlimit
+  abgelaufen ist, und schreibt so lange nichts mehr. Ebenso, wenn er bei der Freigabe die vollen Grenzen ablehnt.
 - In Dänemark und zeitweise in Österreich sperrt der Wechselrichter laut Kostal den Sollwert 1034.
   Dort ist kein Netzladen möglich; die Grenzen sind davon nicht betroffen.
 - Erkennt das Plugin vor dem Schreiben eine fremde Steuerung, schreibt es nicht und meldet
   `forcible_foreign`: wenn jemand seine Grenzen auf 0 W oder einen höheren Wert geändert oder seinen
-  Sollwert ersetzt hat oder der Akku einem fremden Sollwert folgt. Nicht jede fremde Änderung ist so
-  zu erkennen. Zeigt der Wechselrichter einen Wert, den das Plugin in den letzten 90 s selbst gesendet
-  hat, hält es das für eine verspätete Anzeige; nach einem Neustart gilt das 90 s lang für jeden Wert.
+  Sollwert ersetzt hat oder der Akku einem fremden Sollwert folgt. Auch bei der Freigabe überschreibt es
+  den fremden Befehl nicht. Nicht jede fremde Änderung ist so zu erkennen, etwa keine strengere Grenze über
+  0 W und keine Leistung, die das Plugin selbst in den letzten gut zehn Minuten gesendet hatte. Zeigt der
+  Wechselrichter einen Wert, den das Plugin in den letzten 90 s ersetzt hat, hält es das für eine
+  verspätete Anzeige. Nach einem Neustart während der Steuerung gilt das für jeden Wert, solange ein
+  früherer Befehl noch wirken oder verspätet angezeigt werden kann.
 - Lehnt der Wechselrichter eine höhere Grenze ab, bleibt die bisherige, und das Plugin versucht es bei der
   nächsten Wiederholung erneut. Lehnt er eine niedrigere ab, endet die Steuerung mit einem Hinweis.
 - Ein Wechselrichter in einem Verbund mehrerer Geräte (Register 1545) lässt sich nur lesen; ein Befehl
-  endet mit `device_group`.
+  endet mit `device_group`. Auch die Freigabe schreibt dort nichts, ebenso wenig, wenn unter der Adresse
+  inzwischen ein Gerät antwortet, das kein PLENTICORE ist: Frühere Befehle enden mit dem Zeitlimit. Das prüft
+  das Plugin nach jeder neuen Verbindung, bevor es schreibt.
+- Weiß das Plugin nach einem Neustart nicht mehr, was es zuletzt gesendet hat, sendet es 0 W, falls das
+  Zeitlimit noch laufen kann, und wartet wie nach einem Netzladen.
 - Ob der Wechselrichter die drei Register dauerhaft speichert, sagt Kostal nicht. Der Schreibmonitor
   zählt sie deshalb mit und warnt im Log, weil sie öfter als 48 Mal am Tag kommen.
 
 Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.
 
 Quellen: Kostal, „Interface description MODBUS (TCP) & SunSpec with control information“, Revision
-2.10. Die Wahl der Steuerregister und die Pause beim Wechsel folgen
+2.10. Die Wahl der Steuerregister und die Pause nach einem Netzladen folgen
 [evcc](https://github.com/evcc-io/evcc) (MIT).
 
 ## Sungrow-Hybridwechselrichter über Modbus TCP
