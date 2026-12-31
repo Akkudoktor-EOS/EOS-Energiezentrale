@@ -44,9 +44,9 @@ from .config_logging import configuration_failure, configuration_success
 from .device_pages import (
     APPLIANCE_DEFAULTS, CAR_PLATFORMS, CONTROL_NEEDS, HINTS, HOST_PLATFORMS, HYBRID, HYBRID_KEYS, INVERTER_SECTION, MAPPED, MODES,
     PLUGIN_PLATFORMS, PLUGIN_TOPOLOGY, SEPARATE, STYLE_KEYS, TOPOLOGIES, TOPOLOGY_ANSWERS, WALLBOX_CONTROLS, Hint,
-    affinity, appliance_hint, best_entity, candidates, control_styles, current_style, entity_values, inverter_fields,
-    on_device, page_fields, power_layout, same_device, sibling, style_fields, suggest_fields, suggest_mode_map,
-    uses_mapping,
+    affinity, appliance_hint, asked_powers, best_entity, candidates, control_styles, current_style, entity_values,
+    inverter_fields, on_device, page_fields, power_layout, same_device, sibling, style_fields, suggest_fields,
+    suggest_mode_map, uses_mapping,
 )
 from .energy_prefs import async_suggestions
 from .menus import show_menu
@@ -427,6 +427,8 @@ class StorageFlow(DeviceFlow):
     hidden = ()
     # Plugins of the chosen maker when Home Assistant cannot tell which one fits.
     fitting = ()
+    # A password typed on a page that was rejected for another field: the form never shows it again.
+    typed = None
     # Address that did not answer; sent again it is taken as it is.
     unreachable = None
     # Address of an inverter with a battery; sent again it is taken as it is.
@@ -656,7 +658,7 @@ class StorageFlow(DeviceFlow):
         active = [style for style in styles if style.key != 'observe']
         errors, submitted = {}, None
         if user_input is not None:
-            submitted = plugin_input(factory, user_input, shown, self.hidden)
+            submitted = self.page_input(user_input, shown)
             name = str(user_input.get('name', '')).strip()
             size = numeric(user_input.get('capacity_kwh'))
             section_values = user_input.get(ADVANCED) if isinstance(user_input.get(ADVANCED), dict) else {}
@@ -683,8 +685,10 @@ class StorageFlow(DeviceFlow):
                 elif not errors:
                     self.data = data
                     self.sequence = True
-                    if any(field.kind in ('entity', 'password')
-                           for style in active for field in style_fields(factory, style)) or len(active) > 1:
+                    # A password or a number without a default, e.g. the limits after a release, is as necessary as an entity.
+                    if len(active) > 1 or any(field.kind in ('entity', 'password')
+                                              or field.kind != 'boolean' and field.default is None
+                                              for style in active for field in style_fields(factory, style)):
                         return await self.control_pages(active)
                     # Nothing to ask: the device is controlled as its plugin does, with the control switch off.
                     data['parameters'].update(dict(active[0].fixed) if active else {})
@@ -741,6 +745,24 @@ class StorageFlow(DeviceFlow):
             return {}
         self.unreachable = host, port
         return {'host': 'device_unreachable'}
+
+    def page_input(self, user_input, shown):
+        """The values of a submitted page; a password left empty keeps the one typed before or the stored one."""
+        values = keep_secrets(self.factory, plugin_input(self.factory, user_input, shown, self.hidden),
+                              self.data['parameters'], self.typed)
+        self.typed = typed_secrets(self.factory, {**self.data['parameters'], **values}, self.typed)
+        return values
+
+    def entered_powers(self, submitted):
+        """The powers entered for the control as those EOS plans with, instead of an estimate from the size or of the
+        ones entered here before. Others are a limit of the user and stay."""
+        replaced = {round((self.data.get('capacity_wh') or 0) * POWER_PER_SIZE)}
+        before, powers = self.data['parameters'], {}
+        for key, field in asked_powers(self.factory).items():
+            power = numeric(submitted.get(field))
+            if power and self.data.get(key) and self.data[key] in {*replaced, round(numeric(before.get(field)) or 0)}:
+                powers[key] = round(power)
+        return powers
 
     async def misplaced(self, data):
         """A field error when a PV inverter says that it has a battery: as a storage EOS plans with it.
@@ -882,7 +904,7 @@ class StorageFlow(DeviceFlow):
         if user_input is not None:
             # The values of the storage's own inverter sit in a collapsed section; one not sent stays as it was.
             extra = user_input.get(INVERTER_SECTION)
-            submitted = plugin_input(factory, user_input, shown, self.hidden)
+            submitted = self.page_input(user_input, shown)
             if isinstance(extra, dict):
                 submitted.update(plugin_input(factory, extra, inverter))
                 grid = extra.get('grid_source', grid) is True
@@ -896,7 +918,10 @@ class StorageFlow(DeviceFlow):
                     self.data = data
                     return await self.async_step_control()
             else:
-                errors, result = self.duplicate(data) or await self.misplaced(data), None
+                # No page follows for a storage that is only read: this one asks whether it answers.
+                asked = self.sequence and self.kind == 'battery'
+                errors, result = self.duplicate(data) or asked and await self.unanswered(data) \
+                    or await self.misplaced(data), None
                 if not errors:
                     errors, result = await self.complete(data, (*shown, *inverter))
                 if result is not None:
@@ -960,8 +985,9 @@ class StorageFlow(DeviceFlow):
             # Nothing to enter (e.g. "only show"): the choice saves the device.
             user_input = {}
         if user_input is not None:
-            submitted = plugin_input(factory, user_input, shown)
-            data = {**self.data, 'parameters': {**self.data['parameters'], **dict(style.fixed), **submitted}}
+            submitted = self.page_input(user_input, shown)
+            data = {**self.data, **self.entered_powers(submitted),
+                    'parameters': {**self.data['parameters'], **dict(style.fixed), **submitted}}
             if uses_mapping(factory, style):
                 errors = page_errors(factory, data['parameters'], shown)
                 if not errors:
