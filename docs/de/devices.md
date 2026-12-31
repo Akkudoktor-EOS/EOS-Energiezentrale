@@ -604,6 +604,11 @@ per Modbus TCP. Messwerte von Wechselrichter, Akku und Huawei-Netzzähler brauch
 keine zusätzliche HA-Integration; die Akkusteuerung ist optional.
 [Voraussetzungen, Einrichtung und Grenzen](../PLUGINS.md#huawei-sun2000-mit-luna2000-über-modbus-tcp).
 
+Für **KSTAR** KSE, BluE-S und E8KT bis E12KT gibt es eine lokale Anbindung über einen Umsetzer von RS485 auf Modbus TCP;
+der WLAN-Stick geht nicht. Sie kann optional Laden und Entladen begrenzen, aber nicht aus dem Netz laden. Bisher nur mit einem
+Emulator geprüft, nicht an einem echten Gerät.
+[Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#kstar-über-modbus-tcp).
+
 Für **SMA** (Hybrid-, Batterie- und PV-Wechselrichter) gibt es eine lokale Anbindung per
 Modbus TCP. Beim Speicher kann sie optional Laden und Entladen begrenzen und, getrennt
 erlaubt, aus dem Netz laden (kurz an einem Sunny Tripower Smart Energy geprüft).

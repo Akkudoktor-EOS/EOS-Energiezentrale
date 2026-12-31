@@ -14,6 +14,7 @@ wird die Tabelle angepasst.
 | NRGkick Gen2 local JSON API | `nrgkick_local` | ✅ An echter Hardware bestätigt | NRGkick Gen2 im Dauerbetrieb der Entwicklungsanlage, zusammen mit Fronius GEN24 |
 | Huawei SUN2000 with LUNA2000 / Modbus TCP | `huawei_modbus` | 🧪 Im Praxistest | SUN2000 mit LUNA2000 über SDongle; Steuerung stabil, vereinzelte Timeouts des SDongle ([#98](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/98)). Zweite Anlage im Aufbau: SUN2000 10 kWp mit 10-kWh-Akku |
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
+| KSTAR KSE, BluE-S, E-KT / Modbus TCP gateway | `kstar_modbus` | Emulator | Hardwaretest steht aus |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
@@ -115,6 +116,9 @@ kein Notstromnachweis.
   die obige URL direkt am Wechselrichter öffnen und `Head.Status`,
   `Head.Timestamp` und `Body.Data.Site` prüfen. Ein ausgefallener Smart Meter
   verhindert die Erkennung eines gültigen `BackupMode: true` nicht.
+- **KSTAR direkt:** Der Betriebszustand (Register `3046`) meldet 3 für Inselbetrieb und 2, 4 oder 6 für
+  Netzbetrieb. Bei anderen Werten (Bereitschaft, Störung) gilt die letzte dieser
+  Meldungen weiter; vor der ersten gibt das Plugin keinen Status aus.
 - **Victron GX direkt:** Register 826 (`/Ac/ActiveIn/Source`) liefert
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
@@ -664,6 +668,107 @@ Steuerung sind Vorzeichen, erzwungene Ladung und deren Dauer sowie die Rückgabe
 am Gerät zu bestätigen.
 
 Quelle: Huawei, „Solar Inverter Modbus Interface Definitions“ (SUN2000).
+
+## KSTAR über Modbus TCP
+
+Das Plugin `kstar_modbus` liest KSTAR-Hybridwechselrichter lokal über ein Gateway an ihrem RS485-Anschluss. Auf Wunsch begrenzt oder
+sperrt es Laden und Entladen; ab Werk ist das aus, dann schreibt es nichts. Es ist nur mit einem lokalen Geräteemulator geprüft, **ein
+Hardwaretest steht aus**.
+
+Welches Gerät antwortet, erkennt das Plugin am Modellcode (`3045`), an der Akkuart (`3062`) und daran, dass es einen Modellnamen nennt (`3200`):
+
+| Modellcode | Lesen | Steuern |
+| --- | --- | --- |
+| 0 bis 8: KSE, einphasig, 2 bis 6 kW | ja | ja |
+| 9, 11, 12, 14, 15, 17, 18: BluE-S, einphasig, 3 bis 6 kW | ja | ja |
+| 32 bis 34: E10KT, E8KT, E12KT, dreiphasig | ja | ja |
+| Übrige bis 47 | ja, ohne Gerätebericht | nein |
+| Andere | nein | nein |
+
+Für PV-Wechselrichter von KSTAR (KSG, BluE-G) ist das Plugin nicht gedacht. Ob es sie sicher ablehnt, ist nicht geprüft.
+
+**Voraussetzungen**
+
+- **Ein Umsetzer von RS485 auf Modbus TCP** (9600 Baud, 8N1), einphasig an der Buchse CT/METER, dreiphasig an METER/DRY. Der
+  WLAN-Stick des Wechselrichters spricht meist Solarman V5 auf Port 8899; das kann das Plugin nicht.
+- Kein zweites Programm auf derselben RS485-Leitung.
+- Zum Steuern die Betriebsart **Eigenverbrauch** und einen Lithium-Akku. In einer anderen Betriebsart lehnt das Plugin ab (`storage_mode`).
+- Ein im Wechselrichter eingestelltes **Laden aus dem Netz nach Zeit ausschalten**: Das Plugin ändert es nicht und erkennt es nicht.
+- Für Netz- und Hauswerte Stromwandler oder Zähler am Netzanschluss, die am Wechselrichter eingerichtet sind.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Umsetzers. |
+| `port` | Modbus-TCP-Port, Vorgabe 502. |
+| `unit_id` | Modbus-Adresse des Wechselrichters, Vorgabe 1. |
+| `grid_meter_enabled` | Netz- und Hauswerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+| `remote_control` | Steuerung erlauben, Vorgabe aus. |
+
+Die Einrichtung fragt zuerst die Adresse und liest dann die größte Lade- und Entladeleistung vom Gerät. Die Größe des Akkus meldet es für
+Lithium-Akkus nicht; sie ist von Hand einzutragen. Ebenso die Leistung, wenn der Akku gerade weniger als die Hälfte der Nennleistung
+erlaubt, etwa weil er kalt, voll oder leer ist.
+
+**Messwerte** (Funktionscode 4; dreiphasig ist es jeweils die Summe der Phasen)
+
+| Wert | Register |
+| --- | --- |
+| Ladestand | `3066`, 0,1 % |
+| Akkuleistung | `3065`, Entladen positiv; das Plugin dreht das Vorzeichen um |
+| PV-Leistung | `3024` plus `3025` |
+| AC-Leistung | `3126` (dreiphasig auch `3130`, `3134`); im Inselbetrieb der Notstromausgang `3137` (`3140`, `3143`) |
+| Netzleistung | `3100` (dreiphasig auch `3104`, `3108`), Einspeisung positiv; das Plugin dreht das Vorzeichen um |
+| Hausverbrauch | PV-Leistung minus Laden plus Entladen plus Netzleistung |
+| Höchstwerte des Akkus | Akkuspannung `3063` mal erlaubter Strom `3070` (Laden) und `3071` (Entladen), höchstens die Nennleistung des Modells |
+
+- **Die Vorzeichen nennt KSTAR nicht.** Sie stammen aus einem freien Projekt und einem Bericht zu einem Gerät. Das Plugin prüft sie:
+  Widerspricht die Richtung des Akkus (`3048`) ab 300 W dem Vorzeichen seiner Leistung, fehlt die Akkuleistung, und das Plugin steuert
+  nicht. Passt der Hausverbrauch, den der Wechselrichter meldet (`3144`), nur zum umgekehrten Vorzeichen der Netzleistung, fehlen
+  Netzleistung und Hausverbrauch. Beides heißt `sign_conflict`.
+- Ist die Akkuspannung 0, fehlen Ladestand und Akkuleistung, statt 0 anzuzeigen.
+
+**Steuerung** (`remote_control`)
+
+| Befehl | Wirkung |
+| --- | --- |
+| Volle Grenzen, Freigabe | Die Grenzen, die vor der Steuerung am Gerät standen |
+| Entladen sperren | Entladeleistung `3078` auf 0 %; das Laden begrenzt das Plugin dabei nicht |
+| Begrenzte Lade- oder Entladeleistung | Ladeleistung `3079` und Entladeleistung `3078`, auf ganze Prozent abgerundet |
+| Netzladen | Nicht möglich. Die Steuerung sperrt stattdessen das Entladen und meldet das. |
+
+- **Warum kein Netzladen:** Bei eingeschalteter Fernsteuerung lädt der Wechselrichter mit dem Sollwert 0 W nach einem Bericht mit voller
+  Kraft aus dem Netz, und nach einem Ausfall von Home Assistant würde das nichts beenden. Die Register dafür (`3267`, `3270`) schreibt
+  das Plugin nie. Die beiden Grenzen brauchen die Fernsteuerung nicht; bei einem Ausfall bleiben sie stehen und lösen kein Laden aus.
+- KSTAR nennt nicht, worauf sich 100 % beziehen. Das Plugin nimmt die Nennleistung an. Ist es weniger, bleibt der Akku unter der
+  gewünschten Leistung.
+- Den Eigenverbrauch regelt der Wechselrichter selbst. Das Plugin schreibt eine Grenze, die nicht 0 und nicht voll ist, erst ab
+  5 % der Nennleistung Änderung neu. Ob das Gerät die Grenzen dauerhaft speichert, nennt KSTAR nicht; das Plugin geht davon aus.
+- Eine Grenze ab 85 % dessen, was der Akku gerade kann, gilt als keine Grenze.
+- **Die Grenzen haben keine Ablaufzeit.** Fällt Home Assistant bei gesperrtem Entladen aus, bleibt es gesperrt, bis Home
+  Assistant wieder läuft. Das Plugin merkt sich die früheren Werte über einen Neustart hinweg und schreibt sie bei der Freigabe zurück.
+  Stand eine Grenze vorher auf 0, schreibt es 100 % zurück. Ist der Merker nicht lesbar, ändert die Freigabe nichts und meldet
+  `power_limits_invalid`; dann die Grenzen am Gerät prüfen.
+- Zeigt der Wechselrichter eine Grenze zwei Minuten nach dem Schreiben noch nicht, schreibt das Plugin sie bis zu dreimal neu, meldet
+  das dann (`settings_unconfirmed`) und versucht es während der Steuerung nur noch alle sechs Stunden, nach der Freigabe gar nicht mehr.
+- Lehnt der Wechselrichter eine höhere Grenze ab, läuft die Steuerung mit der niedrigeren weiter. Bremst die den Akku, setzt das
+  Plugin so viel, wie er gerade kann, und versucht den abgelehnten Wert bald wieder, nach jeder weiteren Ablehnung später, höchstens
+  nach einer Minute. Sonst versucht es ihn nach fünf Minuten wieder.
+- Überschreitet der Akku eine Grenze um mehr als 300 W, sendet das Plugin sie nach 75 s noch einmal. Nach 150 s meldet es
+  `readback_mismatch`, und die Steuerung endet, wenn das anhält. Nahe am kleinsten Ladestand darf der Wechselrichter den Akku von selbst
+  nachladen.
+- **Nur ein Regler:** Ist die Fernsteuerung (`3270`) oder das erzwungene Laden und Entladen (`3086`) an oder ändert etwas anderes
+  die Grenzen, lehnt das Plugin ab (`forcible_foreign`).
+- Parallel geschaltete Wechselrichter (`3274`) steuert das Plugin nicht (`remote_control_unsupported`), ebenso Modelle, die es laut Tabelle
+  nur liest, und Bleiakkus (`control_unsupported`).
+- Einspeisen aus dem Akku und die Einspeisesperre bietet das Plugin nicht an.
+
+**Offen bis zum Test am Gerät:** ob die Grenzen im Eigenverbrauch wirken und PV-Strom bei gesperrtem Entladen weiter lädt, ob der Akku bei
+gesperrtem Entladen im **Notstrombetrieb** trotzdem das Haus versorgt (solange das offen ist, sollte sich niemand darauf verlassen), worauf
+sich 100 % beziehen und die Vorzeichen an dreiphasigen Geräten.
+
+Quellen: KSTAR, „Hybrid Inverter MODBUS RS485 Communication Protocol“ V2.9.1 (Register, Einheiten, Modellcodes; nur Zahlen übernommen);
+[ha-solarman](https://github.com/davidrapan/ha-solarman) (MIT) zu Registern und Vorzeichen; Berichte von Nutzern aus der
+[Homey-Community](https://community.homey.app/t/kstar-blue-s-thuisaccu-lokaal-uitlezen-en-sturen-met-homey-pro/162431) und
+[sem-community #1158](https://github.com/traktore-org/sem-community/issues/1158).
 
 ## SMA über Modbus TCP
 

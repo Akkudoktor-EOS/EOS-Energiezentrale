@@ -58,7 +58,8 @@ DIRECTED_POWER = ('charge_power', 'discharge_power')
 # The entities the generic wallbox is controlled with; without them it is only measured, so they are collapsed.
 WALLBOX_CONTROLS = {'generic': ('enable', 'current', 'phases', 'phase_switching')}
 # What each storage plugin knows about "Hängen PV und Speicher an einem Gerät?"; others are asked.
-PLUGIN_TOPOLOGY = {'huawei_modbus': 'hybrid', 'deye_modbus': 'hybrid', 'fronius': 'hybrid', 'fronius_modbus': 'hybrid',
+PLUGIN_TOPOLOGY = {'huawei_modbus': 'hybrid', 'deye_modbus': 'hybrid', 'kstar_modbus': 'hybrid',
+                   'fronius': 'hybrid', 'fronius_modbus': 'hybrid',
                    'solarassistant': 'hybrid', 'solaredge_ha': 'hybrid', 'victron_ha': 'separate', 'victron_gx': 'separate', 'victron_modbus': 'separate'}
 # Values a storage's own inverter may report instead of the house values (PV, AC output, grid); collapsed on the
 # measurements page of a storage and never suggested. A Victron following a grid setpoint needs its grid sensor.
@@ -108,6 +109,8 @@ CONTROL_STYLES = {
                       ControlStyle('remote', (('remote_control', True),), ('grid_discharge_supported',))),
     'deye_modbus': (ControlStyle('observe', (('remote_control', False),)),
                     ControlStyle('remote', (('remote_control', True),), ('grid_discharge_supported',))),
+    'kstar_modbus': (ControlStyle('observe', (('remote_control', False),)),
+                     ControlStyle('remote', (('remote_control', True),), ())),
     'sma_modbus': (ControlStyle('observe', (('remote_control', False),)),
                    ControlStyle('remote', (('remote_control', True),), ('grid_charge_supported',))),
     'fronius_modbus': (ControlStyle('remote', (), ('grid_discharge_supported',)),),
