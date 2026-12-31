@@ -440,6 +440,10 @@ class StorageFlow(DeviceFlow):
     used_again = None
     # What the device said about itself (``BatteryNameplate``), None: not asked or no answer.
     nameplate = None
+    # Address and password it was asked with (``reached_with``).
+    nameplate_of = None
+    # Powers of a new storage taken from its size, because neither the user nor the device named them.
+    estimated = frozenset()
 
     def __init__(self):
         super().__init__()
@@ -534,27 +538,34 @@ class StorageFlow(DeviceFlow):
     async def async_step_address(self, user_input=None):
         """The address of a storage that says its key data itself, with the devices found; then it is asked for them.
 
-        Port and unit are on this page as well: behind a Modbus proxy the device answers only there."""
+        Port and unit are on this page as well: behind a Modbus proxy the device answers only there. So is a password it
+        does not answer without."""
         if not self.data.get('plugin'):
             return await self.async_step_user()
         factory = self.factory
-        shown = tuple(field for field in factory.configuration if field.key in ('host', 'port', 'unit_id'))
+        shown = self.address_fields()
         errors, values = {}, self.data['parameters']
         if user_input is not None:
-            values = {**values, **plugin_input(factory, user_input, shown),
+            values = {**values, **self.page_input(user_input, shown),
                       'host': str(user_input.get('host') or '').strip()}
             data = {**self.data, 'parameters': values}
             errors = (page_errors(factory, values, shown) or self.refused(values, shown) or self.in_use(values['host'])
                       or await self.unanswered(data))
             if not errors:
                 self.data = data
-                await self.ask_nameplate()
+                await self.ask_nameplate(data)
+                self.use_nameplate()
                 return await self.ask_topology()
         self.sequence = True
         fields = await self.with_addresses(plugin_fields(factory, values, shown, {}, (), None), values)
         if user_input is None and self.found_in_use and not self.found_addresses[1]:
             errors = {'base': 'device_configured'}
         return self.async_show_form(step_id='address', data_schema=FoldedSchema(fields), errors=errors, last_step=False)
+
+    def address_fields(self):
+        """The fields without which the device does not answer."""
+        return tuple(field for field in self.factory.configuration if field.key in ('host', 'port', 'unit_id')
+                     or field.kind == 'password' and field.required)
 
     def refused(self, values, shown):
         """The error of a field of this page that the plugin itself does not take, e.g. a port of 70000."""
@@ -567,16 +578,47 @@ class StorageFlow(DeviceFlow):
         configuration_success(self, 'device_address')
         return {}
 
-    async def ask_nameplate(self):
-        """Fill the key data with what the device says; without an answer they are asked for as usual."""
-        factory, parameters = self.factory, self.data['parameters']
+    async def ask_nameplate(self, data):
+        """Ask the device for its key data; not while its plugin still needs a field of a later page."""
+        factory, address = self.factory, self.reached_with(data)
 
         def ask():
             try:
-                return factory(None, configured(factory, parameters)).nameplate()
-            except (OSError, ValueError, TypeError, KeyError):
-                return None
-        self.nameplate = plate = await self.hass.async_add_executor_job(ask)
+                return factory(None, configured(factory, data['parameters'])).nameplate(), None
+            except (OSError, ValueError, TypeError, KeyError) as error:
+                return None, error
+        self.nameplate, self.nameplate_of = None, address
+        if address:
+            self.nameplate, error = await self.hass.async_add_executor_job(ask)
+            # The user is asked for the key data instead; only the log says why.
+            if error is None:
+                configuration_success(self, 'device_nameplate')
+            else:
+                configuration_failure(self, 'device_nameplate', error, factory.info.identifier)
+
+    def reached_with(self, data):
+        """Address and password of the device, None while its plugin needs a field of a later page."""
+        try:
+            values = configured(self.factory, data['parameters'])
+        except (ValueError, TypeError, KeyError):
+            return None
+        return [values.get(field.key) for field in self.address_fields()]
+
+    async def measures_grid(self, data):
+        """Whether the storage says that it measures the house connection, which nothing else does so far."""
+        if not self.factory.says_nameplate or self.grid_known():
+            return False
+        # What it said stands for this address and password only.
+        if self.reached_with(data) != self.nameplate_of:
+            # One that did not answer a moment ago is not waited for again.
+            if self.endpoint(data) == self.unreachable:
+                return False
+            await self.ask_nameplate(data)
+        return bool(self.nameplate and self.nameplate.grid_meter)
+
+    def use_nameplate(self):
+        """Fill the key data with what the device says; without an answer they are asked for as usual."""
+        plate = self.nameplate
         if plate is None:
             return
         said = {key: getattr(plate, key) for key in ('capacity_wh', 'charge_w', 'discharge_w')}
@@ -672,7 +714,9 @@ class StorageFlow(DeviceFlow):
                 for key in ('charge', 'discharge'):
                     power = numeric(section_values.get(f'{key}_kw'))
                     said = getattr(self.nameplate, f'{key}_w', None)
-                    data[f'{key}_w'] = round(power * 1000 if power and power > 0 else said or size * POWER_PER_SIZE * 1000)
+                    named = power * 1000 if power and power > 0 else said
+                    data[f'{key}_w'] = round(named or size * POWER_PER_SIZE * 1000)
+                    self.estimated = self.estimated - {f'{key}_w'} if named else self.estimated | {f'{key}_w'}
                 if not data.get('id'):
                     data['id'] = slug(name, self.taken_ids((STORAGE, INVERTER)), 'device')
                 errors = page_errors(factory, data['parameters'], shown, self.hidden) or self.duplicate(data) \
@@ -735,16 +779,20 @@ class StorageFlow(DeviceFlow):
         """A field error when a storage with its own network address does not answer there.
 
         The same address and port sent again are taken: the device may just be switched off right now."""
-        parameters = data['parameters']
-        host = parameters.get('host')
-        if not host or not any(field.key == 'host' for field in self.factory.configuration):
+        if not data['parameters'].get('host') or not any(field.key == 'host' for field in self.factory.configuration):
             return {}
-        port = int(numeric(parameters.get('port')) or next(
-            (field.default for field in self.factory.configuration if field.key == 'port'), 502))
+        host, port = self.endpoint(data)
         if (host, port) == self.unreachable or await self.hass.async_add_executor_job(answers, host, port):
             return {}
         self.unreachable = host, port
         return {'host': 'device_unreachable'}
+
+    def endpoint(self, data):
+        """Address and port of the device, the port as its plugin presets it."""
+        parameters = data['parameters']
+        port = numeric(parameters.get('port')) or next(
+            (field.default for field in self.factory.configuration if field.key == 'port'), 502)
+        return parameters.get('host'), int(port)
 
     def page_input(self, user_input, shown):
         """The values of a submitted page; a password left empty keeps the one typed before or the stored one."""
@@ -755,12 +803,15 @@ class StorageFlow(DeviceFlow):
 
     def entered_powers(self, submitted):
         """The powers entered for the control as those EOS plans with, instead of an estimate from the size or of the
-        ones entered here before. Others are a limit of the user and stay."""
-        replaced = {round((self.data.get('capacity_wh') or 0) * POWER_PER_SIZE)}
+        ones entered here before. Others are a limit of the user and stay, as do all when nothing new is entered here.
+
+        A saved storage does not say whether a power was estimated; there it is one that fits the size."""
+        guess = round((self.data.get('capacity_wh') or 0) * POWER_PER_SIZE)
         before, powers = self.data['parameters'], {}
         for key, field in asked_powers(self.factory).items():
-            power = numeric(submitted.get(field))
-            if power and self.data.get(key) and self.data[key] in {*replaced, round(numeric(before.get(field)) or 0)}:
+            power, last = numeric(submitted.get(field)), numeric(before.get(field))
+            estimated = key in self.estimated if self.subentry is None else self.data.get(key) == guess
+            if power and power != last and self.data.get(key) and (estimated or self.data[key] == round(last or 0)):
                 powers[key] = round(power)
         return powers
 
@@ -1058,6 +1109,9 @@ class StorageFlow(DeviceFlow):
         factory = self.registry[data['plugin']]
         try:
             data = {**data, 'parameters': configured(factory, data['parameters'])}
+            # The one page of the first setup does not ask for it.
+            if self.quick and factory.says_nameplate:
+                data['grid_source'] = await self.measures_grid(data)
             DeviceSite(None, json.loads(self.candidate(data, self.extra)['devices']))
         except DuplicateDevice as error:
             configuration_failure(self, 'device_parameters', error, factory.info.identifier)
