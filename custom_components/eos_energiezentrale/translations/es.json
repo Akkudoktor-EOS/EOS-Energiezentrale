@@ -4311,6 +4311,7 @@
     "plugin_choice_battery": {
       "options": {
         "deye_modbus": "Deye (Modbus)",
+        "e3dc_modbus": "Central doméstica E3/DC (Modbus)",
         "fronius": "Fronius GEN24 con BYD – mediante la integración Fronius de Home Assistant",
         "fronius_modbus": "Fronius GEN24 – directamente en el equipo (Modbus)",
         "generic": "Otra batería a través de Home Assistant",
@@ -4508,6 +4509,7 @@
     "storage_maker": {
       "options": {
         "deye": "Deye",
+        "e3dc": "E3/DC",
         "fronius": "Fronius",
         "huawei": "Huawei",
         "sma": "SMA",

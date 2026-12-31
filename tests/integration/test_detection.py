@@ -547,6 +547,14 @@ def test_an_sma_storage_is_offered_with_its_plugin_but_not_as_a_sure_match():
     assert detect(devices, pv, registries=PLUGINS)[STORAGE] == []
 
 
+def test_an_e3dc_known_to_home_assistant_is_offered_with_its_plugin():
+    devices = [DeviceRecord('e3dc', 'S10 E', 'E3/DC', 'S10 E')]
+    entities = [EntityRecord('sensor.s10_e_battery', 'e3dc', 'e3dc', 'battery', '%', 'Battery'),
+                EntityRecord('sensor.s10_e_battery_power', 'e3dc', 'e3dc', 'power', 'W', 'Battery power')]
+    (storage,) = detect(devices, entities, registries=PLUGINS)[STORAGE]
+    assert storage.plugin == 'e3dc_modbus' and storage.confidence != HIGH
+
+
 def test_a_phone_and_a_wallbox_next_to_a_teslamate_car_stay_what_they_are():
     devices, entities = teslamate_package()
     other_devices, other_entities = house()

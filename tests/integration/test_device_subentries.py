@@ -494,7 +494,7 @@ class Storages(SubentryCase):
     async def test_a_storage_is_chosen_by_its_maker_and_an_inverter_by_plain_names(self):
         form = await self.flow('storage').async_step_user()
         self.assertEqual([(row['value'], row['label']) for row in fields(form, 'maker').config['options']], [
-            ('deye', 'Deye'), ('fronius', 'Fronius'), ('huawei', 'Huawei'), ('sma', 'SMA'),
+            ('deye', 'Deye'), ('e3dc', 'E3/DC'), ('fronius', 'Fronius'), ('huawei', 'Huawei'), ('sma', 'SMA'),
             ('solaredge', 'SolarEdge'), ('victron', 'Victron'), ('other', 'Anderer Hersteller (über Home Assistant)')])
         self.assertEqual(form_fields(form)['maker'][0].default(), 'other')
         form = await self.flow('inverter').async_step_user()
@@ -638,6 +638,27 @@ class Storages(SubentryCase):
                 stored = saved['data']['parameters']
                 self.assertEqual((stored['host'], stored['remote_control'], stored['grid_charge_supported']),
                                  ('sma.local', enabled, grid))
+
+    async def test_an_e3dc_brings_its_address_from_its_integration_and_is_controlled_only_when_chosen(self):
+        self.device('e3dc', 'S10 E', ('sensor', 's10_battery', 'battery', '%'))
+        self.hass.config_entries.async_update_entry(self.hass.config_entries.async_entries('e3dc')[-1],
+                                                    data={'host': '192.0.2.10', 'port': 502})
+        driver = subentry_flows.REGISTRIES['battery']['e3dc_modbus'].plugin_class
+        with patch('socket.create_connection'), \
+                patch.object(driver, 'nameplate', return_value=BatteryNameplate(13000, hybrid=True)):
+            flow = self.flow('storage', topology=None)
+            form = await flow.async_step_user({'maker': 'e3dc'})
+            self.assertEqual((form['step_id'], self.host_of(form)), ('address', ('192.0.2.10', None)))
+            await flow.async_step_address({'host': '192.0.2.10'})
+            await flow.async_step_basics({'name': 'Keller', 'capacity_kwh': 13, 'charge_kw': 9, 'discharge_kw': 6})
+            result = await flow.async_step_measurements({'host': '192.0.2.10'})
+            self.assertEqual(list(result['menu_options']), ['control_observe', 'control_remote'])
+            shown = (await flow.async_step_control_remote())['data_schema'].schema
+            self.assertEqual({str(key): key.default() for key in shown}, {'grid_charge_supported': False})
+            for step, given, enabled in ((flow.async_step_control_observe, (), False),
+                                         (flow.async_step_control_remote, ({'grid_charge_supported': False},), True)):
+                stored = (await step(*given))['data']['parameters']
+                self.assertEqual((stored['host'], stored['remote_control']), ('192.0.2.10', enabled))
 
     def sma_entry(self, host, name='SMA'):
         self.device('sma', name, ('sensor', f'{name.lower()}_soc', 'battery', '%'))

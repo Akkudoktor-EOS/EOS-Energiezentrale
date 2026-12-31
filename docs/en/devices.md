@@ -515,6 +515,10 @@ Assistant. Because the inverter stores every written value in flash memory, the 
 5 %), does not repeat unconfirmed values endlessly, and the diagnostics count the writes per setting and day.
 [Connection, settings and limits](../PLUGINS.md#solarassistant-deye-sunsynk-sol-ark-über-home-assistant).
 
+For **E3/DC home power stations** there is a local connection over Modbus TCP. Control (limiting charging and discharging and, with separate
+permission, charging from the grid) is optional and needs newer device software. So far the connection has only been checked against an emulator.
+[Requirements, measurements and control](../PLUGINS.md#e3dc-über-modbus-tcp).
+
 For **Huawei SUN2000 with LUNA2000** there is a local connection through the SDongle over Modbus TCP. Measurements of inverter, battery and Huawei
 grid meter need no additional HA integration; battery control is optional.
 [Requirements, setup and limits](../PLUGINS.md#huawei-sun2000-mit-luna2000-über-modbus-tcp).
