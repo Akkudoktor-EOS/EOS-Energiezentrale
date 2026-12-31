@@ -1,0 +1,1424 @@
+"""FoxESS inverters: register map of each series, current limits and grid charging over a local emulator."""
+from contextlib import contextmanager
+from unittest.mock import Mock, patch
+
+import pytest
+
+from custom_components.eos_energiezentrale.const import DEFAULTS
+from custom_components.eos_energiezentrale.energy.control.controller import Controller
+from custom_components.eos_energiezentrale.energy.control.drivers import BATTERY_DRIVERS
+from custom_components.eos_energiezentrale.energy.control.settings import Configuration
+from custom_components.eos_energiezentrale.energy.plugins import foxess_modbus as plugin
+from custom_components.eos_energiezentrale.energy.plugins._transport import modbus_device
+from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_tcp import ModbusError
+from custom_components.eos_energiezentrale.energy.sdk.contracts import (
+    BatteryCommand, BatteryNameplate, UnsupportedFeature,
+)
+from custom_components.eos_energiezentrale.energy.sdk.diagnostics import checked_plugin_read
+from custom_components.eos_energiezentrale.energy.sdk.failures import (
+    DEVICE_STATE_REASONS, DeviceReadError, GridChargeUnavailable, brief_device_failure,
+)
+
+from helpers.common import NOW, temporary_project_directory
+from helpers.controller import ControllerCase
+from helpers.foxess_modbus import H1, H1_G2, H1_LAN, H3, SMART, driver_for, foxess, model_words
+
+SERIES = [('H1-5.0-E', H1), ('H1-5.0-E', H1_LAN), ('H1-5.0-E-G2', H1_G2), ('H3-10.0-E', H3), ('H3-10.0-Smart', SMART)]
+READ_ONLY, CONTROLLED = SERIES[:3], SERIES[3:]
+IDS = ['H1', 'H1 at the LAN socket', 'H1 G2', 'H3', 'H3 Smart']
+CHARGE, DISCHARGE, REMOTE, TIMEOUT, POWER, REMAINING = 46607, 46608, 46001, 46002, 46003, 46007
+# 200 V and 50 A at a 10 kW inverter.
+FREE, HOLD = ('limits', 10000, 10000), ('block_discharge', 10000)
+
+
+def watts(value):
+    return {key: item.value for key, item in value.measurements.items()}
+
+
+def power(value):
+    """The AC power of the remote control as one write (export positive)."""
+    return POWER, [value >> 16 & 0xFFFF, value & 0xFFFF]
+
+
+def started(value):
+    return [power(value), (REMOTE, [1]), power(value)]
+
+
+class Plant:
+    """A driver that may control, its device, and a clock that only moves on demand."""
+
+    def __init__(self, driver, server, now):
+        self.driver, self.server, self.now = driver, server, now
+        self.value = driver.read({}, NOW)
+
+    def advance(self, seconds):
+        self.now[0] += seconds
+        self.server.tick(seconds)
+        self.value = self.driver.read({}, NOW)
+
+    def send(self, mode, charge=0, discharge=0):
+        self.server.writes.clear()
+        self.driver.apply(BatteryCommand(mode, charge, discharge), {})
+        return list(self.server.writes)
+
+    def run(self, seconds, *command, step=5):
+        """The same command in every cycle; returns all writes with their time."""
+        written = []
+        for second in range(0, seconds, step):
+            written += [(second, item) for item in self.send(*command)]
+            self.advance(step)
+        return written
+
+    def refused(self, *command):
+        with pytest.raises(ModbusError) as failure:
+            self.send(*command)
+        return failure.value.reason
+
+    def refused_for_good(self, *command):
+        """Like ``refused``, for an answer of 0 that has to last."""
+        with pytest.raises(DeviceReadError):
+            self.send(*command)
+        self.advance(plugin.ZERO_S)
+        return self.refused(*command)
+
+    def release(self):
+        self.server.writes.clear()
+        self.driver.release({})
+        return list(self.server.writes)
+
+    def restart(self, seconds=0, **options):
+        """Home Assistant starts anew; control hands over what it stored for this device."""
+        held = self.driver.limits_held, self.driver.held_settings
+        self.driver.close()
+        self.now[0] += seconds
+        self.server.tick(seconds)
+        self.driver = driver_for(self.server, **{'remote_control': True, 'grid_charge_supported': True, **options})
+        self.driver.limits_held, self.driver.held_settings = held
+        self.value = self.driver.read({}, NOW)
+
+
+@contextmanager
+def controlled(*args, **options):
+    now = [1000.]
+    with patch.object(plugin, 'monotonic', side_effect=lambda: now[0]), \
+            patch.object(modbus_device, 'monotonic', side_effect=lambda: now[0]), \
+            foxess(*args, **{'remote_control': True, 'grid_charge_supported': True, **options}) as (driver, server):
+        plant = Plant(driver, server, now)
+        try:
+            yield plant
+        finally:
+            plant.driver.close()
+
+
+# Reading
+
+@pytest.mark.parametrize('name,layout', SERIES, ids=IDS)
+@pytest.mark.parametrize('solar,house,charge,discharge,grid', [
+    (3000, 500, 2500, 0, 0), (0, 700, 0, 700, 0), (3000, 500, 1000, 0, -1500), (0, 7000, 0, 5000, 2000)])
+def test_every_series_reports_the_same_values_with_canonical_signs(name, layout, solar, house, charge, discharge, grid):
+    with foxess(name, layout, solar=solar, house=house) as (driver, server):
+        server.forced = charge - discharge
+        server.balance()
+        value = driver.read({}, NOW)
+        assert (value.soc, value.charge, value.discharge) == (50, charge, discharge)
+        assert watts(value) == {'solar': solar, 'inverter_ac': solar - charge + discharge, 'grid': grid,
+                                'house_total': house}
+        assert value.soc_sample == NOW and all(item.sample == NOW for item in value.measurements.values())
+        assert not driver._source_problems and not server.writes and driver.read_diagnostics['failure'] is None
+
+
+@pytest.mark.parametrize('name,rated', [
+    ('H3-8.0-E', 8000), ('H3-8.0', 8000), (' H3-12.0-E', 12000), ('AC3-10.0-E', 10000), ('H3-Pro-20.0', 20000),
+    ('P3-Pro-15.0', 15000), ('H3-12.0-SMART', 12000), ('H3-10.0-M', 10000), ('P3-9.9-SH', 9900),
+    ('VSN THREE 12KW', 12000)])
+def test_the_model_name_decides_about_the_register_map(name, rated):
+    layout = H3 if rated == 8000 or name.endswith('-E') else SMART
+    with foxess(name, layout) as (driver, _):
+        assert driver.read({}, NOW).charge == 2500 and driver.connection.rated_w == rated
+
+
+def test_a_name_with_one_character_per_register_is_understood():
+    with foxess('H3-10.0-E', registers=dict(enumerate(model_words('H3-10.0-E', single=True), 30000))) as (driver, _):
+        assert driver.read({}, NOW).charge == 2500
+
+
+@pytest.mark.parametrize('name', ['KH10.5', 'H1-7.6-US', 'P1-5.0-E', 'AIO-H3-10.0', 'EVO 10-5.0-H', 'S3000-G2',
+                                  'Kuara 10.0-3-H', 'H3-10.0-X', 'VSN ONE 5KW', 'VSN MAX 15KW'])
+def test_an_unknown_series_is_refused_before_anything_else_is_read(name):
+    with foxess(name, H3) as (driver, server):
+        with pytest.raises(ModbusError) as failure:
+            driver.read({}, NOW)
+        assert failure.value.reason == 'device_identity' and len(server.requests) == 1
+
+
+def test_a_device_of_another_maker_without_the_model_register_is_refused():
+    with foxess() as (driver, server):
+        server.errors[30000] = 2
+        with pytest.raises(ModbusError) as failure:
+            driver.read({}, NOW)
+        assert failure.value.reason == 'device_identity'
+
+
+@pytest.mark.parametrize('name,layout', SERIES, ids=IDS)
+@pytest.mark.parametrize('state', [0, 2])
+def test_without_a_battery_only_its_values_are_unknown_and_named(name, layout, state):
+    with foxess(name, layout, {layout['state']: state}) as (driver, _):
+        value = driver.read({}, NOW)
+        assert (value.soc, value.charge, value.discharge, value.soc_sample) == (None,) * 4
+        assert watts(value)['solar'] == 3000
+        assert set(driver._source_problems) == {'battery_soc', 'battery_charge', 'battery_discharge'}
+
+
+def test_an_h3_that_reports_another_battery_state_still_has_its_battery():
+    with foxess('H3-10.0-E', registers={H3['state']: 247}) as (driver, _):
+        assert driver.read({}, NOW).soc == 50
+
+
+def test_small_negative_pv_values_at_night_are_no_power():
+    with foxess('H1-5.0-E-G2', H1_G2, solar=0) as (driver, server):
+        server.registers[39280] = 0xFFFE
+        assert watts(driver.read({}, NOW))['solar'] == 0
+
+
+def test_impossible_values_are_unknown_and_named():
+    with foxess(registers={SMART['soc']: 101}) as (driver, server):
+        for register in (39279, 38814, 39134):
+            server.registers[register] = 0x7FFF
+        value = driver.read({}, NOW)
+        assert value.soc is None and set(watts(value).values()) == {None}
+        assert {key: item['reason'] for key, item in driver._source_problems.items()} == {
+            'battery_soc': 'not_reported', 'solar': 'out_of_range', 'inverter_ac': 'out_of_range',
+            'grid': 'out_of_range', 'house_total': 'not_reported'}
+
+
+def test_the_grid_meter_can_be_left_to_another_device():
+    with foxess(grid_meter_enabled=False) as (driver, _):
+        assert set(watts(driver.read({}, NOW))) == {'solar', 'inverter_ac'}
+        assert not {'grid', 'house_total'} & set(driver.measurement_keys)
+
+
+# Setup
+
+@pytest.mark.parametrize('name,layout,registers,expected', [
+    ('H3-10.0-Smart', SMART, {CHARGE: 250}, BatteryNameplate(10360, 5000, 10000, hybrid=True, grid_meter=True)),
+    ('H3-5.0-Smart', SMART, {37635: 0}, BatteryNameplate(None, 5000, 5000, hybrid=True, grid_meter=True)),
+    ('VSN THREE 10KW', SMART, {}, BatteryNameplate(None, 10000, 10000, hybrid=True, grid_meter=True)),
+    # Far below the inverter: a limit left behind.
+    ('H3-10.0-Smart', SMART, {CHARGE: 200}, BatteryNameplate(10360, None, 10000, hybrid=True, grid_meter=True)),
+    ('H3-10.0-Smart', SMART, {37002: 0}, BatteryNameplate(10360, None, None, hybrid=True, grid_meter=True)),
+    ('H3-10.0-Smart', SMART, {DISCHARGE: 0}, BatteryNameplate(10360, 10000, None, hybrid=True, grid_meter=True)),
+    ('H3-10.0-E', H3, {41007: 260, 41008: 260}, BatteryNameplate(None, 5200, 5200, hybrid=True, grid_meter=True)),
+    ('AC3-10.0-E', H3, {}, BatteryNameplate(None, 10000, 10000, hybrid=False, grid_meter=True)),
+    ('H1-5.0-E', H1, {}, BatteryNameplate(None, None, None, hybrid=True, grid_meter=True))])
+def test_the_setup_takes_what_the_device_says_about_itself(name, layout, registers, expected):
+    with foxess(name, layout, registers) as (driver, server):
+        server.forced = 0
+        server.balance()
+        assert driver.nameplate() == expected
+        assert not server.writes and not driver.client.connected
+
+
+def test_the_setup_does_without_a_capacity_and_claims_no_meter_at_exactly_zero():
+    with foxess('H3-Pro-20.0') as (driver, server):
+        server.errors[37635] = 2
+        assert driver.nameplate() == BatteryNameplate(None, 10000, 10000, hybrid=True, grid_meter=None)
+
+
+# Control
+
+def test_without_consent_the_device_is_not_even_asked():
+    with foxess() as (driver, server):
+        assert not any((driver.features.charge_limit, driver.features.discharge_limit, driver.features.grid_charge))
+        with pytest.raises(UnsupportedFeature):
+            driver.apply(BatteryCommand(*HOLD), {})
+        driver.release({})
+        assert not server.requests
+
+
+@pytest.mark.parametrize('name,layout', READ_ONLY, ids=IDS[:3])
+@pytest.mark.parametrize('command', [HOLD, FREE, ('grid_charge', 3000)])
+def test_a_series_whose_limits_nobody_has_measured_is_only_read(name, layout, command):
+    with controlled(name, layout) as plant:
+        assert plant.refused(*command) == 'control_unsupported' and 'control_unsupported' in DEVICE_STATE_REASONS
+        assert plant.release() == [] and plant.driver.power_limits({}) is None
+
+
+@pytest.mark.parametrize('name,layout', CONTROLLED, ids=IDS[3:])
+@pytest.mark.parametrize('command,charge,discharge', [
+    (HOLD, None, 0), (('limits', 0, 10000), 0, None), (('limits', 0, 0), 0, 0), (('limits', 3000, 10000), 150, None),
+    (('limits', 10000, 1234), None, 61), (('block_discharge', 3000, 3000), 150, 0),
+    # Nearly the largest power: the current of the device stays.
+    (('limits', 9000, 9000), None, None), (('limits', 8900, 9000), 445, None)])
+def test_a_command_lowers_only_the_currents_it_limits_and_the_release_restores_them(
+        name, layout, command, charge, discharge):
+    with controlled(name, layout, solar=0, house=0) as plant:
+        first, second = layout['limits']
+        written = [(second, [discharge])] * (discharge is not None) + [(first, [charge])] * (charge is not None)
+        assert plant.send(*command) == written
+        assert plant.driver.limits_held == bool(written) and plant.send(*command) == []
+        assert plant.release() == [(register, [500]) for register, _ in reversed(written)]
+        assert plant.release() == []
+        plant.advance(plugin.SETTLE_S)
+        assert not plant.driver.limits_held
+
+
+def test_the_battery_keeps_to_its_limits_and_the_inverter_regulates_within_them():
+    with controlled(solar=0, house=1700) as plant:
+        for solar, house, battery in ((0, 1700, -1000), (4000, 500, 2000), (0, 300, -300)):
+            plant.server.solar, plant.server.house = solar, house
+            plant.advance(60)
+            plant.send('limits', 2000, 1000)
+            assert plant.server.battery == battery
+
+
+def test_the_limit_never_exceeds_the_current_of_the_device():
+    with controlled(registers={CHARGE: 200, SMART['volts']: 1000}) as plant:
+        assert plant.driver.power_limits({}) == (2000, 5000)
+        plant.send('limits', 10000, 0)
+        assert plant.server.registers[CHARGE] == 200
+
+
+def test_small_changes_are_not_written_and_others_at_most_once_a_minute():
+    with controlled(solar=0, house=0) as plant:
+        assert plant.send('limits', 10000, 4000) == [(DISCHARGE, [200])]
+        plant.advance(plugin.CURRENT_PAUSE_S)
+        assert plant.send('limits', 10000, 4190) == [] and plant.send('limits', 10000, 4200) == [(DISCHARGE, [210])]
+        plant.advance(plugin.CURRENT_PAUSE_S - 1)
+        assert plant.send('limits', 10000, 6000) == []
+        # A block does not wait.
+        assert plant.send(*HOLD) == [(DISCHARGE, [0])]
+        assert plant.send('limits', 10000, 100) == []
+        plant.advance(plugin.CURRENT_PAUSE_S)
+        assert plant.send('limits', 10000, 100) == [(DISCHARGE, [5])]
+
+
+def test_the_way_back_to_the_own_current_is_never_too_small_a_change():
+    with controlled(registers={DISCHARGE: 80}, solar=0, house=0) as plant:
+        plant.send('limits', 0, 0)
+        plant.advance(plugin.CURRENT_PAUSE_S)
+        assert plant.send('limits', 0, 1430) == [(DISCHARGE, [71])]
+        plant.advance(plugin.CURRENT_PAUSE_S)
+        assert plant.send('limits', 0, 1600) == [(DISCHARGE, [80])]
+
+
+def test_a_wish_that_swings_around_the_largest_power_does_not_write_in_every_cycle():
+    with controlled(solar=0, house=0) as plant:
+        assert plant.run(120, 'limits', 10000, 8000, step=60) == [(0, (DISCHARGE, [400]))]
+        assert plant.send(*FREE) == [(DISCHARGE, [500])]
+        for _ in range(11):
+            plant.advance(5)
+            assert plant.send('limits', 10000, 8000) == [] and plant.send(*FREE) == []
+        plant.advance(5)
+        assert plant.send('limits', 10000, 8000) == [(DISCHARGE, [400])]
+
+
+def test_the_limits_are_marked_before_the_first_write_and_given_back_after_a_restart():
+    with controlled(registers={CHARGE: 260, DISCHARGE: 320}) as plant:
+        marks = []
+        plant.driver.held_listener = lambda held, settings: marks.append(
+            (held, dict(settings), list(plant.server.writes)))
+        plant.send(*HOLD)
+        assert marks == [(True, {'max_charge_current': 260, 'max_discharge_current': 320}, [])]
+        plant.restart()
+        assert plant.driver.power_limits({}) == (5200, 6400)
+        # What is in effect is not known any more: sent once, then compared again.
+        assert plant.send(*HOLD) == [(DISCHARGE, [0]), (CHARGE, [260])] and plant.send(*HOLD) == []
+        assert plant.release() == [(DISCHARGE, [320])]
+
+
+def test_limits_from_before_a_restart_are_given_back_even_if_control_is_off_now():
+    with controlled() as plant:
+        plant.send(*HOLD)
+        plant.restart(remote_control=False)
+        assert plant.release() == [(CHARGE, [500]), (DISCHARGE, [500])]
+        # The charging current looks as before all the time, so the mark stays a while.
+        assert plant.driver.limits_held
+        plant.advance(plugin.SETTLE_S)
+        assert plant.release() == []
+        plant.advance(plugin.SETTLE_S)
+        assert not plant.driver.limits_held
+
+
+@pytest.mark.parametrize('commanded', [True, False])
+def test_after_a_restart_several_older_limits_shown_one_after_the_other_are_the_own_ones(commanded):
+    with controlled(registers={CHARGE: 260}) as plant:
+        plant.server.late = 100
+        plant.run(70, 'limits', 4000, 5000)
+        plant.run(70, 'limits', 1000, 2000)
+        plant.restart()
+        if commanded:
+            plant.run(plugin.SETTLE_S, *HOLD)
+        else:
+            plant.server.refuses = lambda register, words: 4
+            with pytest.raises(ModbusError):
+                plant.release()
+            plant.server.refuses = lambda register, words: None
+            plant.advance(40)
+        for _ in range(3):
+            plant.release()
+            plant.advance(plugin.SETTLE_S)
+        assert [plant.server.registers[register] for register in (CHARGE, DISCHARGE)] == [260, 500]
+        assert not plant.driver.limits_held
+
+
+@pytest.mark.parametrize('held', [False, True])
+def test_a_current_of_zero_left_by_another_control_is_not_taken_for_the_own_one(held):
+    with controlled(registers={DISCHARGE: 0}) as plant:
+        plant.driver.limits_held = held  # Marked, but what the device had before got lost.
+        assert plant.refused_for_good(*HOLD) == 'limit_zero' and 'limit_zero' in DEVICE_STATE_REASONS
+        for command in (FREE, ('grid_charge', 3000)):
+            assert plant.refused(*command) == 'limit_zero'
+        assert not plant.server.writes and plant.release() == []
+
+
+@pytest.mark.parametrize('registers,reason', [
+    ({49203: 3}, 'storage_mode'), ({CHARGE: 501}, 'power_limits_invalid'),
+    ({DISCHARGE: 0xFFFF}, 'power_limits_invalid'), ({REMOTE: 1, REMAINING: 30}, 'forcible_foreign')])
+def test_a_device_in_another_state_is_not_commanded(registers, reason):
+    with controlled(registers=registers) as plant:
+        for command in (HOLD, ('grid_charge', 3000)):
+            assert plant.refused(*command) == reason
+        assert not plant.server.writes and plant.release() == []
+
+
+def test_a_working_mode_of_zero_has_to_last():
+    with controlled(registers={49203: 0}) as plant:
+        assert plant.refused_for_good(*HOLD) == 'storage_mode'
+
+
+def test_an_h3_in_another_working_mode_is_not_commanded():
+    with controlled('H3-10.0-E', registers={41000: 1}) as plant:
+        assert plant.refused(*HOLD) == 'storage_mode'
+
+
+def test_a_remote_control_that_is_switched_on_but_has_ended_is_none():
+    with controlled(registers={REMOTE: 1}) as plant:
+        assert plant.send(*HOLD) == [(DISCHARGE, [0])]
+        plant.server.errors[REMAINING] = 2  # Without the time left the switch counts.
+        assert plant.refused(*HOLD) == 'forcible_foreign'
+
+
+@pytest.mark.parametrize('command', [HOLD, ('limits', 10000, 4000)])
+def test_a_current_that_something_else_changes_ends_control_and_is_left_alone(command):
+    with controlled() as plant:
+        plant.run(60, *command)
+        plant.server.registers[DISCHARGE] = 300
+        plant.advance(plugin.SETTINGS_MAX_AGE_S)
+        assert plant.refused(*command) == 'forcible_foreign'
+        assert plant.release() == [] and plant.server.registers[DISCHARGE] == 300 and not plant.driver.limits_held
+
+
+def test_a_current_from_before_is_a_foreign_one_once_the_device_shows_the_new_one():
+    with controlled(solar=0, house=0) as plant:
+        plant.send('limits', 10000, 4000)
+        plant.advance(plugin.CURRENT_PAUSE_S)
+        plant.run(plugin.SETTLE_S + 60, 'limits', 10000, 6000)
+        plant.server.registers[DISCHARGE] = 200
+        plant.advance(plugin.SETTINGS_MAX_AGE_S)
+        assert plant.refused('limits', 10000, 6000) == 'forcible_foreign'
+
+
+def test_a_device_without_the_remote_control_is_limited_all_the_same():
+    with controlled() as plant:
+        plant.server.errors[REMOTE] = 2
+        assert plant.send(*HOLD) == [(DISCHARGE, [0])]
+
+
+def test_a_current_the_user_sets_is_kept_during_and_after_control():
+    with controlled() as plant:
+        plant.send(*HOLD)
+        plant.server.registers[DISCHARGE] = 300
+        assert plant.release() == []
+        plant.server.registers[DISCHARGE] = 200
+        plant.advance(plugin.SETTINGS_MAX_AGE_S)
+        assert plant.send(*HOLD) == [(DISCHARGE, [0])] and plant.release() == [(DISCHARGE, [200])]
+
+
+@pytest.mark.parametrize('fault', ['lost', 'dropped'])
+def test_an_unanswered_command_is_repeated_and_never_taken_for_a_foreign_one(fault):
+    with controlled() as plant:
+        plant.send('limits', 10000, 4000)
+        plant.server.errors[DISCHARGE] = fault
+        with pytest.raises(OSError) as failure:
+            plant.send(*HOLD)
+        assert brief_device_failure(failure.value) and plant.driver.limits_held
+        plant.server.errors.clear()
+        # Nobody knows whether it has arrived: even the limit from before is sent again.
+        assert plant.send('limits', 10000, 4000) == [(DISCHARGE, [200])]
+        plant.advance(plugin.CURRENT_PAUSE_S)
+        plant.server.errors[DISCHARGE] = fault
+        with pytest.raises(OSError):
+            plant.send('limits', 10000, 6000)
+        with pytest.raises(OSError):
+            plant.release()
+        plant.server.errors.clear()
+        plant.release()
+        plant.advance(plugin.SETTLE_S)
+        assert plant.server.registers[DISCHARGE] == 500 and not plant.driver.limits_held
+
+
+def test_a_command_before_the_first_reading_knows_the_battery_voltage():
+    with foxess(remote_control=True) as (driver, server):
+        assert driver.power_limits({}) == (10000, 10000)
+    with foxess(remote_control=True) as (driver, server):
+        driver.apply(BatteryCommand('limits', 3000, 0), {})
+        assert (server.registers[CHARGE], server.registers[DISCHARGE]) == (150, 0)
+
+
+def test_without_a_battery_voltage_a_power_is_not_turned_into_a_current():
+    with controlled(registers={SMART['volts']: 0xFFF0}) as plant:
+        assert plant.refused_for_good('limits', 3000, 0) == 'telemetry_missing'
+        assert plant.refused('grid_charge', 3000) == 'telemetry_missing' and not plant.server.writes
+        assert plant.driver.power_limits({}) is None
+
+
+@pytest.mark.parametrize('name,layout', CONTROLLED, ids=IDS[3:])
+@pytest.mark.parametrize('command,forced,fails', [
+    (HOLD, -400, True), (('limits', 2000, 10000), 2400, True), (HOLD, -250, False),
+    (('limits', 2000, 10000), 2250, False), (FREE, -9000, False), (HOLD, 11000, False)])
+def test_a_limit_without_effect_is_reported_after_a_while(name, layout, command, forced, fails):
+    with controlled(name, layout) as plant:
+        plant.send(*command)
+        plant.server.forced = forced
+        plant.advance(5)
+        written = plant.run(2 * plugin.EFFECT_S, *command)
+        # Sent once more in between.
+        assert [second for second, _ in written] == [plugin.EFFECT_S] * 2 * fails
+        if not fails:
+            return
+        assert plant.refused(*command) == 'readback_mismatch'
+        # The limit works again: a new deviation is given its time anew.
+        plant.server.forced = None
+        plant.advance(5)
+        plant.send(*command)
+        plant.server.forced = forced
+        plant.advance(5)
+        assert len(plant.run(plugin.EFFECT_S + 5, *command)) == 2
+
+
+# Devices that answer late, with zeros, or not as asked
+
+LATE = [8, 60, 300, 10**6]
+
+
+@pytest.mark.parametrize('late', LATE)
+def test_what_the_device_shows_late_is_never_taken_for_its_own_current(late):
+    with controlled(registers={CHARGE: 260, DISCHARGE: 320}, solar=0, house=0) as plant:
+        plant.server.late = late
+        for command in (HOLD, ('limits', 2600, 5000), HOLD, ('limits', 2600, 5000)):
+            plant.run(300, *command, step=20)
+        for _ in range(3):
+            plant.run(60, *HOLD, step=20)
+            plant.run(20, 'limits', 2600, 5000)
+        assert plant.release() == [(CHARGE, [260]), (DISCHARGE, [320])]
+        # Without waiting for the display, or with a restart meanwhile.
+        for restart in (False, True):
+            plant.advance(20)
+            if restart:
+                plant.restart()
+            plant.send(*HOLD)
+            assert plant.driver.power_limits({}) == (5200, 6400)
+            plant.release()
+            assert (plant.server.registers[CHARGE], plant.server.registers[DISCHARGE]) == (260, 320)
+        # The mark goes once the device shows its own currents.
+        for seconds in range(0, plugin.SETTLE_S + 80, 5):
+            plant.advance(5)
+            assert plant.driver.limits_held or seconds + 5 >= min(late, plugin.SETTLE_S)
+        assert not plant.driver.limits_held
+        plant.send(*HOLD)
+        plant.release()
+        plant.advance(5)
+        assert plant.driver.limits_held
+        plant.run(200, *HOLD, step=20)
+        assert plant.driver.limits_held and plant.release()
+
+
+@pytest.mark.parametrize('name,layout', [SERIES[0], SERIES[-1]], ids=['input registers', 'holding registers'])
+def test_an_answer_of_zeros_is_asked_again(name, layout):
+    with foxess(name, layout) as (driver, server):
+        driver.read({}, NOW)
+        server.zeros = 1
+        assert watts(driver.read({}, NOW))['solar'] == 3000
+        # A part of them is no better.
+        server.registers[layout['volts']] = 0
+        with pytest.raises(DeviceReadError):
+            driver.read({}, NOW)
+
+
+@pytest.mark.parametrize('zeros', [1, 2])
+@pytest.mark.parametrize('command', [HOLD, ('limits', 10000, 4000), ('grid_charge', 4000)])
+def test_an_answer_of_zeros_never_ends_control(command, zeros):
+    with controlled(solar=0) as plant:
+        plant.send(*command)
+        # Longer than the settings are kept: the zeros meet each of the reads.
+        for step in range(20):
+            plant.now[0] += 5
+            plant.server.tick(5)
+            if zeros == 1:
+                plant.server.zeros = 1
+                assert plant.driver.read({}, NOW).soc == 50
+            plant.driver.connection.settings.clear()
+            plant.server.zeros = zeros * (step % 2)
+            try:
+                plant.send(*command)
+            except OSError as failure:
+                assert isinstance(failure, DeviceReadError) and brief_device_failure(failure)
+            plant.server.zeros = 0
+        assert plant.release()[0] == (REMOTE, [0]) if command[0] == 'grid_charge' else plant.release()
+        assert (plant.server.registers[CHARGE], plant.server.registers[DISCHARGE]) == (500, 500)
+
+
+@pytest.mark.parametrize('stuck,other', [(CHARGE, DISCHARGE), (DISCHARGE, CHARGE)])
+def test_a_current_the_device_does_not_raise_is_asked_again_and_the_other_one_is_set(stuck, other):
+    with controlled(solar=0, house=0) as plant:
+        plant.send('limits', 2000, 2000)
+        plant.advance(plugin.CURRENT_PAUSE_S)
+        plant.server.refuses = lambda register, words: 3 if register == stuck and words[0] > 100 else None
+        assert plant.send('limits', 4000, 4000) == [(other, [200])]
+        assert plant.send('limits', 4000, 4000) == []
+        with pytest.raises(ModbusError):
+            plant.release()
+        assert plant.server.registers[other] == 500 and plant.driver.limits_held
+        plant.server.refuses = lambda register, words: None
+        assert plant.release() == [(stuck, [500])]
+        plant.advance(plugin.SETTLE_S)
+        assert not plant.driver.limits_held
+
+
+def test_a_first_reading_without_battery_voltage_does_not_end_control():
+    with controlled(registers={SMART['volts']: 0}) as plant:
+        with pytest.raises(DeviceReadError):
+            plant.send(*HOLD)
+        plant.server.registers[SMART['volts']] = 2000
+        plant.advance(5)
+        assert plant.send(*HOLD) == [(DISCHARGE, [0])]
+
+
+def test_an_answer_of_zeros_does_not_keep_the_release_from_giving_back():
+    with controlled(solar=0, house=0) as plant:
+        plant.send('limits', 10000, 4000)
+        plant.server.zeros = 4
+        assert plant.release() == [(DISCHARGE, [500])] and plant.driver.limits_held
+
+
+@pytest.mark.parametrize('restarted,current', [(False, 0), (True, 300)], ids=['0 A', 'limit from before a restart'])
+def test_what_the_device_shows_after_the_release_does_not_pass_for_a_setting_of_the_user(restarted, current):
+    with controlled(solar=0, house=0) as plant:
+        plant.send('limits', 10000, 4000)
+        if restarted:
+            plant.restart()
+        released = plant.release()
+        shown = plant.server.shown
+        plant.server.shown = lambda register: current if register in (CHARGE, DISCHARGE) else shown(register)
+        plant.advance(plugin.SETTINGS_MAX_AGE_S)
+        assert plant.driver.limits_held and plant.server.writes == released
+
+
+def test_a_limit_the_device_refuses_ends_control():
+    with controlled() as plant:
+        plant.server.refuses = lambda register, words: 3
+        assert plant.refused(*HOLD) == 'rejected'
+
+
+def test_without_the_stored_values_a_limit_is_not_stored_as_one_of_the_device():
+    with controlled(registers={DISCHARGE: 150}) as plant:
+        plant.driver.limits_held = None
+        marks = []
+        plant.driver.held_listener = lambda *mark: marks.append(mark)
+        plant.send(*HOLD)
+        assert plant.release() == [(DISCHARGE, [150])]
+        assert marks == [] and plant.driver.limits_held is None
+
+
+@pytest.mark.parametrize('wish', [
+    lambda step: ('limits', 10000, 5000),  # The voltage alone.
+    lambda step: ('limits', 10000, 2000 + step * 700 % 6000),  # A share of a group.
+    lambda step: (HOLD, FREE)[step % 2]])
+def test_a_wish_that_changes_every_minute_costs_few_writes(wish):
+    with controlled(solar=0, house=0) as plant:
+        count, hours = 0, 6
+        for step in range(hours * 60):
+            plant.server.registers[SMART['volts']] = 2000 + step % 7 * 10
+            plant.advance(60)
+            count += len(plant.send(*wish(step)))
+        # The first ones, one every half hour, and as many blocks.
+        assert 0 < count <= 2 * (plugin.CHANGES + 2 * hours)
+
+
+def test_without_a_change_left_the_battery_rests_instead_of_giving_far_too_much():
+    with controlled(solar=0, house=0) as plant:
+        plant.send('limits', 10000, 8000)
+        plant.driver.changes[DISCHARGE, True] = (0, plant.now[0])
+        plant.advance(plugin.CURRENT_PAUSE_S)
+        assert plant.send('limits', 10000, 5000) == []
+        assert plant.send('limits', 10000, 3000) == [(DISCHARGE, [0])]
+        plant.advance(plugin.CURRENT_PAUSE_S)
+        assert plant.send('limits', 10000, 3000) == []
+        plant.advance(plugin.CHANGE_S)
+        assert plant.send('limits', 10000, 3000) == [(DISCHARGE, [150])]
+
+
+@pytest.mark.parametrize('resting', [False, True])
+def test_a_block_ends_soon_even_when_limits_have_used_up_the_changes(resting):
+    with controlled(solar=0, house=0) as plant:
+        for step in range(plugin.CHANGES + 5):
+            plant.run(60, 'limits', 10000, 4000 + step % 2 * 2000)
+        if resting:
+            assert plant.send('limits', 10000, 1000) == [(DISCHARGE, [0])]
+        plant.run(60, *HOLD)
+        plant.send(*FREE)
+        assert plant.server.registers[DISCHARGE] == 500
+
+
+@pytest.mark.parametrize('command,wanted', [(('limits', 10000, 4000), 200), (FREE, 500), (None, 500)],
+                         ids=['next limit', 'full power', 'release'])
+def test_an_acknowledged_change_without_effect_is_repeated(command, wanted):
+    with controlled(solar=0, house=0) as plant:
+        plant.run(200, *HOLD)
+        plant.server.errors[DISCHARGE] = 'ignored'
+        if not command:
+            plant.release()
+        for _ in range(plugin.SETTLE_S // 5 - 1):
+            if command:
+                plant.send(*command)
+            plant.advance(5)
+        assert plant.server.registers[DISCHARGE] == 0
+        plant.server.errors.clear()
+        for _ in range(20):
+            if command:
+                plant.send(*command)
+            plant.advance(5)
+        assert plant.server.registers[DISCHARGE] == wanted and not plant.driver.telemetry_status
+
+
+def test_the_notice_about_a_limit_without_effect_ends_with_its_effect():
+    with controlled(solar=0, house=0) as plant:
+        def notices(seconds):
+            for _ in range(0, seconds, 60):
+                plant.send('limits', 10000, 4000)
+                plant.now[0] += 60
+                checked_plugin_read(plant.driver, NOW, lambda: (plant.driver.read({}, NOW),) * 2)
+            return len(plant.driver.telemetry_status)
+
+        plant.run(200, *HOLD)
+        plant.server.errors[DISCHARGE] = 'ignored'
+        assert notices((plugin.REPEATS + 2) * plugin.SETTLE_S) == 1
+        plant.server.errors.clear()
+        assert notices(plugin.LATE_S) == 0 and plant.driver.limits_held
+
+
+def test_the_release_is_repeated_however_often_the_limit_before_it_was():
+    with controlled(solar=0, house=0) as plant:
+        plant.run(200, *HOLD)
+        plant.server.errors[DISCHARGE] = 'ignored'
+        plant.run((plugin.REPEATS + 2) * plugin.SETTLE_S, 'limits', 10000, 4000, step=20)
+        plant.release()
+        plant.advance(plugin.SETTLE_S)
+        plant.server.errors.clear()
+        plant.advance(plugin.SETTLE_S)
+        plant.advance(plugin.SETTLE_S)
+        assert plant.server.registers[DISCHARGE] == 500
+
+
+def test_a_repeated_release_without_an_answer_is_repeated_once_more():
+    with controlled(solar=0, house=0) as plant:
+        plant.run(200, *HOLD)
+        for fault in ('ignored', 'dropped'):
+            plant.server.errors[DISCHARGE] = fault
+            if fault == 'ignored':
+                plant.release()
+            plant.advance(plugin.SETTLE_S)
+        assert plant.server.registers[DISCHARGE] == 0
+        plant.server.errors.clear()
+        plant.advance(plugin.SETTLE_S)
+        plant.advance(plugin.SETTLE_S)
+        assert plant.server.registers[DISCHARGE] == 500 and not plant.driver.limits_held
+
+
+@pytest.mark.parametrize('commanded', [True, False])
+def test_a_change_that_stays_without_effect_is_reported_and_seldom_repeated_unless_control_has_ended(commanded):
+    with controlled(solar=0, house=0) as plant:
+        def writes(seconds, step=30):
+            plant.server.requests.clear()
+            for _ in range(0, seconds, step):
+                if commanded:
+                    plant.send(*FREE)
+                plant.now[0] += step
+                plant.server.tick(step)
+                checked_plugin_read(plant.driver, NOW, lambda: (plant.driver.read({}, NOW),) * 2)
+            return plant.server.requests.count((6, DISCHARGE, 500))
+
+        plant.run(200, *HOLD)
+        plant.server.errors[DISCHARGE] = 'ignored'
+        if not commanded:
+            plant.release()
+        assert writes(3600) == plugin.REPEATS + commanded
+        assert [issue['details']['reason'] for issue in plant.driver.telemetry_status] == ['settings_unconfirmed']
+        # After the release it may be the user who has set it.
+        assert writes(plugin.LATE_S) == commanded and plant.driver.limits_held
+        plant.server.errors.clear()
+        if not commanded:
+            assert plant.driver.telemetry_status
+            plant.server.registers[DISCHARGE] = 300
+        writes(plugin.LATE_S + 2 * plugin.SETTLE_S)
+        assert not plant.driver.telemetry_status and not plant.driver.limits_held
+
+
+def test_a_refused_change_is_tried_again_soon_and_then_less_often_and_uses_up_no_changes():
+    with controlled(solar=0, house=0) as plant:
+        plant.run(100, *HOLD)
+        plant.server.refuses = lambda register, words: 3
+        tried = []
+        for second in range(0, 1200, 5):
+            plant.server.requests.clear()
+            plant.send('limits', 10000, 4000)
+            tried += [second] * ((6, DISCHARGE, 200) in plant.server.requests)
+            plant.advance(5)
+        assert tried[:7] == [0, 10, 30, 60, 100, 150, 210]
+        assert {later - earlier for earlier, later in zip(tried[6:], tried[7:])} == {60}
+        plant.server.refuses = lambda register, words: None
+        plant.run(60, 'limits', 10000, 4000)
+        assert plant.server.registers[DISCHARGE] == 200
+
+
+def test_after_a_change_refused_once_the_next_ones_wait_as_long_as_ever():
+    with controlled(solar=0, house=0) as plant:
+        plant.run(100, *HOLD)
+        plant.server.refuses = lambda register, words: 3
+        plant.send('limits', 10000, 4000)
+        plant.server.refuses = lambda register, words: None
+        plant.advance(plugin.REFUSED_STEP_S)
+        assert plant.send('limits', 10000, 4000) == [(DISCHARGE, [200])]
+        plant.advance(plugin.CURRENT_PAUSE_S - 5)
+        assert plant.send('limits', 10000, 6000) == []
+        plant.advance(5)
+        assert plant.send('limits', 10000, 6000) == [(DISCHARGE, [300])]
+
+
+def test_less_from_the_grid_is_commanded_at_once_and_more_only_when_it_is_worth_it():
+    with controlled(solar=0) as plant:
+        plant.run(30, 'grid_charge', 4000)
+        plant.send('grid_charge', 4000)
+        for watts, written in ((3990, True), (4080, False), (4090, True)):
+            assert plant.send('grid_charge', watts) == ([power(-watts)] if written else [])
+
+
+def test_nothing_is_written_over_the_command_of_another_control():
+    with controlled(solar=0) as plant:
+        plant.run(30, 'grid_charge', 4000)
+        plant.server.registers.update({POWER: 0, POWER + 1: 1500})
+        assert plant.send('grid_charge', 3000) == []
+        for _ in range(plugin.DOUBT_S // 5):
+            plant.advance(5)
+            plant.server.registers[REMAINING] = 60
+        assert plant.refused('grid_charge', 2000) == 'forcible_foreign' and not plant.server.writes
+
+
+@pytest.mark.parametrize('charging', [False, True])
+def test_a_charge_never_relies_on_a_remembered_working_mode(charging):
+    with controlled(solar=0) as plant:
+        plant.run(30, *(('grid_charge', 4000) if charging else HOLD))
+        plant.server.registers[SMART['mode'][0]] = 3
+        assert plant.refused('grid_charge', 3000) == 'storage_mode' and not plant.server.writes
+
+
+def test_a_charge_whose_start_got_no_answer_is_still_an_own_one_when_it_is_shown_late():
+    with controlled(solar=0) as plant:
+        plant.server.late = 20
+        plant.run(60, 'grid_charge', 4000)
+        plant.run(60, *HOLD)
+        plant.server.errors[REMOTE] = 'lost'
+        with pytest.raises(OSError):
+            plant.run(60, 'grid_charge', 2500)
+        plant.server.errors.clear()
+        plant.advance(15)
+        plant.run(60, *HOLD)
+
+
+def test_a_time_left_over_while_the_remote_control_is_off_is_no_other_control():
+    with controlled(solar=0) as plant:
+        plant.server.registers.update({REMOTE: 0, REMAINING: 30})
+        assert plant.send(*HOLD) == [(DISCHARGE, [0])]
+
+
+def test_after_a_charge_another_control_is_noticed_at_once_by_its_power():
+    with controlled(solar=0) as plant:
+        plant.run(30, 'grid_charge', 4000)
+        plant.run(20, *HOLD)
+        plant.server.registers.update({REMOTE: 1, REMAINING: 30, POWER: 0, POWER + 1: 1500})
+        assert plant.refused(*HOLD) == 'forcible_foreign'
+
+
+def test_an_earlier_block_shown_late_does_not_confirm_a_later_one():
+    with controlled(solar=0, house=0) as plant:
+        plant.server.late = 60
+        plant.run(10, *HOLD)
+        plant.release()
+        for _ in range(8):
+            plant.advance(5)
+        plant.run(10, *HOLD)
+        plant.server.errors[DISCHARGE] = 'ignored'
+        plant.release()
+        plant.server.errors.clear()
+        plant.advance(5)
+        plant.run(300, 'limits', 10000, 4000)
+        assert plant.server.registers[DISCHARGE] == 200
+
+
+def test_zeros_now_and_then_never_count_as_a_current_of_0_a():
+    with controlled(solar=0, house=0) as plant:
+        plant.server.zeros = 10**6
+        with pytest.raises(DeviceReadError):
+            plant.send(*HOLD)
+        plant.server.zeros = 0
+        plant.server.errors[DISCHARGE] = 'lost'
+        with pytest.raises(OSError):
+            plant.send(*HOLD)
+        plant.server.errors.clear()
+        plant.now[0] += plugin.SETTINGS_MAX_AGE_S
+        plant.server.zeros = 10**6
+        with pytest.raises(DeviceReadError):
+            plant.send(*HOLD)
+
+
+def test_the_first_limit_without_effect_is_repeated_too():
+    with controlled(solar=0, house=0) as plant:
+        plant.server.errors[DISCHARGE] = 'ignored'
+        plant.send(*HOLD)
+        plant.server.errors.clear()
+        plant.run(plugin.SETTLE_S + 10, *HOLD)
+        assert plant.server.registers[DISCHARGE] == 0
+
+
+@pytest.mark.parametrize('released', [False, True])
+def test_currents_that_cannot_be_read_back_after_the_release_are_reported(released):
+    with controlled(solar=0, house=0) as plant:
+        def read(seconds):
+            for _ in range(0, seconds, 60):
+                plant.now[0] += 60
+                checked_plugin_read(plant.driver, NOW, lambda: (plant.driver.read({}, NOW),) * 2)
+            return [issue['details']['reason'] for issue in plant.driver.telemetry_status]
+
+        plant.send(*HOLD)
+        if released:
+            plant.release()
+        plant.server.errors[DISCHARGE] = 2
+        assert read(plugin.UNREAD_S - 60) == []
+        assert read(120) == ['settings_unconfirmed'] * released
+        plant.server.errors.clear()
+        assert read(120) == [] and plant.driver.limits_held != released
+
+
+@pytest.mark.parametrize('command', [None, HOLD], ids=['one that worked', 'control again'])
+def test_only_currents_that_cannot_be_read_back_all_the_time_are_reported(command):
+    with controlled(solar=0, house=0) as plant:
+        def read(seconds):
+            for _ in range(0, seconds, 60):
+                plant.now[0] += 60
+                checked_plugin_read(plant.driver, NOW, lambda: (plant.driver.read({}, NOW),) * 2)
+                assert not plant.driver.telemetry_status
+
+        plant.send(*HOLD)
+        plant.release()
+        plant.server.errors[DISCHARGE] = 2
+        read(plugin.UNREAD_S - 60 if command else 60)
+        plant.server.errors.clear()
+        if command:
+            plant.send(*command)
+        read(60)
+        plant.server.errors[DISCHARGE] = 2
+        read(plugin.UNREAD_S - 60)
+
+
+# Status 1 (bit 0 standby, bit 2 operation, bit 6 fault) and the two words of status 3 (bit 0: off-grid).
+GRID, OUTAGE, STANDBY, FAULT, EMPTY = (4, 0, 0), (4, 0, 1), (1, 0, 0), (0x44, 0, 0), (0, 0, 0)
+
+
+def show(plant, state):
+    plant.server.registers.update(zip((39063, 39065, 39066), state))
+
+
+@pytest.mark.parametrize('states', [
+    [(EMPTY, None), (STANDBY, None), (FAULT, None),
+     (GRID, 'grid'), (STANDBY, 'grid'), (EMPTY, 'grid'), (FAULT, 'grid')],
+    [(OUTAGE, 'backup'), (STANDBY, 'backup'), (EMPTY, 'backup'), (GRID, 'grid')], [((4, 1, 0), 'backup')]],
+    ids=['grid', 'outage', 'other word'])
+def test_the_last_word_about_the_grid_counts_until_the_device_says_another(states):
+    with controlled() as plant:
+        plant.driver.connection.supply = None
+        for state, mode in states:
+            show(plant, state)
+            supply = plant.driver.read({}, NOW).power_supply
+            assert (supply and (supply.mode, supply.sample)) == (mode and (mode, NOW))
+        # Neither a new connection nor a refused register takes it back.
+        plant.driver.client.close()
+        plant.now[0] += modbus_device.IDENTITY_RECHECK_S
+        plant.server.errors[39063] = 2
+        for _ in range(2):
+            assert plant.driver.read({}, NOW).power_supply.mode == mode
+
+
+def test_only_an_outage_pauses_the_control_not_standby_or_a_charge_of_the_plugin():
+    with temporary_project_directory() as directory, controlled(solar=0) as plant:
+        ha = Mock()
+        config = Configuration({**DEFAULTS, 'wallbox_type': 'none'}, ha, directory)
+        config.battery = plant.driver
+        app = Controller(ha, config)
+        app.external_eos_polling = True
+        app.sync_battery_limits = Mock()
+        ha.states.return_value = ControllerCase.states(when=NOW)
+        paused = []
+        for clock, state in enumerate((GRID, STANDBY, FAULT, EMPTY, GRID, OUTAGE, STANDBY, EMPTY, GRID), 1):
+            show(plant, state)
+            if clock == 4:
+                plant.send('grid_charge', 4000)
+            app.tick(NOW, clock)
+            paused.append(app.backup_paused)
+        assert paused == [False] * 5 + [True] * 3 + [False]
+
+
+def test_a_second_release_does_not_need_the_device():
+    with controlled() as plant:
+        plant.send(*HOLD)
+        plant.release()
+        plant.server.requests.clear()
+        assert plant.release() == [] and not plant.server.requests
+
+
+def test_an_answer_of_zeros_does_not_confirm_a_block():
+    with controlled() as plant:
+        plant.server.late = 10**6
+        plant.run(plugin.SETTLE_S, *HOLD)
+        for late in (0, 10**6):  # For the driver the 0 A it has set look like such an answer.
+            plant.server.late = late
+            plant.driver.connection.settings.clear()
+            plant.send(*HOLD)
+
+
+# Charging from the grid
+
+def test_a_charge_from_the_grid_adds_to_pv_and_keeps_the_discharge_blocked():
+    with controlled(solar=1000) as plant:
+        assert plant.send('grid_charge', 4000) == [(DISCHARGE, [0]), (TIMEOUT, [60]), *started(-3000)]
+        plant.advance(5)
+        assert plant.value.charge == 4000 and watts(plant.value)['grid'] == 3500
+        plant.server.solar = 2000
+        plant.advance(5)
+        assert plant.send('grid_charge', 4000) == [power(-2000)]
+        # Without a share of the grid the inverter charges from PV on its own.
+        plant.server.solar = 3950
+        plant.advance(5)
+        assert plant.send('grid_charge', 4000) == [(REMOTE, [0])]
+        assert plant.release() == [(DISCHARGE, [500]), (TIMEOUT, [3660])]
+
+
+def test_a_charge_does_not_wait_for_the_limit_before_it():
+    with controlled(solar=0) as plant:
+        plant.send('limits', 0, 10000)
+        plant.send('grid_charge', 4000)
+        assert plant.server.registers[CHARGE] == 500 and plant.server.battery == 4000
+
+
+def test_a_steady_charge_is_renewed_before_it_ends():
+    with controlled(solar=0) as plant:
+        plant.send('grid_charge', 4000)
+        plant.advance(5)
+        assert plant.run(45, 'grid_charge', 4000) == [(second, power(-4000)) for second in (10, 25, 40)]
+
+
+def test_a_charge_never_asks_for_more_than_battery_and_inverter_take():
+    with controlled(registers={CHARGE: 200}, solar=0) as plant:
+        assert plant.send('grid_charge', 9000)[-1] == power(-4000)
+    with controlled('H3-5.0-Smart', solar=0) as plant:
+        assert plant.send('grid_charge', 9000)[-1] == power(-5000)
+
+
+def test_without_home_assistant_the_charge_ends_and_starts_anew_afterwards():
+    with controlled(solar=0) as plant:
+        plant.send('grid_charge', 4000)
+        plant.advance(59)
+        assert plant.server.battery == 4000
+        plant.advance(1)
+        assert plant.server.battery == 0
+        assert plant.send('grid_charge', 4000) == started(-4000)
+
+
+@pytest.mark.parametrize('late', [0, 300])
+def test_the_release_after_a_restart_ends_a_charge_before_it_gives_back_how_long_one_lasts(late):
+    with controlled(solar=0) as plant:
+        plant.server.late = late
+        plant.run(late + 30, 'grid_charge', 4000)
+        plant.restart()
+        assert plant.release()[0] == (REMOTE, [0])
+        assert plant.server.registers[REMOTE] == 0
+
+
+@pytest.mark.parametrize('released', [False, True])
+@pytest.mark.parametrize('restarted', [False, True])
+def test_a_charge_that_changes_no_current_is_ended_and_given_back_too(released, restarted):
+    with controlled(solar=0) as plant:
+        if released:
+            plant.run(30, 'grid_charge', 4000)
+            plant.release()
+        assert plant.send('grid_charge', 4000, 10000)[0] == (TIMEOUT, [60])
+        plant.run(plugin.SETTLE_S + 60, 'grid_charge', 4000, 10000)
+        assert plant.server.battery == 4000 and plant.driver.limits_held
+        if restarted:
+            plant.restart()
+        plant.release()
+        assert plant.server.registers[REMOTE] == 0 and plant.server.registers[TIMEOUT] == 3660
+
+
+def test_a_charge_shown_after_its_end_keeps_the_mark_for_a_while_but_not_for_good():
+    with controlled(registers={TIMEOUT: 60}, solar=0) as plant:
+        plant.run(30, 'grid_charge', 4000, 10000)
+        shown = plant.server.shown
+        plant.server.shown = lambda register: {REMOTE: 1, REMAINING: 40}.get(register) or shown(register)
+        assert plant.release() == [(REMOTE, [0])]
+        plant.advance(5)
+        assert plant.driver.limits_held
+        plant.advance(plugin.SETTLE_S)
+        assert not plant.driver.limits_held
+
+
+def test_a_device_without_remote_control_is_never_asked_for_it():
+    with controlled(*SERIES[3], solar=0, house=0) as plant:
+        plant.send(*HOLD)
+        plant.release()
+        plant.advance(5)
+        assert not {REMOTE, TIMEOUT, REMAINING} & {address for _, address, _ in plant.server.requests}
+
+
+def test_after_a_restart_an_ended_charge_may_be_shown_a_little_longer():
+    with controlled(solar=0) as plant:
+        plant.server.late = 60
+        plant.run(120, 'grid_charge', 4000)
+        plant.restart()
+        plant.run(120, *HOLD)
+        assert plant.server.registers[REMOTE] == 0 and plant.server.battery == 0
+
+
+def test_an_ended_charge_may_be_shown_without_a_power():
+    with controlled(registers={POWER + 1: 1500}, solar=0) as plant:
+        plant.run(30, 'grid_charge', 4000)
+        shown = plant.server.shown
+        plant.server.shown = lambda register: {REMOTE: 1, REMAINING: 40}.get(register) or shown(register)
+        plant.server.registers.update({POWER: 0, POWER + 1: 0})
+        plant.run(30, *HOLD)
+
+
+def test_another_command_ends_the_charge():
+    with controlled(solar=0) as plant:
+        plant.send('grid_charge', 4000)
+        plant.advance(5)
+        assert plant.send(*HOLD) == [(REMOTE, [0])]
+        plant.send('grid_charge', 4000)
+        plant.advance(plugin.CURRENT_PAUSE_S)
+        assert plant.send(*FREE) == [(REMOTE, [0]), (DISCHARGE, [500]), (TIMEOUT, [3660])]
+        assert plant.send(*FREE) == []
+        plant.advance(plugin.SETTLE_S)
+        assert not plant.driver.limits_held
+
+
+@pytest.mark.parametrize('seconds,held,left,ends', [
+    (10, True, 30, True), (10, True, 3000, False), (10, False, 30, False), (plugin.SETTLE_S, True, 30, False)])
+def test_only_right_after_a_restart_a_short_charge_counts_as_an_own_one(seconds, held, left, ends):
+    with controlled(solar=0) as plant:
+        plant.send('grid_charge', 4000)
+        plant.restart()
+        plant.driver.limits_held = held
+        if not held:
+            plant.driver.held_settings = {}
+        plant.advance(seconds)
+        plant.server.registers[REMAINING] = left
+        if ends:
+            assert plant.send(*HOLD)[0] == (REMOTE, [0])
+            assert plant.release()
+        else:
+            assert plant.refused(*HOLD) == 'forcible_foreign'
+
+
+def test_with_an_unreadable_mark_a_short_charge_may_be_an_own_one():
+    with controlled(solar=0) as plant:
+        plant.send('grid_charge', 4000)
+        plant.restart()
+        plant.driver.limits_held, plant.driver.held_settings = None, {}
+        with pytest.raises(DeviceReadError):  # The 0 A found.
+            plant.send(*HOLD)
+        assert plant.server.writes == [(REMOTE, [0])]
+
+
+def test_with_an_unreadable_mark_only_a_charge_the_device_shows_is_ended():
+    with controlled() as plant:
+        plant.driver.limits_held = None
+        assert plant.send(*HOLD) == [(DISCHARGE, [0])]
+
+
+def test_a_display_that_lags_behind_two_charges_does_not_make_the_second_one_foreign():
+    with controlled(solar=0) as plant:
+        plant.server.late = 60
+        plant.run(80, 'grid_charge', 4000)
+        for _ in range(2):
+            plant.run(10, 'grid_charge', 4000)
+            plant.release()
+            for _ in range(8):
+                plant.advance(5)
+        plant.run(plugin.SETTLE_S, *HOLD)
+
+
+@pytest.mark.parametrize('charged', [False, True])
+def test_a_charge_of_another_control_is_left_alone_after_a_restart(charged):
+    with controlled(solar=0) as plant:
+        if charged:
+            plant.run(30, 'grid_charge', 4000)
+        plant.run(plugin.SETTLE_S + 5, *HOLD)
+        plant.restart()
+        plant.server.registers.update({REMOTE: 1, REMAINING: 30})
+        assert plant.refused(*HOLD) == 'forcible_foreign'
+        plant.release()
+        assert plant.server.registers[REMOTE] == 1
+
+
+@pytest.mark.parametrize('register,code', [(TIMEOUT, 3), (POWER, 1), (REMOTE, 4), (CHARGE, 4)])
+def test_a_device_that_refuses_a_step_of_the_charge_is_held_instead_and_asked_again_later(register, code):
+    with controlled(solar=0) as plant:
+        plant.send('limits', 2000, 0)
+        plant.server.refuses = lambda address, words: code if address == register else None
+        with pytest.raises(GridChargeUnavailable):
+            plant.send('grid_charge', 4000)
+        assert not plant.driver.grid_charge_available
+        plant.server.refuses = lambda address, words: None
+        with pytest.raises(GridChargeUnavailable):
+            plant.send('grid_charge', 4000)
+        plant.advance(plugin.RETRY_S)
+        assert plant.send('grid_charge', 4000)[-3:] == started(-4000)
+
+
+@pytest.mark.parametrize('fault', ['lost', 'dropped'])
+def test_a_lost_answer_while_charging_starts_or_ends_is_repeated(fault):
+    with controlled(solar=0) as plant:
+        plant.send(*HOLD)
+        plant.server.errors[REMOTE] = fault
+        with pytest.raises(OSError) as failure:
+            plant.send('grid_charge', 4000)
+        assert brief_device_failure(failure.value)
+        plant.server.errors.clear()
+        assert plant.send('grid_charge', 4000) == started(-4000)
+        plant.server.errors[REMOTE] = fault
+        with pytest.raises(OSError):
+            plant.send(*HOLD)
+        plant.server.errors.clear()
+        # Whether it has ended is not known, so another charge starts anew.
+        assert plant.send('grid_charge', 4000) == started(-4000)
+        plant.send(*HOLD)
+        assert plant.server.registers[REMOTE] == 0
+
+
+@pytest.mark.parametrize('forced,seconds', [(0, 180), (4400, 90), (4200, None)])
+def test_a_charge_that_the_battery_does_not_follow_is_given_up(forced, seconds):
+    with controlled(solar=1000) as plant:
+        plant.send('grid_charge', 4000)
+        plant.server.forced = forced
+        plant.advance(5)
+        plant.run((seconds or 300) - 5, 'grid_charge', 4000)
+        plant.advance(5)
+        if seconds is None:
+            return
+        with pytest.raises(GridChargeUnavailable):
+            plant.send('grid_charge', 4000)
+        assert plant.server.writes == [(REMOTE, [0])] and not plant.driver.grid_charge_available
+
+
+def test_the_time_of_a_charge_that_is_too_strong_does_not_count_against_the_next_limit():
+    with controlled(solar=0) as plant:
+        plant.send('grid_charge', 4000)
+        plant.server.forced = 4400
+        plant.advance(5)
+        plant.run(60, 'grid_charge', 4000)
+        plant.run(2 * plugin.EFFECT_S - 30, 'limits', 2000, 10000)
+
+
+@pytest.mark.parametrize('late,charges', [(5, True), (8, True), (60, True), (300, True), (10**6, False)])
+def test_a_charge_goes_on_only_if_the_device_shows_that_it_ends(late, charges):
+    with controlled(solar=0) as plant:
+        plant.server.late = late
+        for second in range(0, 800, 5):
+            try:
+                plant.send('grid_charge', 4000 + second % 2 * 200)
+            except GridChargeUnavailable:
+                assert not charges and second == plugin.SETTLE_S
+                break
+            plant.advance(5)
+        assert plant.server.registers[REMOTE] == charges
+        # What the device still shows of it afterwards is not another control, and not ended again.
+        assert [register for _, (register, _) in plant.run(150, *HOLD)].count(REMOTE) == charges
+
+
+@pytest.mark.parametrize('left,seconds', [
+    (60, 5 + 3 * plugin.PROOF_S), (59, 5 + 3 * plugin.PROOF_S), (30, 5 + 3 * plugin.PROOF_S),
+    (3000, 5 + plugin.DOUBT_S), (0, 5 + plugin.SETTLE_S)])
+def test_a_device_whose_time_is_not_seen_to_fall_is_not_charged(left, seconds):
+    with controlled(solar=0) as plant:
+        shown = plant.server.shown
+        plant.server.shown = lambda register: left if register == REMAINING else shown(register)
+        started_at = plant.now[0]
+        with pytest.raises(GridChargeUnavailable):
+            plant.run(2 * plugin.SETTLE_S, 'grid_charge', 4000)
+        # A few answers may be old ones.
+        assert plant.now[0] - started_at == seconds and plant.server.registers[REMOTE] == 0
+        # If Home Assistant failed during another attempt, it would not end.
+        plant.advance(plugin.RETRY_S)
+        assert not plant.driver.grid_charge_available
+
+
+@pytest.mark.parametrize('command', [HOLD, FREE], ids=['limited', 'given back'])
+def test_a_charge_the_device_refuses_to_end_is_no_foreign_one_and_ended_later(command):
+    with controlled(solar=0) as plant:
+        plant.run(100, 'grid_charge', 4000)
+        plant.server.refuses = lambda register, words: 4 if register == REMOTE else None
+        plant.run(10, *command)
+        assert plant.server.registers[REMOTE] == 1
+        plant.restart()
+        plant.server.refuses = lambda register, words: None
+        assert plant.send(*command)[0] == (REMOTE, [0]) and plant.send(*command) == []
+
+
+def test_a_charge_only_starts_once_the_device_shows_that_it_will_end_soon():
+    with controlled(solar=0) as plant:
+        plant.server.late = 20
+        assert not any(register == REMOTE for _, (register, _) in plant.run(20, 'grid_charge', 4000))
+        plant.run(5, 'grid_charge', 4000)
+        assert plant.server.battery == 4000
+
+
+def test_a_device_that_does_not_take_over_how_long_a_charge_lasts_is_not_charged_until_it_does():
+    with controlled(solar=0) as plant:
+        plant.server.errors[TIMEOUT] = 'ignored'
+        started_at = plant.now[0]
+        with pytest.raises(GridChargeUnavailable):
+            plant.run(2 * plugin.SETTLE_S, 'grid_charge', 4000)
+        assert plant.now[0] - started_at == plugin.SETTLE_S and plant.server.registers[REMOTE] == 0
+        assert not plant.driver.grid_charge_available
+        plant.server.errors.clear()
+        plant.advance(plugin.RETRY_S)
+        plant.run(10, 'grid_charge', 4000)
+        assert plant.server.battery == 4000
+
+
+@pytest.mark.parametrize('left', [lambda second: 0 if second == 10 else 60, lambda second: 3000 - second],
+                         ids=['an empty answer', 'far too long'])
+def test_not_every_time_that_falls_proves_that_a_charge_would_end(left):
+    with controlled(solar=0) as plant:
+        shown, started_at = plant.server.shown, plant.now[0]
+        plant.server.shown = lambda register: (
+            left(int(plant.now[0] - started_at)) if register == REMAINING else shown(register))
+        with pytest.raises(GridChargeUnavailable):
+            plant.run(2 * plugin.SETTLE_S, 'grid_charge', 4000)
+        plant.advance(plugin.RETRY_S)
+        assert not plant.driver.grid_charge_available
+
+
+def test_every_charge_has_to_prove_anew_that_it_would_end():
+    with controlled(solar=0) as plant:
+        plant.run(40, 'grid_charge', 4000)
+        plant.send(*HOLD)
+        shown = plant.server.shown
+        plant.server.shown = lambda register: 30 if register == REMAINING else shown(register)
+        with pytest.raises(GridChargeUnavailable):
+            plant.run(2 * plugin.SETTLE_S, 'grid_charge', 4000)
+
+
+def test_a_device_that_counts_the_time_down_in_large_steps_is_charged():
+    with controlled(solar=0) as plant:
+        shown = plant.server.shown
+        plant.server.shown = lambda register: (
+            -(-shown(register) // 20) * 20 if register == REMAINING else shown(register))
+        plant.run(300, 'grid_charge', 4000)
+        assert plant.server.battery == 4000
+
+
+def test_a_device_that_has_counted_the_time_down_before_is_charged_again_later():
+    with controlled(solar=0) as plant:
+        plant.run(60, 'grid_charge', 4000)
+        shown = plant.server.shown
+        plant.server.shown = lambda register: 3000 if register == REMAINING else shown(register)
+        with pytest.raises(GridChargeUnavailable):
+            plant.run(60, 'grid_charge', 4000)
+        assert not plant.driver.grid_charge_available
+        # Shown a little longer after its end it is no foreign one.
+        plant.server.shown = lambda register: {REMOTE: 1, REMAINING: 3000}.get(register) or shown(register)
+        plant.run(30, *HOLD)
+        plant.server.shown = shown
+        plant.advance(plugin.RETRY_S)
+        assert plant.driver.grid_charge_available
+
+
+def test_another_control_during_a_charge_is_noticed_and_left_alone():
+    with controlled(solar=0) as plant:
+        plant.run(30, 'grid_charge', 4000)
+        with pytest.raises(ModbusError) as failure:
+            for _ in range(8):
+                plant.server.registers.update({POWER: 0, POWER + 1: 1500, TIMEOUT: 600, REMAINING: 600})
+                plant.advance(5)
+                plant.server.writes.clear()
+                plant.driver.apply(BatteryCommand('grid_charge', 4000), {})
+        assert failure.value.reason == 'forcible_foreign'
+        assert plant.release() == [(DISCHARGE, [500])]
+        assert (plant.server.registers[REMOTE], plant.server.registers[TIMEOUT]) == (1, 600)
+        plant.restart()
+        assert not any(register == REMOTE for register, _ in plant.release())
+
+
+def test_a_restart_does_not_make_a_control_that_took_over_an_own_one():
+    with controlled(solar=0) as plant:
+        plant.run(30, 'grid_charge', 4000)
+        plant.server.registers.update({POWER: 0, POWER + 1: 1500})
+        with pytest.raises(ModbusError):
+            plant.run(60, 'grid_charge', 4000)
+        plant.restart()
+        plant.server.registers[REMAINING] = 30
+        assert plant.refused(*HOLD) == 'forcible_foreign' and plant.server.registers[REMOTE] == 1
+
+
+def test_a_device_without_a_time_for_the_remote_control_is_not_charged():
+    with controlled(registers={TIMEOUT: 0}, solar=0) as plant:
+        with pytest.raises(GridChargeUnavailable):
+            plant.send('grid_charge', 4000)
+        assert plant.server.writes == [(DISCHARGE, [0])]
+
+
+def test_a_nearly_full_battery_that_takes_little_is_no_failure():
+    with controlled(registers={SMART['soc']: 96}, solar=0) as plant:
+        plant.server.forced = 0
+        plant.run(2 * plugin.START_S, 'grid_charge', 4000)
+
+
+@pytest.mark.parametrize('name,options', [('H3-10.0-E', {}), ('H3-10.0-Smart', {'grid_charge_supported': False})])
+def test_a_planned_charge_is_declined_without_consent_or_on_a_series_without_it(name, options):
+    with controlled(name, **options) as plant:
+        assert plant.driver.features.grid_charge and not plant.driver.grid_charge_available
+        with pytest.raises(GridChargeUnavailable):
+            plant.send('grid_charge', 3000)
+        assert not plant.server.writes
+
+
+def test_every_write_is_reported_with_its_unit():
+    with controlled(solar=0) as plant:
+        reported = []
+        plant.driver.write_listener = lambda *item: reported.append(item)
+        plant.send('grid_charge', 3000)
+        plant.release()
+        assert reported == [
+            ('max_discharge_current', 0), ('remote_timeout', 60), ('remote_power', -3000), ('remote_mode', 1),
+            ('remote_power', -3000), ('remote_mode', 0), ('max_discharge_current', 50), ('remote_timeout', 3660)]
+
+
+def test_the_device_gets_the_pauses_it_needs():
+    client = BATTERY_DRIVERS['foxess_modbus'](None, {'host': 'inverter.local'}).client
+    assert (client.pause, client.connect_delay) == (.03, 1)
+
+
+def test_two_spellings_of_an_address_are_the_same_device():
+    keys = {BATTERY_DRIVERS['foxess_modbus'](None, {'host': host}).device_key
+            for host in ('Speicher.local', 'speicher.LOCAL')}
+    assert keys == {'modbus:speicher.local:502:247'}

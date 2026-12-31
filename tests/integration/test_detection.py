@@ -535,6 +535,15 @@ def test_a_tesla_that_is_a_house_battery_or_a_charger_is_no_car():
     assert [row.name for row in found[STORAGE]] == ['Tesla Powerwall 2 (Speicher)']
 
 
+@pytest.mark.parametrize('integration', ['foxess_modbus', 'foxess'])
+def test_a_foxess_storage_is_offered_with_its_plugin_but_not_as_a_sure_match(integration):
+    # Both integrations know more series than the plugin does.
+    devices = [DeviceRecord('h3', 'H3-10.0-E', 'FoxESS', 'H3-10.0-E')]
+    entities = [EntityRecord('sensor.h3_battery_soc', 'h3', integration, 'battery', '%', 'Battery SoC')]
+    (storage,) = detect(devices, entities, registries=PLUGINS)[STORAGE]
+    assert (storage.plugin, storage.values) == ('foxess_modbus', {}) and storage.confidence != HIGH
+
+
 def test_an_sma_storage_is_offered_with_its_plugin_but_not_as_a_sure_match():
     # Home Assistant reads the web interface of the inverter; the plugin needs Modbus TCP, which may be off.
     devices = [DeviceRecord('sma', 'Sunny Tripower', 'SMA', 'STP10.0-3SE-40')]

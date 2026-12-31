@@ -604,6 +604,12 @@ per Modbus TCP. Messwerte von Wechselrichter, Akku und Huawei-Netzzähler brauch
 keine zusätzliche HA-Integration; die Akkusteuerung ist optional.
 [Voraussetzungen, Einrichtung und Grenzen](../PLUGINS.md#huawei-sun2000-mit-luna2000-über-modbus-tcp).
 
+Für **FoxESS**-Wechselrichter und -Speicher (H1, AC1, H3, AC3, H3 Pro, H3 Smart) und den
+**Solarwatt Vision three** gibt es eine lokale Anbindung per Modbus TCP. Außer bei H1 und AC1 kann
+sie optional Laden und Entladen begrenzen, bei H3 Pro, H3 Smart und Vision three, getrennt erlaubt,
+auch aus dem Netz laden (bisher nur mit einem Geräteemulator geprüft).
+[Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#foxess-über-modbus-tcp).
+
 Für **SMA** (Hybrid-, Batterie- und PV-Wechselrichter) gibt es eine lokale Anbindung per
 Modbus TCP. Beim Speicher kann sie optional Laden und Entladen begrenzen und, getrennt
 erlaubt, aus dem Netz laden (kurz an einem Sunny Tripower Smart Energy geprüft).
