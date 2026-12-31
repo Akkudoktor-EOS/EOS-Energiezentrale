@@ -444,8 +444,8 @@ class StorageFlow(DeviceFlow):
     used_again = None
     # What the device said about itself (``BatteryNameplate``), None: not asked or no answer.
     nameplate = None
-    # Whether the device has been asked for it: not before every field its plugin needs is filled in.
-    nameplate_asked = False
+    # Address and password it was asked with (``reached_with``).
+    nameplate_of = None
 
     def __init__(self):
         super().__init__()
@@ -545,8 +545,7 @@ class StorageFlow(DeviceFlow):
         if not self.data.get('plugin'):
             return await self.async_step_user()
         factory = self.factory
-        shown = tuple(field for field in factory.configuration if field.key in ('host', 'port', 'unit_id')
-                      or field.kind == 'password' and field.required)
+        shown = self.address_fields()
         errors, values = {}, self.data['parameters']
         if user_input is not None:
             values = {**values, **self.page_input(user_input, shown),
@@ -565,6 +564,11 @@ class StorageFlow(DeviceFlow):
             errors = {'base': 'device_configured'}
         return self.async_show_form(step_id='address', data_schema=FoldedSchema(fields), errors=errors, last_step=False)
 
+    def address_fields(self):
+        """The fields without which the device does not answer."""
+        return tuple(field for field in self.factory.configuration if field.key in ('host', 'port', 'unit_id')
+                     or field.kind == 'password' and field.required)
+
     def refused(self, values, shown):
         """The error of a field of this page that the plugin itself does not take, e.g. a port of 70000."""
         try:
@@ -577,26 +581,34 @@ class StorageFlow(DeviceFlow):
         return {}
 
     async def ask_nameplate(self, data):
-        """Ask the device once for its key data; not while its plugin still needs a field of a later page."""
-        factory = self.factory
+        """Ask the device for its key data; not while its plugin still needs a field of a later page."""
+        factory, address = self.factory, self.reached_with(data)
 
         def ask():
             try:
-                driver = factory(None, configured(factory, data['parameters']))
-            except (ValueError, TypeError, KeyError):
-                return False, None
-            try:
-                return True, driver.nameplate()
+                return factory(None, configured(factory, data['parameters'])).nameplate()
             except (OSError, ValueError, TypeError, KeyError):
-                return True, None
-        self.nameplate_asked, self.nameplate = await self.hass.async_add_executor_job(ask)
+                return None
+        self.nameplate = await self.hass.async_add_executor_job(ask) if address else None
+        self.nameplate_of = address
+
+    def reached_with(self, data):
+        """Address and password of the device, None while its plugin needs a field of a later page."""
+        try:
+            values = configured(self.factory, data['parameters'])
+        except (ValueError, TypeError, KeyError):
+            return None
+        return [values.get(field.key) for field in self.address_fields()]
 
     async def measures_grid(self, data):
         """Whether the storage says that it measures the house connection, which nothing else does so far."""
         if not self.factory.says_nameplate or self.grid_known():
             return False
-        # One that did not answer a moment ago is not waited for again.
-        if not self.nameplate_asked and data['parameters'].get('host') not in (self.unreachable or ()):
+        # What it said stands for this address and password only.
+        if self.reached_with(data) != self.nameplate_of:
+            # One that did not answer a moment ago is not waited for again.
+            if data['parameters'].get('host') in (self.unreachable or ()):
+                return False
             await self.ask_nameplate(data)
         return bool(self.nameplate and self.nameplate.grid_meter)
 
@@ -1110,8 +1122,8 @@ class StorageFlow(DeviceFlow):
         try:
             data = {**data, 'parameters': configured(factory, data['parameters'])}
             # The one page of the first setup does not ask for it.
-            if self.quick and await self.measures_grid(data):
-                data['grid_source'] = True
+            if self.quick and factory.says_nameplate:
+                data['grid_source'] = await self.measures_grid(data)
             DeviceSite(None, json.loads(self.candidate(data, self.extra)['devices']))
         except DuplicateDevice as error:
             configuration_failure(self, 'device_parameters', error, factory.info.identifier)
