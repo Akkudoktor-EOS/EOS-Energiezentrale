@@ -484,11 +484,11 @@ schreibt es nichts.
 - **In der App den Betriebsmodus Eigenverbrauch wählen.** Bei Zeitplan, dynamischem Tarif oder KI-Modus schaltet sich
   die Steuerung ab (`storage_mode`).
 - **Andere Steuerungen ausschalten,** auch evcc und Automationen. Die Integration „Anker SOLIX Official“ schaltet
-  den Speicher beim Verbinden selbst auf Steuerung von außen; das Plugin meldet dann `forcible_foreign`. Vor dem
-  Entfernen dort 0 W einstellen, danach in der App wieder den Eigenverbrauch wählen.
+  den Speicher beim Verbinden selbst auf Steuerung von außen; die Steuerung durch EOS schaltet sich dann ab
+  (`forcible_foreign`). Vor dem Entfernen dort 0 W einstellen, danach in der App wieder den Eigenverbrauch wählen.
 - **Keine alte Leistung stehen lassen:** Steht an einer Solarbank noch eine Leistung einer früheren Steuerung, lässt
-  das Plugin sie nicht ruhen und meldet `forcible_foreign`. Der Moduswechsel würde diese Leistung sofort wirksam machen,
-  und vorher auf 0 W setzen lässt sie sich im Eigenverbrauch nicht. Abhilfe: mit der früheren Steuerung 0 W einstellen.
+  das Plugin sie nicht ruhen, und die Steuerung schaltet sich ab (`forcible_foreign`). Der Moduswechsel würde diese
+  Leistung sofort wirksam machen, und vorher auf 0 W setzen lässt sie sich im Eigenverbrauch nicht. Abhilfe: mit der früheren Steuerung 0 W einstellen.
   Der X1 nimmt die 0 W vorher an.
 
 **Einstellungen**
@@ -557,7 +557,7 @@ auf Eigenverbrauch, oder er **ruht** mit 0 W.
 - **Ende abgelehnt:** Lehnt der Speicher das Ende des Ruhens ab, obwohl er frei entladen dürfte, gilt der Befehl als
   unbestätigt (`not_acknowledged`): Nach 30 Sekunden schaltet sich die Steuerung ab und versucht die Freigabe weiter.
 - **Wirkung:** Bleibt die Akkuleistung beim Ruhen 75 s lang über 300 W, sendet das Plugin den Befehl noch einmal,
-  nach 150 s meldet es `readback_mismatch`. Eine mögliche Ursache ist der Reserve-Ladestand der App: Liegt der
+  nach 150 s schaltet sich die Steuerung ab (`readback_mismatch`). Eine mögliche Ursache ist der Reserve-Ladestand der App: Liegt der
   Ladestand darunter, lädt eine Solarbank von selbst mit voller Leistung aus dem Netz.
 - **Notstrom:** Ohne Netz ruht der Speicher nie; ein laufendes Ruhen endet mit dem nächsten Befehl.
 - **Anderer Speicher unter derselben Adresse:** Das Plugin merkt sich beim Ruhen eine Prüfsumme der Seriennummer und
@@ -568,9 +568,12 @@ auf Eigenverbrauch, oder er **ruht** mit 0 W.
 - **Nur ein Regler:** Setzt etwas anderes eine Leistung oder wählt die App einen anderen Modus, schaltet sich die
   Steuerung ab und lässt die fremde Einstellung stehen, auch bei der Freigabe. Geprüft wird das vor jedem Befehl.
 - **Gemerkte Werte verloren:** Beim Ruhen merkt sich das Plugin den Betriebsmodus und die Prüfsumme. Fehlt das nach
-  einem Neustart, ist unklar, wer den Speicher steuert. Die Freigabe schreibt dann nichts und meldet
-  `power_limits_invalid`, ebenso jeder Befehl, solange der Speicher auf Steuerung von außen steht. Abhilfe: in der App
-  den Eigenverbrauch wählen; damit ist auch die Freigabe erledigt.
+  einem Neustart, ist unklar, wer den Speicher steuert. Die Freigabe schreibt dann nichts und scheitert
+  sichtbar (`power_limits_invalid`). Steht der Speicher auf Steuerung von außen, schaltet sich die Steuerung mit dem
+  nächsten Befehl ab. Abhilfe: in der App
+  den Eigenverbrauch wählen; damit ist auch die Freigabe erledigt. Bekannte Grenze: Zeigt der Speicher das Ruhen in
+  diesem Moment noch nicht an, hält ihn das Plugin für frei, und er ruht weiter. Auch dann hilft der Eigenverbrauch in
+  der App.
 
 **Bei einem Ausfall von Home Assistant**
 

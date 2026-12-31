@@ -313,12 +313,15 @@ class AnkerModbus(BatteryDriver):
 
     def _read(self,states,now):
         connection=self.connection
-        try: values=connection.read(now)
+        try:
+            values=connection.read(now)
+            soc,battery=values.pop('battery_soc'),values.pop('battery')
+            self.limits.watch(self._moves(battery,values['solar']))
         except OSError as error: return supply_alone(self,error,connection.supply,now)
-        soc,battery=values.pop('battery_soc'),values.pop('battery')
-        self.limits.watch(self._moves(battery,values['solar']))
-        self.limits.confirm(now)
-        self.limits.leave()
+        finally:
+            # What was sent is compared also when the measurements are missing.
+            self.limits.confirm(now)
+            self.limits.leave()
         values['house_total']=house_consumption(values['inverter_ac'],values['grid'])
         charge,discharge,stamp=(None,)*3 if battery is None else (max(0,-battery),max(0,battery),now)
         return BatteryReading(soc,charge,discharge,None if soc is None else now,stamp,stamp,
@@ -428,8 +431,9 @@ class AnkerModbus(BatteryDriver):
     @plugin_operation('release')
     def _release(self,states):
         """Back to the mode of the user; without a command of this plugin nothing is written."""
-        if self.resting: self.ended_at=monotonic()
+        rested=self.resting
         self.limits.give_back()
+        if rested: self.ended_at=monotonic()
         self.limits.leave()
 
 

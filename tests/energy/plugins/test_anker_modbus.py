@@ -831,6 +831,31 @@ def test_a_refused_end_of_a_rest_stays_unconfirmed(end, reason):
         assert end(rig) == FREED and rig.server.battery == 300
 
 
+def test_a_refused_release_does_not_count_as_the_last_end_of_a_rest():
+    with controlled() as rig:
+        rig.send(HOLD)
+        rig.server.refused[MODE] = {0: 4}
+        with pytest.raises(ModbusError):
+            rig.release()
+        rig.server.refused.clear()
+        # So the next one does not wait for it.
+        assert rig.send(needing(-1000)) == FREED
+
+
+@pytest.mark.parametrize('restart', [False, True])
+def test_a_second_rest_that_is_refused_does_not_hide_the_first_one_without_an_answer(restart):
+    with controlled(need=300) as rig:
+        for fault in ('landed', 4):
+            rig.server.refused[MODE] = fault
+            with pytest.raises(ModbusError):
+                rig.send(HOLD)
+        assert rig.server.battery == 0
+        rig.server.refused.clear()
+        if restart:
+            rig.restart()
+        assert rig.release() == FREED and rig.server.battery == 300
+
+
 def test_only_the_end_of_a_known_rest_may_be_refused_without_a_failure():
     with controlled() as rig:
         rig.server.refused[MODE] = 'landed'
@@ -956,6 +981,19 @@ def test_a_release_that_cannot_be_confirmed_does_not_end_the_measurements(fault)
         rig.server.errors.clear()
         assert rig.driver.limits_held
         assert [notice['details']['reason'] for notice in rig.driver.telemetry_status] == ['settings_unconfirmed']
+
+
+def test_the_end_of_a_rest_is_seen_while_the_measurements_are_missing():
+    with controlled('x1', need=400) as rig:
+        rig.send(HOLD)
+        rig.release()
+        rig.server.errors[10183] = 6
+        for _ in range(SETTLE_S // 30 + 2):
+            with pytest.raises(OSError):
+                rig.wait(30)
+        assert rig.driver.limits_held is False
+        # The reason of the missing measurements stays.
+        assert rig.driver.read_diagnostics['failure']['address'] == 10183
 
 
 def test_a_release_that_cannot_be_confirmed_for_half_an_hour_is_reported():
