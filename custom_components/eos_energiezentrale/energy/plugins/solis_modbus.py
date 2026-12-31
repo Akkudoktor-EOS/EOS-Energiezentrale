@@ -95,6 +95,8 @@ FOLLOWS_S = 30
 FULL_SOC = 95
 # A charge from the grid that had no effect is tried again after this time.
 RETRY_S = 900
+# After this many failures in a row it is only tried a few times a day: a battery may be empty and in standby.
+ATTEMPTS, SELDOM_S = 3, 6*3600
 
 
 def s16(word):
@@ -160,7 +162,9 @@ class SolisConnection(LateDevice):
         # What the inverter has told about the grid last, and whether the last measurements did.
         self.supply,self.told=None,False
         # Once found these stay: later zeros may be an answer without content.
-        self.two_batteries=self.grouped=False
+        self.two_batteries=self.grouped=self.offered=False
+        # Why the battery values are missing, if they are.
+        self.missing=None
 
     def block(self,registers,stage):
         """Input registers by their number."""
@@ -169,8 +173,10 @@ class SolisConnection(LateDevice):
 
     def identify(self):
         self.version=self.kept=None
-        self.type=self.certain(self.inputs,TYPE,1,'identity')[0]
-        if not self.type: self.unread('identity',TYPE,1,'device_identity')
+        kind=self.certain(self.inputs,TYPE,1,'identity')[0]
+        # An inverter that was known before has only given an answer without content.
+        if not kind: self.unread('identity',TYPE,1,'invalid_response' if self.type else 'device_identity')
+        self.type=kind
         if self.type not in SUPPORTED: self.fail('identity',TYPE,'Expected a Solis hybrid inverter','device_identity')
         second=self.block(SECOND,'second_battery')
         self.two_batteries=self.two_batteries or 1<=second[SECOND_SOC]<=100 and second[SECOND_VOLTAGE]>0
@@ -192,7 +198,9 @@ class SolisConnection(LateDevice):
         if not any(data.values()): self.unread('telemetry',*OUTPUT)
         told=SUPPLY.get(data[STATUS])
         if told: self.supply,self.told=told,True
-        data|=self.block(BATTERY,'telemetry')
+        battery=self.block(BATTERY,'telemetry')
+        self.missing='telemetry_missing' if any(battery.values()) else 'invalid_response'
+        data|=battery
         soc=watts=grid=house=None
         # Without a battery the state of charge is 0. The values of one of two batteries would mislead.
         if data[SOC] and not self.two_batteries:
@@ -228,13 +236,16 @@ class SolisConnection(LateDevice):
         """Version of the remote dispatch; refused where the inverter does not offer it or works with others."""
         if self.version is None:
             found=self.certain(self.optional_inputs,DISPATCH,2,'remote_dispatch')
-            # An inverter without it answers with zeros, too; so that is only believed after a while.
-            if found==[0,0]: self.unread('remote_dispatch',DISPATCH,2,'remote_control_unsupported')
+            # An inverter without it answers with zeros, too; so that is only believed after a while, and not at all if
+            # it was there before.
+            if found==[0,0]:
+                self.unread('remote_dispatch',DISPATCH,2,
+                            'invalid_response' if self.offered else 'remote_control_unsupported')
             if found is None or found[0]!=MARKER or not found[1]: self.unsupported(DISPATCH)
             parallel=self.certain(self.optional_holdings,PARALLEL,1,'parallel_system')
             self.grouped=self.grouped or parallel not in (None,[0])
             if self.grouped: self.unsupported(PARALLEL)
-            self.version=found[1]
+            self.version,self.offered=found[1],True
         return self.version
 
     def unsupported(self,address):
@@ -266,7 +277,7 @@ class SolisConnection(LateDevice):
 
     def _command(self,address,words):
         self.client.pause=COMMAND_PAUSE_S
-        try: self._request('remote_dispatch',address,len(words),lambda: self.client.send(address,words))
+        try: self._request('remote_dispatch',address,len(words),lambda: self.client.send(address,words),True)
         finally: self.client.pause=PAUSE_S
 
     def start(self):
@@ -341,8 +352,8 @@ class SolisModbus(BatteryDriver):
         self.before=0
         self.deviation=self.retry_at=None
         self.repeated=False
-        # Refusals of a charge one after the other.
-        self.refusals=0
+        # Refusals of a charge, and charges without effect, one after the other.
+        self.refusals=self.failures=0
 
     def _written_register(self,address,words):
         if address==REALTIME and words[0]==BATTERY_POWER: self.written('remote_power',s32(words,1)*POWER_UNIT_W)
@@ -356,7 +367,13 @@ class SolisModbus(BatteryDriver):
 
     @property
     def grid_charge_available(self):
-        return self.grid_charge and (self.retry_at is None or monotonic()>=self.retry_at)
+        return (self.grid_charge and (self.retry_at is None or monotonic()>=self.retry_at)
+                and not self._takes_nothing(self.connection.sample))
+
+    def _takes_nothing(self,sample):
+        """Whether the battery cannot be charged at the moment, e.g. in the cold. That is no failed attempt: it is
+        charged as soon as it takes something. A nearly full one is no failure."""
+        return sample is not None and not self._possible(sample)[0] and (sample.soc or 0)<FULL_SOC
 
     def close(self):
         self.client.close()
@@ -429,9 +446,10 @@ class SolisModbus(BatteryDriver):
                 rose=abs(watts)>abs(self.before)+margin or self.deviation is not None and self.deviation[0]=='multiple'
                 asked=[abs(order.watts) for order,since in self.orders.items() if monotonic()-since<=FOLLOWS_S]
                 if watts*target>0 and abs(watts)>MULTIPLE*max(asked+[abs(target)])+margin and rose: kind='multiple'
-            # A nearly full battery takes little power; that is no failure.
-            elif self.charging and watts<max(IDLE_SHARE*target,min(IDLE_W,target/2)) and (sample.soc or 0)<FULL_SOC:
-                kind='idle'
+            elif self.charging and watts<max(IDLE_SHARE*target,min(IDLE_W,target/2)):
+                # A nearly full battery takes little power; that is no failure.
+                if (sample.soc or 0)<FULL_SOC: kind='idle'
+            elif self.charging: self.failures=0
         if self.deviation is None or self.deviation[0]!=kind: self.deviation,self.repeated=(kind,monotonic()),False
 
     def _check_effect(self,charging):
@@ -452,12 +470,16 @@ class SolisModbus(BatteryDriver):
         if state=='ended': self._ended()
         if state!='shown' and kind!='multiple': return
         self._end()
-        if kind=='idle': self._decline_charge('The battery does not follow the charging command',RETRY_S)
+        if kind=='idle': self._decline_charge('The battery does not follow the charging command')
         self.connection.fail('battery_power',POWER,'The battery does not follow the commands','battery_not_following')
 
-    def _decline_charge(self,message,seconds=None):
-        """Control holds the charge instead until the next attempt, by default soon and then less and less often."""
-        if seconds is None:
+    def _decline_charge(self,message,failed=True):
+        """Control holds the charge instead until the next attempt: soon after a refusal, later after one that
+        failed, and less and less often."""
+        if failed:
+            self.failures+=1
+            seconds=RETRY_S if self.failures<ATTEMPTS else SELDOM_S
+        else:
             self.refusals+=1
             seconds=min(REFUSED_MOST_S,self.refusals*REFUSED_STEP_S)
         self.retry_at=monotonic()+seconds
@@ -503,7 +525,8 @@ class SolisModbus(BatteryDriver):
         self._after_gap()
         sample=connection.recent()
         # Perhaps only for a moment.
-        if sample.soc is None or sample.watts is None: connection.unread('battery_power',SOC,1,'telemetry_missing')
+        if sample.soc is None or sample.watts is None: connection.unread('battery_power',SOC,1,connection.missing)
+        if charging and self._takes_nothing(sample): raise GridChargeUnavailable('The battery takes nothing now')
         self._check_effect(charging)
         charge,discharge=self._limits(command,sample)
         if charge is None and discharge is None:
@@ -552,7 +575,7 @@ class SolisModbus(BatteryDriver):
                 if not starts:
                     (self.current,self.sent_at,self.started_at,self.charging,self.before,self.orders,
                      self.commands)=earlier
-                if charging: self._decline_charge('The inverter refuses the charging command')
+                if charging: self._decline_charge('The inverter refuses the charging command',False)
                 # Perhaps it was switched off meanwhile: with the next order it is switched on again.
                 self.sent_at=None
             raise
@@ -563,7 +586,7 @@ class SolisModbus(BatteryDriver):
     def _not_taken(self,charging):
         """An order the inverter has not taken for so long is not sent any more: it might still take it when refused
         here."""
-        if charging: self._decline_charge('The inverter does not take the charging command',RETRY_S)
+        if charging: self._decline_charge('The inverter does not take the charging command')
         self.connection.fail('remote_dispatch',REALTIME,'The inverter does not take the command','readback_mismatch',4)
 
     def _check_limit(self,charging):
@@ -572,7 +595,7 @@ class SolisModbus(BatteryDriver):
         self.limited=minutes==FAILSAFE_MIN
         if minutes in (None,FAILSAFE_MIN): return
         self._end()
-        if charging: self._decline_charge('The inverter keeps another time limit',RETRY_S)
+        if charging: self._decline_charge('The inverter keeps another time limit')
         self.connection.fail('remote_dispatch',GENERAL+1,'The inverter keeps another time limit','readback_mismatch')
 
     def _changes(self,order,charging):
@@ -648,9 +671,11 @@ class SolisModbus(BatteryDriver):
         self.charging=False
 
     def _after_gap(self):
-        """After a time in which the own order has run out and can no longer be shown, start as after a restart.
-        What still runs then is of another control, also if the inverter has never shown the end."""
-        if self._over(): self._anew()
+        """After a time in which the own order has run out and can no longer be shown, start as after a restart."""
+        if self._over() and self.commands.last is not None:
+            # After an end that the inverter has acknowledged, what still runs is of another control.
+            self.former_ended=self.commands.last==OFF and self.sent_at is not None
+            self._anew()
 
     def _check_device(self):
         """The version of the remote dispatch, looked up before anything is written: an inverter that was identified
@@ -677,11 +702,12 @@ class SolisModbus(BatteryDriver):
         report_end(self,False)
 
     def _former_runs(self):
-        """After a restart of Home Assistant: True while a remote dispatch from before may still run.
+        """After a restart of Home Assistant or a long gap: True while a remote dispatch from before may still run.
 
-        One with an order that this plugin has sent is ended once. Without the orders sent nobody knows whose it is:
-        it is neither taken over nor ended, as the own ends by itself after its time limit. What then still runs is of
-        another control, as is an order this plugin has not sent.
+        One with an order that this plugin has sent is ended once, however long it has been running: something else
+        may have kept it going. Without the orders sent nobody knows whose it is: it is neither taken over nor ended,
+        as the own ends by itself after its time limit. What then still runs is of another control, as is an order
+        this plugin has not sent.
         """
         if self.commands.last is not None: return False
         # Its time counts from here even if the state cannot be read.
@@ -689,15 +715,18 @@ class SolisModbus(BatteryDriver):
         state=self.connection.state()
         former=[(value>>16,value & 0xFFFF) for value in self.held_settings.values()]
         if state!=STOPPED:
-            if self.limits_held is False or self._over() or state==SCHEDULED: self._foreign()
+            if self.limits_held is False or state==SCHEDULED: self._foreign()
             if former and state==RUNNING:
                 values=self._values(state)
-                if not any(runs(key,values) for key in former): self._foreign()
+                # After a restart the power is not known any more.
+                own=[order.matches(values) for order in self.orders] or [runs(key,values) for key in former]
+                if not any(own): self._foreign()
             if former and not self.former_ended:
                 self._check_device()
                 self.connection.stop()
-                self.former_ended=True
+                self.former_ended,self.started_at=True,monotonic()
                 state=self.connection.state()
+            elif self._over(): self._foreign()
         if state!=STOPPED: return True
         # One that was started just before the restart may be shown late.
         if self.limits_held is not False and not self._over():

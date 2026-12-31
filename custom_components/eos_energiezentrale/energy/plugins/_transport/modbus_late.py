@@ -34,8 +34,8 @@ class PassingError(ModbusError,DeviceReadError):
 
 
 class LateDevice(ModbusDevice):
-    def _request(self,stage,address,count,action):
-        try: return super()._request(stage,address,count,action)
+    def _request(self,stage,address,count,action,sends=False):
+        try: return super()._request(stage,address,count,action,sends)
         except ModbusError as error:
             if error.exception_code in (None,ILLEGAL_ADDRESS,*PASSING): raise
             # Even a refusal may be a passing failure of the device; only one that lasts ends the control.

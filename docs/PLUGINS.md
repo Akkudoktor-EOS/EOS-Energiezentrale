@@ -120,10 +120,10 @@ kein Notstromnachweis.
 - **Victron GX direkt:** Register 826 (`/Ac/ActiveIn/Source`) liefert
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
-- **Solis Hybrid:** Der Status des Wechselrichters (`33095`) nennt Notstrom (4) und Netzbetrieb (3). Meldet er „kein Netz“ (`0x1015`),
-  pausiert die Steuerung sofort. Andere Werte wie Warten, Alarm oder Störung sagen nichts über das Netz aus: Die letzte Meldung gilt
-  dann noch zwei Minuten, danach ist der Status „unbekannt“ und die Steuerung pausiert, bis das Gerät wieder Netzbetrieb meldet.
-  Bleibt ein Alarm lange stehen, obwohl das Netz da ist, eine eigene Quelle für den Notstromstatus wählen.
+- **Solis Hybrid:** Der Status des Wechselrichters (`33095`) nennt Notstrom (4) und Netzbetrieb (3). Meldet er „kein Netz“
+  (`0x1015`), pausiert die Steuerung sofort. Andere Werte wie Warten, Alarm oder Störung sagen nichts über das Netz aus: Die
+  letzte Meldung gilt dann noch zwei Minuten, danach ist der Status „unbekannt“ und die Steuerung pausiert, bis das Gerät wieder
+  Netzbetrieb meldet. Bleibt ein Alarm lange stehen, obwohl das Netz da ist, eine eigene Quelle für den Notstromstatus wählen.
 - **Sungrow direkt über Modbus:** Der Betriebszustand (Register 13000) meldet Netzbetrieb
   (0x0000, 0x0040, 0x8200) oder Notstrom (0x1000, 0x0041). Andere Zustände wie Bereitschaft,
   Warnung, Störung oder externes EMS (auch beim Netzladen des Plugins) sagen dazu nichts aus; dann
@@ -853,11 +853,11 @@ Welches Gerät antwortet, erkennt das Plugin am Gerätetyp (`35000`):
 
 - Modbus TCP über die LAN-Buchse, einen Datenlogger, der das kann, oder einen Umsetzer von RS485 auf Modbus TCP
   (9600 Baud, 8N1). Solis nennt als Datenlogger den S2-WL-ST ab Firmware `100101B4`.
-- **Nur eine Verbindung:** Der Wechselrichter nimmt laut Solis nur eine Modbus-TCP-Verbindung an. Andere Integrationen und Programme, die ihn
-  über Modbus TCP abfragen, vorher ausschalten.
+- **Nur eine Verbindung:** Der Wechselrichter nimmt laut Solis nur eine Modbus-TCP-Verbindung an. Andere Integrationen und
+  Programme, die ihn über Modbus TCP abfragen, vorher ausschalten.
 - Feste IP-Adresse im lokalen Netz.
-- Für Netz- und Hauswerte ein Zähler am Netzanschluss, der am Wechselrichter eingerichtet ist. Misst er stattdessen den Hausverbrauch, sind
-  Netz- und Hauswert falsch; das erkennt das Plugin nicht.
+- Für Netz- und Hauswerte ein Zähler am Netzanschluss, der am Wechselrichter eingerichtet ist. Misst er stattdessen den
+  Hausverbrauch, sind Netz- und Hauswert falsch; das erkennt das Plugin nicht.
 - Zum Steuern muss der Wechselrichter Remote Dispatch anbieten (`34502` = `0xAA55`). Das hängt von der Firmware ab. Fehlt es, bleibt
   das Lesen möglich; ob es dafür eine neuere Firmware gibt, weiß der Solis-Support.
 
@@ -891,11 +891,11 @@ Wert aus dem Datenblatt eintragen. Die Größe des Akkus meldet der Wechselricht
   kurzer Lesefehler und nicht als Messwert.
 - Meldet der Zähler weder Leistung noch Spannung (`33251`), fehlen Netz- und Hauswert, statt 0 W anzuzeigen. Eine Netz- oder
   Akkuleistung über 1000 kW gilt als fehlend.
-- Hat der Wechselrichter **zwei Akkus** an getrennten Anschlüssen, fehlen Ladestand und Akkuleistung, und das Plugin steuert nicht. PV,
-  Netz und AC liest es weiter.
+- Hat der Wechselrichter **zwei Akkus** an getrennten Anschlüssen, fehlen Ladestand und Akkuleistung, und das Plugin steuert
+  nicht. PV, Netz und AC liest es weiter.
 - Notstrombetrieb erkennt das Plugin, siehe [Notstrombetrieb erkennen](#notstrombetrieb-erkennen).
-- Solis verlangt mehr als 0,3 s Abstand zwischen zwei Anfragen und mehr als 0,7 s vor einem Befehl. Ein Regelzyklus braucht drei Anfragen,
-  bei den Gewerbegeräten vier oder fünf; mit einem neuen Befehl dauert er einige Sekunden.
+- Solis verlangt mehr als 0,3 s Abstand zwischen zwei Anfragen und mehr als 0,7 s vor einem Befehl. Ein Regelzyklus braucht drei
+  Anfragen, bei den Gewerbegeräten vier oder fünf; mit einem neuen Befehl dauert er einige Sekunden.
 
 **Steuerung** (`remote_control`)
 
@@ -907,15 +907,17 @@ Wert aus dem Datenblatt eintragen. Die Größe des Akkus meldet der Wechselricht
 | Begrenzte Lade- oder Entladeleistung | Das Plugin gibt die Akkuleistung vor und führt sie in jedem Regelzyklus dem Bedarf des Hauses nach |
 | Netzladen | Nur mit `grid_charge_supported`: geplante Ladeleistung, Netzladen erlaubt. Sonst sperrt die Steuerung stattdessen das Entladen und meldet das. |
 
-- Das Plugin schreibt nur `44100` bis `44104` (Fernsteuerung ein und aus, Ablaufzeit) und `44105` bis `44115` (Vorgabe). Die Einstellungen
-  am Gerät ändert es nicht. Laut Solis gehen diese Werte beim Ausschalten verloren, werden also nicht dauerhaft gespeichert.
-- Solis-Geräte bestätigen auch Schreibbefehle ohne Wirkung. Das Plugin liest deshalb jede Vorgabe zurück. Datenlogger zeigen
-  sie manchmal bis zu 5 Minuten verspätet; so lange wiederholt das Plugin sie alle 15 s. Zeigt das Gerät sie auch nach
-  fünfeinhalb Minuten nicht, sendet es sie nicht mehr, und die Steuerung endet mit einer Meldung (`readback_mismatch`); beim
-  Netzladen hält sie stattdessen den Ladestand. Zeigt es die Betriebsart, aber noch die Leistung einer älteren Vorgabe, gilt das,
-  sobald diese achteinhalb Minuten alt ist. Auch vor jeder neuen Vorgabe liest es, was gerade gilt: Eine, die es nicht geschickt hat, gilt als fremd. Das
-  fällt spätestens nach etwa einer Minute auf. Eine Betriebsart, die es in den letzten fünfeinhalb Minuten selbst geschickt
-  hat, hält es für eine verspätete Anzeige; startet eine andere Steuerung in dieser Zeit dieselbe, kann das unbemerkt bleiben.
+- Das Plugin schreibt nur `44100` bis `44104` (Fernsteuerung ein und aus, Ablaufzeit) und `44105` bis `44115` (Vorgabe). Die
+  Einstellungen am Gerät ändert es nicht. Laut Solis gehen diese Werte beim Ausschalten verloren, werden also nicht dauerhaft
+  gespeichert.
+- Solis-Geräte bestätigen auch Schreibbefehle ohne Wirkung. Das Plugin liest deshalb jede Vorgabe zurück. Datenlogger zeigen sie
+  manchmal bis zu 5 Minuten verspätet; so lange wiederholt das Plugin sie alle 15 s. Zeigt das Gerät sie auch nach fünfeinhalb
+  Minuten nicht, sendet es sie nicht mehr, und die Steuerung schaltet sich ab (`readback_mismatch`); beim Netzladen hält sie
+  stattdessen den Ladestand. Zeigt es die Betriebsart, aber noch die Leistung einer älteren Vorgabe, gilt das, sobald diese
+  achteinhalb Minuten alt ist. Auch vor jeder neuen Vorgabe liest es, was gerade gilt: Eine, die es nicht geschickt hat, gilt als
+  fremd. Das fällt spätestens nach etwa einer Minute auf. Eine Betriebsart, die es in den letzten fünfeinhalb Minuten selbst
+  geschickt hat, hält es für eine verspätete Anzeige; startet eine andere Steuerung in dieser Zeit dieselbe, kann das unbemerkt
+  bleiben.
 - Bei der Freigabe schickt das Plugin nach eigenen Befehlen das Ende immer und so lange erneut, bis das Gerät es bestätigt.
   Zeigt das Gerät es trotzdem nicht an, wiederholt es das Ende
   höchstens dreimal im Abstand von 15 s und schreibt dann nichts mehr: Vielleicht hat inzwischen jemand anderes eine
@@ -923,47 +925,55 @@ Wert aus dem Datenblatt eintragen. Die Größe des Akkus meldet der Wechselricht
   achteinhalb Minuten nach dem letzten Befehl nicht so oder lässt sich der Zustand nicht lesen, erscheint eine Meldung
   (`settings_unconfirmed`); nach einem Neustart zählt die Zeit ab der ersten Prüfung. Die Meldung verschwindet, sobald das Gerät
   das Ende anzeigt. Zeigt es nach dieser Zeit noch eine Fernsteuerung, gilt sie beim nächsten Befehl als fremd (`forcible_foreign`).
-- Zwischen zwei Vorgaben weicht der Akku bei begrenzten Leistungen vom Bedarf des Hauses ab, wenn sich der Verbrauch schnell ändert: Dann
-  fließt kurz Strom aus dem Netz oder ins Netz. Das Plugin schreibt eine neue Vorgabe ab 100 W Änderung, beim Netzladen eine kleinere
-  schon ab 10 W, weil der Netzanschluss der Grund sein kann. Ohne gültigen Netzwert sendet es keine.
+- Zwischen zwei Vorgaben weicht der Akku bei begrenzten Leistungen vom Bedarf des Hauses ab, wenn sich der Verbrauch schnell
+  ändert: Dann fließt kurz Strom aus dem Netz oder ins Netz. Das Plugin schreibt eine neue Vorgabe ab 100 W Änderung, beim
+  Netzladen eine kleinere schon ab 10 W, weil der Netzanschluss der Grund sein kann. Ohne gültigen Netzwert sendet es keine.
 - Soll der Akku den Start eines Ladevorgangs an der Wallbox unterstützen und lässt er dafür gerade zu wenig Entladeleistung
   zu, lehnt das Plugin den Befehl ab, bevor die Wallbox startet.
 - Eine Grenze ab 85 % dessen, was der Akku gerade kann, gilt als keine Grenze. Schwankt nur die Akkuspannung, bleibt eine
   Grenze, die schon wirkt, noch 5 Minuten bestehen; sonst ginge die Fernsteuerung ständig an und aus. Wer in den **Eckdaten**
   eine deutlich kleinere Leistung einträgt, als das Gerät hat, hält es dauernd in der Fernsteuerung.
 - Das Plugin stellt eine Ablaufzeit von 3 min ein und erneuert die Vorgabe mindestens jede Minute. Die Ablaufzeit liest es nach
-  dem Einschalten zurück, bevor der Akku eine Leistung bekommt. Behält das Gerät eine andere, beendet es die Fernsteuerung
-  (`readback_mismatch`), beim Netzladen hält die Steuerung stattdessen den Ladestand. Zeigt ein Datenlogger die Ablaufzeit erst
-  verspätet, holt es die Prüfung jede Minute nach, und die Vorgabe läuft so lange schon. Speicherbefehle kommen in jedem
-  Regelzyklus, unabhängig vom einstellbaren Regelintervall der Wallbox (5 bis 120 s). Selbst wenn nur alle 120 s ein Befehl
-  käme, liefe die Fernsteuerung nicht ab.
-- **Fällt Home Assistant aus**, beendet der Wechselrichter die Fernsteuerung laut Solis nach dieser Zeit selbst und arbeitet wieder mit
-  seinen eigenen Einstellungen.
+  dem Einschalten zurück, bevor der Akku eine Leistung bekommt. Behält das Gerät eine andere, beendet es die Fernsteuerung, und
+  die Steuerung schaltet sich ab (`readback_mismatch`); beim Netzladen hält die Steuerung stattdessen den Ladestand. Zeigt ein
+  Datenlogger die Ablaufzeit erst verspätet, holt es die Prüfung jede Minute nach, und die Vorgabe läuft so lange schon.
+  Speicherbefehle kommen in jedem Regelzyklus, unabhängig vom einstellbaren Regelintervall der Wallbox (5 bis 120 s). Selbst wenn
+  nur alle 120 s ein Befehl käme, liefe die Fernsteuerung nicht ab.
+- **Fällt Home Assistant aus**, beendet der Wechselrichter die Fernsteuerung laut Solis nach dieser Zeit selbst und arbeitet
+  wieder mit seinen eigenen Einstellungen.
 - **Nach einem Absturz oder Neustart von Home Assistant** kann noch eine eigene Vorgabe laufen. Zeigt das Gerät eine Betriebsart,
-  die das Plugin laut seinem gespeicherten Stand geschickt hat, beendet es die Fernsteuerung einmal und übernimmt dann wieder.
-  Hat inzwischen eine andere Steuerung dieselbe Betriebsart gestartet, trifft das auch sie; unterscheiden lässt sich das nicht.
-  Zeigt das Gerät danach weiter eine Fernsteuerung, etwa verspätet, oder ist der gespeicherte Stand nicht lesbar, schreibt das
-  Plugin nichts und wartet auf das Ende, höchstens achteinhalb Minuten. So lange pausiert die Steuerung mit einem Hinweis
+  die das Plugin laut seinem gespeicherten Stand geschickt hat, beendet es die Fernsteuerung einmal und übernimmt dann wieder. Hat
+  inzwischen eine andere Steuerung dieselbe Betriebsart gestartet, trifft das auch sie; unterscheiden lässt sich das nicht. Zeigt
+  das Gerät danach weiter eine Fernsteuerung, etwa verspätet, oder ist der gespeicherte Stand nicht lesbar, schreibt das Plugin
+  nichts und wartet auf das Ende, höchstens achteinhalb Minuten. So lange pausiert die Steuerung mit einem Hinweis
   (`former_command`); sie prüft jede Minute, ob sie wieder übernehmen kann. Läuft die Fernsteuerung danach noch, gilt sie als
   fremd (`forcible_foreign`). Eine Betriebsart, die das Plugin laut seinem gespeicherten Stand nicht geschickt hat, gilt sofort
-  als fremd, ebenso jede Fernsteuerung, die noch läuft, nachdem das Plugin das Gerät achteinhalb Minuten lang nicht erreicht hat.
+  als fremd. Genauso geht das Plugin vor, wenn es das Gerät achteinhalb Minuten lang nicht erreicht hat: Es beendet nur, was zu
+  seinen Vorgaben samt Leistung passt.
 - Fassung von Remote Dispatch und Verbund prüft das Plugin vor dem ersten Befehl und immer dann, wenn es das Gerät nach einer
   Unterbrechung neu erkannt hat. Passt etwas nicht mehr, schreibt es nichts; eine laufende Vorgabe endet von selbst.
-- Folgt der Akku nicht, wiederholt das Plugin die Vorgabe und beendet nach 90 s die Fernsteuerung; die Steuerung meldet es
+- Folgt der Akku nicht, wiederholt das Plugin die Vorgabe und beendet nach 90 s die Fernsteuerung; die Steuerung schaltet sich ab
   (`battery_not_following`). Das gilt für die falsche Richtung und für mehr als 300 W (bei großen Vorgaben 10 %) über der
   Vorgabe, sofern das Gerät die Vorgabe anzeigt. Weniger Leistung als erlaubt ist kein Fehler.
 - **Einheit der Vorgabe:** Das Solis-Protokoll nennt 10 W, die Entwicklerseite von Solis W. Das Plugin rechnet mit 10 W. Steigt die
   Leistung nach einem Befehl auf mehr als das Dreifache der Vorgabe (und mindestens 300 W darüber), beendet es die Fernsteuerung mit
   der dritten Messung, also nach etwa 15 s.
-- Lädt der Akku beim Netzladen 180 s lang mit weniger als einem Fünftel der Vorgabe (unter 95 % Ladestand), hält die Steuerung den
-  Ladestand. Bei Vorgaben unter 500 W zählt weniger als 100 W, bei Vorgaben unter 200 W weniger als die Hälfte. Nach 15 Minuten versucht es das Plugin erneut. Lehnt das Gerät den Ladebefehl ab, versucht es das Plugin schon nach
-  10 s wieder und wartet nach jeder weiteren Ablehnung 10 s länger, höchstens 1 Minute.
+- Nimmt der Akku gerade gar nichts an, etwa bei Kälte (größter Ladestrom 0 A, unter 95 % Ladestand), beginnt das Plugin kein
+  Netzladen; es lädt, sobald er wieder etwas annimmt. Lädt der Akku beim Netzladen 180 s lang mit weniger als einem Fünftel der
+  Vorgabe (unter 95 % Ladestand), hält die Steuerung den Ladestand. Bei Vorgaben unter 500 W zählt weniger als 100 W, bei Vorgaben
+  unter 200 W weniger als die Hälfte. Nach 15 Minuten versucht es das Plugin erneut, nach drei Fehlversuchen in Folge nur noch
+  alle sechs Stunden. Lehnt das Gerät den Ladebefehl ab, versucht es das Plugin schon nach 10 s wieder und wartet nach jeder
+  weiteren Ablehnung 10 s länger, höchstens 1 Minute.
 - Beendet der Wechselrichter die Fernsteuerung selbst, etwa nach einem Neustart, schaltet das Plugin sie wieder ein.
-- **Nur ein Regler:** Läuft schon eine Fernsteuerung, die nicht vom Plugin stammt, oder ist ein Zeitplan von Remote Dispatch (`44116` ff.) oder die ältere
-  Fernsteuerung (`43135`) eingeschaltet, lehnt es ab (`forcible_foreign`) und lässt sie laufen. Das prüft es auch
-  während der eigenen Steuerung, mindestens jede Minute; viermal in zehn Minuten von außen beendet gilt ebenfalls als fremd. Andere Steuerungen (SolisCloud, evcc, eine
-  zweite HA-Integration) ausschalten.
-- Einen Verbund parallel geschalteter Wechselrichter (`43391`) steuert das Plugin nicht, ebenso Geräte, die nur die ältere Fernsteuerung haben.
+- **Pause oder Abschalten:** Antwortet das Gerät nicht oder nur mit Nullen, pausiert die Steuerung und versucht es jede Minute
+  erneut; nach 30 Minuten schaltet sie sich ab. Bei `forcible_foreign`, `battery_not_following` und `readback_mismatch` schaltet
+  sie sich ab und muss wieder eingeschaltet werden.
+- **Nur ein Regler:** Läuft schon eine Fernsteuerung, die nicht vom Plugin stammt, oder ist ein Zeitplan von Remote Dispatch
+  (`44116` ff.) oder die ältere Fernsteuerung (`43135`) eingeschaltet, lehnt es ab (`forcible_foreign`) und lässt sie laufen; die
+  Steuerung schaltet sich ab. Das prüft es auch während der eigenen Steuerung, mindestens jede Minute; viermal in zehn Minuten von
+  außen beendet gilt ebenfalls als fremd. Andere Steuerungen (SolisCloud, evcc, eine zweite HA-Integration) ausschalten.
+- Einen Verbund parallel geschalteter Wechselrichter (`43391`) steuert das Plugin nicht, ebenso Geräte, die nur die ältere
+  Fernsteuerung haben.
 - Einspeisen aus dem Akku und die Einspeisesperre bietet das Plugin nicht an.
 
 **Offen bis zum Test am Gerät:** Einheit und Vorzeichen der Vorgabe, ob der Akku bei gesperrtem Entladen weiter aus PV lädt, das Verhalten nach
