@@ -51,7 +51,6 @@
           "direction": "Wohin zeigen die Module?",
           "tilt": "Dachneigung (°)",
           "more": "Ich habe noch eine weitere Dachfläche",
-          "replace": "Bisherige Flächen ersetzen",
           "inverter_kw": "Nennleistung des Wechselrichters (kW, optional)"
         },
         "data_description": {
@@ -59,6 +58,17 @@
           "direction": "Bei einem Ost-West-Dach trägst du jede Seite als eigene Fläche ein.",
           "tilt": "Flachdach etwa 10°, normales Schrägdach 30–45°. Weißt du es nicht: 30.",
           "more": "Dann fragt die nächste Seite nach dieser Fläche.",
+          "inverter_kw": "Eine feste Zahl vom Typenschild oder aus dem Datenblatt, z. B. 8 – kein Messwert. Weißt du sie nicht, lass das Feld leer: Dann bleibt die Leistung, die EOS schon vor der Einrichtung hatte, sonst gilt die Größe der Solaranlage."
+        }
+      },
+      "planes": {
+        "title": "Deine Solaranlage",
+        "description": "{planes}",
+        "data": {
+          "planes_action": "Was soll mit den Flächen geschehen?",
+          "inverter_kw": "Nennleistung des Wechselrichters (kW, optional)"
+        },
+        "data_description": {
           "inverter_kw": "Eine feste Zahl vom Typenschild oder aus dem Datenblatt, z. B. 8 – kein Messwert. Weißt du sie nicht, lass das Feld leer: Dann bleibt die Leistung, die EOS schon vor der Einrichtung hatte, sonst gilt die Größe der Solaranlage."
         }
       },
@@ -3206,7 +3216,7 @@
       "band_overlap": "Diese Zeiten überschneiden sich mit den Zeiten darüber. Eine Stunde kann nur einen Preis haben.",
       "several_pv": "Dein Energie-Dashboard nennt mehrere Solaranlagen. Wähle einen Sensor mit ihrer gesamten Leistung, z. B. einen Helfer „Summe mehrerer Entitäten“. Eine einzelne Anlage würde EOS zu wenig PV zeigen; ohne einen solchen Sensor bleibt das Feld leer.",
       "kwp_missing": "Bitte die Größe eintragen, z. B. 9,8. Ohne Solaranlage: Feld leer lassen und den Haken für eine weitere Dachfläche entfernen.",
-      "replace_size_missing": "Zum Ersetzen bitte die neue Größe eintragen, z. B. 9,8. Sollen die bisherigen Flächen bleiben: den Haken „Bisherige Flächen ersetzen“ entfernen.",
+      "kwp_existing": "EOS hat diese Fläche schon und braucht für seine PV-Vorhersage mindestens eine. Bitte die Größe eintragen; ganz entfernen lässt sie sich nur in EOS.",
       "price_needed": "Bitte deinen Preis je kWh eintragen, z. B. 32. Er steht auf deiner Stromrechnung.",
       "fee_needed": "Bitte den Aufschlag eintragen. Er steht im Vertrag oder Preisblatt deines Anbieters.",
       "feedin_price_needed": "Bitte die Vergütung je kWh eintragen, z. B. 8,03. Bekommst du nichts, wähle „Keine Vergütung“.",
@@ -3362,7 +3372,6 @@
           "direction": "Wohin zeigen die Module?",
           "tilt": "Dachneigung (°)",
           "more": "Ich habe noch eine weitere Dachfläche",
-          "replace": "Bisherige Flächen ersetzen",
           "inverter_kw": "Nennleistung des Wechselrichters (kW, optional)"
         },
         "data_description": {
@@ -3370,6 +3379,17 @@
           "direction": "Bei einem Ost-West-Dach trägst du jede Seite als eigene Fläche ein.",
           "tilt": "Flachdach etwa 10°, normales Schrägdach 30–45°. Weißt du es nicht: 30.",
           "more": "Dann fragt die nächste Seite nach dieser Fläche.",
+          "inverter_kw": "Eine feste Zahl vom Typenschild oder aus dem Datenblatt, z. B. 8 – kein Messwert. Weißt du sie nicht, lass das Feld leer: Dann bleibt die Leistung, die EOS schon vor der Einrichtung hatte, sonst gilt die Größe der Solaranlage."
+        }
+      },
+      "planes": {
+        "title": "Deine Solaranlage",
+        "description": "{planes}",
+        "data": {
+          "planes_action": "Was soll mit den Flächen geschehen?",
+          "inverter_kw": "Nennleistung des Wechselrichters (kW, optional)"
+        },
+        "data_description": {
           "inverter_kw": "Eine feste Zahl vom Typenschild oder aus dem Datenblatt, z. B. 8 – kein Messwert. Weißt du sie nicht, lass das Feld leer: Dann bleibt die Leistung, die EOS schon vor der Einrichtung hatte, sonst gilt die Größe der Solaranlage."
         }
       },
@@ -3684,7 +3704,7 @@
       "price_missing": "Bitte einen Preis für diese Zeiten eintragen oder die Zeiten leeren.",
       "band_overlap": "Diese Zeiten überschneiden sich mit den Zeiten darüber. Eine Stunde kann nur einen Preis haben.",
       "kwp_missing": "Bitte die Größe eintragen, z. B. 9,8. Ohne Solaranlage: Feld leer lassen und den Haken für eine weitere Dachfläche entfernen.",
-      "replace_size_missing": "Zum Ersetzen bitte die neue Größe eintragen, z. B. 9,8. Sollen die bisherigen Flächen bleiben: den Haken „Bisherige Flächen ersetzen“ entfernen.",
+      "kwp_existing": "EOS hat diese Fläche schon und braucht für seine PV-Vorhersage mindestens eine. Bitte die Größe eintragen; ganz entfernen lässt sie sich nur in EOS.",
       "price_needed": "Bitte deinen Preis je kWh eintragen, z. B. 32. Er steht auf deiner Stromrechnung.",
       "fee_needed": "Bitte den Aufschlag eintragen. Er steht im Vertrag oder Preisblatt deines Anbieters.",
       "feedin_price_needed": "Bitte die Vergütung je kWh eintragen, z. B. 8,03. Bekommst du nichts, wähle „Keine Vergütung“.",
@@ -4395,6 +4415,13 @@
         "vehicle": "E-Auto"
       }
     },
+    "planes_action": {
+      "options": {
+        "keep": "So lassen",
+        "add": "Weitere Fläche hinzufügen",
+        "replace": "Alle Flächen neu eingeben"
+      }
+    },
     "feedin_kind": {
       "options": {
         "fixed": "Feste Vergütung je kWh (EEG)",
@@ -4450,6 +4477,9 @@
         "current": "Zurzeit: {current}.",
         "plane": "{kwp} kWp nach {direction}",
         "planes_so_far": "Schon eingetragen: {planes}.",
+        "planes_one": "Schon eingetragen: {planes}. Stimmt das, geh einfach weiter. Änderst du etwas, wird diese Fläche berichtigt und keine zweite angelegt.",
+        "planes_added": "Schon eingetragen und bleibt: {planes}. Trage hier die weitere Fläche ein. Lässt du die Größe leer, geht es zurück zur Auswahl.",
+        "planes_replaced": "Wird ersetzt, sobald du eine Größe einträgst: {planes}. Trage hier die erste Fläche neu ein. Lässt du die Größe leer, bleibt alles, wie es ist.",
         "planes_none": "Noch ist keine Dachfläche eingetragen.",
         "line_site": "Zuhause: {annual_kwh} kWh im Jahr, Standort: {location}",
         "line_pv": "Solaranlage: {pv}",

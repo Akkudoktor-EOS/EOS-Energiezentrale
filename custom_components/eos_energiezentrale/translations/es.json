@@ -51,7 +51,6 @@
           "direction": "¿Hacia dónde miran los módulos?",
           "tilt": "Inclinación del tejado (°)",
           "more": "Tengo otra superficie de tejado",
-          "replace": "Sustituir las superficies anteriores",
           "inverter_kw": "Potencia nominal del inversor (kW, opcional)"
         },
         "data_description": {
@@ -59,6 +58,17 @@
           "direction": "Con un tejado este-oeste, introduce cada lado como una superficie propia.",
           "tilt": "Tejado plano unos 10°, tejado inclinado normal 30–45°. Si no lo sabes: 30.",
           "more": "La página siguiente pregunta entonces por esa superficie.",
+          "inverter_kw": "Un número fijo de la placa o de la ficha técnica, p. ej. 8; no es una medición. Si no lo sabes, deja el campo vacío: se mantiene la potencia que EOS ya tenía antes de la configuración; si no había ninguna, se usa el tamaño de la instalación solar."
+        }
+      },
+      "planes": {
+        "title": "Tu instalación solar",
+        "description": "{planes}",
+        "data": {
+          "planes_action": "¿Qué hacer con las superficies?",
+          "inverter_kw": "Potencia nominal del inversor (kW, opcional)"
+        },
+        "data_description": {
           "inverter_kw": "Un número fijo de la placa o de la ficha técnica, p. ej. 8; no es una medición. Si no lo sabes, deja el campo vacío: se mantiene la potencia que EOS ya tenía antes de la configuración; si no había ninguna, se usa el tamaño de la instalación solar."
         }
       },
@@ -3206,7 +3216,7 @@
       "band_overlap": "Estas horas se solapan con las de arriba. Una hora solo puede tener un precio.",
       "several_pv": "Tu panel de energía indica varias instalaciones solares. Elige un sensor con su potencia total, p. ej. un ayudante que sume varias entidades. Una sola instalación mostraría a EOS muy poca FV; sin un sensor así, deja el campo vacío.",
       "kwp_missing": "Introduce el tamaño, p. ej. 9,8. Sin instalación solar: deja el campo vacío y desmarca la otra superficie.",
-      "replace_size_missing": "Para reemplazar las superficies, introduce el nuevo tamaño, p. ej. 9,8. Para conservar las actuales: desmarca «Sustituir las superficies anteriores».",
+      "kwp_existing": "EOS ya tiene esta superficie y necesita al menos una para su previsión fotovoltaica. Introduce el tamaño; solo se puede eliminar por completo en EOS.",
       "price_needed": "Introduce tu precio por kWh, p. ej. 32. Está en tu factura de la luz.",
       "fee_needed": "Introduce el recargo. Está en el contrato o la hoja de precios de tu comercializadora.",
       "feedin_price_needed": "Introduce la compensación por kWh, p. ej. 8,03. Si no recibes nada, elige «Sin compensación».",
@@ -3362,7 +3372,6 @@
           "direction": "¿Hacia dónde miran los módulos?",
           "tilt": "Inclinación del tejado (°)",
           "more": "Tengo otra superficie de tejado",
-          "replace": "Sustituir las superficies anteriores",
           "inverter_kw": "Potencia nominal del inversor (kW, opcional)"
         },
         "data_description": {
@@ -3370,6 +3379,17 @@
           "direction": "Con un tejado este-oeste, introduce cada lado como una superficie propia.",
           "tilt": "Tejado plano unos 10°, tejado inclinado normal 30–45°. Si no lo sabes: 30.",
           "more": "La página siguiente pregunta entonces por esa superficie.",
+          "inverter_kw": "Un número fijo de la placa o de la ficha técnica, p. ej. 8; no es una medición. Si no lo sabes, deja el campo vacío: se mantiene la potencia que EOS ya tenía antes de la configuración; si no había ninguna, se usa el tamaño de la instalación solar."
+        }
+      },
+      "planes": {
+        "title": "Tu instalación solar",
+        "description": "{planes}",
+        "data": {
+          "planes_action": "¿Qué hacer con las superficies?",
+          "inverter_kw": "Potencia nominal del inversor (kW, opcional)"
+        },
+        "data_description": {
           "inverter_kw": "Un número fijo de la placa o de la ficha técnica, p. ej. 8; no es una medición. Si no lo sabes, deja el campo vacío: se mantiene la potencia que EOS ya tenía antes de la configuración; si no había ninguna, se usa el tamaño de la instalación solar."
         }
       },
@@ -3684,7 +3704,7 @@
       "price_missing": "Introduce un precio para estas horas o borra las horas.",
       "band_overlap": "Estas horas se solapan con las de arriba. Una hora solo puede tener un precio.",
       "kwp_missing": "Introduce el tamaño, p. ej. 9,8. Sin instalación solar: deja el campo vacío y desmarca la otra superficie.",
-      "replace_size_missing": "Para reemplazar las superficies, introduce el nuevo tamaño, p. ej. 9,8. Para conservar las actuales: desmarca «Sustituir las superficies anteriores».",
+      "kwp_existing": "EOS ya tiene esta superficie y necesita al menos una para su previsión fotovoltaica. Introduce el tamaño; solo se puede eliminar por completo en EOS.",
       "price_needed": "Introduce tu precio por kWh, p. ej. 32. Está en tu factura de la luz.",
       "fee_needed": "Introduce el recargo. Está en el contrato o la hoja de precios de tu comercializadora.",
       "feedin_price_needed": "Introduce la compensación por kWh, p. ej. 8,03. Si no recibes nada, elige «Sin compensación».",
@@ -4395,6 +4415,13 @@
         "vehicle": "Coche eléctrico"
       }
     },
+    "planes_action": {
+      "options": {
+        "keep": "Dejarlas como están",
+        "add": "Añadir otra superficie",
+        "replace": "Introducir de nuevo todas las superficies"
+      }
+    },
     "feedin_kind": {
       "options": {
         "fixed": "Compensación fija por kWh",
@@ -4450,6 +4477,9 @@
         "current": "Actualmente: {current}.",
         "plane": "{kwp} kWp hacia {direction}",
         "planes_so_far": "Ya introducido: {planes}.",
+        "planes_one": "Ya introducido: {planes}. Si es correcto, continúa. Si cambias algo, se corrige esta superficie y no se añade otra.",
+        "planes_added": "Ya introducido y se conserva: {planes}. Introduce aquí la otra superficie. Si dejas el tamaño vacío, vuelves a la selección.",
+        "planes_replaced": "Se sustituye en cuanto introduzcas un tamaño: {planes}. Introduce aquí de nuevo la primera superficie. Si dejas el tamaño vacío, todo queda como está.",
         "planes_none": "Aún no hay ninguna superficie introducida.",
         "line_site": "Casa: {annual_kwh} kWh al año, ubicación {location}",
         "line_pv": "Instalación solar: {pv}",

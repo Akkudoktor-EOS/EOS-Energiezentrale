@@ -82,23 +82,30 @@ def stored_plane(row, index):
             'source': row.get('source') or ''}
 
 
+def position(row):
+    """Name, size and position of a plane: what tells it from the others when its ``source`` changed."""
+    return tuple(row.get(field) for field in ('name', 'peakpower', 'surface_tilt', 'surface_azimuth'))
+
+
 def plane_rows(planes, loaded):
     """Planes of the answers for the draft, each tied to the plane EOS has now.
 
     An earlier try of the same setup may have written a plane again: its ``source`` then changed, and the plane
-    with the same name, size and position is meant. Planes with the same values share one ``source``.
+    with the same name, size and position is meant, or with those it had before it was corrected (``earlier``).
+    Planes with the same values share one ``source``.
     """
     free = list(loaded)
     rows = []
     for row in planes:
         source = row.get('source') or ''
+        known = (position(row), *reversed(row.get('earlier', ())))
         if source:
-            match = next((value for value in free if value['source'] == source), None) or next((value for value in free if all(
-                value.get(field) == row[field] for field in ('name', 'peakpower', 'surface_tilt', 'surface_azimuth'))), None)
+            match = next((value for value in free if value['source'] == source), None) or next(
+                (value for before in known for value in free if position(value) == before), None)
             if match is not None:
                 free.remove(match)
                 source = match['source']
-        rows.append({**row, 'source': source})
+        rows.append({**{key: value for key, value in row.items() if key != 'earlier'}, 'source': source})
     return rows
 
 

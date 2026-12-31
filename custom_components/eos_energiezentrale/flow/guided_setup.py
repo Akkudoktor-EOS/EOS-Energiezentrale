@@ -34,6 +34,8 @@ _LOGGER = logging.getLogger(__name__)
 DIRECTIONS = {'north': 0, 'north_east': 45, 'east': 90, 'south_east': 135, 'south': 180,
               'south_west': 225, 'west': 270, 'north_west': 315}
 MAX_PLANES = 6
+# What to do with several roof areas that are there already.
+PLANES_CHOICES = ('keep', 'add', 'replace')
 # No price is made up: the bill names it. The yearly consumption is the usual one of a household of four.
 DEFAULT_ANSWERS = {'annual_kwh': 4000, 'planes': [], 'tariff': {'kind': 'fixed'},
                    'feedin': {'kind': 'fixed'}, 'grid_fee': {'module': 'none'}}
@@ -65,6 +67,31 @@ TIBBER_HOME = re.compile(r'[A-Za-z0-9-]{0,64}\Z')
 def direction(azimuth):
     """The direction closest to an azimuth (clockwise from north)."""
     return min(DIRECTIONS, key=lambda name: min(abs(DIRECTIONS[name] - azimuth) % 360, 360 - abs(DIRECTIONS[name] - azimuth) % 360))
+
+
+def shown_plane(plane):
+    """An area as the page shows it; ``changed_plane`` tells by the same values what was left alone."""
+    return {'kwp': round(plane['peakpower'], 2), 'direction': direction(plane['surface_azimuth']),
+            'tilt': round(plane['surface_tilt'])}
+
+
+def changed_plane(plane, given):
+    """``plane`` with what was changed on the page. The exact values behind an untouched field (200° shown as
+    south) and all further details stay; a power limit that only followed the size follows it again."""
+    shown, kwp = shown_plane(plane), float(given['kwp'])
+    result = dict(plane)
+    if kwp != shown['kwp']:
+        result['peakpower'] = kwp
+        if plane['inverter_paco'] == max(1, round(plane['peakpower'] * 1000)):
+            result['inverter_paco'] = max(1, round(kwp * 1000))
+    if given.get('direction', shown['direction']) != shown['direction']:
+        result['surface_azimuth'] = float(DIRECTIONS[given['direction']])
+    if given.get('tilt', shown['tilt']) != shown['tilt']:
+        result['surface_tilt'] = float(given['tilt'])
+    if result != plane and plane.get('source'):
+        # A try that wrote this area gave it another ``source`` in EOS; then it is found by its former values.
+        result['earlier'] = [*plane.get('earlier', ()), guided.position(plane)]
+    return result
 
 
 def choice(options, key):
@@ -256,58 +283,89 @@ class GuidedSetupMixin:
     async def after_pv(self):
         return await self.async_step_tariff()
 
+    # The page after "add" or "replace" of the list of areas, or a further roof ('more'); None: the first page.
+    plane_page = None
+
     async def async_step_pv(self, user_input=None):
-        """The solar system on one page: its size, empty without one; a further page per further roof."""
+        """The solar system on one page: its size, empty without one; a further page per further roof.
+
+        A single area that is there already is filled in and corrected in place; several are listed first."""
         planes = self.answers['planes']
-        adding = bool(getattr(self, 'adding_plane', False))
-        if user_input is not None:
-            kwp = user_input.get('kwp')
-            if not adding:
-                self.answers['inverter_kw'] = float(user_input['inverter_kw']) if user_input.get('inverter_kw') else None
-            if kwp in (None, ''):
-                if user_input.get('replace'):
-                    # Nothing to replace the planes with: they stay until a size is entered.
-                    return await self.pv_form({'kwp': 'replace_size_missing'}, user_input)
-                if adding or user_input.get('more'):
-                    # A further roof was announced: without its size it cannot be planned.
-                    return await self.pv_form({'kwp': 'kwp_missing'}, user_input)
-            elif not float(kwp) > 0:
+        if user_input is None:
+            self.plane_page = None
+            return await (self.async_step_planes() if len(planes) > 1 else self.pv_form({}))
+        page, kwp = self.plane_page, user_input.get('kwp')
+        if page is None:
+            self.take_inverter(user_input)
+        if kwp in (None, ''):
+            if page in PLANES_CHOICES:
+                # Nothing entered: back to the list, all areas stay.
+                return await self.async_step_pv()
+            if page or user_input.get('more'):
+                # A further roof was announced: without its size it cannot be planned.
                 return await self.pv_form({'kwp': 'kwp_missing'}, user_input)
-            else:
-                if user_input.get('replace'):
-                    planes.clear()
-                planes.append(guided.plane(f'PV {len(planes) + 1}', float(kwp), DIRECTIONS.get(user_input.get('direction'), 180),
-                                           user_input.get('tilt', 30)))
-            self.adding_plane = bool(user_input.get('more')) and len(planes) < MAX_PLANES
-            if self.adding_plane:
+            if planes and (planes[0].get('source') or self.outcome is not None):
+                # EOS has this area and refuses its PV forecast without one.
+                return await self.pv_form({'kwp': 'kwp_existing'}, user_input)
+            planes.clear()
+        elif not float(kwp) > 0:
+            return await self.pv_form({'kwp': 'kwp_missing'}, user_input)
+        elif page is None and planes:
+            planes[0] = changed_plane(planes[0], user_input)
+        else:
+            if page == 'replace':
+                planes.clear()
+            planes.append(guided.plane(f'PV {len(planes) + 1}', float(kwp), DIRECTIONS.get(user_input.get('direction'), 180),
+                                       user_input.get('tilt', 30)))
+        if user_input.get('more') and len(planes) < MAX_PLANES:
+            self.plane_page = 'more'
+            return await self.pv_form({})
+        if not planes:
+            # No solar system: no PV forecast and nothing to feed in.
+            self.answers['feedin'] = {'kind': 'none'}
+        return await self.after_pv()
+
+    def take_inverter(self, user_input):
+        self.answers['inverter_kw'] = float(user_input['inverter_kw']) if user_input.get('inverter_kw') else None
+
+    def inverter_field(self, given):
+        """The rated power is a fixed number of the type plate, not a reading: asked here, never as an entity."""
+        return {vol.Optional('inverter_kw', **suggest(given.get('inverter_kw') or self.answers.get('inverter_kw'))):
+                number(0.1, 1000, 0.1, 'kW')}
+
+    async def planes_note(self, key):
+        language, planes = flow_language(self), self.answers['planes']
+        so_far = await self.hass.async_add_executor_job(planes_text, language, planes) if planes else ''
+        note = await self.hass.async_add_executor_job(selector_label, language, 'summary_text', key)
+        return {'planes': note.format(planes=so_far)}
+
+    async def async_step_planes(self, user_input=None):
+        """Several areas are there: leave them, add one or enter all anew."""
+        planes = self.answers['planes']
+        if user_input is not None:
+            self.take_inverter(user_input)
+            if user_input.get('planes_action') in ('add', 'replace'):
+                self.plane_page = user_input['planes_action']
                 return await self.pv_form({})
-            if not planes:
-                # No solar system: no PV forecast and nothing to feed in.
-                self.answers['feedin'] = {'kind': 'none'}
             return await self.after_pv()
-        self.adding_plane = False
-        return await self.pv_form({})
+        options = [name for name in PLANES_CHOICES if name != 'add' or len(planes) < MAX_PLANES]
+        return self.async_show_form(step_id='planes', last_step=False, data_schema=FoldedSchema({
+            vol.Required('planes_action', default='keep'): choice(options, 'planes_action'), **self.inverter_field({})}),
+            description_placeholders=await self.planes_note('planes_so_far'))
 
     async def pv_form(self, errors, given=None):
-        planes = self.answers['planes']
-        given = given or {}
-        fields = {vol.Optional('kwp', description={'suggested_value': given['kwp']} if given.get('kwp') else {}):
-                  number(0, 1000, 0.1, 'kWp'),
+        planes, page = self.answers['planes'], self.plane_page
+        first = page is None
+        given = given or (shown_plane(planes[0]) if first and planes else {})
+        fields = {vol.Optional('kwp', **suggest(given.get('kwp'))): number(0, 1000, 0.01, 'kWp'),
                   vol.Required('direction', default=given.get('direction', 'south')): choice(DIRECTIONS, 'direction'),
-                  vol.Required('tilt', default=given.get('tilt', 30)): number(0, 90, 1, '°')}
-        if not getattr(self, 'adding_plane', False):
-            # The rated power is a fixed number of the type plate, not a reading: asked here, never as an entity.
-            fields[vol.Optional('inverter_kw', **suggest(given.get('inverter_kw') or self.answers.get('inverter_kw')))] = (
-                number(0.1, 1000, 0.1, 'kW'))
-        fields[vol.Required('more', default=False)] = selector.BooleanSelector()
-        if planes and not getattr(self, 'adding_plane', False):
-            fields[vol.Required('replace', default=bool(given.get('replace')))] = selector.BooleanSelector()
-        language = flow_language(self)
-        so_far = await self.hass.async_add_executor_job(planes_text, language, planes) if planes else ''
-        note = await self.hass.async_add_executor_job(
-            selector_label, language, 'summary_text', 'planes_so_far' if planes else 'planes_none')
+                  vol.Required('tilt', default=given.get('tilt', 30)): number(0, 90, 1, '°'),
+                  **(self.inverter_field(given) if first else {}),
+                  vol.Required('more', default=bool(given.get('more'))): selector.BooleanSelector()}
+        note = ('planes_none' if not planes else 'planes_one' if first else
+                'planes_replaced' if page == 'replace' else 'planes_added' if page == 'add' else 'planes_so_far')
         return self.async_show_form(step_id='pv', last_step=False, data_schema=FoldedSchema(fields), errors=errors,
-                                    description_placeholders={'planes': note.format(planes=so_far)})
+                                    description_placeholders=await self.planes_note(note))
 
     tibber_token = ''
     token_stored = False

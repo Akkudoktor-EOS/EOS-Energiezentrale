@@ -1003,18 +1003,21 @@ class Questions(GuidedSetup):
             self.backend.hosts = hosts
             if between and answers is second:
                 between()
-            result, after = await rest(await self.step(result, {**page, **answers}))
+            *further, last = answers if isinstance(answers, tuple) else (answers,)
+            for values in further:
+                result = await self.step(result, {**page, **values})
+            result, after = await rest(await self.step(result, {**page, **last}))
         self.assertEqual(result['step_id'], 'result')
         self.manager.async_abort(result['flow_id'])
         return before, after
 
     async def test_an_inverter_of_a_failed_try_follows_the_corrected_size_of_the_solar_system(self):
         for name, first, second, expected in (
-                ('typing error in the size', {'kwp': 1}, {'kwp': 10, 'replace': True}, (1000, 10000)),
-                ('a further roof', {'kwp': 6}, {'kwp': 4}, (6000, 10000)),
-                ('entered power taken back', {'kwp': 6, 'inverter_kw': 3}, {}, (3000, 6000)),
+                ('typing error in the size', {'kwp': 1}, {'kwp': 10}, (1000, 10000)),
+                ('a further roof', {'kwp': 6}, ({'kwp': 6, 'more': True}, {'kwp': 4}), (6000, 10000)),
+                ('entered power taken back', {'kwp': 6, 'inverter_kw': 3}, {'kwp': 6}, (3000, 6000)),
                 ('solar system forgotten', {}, {'kwp': 5}, (10000, 5000)),
-                ('entered power stays', {'kwp': 6}, {'kwp': 9, 'replace': True, 'inverter_kw': 8}, (6000, 8000))):
+                ('entered power stays', {'kwp': 6}, {'kwp': 9, 'inverter_kw': 8}, (6000, 8000))):
             with self.subTest(name=name):
                 self.backend.current['devices']['inverters'] = None
                 self.backend.current['pvforecast'] = {}
@@ -1023,7 +1026,7 @@ class Questions(GuidedSetup):
     async def test_an_inverter_eos_had_before_the_setup_keeps_its_power_after_a_failed_try(self):
         self.backend.current['devices']['inverters'] = {'inverter1': inverter(6000.)}
         # As large as the first solar system by chance: an empty field leaves it alone, only an entered power changes it.
-        self.assertEqual(await self.corrected({'kwp': 6}, {'kwp': 9, 'replace': True}), (6000, 6000))
+        self.assertEqual(await self.corrected({'kwp': 6}, {'kwp': 9}), (6000, 6000))
         self.assertEqual(await self.corrected({'kwp': 6}, {'kwp': 9, 'inverter_kw': 8}), (6000, 8000))
         # A power entered by mistake and taken back does not stay either.
         for between, expected in ((None, 6000), (7000., 7000)):
@@ -1037,17 +1040,17 @@ class Questions(GuidedSetup):
             with self.subTest(name=name):
                 self.backend.current['devices']['inverters'] = existing
                 self.backend.current['pvforecast'] = {}
-                self.assertEqual(await self.corrected({'kwp': 1}, {'kwp': 10, 'replace': True}), (1000, 10000))
+                self.assertEqual(await self.corrected({'kwp': 1}, {'kwp': 10}), (1000, 10000))
                 if name == 'of another storage':
                     self.assertEqual(self.backend.current['devices']['inverters']['inverter1']['effective_nominal_power_w'], 6000)
 
     async def test_a_try_eos_never_got_neither_hides_nor_claims_an_inverter(self):
-        self.assertEqual(await self.corrected({'kwp': 1}, {'kwp': 10, 'replace': True}, unreachable={'kwp': 5, 'replace': True}),
+        self.assertEqual(await self.corrected({'kwp': 1}, {'kwp': 10}, unreachable={'kwp': 5}),
                          (1000, 10000))
         self.backend.current['devices']['inverters'] = None
         self.backend.current['pvforecast'] = {}
         # Created in EOS by the user meanwhile, as large as the try that was never written.
-        self.assertEqual(await self.corrected({'kwp': 1}, {'kwp': 10, 'replace': True}, unreachable={'kwp': 5, 'replace': True},
+        self.assertEqual(await self.corrected({'kwp': 1}, {'kwp': 10}, unreachable={'kwp': 5},
                                               between=lambda: self.backend.current['devices'].update(inverters={'inverter1': inverter(5000.)})),
                          (1000, 5000))
 
@@ -1089,7 +1092,7 @@ class Questions(GuidedSetup):
         self.assertEqual(guided.power_before_setup({'draft': {'inverter_id': 'inverter2'}, 'inverter_power_w': 5000}, own), (5000, frozenset()))
 
     async def test_a_power_changed_in_eos_between_two_tries_stays(self):
-        self.assertEqual(await self.corrected({'kwp': 1}, {'kwp': 10, 'replace': True},
+        self.assertEqual(await self.corrected({'kwp': 1}, {'kwp': 10},
                                               between=lambda: self.backend.current['devices'].update(inverters={'inverter1': inverter(7000.)})),
                          (1000, 7000))
 
@@ -1913,6 +1916,15 @@ ROOF = {'name': 'Dach', 'peakpower': 10.0, 'surface_tilt': 30.0, 'surface_azimut
         'loss': 9.0, 'userhorizon': [0, 10, 20]}
 
 
+EAST = {**ROOF, 'name': 'Garage', 'peakpower': 4.0, 'surface_azimuth': 90.0, 'inverter_paco': 4000}
+
+
+def filled_in(result):
+    """What Home Assistant sends when nothing is changed on the page."""
+    values = {name: suggested(marker) for name, (marker, _) in form_fields(result).items()}
+    return {name: value for name, value in values.items() if value is not None}
+
+
 class ExistingPlanes(GuidedSetup):
     async def test_running_again_for_the_tariff_keeps_everything_of_the_existing_planes(self):
         from custom_components.eos_energiezentrale.config_flow import OptionsFlow
@@ -1930,7 +1942,9 @@ class ExistingPlanes(GuidedSetup):
         flow.context = {'entry_id': self.entry.entry_id, 'language': 'de'}
         await flow.async_step_rerun_setup()
         await flow.async_step_site({'location': {'latitude': 48.1, 'longitude': 11.6}, 'annual_kwh': 4000})
-        await flow.async_step_pv({'direction': 'south', 'tilt': 30, 'more': False})
+        result = await flow.async_step_pv()
+        self.assertEqual(filled_in(result), {'kwp': 10, 'direction': 'south', 'tilt': 30, 'more': False})
+        await flow.async_step_pv(filled_in(result))
         await flow.async_step_tariff({'kind': 'fixed', 'price_ct': 28})
         await flow.async_step_grid_fee_none()
         await flow.async_step_feedin({'kind': 'fixed', 'price_ct': 7})
@@ -1944,7 +1958,7 @@ class ExistingPlanes(GuidedSetup):
         self.backend.current['pvforecast'].update(provider='PVForecastAkkudoktor', planes=[dict(row) for row in planes or (ROOF,)])
         self.backend.api['components']['schemas']['PVForecastPlaneSetting']['properties']['userhorizon'] = {'type': 'array'}
         result = await self.step(await self.until_site(), {'location': {'latitude': 48.1, 'longitude': 11.6}, 'annual_kwh': 4500})
-        self.assertIn('replace', form_fields(result))
+        self.assertEqual(result['step_id'], 'planes' if len(planes) > 1 else 'pv')
         return result
 
     async def written(self, result):
@@ -1957,21 +1971,87 @@ class ExistingPlanes(GuidedSetup):
         return self.backend.current['pvforecast']['planes']
 
     async def test_a_further_roof_leaves_the_existing_one_as_it_is(self):
-        result = await self.step(await self.to_pv(), {'kwp': 4, 'direction': 'west', 'tilt': 20, 'more': False})
-        planes = await self.written(result)
+        result = await self.to_pv()
+        result = await self.step(result, {**filled_in(result), 'more': True})
+        planes = await self.written(await self.step(result, {'kwp': 4, 'direction': 'west', 'tilt': 20, 'more': False}))
         self.assertEqual(planes[0], ROOF)
         self.assertEqual((len(planes), planes[1]['peakpower']), (2, 4))
 
     async def test_the_first_setup_can_correct_a_plane(self):
-        result = await self.step(await self.to_pv(), {'kwp': 9, 'direction': 'south', 'tilt': 30, 'more': False, 'replace': True})
-        planes = await self.written(result)
-        self.assertEqual([row['peakpower'] for row in planes], [9])
-        self.assertNotIn('userhorizon', planes[0])
+        """Only what was changed is written: the exact direction, losses, horizon and own power limit stay."""
+        result = await self.to_pv()
+        self.assertIn('keine zweite angelegt', result['description_placeholders']['planes'])
+        planes = await self.written(await self.step(result, {**filled_in(result), 'kwp': 9}))
+        self.assertEqual(planes, [{**ROOF, 'peakpower': 9}])
+
+    async def test_a_changed_direction_and_pitch_replace_the_exact_ones(self):
+        result = await self.to_pv()
+        planes = await self.written(await self.step(result, {**filled_in(result), 'direction': 'west', 'tilt': 20}))
+        self.assertEqual(planes, [{**ROOF, 'surface_azimuth': 270, 'surface_tilt': 20}])
+
+    async def test_values_finer_than_the_page_shows_stay(self):
+        exact = {**ROOF, 'peakpower': 9.876, 'surface_tilt': 32.4}
+        self.assertEqual(await self.unchanged(exact), [exact])
+
+    async def test_a_power_limit_that_followed_the_size_follows_the_corrected_one(self):
+        result = await self.to_pv({**ROOF, 'inverter_paco': 10000})
+        planes = await self.written(await self.step(result, {**filled_in(result), 'kwp': 12.5}))
+        self.assertEqual((planes[0]['peakpower'], planes[0]['inverter_paco']), (12.5, 12500))
+
+    async def test_a_plane_corrected_again_after_a_failed_try_is_no_conflict(self):
+        self.backend.run_failure = 422
+        result = await self.to_pv()
+        for size in (9, 8):
+            with self.subTest(size=size):
+                result = await self.step(result, {**filled_in(result), 'kwp': size})
+                result = await self.through_devices(result)
+                result = await self.step(result, {'kind': 'fixed', 'price_ct': 32.5})
+                result = await self.apply(await self.step(result, {'kind': 'fixed', 'price_ct': 8}))
+                self.assertEqual(result['step_id'], 'result_failed')
+                self.assertEqual(self.backend.current['pvforecast']['planes'], [{**ROOF, 'peakpower': size}])
+                result = await self.step(await self.step(result, {'next_step_id': 'change'}), {'next_step_id': 'pv'})
+
+    async def test_a_plane_eos_has_cannot_be_cleared_but_one_just_entered_can(self):
+        result = await self.to_pv()
+        result = await self.step(result, {'direction': 'south', 'tilt': 30, 'more': False})
+        self.assertEqual((result['step_id'], result['errors']), ('pv', {'kwp': 'kwp_existing'}))
+        self.assertEqual(await self.written(await self.step(result, {'kwp': 10, 'direction': 'south', 'tilt': 30, 'more': False})), [ROOF])
+
+    async def test_a_size_entered_by_mistake_can_be_taken_back(self):
+        self.backend.current['pvforecast'] = {}
+        result = await self.step(await self.until_site(), {'location': {'latitude': 48.1, 'longitude': 11.6}, 'annual_kwh': 4500})
+        result = await self.step(result, {'kwp': 6, 'direction': 'south', 'tilt': 30, 'more': False})
+        flow = self.manager._progress[result['flow_id']]
+        self.assertEqual(filled_in(await flow.async_step_pv())['kwp'], 6)
+        await flow.async_step_pv({'direction': 'south', 'tilt': 30, 'more': False})
+        self.assertEqual((flow.answers['planes'], flow.answers['feedin']), ([], {'kind': 'none'}))
+
+    async def test_several_planes_are_listed_and_can_be_extended_or_entered_anew(self):
+        new = {'kwp': 5, 'direction': 'north', 'tilt': 10, 'more': False}
+        for action, expected in (('add', ['Dach', 'Garage', 'PV 3']), ('replace', ['PV 1'])):
+            with self.subTest(action=action):
+                result = await self.to_pv(ROOF, EAST)
+                self.assertEqual(result['description_placeholders']['planes'],
+                                 'Schon eingetragen: 10 kWp nach Süd, 4 kWp nach Ost.')
+                # Without a size nothing happens to the planes and the list is back.
+                page = await self.step(result, {'planes_action': action})
+                self.assertEqual((page['step_id'], suggested(form_fields(page)['kwp'][0])), ('pv', None))
+                result = await self.step(page, {'direction': 'south', 'tilt': 30, 'more': False})
+                self.assertEqual(result['step_id'], 'planes')
+                result = await self.step(await self.step(result, {'planes_action': action}), new)
+                planes = await self.written(result)
+                self.assertEqual([row['name'] for row in planes], expected)
+                if action == 'add':
+                    self.assertEqual(planes[:2], [ROOF, EAST])
+
+    async def test_six_planes_offer_no_further_one(self):
+        result = await self.to_pv(*[ROOF] * 6)
+        self.assertEqual(form_fields(result)['planes_action'][1].config['options'], ['keep', 'replace'])
 
     async def unchanged(self, *planes):
         """The planes EOS has after a setup in which nothing was entered on the page of the solar system."""
         result = await self.to_pv(*planes)
-        return await self.written(await self.step(result, {'direction': 'south', 'tilt': 30, 'more': False}))
+        return await self.written(await self.step(result, filled_in(result)))
 
     async def test_planes_with_the_same_values_are_all_kept(self):
         self.assertEqual(await self.unchanged(ROOF, ROOF), [ROOF, ROOF])
@@ -1984,15 +2064,12 @@ class ExistingPlanes(GuidedSetup):
         self.assertEqual(await self.unchanged({**ROOF, 'name': ' '}, {**ROOF, 'inverter_paco': 0, 'loss': 0}),
                          [{**ROOF, 'name': 'PV 1'}, {**ROOF, 'inverter_paco': 10000, 'loss': 0}])
 
-    async def test_replacing_without_a_size_asks_for_it_and_keeps_the_planes(self):
-        result = await self.to_pv()
-        for size, error in (({}, 'replace_size_missing'), ({'kwp': 0}, 'kwp_missing')):
-            with self.subTest(size=size):
-                result = await self.step(result, {**size, 'direction': 'south', 'tilt': 30, 'more': False, 'replace': True})
-                self.assertEqual((result['step_id'], result['errors']), ('pv', {'kwp': error}))
-                self.assertTrue(form_fields(result)['replace'][0].default())
-        result = await self.step(result, {'direction': 'south', 'tilt': 30, 'more': False, 'replace': False})
-        self.assertEqual(await self.written(result), [ROOF])
+    async def test_replacing_with_no_size_keeps_the_planes(self):
+        result = await self.step(await self.to_pv(ROOF, EAST), {'planes_action': 'replace'})
+        result = await self.step(result, {'kwp': 0, 'direction': 'south', 'tilt': 30, 'more': False})
+        self.assertEqual((result['step_id'], result['errors']), ('pv', {'kwp': 'kwp_missing'}))
+        result = await self.step(result, {'direction': 'south', 'tilt': 30, 'more': False})
+        self.assertEqual(await self.written(await self.step(result, filled_in(result))), [ROOF, EAST])
 
     def test_a_second_try_finds_equal_planes_the_first_one_wrote(self):
         rows = [guided.stored_plane({**ROOF, 'name': None, 'source': 'before'}, index) for index in (1, 2)]
