@@ -760,7 +760,10 @@ class StorageFlow(DeviceFlow):
         try:
             driver = factory(None, configured(factory, data['parameters']))
         except (ValueError, TypeError, KeyError) as error:
-            # Said here: the page after this one does not show the field.
+            # Said here: the page after this one does not show the field. One that is asked later is not judged yet.
+            if getattr(error, 'parameter', None) in {field.key for field in factory.configuration} - {
+                    field.key for field in shown}:
+                return {}
             return plugin_field_errors(factory, data['parameters'], error, shown, self.hidden)
 
         def ask():
