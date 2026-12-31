@@ -355,7 +355,12 @@ verlangen für alle drei dieselben Schlüssel. Englisch bleibt der Rückfall.
 
 ## EOS wird von außen geplant
 
-Die Option `eos_planning` (`own`, Vorgabe, oder `external`) legt fest, wer EOS versorgt.
+Die Option `eos_planning` (`own`, Vorgabe, `keep` oder `external`) legt fest, wer EOS versorgt.
+`external_planning()` gilt für `keep` und `external`: Einrichtung, Speichergrenzen, Fahrzeuggrenzen und
+Haushaltsgeräte werden nicht geschrieben. `vehicle_goals()` erlaubt bei `keep` mit `eos_vehicle_goals`
+Fahrzeugziel und Messwerte des Fahrzeugs (`EOS.goal_writable()`). `EOS.vehicle_values()` liest dann die
+Ladewerte des Fahrzeugs, `Controller.apply_eos_vehicle()` übernimmt sie; fehlende schreibt nur
+`EOS.complete_vehicle()` nach Zustimmung in `flow/vehicle_values.py`.
 Bei `external` (`energy/sdk/planning.py`) schreibt die Energiezentrale nichts nach EOS und
 startet keine Planung: `EOS.writable()` in `energy/adapters/eos_api.py` lehnt jeden Schreibzugriff
 mit dem festen Grund `eos_external_planning` ab, die Aufrufer überspringen ihn vorher

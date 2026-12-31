@@ -1,5 +1,6 @@
 """Guided first setup against a fake EOS: address, site, PV, devices, tariff, plan check."""
 from contextlib import ExitStack
+from copy import deepcopy
 from ipaddress import ip_address
 from datetime import datetime, timedelta, timezone
 import json
@@ -26,7 +27,7 @@ from helpers.measurement_week import scaled, week
 ROOT = 'custom_components.eos_energiezentrale.'
 ROOT_DIR = PROJECT / 'custom_components/eos_energiezentrale/translations'
 REQUESTS = ('energy.eos.setup.request', 'energy.eos.guided.request', 'config_flow.request', 'bridge.discovery.request',
-            'energy.sdk.http.request')
+            'energy.sdk.http.request', 'energy.adapters.eos_api.request')
 MANIFEST = json.loads((PROJECT / 'custom_components/eos_energiezentrale/manifest.json').read_text(encoding='utf-8'))
 DASHBOARD = {'energy_sources': [
     {'type': 'grid', 'stat_energy_from': 'sensor.grid_import_kwh', 'stat_rate': 'sensor.grid_power',
@@ -106,6 +107,9 @@ class GuidedSetup(HomeAssistantCase):
         ``house``: the dashboard names none, the page with the sensors found by name is left as it is."""
         result = await self.start()
         result = await self.step(result, {'eos_url': 'http://eos:8503'})
+        if result['step_id'] == 'planning':
+            # EOS is set up already: this setup may change it, as before.
+            result = await self.step(result, {'eos_planning': 'own'})
         if house:
             self.assertEqual(result['step_id'], 'house')
             result = await self.step(result, {})
@@ -2041,6 +2045,202 @@ class SeveralSolarSystems(GuidedSetup):
             with self.subTest(systems=systems):
                 found = suggestions(self.hass, {'energy_sources': systems})
                 self.assertEqual((found.get('pv_entity'), found.get('several_pv')), (one, several))
+
+
+class PlanningMode(GuidedSetup):
+    """An EOS that is set up already: its configuration is kept unless the user agrees."""
+    CAR = {'device_id': 'e-auto', 'capacity_wh': 58000, 'max_charge_power_w': 11040, 'charge_rates': [0., .5, 1.]}
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.backend.current['devices'].update(batteries={'akku': {'capacity_wh': 10000}}, electric_vehicles={'e-auto': dict(self.CAR)})
+        self.backend.plan = self.backend.planned()
+        self.before = deepcopy(self.backend.current)
+
+    def writes(self):
+        return [(method, path, payload) for method, path, payload in self.backend.calls if method != 'GET']
+
+    async def planning(self, mode):
+        result = await self.step(await self.start(), {'eos_url': 'http://eos:8503'})
+        self.assertEqual(result['step_id'], 'planning')
+        # Whether EOS is written to is not decided for the user.
+        marker = form_fields(result)['eos_planning'][0]
+        self.assertTrue(isinstance(marker, vol.Required) and marker.default is vol.UNDEFINED)
+        return await self.step(result, {'eos_planning': mode})
+
+    async def car(self, result):
+        """One car with a wallbox, assigned to the vehicle EOS has."""
+        self.assertEqual(result['step_id'], 'devices')
+        result = await self.step(result, {'devices': ['manual_vehicle']})
+        result = await self.step(result, {'name': 'E-Auto', 'capacity_kwh': 60, 'wallbox_type': 'goe_http_v2'})
+        self.assertEqual(result['step_id'], 'vehicle_control')
+        values = {'url': 'http://charger.local', 'max_current_a': 16, 'max_phases': '3'}
+        if 'resource' in form_fields(result):
+            values['resource'] = 'e-auto'
+        return await self.step(result, values)
+
+    async def finish_kept(self, result):
+        self.assertEqual(result['step_id'], 'summary_kept')
+        result = await self.step(result, {})
+        self.assertEqual(result['type'], 'progress')
+        await self.hass.async_block_till_done()
+        result = await self.step(result)
+        self.assertEqual(result['step_id'], 'result_kept', result.get('description_placeholders'))
+        created = await self.step(result, {})
+        self.assertEqual(created['type'], 'create_entry')
+        return result, created
+
+    async def test_a_fresh_eos_is_set_up_without_the_question(self):
+        self.backend.current['devices'] = {'batteries': None, 'electric_vehicles': None, 'inverters': None}
+        result = await self.step(await self.start(), {'eos_url': 'http://eos:8503'})
+        self.assertEqual(result['step_id'], 'site')
+
+    async def test_only_reading_the_plan_writes_nothing_at_all(self):
+        result = await self.car(await self.planning('external'))
+        shown, created = await self.finish_kept(result)
+        self.assertIn('E-Auto: im Plan', shown['description_placeholders']['devices'])
+        self.assertEqual((created['data']['eos_planning'], created['data']['eos_vehicle_goals']), ('external', False))
+        self.assertEqual((self.writes(), self.backend.current), ([], self.before))
+
+    async def test_a_complete_vehicle_is_taken_over_without_a_further_question(self):
+        result = await self.car(await self.planning('keep'))
+        self.assertEqual(result['step_id'], 'vehicle_goals')
+        # Off unless it is switched on.
+        self.assertIs(form_fields(result)['eos_vehicle_goals'][0].default(), False)
+        result = await self.step(result, {'eos_vehicle_goals': True})
+        self.assertIn('58 kWh, bis 11,04 kW', result['description_placeholders']['summary'])
+        _, created = await self.finish_kept(result)
+        self.assertEqual((created['data']['eos_planning'], created['data']['eos_vehicle_goals']), ('keep', True))
+        self.assertEqual((self.writes(), self.backend.current), ([], self.before))
+
+    async def test_missing_values_are_written_only_after_a_yes(self):
+        self.backend.current['devices']['electric_vehicles']['e-auto'].update(charge_rates=[0.], max_charge_power_w=None)
+        before = deepcopy(self.backend.current)
+        for answer in ('no', 'yes'):
+            with self.subTest(answer=answer):
+                result = await self.step(await self.car(await self.planning('keep')), {'eos_vehicle_goals': True})
+                self.assertEqual(result['step_id'], 'vehicle_values')
+                fields = form_fields(result)
+                self.assertEqual(set(fields), {'max_power_kw', 'write'})
+                self.assertIn('Ladestufen: 6 bis 16 A', result['description_placeholders']['missing'])
+                result = await self.step(result, {'max_power_kw': 11.04, 'write': answer})
+                self.assertEqual(result['step_id'], 'summary_kept')
+                # Nothing before the summary is confirmed.
+                self.assertEqual(self.writes(), [])
+                if answer == 'no':
+                    self.assertIn('Ladeplanung bleibt aus', result['description_placeholders']['summary'])
+                    self.manager.async_abort(result['flow_id'])
+                    self.assertEqual(self.backend.current, before)
+                    continue
+                await self.finish_kept(result)
+                self.assertEqual([path for _, path, _ in self.writes()], ['/v1/config', '/v1/config/file'])
+                car = self.backend.current['devices']['electric_vehicles']['e-auto']
+                self.assertEqual((car['capacity_wh'], car['max_charge_power_w'], car['charge_rates'][-1]), (58000, 11040, 1.))
+                self.assertEqual({key: value for key, value in self.backend.current.items() if key != 'devices'},
+                                 {key: value for key, value in before.items() if key != 'devices'})
+
+    async def test_the_missing_size_is_offered_as_entered_for_the_car(self):
+        self.backend.current['devices']['electric_vehicles']['e-auto']['capacity_wh'] = None
+        result = await self.step(await self.car(await self.planning('keep')), {'eos_vehicle_goals': True})
+        fields = form_fields(result)
+        self.assertEqual((set(fields), fields['capacity_kwh'][0].default()), ({'capacity_kwh', 'write'}, 60))
+
+    async def test_a_car_eos_does_not_know_is_created_only_after_a_yes(self):
+        self.backend.current['devices']['electric_vehicles'] = None
+        result = await self.step(await self.car(await self.planning('keep')), {'eos_vehicle_goals': True})
+        self.assertEqual(set(form_fields(result)), {'capacity_kwh', 'max_power_kw', 'write'})
+        result = await self.step(result, {'capacity_kwh': 60, 'max_power_kw': 11.04, 'write': 'yes'})
+        shown, _ = await self.finish_kept(result)
+        self.assertEqual(list(self.backend.current['devices']['electric_vehicles']), ['ev1'])
+        self.assertIn('E-Auto: steht noch nicht im aktuellen Plan', shown['description_placeholders']['devices'])
+
+    async def test_a_car_removed_after_a_failed_try_is_not_written_any_more(self):
+        self.backend.current['devices']['electric_vehicles'] = None
+        result = await self.step(await self.car(await self.planning('keep')), {'eos_vehicle_goals': True})
+        result = await self.step(result, {'capacity_kwh': 60, 'max_power_kw': 11.04, 'write': 'yes'})
+        with patch(ROOT + 'energy.adapters.eos_api.request', side_effect=OSError('offline')):
+            result = await self.step(result, {})
+            await self.hass.async_block_till_done()
+            result = await self.step(result)
+        self.assertEqual(result['step_id'], 'result_failed')
+        result = await self.step(result, {'next_step_id': 'change'})
+        result = await self.step(result, {'next_step_id': 'remove_devices'})
+        result = await self.step(result, {'devices': [form_fields(result)['devices'][1].config['options'][0]['value']]})
+        result = await self.step(result, {'next_step_id': 'result_failed'})
+        result = await self.step(result, {'next_step_id': 'retry'})
+        await self.hass.async_block_till_done()
+        await self.step(result)
+        self.assertEqual(self.writes(), [])
+
+    async def test_without_a_plan_the_reason_is_named(self):
+        self.backend.plan = None
+        result = await self.step(await self.car(await self.planning('keep')), {'eos_vehicle_goals': False})
+        result = await self.step(result, {})
+        await self.hass.async_block_till_done()
+        result = await self.step(result)
+        self.assertEqual((result['type'], result['step_id']), ('menu', 'result_failed'))
+        self.assertIn('keinen Plan', result['description_placeholders']['reasons'])
+        result = await self.step(result, {'next_step_id': 'change'})
+        self.assertEqual(set(result['menu_options']), {'planning', 'devices', 'remove_devices', 'result_failed'})
+        self.assertEqual(self.writes(), [])
+
+    async def test_a_storage_is_assigned_to_one_eos_has(self):
+        self.backend.current['devices']['batteries']['keller'] = {'capacity_wh': 5000}
+        result = await self.planning('external')
+        result = await self.add_storage(await self.step(result, {'devices': ['manual_storage']}), topology=None)
+        self.assertEqual(result['step_id'], 'kept_storage')
+        result = await self.step(result, {'battery_resource': 'keller'})
+        _, created = await self.finish_kept(result)
+        self.assertEqual((created['data']['battery_resource'], self.writes()), ('keller', []))
+
+    async def test_an_unreadable_configuration_is_asked_about_instead_of_written_over(self):
+        def request(url, *args, **values):
+            if url.endswith('/v1/config') and len([call for call in self.backend.calls if call[1] == '/v1/config']) >= 1:
+                raise TimeoutError()
+            return self.backend.request(url, *args, **values)
+        result = await self.start()
+        self.backend.calls.clear()
+        # The address is accepted, the read after it fails.
+        with patch(ROOT + 'config_flow.request', side_effect=request):
+            result = await self.step(result, {'eos_url': 'http://eos:8503'})
+        self.assertEqual(result['step_id'], 'planning')
+        self.assertEqual(self.writes(), [])
+
+    async def options(self, **data):
+        from homeassistant.config_entries import ConfigSubentry
+        from types import MappingProxyType
+        from custom_components.eos_energiezentrale.config_flow import OptionsFlow
+        for subentry in list(self.entry.subentries):
+            self.hass.config_entries.async_remove_subentry(self.entry, subentry)
+        self.hass.config_entries.async_update_entry(self.entry, options={'eos_url': 'http://eos:8503', **data})
+        self.hass.config_entries.async_add_subentry(self.entry, ConfigSubentry(
+            subentry_type='vehicle', title='E-Auto', unique_id=None, data=MappingProxyType({
+                'id': 'car', 'name': 'E-Auto', 'resource': 'e-auto', 'capacity_wh': 60000, 'wallbox_type': 'goe_http_v2',
+                'wallbox_parameters': {'url': 'http://charger.local'}, 'max_current_a': 16, 'max_phases': 1})))
+        flow = OptionsFlow()
+        flow.hass, flow.handler = self.hass, self.entry.entry_id
+        flow.context = {'entry_id': self.entry.entry_id, 'language': 'de'}
+        return flow
+
+    async def test_the_options_offer_the_charging_plan_only_with_a_kept_configuration(self):
+        for mode, offered in (('own', False), ('keep', True), ('external', False)):
+            menu = await (await self.options(eos_planning=mode)).async_step_init()
+            self.assertIs('vehicle_goals' in menu['menu_options'], offered, mode)
+
+    async def test_missing_values_can_be_added_later_in_the_options(self):
+        self.backend.current['devices']['electric_vehicles']['e-auto']['charge_rates'] = [0.]
+        flow = await self.options(eos_planning='keep')
+        result = await flow.async_step_vehicle_goals({'eos_vehicle_goals': True})
+        self.assertEqual((result['step_id'], set(form_fields(result))), ('vehicle_values', {'write'}))
+        self.backend.fail_save = True
+        result = await flow.async_step_vehicle_values({'write': 'yes'})
+        self.assertEqual((result['step_id'], result['errors']), ('vehicle_goals', {'base': 'reason_setup_save_failed'}))
+        self.backend.fail_save = False
+        result = await flow.async_step_vehicle_goals({'eos_vehicle_goals': True})
+        self.assertEqual((result['type'], result['data']['eos_vehicle_goals']), ('create_entry', True))
+        # Whole amperes on one phase, relative to the 11.04 kW EOS plans with.
+        self.assertEqual(self.backend.current['devices']['electric_vehicles']['e-auto']['charge_rates'][-1], round(3680 / 11040, 9))
+        self.assertTrue(self.backend.saved)
 
 
 class ClearedOptions(HomeAssistantCase):

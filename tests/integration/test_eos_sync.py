@@ -49,6 +49,23 @@ class VehicleLimits(HomeAssistantCase):
         self.assertIsNotNone(self.app.vehicle_profile_at)
         self.assertNotIn('vehicle_limits', self.app.errors)
 
+    async def test_with_a_kept_configuration_the_values_of_eos_are_read_and_nothing_is_written(self):
+        self.app.config.options.update(eos_planning='keep', eos_vehicle_goals=True)
+        eos = self.app.config.eos
+        eos.vehicle_values.return_value = {'capacity_wh': 60000, 'max_charge_power_w': 11040, 'charge_rates': None}
+        await self.sync()
+        self.assertEqual((self.app.eos_vehicle, self.app.error_details['vehicle_limits']['reason']), (None, 'vehicle_values_missing'))
+        self.assertIn('vehicle_limits', self.coordinator.data['errors'])
+        eos.vehicle_values.return_value = {**eos.vehicle_values.return_value, 'charge_rates': (0., 1.)}
+        with patch(CLOCK, return_value=monotonic() + 31):
+            await self.sync()
+        self.assertEqual(self.app.eos_vehicle['max_charge_power_w'], 11040)
+        self.assertNotIn('vehicle_limits', self.app.errors)
+        self.coordinator.eos_sync.schedule_battery()
+        await self.settle()
+        eos.set_vehicle_charging_limits.assert_not_called()
+        eos.set_battery_limits.assert_not_called()
+
     async def test_an_unchanged_failing_profile_is_not_resent_at_once(self):
         self.app.config.eos.set_vehicle_charging_limits.side_effect = OSError('offline')
         await self.sync()

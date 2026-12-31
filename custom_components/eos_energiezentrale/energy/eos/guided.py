@@ -453,6 +453,24 @@ def check_plan(plan, hardware):
             'missing_resources': [row['resource'] for row in absent]}
 
 
+def read_plan(url, hardware):
+    """The check of the plan EOS already has, without starting one (blocking, executor).
+
+    A device missing in it is only named: this EOS is set up elsewhere, and its next plan may have it."""
+    try:
+        plan = request(url + '/v1/energy-management/plan')
+    except HTTPError as error:
+        if error.code != 404:
+            return failure(error)
+        plan = None
+    except (OSError, ValueError) as error:
+        return failure(error)
+    result = check_plan(plan, hardware)
+    if 'resources' in result:
+        result.update(valid=True, reasons=[])
+    return result
+
+
 def topics(text):
     """What a planning error is about, from the words EOS uses."""
     lowered = (text or '').lower()
@@ -469,7 +487,7 @@ def failure(error):
         fields = [field for field in getattr(error, 'fields', ()) or () if isinstance(field, str)]
         named = [FIELD_TOPICS[field] for field in fields if field in FIELD_TOPICS]
         if reason in ('no_plan', 'run_timeout', 'setup_unsupported', 'setup_save_failed', 'settings_unconfirmed',
-                      'setup_conflict', 'setup_control_active', 'eos_external_planning'):
+                      'setup_conflict', 'setup_control_active', 'eos_external_planning', 'vehicle_values_missing'):
             return {'valid': False, 'reasons': [reason, *named], 'missing': [], 'detail': None}
         return {'valid': False, 'reasons': ['setup_rejected', *dict.fromkeys(named)], 'missing': [], 'detail': None}
     if isinstance(error, (OSError, TimeoutError)):

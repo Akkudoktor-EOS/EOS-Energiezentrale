@@ -14,6 +14,7 @@ from ..eos.battery_profile import (
 )
 from ..eos.efficiency_curves import CurveError, battery_curves, inverter_curves
 from ..eos.profile_maps import device_rows
+from ..eos.vehicle_values import completion, missing_values, vehicle_values
 from ..sdk.failures import BatteryMissing, BackendError, SolutionStartUnknown
 from ..sdk.http import base_url, configuration_lock, request, set_backend_timeout
 from ..sdk.values import instant, number
@@ -108,12 +109,14 @@ def devices_without_soc(solution):
 PROFILE_NAME = re.compile(r'[A-Za-z0-9_.-]{1,64}\Z')
 
 class EOS:
-    def __init__(self, url, timeout=None, external=False):
+    def __init__(self, url, timeout=None, external=False, vehicle_goals=False):
         """``timeout`` applies to every request to this EOS peer; validation passes none.
 
-        ``external``: another tool feeds and plans this EOS, so the writes below are refused."""
+        ``external``: the configuration of this EOS is not ours, so the writes below are refused;
+        ``vehicle_goals`` still allows the vehicle goal and measured values."""
         self.url = base_url(url)
         self.external = external
+        self.vehicle_goals = vehicle_goals
         self._configuration_lock = configuration_lock(self.url)
         if timeout is not None:
             set_backend_timeout(self.url, eos_timeout(timeout))
@@ -129,6 +132,11 @@ class EOS:
         """Refuse a write to an EOS that another tool feeds (callers skip before; this is the safety net)."""
         if self.external:
             raise BackendError('EOS is planned externally', reason='eos_external_planning')
+
+    def goal_writable(self):
+        """The vehicle goal and measured values may be allowed although the configuration is kept."""
+        if not self.vehicle_goals:
+            self.writable()
 
     def plan(self):
         """The latest plan. ``soc_missing`` lists the devices EOS planned without a state of charge.
@@ -405,7 +413,7 @@ class EOS:
 
         EOS leaves out a key it does not know without a word, so the caller checks ``measurement_keys``.
         """
-        self.writable()
+        self.goal_writable()
         if (not values or when.utcoffset() is None
                 or not all(isinstance(key, str) and number(value) is not None for key, value in values.items())):
             raise ValueError('Invalid EOS measurement')
@@ -523,8 +531,48 @@ class EOS:
                     or desired and type(limit) is int and limit < len(updated)):
                 raise BackendError('EOS did not confirm the appliances', reason='settings_unconfirmed')
 
+    def _vehicle(self, resource):
+        vehicles = configured_vehicles(request(self.url + '/v1/config'))
+        if vehicles is not None and not isinstance(vehicles, dict):
+            raise BackendError('EOS vehicles have an unknown format', reason='setup_unsupported')
+        return (vehicles or {}).get(resource)
+
+    def vehicle_values(self, resource):
+        """Charging values EOS has for a vehicle (read only); None marks a missing one."""
+        return vehicle_values(self._vehicle(resource))
+
+    def complete_vehicle(self, resource, values):
+        """Add the values EOS lacks for a vehicle, after the user agreed; present ones are never changed.
+
+        The configuration is saved, so the values outlast a restart of EOS. Returns what EOS has then."""
+        self.goal_writable()
+        with self._configuration_lock:
+            patch = completion(self._vehicle(resource), resource, values)
+            if patch:
+                try:
+                    request(self.url + '/v1/config', method='PUT',
+                            payload={'devices': {'electric_vehicles': {resource: patch}}})
+                except HTTPError as error:
+                    if error.code >= 500:
+                        raise
+                    raise BackendError('EOS rejected the vehicle values', reason='invalid_type',
+                                       fields=missing_values({})) from error
+            returned = self._vehicle(resource)
+            if patch:
+                confirmed(returned, patch)
+            result = vehicle_values(returned)
+            if missing_values(result):
+                raise BackendError('EOS vehicle is still incomplete', reason='vehicle_values_missing',
+                                   fields=missing_values(result))
+            # Also without a change: an earlier try may have ended before saving.
+            try:
+                request(self.url + '/v1/config/file', method='PUT')
+            except OSError as error:
+                raise BackendError('EOS did not save its configuration', reason='setup_save_failed') from error
+        return result
+
     def set_vehicle_goal(self, resource, target, departure):
-        self.writable()
+        self.goal_writable()
         with self._configuration_lock:
             self._set_vehicle_goal(resource, target, departure)
 

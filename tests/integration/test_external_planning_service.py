@@ -95,7 +95,7 @@ def test_the_option_and_the_new_reason_are_translated_everywhere(name):
     texts = json.loads((PACKAGE / name).read_text(encoding='utf-8'))
     step = texts['options']['step']['connection']
     assert step['data']['eos_planning'] and step['data_description']['eos_planning']
-    assert set(texts['selector']['eos_planning']['options']) == {'own', 'external'}
+    assert set(texts['selector']['eos_planning']['options']) == {'own', 'keep', 'external'}
     assert all(texts['selector']['eos_planning']['options'].values())
     assert texts['config']['error']['reason_eos_external_planning']
     control = texts['config_subentries']['appliance']['step']['control']

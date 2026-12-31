@@ -967,6 +967,9 @@ class FirstSetupDevicesMixin:
         if self.queue:
             kind, seed = self.queue.pop(0)
             return await self.embedded_step(kind, 'user', seed=seed)
+        return await self.after_devices()
+
+    async def after_devices(self):
         return await self.async_step_tariff()
 
     def new_inner(self, kind):

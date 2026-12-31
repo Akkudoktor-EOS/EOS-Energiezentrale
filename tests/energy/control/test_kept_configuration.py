@@ -1,0 +1,99 @@
+"""The EOS configuration is kept: only the vehicle goal and its state of charge are sent, on request."""
+from dataclasses import replace
+from datetime import timedelta
+from unittest.mock import Mock
+
+import pytest
+
+from custom_components.eos_energiezentrale.energy.control.settings import daily_settings
+from custom_components.eos_energiezentrale.energy.views.status import view_state
+from helpers.common import NOW
+from helpers.controller import case, reading  # noqa: F401 (fixture)
+
+VALUES = {'capacity_wh': 60000, 'max_charge_power_w': 11040, 'charge_rates': (0., .5, 1.)}
+NEVER = ('set_battery_limits', 'set_vehicle_charging_limits', 'set_home_appliances')
+
+
+def keep(case, goals=True, values=VALUES):
+    for name in NEVER if goals else (*NEVER, 'set_vehicle_goal', 'put_measurements'):
+        setattr(case.eos, name, Mock(side_effect=AssertionError(f'{name} must not be called')))
+    case.eos.vehicle_values = Mock(return_value=values)
+    case.eos.measurement_keys.return_value = frozenset({'battery1-soc-factor', 'ev1-soc-factor'})
+    case.config.options.update(eos_planning='keep', eos_vehicle_goals=goals)
+    case.config.daily = daily_settings({'schedule': 'once', 'departure': (NOW + timedelta(hours=8)).isoformat(),
+                                        'target_soc': 80}, 20)
+    case.app.set_armed(True)
+
+
+def run(case, seconds):
+    view = None
+    for offset in seconds:
+        now = NOW + timedelta(seconds=offset)
+        case.ha.states.return_value = case.states(when=now)
+        case.box.read.return_value = replace(reading(), sample=now)
+        case.eos.plan.return_value = case.plan(now, 'FORCED_CHARGE', .5)
+        case.app.tick(now, offset)
+        view = view_state(case.app.snapshot(now), now)
+    return view
+
+
+def codes(view):
+    return {notice['code']: notice for notice in view['notices']}
+
+
+def test_the_goal_and_only_the_vehicle_soc_are_sent(case):
+    keep(case)
+    view = run(case, range(0, 300, 15))
+    resource, target, departure = case.eos.set_vehicle_goal.call_args.args
+    assert resource == 'ev1' and target == case.config.daily['target_soc'] and departure is not None
+    sent = {key for call in case.eos.put_measurements.call_args_list for key in call.args[0]}
+    assert sent and all(key.startswith('ev1-') for key in sent)
+    case.box.charge.assert_called()
+    assert view['eos_planning'] == 'keep' and view['errors'] == {} and view['vehicle_planning'] is None
+    assert 'eos_configuration_kept' in codes(view)
+
+
+def test_the_capacity_of_eos_is_used(case):
+    keep(case)
+    run(case, (0,))
+    assert case.app.config.options['capacity_wh'] == 60000
+
+
+def test_without_the_goal_option_nothing_is_written(case):
+    keep(case, goals=False)
+    view = run(case, range(0, 300, 15))
+    assert view['errors'] == {}
+    case.eos.vehicle_values.assert_not_called()
+
+
+@pytest.mark.parametrize('missing', sorted(VALUES))
+def test_incomplete_values_pause_the_plan_and_are_named_until_they_are_there(case, missing):
+    keep(case, values={**VALUES, missing: None})
+    view = run(case, range(0, 200, 15))
+    case.eos.set_vehicle_goal.assert_not_called()
+    case.box.charge.assert_not_called()
+    assert view['vehicle_planning'] == 'limits_pending'
+    assert codes(view)['vehicle_limits']['message'] == 'notice.vehicle_values_missing'
+    case.eos.vehicle_values.return_value = VALUES
+    view = run(case, range(200, 500, 15))
+    case.eos.set_vehicle_goal.assert_called()
+    assert 'vehicle_limits' not in codes(view)
+
+
+def test_a_failed_read_keeps_the_last_values(case):
+    keep(case)
+    run(case, range(0, 300, 15))
+    case.eos.vehicle_values.side_effect = TimeoutError()
+    run(case, range(300, 420, 15))
+    assert case.app.eos_vehicle == VALUES
+
+
+def test_a_wallbox_weaker_than_eos_assumes_is_named_with_both_powers(case):
+    keep(case, values={**VALUES, 'max_charge_power_w': 22000})
+    notice = codes(run(case, range(0, 60, 15)))['vehicle_power_below_eos']
+    assert notice['powers_w']['eos'] == 22000 and 0 < notice['powers_w']['wallbox'] < 22000
+
+
+def test_an_equal_wallbox_is_no_notice(case):
+    keep(case, values={**VALUES, 'max_charge_power_w': 3000})
+    assert 'vehicle_power_below_eos' not in codes(run(case, range(0, 60, 15)))

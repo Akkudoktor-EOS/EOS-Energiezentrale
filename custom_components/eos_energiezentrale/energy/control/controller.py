@@ -17,7 +17,7 @@ from ..model.domain import (
     plan_valid, pv_budget, vehicle_within_import_limit, within_import_limit,
     GRID_CHARGE_HOLD_S, SHORT_CHARGE_HOLD_S, THREE_PHASES_HOLD_S, VEHICLE_READING_WAIT_S,
 )
-from ..sdk.planning import external_planning
+from ..sdk.planning import external_planning, planning_mode, vehicle_goals
 from ..sdk.values import instant
 from .charge_plans import next_departure
 from ..adapters.history import History, forecast_rows, forecast_vehicle_resource, other_vehicles, vehicle_forecast
@@ -38,6 +38,7 @@ from .export_block import FEEDIN_REFRESH_S, ExportBlock
 from .failsafe import failsafe_inputs, failsafe_state
 from .plan_fallback import FALLBACK_AFTER_S, PlanFallback, charge_seconds
 from ..eos.measurements import MeasurementSync, device_samples
+from ..eos.vehicle_values import missing_values
 from ..sdk.failures import (
     BackendError, DeviceReadError, GridChargeUnavailable, brief_device_failure, forecast_failure_reason,
     pauses_control,
@@ -270,6 +271,8 @@ class Controller:
         self.vehicle_connected = None
         self.vehicle_profile = None
         self.vehicle_profile_confirmed = None
+        # Charging values of the vehicle in EOS while its configuration is kept (see apply_eos_vehicle).
+        self.eos_vehicle = None
         self.vehicle_profile_at = None
         self.vehicle_power_gap_since = None
         # Charging as late as possible for goals marked "late" (see late_charging).
@@ -811,8 +814,42 @@ class Controller:
         return panel and bool(keys & SHARED_BATTERY_SETTINGS) and not self.storage_absent()
 
     def external_eos(self):
-        """Another tool feeds and plans EOS: this controller only reads the plan."""
+        """The EOS configuration is not ours: storage, appliances and vehicle limits are never written."""
         return external_planning(self.config.options)
+
+    def external_vehicle(self):
+        """The vehicle goal lives in another tool as well: the plan alone decides."""
+        return not vehicle_goals(self.config.options)
+
+    def reads_eos_vehicle(self):
+        """The goal is ours, but charging power and steps are those EOS already has."""
+        return (self.external_eos() and not self.external_vehicle()
+                and self.config.options.get('wallbox_type') != 'none')
+
+    def apply_eos_vehicle(self, values, error=None):
+        """Take over what EOS has for the vehicle; incomplete values pause the planned charging.
+
+        A failed read keeps the last values: nothing was written that could be in doubt."""
+        missing = () if error is not None else missing_values(values)
+        if missing:
+            error = BackendError('EOS vehicle is incomplete', reason='vehicle_values_missing', fields=missing)
+            self.eos_vehicle = None
+            self.goal_at = None
+        if error is not None:
+            self.record_failure('vehicle_limits', error)
+            return
+        self.eos_vehicle = values
+        self.errors.pop('vehicle_limits', None)
+        if len(self.car_profiles) < 2:
+            # Several vehicles sharing wallboxes keep their own capacity.
+            self.config.options['capacity_wh'] = values['capacity_wh']
+
+    def vehicle_limits_ready(self):
+        """EOS plans the vehicle with known limits: confirmed ones of ours, or its own complete ones."""
+        if self.external_eos():
+            return self.eos_vehicle is not None
+        return not optional_charger(self.config.wallbox) or (
+            self.vehicle_profile is not None and self.vehicle_profile == self.vehicle_profile_confirmed)
 
     def battery_sync_managed(self):
         if self.external_eos() or self.storage_absent():
@@ -975,6 +1012,8 @@ class Controller:
         As in planned_powers, the solution of another plan never raises it above ``maximum_w``,
         the power this vehicle can charge with.
         """
+        if self.reads_eos_vehicle() and self.eos_vehicle is not None:
+            return self.eos_vehicle['max_charge_power_w']
         resource = self.config.options.get('vehicle_resource')
         planned = self.eos_powers.get('vehicles', {}).get(resource)
         plan = self.resource_plans.get(resource, self.plan)
@@ -1018,7 +1057,7 @@ class Controller:
 
         A vehicle planned by another tool follows that plan all the same: its goal lives there,
         and without the plan nothing here would charge it."""
-        if self.external_eos() and resource!=self.config.options["battery_resource"]:
+        if self.external_vehicle() and resource!=self.config.options["battery_resource"]:
             return False
         return (isinstance(plan,dict) and resource in plan.get("soc_missing",())
                 and self.knows_soc(resource))
@@ -1611,9 +1650,13 @@ class Controller:
     def sync_goal(self, now, clock, departure):
         if self.config.options.get('wallbox_type')=='none':
             return False
-        if self.external_eos():
+        if self.external_vehicle():
             # The goal lives in the other tool; the plan alone decides.
             return True
+        if self.reads_eos_vehicle() and self.eos_vehicle is None:
+            # EOS could not plan this vehicle: nothing is written until its values are complete.
+            self.goal_sync_ready = False
+            return False
         daily = self.config.daily
         ready = (not optional_charger(self.config.wallbox) or
                  self.vehicle_profile is not None and self.vehicle_profile[-1])
@@ -1642,7 +1685,8 @@ class Controller:
         """
         opts = self.config.options
         samples = []
-        if getattr(self.config.battery, 'meter_only', False) is not True and not self.storage_absent():
+        if (getattr(self.config.battery, 'meter_only', False) is not True and not self.storage_absent()
+                and not self.external_eos()):
             samples += device_samples(opts.get('battery_resource'), soc=battery.soc,
                                       charge_w=battery.charge, discharge_w=battery.discharge)
         if opts.get('wallbox_type') != 'none':
@@ -1655,7 +1699,7 @@ class Controller:
         A timeout while EOS calculates is no failure: the values follow a minute later or when the run ends.
         """
         eos = self.config.eos
-        if self.external_eos() or not callable(getattr(eos, 'put_measurements', None)):
+        if self.external_vehicle() or not callable(getattr(eos, 'put_measurements', None)):
             return None
         return partial(self.eos_measurements.sync, eos, self.eos_measurement_samples(battery, box), now, clock,
                        calculating=self.eos_run.busy(now, EOS_RUN_HOLD_S))
@@ -1690,6 +1734,14 @@ class Controller:
             self.goal_sync_revision += 1
             self.goal_at = None
         self.vehicle_connected = connected
+        if (self.reads_eos_vehicle() and not self.external_vehicle_sync
+                and clock - self.last_vehicle_sync >= (60 if self.eos_vehicle else 30)):
+            self.last_vehicle_sync = clock
+            try:
+                values, error = self.config.eos.vehicle_values(self.config.options['vehicle_resource']), None
+            except Exception as caught:
+                values, error = None, caught
+            self.apply_eos_vehicle(values, error)
         if not optional_charger(self.config.wallbox):
             return
         profile = charging_profile(box, self.config.wallbox, self.config.options,
@@ -2063,7 +2115,7 @@ class Controller:
         # Without any SoC source the vehicle decides when it is full.
         no_soc = self.soc_mode == 'none'
         # Planned elsewhere: goal, departure and late charging belong to the other tool, not to this one.
-        external = self.external_eos()
+        external = self.external_vehicle()
         if daily["fast"] and (no_soc or self.soc is not None and self.soc < daily["target_soc"]):
             planned = maximum_power
         elif (plan_ready
@@ -2618,20 +2670,26 @@ class Controller:
         """Only use a generation sufficiently newer than confirmed EV inputs."""
         if self.config.options.get('wallbox_type')=='none':
             return False
-        if self.external_eos():
+        if self.external_vehicle():
             return plan_valid(self.plan_for(self.config.options["vehicle_resource"], now), now)
-        if self.goal_at is None or (optional_charger(self.config.wallbox) and
-                (self.vehicle_profile is None or self.vehicle_profile != self.vehicle_profile_confirmed)):
+        if self.goal_at is None or not self.vehicle_limits_ready():
             return False
         plan = self.plan_for(self.config.options["vehicle_resource"], now)
         generated = instant(plan.get("generated_at")) if isinstance(plan, dict) else None
         return bool(generated and
                     (generated - max(self.goal_at, self.vehicle_profile_at or self.goal_at)).total_seconds() >= 120)
 
+    def eos_vehicle_view(self):
+        """The power EOS plans the vehicle with next to what the wallbox can deliver, or None."""
+        if not self.reads_eos_vehicle() or self.eos_vehicle is None:
+            return None
+        wallbox = self.vehicle_profile[0] if self.vehicle_profile else plan_power(self.config.options)
+        return {'max_charge_power_w': self.eos_vehicle['max_charge_power_w'], 'wallbox_power_w': wallbox}
+
     def vehicle_planning_state(self, now):
         """Describe normal synchronization separately from API failures."""
         daily = self.config.daily
-        if self.external_eos():
+        if self.external_vehicle():
             if ('vehicle' not in self.control_domains() or self.config.options.get("wallbox_type") == "none"
                     or daily["fast"] or self.vehicle_connected is False):
                 return None
@@ -2644,10 +2702,11 @@ class Controller:
         departure = next_departure(daily, now, self.config.zone)
         if departure is None:
             return None
+        if self.reads_eos_vehicle() and self.eos_vehicle is None:
+            return "limits_pending"
         if self.goal != (self.goal_target(now), departure) or self.goal_at is None:
             return "goal_pending"
-        if optional_charger(self.config.wallbox) and (self.vehicle_profile is None or
-                self.vehicle_profile != self.vehicle_profile_confirmed):
+        if not self.vehicle_limits_ready():
             return "limits_pending"
         return None if self.vehicle_plan_ready(now) else "plan_pending"
 
@@ -2712,9 +2771,11 @@ class Controller:
                         "session":self.pv_support.session,
                         "required_w":self.pv_support.required_w},
                     "vehicle_limits": {"profile":self.vehicle_profile,
-                        "confirmed":self.vehicle_profile is not None and self.vehicle_profile == self.vehicle_profile_confirmed},
+                        "confirmed":self.eos_vehicle is not None if self.reads_eos_vehicle() else
+                            self.vehicle_profile is not None and self.vehicle_profile == self.vehicle_profile_confirmed},
+                    "eos_vehicle": self.eos_vehicle_view(),
                     "vehicle_planning": self.vehicle_planning_state(now),
-                    "eos_planning": "external" if self.external_eos() else "own",
+                    "eos_planning": planning_mode(self.config.options),
                     "assignment": self.assignment_view(),
                     "vehicle_plan_hold": self.plan_hold_since is not None,
                     "power_reference":power_references(opts,self.live,getattr(self.config.wallbox,"features",None)),

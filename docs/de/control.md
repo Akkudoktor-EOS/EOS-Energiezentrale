@@ -215,6 +215,39 @@ Plant EOS ab 0.4.0rc4 (OHMRAKEL42) im Eigenverbrauch nur einen Teil der
 Entladeleistung, entlädt der Speicher höchstens mit diesem Teil. Einzelheiten stehen in
 [`docs/EOS_COMPATIBILITY.md`](../EOS_COMPATIBILITY.md).
 
+## Konfiguration von EOS belassen
+
+Ist EOS schon eingerichtet, fragt die Ersteinrichtung zuerst, wie die Energiezentrale mit seiner
+Konfiguration umgeht. Mit **Konfiguration belassen** (`eos_planning`: `keep`) ändert sie weder
+Speicher noch Tarife, Solaranlage oder Haushaltsgeräte, sendet keine Speicher-Messwerte und startet
+keine Planung. EOS muss deshalb selbst regelmäßig planen und den Ladestand des Speichers aus einer
+anderen Quelle bekommen. Für Speicher und Haushaltsgeräte gilt dasselbe wie unter
+[EOS wird von außen geplant](#eos-wird-von-außen-geplant). Später lässt sich der Modus unter
+**Konfigurieren → Verbindung → Planung in EOS** ändern.
+
+**E-Auto-Ladeplanung.** Sie ist aus, bis du sie in der Ersteinrichtung oder unter **Konfigurieren →
+E-Auto-Ladeplanung** (`eos_vehicle_goals`) einschaltest. Dann gilt für jedes zugeordnete Fahrzeug mit Wallbox:
+
+| Wert | Verhalten |
+|---|---|
+| Ziel-Ladestand und Abfahrt | gehen an EOS; ein dort eingetragenes Ladeziel wird ersetzt, ohne Ladeziel gelöscht |
+| Ladestand und Ladeleistung | gehen als Messwerte an EOS |
+| Akkugröße, höchste Ladeleistung, Ladestufen | werden jede Minute aus EOS gelesen und übernommen, nie geändert |
+
+Fehlt in EOS einer der drei letzten Werte oder das ganze Fahrzeug, fragt die Einrichtung, ob die
+Energiezentrale ihn eintragen soll. Akkugröße und Ladeleistung lassen sich vorher anpassen, die
+Ladestufen ergeben sich aus Strom und Phasen der Wallbox. Geschrieben wird nur nach **Ja, eintragen**,
+nur das Fehlende und erst nach der Zusammenfassung; danach speichert EOS seine Konfiguration dauerhaft.
+Ladestufen, die nur aus 0 bestehen, zählen als fehlend: So hinterlässt sie der Standardmodus bei
+abgestecktem Auto. Lehnst du ab oder fehlen die Werte später, pausiert die Ladeplanung mit einem Hinweis im Panel;
+**Schnell** und **PV** funktionieren weiter.
+
+Liefert die Wallbox weniger, als EOS annimmt, lädt die Energiezentrale mit der möglichen Leistung und
+nennt beide Werte in einem Hinweis: EOS plant dann zu kurz, die Ladeleistung gehört in EOS angepasst.
+Teilen sich mehrere Fahrzeuge Wallboxen, plant EOS mit der Akkugröße des Fahrzeugs, das der Wallbox
+zugeordnet ist. Setzt ein anderes Werkzeug die EOS-Konfiguration regelmäßig zurück, geht das Ladeziel
+verloren; dafür ist „nur Plan lesen“ gedacht.
+
 ## EOS wird von außen geplant
 
 Manche Anlagen lassen ein anderes Werkzeug (etwa Node-RED) EOS versorgen und alle paar

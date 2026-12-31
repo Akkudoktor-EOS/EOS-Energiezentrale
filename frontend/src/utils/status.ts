@@ -67,9 +67,10 @@ export function controlAreas(snapshot: StatusSnapshot, car: boolean) {
 export function createStatusTexts(host: Host, format: Format, states: StateLabels) {
   const { t } = host
   const check = createMeasurementCheck(host)
-  const noticeText = (notice: Pick<Notice, 'message' | 'measurements' | 'vehicle_name'>) => {
+  const noticeText = (notice: Pick<Notice, 'message' | 'measurements' | 'powers_w' | 'vehicle_name'>) => {
     const values = (notice.measurements ?? []).map(key => t(`measurement.${key}`)).join(', ')
-    return (notice.vehicle_name ? `${notice.vehicle_name}: ` : '') + t(notice.message, { values })
+    const powers = Object.fromEntries(Object.entries(notice.powers_w ?? {}).map(([key, watts]) => [key, format.kw(watts)]))
+    return (notice.vehicle_name ? `${notice.vehicle_name}: ` : '') + t(notice.message, { values, ...powers })
   }
   return {
     noticeText,

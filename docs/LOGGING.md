@@ -400,6 +400,12 @@ Ein Ursachenwechsel wird als Änderung, Laden oder das Ende der Freigabe als Beh
 protokolliert. Der Hinweis beeinflusst die Regelung nicht. Ohne Fahrzeug-SoC (Gastfahrzeug
 oder Fahrzeug ohne SoC-Sensor) erscheint er auch, wenn das Fahrzeug voll ist.
 
+Bleibt die Konfiguration von EOS unverändert (`eos_planning`: `keep`), steht der Hinweis
+`eos_configuration_kept` (Stufe Info). Fehlen in EOS Werte des Fahrzeugs, trägt `vehicle_limits` den
+Grund `vehicle_values_missing` mit den fehlenden Feldern; die Ladeplanung pausiert. Liefert die
+Wallbox weniger Leistung, als EOS annimmt, erscheint `vehicle_power_below_eos` (Stufe Info).
+Zugestimmte Ergänzungen protokolliert INFO `Missing vehicle values added to EOS after confirmation`.
+
 Die Prüfung der Messwerte des Hauses (PV, Netz, Hausverbrauch) liest Stundenmittel von sieben
 Tagen aus der Statistik von Home Assistant und dem lokalen Verlauf, zwei Minuten nach dem
 Start und danach täglich (stündlich, solange der Verlauf fehlt). Findet sie etwas, erscheint
@@ -759,6 +765,12 @@ fixed cause is in `details.reason`, e.g. `vehicle_complete`, `vehicle_waiting`,
 as a change; charging or the end of the release as resolved. The notice never affects
 control. Without a vehicle SoC (guest vehicle or vehicle without SoC sensor) it also
 appears when the vehicle is full.
+
+While the EOS configuration is kept (`eos_planning`: `keep`), the notice
+`eos_configuration_kept` (level info) is shown. If EOS lacks values of the vehicle, `vehicle_limits`
+carries the reason `vehicle_values_missing` with the missing fields, and the charging plan pauses. If the
+wallbox delivers less power than EOS assumes, `vehicle_power_below_eos` (level info) appears.
+Additions the user agreed to are logged as INFO `Missing vehicle values added to EOS after confirmation`.
 
 The check of the house measurements (PV, grid, house consumption) reads hourly means of
 seven days from the Home Assistant statistics and the local history, two minutes after

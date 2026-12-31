@@ -182,6 +182,36 @@ charging control** each switch one area and are only created if there is a suita
 If EOS from 0.4.0rc4 (OHMRAKEL42) plans only part of the discharging power for self-consumption, the battery discharges at
 most with this part. Details are in [EOS compatibility](../EOS_COMPATIBILITY.md).
 
+## Keeping the configuration of EOS
+
+If EOS is already set up, the first setup asks how the Energiezentrale treats its configuration. With
+**Keep the configuration** (`eos_planning`: `keep`) it changes neither battery nor tariffs, solar system or household
+appliances, sends no battery measurements and starts no planning. EOS therefore has to plan regularly by itself and get the
+state of charge of the battery from another source. Battery and household appliances behave as described under
+[EOS is planned from outside](#eos-is-planned-from-outside). The mode can be changed later under **Configure → Connection →
+Planning in EOS**.
+
+**Electric car charging plan.** It is off until you switch it on in the first setup or under **Configure → Electric car
+charging plan** (`eos_vehicle_goals`). Then, for each assigned vehicle with a wallbox:
+
+| Value | Behaviour |
+|---|---|
+| Target charge and departure | are sent to EOS; a charging goal set there is replaced, and cleared without a goal |
+| State of charge and charging power | are sent to EOS as measurements |
+| Battery size, highest charging power, charging steps | are read from EOS every minute and taken over, never changed |
+
+If EOS lacks one of the last three values or the whole vehicle, the setup asks whether the Energiezentrale should add it.
+Battery size and charging power can be adjusted first; the charging steps follow from current and phases of the wallbox.
+Only after **Yes, add them** is anything written, only what is missing and only after the summary; EOS then saves its
+configuration permanently. Charging steps of only 0 count as missing: the default mode leaves them like that while the car is
+unplugged. If you decline or the values go missing later, the charging plan pauses with a note in the panel; **Fast** and
+**PV** keep working.
+
+If the wallbox delivers less than EOS assumes, the Energiezentrale charges with the possible power and names both values in a
+note: EOS then plans too short a time, so adjust the charging power in EOS. If several vehicles share wallboxes, EOS plans with the
+battery size of the vehicle assigned to the wallbox. If another tool regularly resets the EOS configuration, the charging
+goal is lost; "read the plan only" is meant for that.
+
 ## EOS is planned from outside
 
 Some systems let another tool (such as Node-RED) feed EOS and start the planning every few minutes; this tool also resets

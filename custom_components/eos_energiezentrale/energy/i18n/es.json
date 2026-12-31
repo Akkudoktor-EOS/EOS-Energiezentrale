@@ -382,7 +382,7 @@
     "wizard.success_note": "EOS confirmó los valores y el almacenamiento persistente. Las mediciones se envían de nuevo; las previsiones y un nuevo plan pueden tardar unos minutos. La Central Energética permanece en modo solo lectura hasta que habilites el control. Los planes anteriores a este cambio de configuración se rechazan.",
     "wizard.error_request": "No se pudo completar la solicitud a EOS. Comprueba la conexión y las notificaciones, y vuelve a cargar la configuración.",
     "wizard.error_setup_unsupported": "Esta versión de EOS no proporciona todas las funciones de configuración necesarias. Usa una versión de EOS con API de perfiles y almacenamiento persistente de configuración.",
-    "wizard.error_eos_external_planning": "EOS se planifica desde fuera. La Energiezentrale no cambia su configuración ni inicia la planificación. Para la configuración, pon la opción «Planificación en EOS» en el valor por defecto.",
+    "wizard.error_eos_external_planning": "Este EOS se planifica desde fuera o su configuración debe quedar sin cambios. Para la configuración, pon la opción «Planificación en EOS» en el valor por defecto.",
     "wizard.error_setup_control_active": "El control aún está habilitado o hay una liberación de dispositivo sin confirmar. Libera el control primero.",
     "wizard.error_setup_conflict": "EOS ha cambiado desde la vista previa. Recarga la configuración y revisa los cambios de nuevo.",
     "wizard.error_setup_preview_expired": "La vista previa expiró o las asignaciones de hardware han cambiado. Revisa los cambios de nuevo.",
@@ -2410,6 +2410,9 @@
     "writes.setting.switch": "Conmutación",
     "action.writes": "Órdenes de escritura",
     "error.invalid_writes_report": "La consulta de las órdenes de escritura no es válida. Vuelve a cargar la página.",
-    "error.writes_unavailable": "Las órdenes de escritura no están disponibles temporalmente. El control de los dispositivos no depende de ello."
+    "error.writes_unavailable": "Las órdenes de escritura no están disponibles temporalmente. El control de los dispositivos no depende de ello.",
+    "notice.eos_configuration_kept": "La configuración de EOS no cambia: la Energiezentrale no modifica la batería ni las tarifas y no inicia ninguna planificación.",
+    "notice.vehicle_values_missing": "Plan de carga del coche en pausa: en EOS falta el vehículo, el tamaño de su batería, la potencia o los pasos de carga. Añádelos en Ajustes → Dispositivos y servicios → EOS Energiezentrale → Configurar → Plan de carga del coche.",
+    "notice.vehicle_power_below_eos": "EOS planifica el coche con {eos}; el cargador entrega como máximo {wallbox}. La carga tarda más de lo previsto; ajusta la potencia de carga en EOS."
   }
 }

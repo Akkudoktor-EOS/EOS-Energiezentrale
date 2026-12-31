@@ -599,7 +599,7 @@ class FleetController(Controller):
 
         Every vehicle controller, including the first, only reads the battery (MeterOnlyBattery).
         """
-        storage=[] if self.storage_absent() else device_samples(self.config.options.get('battery_resource'),soc=battery.soc,
+        storage=[] if self.storage_absent() or self.external_eos() else device_samples(self.config.options.get('battery_resource'),soc=battery.soc,
                               charge_w=battery.charge,discharge_w=battery.discharge)
         return storage+super().eos_measurement_samples(battery,box)
 

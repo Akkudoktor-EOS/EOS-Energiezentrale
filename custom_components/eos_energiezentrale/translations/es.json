@@ -310,8 +310,34 @@
           "devices": "Añadir dispositivos",
           "remove_devices": "Quitar dispositivos o introducirlos de nuevo",
           "tariff": "Precio de la electricidad y vertido",
-          "result_failed": "Atrás"
+          "result_failed": "Atrás",
+          "planning": "Trato con EOS"
         }
+      },
+      "planning": {
+        "title": "¿Puede la Energiezentrale configurar EOS?",
+        "description": "Este EOS ya está configurado. Decide primero qué pasa con su configuración. No se escribe nada antes del resumen.",
+        "data": {
+          "eos_planning": "Trato con EOS"
+        },
+        "data_description": {
+          "eos_planning": "**Conservar la configuración**: todo queda como está. Si quieres, solo se envía el objetivo de carga de tu coche. **Solo leer el plan**: para instalaciones en las que, por ejemplo, Node-RED alimenta EOS."
+        }
+      },
+      "kept_storage": {
+        "title": "¿Qué batería es en EOS?",
+        "description": "EOS conoce varias baterías. Elige la que corresponde a la tuya.",
+        "data": {
+          "battery_resource": "Batería en EOS"
+        }
+      },
+      "summary_kept": {
+        "title": "Resumen",
+        "description": "{summary}\n\n**OK** aplica esto y lee el plan que EOS ya tiene. No se inicia ninguna planificación ni se conmuta nada."
+      },
+      "result_kept": {
+        "title": "Listo",
+        "description": "{devices}\n\nPulsa **OK** y Home Assistant crea la Energiezentrale. Después verás el plan en la barra lateral, en **EOS Energiezentrale**. No se conmuta nada hasta que actives allí el control de un dispositivo."
       },
       "storage_user": {
         "title": "¿De qué fabricante es tu batería?",
@@ -3136,7 +3162,7 @@
       "reason_setup_save_failed": "EOS no pudo guardar los ajustes de forma permanente.",
       "reason_settings_unconfirmed": "EOS no confirmó los ajustes. Inténtalo de nuevo.",
       "reason_setup_conflict": "Los ajustes de EOS acaban de cambiar en otro lugar. Inténtalo de nuevo.",
-      "reason_eos_external_planning": "Este EOS se planifica desde fuera. La Energiezentrale no escribe en él. Para usarlo, pon la opción «Planificación en EOS» en el valor por defecto.",
+      "reason_eos_external_planning": "Este EOS se planifica desde fuera o su configuración debe quedar sin cambios. Para la configuración, pon la opción «Planificación en EOS» en el valor por defecto.",
       "reason_setup_control_active": "El control está activado. Desactívalo en el panel e inténtalo de nuevo.",
       "reason_planning_failed": "EOS no pudo planificar.",
       "reason_no_plan": "EOS no creó ningún plan. ¿Está activada la optimización en EOS?",
@@ -3195,7 +3221,8 @@
       "device_configured": "El equipo encontrado ya está configurado. Lo encuentras en la página de la integración. Para añadir otro, introduce su dirección.",
       "wallbox_shared": "Este cargador ya está asignado a «{other}». Cada cargador pertenece a un solo coche eléctrico. Cambia los campos o elige abajo cómo continuar.",
       "wallbox_shared_advanced": "Un valor en «Avanzado» ya pertenece al cargador de «{other}». Cada cargador pertenece a un solo coche eléctrico. Cámbialo allí o elige abajo cómo continuar.",
-      "phases_or_no_switching": "Sin una entidad de fases, desactiva «Usar conmutación de fases». La wallbox carga entonces con tres fases, o con una para un vehículo monofásico."
+      "phases_or_no_switching": "Sin una entidad de fases, desactiva «Usar conmutación de fases». La wallbox carga entonces con tres fases, o con una para un vehículo monofásico.",
+      "reason_vehicle_values_missing": "En EOS faltan valores del vehículo (tamaño de la batería, potencia o pasos de carga)."
     },
     "abort": {
       "already_configured": "Ya configurado",
@@ -3221,7 +3248,7 @@
         },
         "data_description": {
           "eos_url": "La dirección en la que Home Assistant encuentra EOS, terminada en :8503. Para el complemento del repositorio Akkudoktor-EOS/EOS es `{eos_addon_url}`.",
-          "eos_planning": "Quién alimenta EOS e inicia su planificación. Elige «EOS se alimenta y planifica desde fuera» si lo hace otra herramienta: la Energiezentrale solo lee el plan, no escribe nada en EOS y no crea allí configuración ni ejecuciones.",
+          "eos_planning": "Quién alimenta EOS e inicia su planificación. Elige «EOS se alimenta y planifica desde fuera» si lo hace otra herramienta: la Energiezentrale solo lee el plan, no escribe nada en EOS y no crea allí configuración ni ejecuciones. Con «Conservar la configuración» no cambia la configuración de EOS; el plan de carga del coche se activa entonces en **Plan de carga del coche**.",
           "battery_resource": "La lista muestra las baterías que conoce EOS."
         }
       },
@@ -3311,7 +3338,8 @@
           "regulation": "Regulación (experto)",
           "history": "Historial (InfluxDB)",
           "language_timeout": "Idioma y espera (experto)",
-          "rerun_setup": "Volver a ejecutar la configuración"
+          "rerun_setup": "Volver a ejecutar la configuración",
+          "vehicle_goals": "Plan de carga del coche"
         }
       },
       "site": {
@@ -3580,6 +3608,22 @@
           "tariff": "Precio de la electricidad y vertido",
           "result_failed": "Atrás"
         }
+      },
+      "vehicle_goals": {
+        "title": "Plan de carga del coche",
+        "description": "¿Debe EOS planificar la carga de tu coche según tu objetivo? Entonces la Energiezentrale solo escribe en EOS la carga objetivo y la salida de este vehículo e informa de su nivel de carga. Se sustituye un objetivo de carga que ya exista allí. La potencia, los pasos de carga y el tamaño de la batería se toman de EOS sin cambiarlos.",
+        "data": {
+          "eos_vehicle_goals": "Plan de carga mediante la Energiezentrale"
+        }
+      },
+      "vehicle_values": {
+        "title": "Faltan valores en EOS para {name}",
+        "description": "Para el vehículo `{resource}` falta en EOS:\n\n{missing}\n\n¿Debe añadirlos la Energiezentrale? Los valores existentes no cambian. Sin ellos, el plan de carga del coche queda desactivado; **Rápido** y **FV** siguen funcionando.",
+        "data": {
+          "capacity_kwh": "Tamaño de la batería",
+          "max_power_kw": "Potencia de carga máxima",
+          "write": "¿Añadir a EOS?"
+        }
       }
     },
     "error": {
@@ -3613,7 +3657,7 @@
       "reason_setup_save_failed": "EOS no pudo guardar los ajustes de forma permanente.",
       "reason_settings_unconfirmed": "EOS no confirmó los ajustes. Inténtalo de nuevo.",
       "reason_setup_conflict": "Los ajustes de EOS acaban de cambiar en otro lugar. Inténtalo de nuevo.",
-      "reason_eos_external_planning": "Este EOS se planifica desde fuera. La Energiezentrale no escribe en él. Para usarlo, pon la opción «Planificación en EOS» en el valor por defecto.",
+      "reason_eos_external_planning": "Este EOS se planifica desde fuera o su configuración debe quedar sin cambios. Para la configuración, pon la opción «Planificación en EOS» en el valor por defecto.",
       "reason_setup_control_active": "El control está activado. Desactívalo en el panel e inténtalo de nuevo.",
       "reason_planning_failed": "EOS no pudo planificar.",
       "reason_no_plan": "EOS no creó ningún plan. ¿Está activada la optimización en EOS?",
@@ -3645,7 +3689,8 @@
       "fee_needed": "Introduce el recargo. Está en el contrato o la hoja de precios de tu comercializadora.",
       "feedin_price_needed": "Introduce la compensación por kWh, p. ej. 8,03. Si no recibes nada, elige «Sin compensación».",
       "pick_choice": "Elige una entrada de la lista.",
-      "st_needed": "Introduce la tarifa normal (ST). Figura en la hoja de precios de tu operador de red."
+      "st_needed": "Introduce la tarifa normal (ST). Figura en la hoja de precios de tu operador de red.",
+      "reason_vehicle_values_missing": "En EOS faltan valores del vehículo (tamaño de la batería, potencia o pasos de carga)."
     },
     "abort": {
       "not_loaded": "La integración no está en marcha.",
@@ -4425,7 +4470,12 @@
         "line_grid_sign": "Sensor de red: cuenta la inyección como positiva; la Energiezentrale invierte el signo.",
         "line_house_none": "Mediciones de la casa: ninguna; EOS calcula con el consumo anual. Puedes introducirlas después en «Configurar».",
         "pv_inverter": "{pv}, inversor {kw} kW",
-        "location_ha": "como en Home Assistant"
+        "location_ha": "como en Home Assistant",
+        "kept_vehicle": "{name}: tomado de EOS ({resource}): {size} kWh, hasta {power} kW",
+        "kept_vehicle_added": "{name}: se añaden a EOS los valores que faltan ({resource}); entonces: {size} kWh, hasta {power} kW",
+        "kept_goal": "{name}: la carga objetivo y la salida se envían a EOS",
+        "kept_vehicle_paused": "{name}: el plan de carga queda desactivado porque faltan valores en EOS",
+        "kept_nothing_written": "La configuración de EOS no cambia durante la instalación"
       }
     },
     "measurement_check": {
@@ -4502,7 +4552,9 @@
         "no_wallbox": "{name}: no se controla, solo se muestra (sin cargador introducido)",
         "on_request": "{name}: EOS busca la mejor hora de inicio cuando la Energiezentrale esté en marcha",
         "no_devices": "Sin dispositivos configurados: EOS planifica la electricidad de tu casa.",
-        "price_forecast": "Sobre la previsión de precios: en un EOS recién configurado primero descarga datos meteorológicos y aprende. Puede tardar más de media hora. Hasta entonces EOS usa la extrapolación habitual de los precios. No tienes que hacer nada."
+        "price_forecast": "Sobre la previsión de precios: en un EOS recién configurado primero descarga datos meteorológicos y aprende. Puede tardar más de media hora. Hasta entonces EOS usa la extrapolación habitual de los precios. No tienes que hacer nada.",
+        "unplanned_kept": "{name}: aún no está en el plan actual de EOS",
+        "appliance_kept": "{name}: arranca según el plan cuando indiques su identificador del plan en el aparato"
       }
     },
     "storage_maker": {
@@ -4531,6 +4583,7 @@
     "eos_planning": {
       "options": {
         "own": "La Energiezentrale alimenta EOS e inicia la planificación (por defecto)",
+        "keep": "Conservar la configuración: EOS planifica por sí mismo, si quieres con el objetivo de carga del coche",
         "external": "EOS se alimenta y planifica desde fuera (solo leer el plan)"
       }
     },
@@ -4582,6 +4635,21 @@
         "change": "Cambiar los campos de arriba (otro cargador)",
         "no_wallbox": "Guardar este coche sin cargador propio",
         "skip": "Es el mismo coche: no añadirlo otra vez"
+      }
+    },
+    "write_values": {
+      "options": {
+        "yes": "Sí, añadirlos",
+        "no": "No, no cambiar EOS"
+      }
+    },
+    "vehicle_values": {
+      "options": {
+        "capacity_wh": "Tamaño de la batería",
+        "max_charge_power_w": "Potencia de carga máxima",
+        "charge_rates": "Pasos de carga",
+        "steps": "de 6 a {current} A, fases: {phases} (del cargador)",
+        "steps_fixed": "apagado o potencia completa (del cargador)"
       }
     }
   },

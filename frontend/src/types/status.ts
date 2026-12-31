@@ -11,6 +11,8 @@ export interface Notice {
   readonly message: string
   /** Measurement keys the message names ({values}). */
   readonly measurements?: readonly string[]
+  /** Powers in W the message names by their key, e.g. {eos}. */
+  readonly powers_w?: Readonly<Record<string, number>>
   readonly vehicle_name?: string
   readonly since?: string
   /** A browser-side problem (connection, view loading); never reported to the backend. */

@@ -15,6 +15,8 @@ HOUSE_MEASUREMENTS = frozenset(('grid', 'house_total', 'solar'))
 CHECK_MEASUREMENTS = {'solar': 'solar', 'grid': 'grid', 'house': 'house_total', 'battery': 'battery_charge'}
 EXPORT_BLOCK_REASONS = ('negative_price', 'price_unknown', 'unsupported')
 CRITICAL = {'runtime', 'release', 'wallbox_stop', 'control_persistence'}
+# A wallbox this much weaker than EOS assumes is named; rounding of the voltage is not.
+POWER_TOLERANCE = .95
 CONTROL_STATUSES = ('waiting', 'read_only', 'backup', 'power_supply_waiting', 'cached_eos', 'syncing_vehicle', 'planning_vehicle', 'active')
 BATTERY_LIMIT_STATUSES = ('failed', 'confirmed', 'pending', 'unmanaged')
 CONNECTION_STATUSES = ('fetch_failed', 'plan_available', 'no_plan', 'local_history', 'history_available', 'no_samples', 'connecting', 'calculating', 'updating')
@@ -38,6 +40,9 @@ def view_state(data, now):
                         'severity':'info' if backup else 'warning', 'scope':'system', 'details':{}})
     if data.get('eos_planning') == 'external':
         notices.append({'id': 'system/eos_planning', 'code': 'eos_external_planning', 'message': 'notice.eos_external_planning',
+                        'severity': 'info', 'scope': 'system', 'details': {}})
+    elif data.get('eos_planning') == 'keep':
+        notices.append({'id': 'system/eos_planning', 'code': 'eos_configuration_kept', 'message': 'notice.eos_configuration_kept',
                         'severity': 'info', 'scope': 'system', 'details': {}})
     check = data.get('measurement_check')
     if isinstance(check, dict) and check.get('status') in ('finding', 'note'):
@@ -76,6 +81,8 @@ def view_state(data, now):
             elif area == 'battery_failsafe':
                 message = 'notice.battery_failsafe_' + (details.get('reason') if details.get('reason') in
                                                         ('eos_unreachable', 'plan_expired', 'soc_unknown') else 'plan_expired')
+            elif area == 'vehicle_limits' and details.get('reason') == 'vehicle_values_missing':
+                message = 'notice.vehicle_values_missing'
             elif area == 'plan_fallback':
                 message = ('notice.plan_fallback_wait' if details.get('reason') == 'wait' else
                            'notice.plan_fallback_charge' if details.get('prices') else 'notice.plan_fallback_no_prices')
@@ -84,6 +91,13 @@ def view_state(data, now):
             notices.append({'id': f'{scope}/{area}', 'code': code, 'message': message,
                 'severity': 'info' if area == 'export_block' else 'error' if area in CRITICAL else 'warning', 'scope': scope,
                 'vehicle_name': name, 'details': details})
+        planned = source.get('eos_vehicle') or {}
+        eos_w, wallbox_w = planned.get('max_charge_power_w'), planned.get('wallbox_power_w')
+        if eos_w and wallbox_w and wallbox_w < eos_w * POWER_TOLERANCE:
+            # EOS keeps its value, so it plans too short; the text names both powers.
+            notices.append({'id': f'{scope}/vehicle_power', 'code': 'vehicle_power_below_eos',
+                            'message': 'notice.vehicle_power_below_eos', 'severity': 'info', 'scope': scope, 'vehicle_name': name,
+                            'powers_w': {'eos': eos_w, 'wallbox': wallbox_w}, 'details': {}})
         report = source.get('source_configuration') or {}
         for kind in ('missing', 'unavailable'):
             measurements = [key for key in report.get(kind, []) if key in MEASUREMENT_KEYS
