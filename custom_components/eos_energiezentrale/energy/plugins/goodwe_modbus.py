@@ -16,21 +16,22 @@ plugin watches the inverter after every release and keeps it running if that hap
 
 Devices and their network modules show a written value late and now and then answer with nothing but zeros.
 Neither may look like another control, a shutdown or a completed release: ``Orders`` is the one place that knows
-what was asked of the inverter and what it has shown of that.
+what was asked of the inverter and what it has shown of that. Less power only counts as freed once the inverter
+shows the command or its battery follows, since another storage may get that power at once.
 """
 from dataclasses import replace
 import logging
 from math import ceil, floor, inf
 import re
 import struct
-from time import monotonic
+from time import monotonic, sleep
 
-from ._transport.modbus_device import ModbusDevice, ModbusReadError, connection_fields, refused
+from ._transport.modbus_device import ModbusDevice, ModbusReadError, connection_fields, refused, supply_alone
 from ._transport.modbus_tcp import ModbusError
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, GridChargeUnavailable, HardwareAPIError,
     Measurement, PluginContractError, PluginField, PluginInfo, PowerSupplyReading, WriteDurability, bounded,
-    house_consumption, parameters, partial_read_failure, plugin_operation, report_plugin_read,
+    house_consumption, parameters, plugin_operation, report_plugin_read,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -54,6 +55,9 @@ METER, METER_COUNT, METER_SUM = 36019, 8, 6
 # Highest charge and discharge current the battery allows (A), one more, state of charge (%).
 BMS, BMS_COUNT = 37004, 4
 CAPACITY, SECOND_SOC = 37082, 39005
+# A second battery at 0 % reads like none: it is one if it is switched on and has a voltage (0.1 V). An open input may
+# show a few volts; GoodWe names 160 V as the lowest limit of a second battery.
+SECOND_ENABLED, SECOND_VOLTAGE, SECOND_FROM = 45374, 35262, 1000
 NO_BATTERY, DISCHARGING, CHARGING = 0, 2, 3
 # Working modes: only these two tell whether the grid is there, in the last two the inverter takes no commands.
 SUPPLY = {1:'grid',2:'backup'}
@@ -93,6 +97,8 @@ HOLD_S = 60
 # A surplus of the last readings may keep a mode for so long, but neither start nor raise a charge.
 SURPLUS_S = 30
 EFFECT_MARGIN_W, EFFECT_S = 300, 120
+# So long a command waits for the inverter to do less.
+CONFIRM_S, CONFIRM_STEP_S = 5, .5
 START_S, RETRY_S, ATTEMPTS, IDLE_W, FULL_SOC = 180, 900, 3, 100, 95
 # A refused step out of the rest is tried again after this time, then each time as much later: 10, 20 ... 60 s.
 REFUSED_STEP_S, REFUSALS = 10, 7
@@ -133,6 +139,8 @@ class Orders:
         self.proven=0
         # Since when it shows a mode of this plugin again although it had shown a later command.
         self.odd_since=None
+        # Whether the last one has not shown yet: until then the inverter may do more than it asks for.
+        self.awaited=False
 
     def copy(self):
         copied=Orders()
@@ -150,6 +158,7 @@ class Orders:
         if not self.rows: self.rows,self.proven=[[row,-inf,inf] for row in before],now
         elif self.rows[-1][0]==command: return
         self.rows.append([command,now,inf])
+        self.awaited=True
 
     def taken(self,now):
         """The last command was acknowledged: only now those before it are over for sure."""
@@ -158,6 +167,8 @@ class Orders:
 
     def shown(self,mode,power,now):
         """Compare what the inverter shows, maybe late, with what was asked."""
+        # Whatever it showed before: switched off it has no mode of anybody any more.
+        if mode==STOPPED: self.odd_since=None
         if not self.rows: return
         # Left alone for so long it may have returned to self-use on its own.
         if self.rows[-1][0][0]!=AUTO and now-self.sent_at>=SILENCE_S: self.add((AUTO,0),self.sent_at+SILENCE_S)
@@ -170,6 +181,7 @@ class Orders:
             if mode in KEPT and self.odd_since is None: self.odd_since=now
             return
         self.odd_since=None
+        if same[-1] is self.rows[-1]: self.awaited=False
         self.proven=max(self.proven,min(now,same[-1][2]))
         # Of several that fit, the display may still be at the earliest: what ended before is over.
         first=next((row for row in same if row[2]>=now-LAG_S-SILENCE_S),same[-1])
@@ -186,7 +198,8 @@ class GoodWeConnection(ModbusDevice):
         super().__init__(values)
         # Whether the grid is there, as stated last.
         self.supply=None
-        self.series=None
+        # Series, serial number (never logged) and rating; the serial number of the inverter that got commands.
+        self.series=self.serial=self.commanded=None
         self.rated_w=None
         # Register 47505 as last read, the connection it was read on, since when its answers are empty, and whether
         # it ever stated a value.
@@ -204,7 +217,7 @@ class GoodWeConnection(ModbusDevice):
         words=self.holdings(IDENTITY,IDENTITY_COUNT,'identity')
         if set(words)<=set(EMPTY): self.unread('identity',IDENTITY,IDENTITY_COUNT)
         found=SERIES.search(struct.pack('>8H',*words[SERIAL:]).decode('ascii','replace'))
-        self.series=found[1] if found else None
+        self.series,self.serial=found[1] if found else None,words[SERIAL:]
         # The series only, never the serial number.
         self.diagnostics['firmware']={'detected':self.series}
         if self.series is None or self.series in OTHER_REGISTERS:
@@ -240,16 +253,27 @@ class GoodWeConnection(ModbusDevice):
 
     def energy(self):
         words=self.holdings(ENERGY,ENERGY_COUNT,'energy')
-        if not any(words): self.unread('energy',ENERGY,ENERGY_COUNT)
+        if set(words)<=set(EMPTY): self.unread('energy',ENERGY,ENERGY_COUNT)
         return words
 
     @property
     def stays_on(self):
         return self.fallback in (SELF_USE,KEEP_MODE)
 
-    def check_series(self):
-        """Every way to write starts here: another device may answer at the address by now."""
-        if self.series not in CONTROLLED:
+    @property
+    def controllable(self):
+        return self.series in CONTROLLED and self.rated_w is not None and not self.second_battery
+
+    def check_writable(self,ending=False):
+        """Every way to write starts here: limits, charge, release and restart of the inverter.
+
+        Another device may answer at the address by now, so the identity has to come from this connection."""
+        if self.identified!=self.client.opened or not self.client.connected: self.identified=None
+        self.identity()
+        if self.commanded not in (None,self.serial):
+            self.fail('identity',IDENTITY,'Not the inverter that got the commands','device_identity',IDENTITY_COUNT)
+        # A second battery found only during control must not prevent the end of a command.
+        if not (self.controllable or ending and self.commanded):
             self.fail('identity',IDENTITY,'This device is only read','control_unsupported',IDENTITY_COUNT)
 
     @property
@@ -262,7 +286,8 @@ class GoodWeConnection(ModbusDevice):
         if (address!=COMMAND or len(words)!=2 or words[0] not in (AUTO,REST,CHARGE)
                 or not 0<=words[1]<=(MAX_POWER_W if words[0]==CHARGE else 0)):
             raise PluginContractError('Refused to write anything but a permitted mode to a GoodWe inverter')
-        self.check_series()
+        self.check_writable(ending=words[0]==AUTO)
+        self.commanded=self.serial
         # Not read back here: the inverter may show the new mode much later.
         self._request(stage,address,len(words),lambda: self.client.send(address,words))
 
@@ -293,7 +318,7 @@ class GoodWeConnection(ModbusDevice):
                            for amps in (u16(bms,0),u16(bms,1)))
         second=self.optional(self.holdings,SECOND_SOC,1,'battery_soc')
         # Once seen it stays known: an empty answer reads like a second battery that is not there.
-        if second is not None and 1<=second[0]<=100: self.second_battery=True
+        if second is not None and (1<=second[0]<=100 or self.empty_second()): self.second_battery=True
         # The values of one of two batteries would stand for both.
         if self.second_battery: return None,None,'second_battery'
         if state==NO_BATTERY or power is None: return None,None,'not_reported'
@@ -301,6 +326,14 @@ class GoodWeConnection(ModbusDevice):
         # The document names no sign, but the direction as a state of its own.
         if abs(power)>BATTERY_SIGN_W and state!=(DISCHARGING if power>0 else CHARGING): return soc,None,'sign_conflict'
         return soc,-power,'not_reported'
+
+    def empty_second(self):
+        """Whether there is a second battery although its state of charge reads 0 %."""
+        if self.second_battery: return True
+        volts=self.optional(self.holdings,SECOND_VOLTAGE,1,'battery_soc')
+        if volts is None or not SECOND_FROM<=volts[0]<0xFFFF: return False
+        enabled=self.optional(self.holdings,SECOND_ENABLED,1,'battery_soc')
+        return enabled is not None and enabled[0]==1
 
     def grid_power(self,ac,energy):
         """Power at the grid connection, import positive.
@@ -337,9 +370,12 @@ class GoodWeConnection(ModbusDevice):
         self.state=energy[WORK_MODE]
         # First, so that a measurement that fails does not hide it. Off-grid operation has a state of its own, and an
         # inverter that waits delivers nothing: the house is not supplied by it. A fault or a check tells nothing.
+        known=self.supply is not None and self.supply.mode!='unknown'
         if self.state in SUPPLY: self.supply=PowerSupplyReading(SUPPLY[self.state],now)
-        elif self.state==WAIT and self.supply is not None and self.supply.mode=='grid':
-            self.supply=replace(self.supply,sample=now)
+        elif self.state==WAIT:
+            if not known: self.supply=None
+            elif self.supply.mode=='grid': self.supply=replace(self.supply,sample=now)
+        elif not known: self.supply=PowerSupplyReading('unknown',now)
         solar=self.solar()
         soc,watts,reason=self.battery(energy)
         ac=s32(energy,AC)
@@ -394,8 +430,6 @@ class GoodWeModbus(BatteryDriver):
         self.grid_charge=self.enabled and values['grid_charge_supported']
         self.orders=Orders()
         self.changed_at=monotonic()
-        # Mode and power the inverter showed before the last command.
-        self.display=None,0
         # What the battery would do in self-use (W, charging positive), when it was read, whether that was with the
         # last readings, and since when it fits the limits.
         self.surplus,self.surplus_at,self.fresh=None,0,False
@@ -442,11 +476,8 @@ class GoodWeModbus(BatteryDriver):
         self._after_release()
         try: soc,watts,grid,values=connection.read(connection.grid or self.enabled,now)
         except OSError as error:
-            supply=connection.supply
-            if supply is None or supply.mode=='grid' or supply.sample!=now: raise
-            # Backup pauses the control although a measurement fails.
-            partial_read_failure(self,error,'battery')
-            return BatteryReading(None,None,None,power_supply=supply)
+            self._look_for_stop()
+            return supply_alone(self,error,connection.supply,now)
         if None not in (watts,grid): self.surplus,self.surplus_at,self.fresh=watts-grid,monotonic(),True
         self._watch_effect(watts,soc)
         if self.enabled and not connection.grid: self._report_meter(now)
@@ -537,27 +568,41 @@ class GoodWeModbus(BatteryDriver):
             self._check_fallback()
             # Left behind by another control or before the address changed: nothing else would end it.
             if connection.fallback==KEEP_MODE: self.hold_limits(True,{KEPT[REST]:1})
-        self.display=mode,power
         self.orders.shown(mode,power,monotonic())
         if self._foreign(mode,power):
             connection.fail('operating_mode',COMMAND,'The inverter is driven by another control','forcible_foreign')
         if self.orders.odd_since is not None:
             connection.fail('operating_mode',COMMAND,'The inverter shows an earlier mode again','readback_mismatch')
 
+    def _follows(self):
+        """Whether the battery power, read now, is what the last command leaves it."""
+        watts=s32(self.connection.energy(),POWER)
+        if watts is None: return False
+        mode,power=self.orders.rows[-1][0]
+        # In self-use the battery takes at most the surplus.
+        most=power if mode!=AUTO else max(0,self.surplus or 0) if self.fresh else 0
+        return (mode==AUTO or watts<=EFFECT_MARGIN_W) and -watts<=most+max(EFFECT_MARGIN_W,most/10)
+
     def _confirm(self):
         """The command was sent, but a success takes more: the inverter has to show it and the battery to follow."""
-        # What it had shown before may be what is asked by now.
-        self.orders.shown(*self.display,monotonic())
+        # Another storage may get what this one gives up: a moment to do so, also for a display that is late.
+        deadline=monotonic()+CONFIRM_S
+        while self.orders.awaited:
+            self._check_mode()
+            if not self.orders.awaited or self._follows(): break
+            if monotonic()>=deadline:
+                self.connection.fail('operating_mode',COMMAND,'The inverter does not do less yet','readback_mismatch')
+            sleep(CONFIRM_STEP_S)
         if self.orders.overdue(monotonic()):
             self.connection.fail('operating_mode',COMMAND,'The inverter does not show the mode','readback_mismatch')
         if self._excess():
             self.connection.fail('battery_power',ENERGY+POWER,'The battery does not do what was ordered',
                                  'readback_mismatch',2)
 
-    def _check_fallback(self):
-        """Before the first command, also on every new connection: will the inverter survive the last one?"""
+    def _check_fallback(self,charge=False):
+        """Before the first command and each ``charge``, on every new connection: will the inverter survive the last?"""
         connection=self.connection
-        if (self.limits_held is not True or connection.fallback_on!=self.client.opened
+        if (charge or self.limits_held is not True or connection.fallback_on!=self.client.opened
                 or monotonic()-connection.fallback_at>=RECHECK_S): connection.read_fallback()
         if not connection.stays_on:
             connection.fail('fallback',FALLBACK,'The inverter would shut down without commands','fallback_unsafe')
@@ -591,7 +636,7 @@ class GoodWeModbus(BatteryDriver):
 
     def _forget(self):
         """Nothing of this plugin is in effect any more."""
-        self.orders,self.watched_at=Orders(),None
+        self.orders,self.watched_at,self.connection.commanded=Orders(),None,None
         self.declined,self.declined_mode=0,None
         self.hold_limits(False)
         self._note()
@@ -667,19 +712,16 @@ class GoodWeModbus(BatteryDriver):
     @plugin_operation('apply')
     def _apply(self,command,states):
         connection=self.connection
-        connection.identity()
         if self.keeping or self.locked:
             connection.fail('operating_mode',COMMAND,'The inverter does not survive a release',
                             self.keeping or 'inverter_stopped')
-        connection.check_series()
-        if connection.rated_w is None or connection.second_battery:
-            connection.fail('identity',IDENTITY,'This device is only read','control_unsupported',IDENTITY_COUNT)
+        connection.check_writable()
         if command.mode=='grid_charge' and not self.grid_charge_available:
             raise GridChargeUnavailable('Charging from the grid is switched off or has no effect')
         if connection.state in (FAULT,UPDATE):
             connection.fail('operating_state',ENERGY+WORK_MODE,'The inverter reports a fault','device_fault')
         self._check_mode()
-        self._check_fallback()
+        self._check_fallback(command.mode=='grid_charge' and not self.grid_charging)
         self.watched_at=None
         self._note()
         most=connection.allowed[0]
@@ -705,8 +747,8 @@ class GoodWeModbus(BatteryDriver):
         connection.identity()
         # The memory is unreadable: without a mode of this plugin there is nothing to end, but it is no proof either.
         unknown=self.limits_held is None
-        if unknown and connection.series not in CONTROLLED: return
-        connection.check_series()
+        if unknown and not connection.controllable: return
+        connection.check_writable(ending=True)
         mode,power=connection.mode()
         self._charging(False)
         if unknown and mode not in KEPT: return
@@ -731,15 +773,19 @@ class GoodWeModbus(BatteryDriver):
         if self.keeping is None and self.watched_at is None: return
         connection,now=self.connection,monotonic()
         try:
-            connection.identity()
-            connection.check_series()
+            connection.check_writable(ending=True)
             mode,power=connection.mode()
             self.orders.shown(mode,power,now)
             if self.keeping: return self._keep(mode,power,now)
+            # At once: whether anything else can be read does not matter any more.
+            if mode==STOPPED: return self._stopped()
             age,state=now-self.watched_at,connection.energy()[WORK_MODE]
             # After a fault an inverter waits as well.
             if state in (FAULT,UPDATE): self.was_working=False
-            if mode==STOPPED or self.was_working and state==WAIT: self._stopped()
+            if self.was_working and state==WAIT: self._stopped()
+            elif state not in (*SUPPLY,WAIT):
+                # Complete only once the inverter says that it works, or waits.
+                if age>=UNREAD_S: self._unconfirmed()
             elif self._foreign(mode,power) or mode in KEPT and self.returned: self._forget()
             elif age>=LAG_S and mode==AUTO:
                 self.returned=True
@@ -755,13 +801,26 @@ class GoodWeModbus(BatteryDriver):
             # Tried again with the next reading; this one names the cause itself if the device does not answer.
             connection.diagnostics['failure']=None
             if self.keeping:
-                final=isinstance(error,ModbusError) and (refused(error) or error.reason=='control_unsupported')
+                final=refused(error) or getattr(error,'reason',None) in ('control_unsupported','device_identity')
                 if final or self._not_kept(now): self._note(error,COMMAND,KEEPING)
             elif now-self.watched_at>=UNREAD_S: self._unconfirmed()
+
+    def _look_for_stop(self):
+        """A measurement failed, so control gives no command now: the inverter may have been switched off."""
+        connection=self.connection
+        if not self.limits_held or self.keeping or self.watched_at is not None or not self.client.connected: return
+        failure=connection.diagnostics['failure']
+        try:
+            connection.check_writable(ending=True)
+            if connection.mode()[0]==STOPPED: self._stopped()
+        except OSError: pass  # The measurement names the cause.
+        connection.diagnostics['failure']=failure
 
     def _keep(self,mode,power,now):
         """Repeat self-use, unless another control has taken over. An own mode may still be shown."""
         connection=self.connection
+        # Switched off it does not wait for the next repetition.
+        if mode==STOPPED: self.orders.certain=False
         others=self._foreign(mode,power) or self.orders.odd_since is not None
         if not others: self._send(AUTO)
         if others or mode==AUTO: self._note(group=KEEPING)

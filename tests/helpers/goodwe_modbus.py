@@ -11,7 +11,8 @@ from helpers.fronius_modbus import receive
 MODE, POWER, FALLBACK = 47511, 47512, 47505
 AUTO, REST, CHARGE, STOPPED = 1, 8, 11, 255
 # First and last register of the areas a device answers; like the document it takes at most 100 per request.
-BLOCKS = ((35000, 35099), (35100, 35311), (36000, 36133), (37000, 37083), (39000, 39080), (47500, 47540))
+BLOCKS = ((35000, 35099), (35100, 35311), (36000, 36133), (37000, 37083), (39000, 39080), (45350, 45383),
+          (47500, 47540))
 
 
 class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):

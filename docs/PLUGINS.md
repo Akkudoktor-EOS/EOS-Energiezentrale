@@ -122,8 +122,9 @@ kein Notstromnachweis.
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
 - **GoodWe direkt über Modbus:** Die Betriebsart (Register 35187) meldet Netzbetrieb (1) oder Notstrom (2).
   Solange das Gerät wartet (0), gilt eine Netzmeldung weiter. Fehler, Firmware-Update und Selbsttest sagen
-  nichts über das Netz: Nach zwei Minuten ist es „unbekannt“, und die Steuerung pausiert. Nach einem Notstrom
-  pausiert sie, bis das Gerät wieder Netzbetrieb meldet.
+  nichts über das Netz: Nach zwei Minuten ist es „unbekannt“, und die Steuerung pausiert. Ist so ein Zustand
+  nach einem Start der erste, pausiert sie sofort. Nach einem Notstrom pausiert sie, bis das Gerät wieder
+  Netzbetrieb meldet.
 - **Sungrow direkt über Modbus:** Der Betriebszustand (Register 13000) meldet Netzbetrieb
   (0x0000, 0x0040, 0x8200) oder Notstrom (0x1000, 0x0041). Andere Zustände wie Bereitschaft,
   Warnung, Störung oder externes EMS (auch beim Netzladen des Plugins) sagen dazu nichts aus; dann
@@ -851,7 +852,8 @@ Die Reihe erkennt das Plugin an drei Buchstaben der Seriennummer. Steuerbar sind
 `ETF`, `EHU`, `EHR` und `EHB`, wenn das Gerät eine Nennleistung von 3 bis 50 kW meldet; größere nehmen laut
 GoodWe andere Befehle. Sonst und bei einem zweiten Akku endet ein Befehl mit `control_unsupported`. Bei zwei
 Akkus fehlen außerdem Ladestand und Akkuleistung (`second_battery`), weil die Werte nur für einen davon gelten.
-Ein einmal erkannter zweiter Akku gilt als vorhanden, bis die Integration neu geladen wird.
+Einen zweiten Akku erkennt das Plugin an seinem Ladestand (39005) oder, wenn der 0 % ist, daran, dass er am
+Wechselrichter eingeschaltet ist (45374) und mindestens 100 V hat (35262). Ein einmal erkannter zweiter Akku gilt als vorhanden, bis die Integration neu geladen wird.
 
 **Voraussetzungen**
 
@@ -941,9 +943,13 @@ sie nicht dauerhaft gespeichert werden.
 - Findet das Plugin bei 47505 = 10 einen ruhenden Akku vor, etwa weil eine andere Steuerung ihn so hinterlassen
   hat, übernimmt es ihn, sobald es steuern soll, und die Freigabe beendet die Ruhe. Ein vorgefundenes Laden (11)
   lässt es in Ruhe und meldet `forcible_foreign`: Es könnte zu einer anderen Steuerung gehören.
+- Ein neuer Befehl gilt erst als ausgeführt, wenn der Wechselrichter ihn zeigt oder der Akku nicht mehr tut als
+  verlangt. Das Plugin wartet darauf bis zu 5 s und meldet sonst `readback_mismatch`. So lange bekommt kein
+  zweiter Speicher die Leistung, die dieser abgeben soll. Hält das länger als 30 s an, endet die Steuerung mit
+  einem Hinweis.
 - Zeigt der Wechselrichter fünf Minuten lang nicht, was gesendet wurde, meldet das Plugin `readback_mismatch`,
-  auch wenn er gar keine Betriebsart oder eine höhere Ladeleistung zeigt. Weitere Wiederholungen ändern daran
-  nichts; erst die richtige Anzeige gilt als Erfolg.
+  auch wenn der Akku folgt. Das gilt ebenso, wenn er gar keine Betriebsart oder eine höhere Ladeleistung zeigt.
+  Weitere Wiederholungen ändern daran nichts; erst die richtige Anzeige gilt als Erfolg.
 - Entlädt der ruhende Akku 120 s lang mit mehr als 300 W oder lädt er mit Grenze 120 s lang mit über 300 W
   mehr als vorgegeben (ab 3 kW: über 10 % mehr), meldet das Plugin `readback_mismatch`.
 - Lädt der Akku beim Netzladen 180 s lang nicht (unter 95 % Ladestand) oder tut er 120 s lang etwas anderes,
@@ -960,8 +966,8 @@ sie nicht dauerhaft gespeichert werden.
 | 2 | Der Wechselrichter schaltet sich ab, auch die PV | steuert nicht, `fallback_unsafe` |
 | anderer Wert oder nicht lesbar | unbekannt | steuert nicht, `fallback_unsafe` |
 
-- Das Plugin liest 47505 vor dem ersten Befehl, nach jeder neuen Verbindung und während der Steuerung alle
-  15 Minuten. Es schreibt den Wert nie. Ändern kann es der Installateur. 0 und 65535 können auch eine leere
+- Das Plugin liest 47505 vor dem ersten Befehl, zu Beginn jedes Netzladens, nach jeder neuen Verbindung und
+  während der Steuerung alle 15 Minuten. Es schreibt den Wert nie. Ändern kann es der Installateur. 0 und 65535 können auch eine leere
   Antwort sein; das Plugin fragt dann erneut nach, bevor es die Steuerung ablehnt. Der gelesene Wert steht in
   den Integrationsdiagnosen unter `firmware.raw_words`.
 - Wert 3 nennt GoodWe derzeit nur für EH, EHB, AES und die erste ET-Generation (ETG1). Was andere Geräte
@@ -972,8 +978,9 @@ sie nicht dauerhaft gespeichert werden.
 **Nach der Freigabe** sendet das Plugin sechs Minuten lang nichts und beobachtet, ob der Wechselrichter
 weiterläuft und den Eigenverbrauch anzeigt. Zeigt er ihn danach nicht, sendet es ihn erneut, höchstens dreimal.
 Dann meldet es nur noch `settings_unconfirmed`, denn inzwischen kann jemand die Betriebsart selbst geändert
-haben. Dieselbe Meldung kommt, wenn sich die Betriebsart 30 Minuten lang nicht lesen lässt. Sie endet, sobald
-der Eigenverbrauch angezeigt wird oder die Steuerung wieder läuft.
+haben. Dieselbe Meldung kommt, wenn sich die Betriebsart 30 Minuten lang nicht lesen lässt oder der Wechselrichter
+so lange weder Netzbetrieb noch Notstrom oder Warten meldet; vorher ist die Freigabe nicht abgeschlossen. Sie
+endet, sobald der Eigenverbrauch angezeigt wird oder die Steuerung wieder läuft.
 
 - Schaltet er ab oder geht er in den Wartezustand, schaltet das Plugin ihn wieder auf Eigenverbrauch,
   wiederholt das im selben Takt und sperrt die Steuerung (`inverter_stopped`). Im Log steht
@@ -984,9 +991,10 @@ der Eigenverbrauch angezeigt wird oder die Steuerung wieder läuft.
 - **Vor einer neuen IP-Adresse die Steuerung ausschalten** und die sechs Minuten abwarten. Unter der neuen
   Adresse weiß das Plugin nicht mehr, dass die Betriebsart von ihm stammt. Bei 47505 = 10 liefe ein Netzladen
   sonst weiter, bis es jemand am Gerät oder in SEMS+ beendet.
-- Antwortet unter der alten Adresse ein Gerät, das nicht gesteuert werden kann, schreibt das Plugin auch zur
-  Freigabe nichts. Sie bleibt als Fehler sichtbar, bis das neue Gerät eine andere Adresse hat oder das
-  gesteuerte wieder antwortet.
+- Nach jeder neuen Verbindung liest das Plugin Seriennummer und Reihe neu, bevor es schreibt. Antwortet unter der
+  alten Adresse ein anderes Gerät, schreibt es nichts, auch nicht zur Freigabe (`device_identity`). Sie bleibt als
+  Fehler sichtbar, bis das gesteuerte wieder antwortet oder die Integration neu geladen wird; lässt sich das neue
+  Gerät nicht steuern, auch danach (`control_unsupported`).
 - Ist die Steuerung in der Energiezentrale ausgeschaltet, erscheint dieser Hinweis nur im Log und in den
   Diagnosen, nicht im Panel.
 - Die Sperre bleibt über Neustarts erhalten. Sie endet, wenn der Wechselrichter nach einem Neustart oder
