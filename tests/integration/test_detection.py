@@ -547,6 +547,15 @@ def test_an_sma_storage_is_offered_with_its_plugin_but_not_as_a_sure_match():
     assert detect(devices, pv, registries=PLUGINS)[STORAGE] == []
 
 
+@pytest.mark.parametrize('platform,plugin', [('solax', 'solax_modbus'), ('solax_modbus', 'generic')])
+def test_a_solax_is_offered_with_its_plugin_unless_the_integration_also_serves_other_makers(platform, plugin):
+    entities = [EntityRecord('sensor.battery_soc', 'inverter', platform, 'battery', '%', 'Battery SOC'),
+                EntityRecord('sensor.battery_power', 'inverter', platform, 'power', 'W', 'Battery Power')]
+    device = DeviceRecord('inverter', 'Inverter', 'Maker', 'Hybrid')
+    (storage,) = detect([device], entities, registries=PLUGINS)[STORAGE]
+    assert storage.plugin == plugin and storage.confidence != HIGH
+
+
 def test_a_phone_and_a_wallbox_next_to_a_teslamate_car_stay_what_they_are():
     devices, entities = teslamate_package()
     other_devices, other_entities = house()

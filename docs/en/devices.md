@@ -523,6 +523,10 @@ For **SMA** (hybrid, battery and PV inverters) there is a local connection over 
 discharging and, with separate permission, charge from the grid (checked briefly on a Sunny Tripower Smart Energy).
 [Requirements, measurements and control](../PLUGINS.md#sma-über-modbus-tcp).
 
+For **SolaX X1-Hybrid G4 and X3-Hybrid G4** there is a local connection over Modbus TCP (radio module or RS485 converter). It can optionally limit
+charging and discharging and, with separate permission, charge from the grid. So far it has only been checked with an emulator, not on a real device.
+[Requirements, measurements and control](../PLUGINS.md#solax-x1--und-x3-hybrid-g4-über-modbus-tcp).
+
 Batteries, inverters and wallboxes are connected through versioned interfaces and local plugins that are detected dynamically. Fronius and NRGkick
 are plugins of their own; in addition there is **Generic Home Assistant** for both device types. Plugin name, capabilities (e.g. phase switching)
 and configuration fields come from the plugin.

@@ -495,7 +495,8 @@ class Storages(SubentryCase):
         form = await self.flow('storage').async_step_user()
         self.assertEqual([(row['value'], row['label']) for row in fields(form, 'maker').config['options']], [
             ('deye', 'Deye'), ('fronius', 'Fronius'), ('huawei', 'Huawei'), ('sma', 'SMA'),
-            ('solaredge', 'SolarEdge'), ('victron', 'Victron'), ('other', 'Anderer Hersteller (über Home Assistant)')])
+            ('solaredge', 'SolarEdge'), ('solax', 'SolaX'), ('victron', 'Victron'),
+            ('other', 'Anderer Hersteller (über Home Assistant)')])
         self.assertEqual(form_fields(form)['maker'][0].default(), 'other')
         form = await self.flow('inverter').async_step_user()
         self.assertEqual([row['label'] for row in fields(form, 'plugin').config['options']],
@@ -948,6 +949,28 @@ class Storages(SubentryCase):
                                          'grid_source': False, 'parameters': {'solar': 'sensor.pv', 'inverter_ac': 'sensor.ac'}})
         menu = await self.flow('inverter', inverter).async_step_reconfigure()
         self.assertEqual(list(menu['menu_options']), ['basics', 'measurements'])
+
+    async def test_a_stored_password_of_a_storage_is_never_shown_and_kept_when_left_empty(self):
+        storage = self.add('storage', {'id': 'solax', 'name': 'SolaX', 'kind': 'battery', 'plugin': 'solax_modbus',
+                                       'grid_source': True, 'capacity_wh': 12000, 'charge_w': 9000, 'discharge_w': 9000,
+                                       'parameters': {'host': '192.0.2.10', 'unlock_password': '1234'}})
+        flow = self.flow('storage', storage)
+        await flow.async_step_reconfigure()
+        form = await flow.async_step_control_remote()
+        self.assertEqual({str(key) for key in form['data_schema'].schema}, {'unlock_password', 'grid_charge_supported'})
+        self.assertNotIn('1234', str([(key.default, key.description) for key in form['data_schema'].schema]))
+
+        async def saved(user_input):
+            flow = self.flow('storage', self.entry.subentries[storage.subentry_id])
+            await flow.async_step_reconfigure()
+            with patch('socket.create_connection'):
+                result = await flow.async_step_control_remote(user_input)
+            return result, json.loads(self.options()['devices'])[0]['parameters']['unlock_password']
+        for user_input, password in (({'grid_charge_supported': True}, '1234'), ({'unlock_password': '4321'}, '4321')):
+            result, stored = await saved(user_input)
+            self.assertEqual((result['reason'], stored), ('reconfigure_successful', password))
+        result, stored = await saved({'unlock_password': 'abc'})
+        self.assertEqual((list(result['errors']), stored), (['unlock_password'], '4321'))
 
     async def test_another_plugin_asks_for_its_own_parameters(self):
         inverter = self.add('inverter', {'id': 'roof', 'name': 'Roof', 'kind': 'inverter', 'plugin': 'generic',

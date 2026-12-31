@@ -609,6 +609,11 @@ Modbus TCP. Beim Speicher kann sie optional Laden und Entladen begrenzen und, ge
 erlaubt, aus dem Netz laden (kurz an einem Sunny Tripower Smart Energy geprüft).
 [Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#sma-über-modbus-tcp).
 
+Für **SolaX X1- und X3-Hybrid G4** gibt es eine lokale Anbindung per Modbus TCP (Funkmodul oder
+RS485-Umsetzer). Sie kann optional Laden und Entladen begrenzen und, getrennt erlaubt, aus dem Netz
+laden. Bisher nur mit einem Emulator geprüft, nicht an einem echten Gerät.
+[Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#solax-x1--und-x3-hybrid-g4-über-modbus-tcp).
+
 Speicher-/Wechselrichter und Wallboxen werden über versionierte Interfaces und lokale,
 dynamisch erkannte Plugins angebunden. Fronius und NRGkick sind eigene Plugins;
 zusätzlich gibt es für beide Gerätearten **Generic Home Assistant**. Plugin-Name,

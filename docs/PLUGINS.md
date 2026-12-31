@@ -15,6 +15,7 @@ wird die Tabelle angepasst.
 | Huawei SUN2000 with LUNA2000 / Modbus TCP | `huawei_modbus` | 🧪 Im Praxistest | SUN2000 mit LUNA2000 über SDongle; Steuerung stabil, vereinzelte Timeouts des SDongle ([#98](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/98)). Zweite Anlage im Aufbau: SUN2000 10 kWp mit 10-kWh-Akku |
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
+| SolaX X1/X3-Hybrid G4 / Modbus TCP | `solax_modbus` | Emulator | Hardwaretest steht aus |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
@@ -812,6 +813,109 @@ Steuerung stammen aus Projekten wie evcc und Nutzerberichten, nicht aus einer SM
 Implementierung ist mit einem lokalen Geräteemulator geprüft. An einem Sunny Tripower Smart
 Energy (STP10.0-3SE-40) wurden Messwerte, Entladesperre, Entladegrenze, Netzladen und Freigabe
 jeweils kurz geprüft. Ein Dauerbetrieb und die anderen Bauarten stehen aus.
+
+## SolaX X1- und X3-Hybrid G4 über Modbus TCP
+
+Das Plugin `solax_modbus` liest die Hybridwechselrichter SolaX **X1-Hybrid G4** und **X3-Hybrid G4** lokal.
+Auf Wunsch steuert es den Akku über die Fernsteuerung für virtuelle Kraftwerke (VPP); ab Werk ist das aus,
+dann schreibt es nichts. Es ist nur mit einem lokalen Geräteemulator geprüft, **ein Hardwaretest steht aus**.
+
+Welches Gerät antwortet, erkennt das Plugin am Gerätetyp (`0x0015`): 15 ist ein X1-Hybrid G4, 14 ein X3-Hybrid G4.
+Alles andere lehnt es ab (`device_identity`), auch X3-Hybrid G4 PRO, X3-ULTRA, IES, AELIO und VAST sowie eine
+Firmware, die keinen Gerätetyp meldet. Eine eigene Variante für PV-Wechselrichter ohne Akku gibt es nicht.
+
+**Voraussetzungen**
+
+- Der Wechselrichter spricht Modbus über RS485. Ins Netz kommt er über ein Funkmodul von SolaX, das Modbus TCP
+  kann, oder über einen Umsetzer von RS485 auf Modbus TCP. Laut
+  [homeassistant-solax-modbus](https://github.com/wills106/homeassistant-solax-modbus) kann es das PocketWiFi 3.0
+  ab Firmware 3.004.03, PocketLAN nicht.
+- Feste IP-Adresse im lokalen Netz; Modbus-Adresse und Baudrate am Wechselrichter und am Umsetzer gleich.
+- Für Netz- und Hauswerte ein Zähler oder Stromwandler, der am Wechselrichter eingerichtet ist.
+- Zum Steuern eine Firmware mit Fernsteuerung: beim X1 mindestens ARM 1.41 und DSP 1.44, beim X3 mindestens
+  ARM 1.40 und DSP 1.41. In einem Verbund parallel geschalteter Wechselrichter steuert das Plugin nicht.
+- Zum Steuern muss das Gerät entsperrt sein, siehe unten.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Funkmoduls oder Umsetzers. |
+| `port` | Modbus-TCP-Port, Vorgabe 502. |
+| `unit_id` | Modbus-Adresse des Wechselrichters, Vorgabe 1. |
+| `grid_meter_enabled` | Netz- und Hauswerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+| `remote_control` | Steuerung erlauben, Vorgabe aus. |
+| `grid_charge_supported` | Nur mit `remote_control`: Laden aus dem Netz erlauben, Vorgabe aus. |
+| `unlock_password` | Erweitertes Passwort des Wechselrichters, bis zu vier Ziffern. Nur nötig, wenn das Gerät gesperrt ist. |
+
+Die Einrichtung fragt zuerst die Adresse und liest dann Größe des Akkus sowie größte Lade- und Entladeleistung vom
+Gerät. SolaX nennt die Größe installierte Kapazität; nutzbar ist meist weniger.
+
+**Messwerte** (Funktionscode 4)
+
+| Wert | Register |
+| --- | --- |
+| Ladestand | `0x001C`, 0 bis 100 % |
+| Akkuleistung | `0x0016`, Laden positiv |
+| PV-Leistung | `0x000A` + `0x000B` |
+| AC-Leistung | X1: `0x0002`; X3: `0x006C` + `0x0070` + `0x0074` |
+| Netzleistung | `0x0046`, Einspeisung positiv; das Plugin dreht das Vorzeichen um |
+| Höchstwerte des Akkus | Akkuspannung `0x0014` mal erlaubter Strom `0x0024` (Laden) und `0x0025` (Entladen), höchstens die Nennleistung |
+
+- Ist der Akku nicht verbunden (`0x0017` = 0), fehlen Ladestand und Akkuleistung. PV, Netz und AC liest das Plugin weiter.
+- Verliert der Wechselrichter seinen Zähler (`0x00B8` = 0, jede Minute gefragt), fehlen Netz- und Hauswert. Für einen
+  Stromwandler gibt es keine solche Meldung.
+- Der Hausverbrauch ist AC-Leistung plus Netzbezug. Ob der Verbrauch am Notstromausgang darin steckt, ist nicht belegt.
+- Notstrombetrieb erkennt das Plugin nicht.
+- SolaX verlangt mindestens 1 s Abstand zwischen zwei Anfragen. Zum Lesen reicht meist eine Anfrage je Regelzyklus. Wird
+  gesteuert, kommen im laufenden Betrieb bis zu drei dazu; ein Zyklus dauert dann einige Sekunden.
+
+**Entsperren**
+
+Ein gesperrtes Gerät (`0x0054` = 0) nimmt keine Befehle an. Ist `unlock_password` eingetragen, schickt es das Plugin vor dem
+ersten Befehl einmal; laut SolaX-Dokument sind das vier Ziffern. Lehnt das Gerät es ab, meldet das Plugin das und versucht
+es nicht noch einmal, bis die Integration neu geladen wird. Nach einem Neustart des Wechselrichters ist das Gerät wieder
+gesperrt; dann schickt es das Passwort erneut. Das Passwort steht in keinem Log, in keiner Diagnose und in keinem Formular;
+die Seite **Schreibbefehle** zeigt nur, dass entsperrt wurde.
+
+**Steuerung** (`remote_control`)
+
+| Befehl | Wirkung |
+| --- | --- |
+| Volle Grenzen, Freigabe | Fernsteuerung aus: Der Wechselrichter arbeitet in der Betriebsart, die am Gerät eingestellt ist |
+| Entladen sperren | Modus 7 des Geräts: Laden nur aus PV, kein Entladen |
+| Laden und Entladen gesperrt | Modus 4 mit 0 W |
+| Begrenzte Lade- oder Entladeleistung | Modus 4: Das Plugin gibt die Akkuleistung vor und führt sie in jedem Regelzyklus dem Bedarf des Hauses nach |
+| Netzladen | Nur mit `grid_charge_supported`: Modus 4 mit der geplanten Ladeleistung. Sonst sperrt die Steuerung stattdessen das Entladen und meldet das. |
+
+- Das Plugin schreibt immer den ganzen Block der Fernsteuerung (15 Register ab `0x007C`), sonst nur das Passwort. Die
+  Einstellungen am Gerät ändert es nicht. SolaX kennzeichnet Register, die dauerhaft gespeichert werden; diese sind es nicht.
+- Begrenzte Leistungen kennt die Fernsteuerung nicht. Zwischen zwei Vorgaben weicht der Akku deshalb vom Bedarf des
+  Hauses ab, wenn sich der Verbrauch schnell ändert: Dann fließt kurz Strom aus dem Netz oder ins Netz. Das Plugin
+  schreibt eine neue Vorgabe ab 100 W Änderung. Ohne gültigen Netzwert sendet es keine.
+- Eine Grenze ab 85 % dessen, was der Akku gerade kann, gilt als keine Grenze. Wer in den **Eckdaten** eine deutlich
+  kleinere Leistung einträgt, als das Gerät hat, hält es dauernd in der Fernsteuerung.
+- Das Plugin gibt jeder Vorgabe eine Dauer von 180 s mit und erneuert sie alle 60 s. Speicherbefehle kommen in jedem
+  Regelzyklus, unabhängig vom einstellbaren Regelintervall der Wallbox (5 bis 120 s). Selbst wenn nur alle 120 s ein Befehl
+  käme, liefe sie nicht ab.
+- **Fällt Home Assistant aus**, beendet das Gerät die Fernsteuerung laut SolaX nach dieser Dauer selbst. Laut Nutzerberichten steht es
+  danach zum Teil in „Eigenverbrauch ohne Netzladen“ statt in der eingestellten Betriebsart. Beim nächsten Start beendet das Plugin diesen Rest.
+- Folgt der Akku nicht, beendet das Plugin die Fernsteuerung und die Steuerung meldet es (`battery_not_following`): nach 30 s
+  in die falsche Richtung oder nach 60 s mit mehr als 300 W (bei großen Vorgaben 10 %) über der Vorgabe. Weniger Leistung als
+  erlaubt ist kein Fehler.
+- Lädt der Akku beim Netzladen 180 s lang nicht (unter 95 % Ladestand), hält die Steuerung den Ladestand. Nach 15 Minuten versucht es
+  das Plugin erneut.
+- Bei leerem Akku ohne PV schläft das Gerät (Betriebszustand 9) und nimmt laut Nutzerberichten keine Befehle an. Das Plugin wartet
+  dann, bis es wieder wach ist. Geplantes Netzladen kann in dieser Zeit ausfallen; die Steuerung meldet das.
+- **Nur ein Regler:** Steht das Gerät schon in einer Fernsteuerung, die nicht vom Plugin stammt, lehnt es ab
+  (`forcible_foreign`) und lässt sie laufen. Andere Steuerungen (SolaX-Cloud, evcc, eine zweite HA-Integration) ausschalten.
+- Einspeisen aus dem Akku und die Einspeisesperre bietet das Plugin nicht an.
+
+**Offen bis zum Test am Gerät:** ob die Firmware den aktiven Modus unter `0x0100` zurückmeldet (steht nur im älteren
+SolaX-Dokument; ohne ihn steuert das Plugin nicht), Vorzeichen und Genauigkeit von Modus 4, das Verhalten nach dem Ablauf, die Steuerung
+am X1 (die ausgewerteten Nutzerberichte stammen vom X3) und ob sich die Messwerte in einer Anfrage lesen lassen.
+
+Quellen: SolaX, „Energy Storage Inverter MODBUS Communication protocols“ V001.02 und „Hybrid X1/X3 G4 Modbus TCP&RTU“ V3.21
+(Register, Vorzeichen, Modi) sowie „VPP function Definition of ESS“ (Mindestfirmware); evcc (MIT) und homeassistant-solax-modbus
+(Apache-2.0) zum Abgleich und für den Anschluss.
 
 ## SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant
 

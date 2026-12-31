@@ -85,6 +85,12 @@ def test_brief_device_failures():
      'notice.runtime_power_limits_invalid'),
     (ModbusError('ess', exception_code=10, reason='ess_service_missing'), 'ess_service_missing',
      'notice.runtime_ess_service_missing'),
+    (ModbusError('lock', reason='remote_control_locked'), 'remote_control_locked',
+     'notice.runtime_remote_control_locked'),
+    (ModbusError('old', reason='remote_control_unsupported'), 'remote_control_unsupported',
+     'notice.runtime_remote_control_unsupported'),
+    (ModbusError('effect', reason='battery_not_following'), 'battery_not_following',
+     'notice.runtime_battery_not_following'),
     (ValueError('other'), None, 'notice.runtime'),
 ])
 def test_a_failed_command_names_its_cause_in_diagnostics_and_notice(error, reason, message):
