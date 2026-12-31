@@ -271,7 +271,9 @@ class KeptSettings:
                     self.settings[address] = replace(setting, sent=word, repeats=0)
                 # Otherwise it may have been set before the limit and only shown now. The limit is still to come, so
                 # the release has to write the new value.
-            own = self.adopt(own, foreign, shown)
+            before, own = own, self.adopt(own, foreign, shown)
+            # One that ``adopt`` has changed as well is another control's: late or not is up to the next comparison.
+            late = {address for address in late if own[address] == before[address]}
             self._mark(own)
         return own, late
 
