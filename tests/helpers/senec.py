@@ -36,6 +36,7 @@ def tls():
                    .serial_number(1).not_valid_before(start).not_valid_after(start + timedelta(days=2))
                    .sign(key, hashes.SHA256()))
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
     with TemporaryDirectory() as folder:
         path = Path(folder) / 'both.pem'
         path.write_bytes(certificate.public_bytes(serialization.Encoding.PEM) + key.private_bytes(
