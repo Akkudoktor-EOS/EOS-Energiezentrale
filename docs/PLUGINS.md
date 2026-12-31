@@ -894,6 +894,12 @@ Ladestandsgrenzen; die Eigenverbrauchsregelung bleibt beim Gerät.
   gesperrtem Entladen lädt der Akku weiter aus PV, entlädt aber nicht. Das Plugin merkt sich deshalb die
   eigenen Grenzen, bevor es sie ändert, und stellt sie nach einem Neustart wieder ein. Vor dem Entfernen
   der Energiezentrale die Steuerung ausschalten und prüfen, dass beide Grenzen am Gerät wieder stimmen.
+- **Neue IP-Adresse:** Vorher bitte die Steuerung ausschalten, denn die gemerkten Grenzen gehören zur Adresse.
+  **Bekannte Grenze:** Ändert sich die Adresse, während das Plugin sperrt, bleibt die Sperre stehen, und das
+  Plugin hält sie unter der neuen Adresse für eine eigene Grenze: Sie steht auf dem damaligen Ladestand und ist
+  von einer eigenen nicht zu unterscheiden. Nur wenn beide Grenzen gleich sind, steuert es nicht und meldet
+  `soc_limits_invalid`. Dann bitte beide Grenzen am Gerät prüfen. Dasselbe gilt, wenn die Datei
+  `held_limits.json` verloren gegangen ist.
 - **Eigene Grenzen nur bei ausgeschalteter Steuerung ändern.** Findet das Plugin in einer Grenze einen
   Wert, der weder der eigene noch von ihm ist, lässt es ihn stehen und merkt ihn sich als eigenen. Hat er
   eine Sperre ersetzt, endet die Steuerung mit `forcible_foreign`. Nach einem Neustart kann es ihn nur
