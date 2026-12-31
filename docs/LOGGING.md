@@ -360,6 +360,10 @@ Anzahl und Ausnahme-Code übernommen, soweit vorhanden. Wiederholungen werden pr
 Plugin-Instanz dedupliziert; ein wieder erfolgreicher Abruf erzeugt einen INFO-Eintrag.
 Dies gilt auch für die bisherige Fronius-Speichergruppe.
 
+Kann die Einrichtung einen Speicher nicht nach Größe, Leistung und Netzzähler fragen, steht der
+Grund unter `configuration/device_nameplate` im Log. Die Seite fragt den Benutzer dann selbst
+nach Größe und Leistung; als Netzquelle wird das Gerät nicht übernommen.
+
 Alle drei Victron-Plugins (`victron_modbus`, `victron_ha`, `victron_gx`) erfassen
 zusätzlich Fehler beim Ermitteln der Leistungsgrenzen, bei ESS-Steuerbefehlen und
 bei der Gerätefreigabe als `plugin_operation_failed` mit eigenem Vorgang im Ort
@@ -515,6 +519,13 @@ entgegengesetzte Vorzeichen haben; das Plugin rechnet dann mit Strom mal Spannun
 `readback_mismatch` mit der Stufe `other_control` heißt, dass der Wechselrichter einen neuen Befehl
 5 s nach dem Senden weder anzeigt noch der Akku ihm folgt, oder dass er 90 s nach einem angenommenen
 Befehl noch einen früheren oder keine Grenze anzeigt.
+
+Begrenzt ein Plugin den Speicher über Einstellungen, die im Gerät stehen bleiben, gibt es zwei Warnungen mit
+seinem Namen davor: `settings_assumed`, wenn die gemerkten eigenen Einstellungen nicht mehr lesbar sind und
+die im Gerät jetzt als die eigenen gelten, obwohl eine Begrenzung von früher darin stehen kann; und
+`device_exchanged`, wenn unter der Adresse ein anderes Gerät antwortet und im alten noch Begrenzungen
+stehen können. Ändert etwas anderes eine Einstellung, mit der das Plugin gerade begrenzt, wird die Steuerung
+mit `forcible_foreign` abgeschaltet.
 
 Das OCPP-Plugin protokolliert nach jeder Verbindung oder jedem Neustart der Wallbox
 das Ergebnis der automatischen Einrichtung als INFO `OCPP charge point setup`
@@ -883,6 +894,12 @@ signs three times in a row; the plugin then calculates with current times voltag
 `readback_mismatch` with the stage `other_control` means that 5 s after a new command was sent the
 inverter does not show it and the battery does not follow it, or that the inverter still shows an
 earlier command or no limit 90 s after it has accepted a new one.
+
+If a plugin limits the storage by settings that stay in the device, there are two warnings with its name in
+front: `settings_assumed` when the remembered settings of the user cannot be read any more and those in the
+device now count as such, although a limit of before may be left among them; and `device_exchanged` when
+another device answers at the address and the former one may still have limits. If something else changes a
+setting the plugin is limiting with at the moment, control is switched off with `forcible_foreign`.
 
 After every connection or charger reboot, the OCPP plugin logs the result of its
 automatic setup at INFO as `OCPP charge point setup` (stack level, rate unit, remote
