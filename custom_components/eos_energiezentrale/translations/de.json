@@ -431,6 +431,8 @@
           "storage_default_mode": "Speicher-Standardmodus",
           "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
           "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
+          "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+          "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)",
           "block_discharge_with": "Entladen sperren mit",
           "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
         },
@@ -510,6 +512,8 @@
           "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
           "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
           "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+          "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+          "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
           "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
         },
@@ -597,6 +601,8 @@
               "storage_default_mode": "Speicher-Standardmodus",
               "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
               "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
+              "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+              "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)",
               "block_discharge_with": "Entladen sperren mit",
               "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
             },
@@ -680,6 +686,8 @@
               "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
               "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
               "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+              "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+              "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
               "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
             }
@@ -716,7 +724,7 @@
           "storage_control_observe": "EOS plant mit dem Speicher, schaltet aber nichts.",
           "storage_control_modes": "Du ordnest danach die Regler zu. Das geht auch später.",
           "storage_control_setpoint": "EOS gibt vor, wie viel Strom am Netz fließen soll.",
-          "storage_control_remote": "Die Firmware deines Geräts muss das erlauben."
+          "storage_control_remote": "Die Firmware deines Geräts muss das erlauben. VARTA: geht mit element und pulse neo, über Register, die VARTA nicht veröffentlicht hat."
         }
       },
       "storage_control_observe": {
@@ -797,6 +805,8 @@
           "storage_default_mode": "Speicher-Standardmodus",
           "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
           "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
+          "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+          "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)",
           "block_discharge_with": "Entladen sperren mit",
           "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
         },
@@ -875,6 +885,8 @@
           "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
           "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
           "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+          "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+          "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
           "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
         },
@@ -962,6 +974,8 @@
               "storage_default_mode": "Speicher-Standardmodus",
               "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
               "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
+              "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+              "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)",
               "block_discharge_with": "Entladen sperren mit",
               "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
             },
@@ -1045,6 +1059,8 @@
               "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
               "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
               "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+              "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+              "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
               "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
             }
@@ -1129,6 +1145,8 @@
           "storage_default_mode": "Speicher-Standardmodus",
           "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
           "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
+          "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+          "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)",
           "block_discharge_with": "Entladen sperren mit",
           "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
         },
@@ -1207,6 +1225,8 @@
           "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
           "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
           "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+          "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+          "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
           "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
         },
@@ -1294,6 +1314,8 @@
               "storage_default_mode": "Speicher-Standardmodus",
               "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
               "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
+              "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+              "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)",
               "block_discharge_with": "Entladen sperren mit",
               "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
             },
@@ -1377,6 +1399,8 @@
               "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
               "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
               "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+              "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+              "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
               "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
             }
@@ -1461,6 +1485,8 @@
           "storage_default_mode": "Speicher-Standardmodus",
           "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
           "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
+          "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+          "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)",
           "block_discharge_with": "Entladen sperren mit",
           "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
         },
@@ -1539,6 +1565,8 @@
           "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
           "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
           "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+          "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+          "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
           "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
         },
@@ -1626,6 +1654,8 @@
               "storage_default_mode": "Speicher-Standardmodus",
               "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
               "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
+              "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+              "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)",
               "block_discharge_with": "Entladen sperren mit",
               "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
             },
@@ -1709,6 +1739,8 @@
               "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
               "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
               "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+              "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+              "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
               "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
             }
@@ -1717,7 +1749,7 @@
       },
       "storage_control_remote": {
         "title": "Speicher steuern",
-        "description": "EOS steuert den Speicher direkt. Die Firmware deines Geräts muss das erlauben.",
+        "description": "EOS steuert den Speicher direkt. Die Firmware deines Geräts muss das erlauben. VARTA: geht mit element und pulse neo, über Register, die VARTA nicht veröffentlicht hat.",
         "data": {
           "ac_pv_input_enabled": "PV am Netzeingang lesen",
           "ac_pv_output_enabled": "PV am Ausgang lesen",
@@ -1793,6 +1825,8 @@
           "storage_default_mode": "Speicher-Standardmodus",
           "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
           "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
+          "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+          "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)",
           "block_discharge_with": "Entladen sperren mit",
           "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
         },
@@ -1871,6 +1905,8 @@
           "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
           "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
           "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+          "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+          "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
           "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
         },
@@ -1958,6 +1994,8 @@
               "storage_default_mode": "Speicher-Standardmodus",
               "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
               "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
+              "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+              "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)",
               "block_discharge_with": "Entladen sperren mit",
               "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
             },
@@ -2041,6 +2079,8 @@
               "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
               "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
               "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+              "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+              "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
               "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
             }
@@ -2125,6 +2165,8 @@
           "storage_default_mode": "Speicher-Standardmodus",
           "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
           "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
+          "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+          "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)",
           "block_discharge_with": "Entladen sperren mit",
           "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
         },
@@ -2203,6 +2245,8 @@
           "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
           "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
           "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+          "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+          "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
           "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
         },
@@ -2290,6 +2334,8 @@
               "storage_default_mode": "Speicher-Standardmodus",
               "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
               "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
+              "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+              "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)",
               "block_discharge_with": "Entladen sperren mit",
               "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
             },
@@ -2373,6 +2419,8 @@
               "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
               "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
               "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+              "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+              "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
               "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
             }
@@ -2503,6 +2551,8 @@
           "storage_default_mode": "Speicher-Standardmodus",
           "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
           "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
+          "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+          "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)",
           "block_discharge_with": "Entladen sperren mit",
           "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
         },
@@ -2583,6 +2633,8 @@
           "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
           "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
           "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+          "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+          "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
           "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
         },
@@ -2670,6 +2722,8 @@
               "storage_default_mode": "Speicher-Standardmodus",
               "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
               "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
+              "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+              "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)",
               "block_discharge_with": "Entladen sperren mit",
               "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
             },
@@ -2753,6 +2807,8 @@
               "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
               "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
               "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+              "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+              "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
               "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
             }
@@ -4317,6 +4373,7 @@
         "huawei_modbus": "Huawei SUN2000/LUNA2000 (Modbus)",
         "sma_modbus": "SMA-Speicher oder -Hybridwechselrichter (Modbus)",
         "solarassistant": "Deye, Sunsynk, Sol-Ark – über SolarAssistant in Home Assistant",
+        "varta_modbus": "VARTA element, pulse, one (Modbus)",
         "victron_gx": "Victron – über die Integration „Victron GX“",
         "victron_ha": "Victron – über die Integration „Victron MQTT“ (HACS)",
         "victron_modbus": "Victron – direkt am GX-Gerät (Modbus)",
@@ -4511,6 +4568,7 @@
         "fronius": "Fronius",
         "huawei": "Huawei",
         "sma": "SMA",
+        "varta": "VARTA",
         "victron": "Victron",
         "other": "Anderer Hersteller (über Home Assistant)",
         "solaredge": "SolarEdge"
@@ -4731,6 +4789,8 @@
             "storage_default_mode": "Speicher-Standardmodus",
             "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
             "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
+            "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+            "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)",
             "block_discharge_with": "Entladen sperren mit",
             "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
           },
@@ -4810,6 +4870,8 @@
             "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
             "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
             "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+            "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+            "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
             "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
           },
@@ -4897,6 +4959,8 @@
                 "storage_default_mode": "Speicher-Standardmodus",
                 "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
                 "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
+                "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+                "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)",
                 "block_discharge_with": "Entladen sperren mit",
                 "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
               },
@@ -4980,6 +5044,8 @@
                 "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
                 "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
                 "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+                "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+                "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
                 "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
               }
@@ -5016,7 +5082,7 @@
             "control_observe": "EOS plant mit dem Speicher, schaltet aber nichts.",
             "control_modes": "Du ordnest danach die Regler zu. Das geht auch später.",
             "control_setpoint": "EOS gibt vor, wie viel Strom am Netz fließen soll.",
-            "control_remote": "Die Firmware deines Geräts muss das erlauben."
+            "control_remote": "Die Firmware deines Geräts muss das erlauben. VARTA: geht mit element und pulse neo, über Register, die VARTA nicht veröffentlicht hat."
           }
         },
         "control_observe": {
@@ -5097,6 +5163,8 @@
             "storage_default_mode": "Speicher-Standardmodus",
             "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
             "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
+            "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+            "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)",
             "block_discharge_with": "Entladen sperren mit",
             "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
           },
@@ -5175,6 +5243,8 @@
             "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
             "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
             "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+            "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+            "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
             "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
           },
@@ -5262,6 +5332,8 @@
                 "storage_default_mode": "Speicher-Standardmodus",
                 "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
                 "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
+                "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+                "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)",
                 "block_discharge_with": "Entladen sperren mit",
                 "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
               },
@@ -5345,6 +5417,8 @@
                 "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
                 "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
                 "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+                "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+                "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
                 "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
               }
@@ -5429,6 +5503,8 @@
             "storage_default_mode": "Speicher-Standardmodus",
             "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
             "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
+            "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+            "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)",
             "block_discharge_with": "Entladen sperren mit",
             "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
           },
@@ -5507,6 +5583,8 @@
             "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
             "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
             "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+            "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+            "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
             "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
           },
@@ -5594,6 +5672,8 @@
                 "storage_default_mode": "Speicher-Standardmodus",
                 "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
                 "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
+                "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+                "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)",
                 "block_discharge_with": "Entladen sperren mit",
                 "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
               },
@@ -5677,6 +5757,8 @@
                 "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
                 "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
                 "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+                "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+                "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
                 "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
               }
@@ -5761,6 +5843,8 @@
             "storage_default_mode": "Speicher-Standardmodus",
             "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
             "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
+            "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+            "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)",
             "block_discharge_with": "Entladen sperren mit",
             "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
           },
@@ -5839,6 +5923,8 @@
             "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
             "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
             "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+            "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+            "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
             "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
           },
@@ -5926,6 +6012,8 @@
                 "storage_default_mode": "Speicher-Standardmodus",
                 "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
                 "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
+                "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+                "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)",
                 "block_discharge_with": "Entladen sperren mit",
                 "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
               },
@@ -6009,6 +6097,8 @@
                 "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
                 "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
                 "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+                "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+                "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
                 "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
               }
@@ -6017,7 +6107,7 @@
         },
         "control_remote": {
           "title": "Speicher steuern",
-          "description": "EOS steuert den Speicher direkt. Die Firmware deines Geräts muss das erlauben.",
+          "description": "EOS steuert den Speicher direkt. Die Firmware deines Geräts muss das erlauben. VARTA: geht mit element und pulse neo, über Register, die VARTA nicht veröffentlicht hat.",
           "data": {
             "ac_pv_input_enabled": "PV am Netzeingang lesen",
             "ac_pv_output_enabled": "PV am Ausgang lesen",
@@ -6093,6 +6183,8 @@
             "storage_default_mode": "Speicher-Standardmodus",
             "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
             "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
+            "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+            "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)",
             "block_discharge_with": "Entladen sperren mit",
             "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
           },
@@ -6171,6 +6263,8 @@
             "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
             "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
             "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+            "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+            "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
             "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
           },
@@ -6258,6 +6352,8 @@
                 "storage_default_mode": "Speicher-Standardmodus",
                 "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
                 "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
+                "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+                "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)",
                 "block_discharge_with": "Entladen sperren mit",
                 "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
               },
@@ -6341,6 +6437,8 @@
                 "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
                 "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
                 "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+                "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+                "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
                 "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
               }
@@ -6425,6 +6523,8 @@
             "storage_default_mode": "Speicher-Standardmodus",
             "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
             "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
+            "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+            "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)",
             "block_discharge_with": "Entladen sperren mit",
             "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
           },
@@ -6503,6 +6603,8 @@
             "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
             "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
             "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+            "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+            "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
             "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
           },
@@ -6590,6 +6692,8 @@
                 "storage_default_mode": "Speicher-Standardmodus",
                 "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
                 "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
+                "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+                "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)",
                 "block_discharge_with": "Entladen sperren mit",
                 "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
               },
@@ -6673,6 +6777,8 @@
                 "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
                 "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
                 "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+                "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+                "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
                 "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
               }
@@ -6803,6 +6909,8 @@
             "storage_default_mode": "Speicher-Standardmodus",
             "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
             "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
+            "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+            "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)",
             "block_discharge_with": "Entladen sperren mit",
             "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
           },
@@ -6883,6 +6991,8 @@
             "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
             "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
             "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+            "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+            "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
             "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
           },
@@ -6970,6 +7080,8 @@
                 "storage_default_mode": "Speicher-Standardmodus",
                 "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
                 "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
+                "battery_charge_power": "Höchste Ladeleistung des Speichers (W)",
+                "battery_discharge_power": "Höchste Entladeleistung des Speichers (W)",
                 "block_discharge_with": "Entladen sperren mit",
                 "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
               },
@@ -7053,6 +7165,8 @@
                 "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
                 "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
                 "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+                "battery_charge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
+                "battery_discharge_power": "Nötig mit Steuerung. Aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
                 "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
               }

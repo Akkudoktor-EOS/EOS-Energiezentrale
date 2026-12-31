@@ -547,6 +547,14 @@ def test_an_sma_storage_is_offered_with_its_plugin_but_not_as_a_sure_match():
     assert detect(devices, pv, registries=PLUGINS)[STORAGE] == []
 
 
+@pytest.mark.parametrize('domain', ['varta_modbus', 'varta_pulse'])
+def test_a_varta_storage_is_found_with_its_plugin(domain):
+    devices = [DeviceRecord('varta', 'Speicher', 'VARTA', 'element')]
+    entities = [EntityRecord('sensor.varta_soc', 'varta', domain, 'battery', '%', 'State of charge')]
+    (storage,) = detect(devices, entities, registries=PLUGINS)[STORAGE]
+    assert (storage.plugin, storage.values, storage.confidence) == ('varta_modbus', {}, HIGH)
+
+
 def test_a_phone_and_a_wallbox_next_to_a_teslamate_car_stay_what_they_are():
     devices, entities = teslamate_package()
     other_devices, other_entities = house()

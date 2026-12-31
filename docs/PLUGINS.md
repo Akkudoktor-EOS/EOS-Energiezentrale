@@ -18,6 +18,7 @@ wird die Tabelle angepasst.
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
+| VARTA element, pulse / Modbus TCP | `varta_modbus` | Emulator | Hardwaretest steht aus. Die Register zum Steuern hat VARTA nicht veröffentlicht |
 | OCPP 1.6J – direct connection | `ocpp` | Emulator | Kein Hardwaretest dokumentiert |
 | Victron GX (Home Assistant official) | `victron_gx` | Simulierte Entitäten | Hardwaretest steht aus |
 | Victron Venus MQTT / HACS | `victron_ha` | Simulierte Entitäten | Hardwaretest steht aus |
@@ -115,6 +116,8 @@ kein Notstromnachweis.
   die obige URL direkt am Wechselrichter öffnen und `Head.Status`,
   `Head.Timestamp` und `Body.Data.Site` prüfen. Ein ausgefallener Smart Meter
   verhindert die Erkennung eines gültigen `BackupMode: true` nicht.
+- **VARTA:** Register 1065 liefert 7 für Inselbetrieb und 1 bis 4 für Netzbetrieb. Start, Störung und
+  Service gelten als unbekannt.
 - **Victron GX direkt:** Register 826 (`/Ac/ActiveIn/Source`) liefert
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
@@ -1084,6 +1087,105 @@ Befehlsmodus (`Storage command mode`) läuft nach einer Zeit ab, für die es kei
   meist erreicht haben.
 - Fällt Home Assistant aus, bleibt der letzte Modus aktiv.
 - Keine Einspeisesperre bei negativem Preis.
+
+## VARTA element, pulse und one über Modbus TCP
+
+Das Plugin `varta_modbus` liest Ladestand, Akkuleistung und, wenn gewünscht, die Netzleistung direkt
+vom Speicher. Auf Wunsch begrenzt es Laden und Entladen von VARTA element, element backup und pulse
+neo. Ab Werk ist die Steuerung aus, dann schreibt das Plugin keine Register.
+
+**Stand:** Bisher nur mit einem Geräteemulator geprüft, noch an keinem echten Gerät. Die Steuerung
+erst einschalten, wenn die Messwerte mit der App von VARTA übereinstimmen.
+
+**Die Steuerung nutzt zwei Register, die VARTA nicht veröffentlicht hat.** 1074 (Entladen) und 1075
+(Laden) stehen nicht in der öffentlichen Registertabelle 13.6. Bekannt sind sie aus einem Auszug, den
+ein Besitzer gezeigt hat, und aus freien Projekten. Berichte von echten Geräten gibt es für das Entladen
+an element und pulse neo, für das Laden nur am pulse neo. VARTA kann beides ohne Ankündigung ändern.
+
+| Gerät | Lesen | Steuern |
+| --- | --- | --- |
+| element, element backup | ja | Laden und Entladen begrenzen, Entladen sperren |
+| pulse neo | ja | wie element |
+| pulse (älteres Modell) | ja | nein (`control_unsupported`) |
+| one L, one XL | ja | **Steuerung ausgeschaltet lassen.** Das Plugin kann sie nicht vom element unterscheiden, Berichte zur Steuerung gibt es nicht. |
+| VARTA link, flex storage, wall und ältere Reihen | nein | nein |
+
+**Voraussetzungen**
+
+- Netzwerkanschluss und feste IP-Adresse im lokalen Netz.
+- Zum Steuern muss die Firmware die beiden Register kennen. Berichtet ist das für die Firmware
+  F21000612; die älteste passende Firmware ist nicht bekannt. Fehlen sie, meldet das Plugin
+  `limits_unsupported` und schreibt nichts.
+- Kein anderes System darf den Speicher steuern, zum Beispiel evcc oder eine andere Integration.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Speichers. Liest die HACS-Integration `varta_modbus` ihn schon, schlägt die Einrichtung deren Adresse vor. |
+| `port` | Modbus-TCP-Port, Vorgabe 502. |
+| `unit_id` | Modbus-Adresse, Vorgabe 1. |
+| `grid_meter_enabled` | Netzleistung bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+| `remote_control` | Steuerung erlauben, Vorgabe aus. |
+| `battery_charge_power`, `battery_discharge_power` | Höchste Lade- und Entladeleistung des Speichers in W, aus dem Datenblatt. Der Speicher nennt sie nicht. Mit `remote_control` Pflicht (mindestens 500 W), ohne Vorgabe. |
+
+**Messwerte**
+
+| Wert | Register |
+| --- | --- |
+| Zustand | 1065 (0 Start, 1 bereit, 2 lädt, 3 entlädt, 4 Standby, 5 Störung, 6 Service, 7 Inselbetrieb) |
+| Akkuleistung | 1066 (Laden positiv) |
+| Ladestand | 1068 |
+| Größe des Speichers | 1071 in 10 Wh, nur für die Einrichtung |
+| Restzeit und Grenzen | 1073 bis 1075 |
+| Netzleistung | 1078 mit umgekehrtem Vorzeichen (VARTA zählt Einspeisung positiv) |
+
+Der pulse neo hat für einige Werte eine Zehnerpotenz (Register + 1000), das Plugin rechnet sie ein. Die
+PV-Leistung und den Hausverbrauch liefert das Plugin nicht: Die PV hängt an einem eigenen
+Wechselrichter, ihre Leistung kommt von dort.
+
+VARTA erlaubt höchstens eine Anfrage je Sekunde, Nutzer berichten unter 1,5 s von Fehlern. Das Plugin
+hält deshalb 1,5 s Abstand. Ein Regelzyklus braucht im Normalfall eine Anfrage, beim Erneuern einer
+Grenze zwei und beim Ändern beider Grenzen drei. Direkt nach einer Störung können es mehr sein.
+
+**Steuerung** (`remote_control`)
+
+Der Speicher regelt weiter selbst auf Eigenverbrauch, das Plugin setzt nur Grenzen.
+
+| Befehl | Wirkung |
+| --- | --- |
+| Entladen sperren | 1074 = 0. PV-Überschuss lädt den Speicher weiter. |
+| Entladen begrenzen | 1074 = erlaubte Entladeleistung (negativ) |
+| Laden begrenzen | 1075 = erlaubte Ladeleistung |
+| Netzladen | Geht mit diesen Registern nicht. Die Steuerung sperrt stattdessen das Entladen und meldet das. |
+| Volle Leistung in beide Richtungen | Keine Grenze, das Plugin schreibt nichts |
+| Freigabe | Gesetzte Grenzen einmal auf die eingetragene höchste Leistung, danach schreibt das Plugin nichts mehr |
+
+- **Kleine Grenzen werden zu 0:** Der Speicher nimmt nur 0 oder mindestens 500 W an. Eine Grenze
+  zwischen 1 und 499 W setzt das Plugin auf 0. Der Speicher ruht dann in dieser Richtung, statt mehr zu
+  leisten als erlaubt.
+- **Bei einem Ausfall endet die Steuerung von selbst:** Jede Vorgabe gilt 120 s. Kommt keine neue, hebt
+  der Speicher die Grenzen selbst auf. Das Plugin erneuert jede Grenze etwa alle 40 s. Es prüft, ob die
+  Restzeit wirklich herunterzählt, und schaltet die Steuerung sonst ab (`limits_unsupported`).
+- **Schreibzugriffe:** im Emulator rund 1900 am Tag je Grenze, solange sie gilt und sich kaum ändert.
+  Änderten sich beide Grenzen in jedem Regelzyklus um 100 W und mehr, wären es zusammen rund 32000.
+  Ob der Speicher sie dauerhaft speichert, sagt VARTA nicht. Die Seite **Schreibbefehle** zählt mit.
+- **Wirkung:** Liegt die Akkuleistung 180 s lang mehr als 300 W über einer Grenze, schaltet das Plugin die
+  Steuerung ab (`battery_not_following`).
+- **Fremde Steuerung:** Zeigt der Speicher mehrmals eine Grenze, die nicht von diesem Plugin stammt,
+  schaltet es die Steuerung ab (`forcible_foreign`). In den ersten gut 3 Minuten nach einem Neustart prüft
+  es das noch nicht, weil dann eigene Vorgaben von vorher ablaufen.
+- Startet der Speicher, meldet er eine Störung, ist er im Service oder im Inselbetrieb, pausiert die
+  Steuerung (`storage_not_ready`).
+- Lehnt der Speicher eine niedrigere Grenze oder das Lesen ab, versucht es das Plugin mit dem nächsten
+  Befehl erneut und schaltet die Steuerung nach 20 s ab. Lehnt er eine höhere Grenze ab, bleibt die
+  niedrigere in Kraft, und das Plugin versucht es mit jedem Befehl erneut.
+
+Netzladen, Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.
+
+Quellen: VARTA, „Modbus TCP documentation“ 13.6 (Messwerte);
+[evcc](https://github.com/evcc-io/evcc) (MIT),
+[varta_modbus](https://github.com/andreasreinhardt81/varta_modbus) (Apache-2.0) und
+[ha-varta-pulse](https://github.com/BennyPirates/ha-varta-pulse) (MIT) für die Grenzen, dazu Berichte von
+Nutzern in der [evcc-Diskussion 19631](https://github.com/evcc-io/evcc/discussions/19631).
 
 ## Wiederholter Stopp der Wallbox
 

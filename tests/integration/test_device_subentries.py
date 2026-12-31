@@ -495,7 +495,7 @@ class Storages(SubentryCase):
         form = await self.flow('storage').async_step_user()
         self.assertEqual([(row['value'], row['label']) for row in fields(form, 'maker').config['options']], [
             ('deye', 'Deye'), ('fronius', 'Fronius'), ('huawei', 'Huawei'), ('sma', 'SMA'),
-            ('solaredge', 'SolarEdge'), ('victron', 'Victron'), ('other', 'Anderer Hersteller (über Home Assistant)')])
+            ('solaredge', 'SolarEdge'), ('varta', 'VARTA'), ('victron', 'Victron'), ('other', 'Anderer Hersteller (über Home Assistant)')])
         self.assertEqual(form_fields(form)['maker'][0].default(), 'other')
         form = await self.flow('inverter').async_step_user()
         self.assertEqual([row['label'] for row in fields(form, 'plugin').config['options']],
@@ -683,6 +683,37 @@ class Storages(SubentryCase):
             form = await flow.async_step_address({'host': 'inverter.local'})
         self.assertEqual((form['step_id'], flow.data['topology']), ('basics', 'hybrid'))
         self.assertEqual((flow.data['capacity_wh'], flow.data['charge_w'], flow.data['discharge_w']), (12000, 8000, 7000))
+
+    async def test_the_address_of_a_varta_comes_from_the_integration_that_reads_it(self):
+        self.device('varta_modbus', 'VARTA', ('sensor', 'varta_soc', 'battery', '%'))
+        entry = self.hass.config_entries.async_entries('varta_modbus')[-1]
+        self.hass.config_entries.async_update_entry(entry, data={'host': '192.0.2.21'})
+        form = await self.flow('storage').async_step_user({'plugin': 'varta_modbus'})
+        self.assertEqual((form['step_id'], self.host_of(form)), ('address', ('192.0.2.21', None)))
+
+    async def test_a_varta_storage_is_controlled_only_with_the_powers_of_its_battery(self):
+        factory = subentry_flows.REGISTRIES['battery']['varta_modbus']
+        powers = {'battery_charge_power': 4000, 'battery_discharge_power': 4000}
+        for style in ('observe', 'remote'):
+            with self.subTest(style=style), patch('socket.create_connection'), \
+                    patch.object(factory.plugin_class, 'nameplate', return_value=BatteryNameplate(6500, hybrid=False)):
+                flow = self.flow('storage', topology=None)
+                await flow.async_step_user({'maker': 'varta'})
+                form = await flow.async_step_address({'host': 'varta.local'})
+                self.assertEqual((form['step_id'], flow.data['topology'], flow.data['capacity_wh']),
+                                 ('basics', 'separate', 6500))
+                await flow.async_step_basics({'name': 'Keller', 'capacity_kwh': 6.5, 'charge_kw': 4, 'discharge_kw': 4})
+                menu = await flow.async_step_measurements(
+                    {'host': 'varta.local', 'inverter_values': {'grid_source': True}})
+                self.assertEqual(list(menu['menu_options']), ['control_observe', 'control_remote'])
+                result = await getattr(flow, f'async_step_control_{style}')(None if style == 'remote' else {})
+                if style == 'remote':
+                    self.assertEqual(list(form_fields(result)), list(powers))
+                    result = await flow.async_step_control_remote({'battery_charge_power': 4000})
+                    self.assertEqual(result['errors'], {'battery_discharge_power': 'enter_number'})
+                    result = await flow.async_step_control_remote(powers)
+                self.assertEqual(result['type'], 'create_entry', result.get('errors'))
+                self.assertEqual(result['data']['parameters']['remote_control'], style == 'remote')
 
     async def test_a_device_named_by_its_serial_number_is_called_by_maker_and_model(self):
         from homeassistant.helpers import device_registry as dr
