@@ -683,8 +683,9 @@ class StorageFlow(DeviceFlow):
                 elif not errors:
                     self.data = data
                     self.sequence = True
-                    if any(field.kind == 'entity'
-                           for style in active for field in style_fields(factory, style)) or len(active) > 1:
+                    # A number without a default, e.g. the limits after a release, is as necessary as an entity.
+                    if len(active) > 1 or any(field.kind == 'entity' or field.kind != 'boolean' and field.default is None
+                                              for style in active for field in style_fields(factory, style)):
                         return await self.control_pages(active)
                     # Nothing to ask: the device is controlled as its plugin does, with the control switch off.
                     data['parameters'].update(dict(active[0].fixed) if active else {})
