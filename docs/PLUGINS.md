@@ -16,6 +16,8 @@ wird die Tabelle angepasst.
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
+| SOLARWATT EnergyManager – local web interface | `solarwatt_manager` | Emulator | Hardwaretest steht aus; nur lesen |
+| SOLARWATT MyReserve with a LAN port or a Power Gateway | `solarwatt_gateway` | Emulator | Hardwaretest steht aus; nur lesen |
 | Sungrow hybrid inverter / Modbus TCP | `sungrow_modbus` | Emulator | Hardwaretest steht aus |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
@@ -820,6 +822,58 @@ Steuerung stammen aus Projekten wie evcc und Nutzerberichten, nicht aus einer SM
 Implementierung ist mit einem lokalen Geräteemulator geprüft. An einem Sunny Tripower Smart
 Energy (STP10.0-3SE-40) wurden Messwerte, Entladesperre, Entladegrenze, Netzladen und Freigabe
 jeweils kurz geprüft. Ein Dauerbetrieb und die anderen Bauarten stehen aus.
+
+## SOLARWATT MyReserve über die lokale Weboberfläche
+
+Zwei Plugins lesen einen SOLARWATT-Speicher direkt im lokalen Netz, ohne Cloud und ohne Zugangsdaten:
+`solarwatt_manager` über den EnergyManager und `solarwatt_gateway` am MyReserve selbst. **Sie lesen nur:**
+Ein lokaler Befehl zum Steuern ist für diese Speicher nicht bekannt.
+
+**Stand:** Bisher nur mit einem Geräteemulator geprüft, noch an keinem echten Gerät.
+
+| Gerät | Anbindung |
+| --- | --- |
+| EnergyManager und EnergyManager pro mit ihren Speichern | `solarwatt_manager`, Port 80 |
+| MyReserve mit LAN-Anschluss oder Power Gateway | `solarwatt_gateway`, Port 8080 |
+| Inverter Vision three | ist ein umbenannter FoxESS H3 Smart: Hersteller **FoxESS** wählen |
+| Inverter Vision one | nein: Die Berichte über seine Register widersprechen sich |
+| Manager flex und Manager rail | nein: Sie haben eine andere Schnittstelle, die sich laut evcc ohne Ankündigung ändert |
+| E.ON Aura (umbenannter MyReserve) | nein, das Plugin lehnt ihn ab: andere Schnittstelle |
+
+**Voraussetzung:** Das Gerät ist am Heimnetz angeschlossen und hat eine feste IP-Adresse. Wer einen
+EnergyManager hat, nimmt diesen, denn er kennt die ganze Anlage.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Geräts. |
+| `port` | HTTP-Port, Vorgabe 80 beim EnergyManager und 8080 am MyReserve. |
+| `grid_meter_enabled` | Netzleistung bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+
+**Messwerte**
+
+| Wert | EnergyManager (`GET /rest/kiwigrid/wizard/devices`) | MyReserve (`GET /`) |
+| --- | --- | --- |
+| Ladestand | `StateOfCharge` der Batterien, bei mehreren der Mittelwert | `SoC` |
+| Akkuleistung | `PowerBuffered` − `PowerReleased` | `VBat` × `IBat`, mit umgekehrtem Vorzeichen |
+| PV-Leistung | `PowerProduced` | `VPV` × `IPV` |
+| Netzleistung | `PowerIn` − `PowerOut` | `PGrid` |
+
+- Den Hausverbrauch rechnet die Energiezentrale aus PV-, Netz- und Akkuleistung.
+- **EnergyManager:** Die PV-Leistung ist die aller Anlagen, die er kennt. Diese Wechselrichter in der
+  Energiezentrale nicht zusätzlich anlegen, sonst zählt PV doppelt.
+- **MyReserve:** Er kennt nur die PV-Module, die an ihm selbst hängen. Weitere Wechselrichter zusätzlich
+  anlegen, sonst fehlen sie im Hausverbrauch. Akku- und PV-Leistung sind auf der Gleichstromseite
+  gemessen; durch die Verluste im Wechselrichter ist der Hausverbrauch etwas zu hoch.
+- Meldet ein EnergyManager zu einer Batterie keinen Ladestand oder der MyReserve keine Akkuspannung,
+  bleiben diese Werte unbekannt.
+- Das Plugin fragt das Gerät höchstens alle 10 s, auch wenn die Regelung öfter läuft oder eine Abfrage
+  scheitert.
+- Kapazität und höchste Leistungen liest es nicht; bitte in der Einrichtung eintragen.
+- SOLARWATT hat die Schnittstellen nicht veröffentlicht und kann sie mit einem Update ändern.
+
+Quellen: [evcc](https://github.com/evcc-io/evcc),
+[solarwatt-energymanager-py](https://github.com/Mas2112/solarwatt-energymanager-py) und
+[ha-solarwatt-pdg](https://github.com/gregor-autischer/ha-solarwatt-pdg) (alle MIT), nur Feldnamen und Verhalten.
 
 ## Sungrow-Hybridwechselrichter über Modbus TCP
 

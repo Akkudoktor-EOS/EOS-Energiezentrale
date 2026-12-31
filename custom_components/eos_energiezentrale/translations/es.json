@@ -3201,6 +3201,7 @@
       "capacity_missing": "Introduce el tamaño en kWh. Está en la ficha técnica o en la app del fabricante.",
       "inverter_has_storage": "Este inversor tiene una batería. Añádelo con «Añadir batería»; si no, EOS no planifica la batería. Si solo quieres los valores fotovoltaicos, envía la página otra vez.",
       "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez.",
+      "solarwatt_unanswered": "En esta dirección no responde ningún equipo de SOLARWATT. ¿Son correctos la dirección y, en «Avanzado», el puerto? El EnergyManager responde en el puerto 80; un MyReserve con conexión LAN o Power Gateway, en el 8080. Un Vision three pertenece a FoxESS; Manager flex y Manager rail no se pueden conectar aquí. Si el equipo solo está apagado ahora, envía la página de nuevo.",
       "st_needed": "Introduce la tarifa normal (ST). Figura en la hoja de precios de tu operador de red.",
       "state_values_needed": "Con un estado de funcionamiento se necesitan ambas listas de estados; sin él, ambas quedan vacías.",
       "program_required": "Elige un programa.",
@@ -4335,6 +4336,8 @@
         "victron_ha": "Victron – mediante la integración «Victron MQTT» (HACS)",
         "victron_modbus": "Victron – directamente en el equipo GX (Modbus)",
         "solaredge_ha": "SolarEdge – mediante la integración «SolarEdge Modbus» de Home Assistant",
+        "solarwatt_manager": "SOLARWATT EnergyManager – directamente en el equipo",
+        "solarwatt_gateway": "SOLARWATT MyReserve (conexión LAN o Power Gateway) – directamente en el equipo",
         "sungrow_modbus": "Inversor híbrido Sungrow (Modbus)"
       }
     },
@@ -4529,6 +4532,8 @@
         "victron": "Victron",
         "other": "Otro fabricante (a través de Home Assistant)",
         "solaredge": "SolarEdge",
+        "solarwatt": "SOLARWATT EnergyManager",
+        "solarwatt_myreserve": "SOLARWATT MyReserve (conexión LAN o Power Gateway)",
         "sungrow": "Sungrow"
       }
     },
@@ -7133,6 +7138,7 @@
         "other_page_invalid": "Falta un valor en otra página (mediciones o control). Añádelo allí.",
         "capacity_missing": "Introduce el tamaño en kWh. Está en la ficha técnica o en la app del fabricante.",
         "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez.",
+        "solarwatt_unanswered": "En esta dirección no responde ningún equipo de SOLARWATT. ¿Son correctos la dirección y, en «Avanzado», el puerto? El EnergyManager responde en el puerto 80; un MyReserve con conexión LAN o Power Gateway, en el 8080. Un Vision three pertenece a FoxESS; Manager flex y Manager rail no se pueden conectar aquí. Si el equipo solo está apagado ahora, envía la página de nuevo.",
         "address_in_use": "Este equipo ya está configurado. Si de verdad hay dos equipos en esta dirección, envía la página otra vez y dales después puertos o direcciones Modbus distintos.",
         "address_duplicate": "Ya hay otro equipo configurado con esta dirección, este puerto y esta dirección Modbus. Cambia uno de estos datos.",
         "device_configured": "El equipo encontrado ya está configurado. Lo encuentras en la página de la integración. Para añadir otro, introduce su dirección."

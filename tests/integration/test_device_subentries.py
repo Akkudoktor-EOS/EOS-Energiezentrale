@@ -496,7 +496,9 @@ class Storages(SubentryCase):
         form = await self.flow('storage').async_step_user()
         self.assertEqual([(row['value'], row['label']) for row in fields(form, 'maker').config['options']], [
             ('deye', 'Deye'), ('fronius', 'Fronius'), ('huawei', 'Huawei'), ('sma', 'SMA'),
-            ('solaredge', 'SolarEdge'), ('sungrow', 'Sungrow'), ('victron', 'Victron'), ('other', 'Anderer Hersteller (über Home Assistant)')])
+            ('solaredge', 'SolarEdge'), ('solarwatt', 'SOLARWATT EnergyManager'),
+            ('solarwatt_myreserve', 'SOLARWATT MyReserve (LAN-Anschluss oder Power Gateway)'),
+            ('sungrow', 'Sungrow'), ('victron', 'Victron'), ('other', 'Anderer Hersteller (über Home Assistant)')])
         self.assertEqual(form_fields(form)['maker'][0].default(), 'other')
         form = await self.flow('inverter').async_step_user()
         self.assertEqual([row['label'] for row in fields(form, 'plugin').config['options']],
@@ -670,6 +672,28 @@ class Storages(SubentryCase):
         # Another maker is never given the address of the SMA.
         _, form = await self.through_basics('storage', 'huawei_modbus')
         self.assertEqual(self.host_of(form), (None, None))
+
+    async def test_a_solarwatt_device_is_asked_at_its_own_port_and_the_error_names_both(self):
+        for maker, plugin, port in (('solarwatt', 'solarwatt_manager', 80),
+                                    ('solarwatt_myreserve', 'solarwatt_gateway', 8080)):
+            page = {'name': maker, 'capacity_kwh': 10, 'host': '192.0.2.30'}
+            flow = self.flow('storage')
+            flow.quick = True
+            form = await flow.async_step_user({'maker': maker})
+            self.assertNotIn('control', form_fields(form))
+            with patch('socket.create_connection', side_effect=ConnectionRefusedError) as connect:
+                form = await flow.async_step_quick(page)
+            self.assertEqual(connect.call_args.args[0], ('192.0.2.30', port))
+            self.assertEqual(form['errors'], {'host': 'solarwatt_unanswered'})
+            with patch('socket.create_connection'):
+                saved = await flow.async_step_quick(page)
+            self.assertEqual((saved['type'], saved['data']['plugin']), ('create_entry', plugin))
+        for language in ('de', 'en', 'es'):
+            texts = json.loads((ROOT / f'custom_components/eos_energiezentrale/translations/{language}.json').read_text(
+                encoding='utf-8'))
+            for errors in (texts['config']['error'], texts['config_subentries']['storage']['error']):
+                for word in ('80', '8080', 'FoxESS'):
+                    self.assertIn(word, errors['solarwatt_unanswered'])
 
     async def test_every_storage_that_says_its_key_data_is_asked_for_its_address_first(self):
         huawei = subentry_flows.REGISTRIES['battery']['huawei_modbus']
