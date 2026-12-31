@@ -7,12 +7,16 @@ MAX_AGE = 120
 
 
 def checked_supply(value, now):
+    """The status if it is fresh, else unknown without a sample: that stands for a failed read.
+
+    An unknown status with a fresh sample is a report of its own and keeps it.
+    """
     if value is None:
         return None
     if not isinstance(value, PowerSupplyReading):
         raise PluginContractError('Power supply must be PowerSupplyReading')
     sample = value.sample if isinstance(value.sample, datetime) and value.sample.utcoffset() is not None else None
-    if (value.mode not in ('grid', 'backup') or sample is None
+    if (value.mode not in ('grid', 'backup', 'unknown') or sample is None
             or not 0 <= (now-sample).total_seconds() < MAX_AGE):
         return PowerSupplyReading('unknown', None)
     return value
@@ -49,7 +53,9 @@ def entity_supply(row, now, active='on', inactive='off'):
     state = row.get('state')
     mode = ('backup' if state.casefold() == active.casefold() else
             'grid' if state.casefold() == inactive.casefold() else 'unknown') if isinstance(state, str) else 'unknown'
-    return checked_supply(PowerSupplyReading(mode, instant(row.get('last_reported') or row.get('last_updated'))), now)
+    # An entity without a usable state is no report.
+    stamp = instant(row.get('last_reported') or row.get('last_updated')) if mode != 'unknown' else None
+    return checked_supply(PowerSupplyReading(mode, stamp), now)
 
 
 def configured_supply(options, states, now):
@@ -85,15 +91,22 @@ def fronius_entity_supply(states, identities, now):
 
 
 def aggregate_supply(readings):
-    """Use the common-grid device, otherwise require storage-wide agreement."""
+    """Use the common-grid device, otherwise require storage-wide agreement.
+
+    A device that has no status does not contradict a grid the others confirm, one that failed to answer (None)
+    does. Backup that not all report is unknown, but a report of its time, not a failed read.
+    """
     readings = list(readings)
     primary = [getattr(value, 'power_supply', None) for selected, value in readings if selected]
     if len(primary) == 1 and primary[0] is not None:
         return primary[0]
     values = [getattr(value, 'power_supply', None) for _, value in readings]
-    if not any(value is not None for value in values):
+    reported = [value for value in values if value is not None]
+    if not reported:
         return None
-    if (any(value is None or value.sample is None for value in values)
-            or len({value.mode for value in values}) != 1):
-        return PowerSupplyReading('unknown', None)
-    return PowerSupplyReading(values[0].mode, min(value.sample for value in values))
+    modes = {value.mode for value in reported}
+    failed = any(value is None for _, value in readings) or any(value.sample is None for value in reported)
+    if failed or len(modes) != 1 or len(reported) < len(values) and modes != {'grid'}:
+        backup = [value.sample for value in reported if value.mode == 'backup' and value.sample is not None]
+        return PowerSupplyReading('unknown', max(backup, default=None))
+    return PowerSupplyReading(modes.pop(), min(value.sample for value in reported))
