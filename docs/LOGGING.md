@@ -250,8 +250,9 @@ wiederholt; `runtime` nennt die Ursache unter `details.reason` mit eigenem Hinwe
 `storage_mode` (Huawei: nicht „Eigenverbrauch maximieren“), `remote_block_unreadable`
 (Deye: Register 1100 liefert `0xFFFF`), `forcible_foreign` (fremde
 erzwungene Ladung/Entladung), `telemetry_missing` (kein gültiger Akkuzustand),
-`device_identity` (anderes Gerät am Anschluss), `power_limits_invalid` oder
-`limits_unsupported` (Sigenergy: Die Firmware kennt Register 40162 nicht). Lehnt der
+`device_identity` (anderes Gerät am Anschluss), `battery_limits_invalid`
+(Sigenergy: eine Sperre im Gerät, zu der nichts gemerkt ist, oder unbrauchbare gemerkte Werte),
+`power_limits_invalid` oder `limits_unsupported` (Sigenergy: Die Firmware kennt Register 40162 nicht). Lehnt der
 Speicher ein von EOS geplantes Netzladen ab, weil „Laden aus dem Netz“ im Wechselrichter
 ausgeschaltet ist (`reason` `grid_charge_disabled`) oder weil das Laden die Betriebsart des
 Nutzers beenden würde (Sigenergy, `grid_charge_mode`), läuft die Steuerung dagegen weiter:
@@ -739,7 +740,8 @@ If the state of a storage forbids a command, nothing is written and nothing is r
 (Huawei: not "Maximise self-consumption"), `remote_block_unreadable` (Deye: register 1100
 reads `0xFFFF`), `forcible_foreign` (a forced charge/discharge
 from elsewhere), `telemetry_missing` (no valid battery state), `device_identity` (another
-device at the connection), `power_limits_invalid` or `limits_unsupported` (Sigenergy: the
+device at the connection), `battery_limits_invalid` (Sigenergy: a block in the device of which
+nothing is remembered, or unusable remembered settings), `power_limits_invalid` or `limits_unsupported` (Sigenergy: the
 firmware does not know register 40162). If the storage refuses a grid charge
 planned by EOS because "Charge from grid" is off in the inverter (`reason`
 `grid_charge_disabled`) or because charging would end the operating mode of the user

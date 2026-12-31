@@ -54,9 +54,12 @@ class ChargeSettings(KeptSettings):
     def prepare(self):
         """Bring what the switch needs besides the settings into the device, or fail."""
 
-    def unblocked(self, shown):
-        """``shown`` without limits by which the battery is blocked."""
-        return dict(shown)
+    def blocked(self, shown):
+        """The register by which the battery is blocked, None without one.
+
+        If nothing is remembered, nobody can tell whether the user has set that or this plugin, e.g. before the device
+        got a new address. So nothing is written, and the user has to change it.
+        """
 
     # For the driver
 
@@ -78,16 +81,6 @@ class ChargeSettings(KeptSettings):
     def users(self):
         """The settings of the user: those remembered, or without any those in the device."""
         return self.own() if self._usable() else self._shown(self.lately())
-
-    def take_over(self, check):
-        """Take limits that block the battery, and that nobody remembers, for our own: the return lifts them."""
-        if self.driver.limits_held is not False and self._usable() \
-                or self.unblocked(shown := self._shown(self.lately())) == shown:
-            return
-        check(self.began, True)
-        self.settings = {}
-        self.driver.hold_limits(True, {self.SETTINGS[address]: word for address, word in
-                                       self.unblocked(self._shown(self.began)).items()})
 
     def command(self, check, want, charging=False):
         """As in ``KeptSettings``; anything but a charge ends one. ``check(since, sending)`` knows the last pass."""
@@ -220,7 +213,19 @@ class ChargeSettings(KeptSettings):
             own, clock = self.own(), monotonic()
             self.settings = {address: Setting(word, clock-self.SETTLE_S) if address in self.CHARGES and not self.charge
                              else Setting(None, clock, inherited=True) for address, word in own.items()}
-        return super()._compare(since, assume)
+        own, late = super()._compare(since, assume)
+        if self.driver.limits_held is False:
+            self._refuse_block(own)
+        return own, late
+
+    def _assume(self):
+        self._refuse_block(self._shown(self.began))
+        super()._assume()
+
+    def _refuse_block(self, shown):
+        address = self.blocked(shown)
+        if address is not None:
+            self._fail(address, 'The battery is blocked, and the former setting is not known', f'{self.STAGE}_invalid')
 
     def _write(self, words, limiting):
         ends = {} if self.charging or not limiting else {

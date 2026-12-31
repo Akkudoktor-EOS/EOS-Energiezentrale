@@ -763,8 +763,15 @@ Betriebsart. Das Plugin setzt ihr dafür nur Grenzen:
   oder kaltem Akku.
 - Geschrieben wird nur bei Änderungen ab 100 W und beim Wechsel auf 0 W oder die volle Leistung.
   Ob das Gerät die Werte dauerhaft speichert und wie oft das geht, sagt Sigenergy nicht; der
-  Schreibmonitor zählt sie mit. In einer Speichergruppe folgen die Grenzen dem Hausverbrauch: Eine
-  Simulation mit zwei Anlagen ergab rund 240 Schreibvorgänge je Gerät und Tag.
+  Schreibmonitor zählt sie mit.
+- **Mehrere Speicher als Gruppe** teilen sich im Eigenverbrauch den Hausbedarf und den PV-Überschuss. Reicht der
+  Anteil dieses Speichers für das, was er gerade liefern oder aufnehmen soll, setzt das Plugin keine Grenze. Ist er
+  kleiner als der Überschuss, liegt die Ladegrenze um ein Fünftel darüber, mindestens um 200 W. Neu schreibt das
+  Plugin sie erst, wenn der Anteil sie übersteigt oder deutlich darunter liegt. Ein Speicher kann deshalb bis zu 40 %
+  mehr als seinen Anteil laden, bei kleinen Anteilen bis zu 400 W mehr.
+- **Bekannte Grenze:** Wächst der Überschuss in einer Gruppe schlagartig oder wechselt das Haus zwischen Überschuss
+  und Bedarf, passt die Grenze erst beim nächsten Befehl wieder. So lange geht ein Teil ins Netz oder kommt von
+  dort. In einer Simulation mit zwei Speichern und einem Wechsel je Minute gingen so 165 von 3750 Wh PV ins Netz.
 - **Nichts läuft im Gerät von selbst ab.** Fällt Home Assistant aus, während das Entladen
   gesperrt ist, entlädt der Akku nicht, bis die Steuerung zurückkommt oder die Grenze am Gerät
   geändert wird. Die ursprünglichen Werte merkt sich das Plugin über einen Neustart hinweg.
@@ -775,9 +782,19 @@ Betriebsart. Das Plugin setzt ihr dafür nur Grenzen:
 - **Lastspitzen:** Mit gesperrtem Entladen gleicht der Akku keine Lastspitzen aus, der Strom kommt
   ganz aus dem Netz. Das Plugin hebt die Sperre im selben Zyklus auf, in dem die Steuerung
   Entladen erlaubt.
-- Eine vorgefundene Grenze unter 100 W hält das Plugin für den Rest einer anderen Steuerung. Wirkt
-  sie, hebt der erste Befehl mit voller Leistung sie auf. Bei der Freigabe stellt das Plugin dann die
-  Nennleistung ein, ebenso bei „nicht gesetzt“.
+- **Sperre vorgefunden:** Wirkt in der Anlage eine Lade- oder Entladegrenze unter 100 W, die sich das Plugin nicht
+  gemerkt hat, schreibt es nichts, und die Steuerung schaltet sich mit `battery_limits_invalid` ab. Die Sperre kann vom
+  Nutzer sein oder von EOS selbst, etwa nach einer neuen IP-Adresse des Geräts. Dann in mySigen die größte Lade- und
+  Entladeleistung des Akkus auf die gewünschten Werte stellen und die Steuerung wieder übernehmen. Eine Grenze unter
+  100 W, die nicht wirkt (40162 = 0), und „nicht gesetzt“ zählen als Nennleistung.
+- Eine höhere Grenze als 100 W hält das Plugin ohne gemerkte Werte für die des Nutzers, auch wenn sie von EOS
+  stammt. Ändert sich die IP-Adresse des Geräts, während die Steuerung läuft, die Leistungsgrenzen in mySigen
+  prüfen. Ein Netzladen, das dabei lief, hält das Plugin für das einer anderen Steuerung (`forcible_foreign`) und beendet es
+  nicht: Dann in mySigen die Fernsteuerung (Remote EMS) ausschalten.
+- **Fällt ein Teil aus,** etwa die Verbindung zum Akku, pausiert die Steuerung und läuft danach von selbst weiter. Das
+  gilt für alles, was die Anlage schon einmal beantwortet hat und jetzt ablehnt oder leer lässt.
+  Ausnahme: Fehlt in einer Gruppe bei einem Speicher nur Ladestand oder Akkuleistung,
+  schaltet die Energiezentrale die Steuerung der Gruppe aus.
 - Ob eine Grenze wirkt, prüft das Plugin an der Akkuleistung: Liegt sie länger mehr als 300 W
   darüber, sendet es die Grenzen nach 75 s noch einmal. Hilft das nicht, schaltet sich die
   Steuerung nach drei Minuten mit `readback_mismatch` ab.
@@ -788,7 +805,7 @@ Betriebsart. Das Plugin setzt ihr dafür nur Grenzen:
   auch wenn der Nutzer sie währenddessen geändert hat. evcc, andere Integrationen und Fernsteuerung durch
   Stromanbieter ausschalten.
 - Lässt sich die Datei mit den gemerkten Werten nicht lesen, während Grenzen oder die Fernsteuerung
-  aktiv sind, gibt das Plugin nichts zurück und meldet `power_limits_invalid`: Es könnten auch Werte des
+  aktiv sind, gibt das Plugin nichts zurück und meldet `battery_limits_invalid`: Es könnten auch Werte des
   Nutzers sein. Bei aktiver Fernsteuerung schaltet sich auch die Steuerung ab. Dann beides in mySigen prüfen.
 - **Bekannte Grenze:** Zeigt das Gerät einen Wert länger als sechs Minuten veraltet an und startet Home
   Assistant in dieser Zeit neu, kann das Plugin seine eigene Grenze für die des Nutzers halten. Sie bleibt

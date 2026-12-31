@@ -20,7 +20,7 @@ TRANSPORT_REASONS = frozenset({'rejected', 'not_acknowledged', 'readback_mismatc
 # (ModbusError.reason of a plugin's precondition check). Retrying at once does not help.
 DEVICE_STATE_REASONS = frozenset({'device_identity', 'telemetry_missing', 'storage_mode', 'forcible_foreign',
                                   'power_limits_invalid', 'remote_block_unreadable', 'ess_service_missing',
-                                  'limits_unsupported', 'backup_operation', 'storage_fault',
+                                  'limits_unsupported', 'backup_operation', 'storage_fault', 'battery_limits_invalid',
                                   'limit_not_returnable'})
 # Those that can end on their own, e.g. a service of the device that starts late or a power cut or a battery too cold: control
 # pauses with the cause as its notice and checks again, as for an unreachable device.

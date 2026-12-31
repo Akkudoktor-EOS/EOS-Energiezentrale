@@ -17,9 +17,10 @@ a restart, and what is left of an own command is ended first.
 from math import floor, inf
 from time import monotonic
 
+from ._transport.group_share import allowed, with_room
 from ._transport.kept_charge import ChargeSettings
 from ._transport.kept_settings import LATE_S
-from ._transport.modbus_device import ModbusDevice, connection_fields, refused
+from ._transport.modbus_device import ModbusDevice, ModbusReadError, connection_fields, refused
 from ._transport.modbus_tcp import ModbusError, register_value
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, GridChargeUnavailable, Measurement,
@@ -59,8 +60,8 @@ PAUSE_S = 1
 SETTLE_S = 360
 # A charge from the grid is only switched on once the device shows its power and mode: looked at this often.
 READBACKS = 5
-# Smaller changes of a limit or of the charging power are not worth a write. Limits below were left by another
-# control: the rated power is given back then.
+# Smaller changes of a limit or of the charging power are not worth a write. A limit below blocks the battery: without
+# effect it counts as not set.
 STEP_W = 100
 EFFECT_MARGIN_W = 300
 # A charge from the grid without effect is given up and tried again after a pause; after this many in a row only a few
@@ -86,8 +87,23 @@ class SigenergyConnection(ModbusDevice):
         self.capacity_wh=self.rated=None
         # Operating mode; whether the house has the grid, as told by the last look and as told last at all.
         self.mode=self.told=self.supply=None
+        # First registers of the blocks the device has answered, and whether it has shown that it takes limits.
+        self.answered,self.limitable=set(),False
         # Battery power, state of charge and power from the grid measured last, and when.
         self.battery,self.import_w,self.measured_at=(None,None),0,-inf
+
+    def inputs(self,address,count,stage): return self._ask(super().inputs,address,count,stage)
+
+    def holdings(self,address,count,stage): return self._ask(super().holdings,address,count,stage)
+
+    def _ask(self,read,address,count,stage):
+        """What the device refuses after it has told it before, e.g. without its battery, it may tell again."""
+        try: words=read(address,count,stage)
+        except ModbusError as error:
+            if error.exception_code is None or address not in self.answered: raise
+            raise ModbusReadError(str(error),reason='invalid_response') from error
+        self.answered.add(address)
+        return words
 
     def solid(self,read,address,count,stage):
         """A block whose zeros only count when the device answers them twice: a busy one gives empty answers."""
@@ -98,10 +114,11 @@ class SigenergyConnection(ModbusDevice):
         self.mode,self.measured_at=None,-inf
         energy=self.solid(self.inputs,CAPACITY,2,'identity')
         capacity=0 if energy is None else u32(energy)*10
-        # A busy device answers everything with zeros; a plant without a battery only this.
-        if energy is not None and not capacity and not any(self.inputs(STATUS,STATUS_COUNT,'identity')):
-            self.unread('identity',CAPACITY,2)
         if not 0<capacity<=10000000:
+            # A busy device answers everything with zeros; a plant without a battery only this. One that had a battery
+            # has lost its connection.
+            if self.capacity_wh or energy is not None and not any(self.inputs(STATUS,STATUS_COUNT,'identity')):
+                self.unread('identity',CAPACITY,2)
             self.fail('identity',CAPACITY,'Expected a Sigenergy plant with a battery','device_identity',2)
         self.capacity_wh=capacity
         self._rate()
@@ -109,7 +126,9 @@ class SigenergyConnection(ModbusDevice):
     def _rate(self):
         """Ask for the rated powers; False for an empty answer."""
         powers=self.solid(self.inputs,RATED_POWER,4,'battery_ratings')
-        self.rated=tuple(value if 0<value<=1000000 else None for value in (u32(powers or [0]*4),u32(powers or [0]*4,2)))
+        # One that is missing now is still the former one.
+        self.rated=tuple(value if 0<value<=1000000 else before for value,before in zip(
+            (u32(powers or [0]*4),u32(powers or [0]*4,2)),self.rated or (None,None)))
         return powers is None or any(powers)
 
     def ratings(self):
@@ -172,8 +191,10 @@ class SigenergyConnection(ModbusDevice):
         """The settings as the device shows them (register -> value)."""
         block=self.solid(self.holdings,REMOTE,7,'operating_mode')
         active=self.solid(self.holdings,LIMITS_ACTIVE,1,'limits_active')
+        if self.limitable and active[0] not in (0,1): self.unread('limits_active',LIMITS_ACTIVE)
         if block is None or active is None or active[0] not in (0,1):
             self.fail('limits_active',LIMITS_ACTIVE,'The device cannot limit its battery','limits_unsupported')
+        self.limitable=True
         return {REMOTE:block[0],REMOTE_MODE:block[2],MAX_CHARGE:u32(block,3),MAX_DISCHARGE:u32(block,5),
                 LIMITS_ACTIVE:active[0]}
 
@@ -193,7 +214,7 @@ class SigenergySettings(ChargeSettings):
     SETTINGS={address:SETTINGS[address] for address in (REMOTE,MAX_DISCHARGE,MAX_CHARGE,LIMITS_ACTIVE)}
     RANGES={REMOTE:range(2),LIMITS_ACTIVE:range(2),**dict.fromkeys(LIMITS,range(1<<32))}
     SWITCH,CHARGING,CHARGES,LIMIT,POWERS=REMOTE,1,(REMOTE,),MAX_CHARGE,(MAX_CHARGE,)
-    STAGE='power_limits'
+    STAGE='battery_limits'
     SETTLE_S=SETTLE_S
 
     # Mode of Remote EMS as last shown.
@@ -265,9 +286,20 @@ class SigenergySettings(ChargeSettings):
         self.connection.identity()
         self.check_access(since)
 
-    def unblocked(self,shown):
-        return {**shown,**{address:most for address,most in zip(LIMITS,self.connection.ratings())
-                           if shown[address]<STEP_W}}
+    def blocked(self,shown):
+        return next((address for address in LIMITS if shown[LIMITS_ACTIVE] and shown[address]<STEP_W),None)
+
+    def fill(self,check):
+        """Limits without effect that would block the battery as soon as they had one count as not set."""
+        if self.driver.limits_held is not False and self._usable(): return
+        shown=self._shown(self.lately())
+        if min(shown[address] for address in LIMITS)>=STEP_W: return
+        check(self.began,True)
+        shown=self._shown(self.began)
+        if shown[LIMITS_ACTIVE]: return
+        self.settings={}
+        self.driver.hold_limits(True,{self.SETTINGS[address]:word for address,word in
+                                      {**shown,**self.driver.caps(shown)}.items()})
 
     def check_access(self,since):
         """What another control has set is never written over, and what nobody can tell is left as it is."""
@@ -278,7 +310,7 @@ class SigenergySettings(ChargeSettings):
         if not shown[REMOTE]: return
         if self.driver.limits_held is not False and not self._usable():
             self.connection.fail(SETTINGS[REMOTE_MODE],REMOTE_MODE,'Unknown whose charge is running',
-                                 'power_limits_invalid')
+                                 'battery_limits_invalid')
         if self.charge and self.mode in WRITABLE[REMOTE_MODE] and self.known(MAX_CHARGE,shown[MAX_CHARGE]): return
         self.foreign()
         self.connection.fail(SETTINGS[REMOTE_MODE],REMOTE_MODE,'The battery is driven by another control',
@@ -476,8 +508,8 @@ class SigenergyModbus(BatteryDriver):
         caps=self.caps(limits.users())
         if charging and min(caps[MAX_CHARGE],command.charge_w)>=STEP_W: return self._charge(floor(command.charge_w))
         if limits.on: limits.watch(False)
-        asked={MAX_CHARGE:command.charge_w,
-               MAX_DISCHARGE:0 if command.mode in ('block_discharge','grid_charge') else command.discharge_w}
+        charge,discharge,shared=allowed(command)
+        asked={MAX_CHARGE:with_room(charge,limits.limit(MAX_CHARGE)) if shared else charge,MAX_DISCHARGE:discharge}
 
         def full(own):
             return limits.returned() and all(asked[address]>=cap for address,cap in self.caps(own).items())
@@ -490,8 +522,7 @@ class SigenergyModbus(BatteryDriver):
                 small=before is not None and abs(value-before)<STEP_W and value not in (0,cap)
                 words[address]=before if small else value
             return words
-        # A limit that blocks the battery is lifted, but nothing is touched for one that does not act.
-        if limits.users()[LIMITS_ACTIVE] or not full(limits.users()): limits.take_over(self._check)
+        if not full(limits.users()): limits.fill(self._check)
         limits.command(self._check,wanted)
 
     @plugin_operation('release')
