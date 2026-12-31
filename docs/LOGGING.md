@@ -250,7 +250,9 @@ wiederholt; `runtime` nennt die Ursache unter `details.reason` mit eigenem Hinwe
 `storage_mode` (Huawei: nicht „Eigenverbrauch maximieren“), `remote_block_unreadable`
 (Deye: Register 1100 liefert `0xFFFF`), `forcible_foreign` (fremde
 erzwungene Ladung/Entladung), `telemetry_missing` (kein gültiger Akkuzustand),
-`device_identity` (anderes Gerät am Anschluss) oder `power_limits_invalid`. Lehnt der
+`device_identity` (anderes Gerät am Anschluss), `external_control_off` (Kostal:
+Batteriesteuerung nicht auf „Extern über Protokoll (Modbus TCP)“), `device_group` (Kostal:
+Wechselrichter gehört zu einem Verbund) oder `power_limits_invalid`. Lehnt der
 Speicher ein von EOS geplantes Netzladen ab, weil „Laden aus dem Netz“ im Wechselrichter
 ausgeschaltet ist (`reason` `grid_charge_disabled`), läuft die Steuerung dagegen weiter:
 Sie hält den Ladestand (Entladesperre, PV-Laden bleibt möglich), und die Warnung
@@ -488,6 +490,12 @@ meldet „nicht verfügbar“), `scale_invalid` (Skalierungsfaktor außerhalb �
 oder `out_of_range` (unplausibler skalierter Wert), dazu Stufe `mppt`, Unit-ID und
 Registeradresse.
 
+Beim Kostal-Plugin `kostal_modbus` heißt `meter_position`, dass der Energiezähler im Hauszweig
+statt am Netzanschluss misst, und `sign_conflict`, dass die Richtung der AC-Leistung nicht zu PV-
+und Akkuleistung passt. Die Warnung `kostal_modbus battery_power_sign` erscheint einmal bis
+zum Neuladen der Integration, wenn Leistung und Strom des Akkus dreimal nacheinander
+entgegengesetzte Vorzeichen haben; das Plugin rechnet dann mit Strom mal Spannung.
+
 Das OCPP-Plugin protokolliert nach jeder Verbindung oder jedem Neustart der Wallbox
 das Ergebnis der automatischen Einrichtung als INFO `OCPP charge point setup`
 (Profilebene, Einheit, Remote Trigger und geänderte Konfigurationsschlüssel) und warnt,
@@ -700,7 +708,9 @@ If the state of a storage forbids a command, nothing is written and nothing is r
 (Huawei: not "Maximise self-consumption"), `remote_block_unreadable` (Deye: register 1100
 reads `0xFFFF`), `forcible_foreign` (a forced charge/discharge
 from elsewhere), `telemetry_missing` (no valid battery state), `device_identity` (another
-device at the connection) or `power_limits_invalid`. If the storage refuses a grid charge
+device at the connection), `external_control_off` (Kostal: battery control not set to
+"External via protocol (Modbus TCP)"), `device_group` (Kostal: the inverter belongs to a group
+of devices) or `power_limits_invalid`. If the storage refuses a grid charge
 planned by EOS because "Charge from grid" is off in the inverter (`reason`
 `grid_charge_disabled`), control keeps running instead: it holds the state of charge (no
 discharge, PV charging stays possible), and the warning `battery_grid_charge` (ID
@@ -827,6 +837,12 @@ If the `fronius_modbus` plugin lacks an MPPT power, `plugin_measurements_incompl
 names the cause per measurement: `not_implemented` (register reports "not
 available"), `scale_invalid` (scale factor outside -10 to +10) or `out_of_range`
 (implausible scaled value), with stage `mppt`, unit ID and register address.
+
+For the Kostal plugin `kostal_modbus`, `meter_position` means that the energy meter measures
+the house branch instead of the grid connection, and `sign_conflict` that the direction of the
+AC power does not match PV and battery power. The warning `kostal_modbus battery_power_sign`
+appears once until the integration is reloaded if power and current of the battery have opposite
+signs three times in a row; the plugin then calculates with current times voltage.
 
 After every connection or charger reboot, the OCPP plugin logs the result of its
 automatic setup at INFO as `OCPP charge point setup` (stack level, rate unit, remote

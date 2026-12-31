@@ -494,13 +494,13 @@ class Storages(SubentryCase):
     async def test_a_storage_is_chosen_by_its_maker_and_an_inverter_by_plain_names(self):
         form = await self.flow('storage').async_step_user()
         self.assertEqual([(row['value'], row['label']) for row in fields(form, 'maker').config['options']], [
-            ('deye', 'Deye'), ('fronius', 'Fronius'), ('huawei', 'Huawei'), ('sma', 'SMA'),
+            ('deye', 'Deye'), ('fronius', 'Fronius'), ('huawei', 'Huawei'), ('kostal', 'Kostal'), ('sma', 'SMA'),
             ('solaredge', 'SolarEdge'), ('victron', 'Victron'), ('other', 'Anderer Hersteller (über Home Assistant)')])
         self.assertEqual(form_fields(form)['maker'][0].default(), 'other')
         form = await self.flow('inverter').async_step_user()
         self.assertEqual([row['label'] for row in fields(form, 'plugin').config['options']],
                          ['Anderer Wechselrichter über Home Assistant', 'Deye (Modbus)', 'Fronius (Modbus)',
-                          'Huawei SUN2000 (Modbus)', 'SMA (Modbus)'])
+                          'Huawei SUN2000 (Modbus)', 'Kostal PLENTICORE, PIKO IQ (Modbus)', 'SMA (Modbus)'])
         self.assertEqual(form_fields(form)['plugin'][0].default(), 'generic')
         options = fields(await self.flow('storage', language='en').async_step_user(), 'maker').config['options']
         self.assertIn({'value': 'other', 'label': 'Another maker (through Home Assistant)'}, options)
@@ -669,6 +669,30 @@ class Storages(SubentryCase):
         # Another maker is never given the address of the SMA.
         _, form = await self.through_basics('storage', 'huawei_modbus')
         self.assertEqual(self.host_of(form), (None, None))
+
+    async def test_a_kostal_takes_its_address_from_home_assistant_and_asks_for_the_time_limit_of_its_control(self):
+        self.device('kostal_plenticore', 'Kostal', ('sensor', 'kostal_soc', 'battery', '%'))
+        entry = self.hass.config_entries.async_entries('kostal_plenticore')[-1]
+        self.hass.config_entries.async_update_entry(entry, data={'host': '192.0.2.20', 'password': 'secret'})
+        kostal = subentry_flows.REGISTRIES['battery']['kostal_modbus']
+        with patch('socket.create_connection') as connect, \
+                patch.object(kostal.plugin_class, 'nameplate', return_value=BatteryNameplate(10240, 6000, 6000, True)):
+            flow = self.flow('storage', topology=None)
+            form = await flow.async_step_user({'plugin': 'kostal_modbus'})
+            self.assertEqual((form['step_id'], self.host_of(form)), ('address', ('192.0.2.20', None)))
+            await flow.async_step_address({'host': '192.0.2.20'})
+            await flow.async_step_basics({'name': 'Keller', 'capacity_kwh': 10, 'charge_kw': 6, 'discharge_kw': 6})
+            await flow.async_step_measurements({'host': '192.0.2.20', 'inverter_values': {'grid_source': True}})
+            self.assertEqual(connect.call_args.args[0], ('192.0.2.20', 1502))
+            form = await flow.async_step_control_remote()
+            self.assertEqual({str(key): key.default() for key in form['data_schema'].schema},
+                             {'grid_charge_supported': False, 'command_timeout_s': 60})
+            form = await flow.async_step_control_remote({'grid_charge_supported': False, 'command_timeout_s': 10})
+            self.assertEqual(form['errors'], {'command_timeout_s': 'value_rejected'})
+            saved = await flow.async_step_control_remote({'grid_charge_supported': False, 'command_timeout_s': 90})
+        stored = saved['data']['parameters']
+        self.assertEqual((stored['remote_control'], stored['command_timeout_s'], saved['data']['topology']),
+                         (True, 90, 'hybrid'))
 
     async def test_every_storage_that_says_its_key_data_is_asked_for_its_address_first(self):
         huawei = subentry_flows.REGISTRIES['battery']['huawei_modbus']

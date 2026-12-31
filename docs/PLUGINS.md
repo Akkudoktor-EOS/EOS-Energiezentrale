@@ -17,6 +17,7 @@ wird die Tabelle angepasst.
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
+| Kostal PLENTICORE storage / Modbus TCP | `kostal_modbus` | Emulator | Hardwaretest steht aus |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
 | OCPP 1.6J – direct connection | `ocpp` | Emulator | Kein Hardwaretest dokumentiert |
 | Victron GX (Home Assistant official) | `victron_gx` | Simulierte Entitäten | Hardwaretest steht aus |
@@ -26,7 +27,7 @@ wird die Tabelle angepasst.
 | Generischer HA-Speicher / -Wechselrichter / -Wallbox | `generic` | Simulierte Entitäten | Verhalten hängt von den zugeordneten HA-Entitäten ab |
 | Schaltbare Steckdose (Ein/Aus, fester Ladestrom) | `switched_socket` | Simulierte Entitäten | Vorgesehen für ein mobiles Ladegerät an einer schaltbaren Steckdose, etwa Juice Booster an Sonoff POWR320D; Hardwaretest steht aus |
 
-Die PV-Varianten (nur lesend) von Fronius, Deye, Huawei und SMA teilen Verbindung und
+Die PV-Varianten (nur lesend) von Fronius, Deye, Huawei, SMA und Kostal teilen Verbindung und
 Messwerte mit dem jeweiligen Speicher-Plugin und haben denselben Teststand.
 
 Zusätzlich im Aufbau ist eine Anlage mit mehreren Systemen: Huawei SUN2000 (10 kWp,
@@ -812,6 +813,116 @@ Steuerung stammen aus Projekten wie evcc und Nutzerberichten, nicht aus einer SM
 Implementierung ist mit einem lokalen Geräteemulator geprüft. An einem Sunny Tripower Smart
 Energy (STP10.0-3SE-40) wurden Messwerte, Entladesperre, Entladegrenze, Netzladen und Freigabe
 jeweils kurz geprüft. Ein Dauerbetrieb und die anderen Bauarten stehen aus.
+
+## Kostal PLENTICORE über Modbus TCP
+
+Das Plugin `kostal_modbus` liest Kostal-Wechselrichter direkt vom Gerät. Auf Wunsch begrenzt es
+Laden und Entladen des Akkus und lädt ihn, getrennt erlaubt, aus dem Netz. Ab Werk ist beides aus,
+dann schreibt es keine Register.
+
+**Stand:** Bisher nur mit einem Geräteemulator geprüft, noch an keinem echten Gerät. Die Steuerung
+erst einschalten, wenn Ladestand und Leistungen mit der Anzeige des Wechselrichters übereinstimmen.
+
+- **Speicher / Hybrid-Wechselrichter → Kostal PLENTICORE:** Hybridwechselrichter mit Akku. Beim
+  Batteriewechselrichter PLENTICORE BI gibt es Messwerte und Grenzen, aber kein Netzladen.
+- **PV-Wechselrichter ohne Batterie → Kostal PLENTICORE, PIKO IQ:** nur lesend. Hat der
+  Wechselrichter doch einen Akku, sagt die Einrichtung das einmal an der Adresse.
+- **Nicht dabei:** PIKO CI und PIKO MP. Das Plugin erkennt das Gerät an Hersteller und Produktname
+  (Register 535 und 768) und liest bei anderen keine Messwerte (`device_identity`).
+
+**Voraussetzungen**
+
+1. Am Wechselrichter **Modbus TCP** einschalten (Weboberfläche, Einstellungen zu Modbus/SunSpec).
+2. Feste IP-Adresse im lokalen Netz.
+3. Für Netz- und Hauswerte ein Energiezähler **am Netzanschluss**. Misst er im Hauszweig, siehe
+   Messwerte.
+4. Nur zum Steuern: Der Installateur stellt mit seinem Service-Code in den Batterieeinstellungen die
+   Batteriesteuerung auf **Extern über Protokoll (Modbus TCP)** und das Zeitlimit auf 60 s. Steht sie
+   anders, schreibt das Plugin nicht und meldet `external_control_off`.
+5. Nur zum Steuern: **ein einziger Regler**. evcc und andere Steuerungen dürfen denselben Akku nicht
+   steuern. Nach Nutzerberichten schreibt auch der KOSTAL Smart Energy Meter eigene Grenzen, solange
+   der Wechselrichter in ihm eingerichtet ist.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Wechselrichters. Liest die Home-Assistant-Integration `kostal_plenticore` das Gerät schon, übernimmt die Einrichtung dessen Adresse. |
+| `port` | Modbus-TCP-Port, Vorgabe 1502. |
+| `unit_id` | Modbus-Adresse des Geräts, Vorgabe 71. |
+| `grid_meter_enabled` | Netz- und Hauswerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+| `remote_control` | Nur Speicher: Steuerung erlauben, Vorgabe aus. |
+| `grid_charge_supported` | Nur Speicher, nur mit `remote_control`: Laden aus dem Netz erlauben, Vorgabe aus. |
+| `command_timeout_s` | Nur Speicher, nur mit `remote_control`: das am Wechselrichter eingestellte Zeitlimit in Sekunden (30 bis 600), Vorgabe 60. Es ist über Modbus nicht lesbar und **muss mit dem Gerät übereinstimmen**. |
+
+Bei einem Speicher fragt die Einrichtung zuerst die Adresse und liest dann Größe, größte Lade- und
+Entladeleistung und die Bauart vom Gerät. Lässt sich der Zähler gerade sicher dem Netzanschluss
+zuordnen, ist **Misst den Netzanschluss** vorgeschlagen.
+
+**Messwerte**
+
+| Wert | Register |
+| --- | --- |
+| PV-Leistung | 1066; fehlt es (ältere Software), 260 + 270, ohne Akku auch 280. 0 W beim PLENTICORE BI |
+| AC-Leistung | 172 |
+| Netzleistung | 252 |
+| Ladestand | 514 |
+| Akkuleistung | 582, geprüft mit Akkustrom (200) und Akkuspannung (216) |
+| Höchstwerte des Akkus | 1076 (Laden), 1078 (Entladen); meldet er 0 W, gilt die Nennleistung des Wechselrichters (531) |
+
+- Kostal dokumentiert das Vorzeichen des Akkustroms, aber nicht das der Akkuleistung. Widersprechen
+  sich beide, rechnet das Plugin mit Strom mal Spannung und vermerkt das einmal im Log.
+- Passt die Richtung der AC-Leistung nicht zu PV- und Akkuleistung, fehlt der Wert
+  (`sign_conflict`).
+- Wo der Zähler sitzt, ist nicht lesbar. Zeigt er bei mindestens 300 W AC-Leistung genau den
+  Hausverbrauch, misst er im Hauszweig: Dann fehlen Netz- und Hausleistung (`meter_position`), und
+  das Haus braucht eine andere Netzquelle.
+- Speist ein weiterer Erzeuger ein, etwa ein Balkonkraftwerk, gehört er als eigener
+  PV-Wechselrichter in die Geräteliste, sonst fehlt seine Leistung im Hausverbrauch.
+
+**Steuerung** (nur Speicher, `remote_control`)
+
+| Befehl | Wirkung |
+| --- | --- |
+| Grenzen | Größte Ladeleistung (1038) und Entladeleistung (1040); innerhalb davon regelt der Wechselrichter selbst auf Eigenverbrauch. Volle Leistung braucht keinen Befehl. |
+| Entladen sperren | Entladeleistung 0 W, Laden bleibt möglich |
+| Netzladen | Nur mit `grid_charge_supported`: Sollwert der Akkuleistung (1034, negativ = Laden). Sonst sperrt die Steuerung stattdessen das Entladen und meldet das. |
+| Freigabe | Einmal volle Grenzen oder Sollwert 0 W, danach schreibt das Plugin nichts mehr |
+
+- Das Plugin wiederholt seine Befehle alle 15 s, bei einem Zeitlimit unter 45 s öfter, und sendet
+  Änderungen ab 100 W sowie von und auf 0 W sofort.
+- **Bei einem Ausfall regelt der Wechselrichter wieder selbst:** Ohne neuen Befehl enden Grenzen und
+  Netzladen mit dem eingestellten Zeitlimit. Nutzer berichten von einzelnen Geräten der ersten und
+  zweiten Generation, die danach nicht oder erst nach Minuten zur eigenen Regelung zurückkehrten.
+- **Pause beim Wechsel zwischen Grenzen und Netzladen:** Jeder Befehl verlängert auch den vorigen.
+  Deshalb schreibt das Plugin beim Wechsel für Zeitlimit + 5 s nichts, mit der Vorgabe also gut eine
+  Minute. Das ist kein Fehler und wird nicht gemeldet.
+  - Vor einem Netzladen laufen die bisherigen Grenzen aus, danach regelt der Wechselrichter einige
+    Sekunden selbst.
+  - Nach einem Netzladen steht der Akku bei 0 W, bis das Zeitlimit abgelaufen ist. Danach regelt der
+    Wechselrichter einige Sekunden selbst und **kann dabei entladen, auch wenn EOS das Entladen
+    sperrt**. Erst dann gelten die neuen Grenzen.
+- Ob eine Grenze wirkt, prüft das Plugin an der Akkuleistung: Liegt sie 120 s lang mehr als 300 W
+  darüber, meldet es `readback_mismatch`. Nutzer berichten, dass ein PLENTICORE G3 trotz Sperre mit
+  130 bis 260 W weiter entlädt; das bleibt darunter. Ebenso berichten sie, dass die Entladesperre an
+  einem G2 zeitweise auch das Laden aus PV verhinderte.
+- Lädt der Akku beim Netzladen 180 s lang nicht (unter 95 % Ladestand), beendet das Plugin den
+  Versuch. Danach hält die Steuerung den Ladestand und meldet das. Das Plugin versucht es nach
+  15 Minuten erneut, nach drei Fehlschlägen in Folge erst nach dem Neuladen der Integration.
+- In Dänemark und zeitweise in Österreich sperrt der Wechselrichter laut Kostal den Sollwert 1034.
+  Dort ist kein Netzladen möglich; die Grenzen sind davon nicht betroffen.
+- Erkennt das Plugin beim Wiederholen eine fremde Steuerung, schreibt es nicht und meldet
+  `forcible_foreign`: wenn jemand seine Grenzen auf 0 W oder einen höheren Wert geändert oder seinen
+  Sollwert ersetzt hat oder der Akku einem fremden Sollwert folgt. Nicht jede fremde Änderung ist so
+  zu erkennen.
+- Ein Wechselrichter in einem Verbund mehrerer Geräte (Register 1545) lässt sich nur lesen; ein Befehl
+  endet mit `device_group`.
+- Ob der Wechselrichter die drei Register dauerhaft speichert, sagt Kostal nicht. Der Schreibmonitor
+  zählt sie deshalb mit und warnt im Log, weil sie öfter als 48 Mal am Tag kommen.
+
+Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.
+
+Quellen: Kostal, „Interface description MODBUS (TCP) & SunSpec with control information“, Revision
+2.10. Die Wahl der Steuerregister und die Pause beim Wechsel folgen
+[evcc](https://github.com/evcc-io/evcc) (MIT).
 
 ## SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant
 
