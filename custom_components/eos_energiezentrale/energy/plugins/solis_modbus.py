@@ -684,8 +684,7 @@ class SolisModbus(BatteryDriver):
         try: return self.connection.check_dispatch()
         except ModbusError as error:
             # What still runs there ends by itself; the mark stays until the inverter shows that.
-            refuses=error.reason=='remote_control_unsupported' and not isinstance(error,DeviceReadError)
-            if refuses and self.current is not None: self._forget()
+            if error.reason=='remote_control_unsupported' and self.current is not None: self._forget()
             raise
 
     def _wait(self):
