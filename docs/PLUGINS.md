@@ -897,16 +897,17 @@ Das Plugin nutzt den Passiv-Modus von SOFAR (0x1110 = 3). Darin regelt der Wechs
   Passiv-Modus. War die Merkdatei nicht lesbar, sind die alten Werte unbekannt: Dann beendet die Freigabe nur den
   Passiv-Modus und schaltet das Zeitlimit aus (SOFARs Werkseinstellung). Hat inzwischen ein anderes Programm den
   Passiv-Modus mit eigenem Zeitlimit übernommen, lässt die Freigabe alles, wie es ist.
-- **Bestätigt, aber nicht ausgeführt:** Zeigt das Gerät einen zurückgegebenen Wert nach 90 s nicht, schreibt das
-  Plugin ihn noch zweimal und danach nur noch alle 6 Stunden. Ein Logger, der Werte verspätet zeigt, kann die
-  Bestätigung bis zu 90 s verzögern. Das Zeitlimit gibt das Plugin erst zurück, wenn der Passiv-Modus beendet ist. So
-  endet er notfalls von selbst.
+- **Bestätigt, aber nicht ausgeführt:** Zeigt das Gerät einen zurückgegebenen Wert nach 6 Minuten nicht, schreibt
+  das Plugin ihn erneut, höchstens zweimal. Danach meldet es das nur noch: Vielleicht wurde der Wert inzwischen am
+  Gerät geändert. Ein Logger, der Werte verspätet zeigt, kann die Bestätigung um Minuten verzögern. Das Zeitlimit
+  gibt das Plugin erst zurück, wenn der Passiv-Modus beendet ist. So endet er notfalls von selbst.
 - **Verspätete Anzeige:** Datenlogger zeigen eine Einstellung manchmal erst später. Es gilt deshalb zunächst, was der
-  Wechselrichter bestätigt hat. Zeigt er nach 90 s etwas anderes, sendet das Plugin den Befehl erneut, beim dritten
+  Wechselrichter bestätigt hat. Zeigt er nach 6 Minuten etwas anderes, sendet das Plugin den Befehl erneut, beim dritten
   Mal innerhalb einer Stunde gibt es auf (`forcible_foreign` oder `readback_mismatch`). Antwortet der Logger nur mit
   0 oder 65535, fragt es noch einmal nach.
 - Lehnt das Gerät eine weitere Grenze ab, gilt die weiteste, die es bisher angenommen hat. Mehr versucht das Plugin
-  erst wieder, wenn die Grenze den Akku gerade bremst. Eine engere Grenze gilt sofort; lehnt das Gerät auch die ab,
+  erst wieder, wenn die Grenze den Akku gerade bremst: zuerst mit dem nächsten Befehl, nach jeder weiteren Ablehnung
+  etwas später, höchstens nach 60 s. Eine engere Grenze gilt sofort; lehnt das Gerät auch die ab,
   schaltet sich die Steuerung ab.
 - **Schreibzugriffe:** Ob der Wechselrichter diese Einstellungen dauerhaft speichert und wie oft er das verträgt, sagt
   SOFAR nicht; der Schreibmonitor zählt sie mit. Änderungen unter 100 W schreibt das Plugin nicht, Änderungen unter
@@ -915,7 +916,8 @@ Das Plugin nutzt den Passiv-Modus von SOFAR (0x1110 = 3). Darin regelt der Wechs
   einem sehr wechselhaften Tag rund 440 bei 60 s Regeltakt und rund 1400 bei 10 s. In einer Gruppe daher einen langen
   Regeltakt wählen.
 - Ob ein Befehl wirkt, prüft das Plugin an der Akkuleistung: Liegt sie 150 s ohne Unterbrechung mehr als 300 W
-  außerhalb des Bereichs, meldet es `readback_mismatch`.
+  außerhalb des Bereichs, sendet es alles noch einmal, höchstens zweimal in einer Stunde. Hilft das nicht, schaltet
+  sich die Steuerung ab (`readback_mismatch`).
 
 **Netzladen**
 
