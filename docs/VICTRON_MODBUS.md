@@ -107,7 +107,8 @@ Der ältere Steuerpfad verwendet Register **2700**, mit ganzzahligen Sollwerten
 von **−32768 bis 32767 W**. Auch der native Rückgabesollwert muss in diesen Bereich
 passen; andernfalls wird die Steuerung vor dem ersten Schreiben abgelehnt
 (`legacy_setpoint_range`). Es gibt keine stille Begrenzung oder Rundung auf
-das gröber aufgelöste Register 2703. Geänderte alte Sollwerte werden dauerhaft
+das gröber aufgelöste Register 2703. Ausnahme: Der feste Sollwert beim Netzladen wird auf
+32767 W begrenzt, siehe [Grenzfälle beim Netzladen](#grenzfälle-beim-netzladen). Geänderte alte Sollwerte werden dauerhaft
 gespeichert und können Flash-Schreibzugriffe und VRM-Protokollierung verursachen;
 unveränderte Werte werden nicht erneut geschrieben. `legacy_persistent_setpoint`
 weist im Backend einmal pro Plugin-Instanz darauf hin. Ein Update auf 3.50 oder
@@ -203,6 +204,12 @@ Vor Venus OS 3.50 fasst Register 2700 höchstens 32767 W; ein höherer erlaubter
 begrenzt. Kann der Akku nicht laden (voll, oder die Leistung reicht nicht für 1 A), bleibt der Sollwert
 bei Netzbezug des Hauses 0 W. In einer Speichergruppe gilt weiter der berechnete Sollwert, denn
 mehrere Speicher mit demselben Ziel würden gegeneinander regeln.
+
+Bei DC-gekoppelter PV gilt der Ladestrom in 2705 über DVCC auch für die Solarladeregler. Liefert die
+PV beim Netzladen mehr, als der Akku laden darf, kann der GX die Solarladeregler drosseln, und das Haus
+bezieht Strom aus dem Netz. Ist am GX die Einspeisung von DC-PV-Überschuss eingeschaltet, begrenzt DVCC
+die Solarladeregler nach dem Quelltext von Venus OS nicht. Beides ist an einer Anlage mit DC-PV noch
+nicht gemessen.
 
 Bei jedem Befehl senkt das Plugin zuerst Grenzen, schreibt dann den Sollwert und erhöht Grenzen
 zuletzt. Bricht ein Befehl dazwischen ab, trifft so nie der hohe Sollwert des Netzladens auf eine
@@ -352,7 +359,8 @@ operations fail with `firmware_legacy_opt_in_required`; telemetry remains availa
 Legacy control uses persistent register 2700 in whole watts (−32768 to 32767).
 The target and native return value are checked before changing any limits;
 overflow fails with `legacy_setpoint_range`, without clamping, wrapping or
-coarse rounding through register 2703. Unchanged values are not rewritten.
+coarse rounding through register 2703. Exception: the fixed setpoint while charging from
+the grid is limited to 32767 W, see below. Unchanged values are not rewritten.
 Changed legacy setpoints can cause flash writes and VRM logging; the backend
 logs `legacy_persistent_setpoint` once per plugin instance. Venus OS 3.50 and
 newer continue to use volatile 32-bit registers 2716/2717. They belong to the GX
@@ -425,6 +433,12 @@ house imports. In a storage group the calculated setpoint still applies, as seve
 the same target would work against each other. Every command lowers limits first, then writes the
 setpoint and raises limits last, so an interrupted command never leaves the high setpoint of a
 grid charge together with a charge limit that was just raised.
+
+With DC-coupled PV, the charge current in 2705 also applies to the solar chargers through DVCC. If
+the PV delivers more than the battery may charge while charging from the grid, the GX can throttle
+the solar chargers and the house imports from the grid. With feed-in of DC PV excess enabled on the
+GX, DVCC does not limit the solar chargers according to the Venus OS source. Neither has been
+measured on an installation with DC PV yet.
 
 Telemetry uses 16-bit registers: battery/grid power per phase must be strictly
 inside −32768…32766 W, PV/consumption below 65534 W per phase. Endpoints, including
