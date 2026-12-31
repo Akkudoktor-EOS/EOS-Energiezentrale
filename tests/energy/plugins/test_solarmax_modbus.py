@@ -1,5 +1,5 @@
 """SolarMax MAX.STORAGE: measurements, resting and releasing over a local Modbus TCP emulator."""
-from contextlib import contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -11,11 +11,12 @@ from custom_components.eos_energiezentrale.energy.plugins._transport import modb
 from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_tcp import ModbusError
 from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryCommand
 from custom_components.eos_energiezentrale.energy.sdk.failures import (
-    DeviceReadError, GridChargeUnavailable, PluginParameterError, brief_device_failure,
+    DeviceReadError, GridChargeUnavailable, PluginParameterError, brief_device_failure, pauses_control,
 )
 
 from helpers.common import NOW
 from helpers.solarmax_modbus import LIFE_SIGN, SETPOINT, restarted, solarmax
+from helpers.storage_group import storage_group
 
 FREE, REST = BatteryCommand('limits', 8000, 8000), BatteryCommand('limits')
 HOLD = BatteryCommand('block_discharge', 8000, 0)
@@ -225,13 +226,13 @@ def test_a_power_left_by_another_control_never_takes_effect(empty):
     (BatteryCommand('limits', 7900, 7900), -9000, True), (BatteryCommand('limits', 7899, 7899), -9000, False),
     (BatteryCommand('limits', 7900, 7900), None, True), (BatteryCommand('limits', 7899, 8000), None, False),
     (BatteryCommand('limits', 8000, 7899), None, False),
-    # Without a charge the demand may be only the share of this storage in a group.
-    (BatteryCommand('limits', 0, 2000), 2000, False), (BatteryCommand('limits', 0, 7900), 2000, True),
-    (BatteryCommand('limits', 1, 2000), 2000, True),
+    (BatteryCommand('limits', 0, 2000), 2000, True), (BatteryCommand('limits', 0, 2000), 2101, False),
     (REST, 1000, False), (REST, -1000, False), (REST, 0, False)])
 def test_a_limit_becomes_the_state_that_stays_within_it(command, need, free):
     with controlled() as rig:
         rig.send(REST)
+        # A storage on its own is read before every command.
+        rig.driver.read({}, NOW)
         assert rig.send(needing(need, command)) == (FREED if free else SECOND)
 
 
@@ -246,15 +247,22 @@ def supporting(watts, need, charge=0, discharge=8000):
     return BatteryCommand('limits', charge, discharge, net_demand_w=need, required_discharge_w=watts)
 
 
-def test_a_discharge_the_control_relies_on_is_refused_while_the_storage_has_to_rest():
+# Little demand, a car that does not draw its power yet, nothing known of the demand, a little more than allowed.
+@pytest.mark.parametrize('command', [supporting(150, 150), supporting(450, -930), supporting(150, None),
+                                     supporting(500, 1000, 8000, 800)])
+@pytest.mark.parametrize('before', [FREE, HOLD])
+def test_for_a_car_the_storage_only_has_to_regulate_itself(before, command):
     with controlled(need=150) as rig:
-        rig.send(HOLD)
-        # Too little to end a rest, more than allowed, and more than the battery can give.
-        for command in (supporting(150, 150), supporting(150, None), supporting(500, 1000, 8000, 800),
-                        supporting(8001, 9000, 0, 9000)):
-            unconfirmed(lambda command=command: rig.send(command))
-            assert not rig.server.writes
-        assert rig.send(supporting(300, 300)) == FREED and not rig.send(supporting(150, 150))
+        rig.send(before)
+        assert rig.send(command) == FREED * (before is HOLD) and rig.server.battery == 150
+
+
+@pytest.mark.parametrize('before', [FREE, HOLD])
+def test_a_discharge_of_more_than_the_battery_can_give_is_refused(before):
+    with controlled(need=150) as rig:
+        rig.send(before)
+        unconfirmed(lambda: rig.send(supporting(8001, 9000, 0, 9000)))
+        assert not rig.server.writes
 
 
 def test_a_discharge_the_control_relies_on_does_not_wait_for_the_end_of_a_rest():
@@ -262,6 +270,9 @@ def test_a_discharge_the_control_relies_on_does_not_wait_for_the_end_of_a_rest()
         for _ in range(3):
             rig.send(HOLD)
             assert rig.send(supporting(500, 500, 8000, 500)) == FREED and rig.server.battery == 500
+            rig.send(HOLD)
+            # Nor for a little, which the house may no longer need with the next command.
+            assert rig.send(supporting(20, 20, 0, 500)) == FREED
 
 
 def test_a_storage_that_regulates_itself_goes_on_until_it_would_break_the_limit():
@@ -302,18 +313,44 @@ def test_a_planned_charge_from_the_grid_is_refused_without_a_request():
         assert not rig.server.requests
 
 
-@pytest.mark.parametrize('state,brief', [(0, True), (2, False), (3, False)])
-def test_a_storage_with_a_warning_or_a_fault_gets_no_command_but_is_released(state, brief):
+def paused(rig, command=HOLD):
+    """The command is refused without a write, so that control pauses; returns the cause."""
+    with pytest.raises(ModbusError) as failure:
+        rig.send(command)
+    assert pauses_control(failure.value) and brief_device_failure(failure.value) and not rig.server.writes
+    return str(failure.value)
+
+
+@pytest.mark.parametrize('state,cause', [(0, 'Empty answer'), (2, 'The storage reports a warning or a fault'),
+                                         (3, 'The storage reports a warning or a fault')])
+def test_a_storage_with_a_warning_or_a_fault_gets_no_command_but_is_released(state, cause):
     with controlled() as rig:
         rig.send(HOLD)
         rig.server.state = state
         rig.driver.read({}, NOW)
-        for command in (HOLD, FREE):
-            with pytest.raises(ModbusError) as failure:
-                rig.send(command)
-            assert brief_device_failure(failure.value) is brief and not rig.server.writes
-            assert brief or failure.value.reason == 'telemetry_missing'
+        assert paused(rig) == paused(rig, FREE) == cause
         assert rig.release() == FREED
+
+
+def test_only_a_fault_that_stays_switches_control_off():
+    with controlled() as rig:
+        for _ in range(2):
+            rig.server.state = 3
+            for _ in range(plugin.FAULT_S // 60):
+                paused(rig)
+                rig.wait(60, step=60)
+            with pytest.raises(ModbusError) as failure:
+                rig.send(HOLD)
+            assert failure.value.reason == 'telemetry_missing' and not pauses_control(failure.value)
+            # Another one after a while, or after the storage was seen without a fault, is a new one.
+            rig.wait(plugin.FAULT_GAP_S, step=plugin.FAULT_GAP_S)
+        paused(rig)
+        rig.server.state = 1
+        rig.send(FREE)
+        rig.server.state = 3
+        rig.wait(60, step=60)
+        paused(rig)
+        assert rig.driver.connection.fault[0] == rig.driver.connection.fault[1]
 
 
 # Connectivity+
@@ -363,16 +400,34 @@ def test_another_device_gets_no_command_and_has_to_show_connectivity_plus_itself
                                       (500, 0, plugin.LIFE[0]), (0, 500, plugin.LIFE[1])])
 @pytest.mark.parametrize('held', [False, None])
 def test_a_storage_driven_by_another_control_is_left_alone(settings, held):
-    with controlled(settings=settings) as rig:
+    with controlled(settings=settings, patience=1000) as rig:
         rig.driver.limits_held = held
-        # Without a mark of this plugin its own life sign is that of another Home Assistant.
-        foreign = held is False or settings[:2] != (0, 0) or settings[2] not in plugin.LIFE
+        own = settings[:2] == (0, 0) and settings[2] in plugin.LIFE
+        foreign = held is False or not own
+        if own and foreign:
+            # Without a mark of this plugin its own life sign is that of another Home Assistant, unless it soon lapses.
+            assert paused(rig) == 'The storage still has a life sign'
+            rig.wait(plugin.LAPSED_S)
+            paused(rig, FREE)
+            rig.wait(1, step=1)
         for command in (FREE, HOLD) if foreign else ():
             with pytest.raises(ModbusError) as failure:
                 rig.send(command)
             assert failure.value.reason == 'forcible_foreign'
         assert rig.release() == ([] if foreign else FREED)
         assert rig.driver.limits_held is False
+
+
+def test_at_a_new_address_a_rest_from_before_lapses_and_control_goes_on():
+    with controlled(settings=(0, 0, plugin.LIFE[1]), need=300) as rig:
+        for _ in range(6):
+            paused(rig)
+            rig.wait(10)
+        rig.wait(10)
+        assert rig.send(HOLD) == FIRST and rig.server.battery == 0
+        # The next one is new again.
+        rig.driver.limits_held = False
+        paused(rig)
 
 
 @pytest.mark.parametrize('register,value', [(LIFE_SIGN, 7), (SETPOINT, 700), (SETPOINT + 1, 65535)])
@@ -738,3 +793,171 @@ def test_the_write_monitor_gets_the_name_and_value_of_every_write():
         rig.send(HOLD)
         rig.release()
         assert written == [('power_setpoint', 0)] * 2 + [('life_sign', plugin.LIFE[0]), ('life_sign', 0)]
+
+
+# In a group, and with a car
+
+def shared(most, need, mode='limits', charge=0):
+    """What a group sends to one of its storages: the share of the demand, but the whole surplus."""
+    return BatteryCommand(mode, charge, most, net_demand_w=need)
+
+
+@contextmanager
+def together(count=2, **options):
+    """``count`` equal storages at one meter, driven by the whole controller."""
+    with ExitStack() as stack:
+        devices = [stack.enter_context(solarmax(grid_meter_enabled=False, **CONTROL)) for _ in range(count)]
+        yield stack.enter_context(storage_group(
+            'solarmax_modbus', devices, lambda server: server.battery,
+            lambda server, watts: setattr(server, 'need', watts), modules=(plugin, modbus_device),
+            parameters=CONTROL, most=8000, **options))
+
+
+def test_a_share_is_known_by_the_rest_before_it_that_is_not_followed_by_a_reading():
+    with controlled(need=1000) as rig:
+        # The first rest is carried out, and ended at once.
+        assert rig.send(REST) == FIRST and rig.send(shared(500, 500)) == FREED
+        for command in (shared(700, 1500), shared(500, 500), shared(0, -900, charge=450), shared(60, 60)):
+            rig.driver.read({}, NOW)
+            assert not rig.send(REST) and not rig.send(command) and rig.server.battery == 1000
+        # Without a new direction the group sends only the shares.
+        rig.driver.read({}, NOW)
+        assert not rig.send(shared(700, 1500))
+
+
+def test_a_rest_the_plan_asks_for_is_carried_out_in_a_group_too():
+    with controlled(need=1000) as rig:
+        rig.send(REST)
+        rig.send(shared(500, 500))
+        rig.driver.read({}, NOW)
+        assert not rig.send(needing(900, REST)) and rig.send(needing(900, REST)) == FIRST
+        for turn in range(3):
+            rig.driver.read({}, NOW)
+            assert rig.send(needing(900, REST)) == (FIRST[2:] if turn % 2 else SECOND) and rig.server.battery == 0
+        # It ends with the next share, without a wait although it is not the first one.
+        for _ in range(3):
+            rig.driver.read({}, NOW)
+            assert rig.send(REST) in (FIRST[2:], SECOND) and rig.send(shared(500, 500)) == FREED
+            rig.driver.read({}, NOW)
+            assert not rig.send(REST) and rig.send(REST) == FIRST
+
+
+def test_the_rest_before_the_first_share_ends_whatever_the_house_needs():
+    with controlled() as rig:
+        # Not long ago a rest was ended.
+        rig.send(HOLD)
+        rig.send(FREE)
+        rig.driver.read({}, NOW)
+        assert rig.send(REST) == FIRST and rig.send(shared(0, -50, charge=25)) == FREED
+
+
+def test_a_surplus_after_a_block_waits_in_a_group_too():
+    with controlled() as rig:
+        rig.send(REST)
+        rig.send(shared(500, 500))
+        for _ in range(2):
+            rig.driver.read({}, NOW)
+            rig.send(HOLD)
+            rig.driver.read({}, NOW)
+            rig.send(REST)
+            rig.send(shared(0, -900, charge=450))
+            assert rig.driver.resting
+            # A car that waits for the battery does not.
+            rig.driver.read({}, NOW)
+            assert rig.send(shared(500, -800)) == FREED
+
+
+def test_a_house_that_needs_exactly_nothing_changes_nothing_in_a_group():
+    with controlled(need=1000) as rig:
+        rig.send(REST)
+        rig.send(shared(500, 500))
+        nothing = needing(0, REST)
+        rig.driver.read({}, NOW)
+        assert not rig.send(nothing) and not rig.send(nothing)
+        rig.driver.read({}, NOW)
+        rig.send(needing(900, REST))
+        rig.send(needing(900, REST))
+        for _ in range(8):
+            rig.driver.read({}, NOW)
+            rig.wait(10, step=10)
+            rig.send(nothing)
+            assert rig.driver.resting and rig.server.battery == 0
+
+
+def test_a_share_that_may_be_gone_again_with_the_next_command_waits():
+    with controlled() as rig:
+        rig.send(REST)
+        rig.send(shared(500, 500))
+        rig.send(HOLD)
+        assert rig.send(shared(plugin.SHARE_W - 1, plugin.SHARE_W - 1)) == SECOND
+        rig.wait(plugin.CHANGE_S - 10, shared(20, 20))
+        assert rig.driver.resting and rig.send(shared(plugin.SHARE_W, plugin.SHARE_W)) == FREED
+
+
+def test_in_a_group_a_block_of_the_discharge_holds():
+    with controlled(need=1000) as rig:
+        rig.send(REST)
+        rig.send(shared(500, 500))
+        for command in (HOLD, shared(2500, 500, 'block_discharge', 2500), shared(0, 500)):
+            for share, power in ((command, 0), (shared(500, 500), 1000)):
+                rig.driver.read({}, NOW)
+                rig.send(REST)
+                rig.send(share)
+                assert rig.server.battery == power
+
+
+def test_a_storage_on_its_own_is_never_taken_for_one_of_a_group():
+    with controlled(need=1000) as rig:
+        for command in (REST, needing(1000, BatteryCommand('limits', 8000, 700)), HOLD, REST, FREE, REST):
+            rig.driver.read({}, NOW)
+            rig.send(command)
+        rig.release()
+        rig.send(needing(1000, BatteryCommand('limits', 8000, 700)))
+        assert not rig.driver.grouped
+
+
+@pytest.mark.parametrize('house,pv', [(250, 0), (1000, 0), (5000, 0), (300, 700), (300, 1500), (300, 4000),
+                                      (500, 6000)])
+def test_two_storages_are_never_worse_than_without_control(house, pv):
+    with together() as group:
+        group.run(300, house, pv)
+        assert group.imported < 2 and group.exported < 2 and max(group.writes) <= 4
+
+
+def test_two_storages_follow_every_change_without_a_write():
+    with together() as group:
+        for house, pv in ((250, 0), (300, 4000), (5000, 0), (2000, 1990), (2000, 2010), (700, 3000), (3000, 500)) * 2:
+            group.run(60, house, pv)
+        assert group.imported < 5 and group.exported < 5 and max(group.writes) <= 4
+
+
+@pytest.mark.parametrize('mode,charging', [('NON_EXPORT', True), ('IDLE', False)])
+def test_two_storages_keep_what_the_plan_blocks(mode, charging):
+    with together(mode=mode) as group:
+        group.run(60, 1000)
+        assert group.powers == [0, 0]
+        group.run(300, 300, 2300)
+        assert group.powers == ([-1000, -1000] if charging else [0, 0])
+        group.run(60, 1000)
+        assert group.powers == [0, 0]
+
+
+@pytest.mark.parametrize('count', [1, 2])
+def test_a_car_goes_on_charging_with_the_support_of_the_battery(count):
+    with together(count, car=True) as group:
+        group.run(900, 300, 1100)
+        assert group.app.armed and group.starts == 1 and group.box['on']
+        assert group.charged > 300 and group.imported < 2 and max(group.writes) <= 4
+
+
+@pytest.mark.parametrize('count', [1, 2])
+def test_a_short_fault_only_pauses_control(count):
+    with together(count, mode='NON_EXPORT') as group:
+        group.tolerant = True
+        group.run(60, 800)
+        group.servers[0].state = 3
+        group.run(60, 800)
+        assert not group.app.armed and set(group.failures) == {'invalid_response'}
+        group.servers[0].state = 1
+        group.run(90, 800)
+        assert group.app.armed and group.powers == [0] * count

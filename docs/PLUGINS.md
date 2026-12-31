@@ -1328,13 +1328,18 @@ zwei Zustände: Der Speicher **regelt selbst** auf Eigenverbrauch, oder er **ruh
 | Entladen sperren | Bei PV-Überschuss regelt der Speicher selbst und lädt, sonst ruht er |
 | Laden sperren | Braucht das Haus mehr, als die PV liefert, regelt der Speicher selbst und entlädt, sonst ruht er |
 | Grenze dazwischen | Speicher regelt selbst, solange er die Grenze dabei höchstens um 100 W überschreitet, sonst ruht er |
-| Mehrere Speicher, Entladen begrenzt | Der Speicher ruht: Er würde sonst den ganzen Bedarf des Hauses decken, nicht nur seinen Anteil |
-| Akku hilft beim Autoladen | Nur wenn der Speicher dabei selbst regeln darf, sonst lehnt das Plugin den Befehl ab (`not_acknowledged`) |
+| Akku hilft beim Autoladen | Speicher regelt selbst und gleicht aus, was der PV fehlt |
 | Laden aus dem Netz | Nicht angeboten, siehe unten |
 
 - **Ruhen beginnt sofort.** Solange das Entladen begrenzt ist, endet es höchstens alle 2 Minuten, und bei einer Sperre
   erst ab 200 W Überschuss oder Bedarf. Darf der Akku frei entladen, endet es sofort. Im Ruhen lädt der Akku auch nicht
   aus der eigenen PV. Ist der Bedarf des Hauses nicht bekannt, ruht der Speicher bei jeder Sperre.
+- **In Gruppen** mit anderen Speichern folgt der Speicher seinem Zähler und damit dem ganzen Haus. Seinen Anteil kann er
+  nicht einhalten, und den Gesamtbedarf kennt er nicht. Er regelt deshalb selbst, sobald er laden oder entladen darf,
+  und ruht nur bei einer Sperre. Eine Teilgrenze beim Entladen wirkt in der Gruppe also nicht.
+- **Akku hilft beim Autoladen:** Das eigene Laden lässt sich dabei nicht zugleich sperren: Bleibt kurz Überschuss, etwa
+  bis das Auto anläuft, lädt der Akku damit. Verlangt die Steuerung mehr als die eingetragene Entladeleistung, lehnt das
+  Plugin den Befehl ab (`not_acknowledged`).
 - **Lebenszeichen:** Der Speicher ruht nur, solange sich Register 142 laufend ändert. Das Plugin schreibt es in jedem
   Regeltakt, also alle 2,6 bis 11 Sekunden.
 - **Leere Antworten:** Nur Nullen in 140 bis 142 können stimmen oder eine leere Antwort sein. Das Plugin fragt bis zu
@@ -1348,10 +1353,15 @@ zwei Zustände: Der Speicher **regelt selbst** auf Eigenverbrauch, oder er **ruh
   die Freigabe sichtbar (`not_acknowledged`) und wird wiederholt. Erledigt ist sie erst, wenn das Gerät sie annimmt oder
   mehr als 60 Sekunden nach dem letzten Lebenszeichen keines mehr zeigt.
 - **Wirkung:** Bleibt die Akkuleistung beim Ruhen 150 s lang über 300 W, schaltet sich die Steuerung ebenfalls ab.
-- **Warnung oder Fehler am Gerät** (Register 103): Das Plugin schreibt nichts, und die Steuerung schaltet sich ab
-  (`telemetry_missing`). Einen vom Verkäufer abgeschalteten Speicher schaltet es nicht wieder ein.
+- **Warnung oder Fehler am Gerät** (Register 103): Das Plugin schreibt nichts, und die Steuerung pausiert. Endet die
+  Störung, macht sie von selbst weiter; nach etwa 25 Minuten schaltet sie sich ab (`telemetry_missing`). Einen vom Verkäufer
+  abgeschalteten Speicher schaltet es nicht wieder ein.
 - **Nur ein Regler:** Steht in 142 ein fremder Wert oder neben dem eigenen eine Leistung, schaltet sich die Steuerung mit
   `forcible_foreign` ab und lässt die fremde Einstellung stehen, auch bei der Freigabe. Geprüft wird das vor jedem Befehl.
+- **Neue IP-Adresse oder verlorene Merkwerte:** Ein Lebenszeichen, das das Plugin sich nicht gemerkt hat, kann sein
+  eigenes von vorher sein. Es schreibt dann nichts, und die Steuerung pausiert, bis das Lebenszeichen abgelaufen ist.
+  Bleibt es länger als 60 Sekunden, steuert etwas anderes den Speicher, etwa eine zweite Home Assistant: Dann schaltet
+  sie sich ab (`forcible_foreign`). Abhilfe: das andere Programm beenden.
 
 **Bei einem Ausfall von Home Assistant** bleibt das Lebenszeichen aus, und der Speicher regelt nach 10 bis 60 Sekunden
 wieder selbst.

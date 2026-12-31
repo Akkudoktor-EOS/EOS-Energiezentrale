@@ -19,7 +19,7 @@ Its life sign is gone then; when that happens in more than every third cycle, th
 from math import floor
 from time import monotonic
 
-from ._transport.modbus_device import ModbusDevice, connection_fields, refused
+from ._transport.modbus_device import ModbusDevice, ModbusReadError, connection_fields, refused
 from ._transport.modbus_tcp import ModbusError
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, GridChargeUnavailable, Measurement, PluginField,
@@ -48,6 +48,8 @@ STEP_W = 100
 # A resting storage regulates itself again only from this surplus or demand on, and at most this often as long as its
 # discharge is limited.
 MARGIN_W, CHANGE_S = 200, 120
+# A share of the demand in a group that may be gone again with the next command.
+SHARE_W = 50
 # Zeros may be an empty answer: they count when they are seen this often in a row.
 DOUBTS = 3
 # So long after the last life sign a storage regulates itself again: at the earliest according to SolarMax, at the
@@ -57,6 +59,8 @@ LASTS_S, LAPSED_S = 10, 60
 LAPSES = 6
 # A battery that does not rest is reported after this long.
 EFFECT_MARGIN_W, EFFECT_S = 300, 150
+# A fault that lasts longer switches control off, shortly before control would give up its pause.
+FAULT_S, FAULT_GAP_S = 1500, 300
 
 
 class SolarMaxConnection(ModbusDevice):
@@ -65,6 +69,8 @@ class SolarMaxConnection(ModbusDevice):
         # Whether Connectivity+ was seen, and how often in a row it was not.
         self.unlocked=False
         self.locked=0
+        # Since when the storage has reported a warning or a fault, and when it was seen last.
+        self.fault=None
 
     def identify(self):
         self.unlocked=False
@@ -111,7 +117,16 @@ class SolarMaxConnection(ModbusDevice):
         """Never command a storage with a fault, or one its seller has switched off."""
         state=self.inputs(STATE,1,'state')[0]
         if state==UNKNOWN: self.unread('state',STATE)
-        if state!=GOOD: self.fail('state',STATE,'The storage reports a warning or a fault','telemetry_missing')
+        if state==GOOD:
+            self.fault=None
+            return
+        now=monotonic()
+        # Asked for before a command only: one of long ago says nothing about how long this one has lasted.
+        since=self.fault[0] if self.fault is not None and now-self.fault[1]<FAULT_GAP_S else now
+        self.fault=since,now
+        # Control pauses for a fault that soon passes, and is switched off by one that stays.
+        reason,error=('invalid_response',ModbusReadError) if now-since<FAULT_S else ('telemetry_missing',ModbusError)
+        self.fail('state',STATE,'The storage reports a warning or a fault',reason,error=error)
 
     def check_unlocked(self):
         """Refuse control without Connectivity+: the storage would confirm nothing and do nothing."""
@@ -174,6 +189,11 @@ class SolarMaxModbus(BatteryDriver):
         self.sent_at=None
         # Since when the battery does not rest.
         self.moving_since=None
+        # Since when there has been a life sign; only asked for while this plugin has none.
+        self.unknown_since=None
+        # How many commands in a row were a rest, whether the storage was read since the last one, whether it belongs to
+        # a group, and whether the present command has told that and ends a rest nobody has asked for.
+        self.rests,self.fresh,self.grouped,self.joined=0,True,False,False
 
     def _written_register(self,address,words):
         self.written(SETTINGS.get(address,f'register_{address}'),words[0])
@@ -186,6 +206,7 @@ class SolarMaxModbus(BatteryDriver):
         self.client.close()
 
     def _read(self,states,now):
+        self.fresh=True
         values=self.connection.read()
         soc,battery=values.pop('battery_soc'),values.pop('battery')
         # A value that is missing says nothing about the battery.
@@ -208,18 +229,41 @@ class SolarMaxModbus(BatteryDriver):
         """The powers the user has entered: what the storage says itself is what it can do at the moment."""
         return tuple(self.most) if self.enabled else None
 
+    def _passing(self,command):
+        """Whether the command is only the rest a group sends before every new direction.
+
+        The share of each storage follows without a reading in between, which tells that there is a group. Carried out
+        every time, all of them would rest whenever the house changes between surplus and demand."""
+        rest=not command.charge_w and not command.discharge_w
+        rests,self.rests=self.rests,self.rests+1 if rest else 0
+        told=rests>0 and not self.fresh
+        self.fresh=False
+        # The first rest of all was carried out before that was known.
+        self.joined=told and not self.grouped
+        self.grouped=self.grouped or told
+        # Without any demand of the house nothing flows anyway.
+        return rest and self.grouped and (not rests or command.net_demand_w==0 and not self.resting)
+
+    def _counted_on(self,command):
+        """Whether the storage is to cover the house or a vehicle, and only has to regulate itself for that.
+
+        The vehicle may not draw its power yet; until then the storage may go on charging from the surplus. In a group
+        the storage follows the meter of the whole house, of which the command names only its share."""
+        return 0<command.required_discharge_w<=self.most[1] or (
+            self.grouped and command.mode!='block_discharge' and command.discharge_w>0)
+
     def _fits(self,command):
         """True when the storage stays within the limits of the command if it is left to regulate itself."""
+        if self._counted_on(command): return True
         charge,discharge=command.charge_w,0 if command.mode=='block_discharge' else command.discharge_w
         need=command.net_demand_w
-        margin=MARGIN_W if self.resting else 0
+        margin=MARGIN_W if self.resting and not self.joined else 0
         for limit,most,flow in ((charge,self.most[0],None if need is None else -need),(discharge,self.most[1],need)):
             # A block holds whatever is known of the demand.
             if not limit: fits=flow is not None and flow<-margin
-            elif limit>=most-STEP_W: fits=True
-            # Without a charge the demand may be only the share of this storage in a group, but it follows the meter of
-            # the whole house.
-            elif flow is None or not charge: fits=False
+            # In a group the limit is only the share of this storage in a surplus that it follows as a whole.
+            elif self.grouped or limit>=most-STEP_W: fits=True
+            elif flow is None: fits=False
             else: fits=flow<=limit+STEP_W
             if not fits: return False
         return True
@@ -231,7 +275,14 @@ class SolarMaxModbus(BatteryDriver):
 
     def _check_foreign(self,power,life):
         """Leave a storage alone that another control drives; without a life sign nothing drives it."""
-        # Without a mark of this plugin its life sign is that of another Home Assistant.
+        now=monotonic()
+        if not life: self.unknown_since=None
+        elif self.unknown_since is None: self.unknown_since=now
+        if self.limits_held is False and life and not self._foreign(power,life) and now-self.unknown_since<=LAPSED_S:
+            # Left behind by this plugin, e.g. before the storage got another address: it soon lapses.
+            self.connection.fail(SETTINGS[LIFE_SIGN],LIFE_SIGN,'The storage still has a life sign','invalid_response',
+                                 error=ModbusReadError)
+        # Without a mark of this plugin its life sign is then that of another Home Assistant.
         if self._foreign(power,life) or life and self.limits_held is False:
             # Nothing of this plugin is left, so the release must not touch the storage either.
             self._ended()
@@ -261,7 +312,10 @@ class SolarMaxModbus(BatteryDriver):
     def _regulate_itself(self,power,life,command):
         now=monotonic()
         # The control counts on a discharge it allows in full, so only the other commands wait.
-        waits=not command.required_discharge_w and (
+        # So does a share in a group that is so small that it may be gone again with the next command.
+        counted=self._counted_on(command) and (
+            command.required_discharge_w or not 0<(command.net_demand_w or 0)<SHARE_W)
+        waits=not (counted or self.joined) and (
             command.mode=='block_discharge' or command.discharge_w<self.most[1]-STEP_W)
         if waits and self.resting and self.ended_at is not None and now-self.ended_at<CHANGE_S:
             return self._rest(power,life)
@@ -290,14 +344,14 @@ class SolarMaxModbus(BatteryDriver):
     @plugin_operation('apply')
     def _apply(self,command,states):
         if command.mode=='grid_charge': raise GridChargeUnavailable('Charging from the grid is not offered')
+        if self._passing(command): return
         connection=self.connection
         connection.identity()
         connection.check_state()
         connection.check_unlocked()
+        if command.required_discharge_w>self.most[1]:
+            connection.fail(SETTINGS[SETPOINT],SETPOINT,'The storage cannot discharge that much','not_acknowledged',2)
         fits=self._fits(command)
-        if command.required_discharge_w>(self.most[1] if fits else 0):
-            connection.fail(SETTINGS[SETPOINT],SETPOINT,'The storage cannot discharge within the limits',
-                            'not_acknowledged',2)
         # Without anything to write an empty answer does no harm.
         power,life=connection.settings(not fits or self.limits_held is not False)
         self._check_foreign(power,life)
@@ -309,6 +363,7 @@ class SolarMaxModbus(BatteryDriver):
     @plugin_operation('release')
     def _release(self,states):
         """End a rest of this plugin; the storage would do so itself soon."""
+        self.rests=0
         if self.limits_held is False: return
         connection=self.connection
         connection.identity()
