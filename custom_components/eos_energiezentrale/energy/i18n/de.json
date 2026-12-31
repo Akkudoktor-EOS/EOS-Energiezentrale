@@ -554,6 +554,8 @@
     "notice.runtime_power_limits_invalid": "Der Speicher meldet ungültige Lade- oder Entladegrenzen; die Steuerung wurde abgeschaltet. Zustand des Akkus prüfen und die Steuerung danach wieder übernehmen.",
     "notice.control_resume_ess_service_missing": "Der Victron GX bietet zurzeit keine ESS-Regelung (Dienst hub4) für den Netz-Sollwert an. Die Steuerung ist pausiert und prüft bis zu 30 Minuten lang jede Minute erneut, etwa nach einem Neustart des GX. Wechselrichter der RS-Serie (z. B. Multi RS) regeln ESS im Gerät und lassen sich darüber nicht steuern. Bei MultiPlus oder Quattro prüfen, ob ESS eingerichtet ist.",
     "notice.runtime_ess_service_missing": "Der Victron GX bietet keine ESS-Regelung (Dienst hub4) für den Netz-Sollwert an; die Steuerung wurde abgeschaltet. Wechselrichter der RS-Serie (z. B. Multi RS) regeln ESS im Gerät und lassen sich darüber nicht steuern. Bei MultiPlus oder Quattro prüfen, ob ESS eingerichtet ist.",
+    "notice.runtime_control_unsupported": "Dieses Modell kann EOS bisher nur auslesen, nicht steuern; die Steuerung wurde abgeschaltet. In den Einstellungen des Geräts bei der Steuerung „Nur anzeigen“ wählen. EOS plant weiter mit ihm.",
+    "notice.runtime_remote_control_unsupported": "Dieses Gerät lässt sich so nicht steuern: Seine Firmware kann das nicht, oder es arbeitet mit weiteren Wechselrichtern im Verbund; die Steuerung wurde abgeschaltet. Nach einer neueren Firmware beim Installateur oder Hersteller fragen. Bis dahin in den Einstellungen des Geräts „Nur anzeigen“ wählen; die Messwerte bleiben nutzbar.",
     "action.interface": "UI-Dateien",
     "weather.clear-night": "Klare Nacht",
     "weather.cloudy": "Bewölkt",

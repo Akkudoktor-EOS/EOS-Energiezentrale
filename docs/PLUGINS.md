@@ -15,6 +15,7 @@ wird die Tabelle angepasst.
 | Huawei SUN2000 with LUNA2000 / Modbus TCP | `huawei_modbus` | 🧪 Im Praxistest | SUN2000 mit LUNA2000 über SDongle; Steuerung stabil, vereinzelte Timeouts des SDongle ([#98](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/98)). Zweite Anlage im Aufbau: SUN2000 10 kWp mit 10-kWh-Akku |
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
+| M-TEC Energy Butler GEN3, Solinteg, Wattsonic, Sunways / Modbus TCP | `mtec_modbus` | Emulator | Hardwaretest steht aus |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
@@ -118,6 +119,9 @@ kein Notstromnachweis.
 - **Victron GX direkt:** Register 826 (`/Ac/ActiveIn/Source`) liefert
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
+- **M-TEC, Solinteg, Wattsonic, Sunways direkt:** Der Gerätestatus (Register 10105) meldet 5 für Inselbetrieb
+  und 2 für Netzbetrieb. Bei anderen Werten (Warten, Prüfen, Störung) gilt die letzte dieser
+  Meldungen weiter; vor der ersten gibt das Plugin keinen Status aus.
 - **Andere Systeme oder explizite Quelle:** Unter **Messwerte des Hauses** kann ein
   optionaler Notstromstatus aus `binary_sensor` oder `sensor` gewählt werden.
   Die Felder für aktiven/inaktiven Zustand legen die Zuordnung fest
@@ -812,6 +816,123 @@ Steuerung stammen aus Projekten wie evcc und Nutzerberichten, nicht aus einer SM
 Implementierung ist mit einem lokalen Geräteemulator geprüft. An einem Sunny Tripower Smart
 Energy (STP10.0-3SE-40) wurden Messwerte, Entladesperre, Entladegrenze, Netzladen und Freigabe
 jeweils kurz geprüft. Ein Dauerbetrieb und die anderen Bauarten stehen aus.
+
+## M-TEC Energy Butler, Solinteg, Wattsonic und Sunways über Modbus TCP
+
+Das Plugin `mtec_modbus` liest den M-TEC Energy Butler GEN3 und baugleiche Hybridwechselrichter lokal. Der Energy Butler kommt
+von Solinteg; dieselben Register haben laut evcc auch Wattsonic Li-HV GEN3 und Sunways STH GEN3. Auf Wunsch steuert das Plugin
+den Akku; ab Werk ist das aus, dann schreibt es nichts. Es ist nur mit einem lokalen Geräteemulator geprüft, **ein Hardwaretest
+steht aus**.
+
+Welches Gerät antwortet, erkennt das Plugin am Modellcode (`10008`):
+
+| Modellcode | Lesen | Steuern |
+| --- | --- | --- |
+| `0x1E00` bis `0x1E09`: dreiphasig 4 bis 20 kW (Energy Butler „3P-3G25“ und „3P-3G40“, Solinteg MHT) | ja | ja |
+| `0x1F02`, `0x1F04` bis `0x1F09`: einphasig 3 bis 8 kW (Solinteg MHS) | ja | ja |
+| `0x2000` bis `0x2004`: dreiphasig 25 bis 50 kW (Solinteg MHT) | ja | ja |
+| Andere Codes mit `0x20` und `0x28` bis `0x2C` am Anfang (z. B. Solinteg M2HT) | ja | nein |
+| Energy Butler **GEN2**, Wattsonic **MATIC**, Sunways **STT** und andere Geräte | nein | nein |
+
+**Voraussetzungen**
+
+- **Modbus TCP auf Port 502** über das WLAN- oder LAN-Modul des Wechselrichters. Laut evcc braucht das Firmware ab `V27.52.4.0`.
+  Ältere Firmware antwortet auf Port 5743 mit Modbus RTU über TCP; das kann das Plugin nicht. Antwortet ein Gerät auch auf
+  Port 502 so (ein Fall ist berichtet), schlägt die Einrichtung fehl. Dann hilft neuere Firmware oder ein Umsetzer von RS485 auf
+  Modbus TCP (9600 Baud, 8N1).
+- **Nur eine Verbindung:** Nach Berichten von Nutzern nimmt das Modul nur eine gleichzeitig an. Andere Programme und
+  Integrationen, die den Wechselrichter abfragen (evcc, MTECmqtt), vorher ausschalten.
+- Feste IP-Adresse im lokalen Netz.
+- Zum Steuern die Betriebsart **General** (Eigenverbrauch) am Gerät einstellen. In jeder
+  anderen lehnt das Plugin ab (`storage_mode`, in der Betriebsart „EMS“ `forcible_foreign`).
+- Für Netz- und Hauswerte ein Zähler am Netzanschluss, der am Wechselrichter eingerichtet ist.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Wechselrichters oder Umsetzers. |
+| `port` | Modbus-TCP-Port, Vorgabe 502. |
+| `unit_id` | Modbus-Adresse, Vorgabe 255 für das Netzwerkmodul. Manche Module antworten als 252, über RS485 ist es 247. |
+| `grid_meter_enabled` | Netz- und Hauswerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+| `remote_control` | Steuerung erlauben, Vorgabe aus. |
+| `grid_charge_supported` | Nur mit `remote_control`: Laden aus dem Netz erlauben, Vorgabe aus. |
+
+Die Einrichtung fragt zuerst die Adresse und liest dann die Größe des Akkus und die größte Lade- und Entladeleistung vom Gerät.
+Meldet das Gerät die Größe nicht (ältere Firmware), ist sie von Hand einzutragen. Ebenso die Leistung, wenn der Akku gerade
+weniger als die Hälfte dessen erlaubt, was der Wechselrichter kann, etwa weil er kalt, voll oder leer ist.
+
+**Messwerte** (Funktionscode 3, oberes Wort zuerst)
+
+| Wert | Register |
+| --- | --- |
+| Ladestand | `33000`, 0,01 % |
+| Akkuleistung | `30258`, Entladen positiv; das Plugin dreht das Vorzeichen um |
+| PV-Leistung | `11028` |
+| AC-Leistung | `11016`, Abgabe positiv |
+| Netzleistung | `11000`, Einspeisung positiv; das Plugin dreht das Vorzeichen um |
+| Hausverbrauch | AC-Leistung plus Netzleistung |
+| Größe des Akkus | `32007` |
+| Höchstwerte des Akkus | Akkuspannung `30254` mal erlaubter Strom `33021` (Laden) und `33023` (Entladen), höchstens Strom und Leistung des Modells |
+
+- Widerspricht die Richtung des Akkus (`30256`) ab 300 W dem Vorzeichen der Leistung, fehlt die Akkuleistung (`sign_conflict`), und das
+  Plugin steuert nicht.
+- Meldet der Wechselrichter den Zähler oder den Akku als ausgefallen (`18000`), fehlen dessen Werte, statt 0 anzuzeigen.
+- Ob die AC-Leistung den Notstromausgang (`30230`) enthält, beschreibt der Hersteller nicht. Fehlt gegenüber PV und Akku ungefähr
+  so viel Leistung, wie dort fließt, zählt das Plugin sie dazu. Das ist eine Annahme.
+
+**Steuerung** (`remote_control`)
+
+| Befehl | Wirkung |
+| --- | --- |
+| Volle Grenzen, Freigabe | Die Grenzen, die vor der Steuerung am Gerät standen |
+| Entladen sperren | Entladestrom `52603` auf 0; PV-Überschuss lädt weiter |
+| Begrenzte Lade- oder Entladeleistung | Ladestrom `52601` und Entladestrom `52603`: Leistung durch Akkuspannung, auf 0,1 A abgerundet |
+| Netzladen | Nur mit `grid_charge_supported`: Betriebsart „EMS“ (`50000` = `0x0303`) mit der geplanten Leistung in `50207`. PV-Strom zählt mit. Sonst sperrt die Steuerung stattdessen das Entladen und meldet das. |
+
+- Den Eigenverbrauch regelt der Wechselrichter selbst. Das Plugin schreibt eine Grenze nur ab 100 W Änderung und dann neu, wenn
+  die Leistung durch eine andere Akkuspannung um mehr als 10 % abweicht.
+- Eine Grenze ab 85 % dessen, was der Akku gerade kann, gilt als keine Grenze.
+- **Die Grenzen haben keine Ablaufzeit.** Fällt Home Assistant bei gesperrtem Entladen aus, bleibt es gesperrt, bis Home
+  Assistant wieder läuft. Das Plugin merkt sich die früheren Werte über einen Neustart hinweg und schreibt sie bei der Freigabe zurück.
+  Stand eine Grenze vorher auf 0, schreibt es die Werkseinstellung (200 A) zurück.
+- Der Wechselrichter darf neue Werte bis zu sechs Minuten verspätet zeigen. Zeigt er danach noch einen früheren, schreibt das
+  Plugin bis zu dreimal neu, meldet das dann (`settings_unconfirmed`) und versucht es während der Steuerung nur noch alle sechs
+  Stunden, nach der Freigabe gar nicht mehr. Endet so die Betriebsart „EMS“ nach einer Netzladung nicht, lehnt es weitere Befehle ab
+  (`readback_mismatch`). Während einer Netzladung zählt die gemessene Akkuleistung: Stimmt sie, schreibt das Plugin die Betriebsart
+  nicht neu, auch wenn das Gerät sie nicht zeigt. Lassen sich die Einstellungen nach der Freigabe 30 Minuten lang nicht lesen,
+  meldet das Plugin auch das als `settings_unconfirmed`.
+- Lehnt der Wechselrichter eine höhere Grenze ab, läuft die Steuerung mit der niedrigeren weiter. Bremst die den Akku, setzt das
+  Plugin so viel, wie er gerade kann, und versucht den abgelehnten Wert bald wieder, nach jeder weiteren Ablehnung später, höchstens
+  nach einer Minute. Sonst versucht es ihn nach fünf Minuten wieder.
+- **Auch das Netzladen hat keine Ablaufzeit.** Fällt Home Assistant dabei aus, lädt der Akku mit der eingestellten Leistung weiter, bis er
+  voll ist. Läuft Home Assistant wieder, beendet das Plugin die Ladung, wenn sie nicht mehr geplant ist. Wer das nicht will,
+  lässt `grid_charge_supported` aus.
+- Das Plugin beendet nur eine Ladung, die es selbst begonnen hat; den Beginn merkt es sich über einen Neustart hinweg. Ist dieser
+  Merker nicht lesbar, ändert die Freigabe nichts und meldet `power_limits_invalid`. Dann die Betriebsart am Gerät prüfen.
+- Beim Netzladen bestimmt der Befehl die Leistung am Akku. PV-Strom darüber hinaus dürfte dann eingespeist werden; gemessen ist das nicht.
+- Die Betriebsart speichert das Gerät dauerhaft. Das Plugin startet deshalb höchstens fünf Netzladungen in 24 Stunden (nach einem
+  Neustart von Home Assistant zählt es neu) und hält danach den Ladestand. Die Grenzen ändern die Betriebsart nicht.
+- Nach einer Netzladung stellt das Plugin die Betriebsart **General** und die früheren Werte von `50208` bis `50210` wieder her.
+  Der Leistungswert `50207` bleibt 0; er wirkt nur in der Betriebsart „EMS“.
+- Bleibt der Akku 180 s fast ohne Leistung, obwohl er unter 95 % Ladestand aus dem Netz laden soll, oder lädt er 150 s deutlich zu
+  stark, beendet das Plugin die Ladung und hält den Ladestand. Nach 15 Minuten versucht es das erneut. Nach dem
+  dritten Fehlschlag nacheinander lädt es erst wieder aus dem Netz, wenn die Integration neu geladen wurde.
+- Überschreitet der Akku eine Grenze um mehr als 300 W, sendet das Plugin sie nach 75 s noch einmal. Nach 150 s meldet es
+  `readback_mismatch`, und die Steuerung endet, wenn das anhält.
+- Nahe am kleinsten Ladestand lädt der Wechselrichter den Akku von selbst nach, auch aus dem Netz. Das Plugin hält das nicht auf.
+- **Nur ein Regler:** Ändert etwas anderes die Grenzen oder die Betriebsart, während das Plugin steuert, lehnt es ab
+  (`forcible_foreign`). Andere Steuerungen (App, evcc, eine zweite HA-Integration) ausschalten.
+- Parallel geschaltete Wechselrichter (`50010`) steuert das Plugin nicht (`remote_control_unsupported`), ebenso die Baureihen,
+  die es laut Tabelle nur liest (`control_unsupported`).
+- Einspeisen aus dem Akku und die Einspeisesperre bietet das Plugin nicht an.
+
+**Offen bis zum Test am Gerät:** ob der Akku bei gesperrtem Entladen im **Notstrombetrieb** trotzdem das Haus versorgt (solange das offen
+ist, sollte sich niemand darauf verlassen), ob die Ladegrenze wirkt, wie viele Verbindungen das Modul annimmt und ob die Grenzen
+einen Neustart des Wechselrichters überstehen. Belegt ist die Entladesperre durch Messungen eines Nutzers an zwei M-TEC-Geräten.
+
+Quellen: Solinteg, „Hybrid Inverter Modbus Register Table“ V00.19 (Register, Einheiten, Modellcodes; nur Zahlen übernommen);
+[evcc](https://github.com/evcc-io/evcc) (MIT) und homeassistant-solax-modbus (Apache-2.0) zu Vorzeichen, Marken und Firmware;
+[YOUEMS](https://github.com/sixuniform/YOUEMS) (Apache-2.0) zum Ablauf des Netzladens; Messungen aus
+[evcc #36305](https://github.com/evcc-io/evcc/issues/36305).
 
 ## SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant
 
