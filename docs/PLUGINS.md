@@ -873,7 +873,7 @@ Grenzen:
 | Grenzen | Größte Ladeleistung (33047) und Entladeleistung (33048), nie über den vorher eingestellten Werten. Die kleinste Grenze ist 10 W, 0 W nimmt das Gerät nicht an. |
 | Entladen sperren | Entladeleistung 10 W, Laden bleibt möglich |
 | Netzladen | Nur mit `grid_charge_supported`, siehe unten. Sonst sperrt die Steuerung stattdessen das Entladen und meldet das. |
-| Freigabe | Die vorher eingestellten Grenzen, danach schreibt das Plugin nichts mehr |
+| Freigabe | Die vorher eingestellten Grenzen. Danach schreibt das Plugin sie höchstens noch dreimal, wenn das Gerät sie nicht zeigt. |
 
 - Geschrieben wird nur bei Änderungen ab 100 W, beim Wechsel auf und von 10 W oder dem vorher
   eingestellten Wert und einmal nach einem Neustart. Lässt der Akku gerade weniger zu als
@@ -884,13 +884,16 @@ Grenzen:
   der App geändert wird. Die ursprünglichen Werte merkt sich das Plugin über einen Neustart
   hinweg und schreibt sie bei der Freigabe zurück.
 - **Verspätete Anzeige:** Der WiNet-S zeigt neue Werte teils erst nach Minuten. Nach der Freigabe
-  behält das Plugin die ursprünglichen Werte deshalb mindestens 120 s und so lange, bis das Gerät
+  behält das Plugin die ursprünglichen Werte deshalb mindestens 6 Minuten und so lange, bis das Gerät
   keine Grenze der Energiezentrale mehr zeigt. Ein anderer Wert gilt danach als neue Einstellung des
-  Nutzers. Zeigt das Gerät nach 120 s noch eine ältere Grenze der Energiezentrale, schreibt das
+  Nutzers. Zeigt das Gerät nach 6 Minuten noch eine ältere Grenze der Energiezentrale, schreibt das
   Plugin die aktuelle erneut, höchstens dreimal. Danach meldet es `settings_unconfirmed` und
-  versucht es nur noch alle sechs Stunden.
-- **Eine Grenze in der App ändern:** vorher die Steuerung ausschalten und drei Minuten warten, dabei
-  muss Home Assistant laufen. Sonst stellt das Plugin später wieder den alten Wert ein.
+  versucht es bei eingeschalteter Steuerung noch alle sechs Stunden, nach der Freigabe gar nicht mehr.
+- **Eine Grenze in der App ändern:** vorher die Steuerung ausschalten und acht Minuten warten, dabei
+  muss Home Assistant laufen; zeigt der WiNet-S neue Werte noch später, dreißig Minuten. Sonst stellt
+  das Plugin wieder den alten Wert ein. Bleibt die Meldung `settings_unconfirmed` stehen, zeigt das
+  Gerät weiter eine alte Grenze: Die geänderte Grenze dann in der App prüfen, bevor die Steuerung
+  wieder eingeschaltet wird.
 - **Vor einer neuen IP-Adresse die Steuerung ausschalten.** Unter der neuen Adresse kennt das
   Plugin die ursprünglichen Werte nicht mehr und hält die vorgefundenen für die des Nutzers.
 - Ist die Datei `held_limits.json` nicht lesbar, ändert die Freigabe nichts und bleibt unbestätigt.
@@ -901,7 +904,8 @@ Grenzen:
   ab, etwa bei kaltem Akku, ließe sich die Grenze später nicht zurückstellen. Dann bleibt sie
   unverändert, und die Steuerung pausiert (`limit_not_returnable`). Lehnt es später eine höhere
   Grenze ab, stellt das Plugin stattdessen die Leistung ein, die der Akku gerade zulässt, und
-  versucht es alle fünf Minuten erneut. Die Steuerung läuft weiter. Wird Home Assistant in dieser
+  versucht es alle fünf Minuten erneut; ist auch diese Leistung unbekannt oder abgelehnt, schon mit
+  dem nächsten Befehl und danach immer seltener, bis zu jeder Minute. Die Steuerung läuft weiter. Wird Home Assistant in dieser
   Lage beendet, bleibt die kleinere Grenze bis zum nächsten Start stehen.
 - Ob eine Grenze wirkt, prüft das Plugin an der Akkuleistung: Liegt sie länger mehr als 300 W
   darüber, sendet es die Grenze nach 75 s noch einmal und meldet nach 150 s `readback_mismatch`.
@@ -909,8 +913,9 @@ Grenzen:
   Energiemanager oder ein virtuelles Kraftwerk aktiv (13050 = 2, 3 oder 4), schreibt das Plugin
   nicht und meldet `forcible_foreign`. Das gilt auch, wenn eine andere Steuerung während eines
   Netzladens übernimmt; geprüft wird das alle 15 s. Nicht erkennbar ist ein anderer Energiemanager,
-  der im Netzladen des Plugins oder bis zwei Minuten danach übernimmt und dasselbe kurze
-  Lebenszeichen (bis 60 s) sendet. evcc, Automationen und andere Steuerungen auf demselben
+  der im Netzladen des Plugins oder bis sechs Minuten danach übernimmt und dasselbe kurze
+  Lebenszeichen (bis 60 s) sendet. Zeigt ein WiNet-S nach einem Netzladen des Plugins die
+  Betriebsart 3 länger weiter, gilt das bei abgelaufenem Lebenszeichen (0) nicht als andere Steuerung. evcc, Automationen und andere Steuerungen auf demselben
   Wechselrichter deshalb ausschalten.
 
 **Netzladen** (`grid_charge_supported`)

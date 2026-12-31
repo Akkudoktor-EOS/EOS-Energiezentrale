@@ -58,17 +58,19 @@ STUCK_BEATS = 3
 # A WiNet-S shows a written value late: wait this long for the heartbeat, and for the mode after a charge.
 # A limit that is neither the own one nor one of this plugin is the user's after that time.
 CONFIRM_S, CONFIRM_STEP_S = 5, .5
-SETTLE_S = 120
+SETTLE_S = 360
 # While it goes on showing an earlier limit of this plugin, the last one may not have been carried out: it is
-# written again this often, then with a notice and only a few times a day.
+# written again this often, then with a notice and, while control is on, only a few times a day.
 REPEATS, LATE_S = 3, 6*3600
 # 0 W is refused; 10 W is the smallest limit. A device found with less than 100 W was left blocked by another
 # control: its rated power is given back then.
 SMALLEST, LOWEST_OWN = 1, 10
 # Smaller changes of a limit or of the charging power are not worth a write.
 STEP_W = 100
-# A raise the device refused is tried again after this time.
+# A raise the device refused is tried again after this time when the battery may do what it can at the moment.
 REFUSED_S = 300
+# Otherwise, e.g. at 0 A in the cold, with the next command, and after each further refusal this much later.
+REFUSED_STEP_S, REFUSED_MOST_S = 10, 60
 # A battery that allows less than this in both directions is cold: that says nothing about its size.
 COLD_W = 2000
 # The inverter follows a limit within a minute. Beyond it for longer, the limit is sent once more, then reported.
@@ -256,6 +258,8 @@ class SungrowModbus(BatteryDriver):
         self.renewed_at=self.settle_until=None
         self.stuck=0
         self.capped=False
+        # True: the device has counted a heartbeat of this plugin down, maybe before a restart.
+        self.counts=None
         # Since when the battery power does not follow the command, and whether the limits were sent once more
         # for that; attempts to charge without effect.
         self.deviation=None
@@ -359,7 +363,8 @@ class SungrowModbus(BatteryDriver):
             late=[address for address,word in words.items() if word!=meant[address] and word in self.ours[address]]
             self._note(late and self.repeats>=REPEATS,now)
             if late:
-                if self.repeats<REPEATS or clock-since>=LATE_S: self._repeat(late,meant)
+                # After the release only the few times: a later change by the user must not be undone.
+                if self.repeats<REPEATS or not self.returned and clock-since>=LATE_S: self._repeat(late,meant)
                 return
         except OSError:
             # The measurements are complete; the limits are compared again with the next ones.
@@ -418,14 +423,15 @@ class SungrowModbus(BatteryDriver):
 
     def _end_former_charge(self):
         """End a charge of this plugin that is not over yet; False when the device shows none of its own."""
-        connection=self.connection
-        if not self._settling() or connection.operating_mode()!=EXTERNAL_EMS: return False
+        connection,settling=self.connection,self._settling()
+        if self.counts is None: self.counts=SETTINGS[COMMAND] in self.held_settings
+        if not (settling or self.counts) or connection.operating_mode()!=EXTERNAL_EMS: return False
         # Our heartbeat counts down from HEARTBEAT_S; Sungrow's own managers use many minutes.
         left=connection.heartbeat()
-        if left>HEARTBEAT_S: return False
-        # At 0 the device has ended it and only shows that late.
+        # At 0 the device has ended it and only shows that late, some sticks after many minutes.
+        if left>HEARTBEAT_S or left and not settling: return False
         if left: self._stop_charging()
-        connection.forget(EMS_MODE)
+        if settling: connection.forget(EMS_MODE)
         return True
 
     def _check_foreign(self):
@@ -453,6 +459,7 @@ class SungrowModbus(BatteryDriver):
         while not 0<self.connection.heartbeat()<=HEARTBEAT_S:
             if monotonic()>=deadline: return False
             sleep(CONFIRM_STEP_S)
+        self.counts=True
         return True
 
     def _give_up_charging(self,message):
@@ -572,11 +579,11 @@ class SungrowModbus(BatteryDriver):
 
         Some devices refuse more than the battery takes at the moment. Then at least that is set.
         """
-        if address in self.refusals:
-            least,since,error=self.refusals[address]
-            if word>=least and monotonic()-since<REFUSED_S: return error
-            # A lower limit in between has to be raised again at once.
-            del self.refusals[address]
+        # A lower limit in between has to be raised again at once.
+        least,until,error,tries=self.refusals.pop(address,(None,0,None,0))
+        if least is not None and word>=least and monotonic()<until:
+            self.refusals[address]=(least,until,error,tries)
+            return error
         try: self._set_limit(address,word)
         except ModbusError as error:
             if not refused(error): raise
@@ -586,8 +593,10 @@ class SungrowModbus(BatteryDriver):
                 try: self._set_limit(address,ceiling)
                 except ModbusError as other:
                     if not refused(other): raise
-            # A raise can wait when the limit in effect does not hold back the battery at the moment.
-            if 0<ceiling<=self.sent.get(address,0)<word: self.refusals[address]=(word,monotonic(),error)
+            before=self.sent.get(address)
+            if before is not None and before<word:
+                pause=REFUSED_S if 0<ceiling<=before else min(REFUSED_MOST_S,tries*REFUSED_STEP_S)
+                self.refusals[address]=(word,monotonic()+pause,error,tries+1)
             return error
         return None
 

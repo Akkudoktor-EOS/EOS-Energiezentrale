@@ -435,6 +435,29 @@ def test_a_refused_release_gives_back_what_the_battery_takes_and_is_repeated():
         assert limits(server) == (1060, 1060) and driver.limits_held is False
 
 
+@pytest.mark.parametrize('takes', [0, 60], ids=['no usable value', 'that one is refused, too'])
+def test_a_refused_raise_without_a_way_out_is_tried_less_and_less_often(takes):
+    with controlled() as (driver, server, advance):
+        driver.apply(HOLD, {})
+        server.ceilings[33048] = 500
+        server.inputs[5636] = takes
+        advance(plugin.SETTINGS_MAX_AGE_S)
+        server.writes.clear()
+        server.requests.clear()
+        tries = []
+        for second in range(0, 600, 5):
+            with pytest.raises(ModbusError):
+                driver.release({})
+            tries += [second] * (server.requests.count((6, 33048, 1060)) - len(tries))
+            advance(5)
+        assert not server.writes and tries[:6] == [0, 5, 15, 35, 65, 105]
+        assert tries[-1] - tries[-2] == plugin.REFUSED_MOST_S
+        server.ceilings[33048] = 1060
+        advance(plugin.REFUSED_MOST_S)
+        driver.release({})
+        assert limits(server) == (1060, 1060)
+
+
 def test_a_lost_answer_is_followed_by_reading_the_limit_again():
     with controlled() as (driver, server, _):
         driver.apply(BatteryCommand('limits', 10600, 2000), {})
@@ -526,7 +549,7 @@ def test_a_limit_without_effect_is_sent_once_more_and_then_reported(command, pow
 
 # Sticks that show written values late, answer with zeros or lose an answer
 
-@pytest.mark.parametrize('lag', [0, 8, 60, 'frozen'])
+@pytest.mark.parametrize('lag', [0, 8, 60, 300, 'frozen'])
 def test_a_limit_shown_late_is_never_taken_for_the_users_own(lag):
     with controlled(holdings={33047: 700, 33048: 800}, solar=0) as (driver, server, advance):
         server.lag = 0 if lag == 'frozen' else lag
@@ -537,7 +560,7 @@ def test_a_limit_shown_late_is_never_taken_for_the_users_own(lag):
         for _ in range(3):
             driver.release({})
             assert limits(server) == (700, 800) and server.holdings[13050] == 0
-            for _ in range(5):
+            for _ in range(plugin.SETTLE_S // plugin.SETTINGS_MAX_AGE_S + 2):
                 advance(plugin.SETTINGS_MAX_AGE_S)
             # As long as an old value is shown, the former ones stay remembered, also for a restart.
             assert driver.limits_held is (lag == 'frozen')
@@ -548,7 +571,7 @@ def test_a_limit_shown_late_is_never_taken_for_the_users_own(lag):
 
 
 @pytest.mark.parametrize('command', [HOLD, None])
-@pytest.mark.parametrize('lag', [0, 8, 'frozen'])
+@pytest.mark.parametrize('lag', [0, 8, 300, 'frozen'])
 def test_after_a_reload_a_late_stick_does_not_replace_the_former_limits(lag, command):
     with controlled(holdings={33047: 700, 33048: 800}) as (driver, server, advance):
         server.lag = 0 if lag == 'frozen' else lag
@@ -564,7 +587,7 @@ def test_after_a_reload_a_late_stick_does_not_replace_the_former_limits(lag, com
             assert limits(server) == (700, 1)
         again.release({})
         assert limits(server) == (700, 800)
-        for _ in range(4):
+        for _ in range(plugin.SETTLE_S // plugin.SETTINGS_MAX_AGE_S + 2):
             advance(plugin.SETTINGS_MAX_AGE_S, reads=False)
             again.read({}, NOW)
         assert again.limits_held is (lag == 'frozen')
@@ -629,8 +652,12 @@ def test_a_limit_that_is_acknowledged_without_effect_is_written_again_and_report
         server.ignored = set()
         advance(plugin.LATE_S)
         go_on()
+        if command is None:
+            # With control off the user may have changed it meanwhile, and it is only shown late.
+            assert server.writes == [(33048, 1060)] * (plugin.REPEATS + 1) and driver.limits_held is True
+            server.holdings[33048] = 1060
         assert limits(server) == (1060, 1060)
-        for _ in range(4):
+        for _ in range(plugin.SETTLE_S // plugin.SETTINGS_MAX_AGE_S + 2):
             advance(plugin.SETTINGS_MAX_AGE_S)
         assert not driver.telemetry_status and driver.limits_held is (command is not None)
         # Another time it is tried as soon and as often again.
@@ -974,12 +1001,22 @@ def test_a_charge_that_the_device_ended_soon_after_the_start_is_shown_late():
 def test_the_mode_of_a_charge_that_ended_during_a_restart_is_waited_out():
     with controlled(holdings={13050: 3}) as (driver, server, advance):
         driver.limits_held, driver.held_settings = True, CHARGING
-        for _ in range(0, plugin.SETTLE_S, 20):
+        for _ in range(0, 10 * plugin.SETTLE_S, 20):
             driver.apply(HOLD, {})
             advance(20)
+        # Another energy manager keeps its heartbeat above 0.
+        advance(plugin.SETTINGS_MAX_AGE_S)
+        server.holdings[13080] = 30
         with pytest.raises(ModbusError) as failure:
             driver.apply(HOLD, {})
         assert failure.value.reason == 'forcible_foreign'
+
+
+def test_an_external_control_without_a_heartbeat_is_not_taken_for_an_own_charge():
+    with controlled(holdings={13050: 3}) as (driver, server, _):
+        with pytest.raises(ModbusError) as failure:
+            driver.apply(HOLD, {})
+        assert failure.value.reason == 'forcible_foreign' and not server.writes
 
 
 @pytest.mark.parametrize('command', [FREE, BatteryCommand('limits', 1000, 10600)])
@@ -1090,13 +1127,13 @@ def test_another_control_that_keeps_the_mode_after_a_restart_is_recognized_in_th
 def test_a_charge_from_just_before_a_restart_is_ended_by_the_release_as_well():
     with controlled(solar=0) as (driver, server, advance):
         driver.apply(CHARGE, {})
-        advance(plugin.SETTLE_S // 2)
+        advance(plugin.HEARTBEAT_S)
         driver.apply(CHARGE, {})
         again = restarted(driver)
         server.writes.clear()
         again.release({})
         assert server.writes[:2] == STOPPED and server.battery == -500 and limits(server) == (1060, 1060)
-        for _ in range(3):
+        for _ in range(plugin.SETTLE_S // plugin.SETTINGS_MAX_AGE_S + 1):
             advance(plugin.SETTINGS_MAX_AGE_S, reads=False)
             again.read({}, NOW)
         assert again.limits_held is False
@@ -1159,10 +1196,21 @@ def test_a_stick_that_shows_the_former_mode_for_a_while_is_no_other_control():
         server.holdings[13050] = 0
         advance(20)
         driver.apply(FREE, {})
+        # Some show it for much longer; the heartbeat at 0 tells that nothing drives the inverter.
         server.holdings[13050] = 3
-        advance(plugin.SETTLE_S)
-        with pytest.raises(ModbusError):
+        for _ in range(0, 10 * plugin.SETTLE_S, 10):
+            advance(10)
             driver.apply(FREE, {})
+        server.requests.clear()
+        for _ in range(0, plugin.SETTINGS_MAX_AGE_S, 10):
+            advance(10)
+            driver.apply(FREE, {})
+        assert server.requests.count((3, 13050, 1)) == 1
+        advance(plugin.SETTINGS_MAX_AGE_S)
+        server.holdings[13080] = 30
+        with pytest.raises(ModbusError) as failure:
+            driver.apply(FREE, {})
+        assert failure.value.reason == 'forcible_foreign'
 
 
 def test_a_heartbeat_shown_late_is_waited_for():
