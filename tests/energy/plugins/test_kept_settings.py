@@ -186,12 +186,20 @@ def test_settings_that_are_only_compared_are_not_read_with_every_measurement():
         assert 8 <= device.reads <= 10
 
 
-def test_a_limit_that_vanishes_again_and_again_is_not_written_every_time():
+def test_a_limit_the_device_has_shown_has_all_its_repetitions_again():
     with limits() as (settings, device, run):
-        for _ in range(3*REPEATS):
-            run(2*SETTLE, SLOW)
-            device.values = dict(OWN)
-        assert len(device.writes) == 1+REPEATS
+        device.ignored = {(RATE, 70)}
+        run((REPEATS+1)*(SETTLE+MINUTE), SLOW)
+        assert len(device.writes) == 1+REPEATS and settings.notes == ['settings_unconfirmed']
+        device.ignored, device.values[RATE] = set(), 70
+        run(2*MINUTE, SLOW)
+        assert settings.notes == []
+        # Lost by the device later on: a case of its own, not the fifth attempt of the first one.
+        device.values[RATE], device.ignored = OWN[RATE], {(RATE, 70)}
+        run(2*MINUTE, SLOW)
+        assert len(device.writes) == 2+REPEATS and settings.notes == []
+        run((REPEATS+1)*(SETTLE+MINUTE), SLOW)
+        assert len(device.writes) == 1+2*REPEATS and settings.notes == ['settings_unconfirmed']
 
 
 def test_a_limit_without_an_answer_that_is_shown_after_the_return_is_not_the_users():
@@ -972,6 +980,21 @@ def test_short_failures_to_read_the_settings_do_not_add_up():
             assert settings.notes == []
             device.failure = {}
             run(2*MINUTE)
+
+
+@pytest.mark.parametrize('foreign, cause', [(None, 'readback_mismatch'), (90, 'forcible_foreign')])
+def test_a_device_that_does_not_follow_its_limits_gets_no_other_ones_but_its_own_settings_back(foreign, cause):
+    with limits() as (settings, device, run):
+        run(10, BLOCK)
+        settings.watch(True)
+        run(kept_settings.EFFECT_S+1)
+        if foreign is not None:
+            device.values[LOW] = foreign
+        with pytest.raises(Failure) as failure:
+            limit(settings, SLOW)
+        assert failure.value.reason == cause and device.writes == [BLOCK]
+        settings.give_back()
+        assert device.values == {**OWN, LOW: foreign or OWN[LOW]}
 
 
 def test_a_limit_the_battery_passes_is_sent_once_more_and_then_reported():

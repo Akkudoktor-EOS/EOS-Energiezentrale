@@ -53,7 +53,7 @@ class Setting:
     at: float
     #: What else the device may still show: values from before the last write, and writes without an answer.
     maybe: frozenset = frozenset()
-    #: How often the same value has been written again.
+    #: How often the same value has been written again since the device has last shown it.
     repeats: int = 0
     #: The value sent last while it has no answer, how often in a row since ``at``, and the last failure.
     unanswered: int | None = None
@@ -64,6 +64,10 @@ class Setting:
 
 
 class KeptSettings:
+    """The release counts as done once the device has acknowledged the settings of the user.
+
+    Whether it shows them ``confirm`` compares afterwards. Until then the mark stays, and the return is repeated.
+    """
     #: Register -> name in the write monitor and in the values remembered for the release.
     SETTINGS = {}
     #: Register -> values that can be true. Others are never written, and an answer with one counts as none.
@@ -221,13 +225,14 @@ class KeptSettings:
                      or word != own[address] and address in late and self._again(address, clock)}
             if not words:
                 break
+        # Not a limit more for a battery that does not follow them; what is left is the release.
+        if self._passed(EFFECT_S):
+            self._fail(next(iter(self.SETTINGS)), 'The battery passes the limit', 'readback_mismatch')
         for address, word in words.items():
             if word not in self.RANGES[address]:
                 self._fail(address, 'The device would not show this limit', 'limit_not_returnable')
         self._send(words, own, clock, limiting=True)
         self.repeated = self.repeated or repeat
-        if self._passed(EFFECT_S):
-            self._fail(next(iter(self.SETTINGS)), 'The battery passes the limit', 'readback_mismatch')
 
     def give_back(self):
         """Write the user's settings, if any are changed.
@@ -295,7 +300,7 @@ class KeptSettings:
             if word in (setting.sent, setting.unanswered) or (
                     setting.sent is None and setting.unanswered is None and word == own[address]):
                 if settled:
-                    self.settings[address] = Setting(word, setting.at, repeats=setting.repeats)
+                    self.settings[address] = Setting(word, setting.at)
             elif word != own[address] and word not in setting.maybe and not (
                     setting.inherited and self.possible(address, word, own)):
                 foreign[address] = word
