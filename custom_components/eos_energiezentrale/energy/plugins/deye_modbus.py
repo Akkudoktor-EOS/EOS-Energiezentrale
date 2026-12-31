@@ -304,6 +304,12 @@ class DeyeInverter(InverterDriver):
     def close(self):
         self.connection.client.close()
 
+    def has_storage(self):
+        try:
+            # A plausible battery voltage and a battery mode other than "no battery".
+            return self.connection.read(datetime.now(timezone.utc))[0] is not None
+        finally: self.close()
+
     def _read(self,states,now):
         return InverterReading(self.connection.read(now)[2])
 

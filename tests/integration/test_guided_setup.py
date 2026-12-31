@@ -1182,8 +1182,10 @@ class FoundDevices(GuidedSetup):
         result = await self.step(result, {'devices': ticked})
         # A Huawei is a hybrid inverter: no question. Asked is what Home Assistant cannot know.
         self.assertEqual(result['step_id'], 'storage_quick')
-        self.assertEqual([str(key) for key in result['data_schema'].schema], ['name', 'capacity_kwh', 'host', 'control', 'advanced'])
+        self.assertEqual([str(key) for key in result['data_schema'].schema], ['name', 'capacity_kwh', 'host', 'grid_source', 'control', 'advanced'])
         fields = form_fields(result)
+        # The energy dashboard names the grid sensor already.
+        self.assertFalse(fields['grid_source'][0].default())
         self.assertEqual((fields['name'][0].default(), fields['control'][0].default()), ('Huawei LUNA2000', 'observe'))
         answer = {'name': 'Luna', 'capacity_kwh': 10, 'host': 'inverter.local', 'control': 'observe'}
         with patch('socket.create_connection', side_effect=OSError('refused')):

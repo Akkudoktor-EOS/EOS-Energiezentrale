@@ -201,6 +201,11 @@ def inverter_fields(factory, hybrid=False):
                  if field.key in INVERTER_KEYS and field.key not in needed)
 
 
+def reads_grid_meter(factory):
+    """Whether the plugin can read a meter of its own at the grid connection (``grid_source`` of the device)."""
+    return any(field.key in HIDDEN_KEYS for field in factory.configuration)
+
+
 def advanced(field, hidden=()):
     """Collapsed under "Erweitert": JSON fields, rarely changed fields with a valid default and those a page
     collapses for this device (``hidden``)."""

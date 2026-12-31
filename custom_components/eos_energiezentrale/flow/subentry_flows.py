@@ -37,7 +37,7 @@ from ..energy.control.appliances import (
 )
 from ..energy.control.devices import DeviceSite, DuplicateDevice, REGISTRIES, device_rows
 from ..energy.control.drivers import WALLBOX_DRIVERS
-from ..energy.sdk.failures import BackendError
+from ..energy.sdk.failures import PluginParameterError, BackendError
 from ..energy.sdk.planning import external_planning
 from ..energy.sdk.values import number as numeric
 from .config_logging import configuration_failure, configuration_success
@@ -45,7 +45,7 @@ from .device_pages import (
     APPLIANCE_DEFAULTS, CAR_PLATFORMS, CONTROL_NEEDS, HINTS, HOST_PLATFORMS, HYBRID, HYBRID_KEYS, INVERTER_SECTION, MAPPED, MODES,
     PLUGIN_PLATFORMS, PLUGIN_TOPOLOGY, SEPARATE, STYLE_KEYS, TOPOLOGIES, TOPOLOGY_ANSWERS, WALLBOX_CONTROLS, Hint,
     affinity, appliance_hint, best_entity, candidates, control_styles, current_style, entity_values, inverter_fields,
-    on_device, page_fields, power_layout, same_device, sibling, style_fields, suggest_fields, suggest_mode_map,
+    on_device, page_fields, power_layout, reads_grid_meter, same_device, sibling, style_fields, suggest_fields, suggest_mode_map,
     uses_mapping,
 )
 from .energy_prefs import async_suggestions
@@ -574,6 +574,21 @@ class StorageFlow(DeviceFlow):
         return bool(global_options(self.entry).get('grid_entity')
                     or any(row.data.get('grid_source') for row in self.others().values()))
 
+    def grid_default(self, grid_entity=None):
+        """Whether a new storage is taken for the source of the grid power: what the device says, else yes while
+        the house has no other source and the plugin reads a meter or a grid sensor is there."""
+        if self.data.get('grid_source'):
+            return True
+        return self.nameplate is None and not self.grid_known() and (reads_grid_meter(self.factory) or bool(grid_entity))
+
+    def grid_missing(self, data):
+        """A field error when a plugin with a grid sensor shall measure the grid connection without one."""
+        if not data.get('grid_source') or data['parameters'].get('grid') \
+                or not any(field.key == 'grid' for field in self.factory.configuration):
+            return {}
+        return plugin_field_errors(self.factory, data['parameters'], PluginParameterError('Grid sensor missing', 'grid'),
+                                   self.factory.configuration)
+
     def in_use(self, host):
         """A field error when another device already has this address; the same address sent again is taken."""
         if host.lower() not in self.used_addresses() or host == self.used_again:
@@ -651,14 +666,16 @@ class StorageFlow(DeviceFlow):
                 errors['capacity_kwh'] = 'capacity_missing'
             else:
                 data = {**self.data, 'name': name, 'capacity_wh': round(size * 1000),
-                        'parameters': {**self.data['parameters'], **submitted}}
+                        'parameters': {**self.data['parameters'], **submitted},
+                        'grid_source': user_input.get('grid_source', self.data.get('grid_source', False)) is True}
                 for key in ('charge', 'discharge'):
                     power = numeric(section_values.get(f'{key}_kw'))
                     said = getattr(self.nameplate, f'{key}_w', None)
                     data[f'{key}_w'] = round(power * 1000 if power and power > 0 else said or size * POWER_PER_SIZE * 1000)
                 if not data.get('id'):
                     data['id'] = slug(name, self.taken_ids((STORAGE, INVERTER)), 'device')
-                errors = page_errors(factory, data['parameters'], shown, self.hidden) or self.duplicate(data) \
+                errors = page_errors(factory, data['parameters'], shown, self.hidden) or self.grid_missing(data) \
+                    or self.duplicate(data) \
                     or await self.unanswered(data)
                 if not errors and observe is not None and (not active or user_input.get('control') != 'control'):
                     data['parameters'].update(dict(observe.fixed))
@@ -698,6 +715,9 @@ class StorageFlow(DeviceFlow):
         fields = {vol.Required('name', default=name): text(),
                   needed('capacity_kwh', size or None): number(0.1, 1000, 0.1, 'kWh'),
                   **own}
+        if reads_grid_meter(factory) or any(field.key == 'grid' for field in shown):
+            grid = self.grid_default(values.get('grid') or suggestions.get('grid'))
+            fields[vol.Required('grid_source', default=given.get('grid_source', grid) is True)] = selector.BooleanSelector()
         if observe is not None and active:
             fields[vol.Required('control', default=given.get('control', 'observe'))] = choice(
                 ['observe', 'control'], 'storage_control')
@@ -878,7 +898,7 @@ class StorageFlow(DeviceFlow):
                 grid = user_input.get('grid_source', grid) is True
             data = {**self.data, 'parameters': {**self.data['parameters'], **submitted}, 'grid_source': grid}
             if self.sequence and control_styles(factory):
-                errors = page_errors(factory, data['parameters'], (*shown, *inverter), self.hidden) \
+                errors = page_errors(factory, data['parameters'], (*shown, *inverter), self.hidden) or self.grid_missing(data) \
                     or self.duplicate(data) or await self.unanswered(data)
                 if not errors:
                     self.data = data
@@ -898,6 +918,10 @@ class StorageFlow(DeviceFlow):
         fields = plugin_fields(factory, values, shown, suggestions, self.hidden, self.exists if self.sequence else None)
         fields = await self.with_addresses(fields, values)
         if self.kind == 'battery':
+            if self.sequence and user_input is None and (reads_grid_meter(factory)
+                                                         or any(field.key == 'grid' for field in shown)):
+                # Kept as well when the browser does not send the section.
+                grid = self.data['grid_source'] = self.grid_default(values.get('grid') or suggestions.get('grid'))
             extra = plugin_fields(factory, values, inverter)
             extra[vol.Required('grid_source', default=grid is True)] = selector.BooleanSelector()
             fields[vol.Optional(INVERTER_SECTION)] = section(vol.Schema(extra), {'collapsed': grid is not True})

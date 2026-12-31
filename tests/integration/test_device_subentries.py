@@ -845,6 +845,65 @@ class Storages(SubentryCase):
         flow.data = {'plugin': 'generic', 'parameters': {}}
         self.assertEqual(await flow.misplaced(flow.data), {})
 
+    def without_grid_sensor(self):
+        self.hass.config_entries.async_update_entry(self.entry, data={**self.entry.data, 'grid_entity': ''},
+                                                    options={**self.entry.options, 'grid_entity': ''})
+
+    async def test_an_added_storage_suggests_its_meter_while_the_house_has_no_grid_source(self):
+        self.without_grid_sensor()
+        for sent, expected in (({}, True), ({'inverter_values': {'grid_source': False}}, False)):
+            with self.subTest(sent=sent), patch('socket.create_connection'):
+                flow, form = await self.through_basics('storage', 'fronius_modbus', name='Keller', capacity_kwh=11,
+                                                       charge_kw=5, discharge_kw=5)
+                switch = form_fields(form)['grid_source'][0]
+                self.assertTrue(switch.default())
+                await flow.async_step_measurements({'host': '192.168.1.40', **sent})
+                self.assertEqual(flow.data['grid_source'], expected)
+
+    async def test_a_storage_with_a_grid_sensor_of_its_own_needs_it_to_measure_the_grid_connection(self):
+        self.without_grid_sensor()
+        flow = self.flow('storage')
+        flow.quick, flow.sequence, flow.topology = True, True, 'separate'
+        flow.data = {'id': '', 'name': '', 'kind': 'battery', 'plugin': 'victron_gx', 'parameters': {}, 'grid_source': False,
+                     'topology': 'separate'}
+        self.assertFalse(form_fields(await flow.async_step_quick())['grid_source'][0].default())
+        page = {'name': 'Keller', 'capacity_kwh': 11, 'soc': 'sensor.battery_soc', 'battery_power': 'sensor.battery_power',
+                'grid_source': True, 'control': 'observe'}
+        result = await flow.async_step_quick(page)
+        self.assertEqual((result['step_id'], list(result['errors'])), ('quick', ['grid']))
+        result = await flow.async_step_quick({**page, 'grid': 'sensor.grid_power'})
+        self.assertEqual((result['type'], result['data']['grid_source']), ('create_entry', True))
+
+    async def test_the_short_page_asks_whether_the_storage_measures_the_grid_connection(self):
+        def quick(plugin='fronius_modbus', **data):
+            flow = self.flow('storage')
+            flow.quick, flow.sequence, flow.topology = True, True, 'hybrid'
+            flow.data = {'id': '', 'name': '', 'kind': 'battery', 'plugin': plugin, 'parameters': {}, 'grid_source': False,
+                         'topology': 'hybrid', **data}
+            return flow
+        page = {'name': 'Keller', 'capacity_kwh': 11, 'host': '192.168.1.40', 'control': 'observe'}
+        self.assertFalse(form_fields(await quick().async_step_quick())['grid_source'][0].default())  # The house has a sensor.
+        self.without_grid_sensor()
+        # A Fronius does not say whether it has a meter: on without another source, and the answer is kept.
+        for answer in (True, False):
+            with self.subTest(answer=answer), patch('socket.create_connection'):
+                flow = quick()
+                form = await flow.async_step_quick()
+                self.assertTrue(form_fields(form)['grid_source'][0].default())
+                failed = await flow.async_step_quick({**page, 'capacity_kwh': 0, 'grid_source': answer})
+                self.assertEqual((failed['errors'], form_fields(failed)['grid_source'][0].default()),
+                                 ({'capacity_kwh': 'capacity_missing'}, answer))
+                result = await flow.async_step_quick({**page, 'grid_source': answer})
+                self.assertEqual((result['type'], result['data']['grid_source']), ('create_entry', answer))
+        # A device that says it has none, a house with another source, and a plugin without a meter of its own.
+        flow = quick()
+        flow.nameplate = Mock(grid_meter=False, charge_w=None, discharge_w=None)
+        self.assertFalse(form_fields(await flow.async_step_quick())['grid_source'][0].default())
+        self.assertNotIn('grid_source', form_fields(await quick('generic').async_step_quick()))
+        self.add('inverter', {'id': 'roof', 'name': 'Roof', 'kind': 'inverter', 'plugin': 'generic', 'grid_source': True,
+                              'parameters': {'solar': 'sensor.pv', 'inverter_ac': 'sensor.ac', 'grid': 'sensor.grid'}})
+        self.assertFalse(form_fields(await quick().async_step_quick())['grid_source'][0].default())
+
     async def test_a_fronius_with_a_battery_is_never_taken_as_an_inverter(self):
         driver = type(subentry_flows.REGISTRIES['inverter']['fronius_modbus'](None, {'host': '192.168.1.40'}))
         page = {'host': '192.168.1.40', 'grid_source': False}

@@ -2464,6 +2464,7 @@
         "data": {
           "name": "Name",
           "capacity_kwh": "Größe (kWh)",
+          "grid_source": "Misst den Netzanschluss",
           "control": "Darf EOS den Speicher steuern?",
           "ac_pv_input_enabled": "PV am Netzeingang lesen",
           "ac_pv_output_enabled": "PV am Ausgang lesen",
@@ -2544,6 +2545,7 @@
         },
         "data_description": {
           "capacity_kwh": "Z. B. 10. Nimm die nutzbare Größe, wenn beide angegeben sind.",
+          "grid_source": "An, wenn der Zähler am Hausanschluss an diesem Gerät hängt (z. B. Smart Meter). Netzbezug, Einspeisung und Hausverbrauch kommen dann von hier. Aus, wenn ein anderes Gerät oder ein eigener Sensor den Netzanschluss misst.",
           "control": "„Nur anzeigen“ ist der sichere Anfang. Die Steuerung kannst du später einrichten: Einstellungen → Geräte & Dienste → EOS Energiezentrale → Speicher → Neu konfigurieren → Steuerung.",
           "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
           "ac_pv_output_enabled": "An, wenn ein PV-Wechselrichter am Ausgang hängt.",
@@ -6827,6 +6829,7 @@
           "data": {
             "name": "Name",
             "capacity_kwh": "Größe (kWh)",
+            "grid_source": "Misst den Netzanschluss",
             "control": "Darf EOS den Speicher steuern?",
             "ac_pv_input_enabled": "PV am Netzeingang lesen",
             "ac_pv_output_enabled": "PV am Ausgang lesen",
@@ -6907,6 +6910,7 @@
           },
           "data_description": {
             "capacity_kwh": "Z. B. 10. Nimm die nutzbare Größe, wenn beide angegeben sind.",
+            "grid_source": "An, wenn der Zähler am Hausanschluss an diesem Gerät hängt (z. B. Smart Meter). Netzbezug, Einspeisung und Hausverbrauch kommen dann von hier. Aus, wenn ein anderes Gerät oder ein eigener Sensor den Netzanschluss misst.",
             "control": "„Nur anzeigen“ ist der sichere Anfang. Die Steuerung kannst du später einrichten: Einstellungen → Geräte & Dienste → EOS Energiezentrale → Speicher → Neu konfigurieren → Steuerung.",
             "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
             "ac_pv_output_enabled": "An, wenn ein PV-Wechselrichter am Ausgang hängt.",

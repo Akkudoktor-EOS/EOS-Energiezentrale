@@ -463,3 +463,13 @@ def test_invalid_parameters_fail_without_network_access(params):
     with patch('socket.create_connection') as connect,pytest.raises(ValueError):
         BATTERY_DRIVERS['huawei_modbus'](None,params)
     connect.assert_not_called()
+
+
+@pytest.mark.parametrize('storage,expected',[(2,True),(0,False),(1,False)])
+def test_an_inverter_says_whether_a_luna_is_connected(storage,expected):
+    from custom_components.eos_energiezentrale.energy.plugins.huawei_modbus import HuaweiInverter
+    with huawei() as (_,server,_params):
+        server.registers[47000]=storage
+        inverter=HuaweiInverter(None,{'host':'127.0.0.1','port':server.server_address[1]})
+        assert inverter.has_storage() is expected
+        assert not inverter.connection.client.connected and not server.writes

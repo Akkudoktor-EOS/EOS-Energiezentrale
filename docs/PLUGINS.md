@@ -711,7 +711,9 @@ Bei einem Speicher steht die Adresse am Anfang. Danach liest die Einrichtung Gr�
 Entladeleistung und die Bauart (Hybrid oder eigener Batteriewechselrichter) vom Gerät und füllt damit
 die **Eckdaten** aus. Misst es gerade Leistung am Netzanschluss und hat das Haus noch keine Netzquelle,
 ist **Misst den Netzanschluss** vorgeschlagen. Alle Werte lassen sich ändern. Die erste Einrichtung mit nur
-einer Seite übernimmt den Netzanschluss ohne eigene Frage; er lässt sich danach unter **Messwerte** ändern.
+einer Seite fragt ebenfalls **Misst den Netzanschluss**, wenn das Plugin einen eigenen Netzzähler lesen kann. Sagt das
+Gerät nichts dazu (z. B. Fronius), ist die Frage mit Ja vorbelegt, solange das Haus noch keine Netzquelle hat; das gilt
+auch unter **Speicher hinzufügen**. Victron über Home Assistant braucht dafür den Sensor der Netzleistung.
 Zwei Geräte unter derselben Adresse brauchen verschiedene Ports oder Modbus-Adressen.
 
 | Parameter | Bedeutung |

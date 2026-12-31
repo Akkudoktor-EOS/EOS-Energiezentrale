@@ -2464,6 +2464,7 @@
         "data": {
           "name": "Name",
           "capacity_kwh": "Size (kWh)",
+          "grid_source": "Measures the grid connection",
           "control": "May EOS control the battery?",
           "ac_pv_input_enabled": "Read PV on the grid input",
           "ac_pv_output_enabled": "Read PV on the output",
@@ -2544,6 +2545,7 @@
         },
         "data_description": {
           "capacity_kwh": "E.g. 10. Take the usable size if both are given.",
+          "grid_source": "On if the meter at the grid connection is attached to this device (e.g. a smart meter). Grid import, feed-in and house consumption then come from here. Off if another device or a sensor of your own measures the grid connection.",
           "control": "\"Show only\" is the safe start. You can set up the control later: Settings → Devices & services → EOS Energiezentrale → battery → Reconfigure → Control.",
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
           "ac_pv_output_enabled": "On if a PV inverter is connected to the output.",
@@ -6827,6 +6829,7 @@
           "data": {
             "name": "Name",
             "capacity_kwh": "Size (kWh)",
+            "grid_source": "Measures the grid connection",
             "control": "May EOS control the battery?",
             "ac_pv_input_enabled": "Read PV on the grid input",
             "ac_pv_output_enabled": "Read PV on the output",
@@ -6907,6 +6910,7 @@
           },
           "data_description": {
             "capacity_kwh": "E.g. 10. Take the usable size if both are given.",
+            "grid_source": "On if the meter at the grid connection is attached to this device (e.g. a smart meter). Grid import, feed-in and house consumption then come from here. Off if another device or a sensor of your own measures the grid connection.",
             "control": "\"Show only\" is the safe start. You can set up the control later: Settings → Devices & services → EOS Energiezentrale → battery → Reconfigure → Control.",
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
             "ac_pv_output_enabled": "On if a PV inverter is connected to the output.",

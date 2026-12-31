@@ -409,6 +409,12 @@ class HuaweiInverter(InverterDriver):
     def close(self):
         self.connection.client.close()
 
+    def has_storage(self):
+        try:
+            self.connection.identity(False)
+            return self.connection.registers(47000,1,'identity')[0]==LUNA2000
+        finally: self.close()
+
     def _read(self,states,now):
         return InverterReading(self.connection.read(now,False)[2])
 

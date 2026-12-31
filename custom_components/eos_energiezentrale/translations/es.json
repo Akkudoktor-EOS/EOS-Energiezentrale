@@ -2464,6 +2464,7 @@
         "data": {
           "name": "Nombre",
           "capacity_kwh": "Tamaño (kWh)",
+          "grid_source": "Mide la conexión a la red",
           "control": "¿Puede EOS controlar la batería?",
           "ac_pv_input_enabled": "Leer FV en la entrada de red",
           "ac_pv_output_enabled": "Leer FV en la salida",
@@ -2544,6 +2545,7 @@
         },
         "data_description": {
           "capacity_kwh": "P. ej. 10. Toma el tamaño útil si se indican ambos.",
+          "grid_source": "Activado si el contador de la conexión a la red está conectado a este equipo (p. ej. un Smart Meter). El consumo de red, la inyección y el consumo de la casa se toman entonces de aquí. Desactivado si otro equipo o un sensor propio mide la conexión a la red.",
           "control": "«Solo mostrar» es el comienzo seguro. Puedes configurar el control más adelante: Ajustes → Dispositivos y servicios → EOS Energiezentrale → batería → Reconfigurar → Control.",
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
           "ac_pv_output_enabled": "Activado si un inversor FV está en la salida.",
@@ -6827,6 +6829,7 @@
           "data": {
             "name": "Nombre",
             "capacity_kwh": "Tamaño (kWh)",
+            "grid_source": "Mide la conexión a la red",
             "control": "¿Puede EOS controlar la batería?",
             "ac_pv_input_enabled": "Leer FV en la entrada de red",
             "ac_pv_output_enabled": "Leer FV en la salida",
@@ -6907,6 +6910,7 @@
           },
           "data_description": {
             "capacity_kwh": "P. ej. 10. Toma el tamaño útil si se indican ambos.",
+            "grid_source": "Activado si el contador de la conexión a la red está conectado a este equipo (p. ej. un Smart Meter). El consumo de red, la inyección y el consumo de la casa se toman entonces de aquí. Desactivado si otro equipo o un sensor propio mide la conexión a la red.",
             "control": "«Solo mostrar» es el comienzo seguro. Puedes configurar el control más adelante: Ajustes → Dispositivos y servicios → EOS Energiezentrale → batería → Reconfigurar → Control.",
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
             "ac_pv_output_enabled": "Activado si un inversor FV está en la salida.",
