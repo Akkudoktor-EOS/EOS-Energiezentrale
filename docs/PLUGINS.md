@@ -119,7 +119,8 @@ kein Notstromnachweis.
 - **Victron GX direkt:** Register 826 (`/Ac/ActiveIn/Source`) liefert
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
-- **SOFAR HYD, Azzurro:** Betriebszustand 3 (0x0404) gilt als Notstrombetrieb, jeder andere als Netzbetrieb.
+- **SOFAR HYD, Azzurro:** Der Betriebszustand (0x0404) meldet Netzbetrieb (2) oder Notstrom (3). Andere Zustände wie
+  Prüfung oder Störung sagen dazu nichts aus; dann gilt die letzte Meldung weiter.
 - **Andere Systeme oder explizite Quelle:** Unter **Messwerte des Hauses** kann ein
   optionaler Notstromstatus aus `binary_sensor` oder `sensor` gewählt werden.
   Die Felder für aktiven/inaktiven Zustand legen die Zuordnung fest
@@ -864,11 +865,12 @@ eingetragener Nennspannung, seine Größe. Die Größe hat der Installateur am G
 | Netzleistung | 0x0488 mit umgekehrtem Vorzeichen (SOFAR zählt Einspeisung positiv) |
 | Ladestand | 0x0608; bei mehreren Akkus der Mittelwert aller Eingänge |
 | Akkuleistung | 0x0606; bei mehreren Akkus die Summe |
-| Betriebszustand | 0x0404; 3 gilt als Notstrombetrieb |
+| Betriebszustand | 0x0404; 2 gilt als Netzbetrieb, 3 als Notstrombetrieb |
 
 - SOFARs Dokument widerspricht sich beim Vorzeichen der AC-Leistung. Das Plugin nimmt deshalb nur den Betrag:
   Liefert die PV mehr, als der Akku lädt, gibt der Wechselrichter ab, sonst nimmt er auf.
 - Der Mittelwert des Ladestands stimmt nur für gleich große Akkus.
+- Eine Leistung über 100 kW kann nicht stimmen; der Wert fehlt dann.
 - Hausverbrauch ist AC-Leistung plus Netzbezug; bis −200 W gilt die Summe als 0 W. Speist ein weiterer
   Erzeuger ein, gehört er als eigener PV-Wechselrichter in die Geräteliste.
 
@@ -890,6 +892,9 @@ Das Plugin nutzt den Passiv-Modus von SOFAR (0x1110 = 3). Darin regelt der Wechs
   Plugin nichts und meldet `storage_mode`. Steht er schon im Passiv-Modus, steuert ihn ein anderes Programm:
   Dann meldet es `forcible_foreign`. Einen eigenen Passiv-Modus erkennt es am Zeitlimit von 310 s, etwa wenn das
   Gateway eine neue Adresse bekommen hat; den übernimmt es, und die Freigabe beendet ihn.
+- Ob ein anderes Programm den Akku übernommen hat, prüft das Plugin vor jedem Befehl, auch während eines Netzladens:
+  Zeigt das Gerät im Passiv-Modus ein fremdes Zeitlimit oder fremde Leistungswerte, schreibt das Plugin nichts mehr
+  und meldet `forcible_foreign`. In den ersten 6 Minuten nach einem Neustart erkennt es nur ein fremdes Zeitlimit.
 - Vor der ersten Änderung merkt sich das Plugin Zeitlimit und Werte des Passiv-Modus über einen Neustart hinweg. Die
   Freigabe stellt zuerst den Eigenverbrauch wieder her und schreibt dann beides zurück. Abgeschlossen ist sie erst,
   wenn das Gerät die alten Werte wieder zeigt; bis dahin bleiben sie gemerkt und die Freigabe gilt als unbestätigt.
@@ -911,8 +916,8 @@ Das Plugin nutzt den Passiv-Modus von SOFAR (0x1110 = 3). Darin regelt der Wechs
   schaltet sich die Steuerung ab.
 - **Schreibzugriffe:** Ob der Wechselrichter diese Einstellungen dauerhaft speichert und wie oft er das verträgt, sagt
   SOFAR nicht; der Schreibmonitor zählt sie mit. Änderungen unter 100 W schreibt das Plugin nicht, Änderungen unter
-  1000 W frühestens 5 Minuten nach der letzten; Sperren und Erlauben gilt sofort. In einem simulierten Tag mit zwölf
-  Sperrzeiten waren das 26 Schreibzugriffe. **In einer Speichergruppe folgt die Grenze jeder Wolke:** Dort waren es an
+  1000 W frühestens 5 Minuten nach der letzten; Sperren und Erlauben gilt sofort, eine kleinere Leistung beim
+  Netzladen auch (in Schritten von 10 W). In einem simulierten Tag mit zwölf Sperrzeiten waren das 26 Schreibzugriffe. **In einer Speichergruppe folgt die Grenze jeder Wolke:** Dort waren es an
   einem sehr wechselhaften Tag rund 440 bei 60 s Regeltakt und rund 1400 bei 10 s. In einer Gruppe daher einen langen
   Regeltakt wählen.
 - Ob ein Befehl wirkt, prüft das Plugin an der Akkuleistung: Liegt sie 150 s ohne Unterbrechung mehr als 300 W
