@@ -494,7 +494,7 @@ class Storages(SubentryCase):
     async def test_a_storage_is_chosen_by_its_maker_and_an_inverter_by_plain_names(self):
         form = await self.flow('storage').async_step_user()
         self.assertEqual([(row['value'], row['label']) for row in fields(form, 'maker').config['options']], [
-            ('deye', 'Deye'), ('fronius', 'Fronius'), ('huawei', 'Huawei'), ('sma', 'SMA'),
+            ('deye', 'Deye'), ('fronius', 'Fronius'), ('huawei', 'Huawei'), ('ingeteam', 'Ingeteam'), ('sma', 'SMA'),
             ('solaredge', 'SolarEdge'), ('victron', 'Victron'), ('other', 'Anderer Hersteller (über Home Assistant)')])
         self.assertEqual(form_fields(form)['maker'][0].default(), 'other')
         form = await self.flow('inverter').async_step_user()
@@ -669,6 +669,33 @@ class Storages(SubentryCase):
         # Another maker is never given the address of the SMA.
         _, form = await self.through_basics('storage', 'huawei_modbus')
         self.assertEqual(self.host_of(form), (None, None))
+
+    async def test_the_control_of_an_ingeteam_storage_asks_for_a_user_and_its_powers(self):
+        asked = {'web_user': 'made-up', 'web_password': 'made-up-1', 'battery_charge_power': 3000,
+                 'battery_discharge_power': 5900}
+        with patch('socket.create_connection'):
+            flow = self.flow('storage')
+            flow.quick = True
+            await flow.async_step_user({'maker': 'ingeteam'})
+            form = await flow.async_step_quick(
+                {'name': 'Keller', 'capacity_kwh': 10, 'host': '192.0.2.10', 'control': 'control'})
+            self.assertEqual((form['step_id'], list(form_fields(form))), ('control_remote', list(asked)))
+            for missing, error in (('web_password', 'enter_text'), ('battery_charge_power', 'enter_number')):
+                form = await flow.async_step_control_remote({**asked, missing: None})
+                self.assertEqual(form['errors'], {missing: error})
+            saved = await flow.async_step_control_remote(asked)
+        self.assertEqual((saved['data']['charge_w'], saved['data']['discharge_w']), (3000, 5900))
+        self.assertEqual(saved['data']['parameters'], {**saved['data']['parameters'], 'remote_control': True, **asked})
+        storage = self.saved('storage', saved)
+        for typed, kept in ({}, 'made-up-1'), ({'web_password': 'made-up-2'}, 'made-up-2'):
+            flow = self.flow('storage', storage)
+            await flow.async_step_reconfigure()
+            form = await flow.async_step_control_remote()
+            shown = {str(key): (key.default, key.description) for key in form['data_schema'].schema}
+            self.assertNotIn('made-up', repr(shown['web_password']))
+            await flow.async_step_control_remote({**asked, 'web_password': None, **typed})
+            storage = self.entry.subentries[storage.subentry_id]
+            self.assertEqual(storage.data['parameters']['web_password'], kept)
 
     async def test_every_storage_that_says_its_key_data_is_asked_for_its_address_first(self):
         huawei = subentry_flows.REGISTRIES['battery']['huawei_modbus']

@@ -16,6 +16,7 @@ wird die Tabelle angepasst.
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
+| Ingeteam INGECON SUN STORAGE 1Play / Modbus TCP | `ingeteam_modbus` | Emulator | Hardwaretest steht aus |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
 | OCPP 1.6J – direct connection | `ocpp` | Emulator | Kein Hardwaretest dokumentiert |
@@ -812,6 +813,123 @@ Steuerung stammen aus Projekten wie evcc und Nutzerberichten, nicht aus einer SM
 Implementierung ist mit einem lokalen Geräteemulator geprüft. An einem Sunny Tripower Smart
 Energy (STP10.0-3SE-40) wurden Messwerte, Entladesperre, Entladegrenze, Netzladen und Freigabe
 jeweils kurz geprüft. Ein Dauerbetrieb und die anderen Bauarten stehen aus.
+
+## Ingeteam INGECON SUN STORAGE 1Play über Modbus TCP
+
+Das Plugin `ingeteam_modbus` liest den einphasigen Hybridwechselrichter INGECON SUN STORAGE 1Play mit
+seinem Akku lokal über Modbus TCP. Beim 1Play TL M sperrt es auf Wunsch das Entladen und begrenzt das
+Laden. Ab Werk ist die Steuerung aus, dann schreibt es nichts.
+
+**Stand:** Bisher nur mit einem Geräteemulator geprüft, noch an keinem echten Gerät. Die Steuerung
+erst einschalten, wenn Ladestand und Leistungen mit der Anzeige des Geräts übereinstimmen.
+
+| Gerät | Messwerte | Steuerung |
+| --- | --- | --- |
+| 1Play TL M (zwei PV-Eingänge) | ja | ja |
+| 1Play TL ohne M (ältere Reihe) | Ladestand, Akku- und PV-Leistung | nein (`read_only_device`): andere Einstellungen, deren Wirkung niemand gemessen hat |
+| 3Play und andere Reihen | nein | nein: andere oder unbekannte Register |
+
+Das Plugin erkennt die Reihe daran, an welcher Stelle das Gerät die Netzfrequenz nennt. Passt keine der
+beiden, meldet es `device_identity`.
+
+**Voraussetzungen**
+
+1. Feste IP-Adresse im lokalen Netz; Modbus TCP muss in der Weboberfläche des Wechselrichters unter
+   **Comms → Firewall** erlaubt sein.
+2. Nur zum Steuern: ein **eigener Benutzer der Weboberfläche mit Installateur-Rechten**. Einstellungen
+   lassen sich nur dort zuverlässig ändern, nicht über Modbus.
+3. Nur zum Steuern: Betriebsart **Self Consumption** (Eigenverbrauch) und keine Zeitprogramme zum Laden
+   oder Entladen im Wechselrichter. Das Plugin stellt beides nie um.
+4. Nur zum Steuern: Eine Firmware, bei der sich der größte Ladestrom einstellen lässt; laut Ingeteam ab
+   ABH1007_M vom Oktober 2022.
+5. **Ein einziger Teilnehmer** am Modbus-Port: evcc, ioBroker und andere nicht gleichzeitig verbinden.
+
+> **Kennwort mit Installateur-Rechten:** Damit lässt sich am Wechselrichter alles verstellen, auch
+> Netzvorgaben. Die Energiezentrale speichert es in Home Assistant und sendet es unverschlüsselt im
+> Heimnetz, weil die Weboberfläche nur das kann. In Protokollen und Diagnosen erscheint es nicht. Das
+> Plugin ändert damit nur die drei Einstellungen aus der Tabelle unter „Steuerung“.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Wechselrichters. |
+| `port`, `unit_id` | Modbus-TCP-Port (Vorgabe 502) und Geräteadresse (Vorgabe 1). |
+| `grid_meter_enabled` | Netzwerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+| `remote_control` | Steuerung erlauben, Vorgabe aus. |
+| `web_user`, `web_password` | Benutzer und Kennwort der Weboberfläche, nötig mit Steuerung. Beim Bearbeiten ist das Kennwortfeld leer; leer lassen behält das Kennwort. |
+| `battery_charge_power`, `battery_discharge_power` | Höchste Lade- und Entladeleistung in W, nötig mit Steuerung. Es gilt der kleinere Wert aus den Datenblättern von Akku und Wechselrichter. |
+
+**Messwerte** (Adressen auf der Leitung, Funktion 4)
+
+| Wert | 1Play TL M | 1Play TL ohne M |
+| --- | --- | --- |
+| Ladestand, Akkuleistung | 20, 19 | 17, 16 |
+| PV-Leistung | 33 + 36 | 25 |
+| AC-Leistung des Wechselrichters | 37 | – |
+| Netzleistung am externen Zähler | 71 | – |
+| Hausverbrauch | 78, sonst AC-Leistung + Netzleistung | – |
+| Netz- oder Notstrombetrieb | 15 | – |
+
+- Beim TL ohne M ist das Vorzeichen der Akkuleistung nicht beschrieben. Die Richtung kommt dort aus dem
+  Akkustatus; nennt er keine, bleibt die Leistung unbekannt. Netz- und Hausleistung meldet das Plugin
+  dort nicht.
+- Meldet das Gerät keinen Akku oder keine Verbindung zu ihm, bleiben Ladestand und Leistung unbekannt.
+- Ingeteam empfiehlt höchstens zehn Register je Anfrage und eine Sekunde Abstand. Eine Messung dauert
+  deshalb einige Sekunden.
+
+**Steuerung** (`remote_control`, nur TL M)
+
+| Befehl | Wirkung |
+| --- | --- |
+| Volle Leistung | Das Gerät regelt selbst mit den eigenen Einstellungen. |
+| Entladen sperren | SOC Min (125) auf 95 % und SOC Recovery (130) auf 98 %; PV-Laden bleibt möglich |
+| Laden begrenzen | Größter Ladestrom (86), aus Leistung und Akkuspannung, nie mehr als der eigene Wert |
+| Laden sperren | Größter Ladestrom 1 A, je nach Akku etwa 50 bis 400 W. Was 0 A bewirkt, hat niemand gemessen. |
+| Ruhen | beides zusammen |
+| Entladen begrenzen | Der Akku regelt frei, solange er die Grenze einhält. Überschreitet er sie um mehr als 300 W, sperrt das Plugin das Entladen für 30 Minuten. Die Warnung `blocks_above_limit` im Log weist einmal darauf hin. |
+| Netzladen | Wird nicht angeboten: Die Steuerung sperrt stattdessen das Entladen und meldet das. |
+| Freigabe | Alle drei Einstellungen wieder auf die eigenen Werte |
+
+- **Bei einem Ausfall bleiben die Einstellungen stehen**, eine Zeitbegrenzung des Geräts ist nicht
+  bekannt. Mit gesperrtem Entladen lädt der Akku weiter aus PV, entlädt aber nicht. Das Plugin merkt
+  sich deshalb die eigenen Werte, bevor es sie ändert, und stellt sie nach einem Neustart wieder ein.
+  Vor dem Entfernen der Energiezentrale die Steuerung ausschalten und prüfen, dass alle drei Werte am
+  Gerät wieder stimmen.
+- **Benutzer oder Kennwort erst ändern, wenn die Steuerung aus ist.** Mit einem falschen Kennwort kann
+  das Plugin die eigenen Werte nicht wieder einstellen.
+- **Eigene Werte nur bei ausgeschalteter Steuerung ändern.** Eine Änderung, während das Plugin sperrt
+  oder begrenzt, kann es mit der Freigabe überschreiben.
+- Über 95 % Ladestand hält die Sperre nicht: Der Akku darf bis auf 95 % entladen.
+- **Notstrom:** Wie weit der Akku ohne Netz entlädt, regeln eigene Einstellungen des Geräts (SOC Descx
+  und SOC Recx). Das Plugin ändert sie nie.
+- **Spitzenkappung (Peak-Shaving) des Wechselrichters geht vor.** Ist sie an, kann der Akku bei hohem
+  Verbrauch trotz Sperre entladen. Das Plugin lässt sie an und prüft die Sperre dann nicht an der
+  Akkuleistung.
+- Es sind gespeicherte Einstellungen, zu Schreibzyklen macht Ingeteam keine Angabe. Das Plugin schreibt
+  deshalb nur Werte, die sich ändern. Einen kleineren Ladestrom und den eigenen Wert sendet es sofort,
+  einen größeren sonst erst ab 2 A Unterschied und höchstens alle fünf Minuten.
+- Vor der ersten Änderung meldet sich das Plugin an und vergleicht die drei Werte der Weboberfläche mit
+  denen über Modbus. Weichen sie ab, schreibt es nichts und meldet `device_identity`; lehnt die
+  Weboberfläche den Benutzer ab, meldet es `access_denied`.
+- Ein Nutzer hat erlebt, dass das Gerät eine Änderung bestätigt und trotzdem nicht ausgeführt hat. Das
+  Plugin liest die Werte deshalb über Modbus zurück. Zeigt das Gerät nach fünf Minuten noch einen
+  früheren Wert, schreibt es den aktuellen erneut, höchstens dreimal. Danach meldet es
+  `settings_unconfirmed`. Solange es sperrt oder begrenzt, versucht es das alle 6 Stunden wieder, nach
+  dem Zurückstellen nicht mehr. Dieselbe Meldung kommt, wenn sich die Werte nach dem Zurückstellen
+  30 Minuten lang nicht lesen lassen.
+- Ob eine Grenze wirkt, prüft das Plugin an der Akkuleistung. Liegt sie deutlich darüber (300 W, beim
+  Laden dazu 1 A), sendet es nach 75 s erneut und meldet nach 150 s `readback_mismatch`.
+- Läuft im Wechselrichter ein Zeitprogramm zum Laden oder Entladen, steuert das Plugin nicht und meldet
+  `forcible_foreign`, in einer anderen Betriebsart `storage_mode`. Sind die Einstellungen oder die
+  gemerkten Werte unbrauchbar, meldet es `battery_settings_invalid`.
+
+Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.
+
+Quellen: Ingeteam, Registerlisten `ABH2010IMB08_I` (TL M) und `ABH2010IMB02_K` (TL ohne M) und
+Betriebsanleitung `ABH2014IQM02_A` (nur Adressen und Werte);
+[solideus/Ingeteam-iss-homeassistant](https://github.com/solideus/Ingeteam-iss-homeassistant) (Apache-2.0)
+für die Weboberfläche und [scresp0/ingeteam-solar-manager](https://github.com/scresp0/ingeteam-solar-manager)
+(Apache-2.0) mit der Registerkarte eines Geräts und Messungen im Betrieb. Die Messungen zur Steuerung
+stammen von einem einzelnen TL M mit 48-V-Akku.
 
 ## SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant
 
