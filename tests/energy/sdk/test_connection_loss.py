@@ -5,6 +5,7 @@ from urllib.error import URLError
 
 from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_tcp import ModbusError
 from custom_components.eos_energiezentrale.energy.sdk.failures import HardwareAPIError, connection_lost
+from custom_components.eos_energiezentrale.energy.sdk.issues import failure_details, transient_failure
 
 
 def wrapped(outer, inner):
@@ -40,3 +41,11 @@ def test_answers_of_the_device_and_other_failures_are_not():
         assert not connection_lost(ModbusError('refused', exception_code=code, reason='rejected'))
     for error in (ValueError('setpoint'), OSError('unconfirmed command'), KeyError('soc'), None):
         assert not connection_lost(error)
+
+
+def test_a_name_that_is_not_found_is_as_brief_as_a_timeout():
+    # The notice about a failed read waits for both, so a restart of the router does not raise one at once.
+    for error in (TimeoutError(), socket.gaierror(socket.EAI_NONAME, 'not known'),
+                  wrapped(HardwareAPIError('go-e'), socket.gaierror(socket.EAI_NONAME, 'not known'))):
+        assert transient_failure(failure_details(error)), error
+    assert not transient_failure(failure_details(ValueError('setpoint')))
