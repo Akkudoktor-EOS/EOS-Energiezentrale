@@ -670,6 +670,20 @@ class Storages(SubentryCase):
         _, form = await self.through_basics('storage', 'huawei_modbus')
         self.assertEqual(self.host_of(form), (None, None))
 
+    async def test_every_storage_that_says_its_key_data_is_asked_for_its_address_first(self):
+        huawei = subentry_flows.REGISTRIES['battery']['huawei_modbus']
+        self.assertFalse(huawei.says_nameplate)
+        self.assertTrue(subentry_flows.REGISTRIES['battery']['sma_modbus'].says_nameplate)
+        with patch('socket.create_connection'), patch.object(huawei, 'says_nameplate', True), \
+                patch.object(huawei.plugin_class, 'nameplate', return_value=BatteryNameplate(12000, 8000, 7000)):
+            flow = self.flow('storage', topology=None)
+            form = await flow.async_step_user({'maker': 'huawei'})
+            # It cannot be searched for: the field is empty, without a note.
+            self.assertEqual((form['step_id'], self.host_of(form), form['errors']), ('address', (None, None), {}))
+            form = await flow.async_step_address({'host': 'inverter.local'})
+        self.assertEqual((form['step_id'], flow.data['topology']), ('basics', 'hybrid'))
+        self.assertEqual((flow.data['capacity_wh'], flow.data['charge_w'], flow.data['discharge_w']), (12000, 8000, 7000))
+
     async def test_a_device_named_by_its_serial_number_is_called_by_maker_and_model(self):
         from homeassistant.helpers import device_registry as dr
         self.device('sma', 'SN: 1234567890', ('sensor', 'sma_soc', 'battery', '%'), maker='SMA', model='Sunny Tripower')

@@ -524,13 +524,13 @@ class StorageFlow(DeviceFlow):
             self.data.update(name=self.seed_name(), parameters=dict(self.seed.values))
         if self.kind == 'battery' and self.topology is None:
             self.topology = PLUGIN_TOPOLOGY.get(plugin)
-        if self.kind == 'battery' and plugin in SEARCHES and not self.data['parameters'].get('host'):
+        if self.kind == 'battery' and self.factory.says_nameplate and not self.data['parameters'].get('host'):
             # First of all the device itself: it knows its size, powers and whether PV hangs on it as well.
             return await self.async_step_address()
         return await self.ask_topology()
 
     async def async_step_address(self, user_input=None):
-        """The address of a storage that can be searched for, with the devices found; then it is asked for its key data."""
+        """The address of a storage that says its key data itself, with the devices found; then it is asked for them."""
         if not self.data.get('plugin'):
             return await self.async_step_user()
         factory = self.factory
