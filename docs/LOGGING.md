@@ -498,6 +498,13 @@ und `battery_support_ended`. Gibt die Regelung danach wieder frei, folgt INFO
 `Vehicle charging released by control after pause: reason=<grund>`. Messwerte werden
 dabei nicht protokolliert.
 
+Lehnt der Speicher es ab, das Laden des Fahrzeugs zu unterstützen (z. B. weil er zu kalt ist),
+endet nur diese Unterstützung: Das Fahrzeug pausiert mit `battery_support_ended`, die Steuerung
+läuft weiter. Die Warnung `Storage support for the vehicle ended, the storage refused it:
+<Fehlerklasse> reason=<grund>, next attempt after 15 min` nennt die Ursache. Geänderte
+Einstellungen der Unterstützung beenden die Wartezeit sofort. Ist der Speicher nicht erreichbar,
+pausiert die Steuerung wie sonst auch.
+
 Fehlt beim Fronius-Plugin `fronius_modbus` eine MPPT-Leistung, nennt
 `plugin_measurements_incomplete` die Ursache je Messwert: `not_implemented` (Register
 meldet „nicht verfügbar“), `scale_invalid` (Skalierungsfaktor außerhalb −10 bis +10)
@@ -854,6 +861,12 @@ regular pauses are INFO
 `battery_support_floor`, `battery_support_ended`). A later release logs INFO
 `Vehicle charging released by control after pause: reason=<cause>`. No measurements
 are logged.
+
+If the storage refuses to support charging the vehicle (e.g. because it is too cold), only this
+support ends: the vehicle pauses with `battery_support_ended` and control keeps running. The
+warning `Storage support for the vehicle ended, the storage refused it: <exception type>
+reason=<cause>, next attempt after 15 min` names the cause. Changed settings of the support end
+the wait at once. An unreachable storage pauses control as before.
 
 If the `fronius_modbus` plugin lacks an MPPT power, `plugin_measurements_incomplete`
 names the cause per measurement: `not_implemented` (register reports "not

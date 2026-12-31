@@ -25,7 +25,7 @@ from ..adapters.native_forecast import planned_powers
 from ..views.display import DisplayValues
 from ..views.presentation import daily_pv_forecast, heat_utilization, power_references, weather_display
 from .plugin_registry import describe
-from .devices import close_all
+from .devices import close_all, discharge_capacity
 from .alignment import ChargeTransitionDisplay, report_times
 from ..sdk.measurements import CAR_SOC_MAX_AGE_S
 from ..measurements.sources import resolve_sources
@@ -45,7 +45,7 @@ from ..sdk.failures import (
 from ..sdk.issues import DEVICE_READ_GRACE_S, TransientGrace, failure_details
 from .held_limits import HeldLimits
 from .held_wallbox import stop_reason, support_floor_reached
-from .pv_support import PVSupport
+from .pv_support import PVSupport, REFUSED_WAIT_S
 from .shadow import SHADOW, ShadowState, writes_through_home_assistant
 from .storage_log import StorageLog, charge_cut, import_cut
 from .storage_power import PeakShavingHold, PowerTrace, StoragePower, metered_power, reflects
@@ -2223,16 +2223,37 @@ class Controller:
         Only a timeout, lost connection or late read-back of the storage command of
         this cycle counts, and only for COMMAND_RETRY_S. The next cycle sends the
         command again and its read-back confirms a setting the device applied late.
-        Anything else, or a longer failure, switches control off or pauses it as before.
+        Anything else, or a longer failure, first ends a storage support for the vehicle and
+        otherwise switches control off or pauses it as before.
         """
-        if error is not self.failed_command or not self.armed or not brief_device_failure(error):
+        if error is not self.failed_command or not self.armed:
             self.command_retry_since = None
             return False
+        if not brief_device_failure(error):
+            self.command_retry_since = None
+            return self.end_refused_support(error, clock)
         if self.command_retry_since is None:
             self.command_retry_since = clock
         if clock - self.command_retry_since >= COMMAND_RETRY_S:
             self.command_retry_since = None
+            return self.end_refused_support(error, clock)
+        return True
+
+    def end_refused_support(self, error, clock):
+        """End the storage support of a vehicle, not control, when the storage refuses the command for it.
+
+        False without such a support and for a lost connection, which concerns every command.
+        Whether the storage follows an ordinary command shows the next one: control does not
+        stay on for a storage that refuses that as well.
+        """
+        supported = [app for app in self.assignment_controllers() if app.pv_support.active]
+        if not supported or pauses_control(error) or not isinstance(error, (OSError, ValueError)):
             return False
+        for app in supported:
+            app.pv_support.refuse(clock)
+        _LOGGER.warning('Storage support for the vehicle ended, the storage refused it: %s reason=%s, '
+                        'next attempt after %d min', type(error).__name__,
+                        failure_details(error).get('reason'), REFUSED_WAIT_S // 60)
         return True
 
     def regulate_car(self, box, live, planned, pv, now, clock, states):
@@ -2261,6 +2282,7 @@ class Controller:
                       and (live.get('battery_soc') is None or live['battery_soc'] <= support_floor)
                       and (balance is None or balance < box.watts))
         was_supported = self.pv_support.session
+        support_power = discharge_capacity(battery_driver, opts.get('battery_discharge_w', 0))
         supported = self.pv_support.update(
             enabled=battery_control and daily['battery_pv_start'] and daily['battery_pv_support'],
             eligible=bool(pv and planned == 0 and valid and
@@ -2269,7 +2291,7 @@ class Controller:
             soc=live.get('battery_soc'), floor=support_floor,
             wait=daily['battery_pv_wait_s'], clock=clock, surplus=surplus,
             minimum=support_minimum, required=support_minimum-balance if valid else 0,
-            capacity=opts.get('battery_discharge_w',0), grid=live.get('grid'),
+            capacity=support_power, grid=live.get('grid'),
             threshold=daily['battery_pv_surplus_w'], pv_balance=pv_balance,
             running=box.charging and self.pv_session)
         live['car_battery_support'] = supported
@@ -2280,7 +2302,8 @@ class Controller:
             try:
                 battery_driver.apply(self.battery_dispatch(
                     self.export_guard(BatteryCommand('limits',0,opts['battery_discharge_w']),now),live,support_floor),states)
-            except Exception:
+            except Exception as error:
+                ended = self.end_refused_support(error, clock)
                 self.pv_support.reset()
                 live['car_battery_support'] = False
                 try:
@@ -2289,7 +2312,12 @@ class Controller:
                     self.errors['wallbox_stop'] = 'StopUnconfirmed'
                 else:
                     self.release_car(0)
-                raise
+                if not ended:
+                    raise
+                self.note_car_pause('battery_support_ended', box)
+                self.pv_session = False
+                self.candidate = self.phase_target = None
+                return
             self.control_step = 'wallbox_control'
         elif floor_stop or (was_supported and (not pv or surplus is None or surplus < support_minimum)):
             self.note_car_pause('battery_support_floor' if floor_stop else 'battery_support_ended', box)
@@ -2326,7 +2354,7 @@ class Controller:
         if supported:
             # The storage may go on discharging, but it follows a start only after a while.
             hard = min(limit, max(0, min(importable, box.watts-grid+live['battery_charge']
-                                         +opts['battery_discharge_w']-discharge-daily['reserve_w'])))
+                                         +support_power-discharge-daily['reserve_w'])))
         if self.last_write is not None and grid<=opts["grid_limit_w"]:
             meter=states.get(opts["grid_entity"],{})
             grid_report=instant(meter.get("last_reported") or meter.get("last_updated"))
