@@ -683,8 +683,9 @@ class StorageFlow(DeviceFlow):
                 elif not errors:
                     self.data = data
                     self.sequence = True
-                    if any(field.kind in ('entity', 'password')
-                           for style in active for field in style_fields(factory, style)) or len(active) > 1:
+                    # A number without a default, e.g. the limits after a release, is as necessary as an entity.
+                    if len(active) > 1 or any(field.kind in ('entity', 'password') or field.kind != 'boolean' and field.default is None
+                                              for style in active for field in style_fields(factory, style)):
                         return await self.control_pages(active)
                     # Nothing to ask: the device is controlled as its plugin does, with the control switch off.
                     data['parameters'].update(dict(active[0].fixed) if active else {})
@@ -896,7 +897,10 @@ class StorageFlow(DeviceFlow):
                     self.data = data
                     return await self.async_step_control()
             else:
-                errors, result = self.duplicate(data) or await self.misplaced(data), None
+                # No page follows for a storage that is only read: this one asks whether it answers.
+                asked = self.sequence and self.kind == 'battery'
+                errors, result = self.duplicate(data) or asked and await self.unanswered(data) \
+                    or await self.misplaced(data), None
                 if not errors:
                     errors, result = await self.complete(data, (*shown, *inverter))
                 if result is not None:
