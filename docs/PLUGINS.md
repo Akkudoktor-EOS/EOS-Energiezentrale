@@ -877,8 +877,8 @@ Grenzen:
 
 - Geschrieben wird nur bei Änderungen ab 100 W, beim Wechsel auf und von 10 W oder dem vorher
   eingestellten Wert und einmal nach einem Neustart. Lässt der Akku gerade weniger zu als
-  gewünscht, etwa weil er kalt ist, löst das keinen Schreibzugriff aus. Ob das Gerät die Grenzen im Flash speichert, sagt Sungrow nicht;
-  der Schreibmonitor zählt sie mit.
+  gewünscht, etwa weil er kalt ist, löst das keinen Schreibzugriff aus. Ob das Gerät die Grenzen
+  im Flash speichert, sagt Sungrow nicht; der Schreibmonitor zählt sie mit.
 - **Bei einem Ausfall bleiben die Grenzen stehen.** Fällt Home Assistant aus, während das
   Entladen gesperrt ist, entlädt der Akku nicht, bis die Steuerung zurückkommt oder der Wert in
   der App geändert wird. Die ursprünglichen Werte merkt sich das Plugin über einen Neustart
@@ -886,26 +886,32 @@ Grenzen:
 - **Verspätete Anzeige:** Der WiNet-S zeigt neue Werte teils erst nach Minuten. Nach der Freigabe
   behält das Plugin die ursprünglichen Werte deshalb mindestens 120 s und so lange, bis das Gerät
   keine Grenze der Energiezentrale mehr zeigt. Ein anderer Wert gilt danach als neue Einstellung des
-  Nutzers. Wer eine Grenze in der App ändern will, schaltet die Steuerung vorher aus und wartet
-  zwei Minuten.
+  Nutzers. Zeigt das Gerät nach 120 s noch eine ältere Grenze der Energiezentrale, schreibt das
+  Plugin die aktuelle erneut, höchstens dreimal. Danach meldet es `settings_unconfirmed` und
+  versucht es nur noch alle sechs Stunden.
+- **Eine Grenze in der App ändern:** vorher die Steuerung ausschalten und drei Minuten warten, dabei
+  muss Home Assistant laufen. Sonst stellt das Plugin später wieder den alten Wert ein.
 - **Vor einer neuen IP-Adresse die Steuerung ausschalten.** Unter der neuen Adresse kennt das
-  Plugin die ursprünglichen Werte nicht mehr. Dasselbe gilt, wenn die Datei `held_limits.json` nicht
-  lesbar ist: Die Freigabe ändert dann nichts und bleibt unbestätigt. Nach dem nächsten
-  Steuerbefehl stellt sie die Nennleistung des Wechselrichters ein.
-- Findet das Plugin eine Grenze unter 100 W vor, hält es sie für den Rest einer anderen
+  Plugin die ursprünglichen Werte nicht mehr und hält die vorgefundenen für die des Nutzers.
+- Ist die Datei `held_limits.json` nicht lesbar, ändert die Freigabe nichts und bleibt unbestätigt.
+  Nach dem nächsten Steuerbefehl stellt sie die Nennleistung des Wechselrichters ein.
+- Findet das Plugin beim Steuern eine Grenze unter 100 W vor, hält es sie für den Rest einer anderen
   Steuerung und stellt bei der Freigabe die Nennleistung des Wechselrichters ein.
 - Vor der ersten Änderung schreibt es jeder Grenze einmal ihren eigenen Wert. Lehnt das Gerät ihn
   ab, etwa bei kaltem Akku, ließe sich die Grenze später nicht zurückstellen. Dann bleibt sie
   unverändert, und die Steuerung pausiert (`limit_not_returnable`). Lehnt es später eine höhere
-  Grenze ab, gilt solange die Leistung, die der Akku gerade zulässt; das Plugin versucht es alle
-  fünf Minuten erneut, die Steuerung läuft weiter.
+  Grenze ab, stellt das Plugin stattdessen die Leistung ein, die der Akku gerade zulässt, und
+  versucht es alle fünf Minuten erneut. Die Steuerung läuft weiter. Wird Home Assistant in dieser
+  Lage beendet, bleibt die kleinere Grenze bis zum nächsten Start stehen.
 - Ob eine Grenze wirkt, prüft das Plugin an der Akkuleistung: Liegt sie länger mehr als 300 W
   darüber, sendet es die Grenze nach 75 s noch einmal und meldet nach 150 s `readback_mismatch`.
 - **Nur ein Regler:** Ist am Gerät schon ein erzwungenes Laden oder Entladen, ein externer
   Energiemanager oder ein virtuelles Kraftwerk aktiv (13050 = 2, 3 oder 4), schreibt das Plugin
   nicht und meldet `forcible_foreign`. Das gilt auch, wenn eine andere Steuerung während eines
-  Netzladens übernimmt; geprüft wird das alle 15 s. evcc, Automationen und andere Steuerungen auf demselben
-  Wechselrichter ausschalten.
+  Netzladens übernimmt; geprüft wird das alle 15 s. Nicht erkennbar ist ein anderer Energiemanager,
+  der im Netzladen des Plugins oder bis zwei Minuten danach übernimmt und dasselbe kurze
+  Lebenszeichen (bis 60 s) sendet. evcc, Automationen und andere Steuerungen auf demselben
+  Wechselrichter deshalb ausschalten.
 
 **Netzladen** (`grid_charge_supported`)
 
@@ -913,12 +919,17 @@ Grenzen:
   (13051 = 0xAA) und die Betriebsart „Externes EMS“ (13050 = 3). Dazu sendet es alle 15 s ein
   Lebenszeichen (13080 = 60).
 - **Bei einem Ausfall endet das Laden von selbst:** Ohne Lebenszeichen geht der Wechselrichter
-  nach 60 s zurück in den Eigenverbrauch (von Nutzern gemessen). Nimmt ein Gerät das Lebenszeichen
-  oder das Laden nicht an, beendet das Plugin das Laden sofort. Zählt es das Lebenszeichen nicht
-  herunter, fällt das nach 45 s auf und beendet das Laden ebenfalls. Beides gilt als Fehlschlag.
-- Lädt der Akku 180 s lang nicht (unter 95 % Ladestand), ist der Versuch ebenfalls
-  fehlgeschlagen. Danach hält die Steuerung den Ladestand und meldet das. Das Plugin versucht es
-  nach 15 Minuten erneut, nach drei Fehlschlägen in Folge erst nach dem Neuladen der Integration.
+  nach 60 s zurück in den Eigenverbrauch (von Nutzern gemessen). Startet Home Assistant vorher neu,
+  beendet das Plugin das Laden selbst.
+- Zählt ein Gerät das Lebenszeichen nicht herunter, würde ein Laden nicht von selbst enden. Das
+  fällt nach 45 s auf: Das Plugin beendet das Laden und bietet Netzladen erst nach dem Neuladen der
+  Integration wieder an.
+- Ein Versuch ist fehlgeschlagen, wenn das Gerät das Lebenszeichen oder das Laden nicht annimmt oder
+  der Akku 180 s lang nicht lädt (unter 95 % Ladestand). Danach hält die Steuerung den Ladestand und
+  meldet das. Das Plugin versucht es nach 15 Minuten erneut, nach drei Fehlschlägen in Folge erst
+  nach dem Neuladen der Integration.
+- Lehnt das Gerät die Ladeleistung ab, etwa bei kaltem Akku, lädt das Plugin mit der Leistung, die
+  der Akku gerade zulässt.
 - Unter 100 W geplanter Ladeleistung startet es kein Netzladen: Es sperrt das Entladen und begrenzt
   das Laden auf die geplante Leistung.
 

@@ -34,6 +34,8 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.requests, self.writes = [], []
         # Register -> exception code of every request for it, or only of writes (also by the value written).
         self.errors, self.refused = {}, {}
+        # Writes (register, value) that are acknowledged and nevertheless not carried out.
+        self.ignored = set()
         # Highest limits the device takes at the moment, in 10 W.
         self.ceilings = {33047: 1060, 33048: 1060}
         # The heartbeat may be 'stuck': accepted, but not counted down.
@@ -111,6 +113,8 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         if code is not None:
             return code
         self.writes.append((register, value))
+        if (register, value) in self.ignored:
+            return None
         if register == 13080 and (self.holdings[13050] not in (3, 4) or not self.heartbeat):
             value = 0
         if register == 13050:
