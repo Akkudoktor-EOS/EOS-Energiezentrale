@@ -618,13 +618,34 @@ def test_a_limit_the_user_sets_right_before_the_next_offer_is_kept():
         driver.apply(HOLD_T, {})
         driver.release({})
         advance(plugin.SETTLE_S)
+        # The battery takes more, but a busy stick refuses everything: offered again soon.
+        high(server, 15000)
+        server.refused[33048] = 4
+        advance(plugin.REFUSED_S)
+        server.refused.clear()
         # The limits were read just now, and are still fresh.
         server.holdings[33048] = 500
-        high(server, 15000)
-        driver.connection.settings.pop(plugin.RATINGS)
-        advance(5)
-        advance(plugin.SETTLE_S)
+        for _ in range(2 * plugin.SETTLE_S // 15):
+            advance(15)
         assert limits(server) == (3000, 500) and driver.limits_held is False
+
+
+def test_a_release_that_was_not_carried_out_is_repeated_with_the_own_limit():
+    with controlled(holdings=FACTORY, solar=0) as (driver, server, advance):
+        high(server, 7200)
+        driver.apply(HOLD_T, {})
+        driver.release({})
+        assert limits(server) == (3000, 720)
+        driver.apply(HOLD_T, {})
+        high(server, 30000)
+        advance(plugin.SETTINGS_MAX_AGE_S)
+        server.ignored.add((33048, 1500))
+        driver.release({})
+        assert limits(server) == (3000, 1)
+        server.ignored.clear()
+        server.writes.clear()
+        advance(plugin.SETTLE_S + plugin.SETTINGS_MAX_AGE_S)
+        assert server.writes == [(33048, 1500)]
 
 
 def test_a_limit_the_user_sets_is_the_own_one_while_the_other_is_still_replaced():
