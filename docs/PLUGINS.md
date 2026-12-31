@@ -119,6 +119,10 @@ kein Notstromnachweis.
 - **Victron GX direkt:** Register 826 (`/Ac/ActiveIn/Source`) liefert
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
+- **Kostal direkt über Modbus:** Der Wechselrichterstatus (Register 56) meldet Netzbetrieb (6, „FeedIn“)
+  oder Notstrom (17, „ESB“). Kostal erklärt „ESB“ nicht; dass es den Ersatzstrombetrieb meint, ist
+  **ungeprüft**. Andere Zustände sagen nichts über das Netz; dann gilt die letzte Meldung weiter, nach
+  einem Notstrom also, bis der Wechselrichter wieder einspeist.
 - **Andere Systeme oder explizite Quelle:** Unter **Messwerte des Hauses** kann ein
   optionaler Notstromstatus aus `binary_sensor` oder `sensor` gewählt werden.
   Die Felder für aktiven/inaktiven Zustand legen die Zuordnung fest
@@ -853,9 +857,12 @@ erst einschalten, wenn Ladestand und Leistungen mit der Anzeige des Wechselricht
 | `grid_charge_supported` | Nur Speicher, nur mit `remote_control`: Laden aus dem Netz erlauben, Vorgabe aus. |
 | `command_timeout_s` | Nur Speicher, nur mit `remote_control`: das am Wechselrichter eingestellte Zeitlimit in Sekunden (30 bis 600), Vorgabe 60. Es ist über Modbus nicht lesbar und **muss mit dem Gerät übereinstimmen**. |
 
-Bei einem Speicher fragt die Einrichtung zuerst die Adresse und liest dann Größe, größte Lade- und
-Entladeleistung und die Bauart vom Gerät. Lässt sich der Zähler gerade sicher dem Netzanschluss
-zuordnen, ist **Misst den Netzanschluss** vorgeschlagen.
+Bei einem Speicher fragt die Einrichtung zuerst die Adresse und liest dann Größe und Bauart vom Gerät.
+Als Lade- und Entladeleistung schlägt sie die größere der beiden Leistungen vor, die der Akku gerade
+erlaubt, höchstens die Nennleistung des Wechselrichters. Ein kalter Akku erlaubt weniger als sonst,
+unter 2 kW schlägt sie nichts vor. Die Werte deshalb mit den Datenblättern von Akku und Wechselrichter
+vergleichen, der kleinere gilt. Lässt sich der Zähler gerade sicher dem Netzanschluss zuordnen, ist
+**Misst den Netzanschluss** vorgeschlagen.
 
 **Messwerte**
 
@@ -875,6 +882,8 @@ zuordnen, ist **Misst den Netzanschluss** vorgeschlagen.
 - Wo der Zähler sitzt, ist nicht lesbar. Zeigt er bei mindestens 300 W AC-Leistung genau den
   Hausverbrauch, misst er im Hauszweig: Dann fehlen Netz- und Hausleistung (`meter_position`), und
   das Haus braucht eine andere Netzquelle.
+- Besteht eine Antwort nur aus Nullen und passt das nicht zu den übrigen Werten, gilt sie als Lesefehler.
+  Eine Leistung von 0 W muss dafür um mindestens 300 W abweichen.
 - Speist ein weiterer Erzeuger ein, etwa ein Balkonkraftwerk, gehört er als eigener
   PV-Wechselrichter in die Geräteliste, sonst fehlt seine Leistung im Hausverbrauch.
 
@@ -888,7 +897,9 @@ zuordnen, ist **Misst den Netzanschluss** vorgeschlagen.
 | Freigabe | Einmal volle Grenzen oder Sollwert 0 W, danach schreibt das Plugin nichts mehr |
 
 - Das Plugin wiederholt seine Befehle alle 15 s, bei einem Zeitlimit unter 45 s öfter, und sendet
-  Änderungen ab 100 W sowie von und auf 0 W sofort.
+  Änderungen ab 100 W sowie von und auf 0 W sofort, eine kleinere Ladeleistung beim Netzladen immer.
+- Meldet der Wechselrichter Notstrom, pausiert die Steuerung und gibt die Grenzen frei, siehe
+  [Notstrombetrieb erkennen](#notstrombetrieb-erkennen).
 - **Bei einem Ausfall regelt der Wechselrichter wieder selbst:** Ohne neuen Befehl enden Grenzen und
   Netzladen mit dem eingestellten Zeitlimit. Nutzer berichten von einzelnen Geräten der ersten und
   zweiten Generation, die danach nicht oder erst nach Minuten zur eigenen Regelung zurückkehrten.
@@ -909,10 +920,13 @@ zuordnen, ist **Misst den Netzanschluss** vorgeschlagen.
   15 Minuten erneut, nach drei Fehlschlägen in Folge erst nach dem Neuladen der Integration.
 - In Dänemark und zeitweise in Österreich sperrt der Wechselrichter laut Kostal den Sollwert 1034.
   Dort ist kein Netzladen möglich; die Grenzen sind davon nicht betroffen.
-- Erkennt das Plugin beim Wiederholen eine fremde Steuerung, schreibt es nicht und meldet
+- Erkennt das Plugin vor dem Schreiben eine fremde Steuerung, schreibt es nicht und meldet
   `forcible_foreign`: wenn jemand seine Grenzen auf 0 W oder einen höheren Wert geändert oder seinen
   Sollwert ersetzt hat oder der Akku einem fremden Sollwert folgt. Nicht jede fremde Änderung ist so
-  zu erkennen.
+  zu erkennen. Zeigt der Wechselrichter einen Wert, den das Plugin in den letzten 90 s selbst gesendet
+  hat, hält es das für eine verspätete Anzeige; nach einem Neustart gilt das 90 s lang für jeden Wert.
+- Lehnt der Wechselrichter eine höhere Grenze ab, bleibt die bisherige, und das Plugin versucht es bei der
+  nächsten Wiederholung erneut. Lehnt er eine niedrigere ab, endet die Steuerung mit einem Hinweis.
 - Ein Wechselrichter in einem Verbund mehrerer Geräte (Register 1545) lässt sich nur lesen; ein Befehl
   endet mit `device_group`.
 - Ob der Wechselrichter die drei Register dauerhaft speichert, sagt Kostal nicht. Der Schreibmonitor

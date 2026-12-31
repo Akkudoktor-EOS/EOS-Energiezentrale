@@ -33,22 +33,35 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.words, self.numbers = dict(words or {}), dict(numbers or {})
         self.allowed = [6000, 6000]
         self.mode, self.timeout, self.battery_inverter = 2, 60, False
+        self.state = 6  # Feeds in.
         self.commands, self.age = {}, 0
         self.requests, self.writes = [], []
-        # Register -> exception code of every request for it ('lost': no answer), or only of writes.
+        # Register, or register and count -> exception code of every request for it ('lost': no answer), or only of
+        # writes ('landed': the command arrived, its answer did not).
         self.errors, self.refused = {}, {}
         self.follows, self.house_side = True, False
         # A battery power that ignores all commands (W, charging positive).
         self.forced = None
+        # The device shows its commands ``lag`` seconds late. Register -> number of answers for it with nothing but 0.
+        self.lag, self.empty = 0, {}
+        self.time, self.shown = 0, [(float('-inf'), {})]
 
     def tick(self, seconds):
+        self.time += seconds
         self.age += seconds
         if self.age >= self.timeout:
             self.commands = {}
+        self.shown.append((self.time, dict(self.commands)))
 
     def command_of_another(self, address, watts):
         self.commands[address] = watts
         self.age = 0
+        self.shown.append((self.time, dict(self.commands)))
+
+    @property
+    def display(self):
+        """The commands as the device shows them."""
+        return next(row for row in reversed(self.shown) if row[0] <= self.time - self.lag)[1]
 
     @property
     def battery(self):
@@ -72,10 +85,11 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         used[2] = self.house - used[0] - used[1]
         floats = {106: used[0], 108: used[1], 116: used[2], 172: ac, 200: -battery / 400, 216: 400,
                   252: self.house if self.house_side else self.house - ac, 260: self.solar, 270: 0, 280: 0,
-                  SETPOINT: self.commands.get(SETPOINT, 0), MAX_CHARGE: self.commands.get(MAX_CHARGE, self.allowed[0]),
-                  MAX_DISCHARGE: self.commands.get(MAX_DISCHARGE, self.allowed[1]),
+                  SETPOINT: self.display.get(SETPOINT, 0), MAX_CHARGE: self.display.get(MAX_CHARGE, self.allowed[0]),
+                  MAX_DISCHARGE: self.display.get(MAX_DISCHARGE, self.allowed[1]),
                   1066: self.solar, 1068: 10240, 1076: self.allowed[0], 1078: self.allowed[1], **self.numbers}
-        words = {5: 0, 514: 50, 531: 10000, 582: -round(battery) & 0xFFFF, 588: 4, 1080: self.mode, 1082: 3}
+        words = {4: 71, 5: 0, 56: self.state, 57: 0, 513: 52, 514: 50, 531: 10000, 582: -round(battery) & 0xFFFF,
+                 588: 4, 1080: self.mode, 1082: 3}
         product = 'PLENTICORE BI' if self.battery_inverter else 'PLENTICORE plus'
         for first, name in ((535, 'KOSTAL Solar Electric'), (768, product)):
             data = name.encode().ljust(32, b'\0')
@@ -86,7 +100,8 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
 
     def write(self, address, words):
         """The exception code of a refused write; None when the device takes it."""
-        if address in self.refused:
+        landed = self.refused.get(address) == 'landed'
+        if address in self.refused and not landed:
             return self.refused[address]
         if address not in WRITABLE:
             return 2
@@ -94,9 +109,8 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
             return 3
         value = struct.unpack('>f', struct.pack('>2H', *(words if self.words.get(5) else words[::-1])))[0]
         self.writes.append((address, value))
-        self.commands[address] = value
-        self.age = 0
-        return None
+        self.command_of_another(address, value)
+        return 'lost' if landed else None
 
 
 class Request(socketserver.BaseRequestHandler):
@@ -117,7 +131,7 @@ class Request(socketserver.BaseRequestHandler):
         server = self.server
         function, (address, count) = request[0], struct.unpack('>HH', request[1:5])
         server.requests.append((function, address, count))
-        code = server.errors.get(address)
+        code = server.errors.get((address, count), server.errors.get(address))
         if unit != 71 or function not in (3, 16):
             code = 1
         elif code is None and function == 16:
@@ -131,7 +145,10 @@ class Request(socketserver.BaseRequestHandler):
         if code is not None:
             return bytes([function | 128, code])
         registers = server.registers()
-        words = [registers.get(key, 0) for key in range(address, address + count)]
+        empty = [key for key in server.empty if address <= key < address + count and server.empty[key] > 0]
+        for key in empty:
+            server.empty[key] -= 1
+        words = [0 if empty else registers.get(key, 0) for key in range(address, address + count)]
         return bytes([3, count * 2]) + struct.pack(f'>{count}H', *words)
 
 
