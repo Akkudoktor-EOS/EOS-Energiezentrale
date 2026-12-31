@@ -494,7 +494,7 @@ class Storages(SubentryCase):
     async def test_a_storage_is_chosen_by_its_maker_and_an_inverter_by_plain_names(self):
         form = await self.flow('storage').async_step_user()
         self.assertEqual([(row['value'], row['label']) for row in fields(form, 'maker').config['options']], [
-            ('deye', 'Deye'), ('fronius', 'Fronius'), ('huawei', 'Huawei'), ('sma', 'SMA'),
+            ('anker', 'Anker'), ('deye', 'Deye'), ('fronius', 'Fronius'), ('huawei', 'Huawei'), ('sma', 'SMA'),
             ('solaredge', 'SolarEdge'), ('victron', 'Victron'), ('other', 'Anderer Hersteller (über Home Assistant)')])
         self.assertEqual(form_fields(form)['maker'][0].default(), 'other')
         form = await self.flow('inverter').async_step_user()
@@ -638,6 +638,23 @@ class Storages(SubentryCase):
                 stored = saved['data']['parameters']
                 self.assertEqual((stored['host'], stored['remote_control'], stored['grid_charge_supported']),
                                  ('sma.local', enabled, grid))
+
+    async def test_an_anker_storage_says_its_size_but_the_control_asks_for_its_powers(self):
+        powers = {'battery_max_charge_w': 3500, 'battery_max_discharge_w': 800}
+        anker = subentry_flows.REGISTRIES['battery']['anker_modbus'].plugin_class
+        with patch('socket.create_connection'), patch.object(anker, 'nameplate', return_value=BatteryNameplate(7200, hybrid=False)):
+            flow = self.flow('storage')
+            flow.quick = True
+            await flow.async_step_user({'maker': 'anker'})
+            form = await flow.async_step_address({'host': '192.0.2.10'})
+            self.assertEqual((form['step_id'], suggested(form_fields(form)['capacity_kwh'][0])), ('quick', 7.2))
+            form = await flow.async_step_quick({'name': 'Keller', 'capacity_kwh': 7.2, 'control': 'control'})
+            self.assertEqual((form['step_id'], list(form_fields(form))), ('control_remote', [*powers]))
+            form = await flow.async_step_control_remote({**powers, 'battery_max_charge_w': None})
+            self.assertEqual(form['errors'], {'battery_max_charge_w': 'enter_number'})
+            created = (await flow.async_step_control_remote(powers))['data']
+        self.assertEqual((created['charge_w'], created['discharge_w']), (3500, 800))
+        self.assertIs(created['parameters']['remote_control'], True)
 
     def sma_entry(self, host, name='SMA'):
         self.device('sma', name, ('sensor', f'{name.lower()}_soc', 'battery', '%'))

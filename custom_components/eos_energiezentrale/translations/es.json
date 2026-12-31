@@ -508,8 +508,8 @@
           "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
           "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
           "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-          "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-          "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+          "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Anker SOLIX: el equipo solo indica lo que es posible en ese momento.",
+          "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Anker SOLIX: la potencia elegida en la aplicación de Anker, en un enchufe normalmente 800 W. Si Home Assistant falla mientras la batería debe reposar, una Solarbank sigue en reposo hasta que EOS vuelva a funcionar o elijas el autoconsumo en la aplicación.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
           "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
         },
@@ -678,8 +678,8 @@
               "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
               "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
               "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-              "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-              "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+              "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Anker SOLIX: el equipo solo indica lo que es posible en ese momento.",
+              "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Anker SOLIX: la potencia elegida en la aplicación de Anker, en un enchufe normalmente 800 W. Si Home Assistant falla mientras la batería debe reposar, una Solarbank sigue en reposo hasta que EOS vuelva a funcionar o elijas el autoconsumo en la aplicación.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
               "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
             }
@@ -873,8 +873,8 @@
           "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
           "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
           "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-          "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-          "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+          "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Anker SOLIX: el equipo solo indica lo que es posible en ese momento.",
+          "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Anker SOLIX: la potencia elegida en la aplicación de Anker, en un enchufe normalmente 800 W. Si Home Assistant falla mientras la batería debe reposar, una Solarbank sigue en reposo hasta que EOS vuelva a funcionar o elijas el autoconsumo en la aplicación.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
           "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
         },
@@ -1043,8 +1043,8 @@
               "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
               "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
               "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-              "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-              "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+              "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Anker SOLIX: el equipo solo indica lo que es posible en ese momento.",
+              "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Anker SOLIX: la potencia elegida en la aplicación de Anker, en un enchufe normalmente 800 W. Si Home Assistant falla mientras la batería debe reposar, una Solarbank sigue en reposo hasta que EOS vuelva a funcionar o elijas el autoconsumo en la aplicación.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
               "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
             }
@@ -1205,8 +1205,8 @@
           "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
           "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
           "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-          "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-          "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+          "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Anker SOLIX: el equipo solo indica lo que es posible en ese momento.",
+          "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Anker SOLIX: la potencia elegida en la aplicación de Anker, en un enchufe normalmente 800 W. Si Home Assistant falla mientras la batería debe reposar, una Solarbank sigue en reposo hasta que EOS vuelva a funcionar o elijas el autoconsumo en la aplicación.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
           "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
         },
@@ -1375,8 +1375,8 @@
               "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
               "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
               "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-              "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-              "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+              "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Anker SOLIX: el equipo solo indica lo que es posible en ese momento.",
+              "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Anker SOLIX: la potencia elegida en la aplicación de Anker, en un enchufe normalmente 800 W. Si Home Assistant falla mientras la batería debe reposar, una Solarbank sigue en reposo hasta que EOS vuelva a funcionar o elijas el autoconsumo en la aplicación.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
               "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
             }
@@ -1537,8 +1537,8 @@
           "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
           "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
           "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-          "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-          "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+          "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Anker SOLIX: el equipo solo indica lo que es posible en ese momento.",
+          "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Anker SOLIX: la potencia elegida en la aplicación de Anker, en un enchufe normalmente 800 W. Si Home Assistant falla mientras la batería debe reposar, una Solarbank sigue en reposo hasta que EOS vuelva a funcionar o elijas el autoconsumo en la aplicación.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
           "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
         },
@@ -1707,8 +1707,8 @@
               "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
               "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
               "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-              "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-              "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+              "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Anker SOLIX: el equipo solo indica lo que es posible en ese momento.",
+              "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Anker SOLIX: la potencia elegida en la aplicación de Anker, en un enchufe normalmente 800 W. Si Home Assistant falla mientras la batería debe reposar, una Solarbank sigue en reposo hasta que EOS vuelva a funcionar o elijas el autoconsumo en la aplicación.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
               "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
             }
@@ -1869,8 +1869,8 @@
           "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
           "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
           "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-          "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-          "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+          "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Anker SOLIX: el equipo solo indica lo que es posible en ese momento.",
+          "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Anker SOLIX: la potencia elegida en la aplicación de Anker, en un enchufe normalmente 800 W. Si Home Assistant falla mientras la batería debe reposar, una Solarbank sigue en reposo hasta que EOS vuelva a funcionar o elijas el autoconsumo en la aplicación.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
           "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
         },
@@ -2039,8 +2039,8 @@
               "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
               "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
               "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-              "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-              "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+              "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Anker SOLIX: el equipo solo indica lo que es posible en ese momento.",
+              "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Anker SOLIX: la potencia elegida en la aplicación de Anker, en un enchufe normalmente 800 W. Si Home Assistant falla mientras la batería debe reposar, una Solarbank sigue en reposo hasta que EOS vuelva a funcionar o elijas el autoconsumo en la aplicación.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
               "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
             }
@@ -2201,8 +2201,8 @@
           "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
           "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
           "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-          "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-          "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+          "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Anker SOLIX: el equipo solo indica lo que es posible en ese momento.",
+          "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Anker SOLIX: la potencia elegida en la aplicación de Anker, en un enchufe normalmente 800 W. Si Home Assistant falla mientras la batería debe reposar, una Solarbank sigue en reposo hasta que EOS vuelva a funcionar o elijas el autoconsumo en la aplicación.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
           "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
         },
@@ -2371,8 +2371,8 @@
               "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
               "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
               "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-              "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-              "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+              "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Anker SOLIX: el equipo solo indica lo que es posible en ese momento.",
+              "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Anker SOLIX: la potencia elegida en la aplicación de Anker, en un enchufe normalmente 800 W. Si Home Assistant falla mientras la batería debe reposar, una Solarbank sigue en reposo hasta que EOS vuelva a funcionar o elijas el autoconsumo en la aplicación.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
               "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
             }
@@ -2581,8 +2581,8 @@
           "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
           "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
           "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-          "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-          "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+          "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Anker SOLIX: el equipo solo indica lo que es posible en ese momento.",
+          "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Anker SOLIX: la potencia elegida en la aplicación de Anker, en un enchufe normalmente 800 W. Si Home Assistant falla mientras la batería debe reposar, una Solarbank sigue en reposo hasta que EOS vuelva a funcionar o elijas el autoconsumo en la aplicación.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
           "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
         },
@@ -2751,8 +2751,8 @@
               "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
               "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
               "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-              "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-              "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+              "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Anker SOLIX: el equipo solo indica lo que es posible en ese momento.",
+              "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Anker SOLIX: la potencia elegida en la aplicación de Anker, en un enchufe normalmente 800 W. Si Home Assistant falla mientras la batería debe reposar, una Solarbank sigue en reposo hasta que EOS vuelva a funcionar o elijas el autoconsumo en la aplicación.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
               "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
             }
@@ -4320,7 +4320,8 @@
         "victron_gx": "Victron – mediante la integración «Victron GX»",
         "victron_ha": "Victron – mediante la integración «Victron MQTT» (HACS)",
         "victron_modbus": "Victron – directamente en el equipo GX (Modbus)",
-        "solaredge_ha": "SolarEdge – mediante la integración «SolarEdge Modbus» de Home Assistant"
+        "solaredge_ha": "SolarEdge – mediante la integración «SolarEdge Modbus» de Home Assistant",
+        "anker_modbus": "Anker SOLIX (Modbus)"
       }
     },
     "plugin_choice_inverter": {
@@ -4513,7 +4514,8 @@
         "sma": "SMA",
         "victron": "Victron",
         "other": "Otro fabricante (a través de Home Assistant)",
-        "solaredge": "SolarEdge"
+        "solaredge": "SolarEdge",
+        "anker": "Anker"
       }
     },
     "storage_control": {
@@ -4808,8 +4810,8 @@
             "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
             "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
             "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-            "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-            "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+            "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Anker SOLIX: el equipo solo indica lo que es posible en ese momento.",
+            "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Anker SOLIX: la potencia elegida en la aplicación de Anker, en un enchufe normalmente 800 W. Si Home Assistant falla mientras la batería debe reposar, una Solarbank sigue en reposo hasta que EOS vuelva a funcionar o elijas el autoconsumo en la aplicación.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
             "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
           },
@@ -4978,8 +4980,8 @@
                 "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
                 "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
                 "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-                "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-                "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+                "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Anker SOLIX: el equipo solo indica lo que es posible en ese momento.",
+                "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Anker SOLIX: la potencia elegida en la aplicación de Anker, en un enchufe normalmente 800 W. Si Home Assistant falla mientras la batería debe reposar, una Solarbank sigue en reposo hasta que EOS vuelva a funcionar o elijas el autoconsumo en la aplicación.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
                 "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
               }
@@ -5173,8 +5175,8 @@
             "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
             "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
             "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-            "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-            "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+            "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Anker SOLIX: el equipo solo indica lo que es posible en ese momento.",
+            "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Anker SOLIX: la potencia elegida en la aplicación de Anker, en un enchufe normalmente 800 W. Si Home Assistant falla mientras la batería debe reposar, una Solarbank sigue en reposo hasta que EOS vuelva a funcionar o elijas el autoconsumo en la aplicación.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
             "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
           },
@@ -5343,8 +5345,8 @@
                 "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
                 "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
                 "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-                "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-                "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+                "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Anker SOLIX: el equipo solo indica lo que es posible en ese momento.",
+                "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Anker SOLIX: la potencia elegida en la aplicación de Anker, en un enchufe normalmente 800 W. Si Home Assistant falla mientras la batería debe reposar, una Solarbank sigue en reposo hasta que EOS vuelva a funcionar o elijas el autoconsumo en la aplicación.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
                 "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
               }
@@ -5505,8 +5507,8 @@
             "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
             "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
             "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-            "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-            "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+            "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Anker SOLIX: el equipo solo indica lo que es posible en ese momento.",
+            "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Anker SOLIX: la potencia elegida en la aplicación de Anker, en un enchufe normalmente 800 W. Si Home Assistant falla mientras la batería debe reposar, una Solarbank sigue en reposo hasta que EOS vuelva a funcionar o elijas el autoconsumo en la aplicación.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
             "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
           },
@@ -5675,8 +5677,8 @@
                 "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
                 "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
                 "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-                "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-                "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+                "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Anker SOLIX: el equipo solo indica lo que es posible en ese momento.",
+                "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Anker SOLIX: la potencia elegida en la aplicación de Anker, en un enchufe normalmente 800 W. Si Home Assistant falla mientras la batería debe reposar, una Solarbank sigue en reposo hasta que EOS vuelva a funcionar o elijas el autoconsumo en la aplicación.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
                 "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
               }
@@ -5837,8 +5839,8 @@
             "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
             "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
             "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-            "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-            "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+            "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Anker SOLIX: el equipo solo indica lo que es posible en ese momento.",
+            "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Anker SOLIX: la potencia elegida en la aplicación de Anker, en un enchufe normalmente 800 W. Si Home Assistant falla mientras la batería debe reposar, una Solarbank sigue en reposo hasta que EOS vuelva a funcionar o elijas el autoconsumo en la aplicación.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
             "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
           },
@@ -6007,8 +6009,8 @@
                 "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
                 "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
                 "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-                "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-                "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+                "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Anker SOLIX: el equipo solo indica lo que es posible en ese momento.",
+                "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Anker SOLIX: la potencia elegida en la aplicación de Anker, en un enchufe normalmente 800 W. Si Home Assistant falla mientras la batería debe reposar, una Solarbank sigue en reposo hasta que EOS vuelva a funcionar o elijas el autoconsumo en la aplicación.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
                 "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
               }
@@ -6169,8 +6171,8 @@
             "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
             "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
             "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-            "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-            "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+            "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Anker SOLIX: el equipo solo indica lo que es posible en ese momento.",
+            "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Anker SOLIX: la potencia elegida en la aplicación de Anker, en un enchufe normalmente 800 W. Si Home Assistant falla mientras la batería debe reposar, una Solarbank sigue en reposo hasta que EOS vuelva a funcionar o elijas el autoconsumo en la aplicación.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
             "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
           },
@@ -6339,8 +6341,8 @@
                 "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
                 "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
                 "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-                "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-                "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+                "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Anker SOLIX: el equipo solo indica lo que es posible en ese momento.",
+                "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Anker SOLIX: la potencia elegida en la aplicación de Anker, en un enchufe normalmente 800 W. Si Home Assistant falla mientras la batería debe reposar, una Solarbank sigue en reposo hasta que EOS vuelva a funcionar o elijas el autoconsumo en la aplicación.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
                 "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
               }
@@ -6501,8 +6503,8 @@
             "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
             "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
             "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-            "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-            "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+            "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Anker SOLIX: el equipo solo indica lo que es posible en ese momento.",
+            "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Anker SOLIX: la potencia elegida en la aplicación de Anker, en un enchufe normalmente 800 W. Si Home Assistant falla mientras la batería debe reposar, una Solarbank sigue en reposo hasta que EOS vuelva a funcionar o elijas el autoconsumo en la aplicación.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
             "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
           },
@@ -6671,8 +6673,8 @@
                 "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
                 "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
                 "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-                "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-                "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+                "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Anker SOLIX: el equipo solo indica lo que es posible en ese momento.",
+                "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Anker SOLIX: la potencia elegida en la aplicación de Anker, en un enchufe normalmente 800 W. Si Home Assistant falla mientras la batería debe reposar, una Solarbank sigue en reposo hasta que EOS vuelva a funcionar o elijas el autoconsumo en la aplicación.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
                 "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
               }
@@ -6881,8 +6883,8 @@
             "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
             "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
             "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-            "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-            "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+            "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Anker SOLIX: el equipo solo indica lo que es posible en ese momento.",
+            "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Anker SOLIX: la potencia elegida en la aplicación de Anker, en un enchufe normalmente 800 W. Si Home Assistant falla mientras la batería debe reposar, una Solarbank sigue en reposo hasta que EOS vuelva a funcionar o elijas el autoconsumo en la aplicación.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
             "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
           },
@@ -7051,8 +7053,8 @@
                 "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
                 "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
                 "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-                "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-                "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+                "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Anker SOLIX: el equipo solo indica lo que es posible en ese momento.",
+                "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Anker SOLIX: la potencia elegida en la aplicación de Anker, en un enchufe normalmente 800 W. Si Home Assistant falla mientras la batería debe reposar, una Solarbank sigue en reposo hasta que EOS vuelva a funcionar o elijas el autoconsumo en la aplicación.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
                 "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
               }

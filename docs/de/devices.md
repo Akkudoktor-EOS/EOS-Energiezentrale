@@ -599,6 +599,11 @@ oder 5 %), wiederholt nicht bestätigte Werte nicht endlos, und die Diagnose zä
 Schreibvorgänge je Einstellung und Tag.
 [Verbindung, Einstellungen und Grenzen](../PLUGINS.md#solarassistant-deye-sunsynk-sol-ark-über-home-assistant).
 
+Für **Anker SOLIX** (Solarbank Max AC, Max und 4, XE, XE AC und X1) gibt es eine lokale Anbindung per
+Modbus TCP. Sie kann den Akku optional ruhen lassen, wenn EOS das Laden oder Entladen begrenzt; echte
+Grenzen in Watt und Netzladen gibt es nicht (bisher nur mit einem Emulator geprüft).
+[Voraussetzungen, Steuerung und Verhalten bei einem Ausfall](../PLUGINS.md#anker-solix-über-modbus-tcp).
+
 Für **Huawei SUN2000 mit LUNA2000** gibt es eine lokale Anbindung über den SDongle
 per Modbus TCP. Messwerte von Wechselrichter, Akku und Huawei-Netzzähler brauchen
 keine zusätzliche HA-Integration; die Akkusteuerung ist optional.

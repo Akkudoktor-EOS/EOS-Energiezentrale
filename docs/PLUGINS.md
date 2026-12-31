@@ -15,6 +15,7 @@ wird die Tabelle angepasst.
 | Huawei SUN2000 with LUNA2000 / Modbus TCP | `huawei_modbus` | 🧪 Im Praxistest | SUN2000 mit LUNA2000 über SDongle; Steuerung stabil, vereinzelte Timeouts des SDongle ([#98](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/98)). Zweite Anlage im Aufbau: SUN2000 10 kWp mit 10-kWh-Akku |
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
+| Anker SOLIX / Modbus TCP | `anker_modbus` | Emulator | Hardwaretest steht aus |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
@@ -447,6 +448,111 @@ unbeaufsichtigtem Betrieb erforderlich.
 Referenzen: [Fronius GEN24 Modbus-Handbuch](https://manuals.fronius.com/html/4204102649/en-US.html),
 [SunSpec-Modell 124](https://github.com/sunspec/models/blob/master/json/model_124.json),
 [SunSpec-Modell 160](https://github.com/sunspec/models/blob/master/json/model_160.json).
+
+## Anker SOLIX über Modbus TCP
+
+Das Plugin `anker_modbus` liest Anker-Speicher direkt vom Gerät. Auf Wunsch lässt es den Akku ruhen,
+wenn EOS das Laden oder Entladen begrenzt. Ab Werk ist das aus, dann schreibt es keine Register.
+
+**Stand:** Bisher nur mit einem Geräteemulator geprüft, noch an keinem echten Gerät. Die Steuerung
+erst einschalten, wenn Ladestand und Leistungen mit der Anzeige der Anker-App übereinstimmen.
+
+| Gerät | Lesen | Steuern |
+| --- | --- | --- |
+| Solarbank Max AC, Solarbank 4 E5000 Pro, X1 (nur ein einzelnes Gerät) | ja | ja; die Register sind von Anker beschrieben und laut Nutzerberichten in Betrieb |
+| Solarbank Max, XE, XE AC | ja | ja; die Register sind von Anker beschrieben, Nutzerberichte fehlen |
+| Power Dock ab Firmware 1.0.3.0 mit Solarbank 1, 2 oder 3 | ja | nein |
+| Solarbank E1600, 2 und 3 ohne Power Dock | nein, laut Anker kein lokales Modbus | nein |
+
+Das Plugin erkennt das Gerät an Modellname und Seriennummer. Bei einem anderen Gerät liest und
+schreibt es nichts.
+
+**Vorbereitung**
+
+- **Modbus TCP einschalten:** Solarbank in der Anker-App unter „Three-Party Control Settings“, X1 in der App
+  „Anker SOLIX Professional“ unter „Communication Settings“ (Installateur).
+- **Zähler:** Einen von Anker unterstützten Zähler in der App koppeln, im selben Netz wie der Speicher. Ohne ihn
+  regelt der Speicher den Eigenverbrauch nicht, und mehrere Solarbanks entluden sich gar nicht.
+- **In der App den Betriebsmodus Eigenverbrauch wählen.** Bei Zeitplan, dynamischem Tarif oder KI-Modus schaltet sich
+  die Steuerung ab (`storage_mode`).
+- **Andere Steuerungen ausschalten,** auch evcc und Automationen. Die Integration „Anker SOLIX Official“ schaltet
+  den Speicher beim Verbinden selbst auf Steuerung von außen; das Plugin meldet dann `forcible_foreign`. Diese
+  Integration entfernen und in der App wieder den Eigenverbrauch wählen.
+
+**Einstellungen**
+
+| Feld | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Speichers. |
+| `port`, `unit_id` | Modbus-TCP-Port und Modbus-Adresse, Vorgabe 502 und 1. |
+| `remote_control` | Steuerung erlauben, Vorgabe aus. |
+| `battery_max_charge_w`, `battery_max_discharge_w` | Größte Lade- und Entladeleistung, Pflicht für die Steuerung, ohne Vorgabe. EOS plant mit diesen Werten. Das Gerät selbst nennt nur, was gerade möglich ist. |
+
+Die Einrichtung fragt zuerst nach der Adresse und füllt die Größe des Akkus aus.
+
+**Messwerte** (Funktion 04)
+
+| Wert | Adresse |
+| --- | --- |
+| Betriebszustand, Ladestand | 10000, 10014 |
+| Akkuleistung (positiv = Entladen) | 10008 |
+| AC-Leistung (positiv = Abgabe), Netzleistung (positiv = Bezug) | 10006, 10012 |
+| PV-Leistung der eigenen Eingänge | 10002, X1: 10183 |
+
+- Die Zahlen des X1 haben das niedrige Wort zuerst, alle anderen das hohe.
+- Zeigt das Gerät seit dem Verbinden als Netzleistung nur 0 W, gilt sie als fehlend: So sieht ein Gerät
+  ohne Zähler aus.
+- Meldet das Gerät Inselbetrieb (10000 = 2), gilt das als Notstrom, bis es wieder Netzbetrieb meldet (1).
+  Bereitschaft (3) und Störung (4) sagen nichts über das Netz und ändern daran nichts.
+- Eine Solarbank mit Firmware 1.0.3.13 meldet laut Anker Laden und Entladen falsch.
+
+**Steuerung** (`remote_control`)
+
+Anker-Speicher kennen keine Lade- oder Entladegrenze, nur eine feste Leistung im Modus „Steuerung von außen“
+(10064 = 3, Leistung in 10071). Die Steuerung hat deshalb nur zwei Zustände: Der Speicher **regelt selbst**
+auf Eigenverbrauch, oder er **ruht** mit 0 W.
+
+| Befehl | Wirkung |
+| --- | --- |
+| Volle Leistung in beide Richtungen, Freigabe | Speicher regelt selbst |
+| Entladen sperren | Bei PV-Überschuss regelt der Speicher selbst und lädt, sonst ruht er |
+| Laden sperren | Braucht das Haus mehr, als die PV liefert, regelt der Speicher selbst und entlädt, sonst ruht er |
+| Grenze dazwischen | Speicher regelt selbst, solange er die Grenze dabei höchstens um 100 W überschreitet, sonst ruht er |
+| Laden aus dem Netz | Nicht angeboten, siehe unten |
+
+- **Ruhen beginnt sofort, endet aber höchstens alle 10 Minuten,** und bei einer Sperre erst ab 200 W Überschuss
+  oder Bedarf. Wie oft der Speicher den Wechsel verträgt, sagt Anker nicht. Zieht eine Wolke
+  durch, bleibt deshalb kurz PV-Überschuss ungenutzt. Bis zum nächsten Befehl kann der Akku auch bei gesperrtem
+  Entladen kurz entladen.
+- **Solarbank mit eigenen PV-Eingängen:** Die 0 W gelten laut Anker für den Netzanschluss des Geräts. Der PV-Strom
+  dieser Eingänge lädt beim Ruhen den Akku, statt das Haus zu versorgen, auch wenn EOS das Laden begrenzt.
+- **In Gruppen** mit anderen Speichern kann der Speicher seinen Anteil nicht genau einhalten; er ruht oder regelt selbst.
+- **Freigabe:** Das Plugin setzt die Leistung auf 0 W und wählt den Eigenverbrauch. Beim X1 endet dabei ein in
+  der App gewählter Modus; er muss dort neu gewählt werden.
+- **Bestätigung:** Zeigt der Speicher den Befehl nach 6 Minuten nicht an, schreibt das Plugin ihn noch bis zu dreimal
+  und meldet dann `settings_unconfirmed`. Danach versucht es das bei eingeschalteter Steuerung alle 6 Stunden,
+  nach der Freigabe gar nicht mehr. Lässt sich die Einstellung nach der Freigabe eine halbe Stunde lang nicht lesen,
+  meldet es das ebenfalls.
+- **Wirkung:** Bleibt die Akkuleistung beim Ruhen 75 s lang über 300 W, sendet das Plugin den Befehl noch einmal,
+  nach 150 s meldet es `readback_mismatch`. Eine mögliche Ursache ist der Reserve-Ladestand der App: Liegt der
+  Ladestand darunter, lädt eine Solarbank von selbst mit voller Leistung aus dem Netz.
+- **Nur ein Regler:** Setzt etwas anderes eine Leistung oder wählt die App einen anderen Modus, schaltet sich die
+  Steuerung ab und lässt die fremde Einstellung stehen. Geprüft wird das vor jedem Befehl.
+
+**Bei einem Ausfall von Home Assistant**
+
+- **Eine Solarbank hat kein Zeitlimit.** Hat sie gerade geruht, ruht sie weiter: Der Akku lädt und entlädt nicht, bis
+  Home Assistant wieder läuft oder in der App der Eigenverbrauch gewählt wird.
+- **Der X1** kehrt laut Anker nach der in 10080 eingestellten Zeit (ab Werk 30 Minuten) zum Eigenverbrauch zurück.
+  evcc berichtet dagegen, dass er das nicht tut.
+
+**Warum kein Netzladen?** Fällt Home Assistant beim Laden aus, würde eine Solarbank unbemerkt weiterladen, bis sie
+voll ist. Beim X1 widersprechen sich Anker und evcc. Bestätigt eine Messung das Zeitlimit des X1, lässt sich Netzladen
+dafür ergänzen. Plant EOS ein Netzladen, sperrt die Steuerung stattdessen das Entladen und meldet das.
+
+Quellen: „Anker SOLIX Modbus Protocol“ V1.0.0 und „Anker SOLIX X1 Series Modbus Protocol“ V1.0.0, Ankers Integration
+[ha-anker-solix-official](https://github.com/anker-charging/ha-anker-solix-official) und die Nutzerberichte dort,
+[anker-x1-ha](https://github.com/afewyards/anker-x1-ha) und [evcc](https://github.com/evcc-io/evcc) (alle drei MIT).
 
 ## Deye SUN-12K-SG04LP3-EU direkt über Modbus
 

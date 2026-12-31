@@ -515,6 +515,10 @@ Assistant. Because the inverter stores every written value in flash memory, the 
 5 %), does not repeat unconfirmed values endlessly, and the diagnostics count the writes per setting and day.
 [Connection, settings and limits](../PLUGINS.md#solarassistant-deye-sunsynk-sol-ark-über-home-assistant).
 
+For **Anker SOLIX** (Solarbank Max AC, Max and 4, XE, XE AC and X1) there is a local connection over Modbus TCP. It can optionally let the
+battery rest when EOS limits charging or discharging; there are no real limits in watts and no charging from the grid (only checked with an
+emulator so far). [Requirements, control and what happens in an outage](../PLUGINS.md#anker-solix-über-modbus-tcp).
+
 For **Huawei SUN2000 with LUNA2000** there is a local connection through the SDongle over Modbus TCP. Measurements of inverter, battery and Huawei
 grid meter need no additional HA integration; battery control is optional.
 [Requirements, setup and limits](../PLUGINS.md#huawei-sun2000-mit-luna2000-über-modbus-tcp).

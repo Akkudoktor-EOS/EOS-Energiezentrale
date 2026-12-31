@@ -508,8 +508,8 @@
           "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
           "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
           "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-          "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-          "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+          "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: Das Gerät nennt nur, was gerade möglich ist.",
+          "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: die Leistung, die in der Anker-App eingestellt ist, an einer Steckdose meist 800 W. Fällt Home Assistant aus, während der Akku ruhen soll, ruht eine Solarbank weiter, bis EOS wieder läuft oder du in der App den Eigenverbrauch wählst.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
           "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
         },
@@ -678,8 +678,8 @@
               "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
               "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
               "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-              "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-              "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+              "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: Das Gerät nennt nur, was gerade möglich ist.",
+              "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: die Leistung, die in der Anker-App eingestellt ist, an einer Steckdose meist 800 W. Fällt Home Assistant aus, während der Akku ruhen soll, ruht eine Solarbank weiter, bis EOS wieder läuft oder du in der App den Eigenverbrauch wählst.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
               "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
             }
@@ -873,8 +873,8 @@
           "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
           "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
           "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-          "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-          "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+          "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: Das Gerät nennt nur, was gerade möglich ist.",
+          "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: die Leistung, die in der Anker-App eingestellt ist, an einer Steckdose meist 800 W. Fällt Home Assistant aus, während der Akku ruhen soll, ruht eine Solarbank weiter, bis EOS wieder läuft oder du in der App den Eigenverbrauch wählst.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
           "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
         },
@@ -1043,8 +1043,8 @@
               "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
               "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
               "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-              "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-              "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+              "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: Das Gerät nennt nur, was gerade möglich ist.",
+              "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: die Leistung, die in der Anker-App eingestellt ist, an einer Steckdose meist 800 W. Fällt Home Assistant aus, während der Akku ruhen soll, ruht eine Solarbank weiter, bis EOS wieder läuft oder du in der App den Eigenverbrauch wählst.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
               "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
             }
@@ -1205,8 +1205,8 @@
           "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
           "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
           "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-          "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-          "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+          "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: Das Gerät nennt nur, was gerade möglich ist.",
+          "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: die Leistung, die in der Anker-App eingestellt ist, an einer Steckdose meist 800 W. Fällt Home Assistant aus, während der Akku ruhen soll, ruht eine Solarbank weiter, bis EOS wieder läuft oder du in der App den Eigenverbrauch wählst.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
           "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
         },
@@ -1375,8 +1375,8 @@
               "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
               "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
               "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-              "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-              "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+              "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: Das Gerät nennt nur, was gerade möglich ist.",
+              "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: die Leistung, die in der Anker-App eingestellt ist, an einer Steckdose meist 800 W. Fällt Home Assistant aus, während der Akku ruhen soll, ruht eine Solarbank weiter, bis EOS wieder läuft oder du in der App den Eigenverbrauch wählst.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
               "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
             }
@@ -1537,8 +1537,8 @@
           "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
           "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
           "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-          "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-          "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+          "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: Das Gerät nennt nur, was gerade möglich ist.",
+          "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: die Leistung, die in der Anker-App eingestellt ist, an einer Steckdose meist 800 W. Fällt Home Assistant aus, während der Akku ruhen soll, ruht eine Solarbank weiter, bis EOS wieder läuft oder du in der App den Eigenverbrauch wählst.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
           "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
         },
@@ -1707,8 +1707,8 @@
               "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
               "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
               "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-              "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-              "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+              "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: Das Gerät nennt nur, was gerade möglich ist.",
+              "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: die Leistung, die in der Anker-App eingestellt ist, an einer Steckdose meist 800 W. Fällt Home Assistant aus, während der Akku ruhen soll, ruht eine Solarbank weiter, bis EOS wieder läuft oder du in der App den Eigenverbrauch wählst.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
               "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
             }
@@ -1869,8 +1869,8 @@
           "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
           "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
           "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-          "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-          "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+          "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: Das Gerät nennt nur, was gerade möglich ist.",
+          "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: die Leistung, die in der Anker-App eingestellt ist, an einer Steckdose meist 800 W. Fällt Home Assistant aus, während der Akku ruhen soll, ruht eine Solarbank weiter, bis EOS wieder läuft oder du in der App den Eigenverbrauch wählst.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
           "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
         },
@@ -2039,8 +2039,8 @@
               "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
               "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
               "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-              "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-              "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+              "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: Das Gerät nennt nur, was gerade möglich ist.",
+              "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: die Leistung, die in der Anker-App eingestellt ist, an einer Steckdose meist 800 W. Fällt Home Assistant aus, während der Akku ruhen soll, ruht eine Solarbank weiter, bis EOS wieder läuft oder du in der App den Eigenverbrauch wählst.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
               "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
             }
@@ -2201,8 +2201,8 @@
           "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
           "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
           "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-          "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-          "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+          "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: Das Gerät nennt nur, was gerade möglich ist.",
+          "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: die Leistung, die in der Anker-App eingestellt ist, an einer Steckdose meist 800 W. Fällt Home Assistant aus, während der Akku ruhen soll, ruht eine Solarbank weiter, bis EOS wieder läuft oder du in der App den Eigenverbrauch wählst.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
           "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
         },
@@ -2371,8 +2371,8 @@
               "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
               "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
               "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-              "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-              "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+              "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: Das Gerät nennt nur, was gerade möglich ist.",
+              "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: die Leistung, die in der Anker-App eingestellt ist, an einer Steckdose meist 800 W. Fällt Home Assistant aus, während der Akku ruhen soll, ruht eine Solarbank weiter, bis EOS wieder läuft oder du in der App den Eigenverbrauch wählst.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
               "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
             }
@@ -2581,8 +2581,8 @@
           "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
           "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
           "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-          "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-          "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+          "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: Das Gerät nennt nur, was gerade möglich ist.",
+          "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: die Leistung, die in der Anker-App eingestellt ist, an einer Steckdose meist 800 W. Fällt Home Assistant aus, während der Akku ruhen soll, ruht eine Solarbank weiter, bis EOS wieder läuft oder du in der App den Eigenverbrauch wählst.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
           "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
         },
@@ -2751,8 +2751,8 @@
               "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
               "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
               "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-              "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-              "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+              "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: Das Gerät nennt nur, was gerade möglich ist.",
+              "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: die Leistung, die in der Anker-App eingestellt ist, an einer Steckdose meist 800 W. Fällt Home Assistant aus, während der Akku ruhen soll, ruht eine Solarbank weiter, bis EOS wieder läuft oder du in der App den Eigenverbrauch wählst.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
               "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
             }
@@ -4320,7 +4320,8 @@
         "victron_gx": "Victron – über die Integration „Victron GX“",
         "victron_ha": "Victron – über die Integration „Victron MQTT“ (HACS)",
         "victron_modbus": "Victron – direkt am GX-Gerät (Modbus)",
-        "solaredge_ha": "SolarEdge – über die Integration „SolarEdge Modbus“ in Home Assistant"
+        "solaredge_ha": "SolarEdge – über die Integration „SolarEdge Modbus“ in Home Assistant",
+        "anker_modbus": "Anker SOLIX (Modbus)"
       }
     },
     "plugin_choice_inverter": {
@@ -4513,7 +4514,8 @@
         "sma": "SMA",
         "victron": "Victron",
         "other": "Anderer Hersteller (über Home Assistant)",
-        "solaredge": "SolarEdge"
+        "solaredge": "SolarEdge",
+        "anker": "Anker"
       }
     },
     "storage_control": {
@@ -4808,8 +4810,8 @@
             "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
             "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
             "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-            "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-            "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+            "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: Das Gerät nennt nur, was gerade möglich ist.",
+            "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: die Leistung, die in der Anker-App eingestellt ist, an einer Steckdose meist 800 W. Fällt Home Assistant aus, während der Akku ruhen soll, ruht eine Solarbank weiter, bis EOS wieder läuft oder du in der App den Eigenverbrauch wählst.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
             "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
           },
@@ -4978,8 +4980,8 @@
                 "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
                 "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
                 "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-                "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-                "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+                "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: Das Gerät nennt nur, was gerade möglich ist.",
+                "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: die Leistung, die in der Anker-App eingestellt ist, an einer Steckdose meist 800 W. Fällt Home Assistant aus, während der Akku ruhen soll, ruht eine Solarbank weiter, bis EOS wieder läuft oder du in der App den Eigenverbrauch wählst.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
                 "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
               }
@@ -5173,8 +5175,8 @@
             "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
             "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
             "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-            "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-            "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+            "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: Das Gerät nennt nur, was gerade möglich ist.",
+            "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: die Leistung, die in der Anker-App eingestellt ist, an einer Steckdose meist 800 W. Fällt Home Assistant aus, während der Akku ruhen soll, ruht eine Solarbank weiter, bis EOS wieder läuft oder du in der App den Eigenverbrauch wählst.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
             "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
           },
@@ -5343,8 +5345,8 @@
                 "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
                 "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
                 "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-                "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-                "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+                "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: Das Gerät nennt nur, was gerade möglich ist.",
+                "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: die Leistung, die in der Anker-App eingestellt ist, an einer Steckdose meist 800 W. Fällt Home Assistant aus, während der Akku ruhen soll, ruht eine Solarbank weiter, bis EOS wieder läuft oder du in der App den Eigenverbrauch wählst.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
                 "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
               }
@@ -5505,8 +5507,8 @@
             "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
             "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
             "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-            "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-            "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+            "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: Das Gerät nennt nur, was gerade möglich ist.",
+            "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: die Leistung, die in der Anker-App eingestellt ist, an einer Steckdose meist 800 W. Fällt Home Assistant aus, während der Akku ruhen soll, ruht eine Solarbank weiter, bis EOS wieder läuft oder du in der App den Eigenverbrauch wählst.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
             "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
           },
@@ -5675,8 +5677,8 @@
                 "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
                 "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
                 "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-                "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-                "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+                "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: Das Gerät nennt nur, was gerade möglich ist.",
+                "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: die Leistung, die in der Anker-App eingestellt ist, an einer Steckdose meist 800 W. Fällt Home Assistant aus, während der Akku ruhen soll, ruht eine Solarbank weiter, bis EOS wieder läuft oder du in der App den Eigenverbrauch wählst.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
                 "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
               }
@@ -5837,8 +5839,8 @@
             "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
             "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
             "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-            "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-            "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+            "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: Das Gerät nennt nur, was gerade möglich ist.",
+            "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: die Leistung, die in der Anker-App eingestellt ist, an einer Steckdose meist 800 W. Fällt Home Assistant aus, während der Akku ruhen soll, ruht eine Solarbank weiter, bis EOS wieder läuft oder du in der App den Eigenverbrauch wählst.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
             "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
           },
@@ -6007,8 +6009,8 @@
                 "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
                 "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
                 "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-                "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-                "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+                "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: Das Gerät nennt nur, was gerade möglich ist.",
+                "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: die Leistung, die in der Anker-App eingestellt ist, an einer Steckdose meist 800 W. Fällt Home Assistant aus, während der Akku ruhen soll, ruht eine Solarbank weiter, bis EOS wieder läuft oder du in der App den Eigenverbrauch wählst.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
                 "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
               }
@@ -6169,8 +6171,8 @@
             "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
             "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
             "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-            "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-            "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+            "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: Das Gerät nennt nur, was gerade möglich ist.",
+            "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: die Leistung, die in der Anker-App eingestellt ist, an einer Steckdose meist 800 W. Fällt Home Assistant aus, während der Akku ruhen soll, ruht eine Solarbank weiter, bis EOS wieder läuft oder du in der App den Eigenverbrauch wählst.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
             "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
           },
@@ -6339,8 +6341,8 @@
                 "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
                 "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
                 "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-                "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-                "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+                "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: Das Gerät nennt nur, was gerade möglich ist.",
+                "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: die Leistung, die in der Anker-App eingestellt ist, an einer Steckdose meist 800 W. Fällt Home Assistant aus, während der Akku ruhen soll, ruht eine Solarbank weiter, bis EOS wieder läuft oder du in der App den Eigenverbrauch wählst.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
                 "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
               }
@@ -6501,8 +6503,8 @@
             "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
             "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
             "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-            "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-            "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+            "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: Das Gerät nennt nur, was gerade möglich ist.",
+            "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: die Leistung, die in der Anker-App eingestellt ist, an einer Steckdose meist 800 W. Fällt Home Assistant aus, während der Akku ruhen soll, ruht eine Solarbank weiter, bis EOS wieder läuft oder du in der App den Eigenverbrauch wählst.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
             "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
           },
@@ -6671,8 +6673,8 @@
                 "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
                 "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
                 "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-                "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-                "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+                "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: Das Gerät nennt nur, was gerade möglich ist.",
+                "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: die Leistung, die in der Anker-App eingestellt ist, an einer Steckdose meist 800 W. Fällt Home Assistant aus, während der Akku ruhen soll, ruht eine Solarbank weiter, bis EOS wieder läuft oder du in der App den Eigenverbrauch wählst.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
                 "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
               }
@@ -6881,8 +6883,8 @@
             "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
             "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
             "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-            "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-            "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+            "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: Das Gerät nennt nur, was gerade möglich ist.",
+            "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: die Leistung, die in der Anker-App eingestellt ist, an einer Steckdose meist 800 W. Fällt Home Assistant aus, während der Akku ruhen soll, ruht eine Solarbank weiter, bis EOS wieder läuft oder du in der App den Eigenverbrauch wählst.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
             "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
           },
@@ -7051,8 +7053,8 @@
                 "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
                 "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
                 "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-                "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-                "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+                "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: Das Gerät nennt nur, was gerade möglich ist.",
+                "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Anker SOLIX: die Leistung, die in der Anker-App eingestellt ist, an einer Steckdose meist 800 W. Fällt Home Assistant aus, während der Akku ruhen soll, ruht eine Solarbank weiter, bis EOS wieder läuft oder du in der App den Eigenverbrauch wählst.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
                 "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
               }

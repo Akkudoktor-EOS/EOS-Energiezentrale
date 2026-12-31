@@ -111,6 +111,9 @@ CONTROL_STYLES = {
     'sma_modbus': (ControlStyle('observe', (('remote_control', False),)),
                    ControlStyle('remote', (('remote_control', True),), ('grid_charge_supported',))),
     'fronius_modbus': (ControlStyle('remote', (), ('grid_discharge_supported',)),),
+    'anker_modbus': (ControlStyle('observe', (('remote_control', False),)),
+                     ControlStyle('remote', (('remote_control', True),),
+                                  ('battery_max_charge_w', 'battery_max_discharge_w'))),
     'solarassistant': (ControlStyle('observe', (('control_enabled', False),)),
                        ControlStyle('remote', (('control_enabled', True),),
                                     ('target_control', 'charge_target', 'idle_target', 'window_times',
@@ -245,6 +248,13 @@ def style_fields(factory, style):
         if field.key in own or advanced(field) and style.key != 'observe':
             rows.append(field)
     return tuple(rows)
+
+
+def asked_powers(factory):
+    """Fields for the greatest powers of a storage that does not say them, by the key EOS plans with."""
+    asked = {field.key for field in factory.configuration if field.default is None}
+    return {key: field for key, field in (('charge_w', 'battery_max_charge_w'), ('discharge_w', 'battery_max_discharge_w'))
+            if field in asked}
 
 
 def power_layout(factory, values=None, suggestions=None):
