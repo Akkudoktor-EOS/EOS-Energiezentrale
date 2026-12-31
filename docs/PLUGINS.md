@@ -944,8 +944,8 @@ entsperrt wurde.
   wartet wie oben auf das Ende (`former_command`). Jeder andere Modus gilt sofort als fremd, auch „Eigenverbrauch ohne Netzladen“
   (Modus 6), in dem ein Gerät nach dem Ablauf stehen kann. Dann die Fernsteuerung mit dem Programm beenden, das sie gestartet
   hat, und die Steuerung wieder einschalten. Bleibt Modus 6 stehen, hilft vermutlich ein Neustart des Wechselrichters; am Gerät
-  ist das noch nicht geprüft. Zeigt das
-  Gerät seine Werte verspätet, kann in dieser Lage auch ein eigener früherer Befehl als fremd gelten.
+  ist das noch nicht geprüft. Zeigt das Gerät seine Werte verspätet, kann in dieser Lage auch ein eigener früherer Befehl als
+  fremd gelten.
 - Firmware und Verbund prüft das Plugin vor dem ersten Befehl und immer dann, wenn es das Gerät nach einer Unterbrechung neu
   erkannt hat. Passt etwas nicht mehr, schreibt es nichts; ein laufender Befehl endet von selbst.
 - Ob das Gerät einen Modus angenommen hat, liest das Plugin zurück (`0x0100`). Zeigt das Gerät ihn verspätet, sendet es den Befehl
