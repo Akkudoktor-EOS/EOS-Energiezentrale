@@ -686,7 +686,7 @@ def test_in_backup_operation_the_battery_is_left_to_the_device_and_no_command_co
 @pytest.mark.parametrize('allowed,done', [
     ((9000, 9000, 13000), True), ((9000, 880, 13000), True), ((9000, 800, 13000), False), ((9000, 0, 13000), False),
     (None, True)])
-def test_a_support_the_battery_cannot_give_pauses_the_control(allowed, done):
+def test_a_support_the_battery_cannot_give_is_refused_and_ends_nothing_else(allowed, done):
     with controlled(solar=0, house=300) as (driver, server, _):
         server.allowed = allowed
         server.balance()
@@ -696,7 +696,38 @@ def test_a_support_the_battery_cannot_give_pauses_the_control(allowed, done):
             return
         with pytest.raises(ModbusError) as failure:
             driver.apply(SUPPORT, {})
-        assert failure.value.reason == 'support_unavailable' and pauses_control(failure.value) and not server.writes
+        assert failure.value.reason == 'support_unavailable' and not server.writes
+        # Control ends the support alone and at once, unlike after a lost connection.
+        assert not pauses_control(failure.value) and not brief_device_failure(failure.value)
+        server.allowed = (9000, 9000, 13000)
+        server.balance()
+        assert sent(server, driver, HOLD) == power(0)
+
+
+@pytest.mark.parametrize('code', [5, 6])
+@pytest.mark.parametrize('command', [HOLD, CHARGE, None])
+def test_a_device_that_stays_busy_pauses_control(command, code):
+    with controlled(solar=0, house=800) as (driver, server, advance):
+        if command is None:
+            driver.apply(HOLD, {})
+        server.errors[SETPOINT if command else STOP] = code
+        for _ in range(3):
+            with pytest.raises(ModbusError) as failure:
+                driver.apply(command, {}) if command else driver.release({})
+            assert pauses_control(failure.value) and brief_device_failure(failure.value)
+            advance(CYCLE_S)
+        server.errors.clear()
+        driver.apply(command or HOLD, {})
+        assert server.setpoint == (4000 if command is CHARGE else 0)
+
+
+@pytest.mark.parametrize('trouble', ['lost', 'unheard'])
+def test_a_write_without_an_answer_keeps_its_own_cause(trouble):
+    with controlled(solar=0, house=800) as (driver, server, _):
+        server.errors[SETPOINT] = trouble
+        with pytest.raises((OSError, ModbusError)) as failure:
+            driver.apply(HOLD, {})
+        assert pauses_control(failure.value) and not isinstance(failure.value, modbus_device.ModbusReadError)
 
 
 @pytest.mark.parametrize('solar,house,forced,soc,refused', [

@@ -272,9 +272,8 @@ z. B. mit Multi RS oder kurz nach einem Neustart des GX. `control_resume` ersche
 sofort, mit `details.reason` `ess_service_missing` und eigenem Hinweistext; nach 30 Minuten
 nennt `runtime` denselben Grund. Ebenso mit `limit_not_returnable`, wenn ein
 Sungrow-Wechselrichter zurzeit weder seine eigene Lade- oder Entladegrenze annimmt noch die
-Leistung, die der Akku gerade zulässt, oder wenn der Akku keine nennt, mit
-`support_unavailable`, wenn ein Auto beim PV-Laden mehr Unterstützung braucht, als ein Akku
-von E3/DC zurzeit gibt, und mit `command_refused`, wenn ein E3/DC eine Vorgabe ablehnt.
+Leistung, die der Akku gerade zulässt, oder wenn der Akku keine nennt, und
+mit `command_refused`, wenn ein E3/DC eine Vorgabe ablehnt.
 
 Die Warnung `held_limits` erscheint, wenn sich die Datei `held_limits.json` nicht lesen oder
 speichern lässt (gesetzte Speichergrenzen, siehe `VICTRON_MODBUS.md`). Die Steuerung läuft weiter.
@@ -643,9 +642,8 @@ Multi RS or shortly after a restart of the GX. `control_resume` then appears at 
 `details.reason` `ess_service_missing` and its own notice text; after 30 minutes `runtime`
 names the same cause. The same happens with `limit_not_returnable` if a Sungrow inverter
 accepts neither its own charge or discharge limit at the moment nor the power the battery
-allows right now, or if the battery reports none, with `support_unavailable` if a car needs
-more support during PV charging than a battery of E3/DC gives at the moment, and with
-`command_refused` if an E3/DC refuses a battery power.
+allows right now, or if the battery reports none, and with `command_refused` if an E3/DC
+refuses a battery power.
 
 The warning `held_limits` appears if the file `held_limits.json` cannot be read or stored
 (limits set on the storage, see `VICTRON_MODBUS.md`). Control keeps running.

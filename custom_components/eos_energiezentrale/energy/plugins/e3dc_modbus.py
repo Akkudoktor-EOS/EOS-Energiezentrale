@@ -331,6 +331,9 @@ class E3dcModbus(BatteryDriver):
             if refused(error):
                 (self.setpoint,self.sent_at,self.charging,self.confirmed,self.excess_since,self.idle_since,
                  self.ignored)=before
+            # Control sends the command again for a while, then it pauses.
+            elif error.exception_code is not None:
+                raise ModbusReadError('The device is busy',reason='invalid_response') from error
             raise
         self.confirmed=True
 

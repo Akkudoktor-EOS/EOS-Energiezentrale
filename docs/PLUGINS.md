@@ -636,7 +636,8 @@ Grenzen von selbst einhält, und schreibt dann nichts.
   Regelintervall (das bremst nur die Wallbox). Das Plugin erneuert eine Vorgabe nach 8 bis 16 s und ändert sie im
   nächsten Durchlauf ab 100 W Unterschied sowie von und auf 0 W. Weniger Laden und den Wechsel zwischen Laden und
   Entladen schreibt es immer im nächsten Durchlauf. Ändert sich der Verbrauch dazwischen, fließt so lange etwas Strom
-  aus dem Netz oder ins Netz.
+  aus dem Netz oder ins Netz. In einer Speichergruppe gilt das auch, wenn der Plan alles zulässt: Dort gibt das Plugin
+  jedem Gerät seinen Anteil vor, statt ihm die Regelung zu überlassen.
 - **Begrenztes Laden aus PV braucht kurz das Netz, wenn die Sonne weggeht,** auch ohne
   `grid_charge_supported`: Die vorgegebene Ladeleistung gilt bis zum nächsten Durchlauf (etwa 3 bis 11 s),
   fällt Home Assistant in diesem Moment aus, bis zu 30 s. Danach lädt der Akku nur noch, was die Sonne
@@ -675,10 +676,9 @@ Grenzen von selbst einhält, und schreibt dann nichts.
 - **Wie lange etwas schon dauert,** zählt das Plugin nur zwischen zwei gelungenen Messungen. Ein Lesefehler verlängert
   weder den Verdacht auf eine andere Steuerung noch eine Abweichung; nach 60 s ohne Messung beginnt die Zeit neu.
 - **Auto mit Akku-Unterstützung:** Meldet das Gerät eine kleinere mögliche Entladeleistung, als das Auto zusätzlich
-  braucht, etwa bei kaltem Akku, lehnt das Plugin ab: Das Auto lädt nicht, und die Steuerung pausiert für etwa eine
-  Minute (`support_unavailable`). In dieser Zeit regelt das Gerät selbst. Solange das Auto es weiter versucht,
-  wiederholt sich das alle zwei Minuten; dann den speichergestützten PV-Ladestart ausschalten. Nennt das Gerät keine
-  mögliche Leistung (Gerätesoftware vor 2026_04), gilt nur die eingetragene.
+  braucht, etwa bei kaltem Akku, lehnt das Plugin die Unterstützung ab (`support_unavailable`): Das Auto pausiert, der
+  Akku wird weiter normal gesteuert, und der nächste Versuch folgt nach 15 Minuten. Nennt das Gerät keine mögliche
+  Leistung (Gerätesoftware vor 2026_04), gilt nur die eingetragene.
 - **Netzladen** gibt das Plugin auf, wenn der Akku unter 95 % Ladestand drei Minuten nicht lädt (auch wenn er
   dazwischen etwas entlädt), wenn er zwei Minuten lang entlädt oder stärker lädt als vorgegeben (und das nicht als
   andere Steuerung gilt) oder wenn das Gerät die Leistung ablehnt. Danach hält die Steuerung den Ladestand und meldet
@@ -690,14 +690,13 @@ Grenzen von selbst einhält, und schreibt dann nichts.
   Wiederholen. Ob E3/DC diese Register im Dauerspeicher ablegt, sagen die freien Quellen nicht. Der
   Schreibmonitor zählt sie deshalb mit und warnt im Log, wenn es mehr als 48 am Tag sind.
 - Zeigt das Gerät seine Messwerte bis zu einer Minute verspätet, arbeitet die Steuerung des Akkus weiter; das Netz
-  gleicht den Unterschied so lange aus. **Beginnt dabei ein Auto mit Unterstützung aus dem Akku zu laden, kann sich
-  die Steuerung zurzeit abschalten,** im Test schon ab 5 s Verspätung. In den ersten 90 s nach dem Ende einer Vorgabe
-  und nach einem Neustart entscheidet darum neben der gezeigten Akkuleistung auch der Bedarf des Hauses, ob eine
-  Grenze eingehalten ist. Lehnt das Gerät das Lesen ab, antwortet es nur mit Nullen oder meldet es einen unmöglichen
-  Wert für Ladestand, Akku- oder Netzleistung oder für die mögliche Leistung, gilt das als kurzer Lesefehler; dann
-  ändert das Plugin keine Vorgabe, beendet sie bei der Freigabe aber trotzdem. Das gilt auch, wenn ein Gerät seine
-  mögliche Leistung plötzlich nicht mehr nennt. Hält es länger als 30 s an, pausiert die Steuerung und beginnt von
-  selbst wieder; nach 30 Minuten schaltet sie sich ab.
+  gleicht den Unterschied so lange aus. In den ersten 90 s nach dem Ende einer Vorgabe und nach einem Neustart
+  entscheidet darum neben der gezeigten Akkuleistung auch der Bedarf des Hauses, ob eine Grenze eingehalten ist. Lehnt
+  das Gerät das Lesen ab, antwortet es nur mit Nullen oder meldet es einen unmöglichen Wert für Ladestand, Akku- oder
+  Netzleistung oder für die mögliche Leistung, gilt das als kurzer Lesefehler; dann ändert das Plugin keine Vorgabe,
+  beendet sie bei der Freigabe aber trotzdem. Das gilt auch, wenn ein Gerät seine mögliche Leistung plötzlich nicht
+  mehr nennt. Hält es länger als 30 s an oder ist das Gerät so lange beschäftigt (Modbus-Fehler 5 oder 6), pausiert
+  die Steuerung und beginnt von selbst wieder; nach 30 Minuten schaltet sie sich ab.
 - Lehnt das Gerät eine neue Grenze ab, versucht es das Plugin bis zu 30 s lang erneut, wenn die vorige Vorgabe
   sie noch einhält und dabei weder aus dem Netz lädt noch ins Netz entlädt. Sonst pausiert die Steuerung sofort
   (`command_refused`), auch wenn die Antwort auf die vorige Vorgabe ausblieb, und prüft bis zu 30 Minuten lang jede
