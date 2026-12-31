@@ -903,6 +903,8 @@ class Storages(SubentryCase):
         saved = result['data']['parameters']
         self.assertEqual([saved[key] for key in ('remote_control', 'battery_charge_power', 'battery_discharge_power')],
                          [True, 5000, 6000])
+        # EOS plans with the powers entered, not with half the capacity.
+        self.assertEqual((result['data']['charge_w'], result['data']['discharge_w']), (5000, 6000))
 
     async def test_a_storage_behind_a_modbus_proxy_is_asked_at_its_port_and_unit(self):
         factory = subentry_flows.REGISTRIES['battery']['sungrow_modbus']

@@ -871,7 +871,7 @@ Größe des Speichers.
 | Ladestand | 302 |
 | Akkuleistung | 415 mit umgekehrtem Vorzeichen (FENECON zählt Entladen positiv) |
 | PV-Leistung | 327, einschließlich weiterer PV-Wechselrichter am FEMS |
-| AC-Leistung | 303 (Speicher mit PV am Hybridwechselrichter) plus 331 (weitere PV-Wechselrichter). Fehlt 331, obwohl es weitere gibt, fehlt der ganze Wert. |
+| AC-Leistung | 303 (Speicher mit PV am Hybridwechselrichter) plus 331 (weitere PV-Wechselrichter). Fehlt 331, gilt es nur dann als 0, wenn 327 und 339 zeigen, dass es keine weiteren gibt; sonst fehlt der ganze Wert. |
 | Netzleistung | 315 |
 | Hausverbrauch | 343, vom FEMS berechnet |
 | Netz- oder Inselbetrieb | 417 |
@@ -899,14 +899,23 @@ neu aus.
   auch kleinere Änderungen sofort.
 - **Freigabe mit Beleg:** Eine angenommene Freigabe beweist noch nicht, dass die Grenzen weg sind. Das
   Plugin merkt sie sich deshalb weiter, auch über einen Neustart, bis 65 s nach dem letzten
-  Schreiben. Verhält sich die Anlage dann noch wie mit der alten Grenze, hebt es diese erneut auf.
-  Lädt der Akku trotzdem weiter aus dem Netz, meldet es `settings_unconfirmed`. Lehnt das FEMS die
-  Freigabe ab, verlängert das Plugin die alten Grenzen nicht, und sie enden nach 60 s.
+  Schreiben. Verhält sich die Anlage dann noch wie mit einer Grenze, hebt es beide erneut auf. Solange
+  der Akku aus dem Netz lädt oder ins Netz entlädt, gilt die Freigabe als offen; nach drei Versuchen
+  meldet das Plugin `settings_unconfirmed`. Tut der Akku nur weniger, als er könnte, gilt sie nach drei
+  Versuchen als erledigt, denn das tut auch ein leerer oder voller Akku. Hat das FEMS noch keine Freigabe
+  angenommen, zum Beispiel nach einem Neustart, versucht es das Plugin bei eingeschalteter Steuerung auch
+  dann bis zu dreimal, wenn die Anlage keine Grenze erkennen lässt. Lehnt das FEMS die Freigabe ab,
+  verlängert das Plugin die alten Grenzen nicht, und sie enden mit der im FEMS eingestellten Zeit.
+- **Die Untergrenze liegt nie über der Obergrenze**, auch wenn das FEMS eine angenommene Vorgabe einmal
+  nicht ausführt: Muss die eine Grenze an der anderen vorbei, lockert das Plugin zuerst nur die andere. Im
+  nächsten Regelzyklus wiederholt es das und setzt erst dann die neue Grenze. Zeigt die Anlage noch die
+  alte, wartet es weiter. Nach einem Neustart hebt es deshalb zuerst beide auf. Sperren und Netzladen
+  beginnen in diesen Fällen einen Regelzyklus später.
 - **Kommen die Befehle langsamer als alle 5 s**, bleiben die Grenzen so lange auf dem letzten
   PV-Wert stehen. Kommt länger als 60 s keine Vorgabe an, regelt das FEMS bis zur nächsten allein.
 - **Die Ladegrenze hat einen Preis.** Bricht die PV zwischen zwei Regelzyklen ein, zwingt die alte
   Untergrenze den Akku kurz zum Entladen, notfalls ins Netz. Im Emulator kostete ein Einbruch von
-  4000 W auf 0 bei 5 s Abstand rund 6 Wh, bei 30 s rund 33 Wh. Fällt Home Assistant genau dann aus,
+  4000 W auf 0 bei 5 s Abstand rund 7 Wh, bei 30 s rund 40 Wh. Fällt Home Assistant genau dann aus,
   dauert es bis zu 60 s. Danach lässt das Plugin mit 200 W Abstand laden, bis der Akku das Entladene
   wiederhat; sonst hält es keinen Abstand, denn der lüde ihn dauerhaft mit 200 W.
 - **Weitere PV-Wechselrichter:** Deren Überschuss lädt den Akku über die AC-Seite. Die Untergrenze
@@ -915,13 +924,13 @@ neu aus.
   PV über der Obergrenze ab, ohne dass man es an den Messwerten sieht. Deshalb lässt das Plugin bei
   gesperrtem Entladen alle 5 Minuten für einen Regelzyklus 300 W mehr zu und hebt die Grenze weiter
   an, solange mehr PV kommt. Nachts entlädt das den Akku im Emulator um rund 5 Wh je Stunde. Speist die
-  Anlage ein, liegt die Obergrenze um diese Leistung höher.
+  Anlage ein oder ist auch das Laden begrenzt, liegt die Obergrenze um den Überschuss höher.
 - 710 und 714 lassen sich nur schreiben. Ob sie wirken, prüft das Plugin deshalb an der gemessenen
   AC-Leistung: Liegt sie 150 s lang mehr als 300 W außerhalb, schreibt es nichts mehr und schaltet
   die Steuerung ab (`battery_not_following`). Ebenso, wenn der Akku so lange trotz Netzladebefehl
-  entlädt oder mit alter Leistung aus dem Netz weiterlädt, ab 100 W.
+  entlädt oder wie mit einer früheren Grenze weiter aus dem Netz lädt oder ins Netz entlädt, ab 100 W.
 - Das Plugin braucht aktuelle Werte. Zeigte das FEMS im Emulator Änderungen erst nach 8 s, blieb bei
-  gesperrtem Entladen und vollem Akku ein Teil der PV zeitweise ungenutzt. Bei 60 s schaltete sich die
+  gesperrtem Entladen und vollem Akku im Mittel rund die Hälfte der PV ungenutzt. Bei 60 s schaltete sich die
   Steuerung manchmal ab (`battery_not_following`).
 - Passen die Werte nicht zusammen, fehlt einer oder lehnt das FEMS eine Anfrage ab, versucht es das
   Plugin mit dem nächsten Befehl erneut und schaltet die Steuerung nach 20 s mit einem Hinweis ab.
@@ -935,7 +944,8 @@ neu aus.
 **Netzladen** (`grid_charge_supported`)
 
 - Der Akku lädt mindestens mit der geplanten Leistung, zuerst aus PV, der Rest kommt aus dem Netz.
-  Bleibt nach Abzug des Hauses mehr PV übrig, nimmt er auch diese.
+  Bleibt nach Abzug des Hauses mehr PV übrig, nimmt er auch diese. Die Leistung gilt an der AC-Seite; im
+  Akku kommt sie um die Verluste des Wechselrichters kleiner an.
 - Nimmt der Akku 30 s lang weniger auf, etwa weil er fast voll ist, verlangt das Plugin für 15 Minuten
   nur noch diese Leistung. Sonst würde PV abgeregelt.
 - Lädt er 120 s lang gar nicht (unter 95 % Ladestand), hält die Steuerung den Ladestand und

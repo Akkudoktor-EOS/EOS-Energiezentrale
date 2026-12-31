@@ -84,10 +84,10 @@ class Site:
             self.advance(every)
         return refused
 
-    def restart(self, held):
+    def restart(self, held, **options):
         """Another driver for the same device, which knows only the mark kept by control."""
         values = {'host': '127.0.0.1', 'port': self.driver.client.port, 'remote_control': True,
-                  'grid_charge_supported': True, **POWERS}
+                  'grid_charge_supported': True, **POWERS, **options}
         self.driver.client.close()
         self.driver = BATTERY_DRIVERS['fenecon_modbus'](None, values)
         self.driver.limits_held = held
@@ -293,9 +293,10 @@ def test_a_blocked_discharge_never_sends_0_w_while_pv_produces():
         assert site.sent(HOLD) == [(UPPER, 0)]
 
 
-def test_a_blocked_discharge_still_stores_the_surplus():
+@pytest.mark.parametrize('command', [HOLD, BatteryCommand('limits', 4000, 0)])
+def test_a_blocked_discharge_still_stores_the_surplus(command):
     with controlled({'solar': 4000, 'house': 500}) as site:
-        site.run(HOLD, 60)
+        site.run(command, 60)
         assert (site.server.battery, site.server.grid) == (-3500, 0)
         site.set(house=5000)
         site.advance(5)
@@ -383,14 +384,14 @@ def test_the_battery_rests_on_average_under_a_changing_sky():
 
 
 @pytest.mark.parametrize('every,energy', [(5, 5.6), (30, 33.3)])
-def test_when_pv_breaks_away_a_charge_limit_costs_the_battery_one_interval(every, energy):
+def test_when_pv_breaks_away_a_charge_limit_costs_the_battery_little_more_than_one_interval(every, energy):
     with controlled({'solar': 4000}) as site:
         site.run(REST, 120, every)
         site.driver.apply(REST, {})
         site.set(solar=0)
         site.advance(every)
         site.run(REST, 120, every)
-        assert energy - .1 < site.server.discharged < energy + 3 and site.server.limits.get(LOWER, -10000) == -10000
+        assert energy - .1 < site.server.discharged < energy + 7 and site.server.limits.get(LOWER, -10000) == -10000
 
 
 def test_what_a_resting_battery_gave_when_pv_broke_away_it_gets_back():
@@ -436,6 +437,14 @@ def test_the_lower_limit_stays_within_what_the_fems_allows():
     with controlled({'solar': 4000}) as site:
         site.server.reported[704] = 2500.
         assert (LOWER, 2500) in site.sent(REST)
+
+
+@pytest.mark.parametrize('every', [5, 11])
+def test_the_battery_also_rests_on_average_while_pv_changes_with_every_command(every):
+    with controlled({'house': 500, 'sky': cloudy(1)}) as site:
+        site.run(REST, 7200, every)
+        # Everything it takes too much it gives back later, and the other way round.
+        assert abs(site.server.charged - site.server.discharged) < .1 * site.server.charged + 20
 
 
 # Charging from the grid
@@ -578,9 +587,10 @@ def test_a_lost_answer_is_followed_by_the_limit_again(way):
         with pytest.raises(OSError):
             site.driver.apply(REST, {})
         del site.server.errors[LOWER]
-        # Whatever arrived: the lower limit gives way first.
-        first, *others = site.sent(REST)
-        assert first == (LOWER, -10000) and [register for register, _ in others] == [UPPER, LOWER]
+        # Whatever arrived: the lower limit gives way first, the upper one only follows once that is certain.
+        assert site.sent(REST) == [(LOWER, 2000), (UPPER, 4000)]
+        site.advance(5)
+        assert site.sent(REST)[0] == (LOWER, 2000) and site.server.limits[UPPER] < 4000
 
 
 @pytest.mark.parametrize('held', [True, None])
@@ -589,11 +599,10 @@ def test_limits_from_before_a_restart_are_not_kept_alive(held):
         site.run(REST, 30)
         site.restart(held)
         site.set(solar=0)
-        # The upper one first: it may be a charge, which must not be renewed.
-        assert site.sent(HOLD) == [*NEUTRAL, (UPPER, 0), (LOWER, -10000)]
-        site.advance(20)
-        assert site.server.limits == {LOWER: -10000, UPPER: 0}
-        assert site.sent(HOLD) == [(UPPER, 0), (LOWER, -10000)]
+        # The upper one first: it may be a charge, which must not be renewed. The lower one may be above the new one.
+        assert site.sent(HOLD) == NEUTRAL
+        site.advance(5)
+        assert site.sent(HOLD) == [(LOWER, -10000), (UPPER, 0)]
         site.advance(20)
         assert site.sent(HOLD) == [(UPPER, 0)]
 
@@ -622,6 +631,8 @@ def test_the_release_lifts_the_limits_once_and_sends_nothing_more():
             if site.driver.limits_held:
                 assert site.over()
         assert site.server.writes == NEUTRAL
+        # Nothing is left that the next command has to lift.
+        assert site.sent(HOLD)[1:] == []
 
 
 @pytest.mark.parametrize('register,failure', [
@@ -878,13 +889,13 @@ def test_the_write_monitor_gets_watts_of_both_limits():
         site.driver.write_listener = lambda *item: reported.append(item)
         site.driver.apply(REST, {})
         site.driver.release({})
-        assert reported == [('max_ac_power', 4000), ('min_ac_power', 4000),
+        assert reported == [('max_ac_power', 7500), ('min_ac_power', 4000),
                             ('max_ac_power', 10000), ('min_ac_power', -10000)]
 
 
 # What is in effect, what is proven, and since when
 
-def released(site, seconds=120, every=5):
+def released(site, seconds=300, every=5):
     """Ask for the release until it is proven, as control does; how often it failed."""
     failed = 0
     for _ in range(0, seconds, every):
@@ -1017,9 +1028,8 @@ def test_a_missing_storage_block_is_no_proof_that_the_limits_are_gone():
                 site.driver.release({})
             assert site.driver.limits_held is True
             site.advance(5)
-        site.advance(5)
-        site.look()
-        assert site.driver.limits_held is False and site.server.battery == 2000
+        # The time limit of the FEMS is over, some attempts later this is too.
+        assert released(site) and site.driver.limits_held is False and site.server.battery == 2000
 
 
 @pytest.mark.parametrize('state', [4, 0xFFFF])
@@ -1093,7 +1103,14 @@ def test_a_charge_that_never_ends_is_reported_until_it_does():
             assert len(site.server.writes) < 20
             site.server.ignored = 0
             site.run_looks(200)
-        assert site.driver.limits_held is False and noted[-1] is None and site.server.battery == 2000
+            assert site.driver.limits_held is False and noted[-1] is None and site.server.battery == 2000
+            # The next release counts its attempts anew.
+            count = len(noted)
+            site.run(CHARGE, 30)
+            site.server.ignored = 2
+            site.driver.release({})
+            site.run_looks(200)
+            assert site.driver.limits_held is False and not any(noted[count:])
 
 
 @pytest.mark.parametrize('command,state', [(HOLD, {**NIGHT, 'soc': 0}), (REST, {'solar': 4000})])
@@ -1209,17 +1226,18 @@ def test_a_rated_power_told_before_the_first_limit_is_enough():
         assert site.sent(HOLD) == [(UPPER, 0)]
 
 
-def test_a_command_without_an_answer_keeps_the_mark_as_long_as_it_may_be_in_effect():
-    with controlled(NIGHT) as site:
-        site.run(CHARGE, 30)
+@pytest.mark.parametrize('command,state,battery', [(CHARGE, NIGHT, -3000), (HOLD, {'solar': 4000}, -3500)])
+def test_a_command_without_an_answer_keeps_the_mark_as_long_as_it_may_be_in_effect(command, state, battery):
+    with controlled(state) as site:
+        site.run(command, 30)
         site.advance(60)
-        repeat, release = lambda: site.driver.apply(CHARGE, {}), lambda: site.driver.release({})
+        repeat, release = lambda: site.driver.apply(command, {}), lambda: site.driver.release({})
         for failure, action in (('landed', repeat), (4, release)):
             site.server.errors[UPPER] = failure
             with pytest.raises(OSError):
                 action()
         site.look()
-        assert site.server.battery == -3000 and site.driver.limits_held is True
+        assert site.server.battery == battery and site.server.limits and site.driver.limits_held is True
 
 
 def test_a_limit_that_was_refused_is_not_lifted():
@@ -1266,6 +1284,272 @@ def test_a_charge_gets_its_full_time_to_start_again_after_a_pause():
         for _ in range(4):
             assert site.run(CHARGE, plugin.START_S - 10) == 0
             site.run(FREE, 20)
+
+
+@pytest.mark.parametrize('command', [CHARGE, BatteryCommand('grid_charge', 9000), HOLD])
+@pytest.mark.parametrize('restart', [False, True])
+def test_a_refused_release_stays_open_as_long_as_the_plant_shows_the_limit(command, restart):
+    # The time limit of the FEMS can be set to more than the 60 s it is delivered with.
+    with controlled({**NIGHT, 'timeout': 240, 'takes': 3000}) as site:
+        site.run(command, 30)
+        if restart:
+            site.restart(True)
+        site.server.errors[UPPER] = 4
+        for _ in range(0, 200, 5):
+            with pytest.raises(ModbusError):
+                site.driver.release({})
+            site.advance(5)
+            site.look()
+            assert site.driver.limits_held is True and site.server.battery != 2000
+        site.server.errors.clear()
+        site.driver.release({})
+        assert site.server.battery == 2000 and site.over()
+
+
+@pytest.mark.parametrize('way', [True, None, 'lost', 4])
+def test_the_mark_stays_until_a_release_was_acknowledged_although_the_plant_shows_no_limit(way):
+    # A time limit of 0 keeps every limit for good; as long as the sun shines the battery takes all there is.
+    with controlled({'solar': 3000, 'house': 500, 'timeout': 0}) as site:
+        site.run(HOLD, 30)
+        if way in (True, None):
+            site.restart(way)
+        else:
+            site.server.errors[UPPER] = way
+            with pytest.raises(OSError):
+                site.driver.release({})
+        site.run_looks(plugin.OVER_S)
+        assert site.driver.limits_held in (True, None)
+        site.server.errors.clear()
+        site.run_looks(2 * plugin.OVER_S + 5)
+        assert site.driver.limits_held is False and site.server.limits[UPPER] == 10000
+
+
+@pytest.mark.parametrize('answer', ['lost', 'landed'])
+def test_a_charge_that_may_have_begun_is_ended_although_the_second_one_was_refused(answer):
+    with controlled({**NIGHT, 'timeout': 0}) as site:
+        site.server.errors[UPPER] = answer
+        with pytest.raises(OSError):
+            site.driver.apply(CHARGE, {})
+        site.server.errors[UPPER] = 4
+        with pytest.raises(GridChargeUnavailable):
+            site.driver.apply(CHARGE, {})
+        assert site.driver.limits_held is True
+        site.server.errors.clear()
+        site.driver.release({})
+        assert site.server.battery == 2000 and site.over()
+
+
+@pytest.mark.parametrize('held,state', [
+    (True, {'solar': 3000, 'house': 500}), (None, {'solar': 3000, 'house': 500}), (None, {**NIGHT, 'forced': -2000})])
+def test_with_control_switched_off_only_a_limit_that_is_known_and_shown_is_lifted(held, state):
+    with controlled(state) as site:
+        site.restart(held, remote_control=False, **dict.fromkeys(POWERS))
+        site.run_looks(5 * plugin.OVER_S)
+        assert not site.server.writes and site.driver.limits_held is False
+
+
+def test_a_release_with_control_switched_off_meanwhile_ends_as_well():
+    with controlled({**NIGHT, 'timeout': 240}) as site:
+        site.run(HOLD, 30)
+        site.restart(True, remote_control=False, **dict.fromkeys(POWERS))
+        for _ in range(0, 90, 5):
+            site.advance(5)
+            site.look()
+        assert site.server.battery == 2000
+        site.run_looks(plugin.OVER_S)
+        assert site.driver.limits_held is False
+
+
+@pytest.mark.parametrize('ignored', [0, 1, 2])
+@pytest.mark.parametrize('house', [500, 6000])
+@pytest.mark.parametrize('command,limit,battery', [(HOLD, 0, 0), (CHARGE, -3000, -3000)])
+def test_a_limit_never_crosses_one_that_may_still_be_in_effect(command, limit, battery, house, ignored):
+    with controlled({'solar': 4000}) as site:
+        site.run(REST, 30)
+        site.set(solar=0, house=house, ignored=ignored)
+        site.run(command, 30)
+        assert (site.server.limits[UPPER], site.server.battery) == (limit, battery) and not site.server.conflicts
+
+
+@pytest.mark.parametrize('ignored', [0, 1, 2])
+@pytest.mark.parametrize('before', [HOLD, CHARGE])
+def test_a_charge_limit_waits_until_the_upper_limit_has_given_way(before, ignored):
+    with controlled({'solar': 1000}) as site:
+        site.run(before, 30)
+        site.set(solar=5000, ignored=ignored)
+        site.run(REST, 30)
+        assert site.server.battery == 0 and not site.server.conflicts
+
+
+def test_a_limit_the_plant_still_shows_is_not_crossed_however_long_that_takes():
+    with controlled({'solar': 4000}) as site:
+        site.run(REST, 30)
+        send = site.driver.connection.limit
+
+        def some(register, watts):
+            site.server.ignored = int(register == LOWER)
+            send(register, watts)
+        site.set(solar=0)
+        with patch.object(site.driver.connection, 'limit', some):
+            site.run(HOLD, 60)
+            assert site.server.battery == 4000 and site.server.limits == {LOWER: 4000, UPPER: 4000}
+            with pytest.raises(ModbusError) as failure:
+                site.run(HOLD, plugin.EFFECT_S)
+            assert failure.value.reason == 'battery_not_following'
+        site.server.ignored = 0
+        site.driver.release({})
+        site.advance(5)
+        site.run(HOLD, 25)
+        assert site.server.battery == 0
+
+
+def test_more_pv_than_the_inverter_can_deliver_does_not_raise_the_lower_limit_above_the_upper_one():
+    with controlled({'solar': 12000}) as site:
+        site.run(HOLD, 30)
+        site.run(REST, plugin.EFFECT_S + 60)
+        assert site.server.limits[LOWER] == 10000 and site.server.ac == 10000
+
+
+@pytest.mark.parametrize('solar', [0, 40, 1000, 2500])
+@pytest.mark.parametrize('losses', [.02, .05, .08])
+def test_losses_of_the_inverter_do_not_reduce_the_charge_again_and_again(solar, losses):
+    with controlled({'solar': solar, 'house': 2000, 'losses': losses}) as site:
+        assert site.run(CHARGE, 1200) == 0
+        taken = -site.server.battery - losses * max(0, -site.server.ac)
+        assert 3000 * (1 - losses) - 1 <= taken <= 3000 and site.server.withheld == 0
+
+
+def test_without_the_totals_nothing_says_that_there_is_no_other_pv_inverter():
+    with fenecon({'solar': 3000, 'house': 4000, 'other': 2000}) as (driver, server):
+        # Never told, then only seen in the totals, then missing there too, then at night.
+        for reported in ({331: NAN, 327: NAN}, {331: NAN}, {331: NAN, 327: NAN}, {331: NAN, 327: 3000.}):
+            server.reported = reported
+            value = driver.read({}, NOW)
+            assert watts(value)['inverter_ac'] is None and 'inverter_ac' in driver._source_problems
+
+
+@pytest.mark.parametrize('reported', [{327: NAN, 339: NAN}, {327: 1000.}])
+def test_totals_that_are_missing_or_contradict_each_other_do_not_say_that_there_is_no_other_pv_inverter(reported):
+    with fenecon({'solar': 3000}) as (driver, server):
+        server.reported = {331: NAN, **reported}
+        assert watts(driver.read({}, NOW))['inverter_ac'] is None
+
+
+def test_another_pv_inverter_told_once_is_not_forgotten_when_the_totals_leave_it_out():
+    with fenecon({'solar': 3000, 'other': 2000}) as (driver, server):
+        for reported, power in (({327: NAN}, True), ({331: NAN, 327: 3000.}, False)):
+            server.reported = reported
+            assert (watts(driver.read({}, NOW))['inverter_ac'] is not None) is power
+
+
+@pytest.mark.parametrize('state', [
+    # The inverter is at its limit, or the battery takes the surplus of another PV inverter.
+    {'solar': 12000, 'house': 15000}, {'solar': 0, 'other': 3500, 'house': 500}])
+def test_what_the_fems_does_on_its_own_does_not_keep_the_release_open(state):
+    with controlled({'solar': 1000}) as site:
+        site.run(HOLD, 30)
+        site.set(**state)
+        noted = []
+        with patch.object(plugin, 'report_plugin_read', side_effect=lambda *_, error, **__: noted.append(error)):
+            site.driver.release({})
+            site.run_looks(5 * plugin.OVER_S)
+        assert site.driver.limits_held is False and not any(noted)
+
+
+@pytest.mark.parametrize('refused', [False, True])
+def test_a_charge_the_storage_needs_for_itself_does_not_end_a_discharge_block(refused):
+    with controlled(NIGHT) as site:
+        site.run(HOLD, 30)
+        if refused:
+            site.server.errors[UPPER] = 4
+            with pytest.raises(GridChargeUnavailable):
+                site.driver.apply(CHARGE, {})
+            site.server.errors.clear()
+        site.set(forced=-500)
+        site.run(HOLD, 2 * plugin.EFFECT_S)
+        assert site.driver.limits_held is True
+
+
+def test_a_limit_without_an_answer_is_not_crossed_either():
+    with controlled({'solar': 1000}) as site:
+        site.server.errors[UPPER] = 'landed'
+        with pytest.raises(OSError):
+            site.driver.apply(HOLD, {})
+        site.server.errors.clear()
+        site.set(solar=5000, ignored=1)
+        site.run(REST, 30)
+        assert site.server.battery == 0
+
+
+def test_the_last_limit_is_not_crossed_after_a_pause_either():
+    with controlled({'solar': 4000, 'timeout': 0}) as site:
+        site.run(REST, 30)
+        site.set(solar=5000)
+        site.driver.apply(REST, {})
+        site.advance(plugin.EXPIRY_S)
+        site.set(solar=4500, ignored=2)
+        site.run(HOLD, 30)
+        assert site.server.battery == -4000
+
+
+def test_what_the_battery_gave_is_forgotten_once_it_was_free():
+    with controlled({'solar': 4000}) as site:
+        site.run(REST, 120, 30)
+        site.set(solar=0)
+        site.run(REST, 60, 30)
+        site.run(FREE, 60)
+        site.set(solar=4000)
+        site.run(REST, 30)
+        assert site.server.battery == 0
+
+
+def test_a_release_forgets_that_the_battery_did_not_charge():
+    with controlled({**NIGHT, 'takes': 0}) as site:
+        assert site.run(CHARGE, plugin.START_S - 10) == 0
+        site.driver.release({})
+        site.advance(20)
+        site.set(takes=5000)
+        assert site.run(CHARGE, 30) == 0 and site.server.battery == -3000 and site.driver.failures == 0
+
+
+@pytest.mark.parametrize('command', [HOLD, BatteryCommand('grid_charge', 2000)])
+def test_a_notice_about_the_release_goes_once_the_fems_follows_again(command):
+    with controlled({**NIGHT, 'timeout': 0}) as site:
+        site.run(CHARGE, 30)
+        site.look()
+        site.server.ignored = 1000
+        noted = []
+        with patch.object(plugin, 'report_plugin_read', side_effect=lambda *_, error, **__: noted.append(error)):
+            site.driver.release({})
+            site.run_looks(400)
+            assert noted[-1].reason == 'settings_unconfirmed'
+            for _ in range(4):
+                site.driver.apply(command, {})
+                site.advance(5)
+                site.look()
+            # Still the old charge.
+            assert noted[-1].reason == 'settings_unconfirmed'
+            site.server.ignored = 0
+            for _ in range(8):
+                site.driver.apply(command, {})
+                site.advance(5)
+                site.look()
+            assert noted[-1] is None
+            # The next release counts its attempts anew.
+            count = len(noted)
+            site.server.ignored = 1
+            site.driver.release({})
+            site.run_looks(200)
+            assert not any(noted[count:]) and site.driver.limits_held is False
+
+
+@pytest.mark.parametrize('asked', [100, 150, 300])
+def test_a_small_charge_starts_from_rest(asked):
+    with controlled(NIGHT) as site:
+        site.run(HOLD, 30)
+        assert site.run(BatteryCommand('grid_charge', asked), 60) == 0 and site.server.battery == -asked
+        site.set(takes=0)
+        assert site.run(BatteryCommand('grid_charge', asked), plugin.START_S + 60) > 0
 
 
 def test_control_goes_on_releasing_after_a_restart_until_the_limits_are_gone():

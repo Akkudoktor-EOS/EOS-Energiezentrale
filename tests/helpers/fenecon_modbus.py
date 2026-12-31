@@ -37,6 +37,8 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.totals, self.storage, self.app, self.timeout = '_sum', 'ess0', True, 60
         # Another storage next to the first, and a battery power (discharging positive) that ignores the limits.
         self.second, self.forced = 0, None
+        # Share of the power from the AC side that does not reach the battery.
+        self.losses = 0
         # Seconds until a write takes effect, and how many of the next ones are confirmed without being carried out.
         self.lag, self.arriving, self.ignored = 0, [], 0
         # Seconds until the FEMS shows a change, and what there was to show.
@@ -89,7 +91,7 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.grid = self.house - ac - self.other
         self.shown.append((self.time, {
             303: self.ac + self.second, 315: self.grid, 327: self.used + self.other, 331: self.other,
-            339: self.used, 343: self.house, 415: self.battery}))
+            339: self.used, 343: self.house, 415: self.battery + self.losses * max(0, -self.ac)}))
         while len(self.shown) > 1 and self.shown[1][0] <= self.time - self.delay:
             self.shown.pop(0)
 
