@@ -12,9 +12,9 @@ MAX_DISCHARGE, MAX_CHARGE = 3078, 3079
 # A made-up BluE-S 5000D with 5 kW and a battery of 50 V that takes and gives 80 A; numbers as in KSTAR's document.
 REGISTERS = {3044: 0, 3045: 11, 3046: 2, 3048: 1, 3062: 6, 3063: 5000, 3066: 500, 3068: 90, 3070: 80, 3071: 80,
              MAX_DISCHARGE: 100, MAX_CHARGE: 100, 3086: 0, 3260: 100, 3270: 0, 3274: 0}
-NAME = 'BluE-S 5000D'
+NAME, SERIAL, SERIAL_REGISTER = 'BluE-S 5000D', 'BLUES5000D0000000001', 3228
 # What the device answers for by FC04; anything else is refused with exception 2.
-BLOCKS = ((3000, 3181), (3260, 3318))
+BLOCKS = ((3000, 3181), (3228, 3238), (3260, 3318))
 # The three phases of grid, AC side, backup output and house.
 GRID, AC, BACKUP, LOAD = (3100, 3104, 3108), (3126, 3130, 3134), (3137, 3140, 3143), (3144, 3145, 3146)
 
@@ -30,6 +30,7 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
     def __init__(self, registers, name, solar, house):
         super().__init__(('127.0.0.1', 0), Request)
         self.registers = dict(registers)
+        self.name(SERIAL)
         # The same numbers mean something else by FC03.
         self.names = {3200 + step: int.from_bytes(name.encode().ljust(16, b'\0')[2 * step:2 * step + 2], 'big')
                       for step in range(8)}
@@ -51,6 +52,10 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         # A battery power that ignores everything.
         self.forced = None
         self.balance()
+
+    def name(self, serial):
+        words = struct.unpack('>11H', serial.encode().ljust(22, b'\0'))
+        self.registers.update({SERIAL_REGISTER + step: word for step, word in enumerate(words)})
 
     def tick(self, seconds):
         self.now += seconds

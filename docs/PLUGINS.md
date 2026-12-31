@@ -685,7 +685,8 @@ Das Plugin `kstar_modbus` liest KSTAR-Hybridwechselrichter lokal über ein Gatew
 sperrt es Laden und Entladen; ab Werk ist das aus, dann schreibt es nichts. Es ist nur mit einem lokalen Geräteemulator geprüft, **ein
 Hardwaretest steht aus**.
 
-Welches Gerät antwortet, erkennt das Plugin am Modellcode (`3045`), an der Akkuart (`3062`) und daran, dass es einen Modellnamen nennt (`3200`):
+Welches Gerät antwortet, erkennt das Plugin am Modellcode (`3045`), an der Akkuart (`3062`) und daran, dass es einen Modellnamen nennt (`3200`).
+Zwei Geräte desselben Modells unterscheidet es an der Seriennummer (`3228`), wenn das Gerät sie nennt:
 
 | Modellcode | Lesen | Steuern |
 | --- | --- | --- |
@@ -755,23 +756,35 @@ Hausverbrauch, den der Wechselrichter meldet, dazu passt.
   5 % der Nennleistung Änderung neu. Ob das Gerät die Grenzen dauerhaft speichert, nennt KSTAR nicht; das Plugin geht davon aus.
 - Eine Grenze ab 85 % dessen, was der Akku gerade kann, gilt als keine Grenze.
 - **Die Grenzen haben keine Ablaufzeit.** Fällt Home Assistant bei gesperrtem Entladen aus, bleibt es gesperrt, bis Home Assistant wieder
-  läuft. Das Plugin merkt sich die früheren Werte über einen Neustart hinweg und schreibt sie bei der Freigabe zurück. Stand eine Grenze
-  vorher auf 0 oder fehlt ihr gemerkter Wert, schreibt es 100 % zurück. Ist der Merker nicht lesbar, ändert die Freigabe nichts und meldet
-  `power_limits_invalid`; dann die Grenzen am Gerät prüfen.
-- Zeigt der Wechselrichter eine Grenze zwei Minuten nach dem Schreiben noch nicht, schreibt das Plugin sie bis zu dreimal neu, meldet
-  das dann (`settings_unconfirmed`) und versucht es während der Steuerung nur noch alle sechs Stunden, nach der Freigabe gar nicht mehr.
-- Lehnt der Wechselrichter eine höhere Grenze ab, läuft die Steuerung mit der niedrigeren weiter. Bremst die den Akku, setzt das
-  Plugin so viel, wie er gerade kann, und versucht den abgelehnten Wert bald wieder, nach jeder weiteren Ablehnung später, höchstens
-  nach einer Minute. Sonst versucht es ihn nach fünf Minuten wieder.
+  läuft. Das Plugin merkt sich die früheren Werte über einen Neustart hinweg und schreibt sie bei der Freigabe zurück.
+- Steht die Lade- oder Entladeleistung am Gerät schon vor der Steuerung auf 0, ändert das Plugin nichts, lehnt jeden Befehl ab und meldet
+  `battery_limits_invalid`. Dann beide Leistungen (`3079`, `3078`) in der App des Wechselrichters oder durch den Installateur auf die
+  gewünschten Werte stellen.
+- Sind die gemerkten Werte nicht lesbar oder unmöglich, schreibt die Freigabe nichts und scheitert mit `battery_limits_invalid`. Der
+  nächste Befehl nimmt die Werte im Gerät als die des Nutzers und schreibt eine Warnung ins Protokoll (`settings_assumed`). Darunter kann
+  eine Grenze sein, die das Plugin selbst gesetzt hatte; dann den gewünschten Wert am Gerät einstellen.
+- Zeigt der Wechselrichter eine Grenze zwei Minuten nach dem Schreiben noch nicht, schreibt das Plugin sie bis zu dreimal neu und meldet
+  das dann (`settings_unconfirmed`). Während der Steuerung schreibt es erst mit dem nächsten Befehl neu, nach denselben Prüfungen wie sonst,
+  und später noch alle sechs Stunden. Nach der Freigabe bleibt es bei den drei Versuchen. Lassen sich geänderte Grenzen 30 Minuten lang
+  nicht lesen, meldet das Plugin auch das als `settings_unconfirmed`.
+- Lehnt der Wechselrichter eine Grenze ab, scheitert der Befehl mit `rejected`; einen Ersatzwert schreibt das Plugin nicht. Lehnt er bei
+  der Freigabe den früheren Wert ab, bleibt die Rückgabe offen: Die Steuerung meldet das und versucht es weiter.
+- **Bevor ein Befehl etwas schreibt**, liest das Plugin Modell, Seriennummer, Zustand, Betriebsart, Akkuart, Fernsteuerung, Parallelbetrieb
+  und die Grenzen neu. Was es davon in der letzten Minute gelesen hat, entscheidet nur, ob es überhaupt etwas zu schreiben gibt.
 - Überschreitet der Akku eine Grenze um mehr als 300 W, sendet das Plugin sie nach 75 s noch einmal. Nach 150 s meldet es
   `readback_mismatch`, und die Steuerung endet, wenn das anhält. Nahe am kleinsten Ladestand darf der Wechselrichter den Akku von selbst
   nachladen.
 - **Nur ein Regler:** Ist die Fernsteuerung (`3270`) oder das erzwungene Laden und Entladen (`3086`) an oder ändert etwas anderes die
-  Grenzen, lehnt das Plugin ab (`forcible_foreign`). Eine Grenze, die etwas anderes geändert hat, lässt auch die Freigabe so stehen.
+  Grenzen, lehnt das Plugin ab (`forcible_foreign`). Eine Grenze, die etwas anderes geändert hat, lässt auch die Freigabe so stehen. Direkt
+  nach einem Neustart von Home Assistant erkennt das Plugin das nur, wenn die Grenze über dem gemerkten früheren Wert liegt.
 - **Bei einer Störung, während einer Aktualisierung und im Prüfbetrieb des Wechselrichters (`3046` = 7, 8 oder 11 bis 13) nimmt das Plugin
   keine neuen Befehle an.** Die Freigabe schreibt es trotzdem.
-- Auch Freigabe und Wiederholungen schreiben nur, solange unter der Adresse ein Gerät antwortet, das das Plugin steuern darf. Sonst bleibt
-  der Fehler sichtbar, und die Grenzen am Gerät sind von Hand zu prüfen.
+- Antwortet unter der Adresse ein anderer Wechselrichter, während Grenzen gesetzt sind, schreibt das Plugin nichts und meldet
+  `device_identity`, auch bei der Freigabe. Nennt er im Abstand von mindestens zwei Minuten zweimal dieselbe andere Seriennummer, gilt das
+  Gerät als ausgetauscht: Das Plugin vergisst die gemerkten Werte, schreibt eine Warnung ins Protokoll (`device_exchanged`) und beginnt mit
+  dem neuen Gerät. Im früheren können Grenzen stehen geblieben sein.
+- Darf das Plugin das antwortende Gerät nicht steuern, schreibt es ebenfalls nichts, auch bei der Freigabe. Sind gerade Grenzen gesetzt,
+  bleibt der Fehler sichtbar, und sie sind am Gerät von Hand zu prüfen.
 - Parallel geschaltete Wechselrichter (`3274`) steuert das Plugin nicht (`remote_control_unsupported`), ebenso Modelle, die es laut Tabelle
   nur liest, und Bleiakkus (`control_unsupported`).
 - Einspeisen aus dem Akku und die Einspeisesperre bietet das Plugin nicht an.
