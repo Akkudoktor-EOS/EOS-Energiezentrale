@@ -265,7 +265,8 @@ class KacoModbus(BatteryDriver):
             late=[limit for limit,word in words.items() if word!=sent[limit]
                   and (self.inherited or word in self.ours[limit]
                        or word==self.held_settings.get(SETTINGS[limit]))]
-            self._note(late and self.repeats>=REPEATS,now)
+            # A notice only ends with a confirmation.
+            if not late or self.repeats>=REPEATS: self._note(late,now)
             if late:
                 # After the return only the few times: a later change by the user must not be undone.
                 if self.repeats<REPEATS or not self._returned() and clock-self.written_at>=LATE_S:

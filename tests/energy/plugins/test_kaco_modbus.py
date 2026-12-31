@@ -400,8 +400,13 @@ def test_limits_that_cannot_be_read_after_the_return_are_reported_after_half_an_
         assert noted(driver) == [] and driver.read_diagnostics['failure'] is None
         advance(200)
         assert noted(driver) == ['settings_unconfirmed'] and driver.limits_held
+        # Read again, but still the former value: that confirms nothing.
         server.errors.clear()
+        server.fixed = {LOWER: 5000}
         advance(120)
+        assert noted(driver) == ['settings_unconfirmed']
+        server.fixed = {}
+        advance(2*plugin.SETTLE_S)
         assert noted(driver) == [] and driver.limits_held is False
 
 
