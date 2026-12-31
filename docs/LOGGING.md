@@ -258,7 +258,8 @@ Sie hält den Ladestand (Entladesperre, PV-Laden bleibt möglich), und die Warnu
 wieder angenommen wird oder nicht mehr geplant ist; Beginn und Ende stehen im Log.
 
 Ist ein Gerät während der Steuerung nicht erreichbar (auch Modbus-Ausnahme 10 oder 11
-eines Gateways wie des Victron GX oder ein ausgelasteter Sungrow WiNet-S, der anhaltend mit Ausnahme 4 oder nur mit Nullen antwortet),
+eines Gateways wie des Victron GX, ein Gerätename wie `wechselrichter.local`, den das
+Netzwerk gerade nicht findet, oder ein ausgelasteter Sungrow WiNet-S, der anhaltend mit Ausnahme 4 oder nur mit Nullen antwortet),
 erscheint statt `runtime`
 die Warnung `control_resume`: Die Steuerung ist pausiert und wird jede Minute
 wieder aufgenommen. Gelingt ein Regelzyklus, wird `control_resume` als behoben
@@ -505,6 +506,14 @@ und `battery_support_ended`. Gibt die Regelung danach wieder frei, folgt INFO
 `Vehicle charging released by control after pause: reason=<grund>`. Messwerte werden
 dabei nicht protokolliert.
 
+Scheitert der Speicherbefehl, der das Laden des Fahrzeugs unterstützen soll (z. B. weil der
+Speicher zu kalt ist), endet nur diese Unterstützung: Das Fahrzeug pausiert mit
+`battery_support_ended`, die Steuerung läuft weiter. Die Warnung `Storage support for the vehicle
+ended, its command failed: <Fehlerklasse> reason=<grund>, next attempt after 15 min` nennt die
+Ursache. Die Wartezeit gilt für alle Fahrzeuge; geänderte Einstellungen der Unterstützung beenden
+sie sofort. Ist der Speicher nicht erreichbar, pausiert die Steuerung wie sonst auch. Lässt sich
+die Wallbox dabei nicht pausieren, schaltet sich die Steuerung mit `runtime` ab.
+
 Fehlt beim Fronius-Plugin `fronius_modbus` eine MPPT-Leistung, nennt
 `plugin_measurements_incomplete` die Ursache je Messwert: `not_implemented` (Register
 meldet „nicht verfügbar“), `scale_invalid` (Skalierungsfaktor außerhalb −10 bis +10)
@@ -620,7 +629,8 @@ The last reported run counts as ongoing even if EOS does not answer the health c
 meanwhile, for at most 15 minutes.
 
 A device that cannot be reached during control (timeout, refused or dropped
-connection, Modbus gateway exception 10/11, or a busy Sungrow WiNet-S that keeps answering with
+connection, Modbus gateway exception 10/11, a device name such as `inverter.local` that the
+network does not find at the moment, or a busy Sungrow WiNet-S that keeps answering with
 exception 4 or only zeros) raises the warning `control_resume` instead of `runtime`: control is
 paused, not stored as switched off, and taken back every minute once readings and
 an EOS plan are valid. After 30 minutes it becomes the `runtime` error and control
@@ -871,6 +881,13 @@ regular pauses are INFO
 `battery_support_floor`, `battery_support_ended`). A later release logs INFO
 `Vehicle charging released by control after pause: reason=<cause>`. No measurements
 are logged.
+
+If the storage command that should support charging the vehicle fails (e.g. because the storage is
+too cold), only this support ends: the vehicle pauses with `battery_support_ended` and control keeps
+running. The warning `Storage support for the vehicle ended, its command failed: <exception type>
+reason=<cause>, next attempt after 15 min` names the cause. The wait applies to all vehicles; changed
+settings of the support end it at once. An unreachable storage pauses control as before. If the
+wallbox cannot be paused, control switches off with `runtime`.
 
 If the `fronius_modbus` plugin lacks an MPPT power, `plugin_measurements_incomplete`
 names the cause per measurement: `not_implemented` (register reports "not
