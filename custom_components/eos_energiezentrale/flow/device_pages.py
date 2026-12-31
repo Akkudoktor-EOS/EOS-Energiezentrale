@@ -37,7 +37,7 @@ CONTROL_KEYS = frozenset({
     'battery_nominal_voltage', 'grid_to_battery_efficiency', 'max_current_a', 'normal_work_mode', 'export_work_mode',
     'solar_export_when_full', 'readback_timeout_s', 'current_step_a', 'current_step_percent', 'voltage_max_age_s',
     'storage_control_mode', 'storage_default_mode', 'battery_max_charge_w', 'battery_max_discharge_w', 'block_discharge_with',
-    'power_step_w',
+    'power_step_w', 'max_charge_power_w', 'max_discharge_power_w',
 })
 # Fields with valid defaults that are rarely changed: collapsed under "Erweitert".
 ADVANCED_KEYS = frozenset({
@@ -111,6 +111,9 @@ CONTROL_STYLES = {
                     ControlStyle('remote', (('remote_control', True),), ('grid_discharge_supported',))),
     'sma_modbus': (ControlStyle('observe', (('remote_control', False),)),
                    ControlStyle('remote', (('remote_control', True),), ('grid_charge_supported',))),
+    'growatt_modbus': (ControlStyle('observe', (('remote_control', False),)),
+                       ControlStyle('remote', (('remote_control', True),),
+                                    ('max_charge_power_w', 'max_discharge_power_w', 'grid_charge_supported'))),
     'fronius_modbus': (ControlStyle('remote', (), ('grid_discharge_supported',)),),
     'solarassistant': (ControlStyle('observe', (('control_enabled', False),)),
                        ControlStyle('remote', (('control_enabled', True),),

@@ -432,7 +432,9 @@
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
-          "power_step_w": "Smallest limit change that is written (W)"
+          "power_step_w": "Smallest limit change that is written (W)",
+          "max_charge_power_w": "Greatest charging power (W)",
+          "max_discharge_power_w": "Greatest discharging power (W)"
         },
         "data_description": {
           "grid_source": "Only turn on if this device reads the meter at the house connection.",
@@ -511,7 +513,9 @@
           "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
           "battery_max_discharge_w": "From the data sheet. It is also set on release.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+          "max_charge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled.",
+          "max_discharge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled."
         },
         "sections": {
           "advanced": {
@@ -598,7 +602,9 @@
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
-              "power_step_w": "Smallest limit change that is written (W)"
+              "power_step_w": "Smallest limit change that is written (W)",
+              "max_charge_power_w": "Greatest charging power (W)",
+              "max_discharge_power_w": "Greatest discharging power (W)"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -681,7 +687,9 @@
               "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
               "battery_max_discharge_w": "From the data sheet. It is also set on release.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+              "max_charge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled.",
+              "max_discharge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled."
             }
           },
           "inverter_values": {
@@ -798,7 +806,9 @@
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
-          "power_step_w": "Smallest limit change that is written (W)"
+          "power_step_w": "Smallest limit change that is written (W)",
+          "max_charge_power_w": "Greatest charging power (W)",
+          "max_discharge_power_w": "Greatest discharging power (W)"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -876,7 +886,9 @@
           "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
           "battery_max_discharge_w": "From the data sheet. It is also set on release.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+          "max_charge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled.",
+          "max_discharge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled."
         },
         "sections": {
           "advanced": {
@@ -963,7 +975,9 @@
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
-              "power_step_w": "Smallest limit change that is written (W)"
+              "power_step_w": "Smallest limit change that is written (W)",
+              "max_charge_power_w": "Greatest charging power (W)",
+              "max_discharge_power_w": "Greatest discharging power (W)"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -1046,7 +1060,9 @@
               "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
               "battery_max_discharge_w": "From the data sheet. It is also set on release.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+              "max_charge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled.",
+              "max_discharge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled."
             }
           }
         }
@@ -1130,7 +1146,9 @@
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
-          "power_step_w": "Smallest limit change that is written (W)"
+          "power_step_w": "Smallest limit change that is written (W)",
+          "max_charge_power_w": "Greatest charging power (W)",
+          "max_discharge_power_w": "Greatest discharging power (W)"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -1208,7 +1226,9 @@
           "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
           "battery_max_discharge_w": "From the data sheet. It is also set on release.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+          "max_charge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled.",
+          "max_discharge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled."
         },
         "sections": {
           "advanced": {
@@ -1295,7 +1315,9 @@
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
-              "power_step_w": "Smallest limit change that is written (W)"
+              "power_step_w": "Smallest limit change that is written (W)",
+              "max_charge_power_w": "Greatest charging power (W)",
+              "max_discharge_power_w": "Greatest discharging power (W)"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -1378,7 +1400,9 @@
               "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
               "battery_max_discharge_w": "From the data sheet. It is also set on release.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+              "max_charge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled.",
+              "max_discharge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled."
             }
           }
         }
@@ -1462,7 +1486,9 @@
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
-          "power_step_w": "Smallest limit change that is written (W)"
+          "power_step_w": "Smallest limit change that is written (W)",
+          "max_charge_power_w": "Greatest charging power (W)",
+          "max_discharge_power_w": "Greatest discharging power (W)"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -1540,7 +1566,9 @@
           "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
           "battery_max_discharge_w": "From the data sheet. It is also set on release.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+          "max_charge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled.",
+          "max_discharge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled."
         },
         "sections": {
           "advanced": {
@@ -1627,7 +1655,9 @@
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
-              "power_step_w": "Smallest limit change that is written (W)"
+              "power_step_w": "Smallest limit change that is written (W)",
+              "max_charge_power_w": "Greatest charging power (W)",
+              "max_discharge_power_w": "Greatest discharging power (W)"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -1710,7 +1740,9 @@
               "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
               "battery_max_discharge_w": "From the data sheet. It is also set on release.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+              "max_charge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled.",
+              "max_discharge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled."
             }
           }
         }
@@ -1794,7 +1826,9 @@
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
-          "power_step_w": "Smallest limit change that is written (W)"
+          "power_step_w": "Smallest limit change that is written (W)",
+          "max_charge_power_w": "Greatest charging power (W)",
+          "max_discharge_power_w": "Greatest discharging power (W)"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -1872,7 +1906,9 @@
           "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
           "battery_max_discharge_w": "From the data sheet. It is also set on release.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+          "max_charge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled.",
+          "max_discharge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled."
         },
         "sections": {
           "advanced": {
@@ -1959,7 +1995,9 @@
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
-              "power_step_w": "Smallest limit change that is written (W)"
+              "power_step_w": "Smallest limit change that is written (W)",
+              "max_charge_power_w": "Greatest charging power (W)",
+              "max_discharge_power_w": "Greatest discharging power (W)"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -2042,7 +2080,9 @@
               "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
               "battery_max_discharge_w": "From the data sheet. It is also set on release.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+              "max_charge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled.",
+              "max_discharge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled."
             }
           }
         }
@@ -2126,7 +2166,9 @@
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
-          "power_step_w": "Smallest limit change that is written (W)"
+          "power_step_w": "Smallest limit change that is written (W)",
+          "max_charge_power_w": "Greatest charging power (W)",
+          "max_discharge_power_w": "Greatest discharging power (W)"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -2204,7 +2246,9 @@
           "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
           "battery_max_discharge_w": "From the data sheet. It is also set on release.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+          "max_charge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled.",
+          "max_discharge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled."
         },
         "sections": {
           "advanced": {
@@ -2291,7 +2335,9 @@
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
-              "power_step_w": "Smallest limit change that is written (W)"
+              "power_step_w": "Smallest limit change that is written (W)",
+              "max_charge_power_w": "Greatest charging power (W)",
+              "max_discharge_power_w": "Greatest discharging power (W)"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -2374,7 +2420,9 @@
               "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
               "battery_max_discharge_w": "From the data sheet. It is also set on release.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+              "max_charge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled.",
+              "max_discharge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled."
             }
           }
         }
@@ -2504,7 +2552,9 @@
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
-          "power_step_w": "Smallest limit change that is written (W)"
+          "power_step_w": "Smallest limit change that is written (W)",
+          "max_charge_power_w": "Greatest charging power (W)",
+          "max_discharge_power_w": "Greatest discharging power (W)"
         },
         "data_description": {
           "capacity_kwh": "E.g. 10. Take the usable size if both are given.",
@@ -2584,7 +2634,9 @@
           "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
           "battery_max_discharge_w": "From the data sheet. It is also set on release.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+          "max_charge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled.",
+          "max_discharge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled."
         },
         "sections": {
           "advanced": {
@@ -2671,7 +2723,9 @@
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
-              "power_step_w": "Smallest limit change that is written (W)"
+              "power_step_w": "Smallest limit change that is written (W)",
+              "max_charge_power_w": "Greatest charging power (W)",
+              "max_discharge_power_w": "Greatest discharging power (W)"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -2754,7 +2808,9 @@
               "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
               "battery_max_discharge_w": "From the data sheet. It is also set on release.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+              "max_charge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled.",
+              "max_discharge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled."
             }
           }
         }
@@ -4314,7 +4370,7 @@
         "fronius": "Fronius GEN24 with BYD – through the Fronius integration in Home Assistant",
         "fronius_modbus": "Fronius GEN24 – directly at the device (Modbus)",
         "generic": "Another battery through Home Assistant",
-        "growatt_modbus": "Growatt SPH hybrid inverter (Modbus, show only)",
+        "growatt_modbus": "Growatt SPH hybrid inverter (Modbus)",
         "huawei_modbus": "Huawei SUN2000/LUNA2000 (Modbus)",
         "sma_modbus": "SMA storage or hybrid inverter (Modbus)",
         "solarassistant": "Deye, Sunsynk, Sol-Ark – through SolarAssistant in Home Assistant",
@@ -4510,7 +4566,7 @@
       "options": {
         "deye": "Deye",
         "fronius": "Fronius",
-        "growatt": "Growatt SPH (show only)",
+        "growatt": "Growatt SPH",
         "huawei": "Huawei",
         "sma": "SMA",
         "victron": "Victron",
@@ -4734,7 +4790,9 @@
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
-            "power_step_w": "Smallest limit change that is written (W)"
+            "power_step_w": "Smallest limit change that is written (W)",
+            "max_charge_power_w": "Greatest charging power (W)",
+            "max_discharge_power_w": "Greatest discharging power (W)"
           },
           "data_description": {
             "grid_source": "Only turn on if this device reads the meter at the house connection.",
@@ -4813,7 +4871,9 @@
             "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
             "battery_max_discharge_w": "From the data sheet. It is also set on release.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+            "max_charge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled.",
+            "max_discharge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled."
           },
           "sections": {
             "advanced": {
@@ -4900,7 +4960,9 @@
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
-                "power_step_w": "Smallest limit change that is written (W)"
+                "power_step_w": "Smallest limit change that is written (W)",
+                "max_charge_power_w": "Greatest charging power (W)",
+                "max_discharge_power_w": "Greatest discharging power (W)"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -4983,7 +5045,9 @@
                 "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
                 "battery_max_discharge_w": "From the data sheet. It is also set on release.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+                "max_charge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled.",
+                "max_discharge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled."
               }
             },
             "inverter_values": {
@@ -5100,7 +5164,9 @@
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
-            "power_step_w": "Smallest limit change that is written (W)"
+            "power_step_w": "Smallest limit change that is written (W)",
+            "max_charge_power_w": "Greatest charging power (W)",
+            "max_discharge_power_w": "Greatest discharging power (W)"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -5178,7 +5244,9 @@
             "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
             "battery_max_discharge_w": "From the data sheet. It is also set on release.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+            "max_charge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled.",
+            "max_discharge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled."
           },
           "sections": {
             "advanced": {
@@ -5265,7 +5333,9 @@
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
-                "power_step_w": "Smallest limit change that is written (W)"
+                "power_step_w": "Smallest limit change that is written (W)",
+                "max_charge_power_w": "Greatest charging power (W)",
+                "max_discharge_power_w": "Greatest discharging power (W)"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -5348,7 +5418,9 @@
                 "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
                 "battery_max_discharge_w": "From the data sheet. It is also set on release.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+                "max_charge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled.",
+                "max_discharge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled."
               }
             }
           }
@@ -5432,7 +5504,9 @@
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
-            "power_step_w": "Smallest limit change that is written (W)"
+            "power_step_w": "Smallest limit change that is written (W)",
+            "max_charge_power_w": "Greatest charging power (W)",
+            "max_discharge_power_w": "Greatest discharging power (W)"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -5510,7 +5584,9 @@
             "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
             "battery_max_discharge_w": "From the data sheet. It is also set on release.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+            "max_charge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled.",
+            "max_discharge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled."
           },
           "sections": {
             "advanced": {
@@ -5597,7 +5673,9 @@
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
-                "power_step_w": "Smallest limit change that is written (W)"
+                "power_step_w": "Smallest limit change that is written (W)",
+                "max_charge_power_w": "Greatest charging power (W)",
+                "max_discharge_power_w": "Greatest discharging power (W)"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -5680,7 +5758,9 @@
                 "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
                 "battery_max_discharge_w": "From the data sheet. It is also set on release.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+                "max_charge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled.",
+                "max_discharge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled."
               }
             }
           }
@@ -5764,7 +5844,9 @@
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
-            "power_step_w": "Smallest limit change that is written (W)"
+            "power_step_w": "Smallest limit change that is written (W)",
+            "max_charge_power_w": "Greatest charging power (W)",
+            "max_discharge_power_w": "Greatest discharging power (W)"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -5842,7 +5924,9 @@
             "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
             "battery_max_discharge_w": "From the data sheet. It is also set on release.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+            "max_charge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled.",
+            "max_discharge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled."
           },
           "sections": {
             "advanced": {
@@ -5929,7 +6013,9 @@
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
-                "power_step_w": "Smallest limit change that is written (W)"
+                "power_step_w": "Smallest limit change that is written (W)",
+                "max_charge_power_w": "Greatest charging power (W)",
+                "max_discharge_power_w": "Greatest discharging power (W)"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -6012,7 +6098,9 @@
                 "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
                 "battery_max_discharge_w": "From the data sheet. It is also set on release.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+                "max_charge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled.",
+                "max_discharge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled."
               }
             }
           }
@@ -6096,7 +6184,9 @@
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
-            "power_step_w": "Smallest limit change that is written (W)"
+            "power_step_w": "Smallest limit change that is written (W)",
+            "max_charge_power_w": "Greatest charging power (W)",
+            "max_discharge_power_w": "Greatest discharging power (W)"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -6174,7 +6264,9 @@
             "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
             "battery_max_discharge_w": "From the data sheet. It is also set on release.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+            "max_charge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled.",
+            "max_discharge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled."
           },
           "sections": {
             "advanced": {
@@ -6261,7 +6353,9 @@
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
-                "power_step_w": "Smallest limit change that is written (W)"
+                "power_step_w": "Smallest limit change that is written (W)",
+                "max_charge_power_w": "Greatest charging power (W)",
+                "max_discharge_power_w": "Greatest discharging power (W)"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -6344,7 +6438,9 @@
                 "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
                 "battery_max_discharge_w": "From the data sheet. It is also set on release.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+                "max_charge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled.",
+                "max_discharge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled."
               }
             }
           }
@@ -6428,7 +6524,9 @@
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
-            "power_step_w": "Smallest limit change that is written (W)"
+            "power_step_w": "Smallest limit change that is written (W)",
+            "max_charge_power_w": "Greatest charging power (W)",
+            "max_discharge_power_w": "Greatest discharging power (W)"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -6506,7 +6604,9 @@
             "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
             "battery_max_discharge_w": "From the data sheet. It is also set on release.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+            "max_charge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled.",
+            "max_discharge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled."
           },
           "sections": {
             "advanced": {
@@ -6593,7 +6693,9 @@
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
-                "power_step_w": "Smallest limit change that is written (W)"
+                "power_step_w": "Smallest limit change that is written (W)",
+                "max_charge_power_w": "Greatest charging power (W)",
+                "max_discharge_power_w": "Greatest discharging power (W)"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -6676,7 +6778,9 @@
                 "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
                 "battery_max_discharge_w": "From the data sheet. It is also set on release.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+                "max_charge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled.",
+                "max_discharge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled."
               }
             }
           }
@@ -6806,7 +6910,9 @@
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
-            "power_step_w": "Smallest limit change that is written (W)"
+            "power_step_w": "Smallest limit change that is written (W)",
+            "max_charge_power_w": "Greatest charging power (W)",
+            "max_discharge_power_w": "Greatest discharging power (W)"
           },
           "data_description": {
             "capacity_kwh": "E.g. 10. Take the usable size if both are given.",
@@ -6886,7 +6992,9 @@
             "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
             "battery_max_discharge_w": "From the data sheet. It is also set on release.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+            "max_charge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled.",
+            "max_discharge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled."
           },
           "sections": {
             "advanced": {
@@ -6973,7 +7081,9 @@
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
-                "power_step_w": "Smallest limit change that is written (W)"
+                "power_step_w": "Smallest limit change that is written (W)",
+                "max_charge_power_w": "Greatest charging power (W)",
+                "max_discharge_power_w": "Greatest discharging power (W)"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -7056,7 +7166,9 @@
                 "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
                 "battery_max_discharge_w": "From the data sheet. It is also set on release.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+                "max_charge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled.",
+                "max_discharge_power_w": "From the data sheets of battery and inverter; the smaller value counts. Needed when the storage is controlled."
               }
             }
           }

@@ -599,9 +599,9 @@ oder 5 %), wiederholt nicht bestätigte Werte nicht endlos, und die Diagnose zä
 Schreibvorgänge je Einstellung und Tag.
 [Verbindung, Einstellungen und Grenzen](../PLUGINS.md#solarassistant-deye-sunsynk-sol-ark-über-home-assistant).
 
-Für **Growatt SPH** gibt es eine lokale Anbindung über ein Modbus-TCP-Gateway. Sie liest nur; steuern lässt
-sich der Speicher darüber nicht (bisher nur mit einem Geräteemulator geprüft).
-[Voraussetzungen, Messwerte und Begründung](../PLUGINS.md#growatt-sph-über-modbus-tcp).
+Für **Growatt SPH** gibt es eine lokale Anbindung über ein Modbus-TCP-Gateway. Mit neuerer Firmware kann sie auf Wunsch
+Laden und Entladen begrenzen und aus dem Netz laden; beides ist ab Werk aus (bisher nur mit einem Geräteemulator
+geprüft). [Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#growatt-sph-über-modbus-tcp).
 
 Für **Huawei SUN2000 mit LUNA2000** gibt es eine lokale Anbindung über den SDongle
 per Modbus TCP. Messwerte von Wechselrichter, Akku und Huawei-Netzzähler brauchen
