@@ -163,7 +163,9 @@ class KoyoeModbus(BatteryDriver):
             for key in ('battery_charge','battery_discharge'):
                 missing(key,'battery_voltage' if voltage is None else 'battery_current')
         solar,ac=measured('solar',0,HIGHEST_PV_W),measured('inverter_ac',-HIGHEST_AC_W,HIGHEST_AC_W)
-        values={'solar':solar,'inverter_ac':None if None in (solar,ac,battery) else ac_power(ac,solar,battery)}
+        # Only the direction needs PV and battery; 0 W has none.
+        if ac: ac=None if None in (solar,battery) else ac_power(ac,solar,battery)
+        values={'solar':solar,'inverter_ac':ac}
         if connection.grid:
             grid=measured('grid',-HIGHEST_SITE_W,HIGHEST_SITE_W)
             values.update(grid=None if grid is None else grid*self.importing,
@@ -177,7 +179,8 @@ class KoyoeModbus(BatteryDriver):
         connection=self.connection
         try:
             connection.identity()
-            metered=connection.grid and connection.reading(GRID,'grid') and connection.reading(LOAD,'house_total')
+            metered=connection.grid and bounded(connection.reading(GRID,'grid'),-HIGHEST_SITE_W,HIGHEST_SITE_W) \
+                and bounded(connection.reading(LOAD,'house_total'),0,HIGHEST_SITE_W)
             return BatteryNameplate(hybrid=True,grid_meter=True if metered else None)
         finally: connection.client.close()
 

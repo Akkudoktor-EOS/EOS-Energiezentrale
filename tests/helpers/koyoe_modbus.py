@@ -51,14 +51,15 @@ def koyoe(*, unit=247, **parameters):
     server = Gateway(unit)
     Thread(target=server.serve_forever, kwargs={'poll_interval': .01}, daemon=True).start()
     try:
+        # Also for the drivers a test makes itself, e.g. through the setup.
         with patch.object(plugin, 'PAUSE_S', 0):
             driver = BATTERY_DRIVERS['koyoe_modbus'](None, {
                 'host': '127.0.0.1', 'port': server.server_address[1], 'battery_power_sign': 'discharging_positive',
                 'grid_power_sign': 'import_positive', **parameters})
-        try:
-            yield driver, server
-        finally:
-            driver.close()
+            try:
+                yield driver, server
+            finally:
+                driver.close()
     finally:
         server.shutdown()
         server.server_close()

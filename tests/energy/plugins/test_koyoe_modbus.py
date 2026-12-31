@@ -104,6 +104,13 @@ def test_a_value_the_inverter_does_not_have_is_missing_and_named(address, words,
         'battery_soc', 'battery_charge', 'battery_discharge'}
 
 
+@pytest.mark.parametrize('unknown', [30163, 30301])
+def test_no_ac_power_needs_no_direction(unknown):
+    with koyoe() as (driver, server):
+        server.values.update({30181: [0, 0], unknown: None})
+        assert powers(driver.read({}, NOW))['inverter_ac'] == 0
+
+
 @pytest.mark.parametrize('pv,battery,ac,expected', [
     # Charging takes nearly all of the PV power and the losses the rest: the inverter draws from the grid.
     (2120, -2100, 100, -100),
@@ -147,6 +154,8 @@ def test_a_state_of_charge_refused_once_is_asked_for_again():
 @pytest.mark.parametrize('grid,house,meter', [
     ([0, 400], [0, 5300], True), ([65535, 65136], [0, 5300], True), ([0, 0], [0, 5300], None), ([0, 400], [0, 0], None),
     (None, [0, 5300], None), ([0, 400], [65535, 65535], None),
+    # Values that are not taken as a measurement later either.
+    ([32767, 65535], [0, 5300], None), ([0, 400], [32767, 65535], None),
 ])
 def test_the_inverter_says_whether_it_measures_the_house(grid, house, meter):
     with koyoe() as (driver, server):
