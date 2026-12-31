@@ -951,6 +951,47 @@ class Storages(SubentryCase):
         saved = await flow.async_step_control_remote({'battery_max_charge_w': 3000, 'battery_max_discharge_w': 4000})
         self.assertIs(saved['data']['grid_source'], False)
 
+    async def test_a_storage_found_on_another_port_than_at_first_is_asked_after_all(self):
+        self.hass.config_entries.async_update_entry(self.entry, options={**self.entry.options, 'grid_entity': ''})
+        fields = (PluginField('direction', 'Direction', 'choice', choices=('in', 'out')),
+                  PluginField('port', 'Port', 'number', default=502))
+        address = {'host': '192.0.2.10', 'password': 'made-up-1'}
+
+        def connect(endpoint, *args, **options):
+            if endpoint[1] != 1502:
+                raise OSError('refused')
+            return MagicMock()
+        # (ports sent one after the other, asked for its key data and taken as grid meter)
+        for ports, expected in ((502, 1502), True), ((1502,), True), ((502, 502), False), ((1502, 503), False):
+            asked = Mock(return_value=BatteryNameplate(grid_meter=True))
+            self.asking_storage((), fields=fields, nameplate=asked)
+            with self.subTest(ports=ports), patch('socket.create_connection', side_effect=connect):
+                flow = self.flow('storage')
+                flow.quick = True
+                form = await flow.async_step_user({'plugin': 'asking'})
+                # The next page shows the port as well and sends it again.
+                for port in (*ports, ports[-1]):
+                    page = {**address, 'advanced': {'port': port}}
+                    form = await flow.async_step_address(page) if form['step_id'] == 'address' \
+                        else await flow.async_step_quick({**page, 'name': 'Keller', 'capacity_kwh': 10, 'direction': 'in'})
+                self.assertEqual((form['data']['grid_source'], asked.call_count), (expected, int(expected)))
+
+    async def test_the_log_says_why_a_storage_did_not_name_its_key_data_until_it_does(self):
+        asked = Mock(side_effect=(ConnectionResetError('made-up-1'), BatteryNameplate(capacity_wh=8000)))
+        self.asking_storage((), nameplate=asked)
+        with patch('socket.create_connection'), self.assertLogs(
+                'custom_components.eos_energiezentrale.flow.config_logging', level='INFO') as logs:
+            for size in None, 8000:
+                flow = self.flow('storage')
+                await flow.async_step_user({'plugin': 'asking'})
+                await flow.async_step_address({'host': '192.0.2.10', 'password': 'made-up-1'})
+                self.assertEqual(flow.data.get('capacity_wh') or None, size)
+        failed, resolved = logs.records
+        self.assertEqual((failed.levelname, resolved.levelname), ('WARNING', 'INFO'))
+        self.assertIn('configuration/device_nameplate', failed.getMessage())
+        self.assertIn('asking', failed.getMessage())
+        self.assertNotIn('made-up-1', ''.join(logs.output))
+
     def test_only_powers_without_a_default_are_those_eos_plans_with(self):
         solaredge = subentry_flows.REGISTRIES['battery']['solaredge_ha']
         self.assertEqual(device_pages.asked_powers(solaredge), {})
