@@ -609,6 +609,11 @@ Modbus TCP. Beim Speicher kann sie optional Laden und Entladen begrenzen und, ge
 erlaubt, aus dem Netz laden (kurz an einem Sunny Tripower Smart Energy geprüft).
 [Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#sma-über-modbus-tcp).
 
+Für **SolarMax MAX.STORAGE** (auch AMPERE.Storage) gibt es eine lokale Anbindung per Modbus TCP. Sie kann
+den Akku optional ruhen lassen, wenn EOS das Laden oder Entladen begrenzt. Dafür muss SolarMax am Gerät
+„Connectivity+“ freigeschaltet haben; Lesen geht ohne (bisher nur mit einem Emulator geprüft).
+[Voraussetzungen, Steuerung und Verhalten bei einem Ausfall](../PLUGINS.md#solarmax-maxstorage-über-modbus-tcp).
+
 Speicher-/Wechselrichter und Wallboxen werden über versionierte Interfaces und lokale,
 dynamisch erkannte Plugins angebunden. Fronius und NRGkick sind eigene Plugins;
 zusätzlich gibt es für beide Gerätearten **Generic Home Assistant**. Plugin-Name,

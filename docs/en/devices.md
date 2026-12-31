@@ -523,6 +523,10 @@ For **SMA** (hybrid, battery and PV inverters) there is a local connection over 
 discharging and, with separate permission, charge from the grid (checked briefly on a Sunny Tripower Smart Energy).
 [Requirements, measurements and control](../PLUGINS.md#sma-über-modbus-tcp).
 
+For **SolarMax MAX.STORAGE** (also AMPERE.Storage) there is a local connection over Modbus TCP. It can optionally let the battery rest when EOS
+limits charging or discharging. For that, SolarMax must have unlocked "Connectivity+" on the device; reading works without it (only checked with
+an emulator so far). [Requirements, control and what happens in an outage](../PLUGINS.md#solarmax-maxstorage-über-modbus-tcp).
+
 Batteries, inverters and wallboxes are connected through versioned interfaces and local plugins that are detected dynamically. Fronius and NRGkick
 are plugins of their own; in addition there is **Generic Home Assistant** for both device types. Plugin name, capabilities (e.g. phase switching)
 and configuration fields come from the plugin.

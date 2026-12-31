@@ -19,6 +19,7 @@ wird die Tabelle angepasst.
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
 | OCPP 1.6J – direct connection | `ocpp` | Emulator | Kein Hardwaretest dokumentiert |
+| SolarMax MAX.STORAGE / Modbus TCP | `solarmax_modbus` | Emulator | Hardwaretest steht aus |
 | Victron GX (Home Assistant official) | `victron_gx` | Simulierte Entitäten | Hardwaretest steht aus |
 | Victron Venus MQTT / HACS | `victron_ha` | Simulierte Entitäten | Hardwaretest steht aus |
 | Fronius GEN24 / BYD | `fronius` | Simulierte Entitäten | Kein Hardwaretest dokumentiert |
@@ -1084,6 +1085,87 @@ Befehlsmodus (`Storage command mode`) läuft nach einer Zeit ab, für die es kei
   meist erreicht haben.
 - Fällt Home Assistant aus, bleibt der letzte Modus aktiv.
 - Keine Einspeisesperre bei negativem Preis.
+
+## SolarMax MAX.STORAGE über Modbus TCP
+
+Das Plugin `solarmax_modbus` liest MAX.STORAGE und MAX.STORAGE Ultimate direkt vom Gerät, auch unter dem Namen
+AMPERE.Storage. Auf Wunsch lässt es den Akku ruhen, wenn EOS das Laden oder Entladen begrenzt. Ab Werk ist das aus,
+dann schreibt es keine Register.
+
+**Stand:** Bisher nur mit einem Geräteemulator geprüft, noch an keinem echten Gerät. Die Steuerung erst einschalten,
+wenn Ladestand und Leistungen mit der Anzeige des Geräts übereinstimmen.
+
+**Voraussetzungen**
+
+- **Lesen** geht ohne Freischaltung. SolarMax beschreibt die Register ab Firmware 3.4.4.
+- **Steuern** geht nur mit der Funktion „Connectivity+“, die allein SolarMax am Gerät freischalten konnte. SolarMax hat
+  Ende 2024 Insolvenz angemeldet; ob es die Freischaltung noch gibt, ist nicht bekannt. Fehlt sie, schaltet sich die
+  Steuerung mit `remote_block_unreadable` ab, die Messwerte bleiben.
+- **Nur ein Programm** kann das Gerät über Modbus abfragen. evcc und andere Integrationen vorher davon trennen.
+
+Ältere SolarMax-Wechselrichter mit dem MaxTalk-Protokoll liest das Plugin nicht.
+
+**Einstellungen**
+
+| Feld | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Speichers. |
+| `port`, `unit_id` | Modbus-TCP-Port und Modbus-Adresse, Vorgabe 502 und 1. |
+| `remote_control` | Steuerung erlauben, Vorgabe aus. |
+| `battery_max_charge_w`, `battery_max_discharge_w` | Größte Lade- und Entladeleistung, Pflicht für die Steuerung, ohne Vorgabe. EOS plant mit diesen Werten. |
+
+Die Einrichtung fragt zuerst nach der Adresse und füllt die Größe des Akkus aus.
+
+**Messwerte** (Funktion 04, 32-Bit-Zahlen mit dem niedrigen Wort zuerst)
+
+| Wert | Adresse |
+| --- | --- |
+| Ladestand, nutzbare Kapazität (ganze kWh) | 122, 123 |
+| Akkuleistung (positiv = Laden) | 114 |
+| PV-Leistung dieses Wechselrichters | 110 |
+| Hausverbrauch, Netzleistung (positiv = Einspeisung) | 116, 118 |
+
+- **Weitere PV-Wechselrichter** im Haus zählt das Plugin nicht mit. Sie gehören als eigene PV-Anlage angelegt.
+- Die AC-Leistung rechnet das Plugin aus Hausverbrauch und Netzleistung, ohne die weiteren Wechselrichter
+  (112 − 110).
+- Notstrom meldet das Gerät nicht. Dafür unter „Notstrombetrieb erkennen“ einen eigenen Sensor zuordnen.
+
+**Steuerung** (`remote_control`)
+
+SolarMax beschreibt die Register 140 und 141 als eine Vorgabe für die Akkuleistung, evcc benutzt sie als zwei Grenzen.
+Nur 0 bedeutet in beiden Fällen dasselbe. Das Plugin schreibt deshalb keinen anderen Wert, und die Steuerung hat nur
+zwei Zustände: Der Speicher **regelt selbst** auf Eigenverbrauch, oder er **ruht**.
+
+| Befehl | Wirkung |
+| --- | --- |
+| Volle Leistung in beide Richtungen, Freigabe | Speicher regelt selbst |
+| Entladen sperren | Bei PV-Überschuss regelt der Speicher selbst und lädt, sonst ruht er |
+| Laden sperren | Braucht das Haus mehr, als die PV liefert, regelt der Speicher selbst und entlädt, sonst ruht er |
+| Grenze dazwischen | Speicher regelt selbst, solange er die Grenze dabei höchstens um 100 W überschreitet, sonst ruht er |
+| Laden aus dem Netz | Nicht angeboten, siehe unten |
+
+- **Ruhen beginnt sofort, endet aber höchstens alle 2 Minuten,** und bei einer Sperre erst ab 200 W Überschuss oder Bedarf.
+  Im Ruhen lädt der Akku auch nicht aus der eigenen PV.
+- **Lebenszeichen:** Der Speicher ruht nur, solange sich Register 142 laufend ändert. Das Plugin schreibt es in jedem
+  Regeltakt, etwa alle 10 Sekunden.
+- **Zeitgrenze:** SolarMax nennt 10 Sekunden, Nutzer berichten von bis zu 60. Gibt das Gerät schon nach 10 Sekunden auf,
+  reicht der Takt nicht: Das Plugin merkt das nach drei Takten und meldet `readback_mismatch`.
+- **Wirkung:** Bleibt die Akkuleistung beim Ruhen 150 s lang über 300 W, meldet das Plugin ebenfalls `readback_mismatch`.
+- **Warnung oder Fehler am Gerät** (Register 103): Das Plugin schreibt nichts und meldet `telemetry_missing`. Einen vom
+  Verkäufer abgeschalteten Speicher schaltet es nicht wieder ein.
+- **Nur ein Regler:** Steht in 142 ein fremder Wert oder neben dem eigenen eine Leistung, schaltet sich die Steuerung mit
+  `forcible_foreign` ab und lässt die fremde Einstellung stehen. Geprüft wird das vor jedem Befehl.
+
+**Bei einem Ausfall von Home Assistant** bleibt das Lebenszeichen aus, und der Speicher regelt nach 10 bis 60 Sekunden
+wieder selbst.
+
+**Warum kein Netzladen?** Ein Besitzer berichtet, dass sein Gerät im Dunkeln nicht lud. evcc hat das Netzladen
+wieder entfernt. Plant EOS ein Netzladen, sperrt die Steuerung stattdessen das Entladen und meldet das.
+
+Quellen: SolarMax, „MAX.STORAGE / MAX.STORAGE Ultimate ModbusTCP Datenpunktliste“ vom 11.09.2024,
+[evcc](https://github.com/evcc-io/evcc) mit den
+[Berichten der Besitzer](https://github.com/evcc-io/evcc/discussions/10768) und
+[OpenAmpere](https://github.com/Gr33ndev/OpenAmpere) (beide MIT).
 
 ## Wiederholter Stopp der Wallbox
 

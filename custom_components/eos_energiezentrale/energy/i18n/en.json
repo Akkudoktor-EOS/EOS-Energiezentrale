@@ -548,7 +548,7 @@
     "notice.battery_grid_charge": "The storage refuses the grid charge planned by EOS because “Charge from grid” is switched off in the inverter or grid charging is not allowed for the storage in the Energiezentrale or has no effect (SMA). Control keeps running and holds the state of charge instead (no discharge, PV charging stays possible). Switch the function on in the inverter (Huawei: FusionSolar/SUN2000 app, battery settings) or do not allow grid charging in EOS.",
     "notice.runtime_storage_mode": "The storage is not in the working mode “Maximise self-consumption”; control was switched off. Set the mode in the inverter, then take over control again.",
     "notice.runtime_forcible_foreign": "A forced charge or discharge not started by the Energiezentrale is running on the storage; control was switched off. End the other control (app, schedule, other integration), then take over control again.",
-    "notice.runtime_remote_block_unreadable": "The inverter does not return its remote-control block (register 1100); control was switched off. Either its firmware lacks the block or the gateway does not pass it on. Switch off control (remote_control) in the storage settings; the measurements remain usable.",
+    "notice.runtime_remote_block_unreadable": "The storage does not provide remote control; control was switched off. Deye: the firmware lacks register 1100 or the gateway does not pass it on. SolarMax: the function “Connectivity+” is not unlocked. Switch off control (remote_control) in the storage settings; the measurements remain usable.",
     "notice.runtime_telemetry_missing": "The storage reports no valid state of charge or running state; control was switched off. Check the battery and the connection, then take over control again.",
     "notice.runtime_device_identity": "The expected device does not answer at the configured connection; control was switched off. Check the address and Modbus unit, then take over control again.",
     "notice.runtime_power_limits_invalid": "The storage reports invalid charge or discharge limits; control was switched off. Check the battery, then take over control again.",
@@ -2086,6 +2086,7 @@
     "writes.setting.switch": "Switching",
     "action.writes": "Write commands",
     "error.invalid_writes_report": "The request for the write commands is invalid. Reload the page.",
-    "error.writes_unavailable": "The write commands are temporarily unavailable. Device control is independent of this."
+    "error.writes_unavailable": "The write commands are temporarily unavailable. Device control is independent of this.",
+    "writes.setting.life_sign": "Life sign of the remote control"
   }
 }
