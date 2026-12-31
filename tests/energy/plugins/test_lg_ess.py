@@ -1,13 +1,14 @@
 """LG ESS Home 8/10: reading, blocking and charging over a local HTTPS emulator."""
 from contextlib import contextmanager
 from dataclasses import replace
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 import logging
 from random import Random
 from unittest.mock import Mock, patch
 
 import pytest
 
+from custom_components.eos_energiezentrale.energy.control.devices import DeviceSite
 from custom_components.eos_energiezentrale.energy.control.drivers import BATTERY_DRIVERS
 from custom_components.eos_energiezentrale.energy.control.held_limits import HeldLimits
 from custom_components.eos_energiezentrale.energy.plugins import lg_ess as plugin
@@ -181,6 +182,29 @@ def test_a_refused_password_is_not_sent_again_at_once():
         assert server.requests == [('PUT', LOGIN, {'password': 'wrong'})]
         refused(read, plugin.RETRY_S)
         assert len(server.requests) == 2
+
+
+@pytest.mark.parametrize('answer', [(200, {'status': 'fail'}), (401, {}), (403, {'status': 'locked'}), (429, {})])
+def test_a_login_refused_in_other_words_is_not_sent_in_every_cycle_either(answer):
+    with polled() as (_, server, read):
+        read(0)
+        server.session, server.answers[LOGIN], before = None, answer, len(server.requests)
+        assert {refused(read, second) for second in range(10, 6000, 10)} == {'invalid_response'}
+        # The first ones in a row at once, as it may have been a single wrong answer.
+        logins = [path for _, path, _ in server.requests[before:]].count(LOGIN)
+        assert plugin.LOGINS < logins <= plugin.LOGINS + 6000 // plugin.RETRY_S
+        server.answers.clear()
+        assert read(6000 + plugin.RETRY_S).soc == 50.5
+
+
+def test_a_single_refused_login_or_a_device_that_starts_does_not_slow_down_the_next_one():
+    with polled() as (_, server, read):
+        read(0)
+        for second in range(100, 1000, 100):
+            answers = [(200, {'status': 'fail'})] * (plugin.LOGINS - 1) if second % 200 else [(503, {}), (200, {})] * 5
+            server.session, server.answers[LOGIN], tries = None, list(answers), len(answers)
+            assert {refused(read, second + 9 * number) for number in range(tries)} == {'invalid_response'}
+            assert read(second + 9 * tries).soc == 50.5
 
 
 @pytest.mark.parametrize('typed', ['02:00:00:AB:CD:EF', '02-00-00-ab-cd-ef', '020000ABCDEF', ' 020000abcdef '])
@@ -585,6 +609,22 @@ def test_a_block_or_charge_left_behind_is_not_taken_for_own_settings(rig, comman
     assert rig.run(HOLD, 10) == [(5, BLOCKED)]
 
 
+@pytest.mark.parametrize('command', [HOLD, CHARGE])
+def test_an_own_command_whose_note_is_lost_is_not_taken_for_own_settings(rig, command):
+    rig.run(command, 60)
+    (rig.directory / 'held_limits.json').unlink()
+    rig.restart()
+    left, writes = rig.server.settings, len(rig.server.writes)
+    for following in (FREE, HOLD, CHARGE):
+        assert rig.fails(following).reason == 'own_settings_unknown'
+    rig.driver.release({})
+    assert rig.server.settings == left and len(rig.server.writes) == writes
+    rig.server.settings = (1, 20, 0)
+    assert rig.run(HOLD, 10) == [(5, BLOCKED)]
+    rig.driver.release({})
+    assert rig.server.settings == (1, 20, 0)
+
+
 @pytest.mark.parametrize('note', [{}, {'battery_settings': 11001}, {'battery_settings': 99999}])
 @pytest.mark.parametrize('left', [BLOCKED, CHARGING])
 def test_an_incomplete_note_of_the_own_settings_changes_nothing_until_the_user_has_set_them(rig, note, left):
@@ -626,7 +666,7 @@ def test_without_a_readable_note_a_possible_command_is_not_taken_for_own_setting
     (BatteryCommand('limits', POWER, 2000), True), (BatteryCommand('limits', POWER, 2000, net_demand_w=800), False),
     (BatteryCommand('limits', POWER, 2000, net_demand_w=2500), True), (BatteryCommand('limits'), True),
     (BatteryCommand('limits', POWER, 4950, net_demand_w=9000), False),
-    (BatteryCommand('limits', POWER, 0, net_demand_w=-500), True),
+    (BatteryCommand('limits', POWER, 0, net_demand_w=-500), False),
     (BatteryCommand('block_discharge', POWER, POWER), True)])
 def test_a_limit_the_device_cannot_keep_blocks_the_battery(rig, command, blocked):
     rig.run(command, 10)
@@ -636,10 +676,114 @@ def test_a_limit_the_device_cannot_keep_blocks_the_battery(rig, command, blocked
 SUPPORT = BatteryCommand('limits', 0, POWER, required_discharge_w=1000)
 
 
+class Group:
+    """Two of them behind the same meter, each with a share of the common command."""
+
+    def __init__(self, servers, soc):
+        self.servers, self.now, self.solar, self.house = servers, 1000., 0, 800
+        for server, level in zip(servers, soc):
+            server.soc = level
+        parameters = {'host': '127.0.0.1', 'password': PASSWORD, 'remote_control': True,
+                      'battery_max_charge_w': POWER, 'battery_max_discharge_w': POWER}
+        self.site = DeviceSite(None, [
+            {'id': f'lg{number}', 'name': f'LG {number}', 'kind': 'battery', 'plugin': 'lg_ess',
+             'grid_source': not number, 'capacity_wh': 6400, 'charge_w': POWER, 'discharge_w': POWER,
+             'parameters': {**parameters, 'port': server.server_address[1]}} for number, server in enumerate(servers)])
+
+    def run(self, seconds, mode='limits', discharge=2 * POWER, required=0, **plant):
+        """Control for a while: the settings written meanwhile, and the seconds with power from the grid."""
+        vars(self).update(plant)
+        first, second = self.servers
+        written, imports = [len(server.writes) for server in self.servers], 0
+        for _ in range(0, seconds, CYCLE_S):
+            self.now += CYCLE_S
+            second.fixed = 0
+            for this, other in ((first, second), (second, first)):
+                # Each measures what the other one does as consumption, or as generation if it discharges.
+                load = self.house + other.battery
+                this.solar, this.house, this.fixed = self.solar + max(0, 100 - load), max(100, load), None
+            for server in self.servers:
+                server.tick(CYCLE_S)
+            need = self.house - self.solar
+            imports += CYCLE_S * (need + first.battery + second.battery >= 100)
+            self.site.read({}, datetime.now(timezone.utc))
+            self.site.apply(BatteryCommand(mode, 0 if required else 2 * POWER, discharge, min_soc=10, max_soc=100,
+                                           net_demand_w=need, required_discharge_w=required), {})
+        return [server.writes[count:] for server, count in zip(self.servers, written)], imports
+
+
+@contextmanager
+def group(*soc):
+    with lg_ess() as (_, first), lg_ess() as (_, second):
+        servers = {server.server_address[1]: server for server in (first, second)}
+        with patch.object(plugin, 'HTTPSConnection', lambda _, port, **__: Direct(servers[port])):
+            plant = Group((first, second), soc)
+            now = Mock(side_effect=lambda: plant.now)
+            with patch.object(plugin, 'monotonic', now), patch.object(kept_settings, 'monotonic', now):
+                yield plant
+
+
+@pytest.mark.parametrize('soc', [('60', '40'), ('100', '40'), ('100', '100'), ('60', '10')])
+def test_two_of_them_are_left_to_themselves_while_the_plan_allows_everything(soc):
+    with group(*soc) as plant:
+        for solar, house in ((0, 800), (3000, 800), (0, 5000), (6000, 250), (0, 250), (0, 2000)) * 2:
+            writes, imports = plant.run(300, solar=solar, house=house)
+            assert writes == [[], [] if soc[1] != '10' else writes[1]] and imports == 0
+
+
+NOTHING = BatteryCommand('limits', net_demand_w=800)
+
+
+@pytest.mark.parametrize('charge,need', [(0, 0), (0, -500), (POWER, -500)])
+def test_while_pv_covers_the_need_a_battery_is_only_blocked_once_it_supplies_another_one(rig, charge, need):
+    command = BatteryCommand('limits', charge, net_demand_w=need)
+    for watts, seconds in ((0, 60), (2000, 60), (-800, plugin.SPILL_S - CYCLE_S), (0, 10)) * 2:
+        rig.server.fixed = watts
+        assert rig.run(command, seconds) == []
+    rig.server.fixed = -800
+    # With a power to charge there is no other one it could be meant to supply.
+    assert [settings for _, settings in rig.run(command, 90)] == ([] if charge else [BLOCKED])
+
+
+def test_a_battery_that_gets_no_power_for_one_command_only_is_not_blocked(rig):
+    rig.run(replace(FREE, net_demand_w=800), 10)
+    for following in (replace(FREE, net_demand_w=800), BatteryCommand('limits', POWER, net_demand_w=-500)):
+        assert rig.run(NOTHING, CYCLE_S) == rig.run(following, CYCLE_S) == []
+    assert rig.run(NOTHING, 2 * CYCLE_S) == [(2 * CYCLE_S, BLOCKED)]
+
+
+def test_a_limit_of_nothing_with_power_left_to_charge_blocks_at_once(rig):
+    assert rig.run(BatteryCommand('limits', POWER, net_demand_w=800), CYCLE_S) == [(CYCLE_S, BLOCKED)]
+
+
+def test_two_of_them_are_blocked_by_the_plan_and_released_with_the_first_need():
+    with group('60', '40') as plant:
+        plant.run(300)
+        assert plant.run(3600, 'block_discharge', 0) == ([[BLOCKED]] * 2, 3600 - CYCLE_S)
+        # Without a need nothing is written, and a block that lasts is as good as none.
+        assert plant.run(3600, solar=3000) == ([[], []], 0)
+        assert plant.run(3600, solar=0) == ([[OWN]] * 2, CYCLE_S)
+        assert plant.run(600, 'block_discharge', 0, solar=3000)[0] == [[BLOCKED]] * 2
+
+
+def test_a_group_supports_a_vehicle_although_it_was_released_a_moment_ago():
+    with group('60', '40') as plant:
+        plant.run(300, 'block_discharge', 0)
+        plant.run(60)
+        plant.run(300, 'block_discharge', 0)
+        # 800 W of surplus before the vehicle starts, a need of 580 W with it.
+        writes, _ = plant.run(CYCLE_S, required=580, solar=1100, house=300)
+        assert writes == [[OWN]] * 2
+        assert plant.run(600, required=580, house=1680) == ([[], []], 0)
+
+
 def test_after_a_release_or_a_charge_only_a_block_does_not_wait(rig):
     assert rig.run(HOLD, 10) == [(5, BLOCKED)]
     assert rig.run(FREE, 10) == [(5, OWN)]
     assert rig.run(HOLD, 10) == [(5, BLOCKED)]
+    # Without a vehicle this is the plan, although it allows more than the house needs.
+    for command in (BatteryCommand('limits', 0, POWER), BatteryCommand('limits', POWER, 1500)):
+        assert rig.run(replace(command, net_demand_w=800), 600) == []
     # A charge is said to be refused meanwhile.
     assert rig.cycle(CHARGE) == 'refused' and not rig.driver.grid_charge_available
     assert [settings for _, settings in rig.wait(CHARGE)] == [CHARGING]
@@ -675,12 +819,38 @@ def test_a_battery_that_keeps_its_reserve_supports_no_vehicle(rig, own, soc, sup
         return
     for _ in range(20):
         failure = rig.fails(SUPPORT)
-        assert failure.reason == 'support_unavailable' and pauses_control(failure)
-        # Meanwhile control is paused and released, then it begins again with its plan.
-        rig.driver.release({})
-        rig.reads(12)
-        rig.run(HOLD, 5)
-    assert rig.server.writes == [BLOCKED, own]
+        # Control ends the support alone and at once, unlike after a lost connection. The block goes on.
+        assert failure.reason == 'support_unavailable'
+        assert not pauses_control(failure) and not brief_device_failure(failure)
+        rig.run(HOLD, 60)
+    assert rig.server.writes == [BLOCKED]
+
+
+def test_right_after_a_start_a_battery_that_keeps_its_reserve_supports_no_vehicle_either(rig):
+    rig.server.settings, rig.server.soc = (1, 60, 0), '55'
+    assert rig.fails(SUPPORT).reason == 'support_unavailable' and rig.server.writes == []
+
+
+@pytest.mark.parametrize('need,allowed', [(500, 2500), (0, 2500), (-500, 2500)])
+def test_without_a_vehicle_a_battery_that_keeps_its_reserve_refuses_nothing(rig, need, allowed):
+    rig.server.settings, rig.server.soc = (1, 60, 0), '55'
+    assert rig.run(BatteryCommand('limits', 0, allowed, net_demand_w=need), 300) == []
+
+
+@pytest.mark.parametrize('soc,reserves,supported', [
+    (('55', '55'), 1, True), (('55', '10'), 1, False), (('55', '55'), 2, False), (('70', '10'), 1, True)])
+def test_in_a_group_a_vehicle_is_supported_by_those_that_do_not_keep_their_reserve(soc, reserves, supported):
+    with group(*soc) as plant:
+        for server in plant.servers[:reserves]:
+            server.settings = (1, 60, 0)
+        plant.run(300)
+        if supported:
+            assert plant.run(60, required=580, solar=1100, house=300) == ([[], []], 0)
+            assert plant.run(300, required=580, solar=1100, house=1680)[1] == 0
+            return
+        with pytest.raises(ValueError, match='Insufficient storage support') as failure:
+            plant.run(CYCLE_S, required=580, solar=1100, house=300)
+        assert not pauses_control(failure.value) and not brief_device_failure(failure.value)
 
 
 @pytest.mark.parametrize('commands', [[SUPPORT, HOLD], [SUPPORT, CHARGE], [HOLD, FREE, SUPPORT]])
@@ -1454,7 +1624,8 @@ def test_a_short_discharge_during_a_block_is_no_failure(rig):
 def test_whatever_happens_the_battery_can_discharge_after_the_release(rig, seed):
     server, chance = rig.server, Random(seed)
     commands = [FREE, HOLD, CHARGE, replace(CHARGE, max_soc=80), BatteryCommand('limits', POWER, 1000), SUPPORT,
-                'release', 'restart']
+                BatteryCommand('limits', net_demand_w=800), BatteryCommand('limits', net_demand_w=-500),
+                BatteryCommand('limits', 0, 580, net_demand_w=-500), 'release', 'restart']
     server.late, server.soc = chance.choice([0, 8, 60, 300]), chance.choice(['50.5', '86', '100'])
     server.settings = own = chance.choice([OWN, (1, 20, 0), (1, 49, 1)])
     server.past = [(0, own, server.battery)]
@@ -1501,7 +1672,26 @@ def test_a_device_that_ignores_its_settings_is_reported(rig):
     assert failure.reason == 'readback_mismatch'
 
 
-@pytest.mark.parametrize('version', ['10.05.7429', '10.05.6012', 'R2155', None])
+@pytest.mark.parametrize('version', [None, '', ' '])
+def test_a_device_that_does_not_name_its_software_right_now_pauses_control(rig, version):
+    rig.server.version = version
+    assert pauses_control(rig.fails(HOLD)) and rig.server.writes == []
+    rig.server.version = '10.05.7430'
+    assert rig.run(HOLD, 10) == [(5, BLOCKED)]
+
+
+@pytest.mark.parametrize('answer', ['lost', (503, {}), (404, {})])
+def test_a_block_the_device_never_confirms_is_a_lost_connection_not_a_battery_that_ignores_it(rig, answer):
+    rig.server.answers['PUT', SETTINGS] = answer
+    for _ in range(20):
+        failure = rig.fails(HOLD, 60)
+        assert pauses_control(failure) and isinstance(failure, ConnectionError)
+        rig.reads(2)
+    del rig.server.answers['PUT', SETTINGS]
+    assert [settings for _, settings in rig.run(HOLD, SETTLE_S)] == [BLOCKED] and rig.server.battery == 0
+
+
+@pytest.mark.parametrize('version', ['10.05.7429', '10.05.6012', 'R2155'])
 def test_an_older_device_software_is_only_read(rig, version):
     rig.server.version = version
     failure = rig.fails(HOLD)

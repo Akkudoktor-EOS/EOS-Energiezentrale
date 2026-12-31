@@ -25,7 +25,7 @@ DEVICE_STATE_REASONS = frozenset({'device_identity', 'telemetry_missing', 'stora
                                   'limit_not_returnable', 'device_fault', 'support_unavailable'})
 # Those that can end on their own, e.g. a service of the device that starts late, a battery too cold or a fault:
 # control pauses with the cause as its notice and checks again, as for an unreachable device.
-AWAITED_REASONS = frozenset({'ess_service_missing', 'limit_not_returnable', 'device_fault', 'support_unavailable'})
+AWAITED_REASONS = frozenset({'ess_service_missing', 'limit_not_returnable', 'device_fault'})
 FIELDS = frozenset({'target_soc', 'pv_target_soc', 'reserve_w', 'regulation_interval_s',
     'battery_min_soc', 'battery_max_soc', 'battery_pv_min_soc', 'battery_pv_wait_s', 'battery_pv_surplus_w',
     'pv', 'fast', 'battery_pv_support', 'battery_pv_start', 'phase_auto', 'fixed_phases', 'schedule', 'departure',

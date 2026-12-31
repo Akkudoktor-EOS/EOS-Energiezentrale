@@ -734,8 +734,10 @@ gibt dann nie die volle Leistung vor, und der Akku bleibt meist gesperrt.
   fehlen seine Messwerte. Hält das an, pausiert die Steuerung und beginnt von selbst wieder; nach 30 Minuten schaltet
   sie sich ab. Läuft die Anmeldung ab, meldet sich das Plugin neu an.
 - **Passwort am Gerät geändert:** Die Steuerung schaltet sich ab, im Log steht `plugin_read_failed` mit dem Grund
-  `credential_rejected`, und das Plugin versucht es alle 15 Minuten wieder. Auch zurückstellen kann es nichts:
-  **Eine Sperre oder ein Netzladen bleibt im Gerät,** bis das neue Passwort in den Einstellungen des Geräts steht.
+  `credential_rejected`, und das Plugin versucht es alle 15 Minuten wieder, damit das Gerät den Benutzer nicht sperrt.
+  Auch zurückstellen kann es nichts: **Eine Sperre oder ein Netzladen bleibt im Gerät,** bis das neue Passwort in den
+  Einstellungen des Geräts steht. Lehnt das Gerät die Anmeldung mit einer anderen Antwort ab, gilt das als fehlende
+  Messwerte (siehe oben); nach drei Ablehnungen nacheinander wartet das Plugin auch dann 15 Minuten.
 
 **Zertifikat:** Das Gerät stellt sein Zertifikat selbst aus, prüfen lässt es sich deshalb nicht. Das Plugin
 merkt sich bei der ersten Verbindung nach dem Laden der Integration den Fingerabdruck. Meldet sich danach ein
@@ -769,32 +771,40 @@ Reserve aus dem Netz. Das Plugin kann den Akku deshalb nur freigeben, sperren od
   ausschalten.
 - **Vorgefundene Sperre oder vorgefundenes Netzladen:** Steht die Reserve schon auf 100 % oder lädt das Gerät aus dem
   Netz bis zu einer Reserve ab 50 %, bevor das Plugin den ersten Befehl sendet, ist das vermutlich der Rest einer
-  anderen Steuerung oder eines Befehls des Plugins aus der Zeit vor einem Wechsel der IP-Adresse. Wie das Gerät davor
-  eingestellt war, weiß dann niemand: Das Plugin ändert nichts, und die Steuerung schaltet sich ab
-  (`own_settings_unknown`). **Das Gerät lädt oder sperrt so lange weiter,** bis du in der App von LG die Reserve unter
-  100 % stellst und das Netzladen ausschaltest; dann die Steuerung wieder übernehmen. Wer dauerhaft bis zu einer
-  Reserve ab 50 % aus dem Netz laden lässt, kann die Steuerung deshalb nicht nutzen; unter 50 % geht es. Auch wenn du
-  so etwas einstellst, während EOS steuert und das Gerät gerade selbst regelt, schaltet sich die Steuerung ab.
+  anderen Steuerung oder eines Befehls des Plugins, etwa weil sich seine IP-Adresse geändert hat oder die gemerkten
+  Einstellungen (`held_limits.json`) verloren sind. Wie das Gerät davor eingestellt war, weiß dann niemand: Das Plugin
+  ändert nichts, und die Steuerung schaltet sich ab (`own_settings_unknown`). **Das Gerät lädt oder sperrt so lange
+  weiter,** bis du in der App von LG die Reserve unter 100 % stellst und das Netzladen ausschaltest; dann die
+  Steuerung wieder übernehmen. Wer dauerhaft bis zu einer Reserve ab 50 % aus dem Netz laden lässt, kann die Steuerung
+  deshalb nicht nutzen; unter 50 % geht es. Auch wenn du so etwas einstellst, während EOS steuert und das Gerät gerade
+  selbst regelt, schaltet sich die Steuerung ab. **Nicht erkennbar** ist der Rest eines Netzladens, das das Gerät am
+  Ziel schon selbst beendet hat: Eine Reserve zwischen 50 und 99 % ohne Netzladen kann auch deine eigene sein und gilt
+  deshalb als solche. Nach einem Wechsel der Adresse die Reserve in der App von LG prüfen.
 - **Laden aus dem Netz** geschieht immer mit der festen Leistung des Geräts. Nutzer berichten von 4 bis 6 kW und
   weniger kurz vor dem Ziel. Ist sie höher als eingetragen, kommt mehr aus dem Netz, als EOS plant. Damit EOS nur
   volle Leistung plant, in EOS beim Speicher `charge_rates` auf `[0.0, 1.0]` stellen, beim Optimierer OHMRAKEL42 dazu
   `discharge_rates` auf `[1.0]`. Lässt der Netzanschluss die volle Leistung gerade nicht zu, lädt der Akku nicht aus
   dem Netz.
-- **Mindestdauer:** Sperren wirkt sofort. Freigeben und Netzladen gehen frühestens 30 Minuten nach der letzten
-  Freigabe oder dem letzten Beginn eines Netzladens; bis dahin bleibt der Akku gesperrt. In einer Speichergruppe ruht
-  er deshalb nach einem Wechsel der Verteilung bis zu 30 Minuten.
+- **Mindestdauer:** Sperren wirkt sofort, eine Entladegrenze von 0 W ohne ausdrückliche Sperre bis zu einen Durchlauf
+  später. Freigeben und Netzladen gehen frühestens 30 Minuten nach der letzten Freigabe oder dem letzten Beginn eines
+  Netzladens; bis dahin bleibt der Akku gesperrt. Deckt die Sonne den Bedarf gerade ganz, beginnt für eine
+  Entladegrenze von 0 W noch keine Sperre: Sie folgt, sobald das Haus wieder Strom braucht.
+- **Speichergruppe:** Lässt der Plan alles zu, regelt jedes Gerät selbst, wie ohne Steuerung. Wie viel ein einzelner
+  Akku beiträgt, bestimmt dann nicht EOS. Gesperrt wird ein Akku, wenn der Plan es verlangt, wenn er den
+  Mindestladestand in EOS oder seine eigene Reserve erreicht hat oder wenn die Grenze der Gruppe kleiner ist als der
+  Bedarf. Entlädt er 30 s lang, obwohl die Sonne den Bedarf deckt und er keinen Anteil hat, sperrt ihn das Plugin
+  auch: Er könnte einen anderen Akku versorgen, der gerade aus dem Netz lädt.
 - **Auto mit PV-Unterstützung:** Braucht ein Auto den Akku zur Unterstützung, gibt ihn das Plugin sofort frei, auch
-  innerhalb der 30 Minuten. Ein abgelehnter Befehl würde die ganze Steuerung anhalten, und die gäbe den Akku ebenfalls
-  frei. Dafür wartet die nächste Sperre 30 Minuten ab dieser Freigabe. **So lange versorgt der Akku weiter Haus und
-  Auto, auch wenn EOS ihn sperren oder aus dem Netz laden möchte und auch unter den Mindestladestand in EOS;** nur die
-  eigenen Einstellungen des Geräts halten ihn dann noch auf. In einer Speichergruppe erfährt das Plugin nicht, dass
-  ein Auto den Akku braucht: Dort kann er gesperrt bleiben, während das Auto schon lädt, dann mit Strom aus dem Netz.
-  **Beginnt ein Auto mit Unterstützung aus dem Akku zu laden, kann sich die Steuerung zurzeit abschalten,** weil die
-  Messwerte des Speichers bis zu 10 s alt sind.
+  innerhalb der 30 Minuten. Dafür wartet die nächste Sperre 30 Minuten ab dieser Freigabe. **So lange versorgt der
+  Akku weiter Haus und Auto, auch wenn EOS ihn sperren oder aus dem Netz laden möchte und auch unter den
+  Mindestladestand in EOS;** nur die eigenen Einstellungen des Geräts halten ihn dann noch auf. In einer
+  Speichergruppe erkennt das Plugin ein solches Auto daran, dass sein Anteil größer ist als der gerade gemessene
+  Bedarf.
 - **Auto und eigene Reserve:** Ist am Gerät eine Reserve eingeschaltet und der Ladestand nicht höher, gibt der Akku
-  nichts ab. Braucht ein Auto dann Unterstützung, lehnt das Plugin ab: Das Auto lädt nicht, und die Steuerung pausiert
-  für etwa eine Minute (`support_unavailable`). In dieser Zeit regelt das Gerät selbst. Solange das Auto es weiter
-  versucht, wiederholt sich das alle zwei Minuten; dann den speichergestützten PV-Ladestart ausschalten.
+  nichts ab. Braucht ein Auto dann Unterstützung, lehnt das Plugin die Unterstützung ab (`support_unavailable`): Das
+  Auto pausiert, der Akku wird weiter normal gesteuert, und der nächste Versuch folgt nach 15 Minuten. In einer
+  Speichergruppe versorgen die anderen Akkus das Auto. Reicht ihre Leistung nicht, endet die Unterstützung ebenso;
+  dabei gibt die Gruppe alle Akkus kurz frei und sperrt sie wieder, wenn der Plan es verlangt.
 - **Schreibzugriffe** ohne Störungen: höchstens rund 100 am Tag je Einstellung, mit den Weckimpulsen (nächster Punkt)
   höchstens rund 150, dazu bis zu drei Wiederholungen je Änderung, wenn das Gerät sie bestätigt, aber nicht zeigt. Bei
   einem gewöhnlichen Plan sind es wenige. Bleibt die Antwort auf eine Änderung aus, sendet das Plugin sie bis zu

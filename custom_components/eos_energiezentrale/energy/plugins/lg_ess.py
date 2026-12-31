@@ -39,8 +39,8 @@ COMMAND = ('PUT', BATTERY_SETTINGS)
 TIMEOUT_S, DEADLINE_S = 5, 10
 # Control reads every 5 s, the device is asked in every second cycle.
 POLL_S = 8
-# A refused password is tried again only after this time.
-RETRY_S = 900
+# A refused password is tried again only after this time; so is a login refused in other words this often in a row.
+RETRY_S, LOGINS = 900, 3
 MAX_RESPONSE = 262144
 # The password from the factory: the MAC address of the LAN port in lower case, without separators.
 MAC = re.compile(r'(?:[0-9a-f]{2}[:-]?){5}[0-9a-f]{2}',re.IGNORECASE)
@@ -74,6 +74,8 @@ FIT_W, FIT_SHARE = 200, .1
 STEP_W = 100
 # What the battery does against a command, and for how long a charge may take to start.
 EFFECT_MARGIN_W, START_S = 300, 300
+# So long a battery may discharge although nothing in the house needs it: measurements may be older than a command.
+SPILL_S = 30
 # Near the end of a charge the device takes little power.
 NEAR_SOC = 5
 # A charge has no lower target, so that one below is known to be the user's own.
@@ -145,8 +147,10 @@ class LGConnection:
         if MAC.fullmatch(self.password): self.password=re.sub('[:-]','',self.password).lower()
         self.on_command=on_command
         self.deadline=RequestDeadline('eos-lg-ess-request')
-        # Fingerprint of the certificate seen first, key of the session, and when a refused password may be tried again.
-        self.fingerprint=self.session=self.retry_at=None
+        # Fingerprint of the certificate seen first, and key of the session.
+        self.fingerprint=self.session=None
+        # Refused logins in a row, the last one that has to wait, and until when.
+        self.refusals,self.refusal,self.retry_at=0,None,None
         self.diagnostics={'failure':None}
 
     def fail(self,stage,address,message,reason):
@@ -194,16 +198,19 @@ class LGConnection:
             raise LGReadError('LG ESS gives no valid answer') from None
 
     def _login(self):
-        if self.retry_at is not None and monotonic()<self.retry_at:
-            raise LGESSError('The device refuses the password','credential_rejected')
-        _,answer=self._request('PUT',LOGIN,{'password':self.password})
-        if 'password' in str(answer.get('status')):  # "password mismatched"
-            self.retry_at=monotonic()+RETRY_S
-            raise LGESSError('The device refuses the password','credential_rejected')
-        session=answer.get('auth_key')
-        if answer.get('status')!='success' or not session:
-            raise LGReadError('The device does not open a session')
-        self.session=session
+        """Open a session. The device may lock the user after too many refused attempts, so these are kept few."""
+        if self.retry_at is not None and monotonic()<self.retry_at: raise self.refusal.with_traceback(None)
+        status,answer=self._request('PUT',LOGIN,{'password':self.password})
+        said,session=answer.get('status'),answer.get('auth_key')
+        if said=='success' and session:
+            self.session,self.refusals=session,0
+            return
+        wrong='password' in str(said)  # "password mismatched"
+        error=LGESSError('The device refuses the password','credential_rejected') if wrong \
+            else LGReadError('The device does not open a session')
+        if wrong or refuses(status,answer) or 400<=status<500: self.refusals+=1
+        if wrong or self.refusals>=LOGINS: self.refusal,self.retry_at=error,monotonic()+RETRY_S
+        raise error
 
     def ask(self,method,path,values=None):
         """(HTTP status, answer) of a request in the session; one that has ended is opened again once."""
@@ -256,9 +263,9 @@ class LGConnection:
 
     def controllable(self):
         """Whether the device software takes battery settings."""
-        version=self.system('version')
+        version=str(self.system('version').get('pms_version') or '').strip()
         if not version: raise LGReadError('The device does not report its software')
-        match=FIRMWARE.search(str(version.get('pms_version')).strip())
+        match=FIRMWARE.search(version)
         return match is not None and int(match[1])>=FIRST_FIRMWARE
 
 
@@ -318,6 +325,10 @@ class BatterySettings(KeptSettings):
 
     def refused(self,error):
         return not isinstance(error,ConnectionError)
+
+    def unanswered(self):
+        """Whether the device has not answered the last command."""
+        return bool(self.settings) and self.settings[0].unanswered is not None
 
     def device(self,since):
         self.driver.check_device()
@@ -399,6 +410,10 @@ class LGESS(BatteryDriver):
         self.charged=False
         # Whether it was released early for a vehicle and not blocked since.
         self.supports=False
+        # Whether the last command allowed no power at all although there was a need, and since when the battery has
+        # discharged although there is none.
+        self.nothing=False
+        self.spills_since=None
         # Since when it rests although it should work; whether it was blocked and has not worked since, and the state of
         # charge from which on that is no intention of the device.
         self.idle_since=None
@@ -434,8 +449,14 @@ class LGESS(BatteryDriver):
         return BatteryNameplate(size and round(size*100),hybrid=True,grid_meter=metered or None)
 
     def power_limits(self,states):
-        """The powers the user has entered; the device reports none."""
-        return self.maximum if self.enabled else None
+        """The powers the user has entered; the device reports none. A battery that keeps its reserve gives nothing."""
+        if not self.enabled: return None
+        return (self.maximum[0],0) if self._keeps_reserve() else self.maximum
+
+    def _keeps_reserve(self):
+        """Whether the user's own reserve keeps the battery from discharging."""
+        soc=self._flow()[0] if self.answer else None
+        return soc is not None and soc<=self.reserve
 
     def _command_sent(self,payload):
         for key in KEYS: self.written(key,payload[key])
@@ -495,7 +516,8 @@ class LGESS(BatteryDriver):
         soc,watts,grid=self._flow()
         if watts is None: return
         imports=False if watts<EFFECT_MARGIN_W else None if grid is None else grid>=EFFECT_MARGIN_W
-        if self.asked in (CHARGE,WAKE): self.settings.watch(False)
+        # A command without an answer is a lost connection, whatever the battery does.
+        if self.asked in (CHARGE,WAKE) or self.settings.unanswered(): self.settings.watch(False)
         else:
             if imports is False: self.charged=False
             self.settings.watch(self.asked==HOLD and watts<=-EFFECT_MARGIN_W or self.charged and imports)
@@ -604,8 +626,35 @@ class LGESS(BatteryDriver):
         _LOGGER.warning('lg_ess battery_standby: the battery stays in standby after it was blocked; stop and start the '
                         'device in the app of LG')
 
+    def _block_can_wait(self,command):
+        """Whether a battery with its own settings may keep them for now although it gets no power to discharge.
+
+        Every block may last CHANGE_S, so none is begun for a moment only. A group gives its storages no power to
+        discharge while PV covers the need, and no power at all for a moment before every change of direction.
+        """
+        repeated,spills_since=self.nothing,self.spills_since
+        nothing=command.mode=='limits' and not command.charge_w and not command.discharge_w
+        surplus=command.net_demand_w is not None and command.net_demand_w<=0
+        self.nothing,self.spills_since=nothing and not surplus,None
+        if command.mode!='limits' or not self.settings.returned(): return False
+        if not surplus: return nothing and not repeated
+        watts=self._flow()[1]
+        if command.charge_w or watts is not None and watts>-STEP_W: return True
+        # Another storage may be charging from the grid; this one must not supply it.
+        self.spills_since=monotonic() if spills_since is None else spills_since
+        return monotonic()-self.spills_since<SPILL_S
+
+    def _check_support(self,command):
+        """Refuse to support a vehicle with a battery that will not discharge; control then ends the support alone.
+
+        Without a vehicle there is nothing to end and control would switch off. A group sees it in the power limits.
+        """
+        if command.required_discharge_w>0 and self._keeps_reserve():
+            raise LGESSError('The battery keeps its charge as a reserve','support_unavailable')
+
     @plugin_operation('apply')
     def _apply(self,command,states):
+        waits=self._block_can_wait(command)
         if command.mode=='grid_charge':
             if not self.grid_charge_available:
                 raise GridChargeUnavailable('Charging from the grid is switched off, has no effect or has to wait')
@@ -614,18 +663,21 @@ class LGESS(BatteryDriver):
         # A limit is kept without a command if it covers the whole power, or all that the house needs right now.
         needed=self.maximum[1] if command.net_demand_w is None else min(self.maximum[1],command.net_demand_w)
         limited=self.asked in (HOLD,CHARGE)
-        if command.required_discharge_w>0:
-            # A vehicle starts in the belief that the battery supports it, so this does not wait. To refuse it would
-            # pause control, whose release does not wait either. The next block waits instead: no more writes.
+        # A group does not pass on that a vehicle counts on it: only then a share is more than the need, but not all.
+        # A single battery can get such a limit without a vehicle as well; to release it early does no harm.
+        shared=not command.charge_w and command.net_demand_w is not None \
+            and max(0,command.net_demand_w)<discharge<self.maximum[1]
+        if command.required_discharge_w>0 or shared:
+            # A vehicle starts in the belief that the battery supports it, so this does not wait. The next block waits
+            # instead: no more writes. After a start the reserve is only known with the settings.
+            self._check_support(command)
             self.supports=self.supports or limited
             self._regulate_itself()
-            soc=self._flow()[0]
-            if soc is not None and soc<=self.reserve:
-                raise LGESSError('The battery keeps its charge as a reserve','support_unavailable')
-            return
+            return self._check_support(command)
         if discharge>0 and discharge>=needed-STEP_W and not (limited and self._too_soon()):
             return self._regulate_itself()
-        if self.supports and self.asked==OWN and self._too_soon(): return self._set(OWN)
+        if self.supports and self.asked==OWN and self._too_soon() or waits:
+            return self._set(OWN)
         self._set(HOLD,BLOCKED)
         # The next release by the plan counts from here.
         if self.supports: self.supports,self.settings.loosened_at=False,monotonic()
