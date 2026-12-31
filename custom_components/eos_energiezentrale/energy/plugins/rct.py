@@ -20,6 +20,7 @@ from time import monotonic
 from typing import NamedTuple
 from zlib import crc32
 
+from ._transport.group_share import allowed, with_room
 from ._transport.kept_charge import ChargeSettings
 from ._transport.kept_settings import LATE_S
 from ._transport.modbus_device import supply_alone
@@ -70,7 +71,7 @@ POWERS = ('battery_max_charge_w', 'battery_max_discharge_w')
 
 # Smallest current that has been reported to work; nobody has tried 0 A.
 SMALLEST_A, LARGEST_A = .5, 100
-# A limit that small was left by another control: the greatest power is given back then.
+# A limit that small blocks the battery. It is not the user's if something else has set it beside a limit.
 BLOCKED_MA = 1000
 LARGEST_W = 20000
 # All this plugin ever writes, with the lowest and highest value. Any other object is refused here: 0x8FC89B10 stores or
@@ -137,7 +138,7 @@ class RctSettings(ChargeSettings):
               **dict.fromkeys(LIMITS, range(round(SMALLEST_A * 1000), LARGEST_A * 1000 + 1))}
     SWITCH, CHARGING, CHARGES, LIMIT = STRATEGY, EXTERNAL, OF_A_CHARGE, CHARGE_CURRENT
     POWERS = (SETPOINT, CHARGE_CURRENT)
-    STAGE = 'power_limits'
+    STAGE = 'battery_limits'
     SETTLE_S = SETTLE_S
 
     # The connection on which the settings were compared last, and the setpoint before a charge.
@@ -161,10 +162,9 @@ class RctSettings(ChargeSettings):
             elif setpoint == self.former:
                 setpoint = 0  # Fallen back, no sign of another control.
         currents = {item: round(words[item] * SCALE[item]) for item in LIMITS}
-        # A current this plugin cannot write counts as the smallest: neither is one of the user.
+        # A current this plugin cannot write counts as the nearest it can.
         return {STRATEGY: mode, SETPOINT: setpoint, GRID_POWER: int(words[GRID_POWER] == 1), **{
-            item: current if current in self.RANGES[item] else self.RANGES[item][0]
-            for item, current in currents.items()}}
+            item: min(max(current, self.RANGES[item][0]), self.RANGES[item][-1]) for item, current in currents.items()}}
 
     def glance(self):
         """What is kept of the settings is not enough once the device is driven otherwise."""
@@ -198,8 +198,8 @@ class RctSettings(ChargeSettings):
         self.check_access(since)
         return self.connection.device
 
-    def unblocked(self, shown):
-        return {**shown, **{item: self.connection.greatest(item) for item in LIMITS if shown[item] <= BLOCKED_MA}}
+    def blocked(self, shown):
+        return next((item for item in LIMITS if shown[item] <= BLOCKED_MA), None)
 
     def adopt(self, own, foreign, shown):
         # Nor is a limit that blocks the battery one of the user.
@@ -211,8 +211,9 @@ class RctSettings(ChargeSettings):
         shown = self._shown(since)
         self.taken = False
         if shown[STRATEGY] == EXTERNAL:
-            if self.driver.limits_held is not False and not self._usable():
-                self._fail(STRATEGY, 'Unknown whose charge is running', 'power_limits_invalid')
+            # Without any mark a charge of this plugin is still told by its power.
+            if shown[SETPOINT] % 4 == MARK if self.driver.limits_held is False else not self._usable():
+                self._fail(STRATEGY, 'Unknown what was set before the charge', 'battery_limits_invalid')
             if not (self.charge and self.known(SETPOINT, shown[SETPOINT])):
                 self.foreign()
                 self._fail(STRATEGY, 'The battery is driven by another control', 'forcible_foreign')
@@ -398,7 +399,11 @@ class RctPower(BatteryDriver):
         family = serial[2:4]
         if family not in (DC, AC):
             self.fail('identity', SERIAL, 'Expected an RCT Power Storage', 'device_identity')
-        if self.need(BATTERIES) != 1:
+        batteries = self.need(BATTERIES)
+        if not batteries and device == self.device:
+            # It had one: only the connection to it is lost.
+            self.unread('identity', BATTERIES)
+        if batteries != 1:
             self.fail('identity', BATTERIES, 'Expected exactly one battery', 'device_identity')
         if device != self.device:
             # What another one has told about a network is not about this one.
@@ -663,10 +668,12 @@ class RctPower(BatteryDriver):
         if self.told == 'backup':
             self._give_back()
         self._check_supply()
-        limits.take_over(self._check)
-        watts = {CHARGE_CURRENT: floor(min(self.maximum[0], command.charge_w)),
-                 DISCHARGE_CURRENT: 0 if command.mode in ('block_discharge', 'grid_charge')
-                 else floor(min(self.maximum[1], command.discharge_w))}
+        charge, discharge, shared = allowed(command)
+        if shared:
+            before = limits.limit(CHARGE_CURRENT)
+            charge = with_room(charge, before and before * self._voltage() / 1000)
+        watts = {CHARGE_CURRENT: floor(min(self.maximum[0], charge)),
+                 DISCHARGE_CURRENT: floor(min(self.maximum[1], discharge))}
         if command.mode == 'grid_charge':
             if not self.grid_charge_available:
                 # The cause comes first, e.g. another control.

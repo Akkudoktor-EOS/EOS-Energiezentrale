@@ -27,6 +27,7 @@ from custom_components.eos_energiezentrale.energy.sdk.failures import (
 from helpers.common import NOW, temporary_project_directory
 from helpers.controller import ControllerCase
 from helpers.rct import CONTROL, rct
+from helpers.storage_group import storage_group
 
 FREE, HOLD = BatteryCommand('limits', 8000, 9000), BatteryCommand('block_discharge', 8000, 0)
 CHARGE = BatteryCommand('grid_charge', 4000)
@@ -402,12 +403,11 @@ def test_other_settings_of_the_user_are_given_back_exactly():
         assert server.values[DISCHARGE_CURRENT] == pytest.approx(17.1)
 
 
-@pytest.mark.parametrize('left', [0, .5, 1, 101])
-def test_a_limit_left_by_another_control_is_given_back_as_the_greatest_power(left):
-    with controlled({DISCHARGE_CURRENT: left}) as (driver, server, _):
+def test_a_limit_beyond_what_this_plugin_writes_is_given_back_as_its_greatest_one():
+    with controlled({DISCHARGE_CURRENT: 101}) as (driver, server, _):
         driver.apply(HOLD, {})
         driver.release({})
-        assert server.values[DISCHARGE_CURRENT] == 22.5
+        assert server.values[DISCHARGE_CURRENT] == 100
 
 
 @pytest.mark.parametrize('before', [FREE, HOLD])
@@ -554,16 +554,44 @@ def test_a_raise_the_device_swallows_is_sent_with_every_command_until_it_works()
             assert server.battery == -3000
 
 
-@pytest.mark.parametrize('own,command', [
-    ({DISCHARGE_CURRENT: .5}, FREE), ({DISCHARGE_CURRENT: 1}, FREE), ({CHARGE_CURRENT: 0}, FREE),
-    ({DISCHARGE_CURRENT: 1}, HOLD)])
-def test_a_block_found_in_the_device_is_lifted(own, command):
+@pytest.mark.parametrize('held', [False, None])
+@pytest.mark.parametrize('command', [FREE, HOLD, CHARGE])
+@pytest.mark.parametrize('own', [{DISCHARGE_CURRENT: .5}, {DISCHARGE_CURRENT: 1}, {CHARGE_CURRENT: 0}])
+def test_a_block_nobody_remembers_is_neither_lifted_nor_taken_for_the_one_of_the_user(own, command, held):
     with controlled(own, solar=0, house=3000) as (driver, server, advance):
+        driver.limits_held = held
+        for _ in range(2):
+            fails(driver, command, 'battery_limits_invalid')
+        assert not server.writes and driver.limits_held is held and not driver.held_settings
+        # The user sets it at the device.
+        server.write(next(iter(own)), 25)
+        server.writes.clear()
+        advance(plugin.RctSettings.MAX_AGE_S)
         driver.apply(command, {})
-        assert driver.limits_held is True and server.battery == (-200 if command is HOLD else -3000)
         given_back(driver, advance)
-        assert server.values[CHARGE_CURRENT] == (20 if CHARGE_CURRENT in own else 25) and server.battery == -3000
-        assert sent(server, driver, FREE) == [] and driver.limits_held is False
+        assert server.battery == -3000 and server.values[CHARGE_CURRENT] == server.values[DISCHARGE_CURRENT] == 25
+
+
+@pytest.mark.parametrize('command', [HOLD, CHARGE])
+def test_after_a_new_address_nothing_of_the_former_control_becomes_a_value_of_the_user(command):
+    with controlled(solar=0) as (driver, server, advance):
+        driver.apply(command, {})
+        restarted(driver)
+        driver.limits_held, driver.held_settings = False, {}
+        server.writes.clear()
+        for wish in (FREE, HOLD, CHARGE):
+            fails(driver, wish, 'battery_limits_invalid')
+        driver.release({})
+        assert not server.writes and not driver.held_settings
+
+
+def test_a_block_that_came_since_the_last_look_does_not_end_unreadable_marks():
+    with controlled(solar=0) as (driver, server, _):
+        driver.apply(FREE, {})
+        driver.limits_held = None
+        server.write(DISCHARGE_CURRENT, .5)
+        fails(driver, FREE, 'battery_limits_invalid')
+        assert driver.limits_held is None
 
 
 @pytest.mark.parametrize('reconnect', [False, True])
@@ -575,8 +603,7 @@ def test_a_block_another_control_leaves_later_is_found_after_a_release_or_a_reco
         if reconnect:
             server.disconnect()
         advance(plugin.RctSettings.MAX_AGE_S)
-        driver.apply(FREE, {})
-        assert server.battery == -3000
+        fails(driver, FREE, 'battery_limits_invalid')
 
 
 def test_a_block_another_control_leaves_beside_a_limit_does_not_become_the_value_of_the_user():
@@ -691,9 +718,12 @@ def test_remembered_settings_the_device_cannot_have_had_are_not_given_back(held)
         driver.limits_held, driver.held_settings = True, {
             'max_charge_current': 12500, 'max_discharge_current': 25000, 'operating_mode': 4, 'power_setpoint': 0,
             'grid_charging': 0, **held}
-        release_fails(driver, 'power_limits_invalid')
+        release_fails(driver, 'battery_limits_invalid')
         assert not server.writes and driver.limits_held is True
         # The next command takes what the device shows, but no block.
+        fails(driver, FREE, 'battery_limits_invalid')
+        assert driver.limits_held is True
+        server.write(DISCHARGE_CURRENT, 22.5)
         driver.apply(FREE, {})
         given_back(driver, advance)
         assert (server.values[CHARGE_CURRENT], server.values[DISCHARGE_CURRENT]) == (25, 22.5)
@@ -861,18 +891,18 @@ def test_without_the_remembered_values_the_limits_shown_are_not_taken_for_those_
     with controlled({CHARGE_CURRENT: 7, DISCHARGE_CURRENT: .5}) as (driver, server, _):
         driver.limits_held = None
         # They may be those of the user as well.
-        release_fails(driver, 'power_limits_invalid')
+        release_fails(driver, 'battery_limits_invalid')
         assert not server.writes and driver.limits_held is None
-        # From here on what it shows counts, but no block.
-        assert sent(server, driver, FREE) == [(DISCHARGE_CURRENT, 22.5), (CHARGE_CURRENT, 7)]
-        assert released(server, driver) == []
+        # For a command what it shows counts, but no block.
+        fails(driver, FREE, 'battery_limits_invalid')
+        assert not server.writes and driver.limits_held is None
 
 
 @pytest.mark.parametrize('held', [True, None])
 def test_a_release_without_remembered_values_and_powers_writes_nothing(held):
     with rct() as (driver, server):
         driver.limits_held = held
-        release_fails(driver, 'power_limits_invalid')
+        release_fails(driver, 'battery_limits_invalid')
         assert not server.writes and driver.limits_held is held
 
 
@@ -1298,8 +1328,8 @@ def test_a_charge_nobody_remembers_is_neither_ended_nor_called_foreign(held):
         lost_memory(driver, held)
         server.writes.clear()
         for command in (HOLD, CHARGE):
-            fails(driver, command, 'power_limits_invalid')
-        release_fails(driver, 'power_limits_invalid')
+            fails(driver, command, 'battery_limits_invalid')
+        release_fails(driver, 'battery_limits_invalid')
         assert not server.writes and driver.limits_held is held
 
 
@@ -1323,7 +1353,7 @@ def test_unreadable_marks_end_when_nothing_limits_the_battery():
 def test_unreadable_marks_stay_while_another_control_drives_the_battery():
     with controlled({STRATEGY: EXTERNAL}) as (driver, server, _):
         driver.limits_held = None
-        release_fails(driver, 'power_limits_invalid')
+        release_fails(driver, 'battery_limits_invalid')
         assert not server.writes and driver.limits_held is None
 
 
@@ -1782,8 +1812,7 @@ def test_no_answer_and_one_empty_answer_do_not_end_a_fault_or_a_network(command)
     ({plugin.FAULTS[3]: 1}, RctError), ({plugin.SOC: None}, DeviceReadError), ({plugin.BATTERY: None}, DeviceReadError),
     ({plugin.STATE: 11}, DeviceReadError), ({plugin.ISLAND: 1}, DeviceReadError)])
 def test_a_device_that_was_never_commanded_is_not_marked_nor_written_to_when_the_check_fails(command, values, error):
-    # Not even the limit another control has left behind.
-    with controlled({DISCHARGE_CURRENT: .5}, solar=0) as (driver, server, _):
+    with controlled(solar=0) as (driver, server, _):
         for item, value in values.items():
             (server.values if item == plugin.BATTERY else server.shown)[item] = value
         with pytest.raises(error):
@@ -1842,15 +1871,14 @@ def test_a_generator_at_the_s0_input_counts_for_the_house_of_the_whole_site(mete
 def test_a_charge_with_incomplete_remembered_values_starts_all_the_same(remembered):
     with controlled(solar=0) as (driver, server, advance):
         driver.apply(CHARGE, {})
-        driver.apply(HOLD, {})
+        driver.apply(BatteryCommand('limits', 9000, 2000), {})
         restarted(driver)
         driver.held_settings = remembered
         driver.apply(CHARGE, {})
         assert server.battery == 3999.75
         given_back(driver, advance)
-        # For a current nobody remembers the greatest power counts that the user has entered.
         assert server.values[STRATEGY] == 4 and server.values[GRID_POWER] == 0
-        assert server.values[DISCHARGE_CURRENT] == 22.5
+        assert server.values[DISCHARGE_CURRENT] == 5
 
 
 @pytest.mark.parametrize('command', [HOLD, CHARGE])
@@ -2287,3 +2315,129 @@ def test_a_battery_that_takes_or_gives_nothing_does_not_end_control(soc, command
             advance(10)
         given_back(driver, advance)
         assert server.values == server.stored
+
+
+# Several storages at one meter
+
+def share(charge, discharge, need):
+    """What a storage of a group is told while the whole group has to deliver or, if negative, to take ``need`` W."""
+    return BatteryCommand('limits', charge, discharge, net_demand_w=need)
+
+
+@contextmanager
+def group(directory, count=2):
+    with storage_group(directory, rct, plugin, count, grid_charge_supported=True, battery_max_charge_w=5000,
+                       battery_max_discharge_w=5000) as site, \
+            patch.object(kept_charge, 'monotonic', side_effect=lambda: site.monotonic):
+        yield site
+
+
+@pytest.mark.parametrize('commands,charge,discharge', [
+    # The share covers what this storage has to deliver or to take: no limit.
+    ([share(0, 1000, 1000)], 0, None), ([share(1000, 0, -1000)], None, 0),
+    # The plan allows less, or nothing.
+    ([share(0, 1000, 3000)], 0, 1000), ([share(1000, 1000, 3000)], 1000, 1000),
+    ([share(1000, 0, None)], 1000, 0), ([share(0, 0, -3000)], 0, 0), ([share(0, 0, 0)], 0, 0),
+    # A storage on its own keeps the limits of the plan, whatever the house needs at the moment.
+    ([share(3000, 2000, 1500)], 3000, 2000), ([share(3000, 2000, 2000)], 3000, 2000),
+    ([share(2000, 3000, -6000)], 2000, 3000), ([share(2000, 3000, -2000)], 2000, 3000),
+    ([share(0, 3000, 2900)], 0, 3000), ([share(2000, 0, -1900)], 2000, 0), ([share(1000, 0, 500)], 1000, 0),
+    # A share of the surplus has some room, and as long as it fits in nothing is written.
+    ([share(500, 0, -3000)], 700, 0), ([share(2000, 0, -6000)], 2400, 0),
+    ([share(2000, 0, -6000), share(1800, 0, -5000)], 2400, 0),
+    ([share(2000, 0, -6000), share(1000, 0, -3000)], 1200, 0),
+    ([share(500, 0, -3000), share(750, 0, -3000)], 950, 0),
+    # The block of the charge is no limit to stay at.
+    ([share(0, 1000, 1000), share(500, 0, -3000)], 700, 0)])
+def test_a_share_of_what_a_group_has_to_do_limits_a_storage_only_where_it_has_to(commands, charge, discharge):
+    with controlled(solar=0) as (driver, server, advance):
+        for command in commands:
+            driver.apply(command, {})
+            advance(5)
+        for item, watts in ((CHARGE_CURRENT, charge), (DISCHARGE_CURRENT, discharge)):
+            # The smallest current this plugin sets is half an ampere at 400 V.
+            assert server.values[item] * 400 == pytest.approx(
+                server.stored[item] * 400 if watts is None else watts or 200, abs=50)
+
+
+def test_a_need_that_is_told_does_not_lift_a_block_of_the_discharge():
+    with controlled(solar=0, house=3000) as (driver, server, _):
+        driver.apply(BatteryCommand('block_discharge', 8000, 9000, net_demand_w=3000), {})
+        assert server.battery == -200
+
+
+@pytest.mark.parametrize('load', [
+    lambda cycle: (1100, 0), lambda cycle: (250 + 20 * cycle, 0), lambda cycle: (5000, 0),
+    lambda cycle: ((250, 5000, 800, 3000)[cycle // 20 % 4], 0),
+    lambda cycle: (300, 1100), lambda cycle: (500, 6000), lambda cycle: (500, 500 + 20 * cycle)])
+def test_two_equal_storages_leave_no_more_to_the_grid_than_without_control(tmp_path, load):
+    with group(tmp_path) as site:
+        site.app.set_armed(True)
+        grid = [site.step(*load(cycle)) for cycle in range(240)]
+        # First it finds out whether to charge or to discharge.
+        assert site.app.armed and max(map(abs, grid[4:])) <= 40
+        assert sum(len(server.writes) for server in site.servers) <= 30
+
+
+@pytest.mark.parametrize('storages', [1, 2])
+@pytest.mark.parametrize('unsteady', [0, 1])
+def test_a_car_that_the_battery_supports_goes_on_charging(tmp_path, unsteady, storages):
+    with group(tmp_path, storages) as site:
+        site.site.settings(pv=True, phase_auto=False, battery_pv_start=True, battery_pv_support=True,
+                           battery_pv_min_soc=30, battery_pv_wait_s=20)
+        site.app.set_armed(True)
+        car = []
+        for cycle in range(240):
+            site.step(300 + unsteady * 30 * (cycle % 7), 1100 + unsteady * 40 * (cycle % 5))
+            car.append(site.car)
+        assert car[6:] == [1380] * 234
+
+
+# A part that is away for a while
+
+def pauses(driver, command=HOLD):
+    with pytest.raises(DeviceReadError) as failure:
+        driver.apply(command, {})
+    assert pauses_control(failure.value)
+
+
+@pytest.mark.parametrize('batteries', [0, None])
+def test_a_battery_that_is_away_for_a_while_pauses_the_control(batteries):
+    with controlled(solar=0) as (driver, server, advance):
+        driver.apply(HOLD, {})
+        server.shown[plugin.BATTERIES] = batteries
+        # On a new connection the device is identified again, once that was long ago.
+        server.disconnect()
+        advance(plugin.IDENTITY_RECHECK_S)
+        for _ in range(3):
+            with pytest.raises(DeviceReadError):
+                advance(400)
+            pauses(driver)
+        server.shown[plugin.BATTERIES] = 1
+        driver.apply(HOLD, {})
+
+
+@pytest.mark.parametrize('batteries', [0, 2])
+def test_a_storage_without_a_battery_or_with_two_does_not_only_pause_the_control(batteries):
+    with rct({plugin.BATTERIES: batteries}, **CONTROL) as (driver, server):
+        with pytest.raises(RctError) as failure:
+            driver.apply(HOLD, {})
+        assert failure.value.reason == 'device_identity' and not pauses_control(failure.value)
+
+
+@pytest.mark.parametrize('item', [
+    plugin.SERIAL, plugin.SOC, plugin.BATTERY, plugin.VOLTAGE, CHARGE_CURRENT, DISCHARGE_CURRENT, STRATEGY])
+def test_a_field_without_an_answer_for_a_while_pauses_the_control_at_most(item):
+    with controlled(solar=0) as (driver, server, advance):
+        driver.apply(HOLD, {})
+        server.silent[item] = 10**6
+        for _ in range(3):
+            server.disconnect()
+            try:
+                advance(plugin.IDENTITY_RECHECK_S)
+                driver.apply(BatteryCommand('limits', 8000, 1000), {})
+            except RctError as error:
+                assert pauses_control(error)
+        server.silent.clear()
+        advance(1000)
+        driver.apply(HOLD, {})

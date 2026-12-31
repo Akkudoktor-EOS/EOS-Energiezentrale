@@ -767,10 +767,29 @@ Lade- und Entladestrom des Akkus:
   „Flash“ drücken, während EOS steuert:** Sonst werden die Werte von EOS dauerhaft gespeichert.
 - Geschrieben wird nur bei Änderungen ab 100 W und beim Wechsel auf den kleinsten oder den eigenen
   Wert. Eine Simulation ergab rund 70 Schreibvorgänge am Tag bei fester Grenze (die Akkuspannung
-  schwankt) und rund 230 je Gerät in einer Gruppe aus zwei Speichern.
-- Einen vorgefundenen Strom bis 1 A hält das Plugin für den Rest einer anderen Steuerung. Bei voller
-  Leistung und bei der Freigabe stellt es stattdessen den Strom ein, der zur eingetragenen größten
-  Leistung passt.
+  schwankt).
+- **Mehrere Speicher als Gruppe** teilen sich im Eigenverbrauch den Hausbedarf und den PV-Überschuss. Reicht der
+  Anteil dieses Speichers für das, was er gerade liefern oder aufnehmen soll, setzt das Plugin keine Grenze. Ist er
+  kleiner als der Überschuss, liegt die Ladegrenze um ein Fünftel darüber, mindestens um 200 W. Neu schreibt das
+  Plugin sie erst, wenn der Anteil sie übersteigt oder deutlich darunter liegt. Ein Speicher kann deshalb bis zu 40 %
+  mehr als seinen Anteil laden, bei kleinen Anteilen bis zu 400 W mehr.
+- **Bekannte Grenze:** Wächst der Überschuss in einer Gruppe schlagartig oder wechselt das Haus zwischen Überschuss
+  und Bedarf, passt die Grenze erst beim nächsten Befehl wieder. So lange geht ein Teil ins Netz oder kommt von
+  dort. In einer Simulation mit zwei Speichern und einem Wechsel je Minute gingen so 167 von 3750 Wh PV ins Netz.
+- **Sperre vorgefunden:** Steht der größte Lade- oder Entladestrom auf höchstens 1 A und das Plugin hat sich nichts
+  dazu gemerkt, schreibt es nichts, und die Steuerung schaltet sich mit `battery_limits_invalid` ab. Die Sperre kann vom
+  Nutzer sein oder von EOS selbst, etwa nach einer neuen IP-Adresse des Geräts. Dasselbe gilt für ein Netzladen von
+  EOS, an das sich das Plugin nicht mehr erinnert. Dann in der RCT-App die Betriebsart, den Lade- und den Entladestrom
+  auf die gewünschten Werte stellen oder den Wechselrichter neu starten, denn EOS speichert nichts dauerhaft. Danach
+  die Steuerung wieder übernehmen.
+- Einen höheren Strom als 1 A hält das Plugin ohne gemerkte Werte für den des Nutzers, auch wenn er von EOS stammt.
+  Ändert sich die IP-Adresse des Geräts, während die Steuerung läuft, den Wechselrichter einmal neu starten.
+- Setzt etwas anderes einen Strom bis 1 A, während EOS steuert, stellt die Freigabe stattdessen den Strom ein, der zur
+  eingetragenen größten Leistung passt.
+- **Fällt ein Teil aus,** etwa die Verbindung zum Akku oder ein einzelner Messwert, pausiert die Steuerung und läuft
+  danach von selbst weiter.
+  Ausnahme: Fehlt in einer Gruppe bei einem Speicher nur die Akkuleistung,
+  schaltet die Energiezentrale die Steuerung der Gruppe aus.
 - **Bestätigt heißt nicht ausgeführt:** Die Anzeige des Geräts kann nachhängen. Sechs Minuten nach einem
   Befehl vergleicht das Plugin die Grenzen deshalb noch einmal, nach einem Netzladen auch Betriebsart und
   Netzbezug. Zeigt das Gerät wieder einen früheren Wert, sendet es den richtigen mit dem nächsten Befehl
@@ -796,7 +815,7 @@ Lade- und Entladestrom des Akkus:
   endet, stellt das Plugin die vorherigen Werte ein, auch die Erlaubnis zum Netzbezug und auch, wenn der
   Nutzer sie währenddessen geändert hat. evcc darf denselben Speicher nur lesen, nicht steuern.
 - Lässt sich die Datei mit den gemerkten Werten nicht lesen, während die Betriebsart auf „Extern“ steht
-  oder ein Strom gesenkt ist, gibt das Plugin nichts zurück und meldet `power_limits_invalid`: Es könnten
+  oder ein Strom gesenkt ist, gibt das Plugin nichts zurück und meldet `battery_limits_invalid`: Es könnten
   auch Werte des Nutzers sein. Bei „Extern“ schaltet sich auch die Steuerung ab. Dann die Betriebsart in der
   RCT-App prüfen oder den Wechselrichter neu starten.
 - **Bekannte Grenze:** Zeigt das Gerät einen Wert länger als sechs Minuten veraltet an und startet Home

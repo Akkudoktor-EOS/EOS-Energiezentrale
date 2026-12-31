@@ -72,6 +72,9 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.values, self.shown, self.pending = dict(self.stored), dict(self.stored), []
         self.disconnect()
 
+    def balance(self):
+        """Nothing to do: what flows is worked out for every answer."""
+
     @property
     def battery(self):
         """Power of the battery, charging positive."""
