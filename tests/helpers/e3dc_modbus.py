@@ -34,7 +34,8 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.forced = None
         self.requests, self.writes = [], []
         # Register -> exception code of every request for it, or without an answer 'lost', a write that is carried
-        # out, or 'unheard', one that is not. 'garbled': an answer without its content, also to a write carried out.
+        # out, or 'unheard', one that is not. After a write that is carried out 'garbled' is an answer without its
+        # content, and 'gateway' the exception 11 of a gateway that waited for it in vain.
         self.errors = {}
         # The measurements shown are this old (s); requests answered with zeros only.
         self.delay, self.zeros = 0, 0
@@ -130,7 +131,7 @@ class Request(socketserver.BaseRequestHandler):
             if code is None:
                 words = server.answer(range(register, register + count))
                 return bytes([3, count * 2]) + struct.pack(f'>{count}H', *words)
-        elif code in (None, 'lost', 'garbled'):
+        elif code in (None, 'lost', 'garbled', 'gateway'):
             words = [count] if function == 6 else list(struct.unpack(f'>{count}H', request[6:]))
             refused = server.write(register, words)
             if code == 'lost':
@@ -139,6 +140,8 @@ class Request(socketserver.BaseRequestHandler):
                 code = refused
             elif code is None:
                 return request[:5]
+        if code == 'gateway':
+            code = 11
         if code == 'garbled':
             return bytes([function, 0])
         return None if code in ('lost', 'unheard') else bytes([function | 128, code])
