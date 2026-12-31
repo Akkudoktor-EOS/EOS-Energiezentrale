@@ -895,8 +895,9 @@ aus dem Datenblatt eintragen.
 Ein gesperrtes Gerät (`0x0054` = 0) nimmt keine Befehle an. Ist `unlock_password` eingetragen, schickt es das Plugin vor dem
 ersten Befehl; laut SolaX-Dokument sind das vier Ziffern. Zeigt sich das Gerät fünfeinhalb Minuten danach noch gesperrt,
 schaltet sich die Steuerung ab (`remote_control_locked`). Dann stimmt wohl das Passwort nicht. Damit das Gerät den Zugang nicht
-sperrt, schickt das Plugin das Passwort höchstens dreimal in 15 Minuten, bis das Gerät einen Befehl annimmt. Lehnt das Gerät es
-ausdrücklich ab, liegt zwischen den Versuchen mindestens eine Minute.
+sperrt, versucht es das Plugin mit dem Passwort höchstens dreimal in 15 Minuten, bis das Gerät einen Befehl annimmt. Lehnt das
+Gerät es ausdrücklich ab, liegt zwischen den Versuchen mindestens eine Minute. Bricht bei einem Versuch die Verbindung ab, schickt
+das Plugin das Passwort dabei sofort noch einmal.
 Nach einem Neustart des Wechselrichters ist das Gerät wieder gesperrt, zeigt das aber manchmal verspätet. Deshalb schickt das
 Plugin das Passwort auch dann noch einmal, wenn es einen Befehl außer der Reihe wiederholt.
 Das Passwort steht in keinem Log, in keiner Diagnose und in keinem Formular; die Seite **Schreibbefehle** zeigt nur, dass

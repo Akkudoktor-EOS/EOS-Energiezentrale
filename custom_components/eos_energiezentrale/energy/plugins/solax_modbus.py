@@ -370,9 +370,7 @@ class SolaxModbus(BatteryDriver):
 
     def _watch(self,sample):
         """Note since when the battery power does not follow the command."""
-        # Shown after the password has worked, or so late: once locked again, the device gets it again.
-        if not sample.locked and not (self.passwords and monotonic()-(self.unlocked_at or -inf)<LATE_S):
-            self.unlocked_at=None
+        if not sample.locked: self.unlocked_at=None
         kind=None
         if self.order is not None and sample.watts is not None:
             (mode,target),watts=self.order,sample.watts
@@ -570,9 +568,8 @@ class SolaxModbus(BatteryDriver):
         if self.started_at is None: self.started_at=monotonic()
         mode,former=self._mode(),self.held_settings.values()
         if mode!=OFF:
-            # Nothing is remembered, but it may be one of the modes of this plugin.
-            own=former or self.limits_held is False and (BATTERY_POWER,PV_CHARGE)
-            if own and mode not in own: self._foreign()
+            # Without them it may be any mode of this plugin.
+            if mode not in (former or (BATTERY_POWER,PV_CHARGE)): self._foreign()
             if former and not self.former_ended:
                 self._check_device()
                 self.connection.remote(OFF)
@@ -615,12 +612,11 @@ class SolaxModbus(BatteryDriver):
             if now-self.password_refused_at<RENEW_S: self.connection.unread('lock_state',LOCK)
         if not left: return
         self.passwords.append(now)
-        try:
-            self.unlocked_at=now
-            self.connection.unlock()
-        except OSError as error:
-            if getattr(error,'reason',None)!='not_acknowledged': self.unlocked_at,self.password_refused_at=None,now
+        try: self.connection.unlock()
+        except OSError:
+            self.password_refused_at=now
             if locked: raise
+        else: self.unlocked_at=now
 
     def _ended(self):
         """The device has ended the remote control itself, or something else has."""

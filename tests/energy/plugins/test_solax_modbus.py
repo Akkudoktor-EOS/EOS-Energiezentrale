@@ -472,7 +472,11 @@ def test_values_the_device_fails_to_read_only_pause_the_control(block):
         with pytest.raises(DeviceReadError) as failure:
             driver.apply(HOLD, {})
         assert pauses_control(failure.value) and not server.writes
-        # A command that the device refuses does not.
+        # What it does not know at all does not, and neither does a command that it refuses.
+        server.errors[block] = 3
+        with pytest.raises(DeviceReadError) as failure:
+            driver.apply(HOLD, {})
+        assert not pauses_control(failure.value) and not server.writes
         server.errors = {(16, 0x7C): 4}
         with pytest.raises(ModbusError) as failure:
             driver.apply(HOLD, {})
@@ -1020,6 +1024,16 @@ def test_a_remote_control_that_goes_on_after_a_restart_is_another_one_and_never_
         advance(5)
         driver.release({})
         assert not server.writes and server.mode == 7 and driver.limits_held is False
+
+
+def test_a_mode_never_sent_is_another_control_at_once_also_while_the_end_of_the_own_one_is_awaited():
+    with controlled(solar=0, house=2000) as (driver, server, _):
+        driver.limits_held, driver.held_settings = True, {'mode_7': 7}
+        server.drive(7)
+        server.swallowed = 1
+        assert order(driver, HOLD)
+        server.drive(4)
+        assert refusal(driver, HOLD) == 'forcible_foreign' and len(server.writes) == 1
 
 
 def test_a_mode_never_sent_is_another_control_at_once_also_after_a_restart():
