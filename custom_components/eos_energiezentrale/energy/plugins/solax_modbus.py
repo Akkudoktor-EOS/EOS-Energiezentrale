@@ -300,7 +300,9 @@ class SolaxModbus(BatteryDriver):
     def _takes_nothing(self,sample):
         """Whether the battery cannot be charged at the moment, e.g. in the cold. That is no failed attempt: it is
         charged as soon as it takes something. A nearly full one is no failure."""
-        return sample is not None and not self._possible(sample)[0] and (sample.soc or 0)<FULL_SOC
+        if sample is None: return False
+        charge,discharge=sample.allowed
+        return bool(discharge) and not charge and (sample.soc or 0)<FULL_SOC
 
     def close(self):
         self.client.close()
