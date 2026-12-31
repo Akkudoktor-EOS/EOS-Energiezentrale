@@ -10,6 +10,7 @@ If Home Assistant fails, nothing happens to the inverter.
 from ..sdk import (
     BatteryDriver,
     BatteryFeatures,
+    BatteryNameplate,
     BatteryReading,
     Measurement,
     PluginField,
@@ -31,12 +32,15 @@ FREQUENCY = (30146,1,False)
 SOC_SCALE, POWER_SCALE = 0.4, 0.01
 # What the project above takes for a value the inverter does not have, in one word and in two.
 UNAVAILABLE = (0xFFFF,0xFFFFFFFF)
-# Limits of plausible values: the manual names 180 to 700 V and up to 25 kW for the battery. The voltage in 0.1 V.
-LOWEST_VOLTAGE, HIGHEST_VOLTAGE = 1500, 7500
+# Limits of plausible values: the manual names 180 to 700 V, two inputs of 25 A and up to 25 kW for the battery. The
+# voltage in 0.1 V, the current in 0.1 A.
+LOWEST_VOLTAGE, HIGHEST_VOLTAGE, HIGHEST_CURRENT = 1500, 7500, 600
 HIGHEST_BATTERY_W, HIGHEST_PV_W, HIGHEST_AC_W, HIGHEST_SITE_W = 30000, 60000, 30000, 100000
 # What the inverter needs for itself and loses of the power it converts. An AC power up to UNSURE_W is that small that
 # its direction hardly matters.
 IDLE_W, LOSS, UNSURE_W = 50, 0.04, 100
+# How old these values may get (s), others 120.
+MAX_AGE_S = {'solar':45,'grid':45}
 # The mains frequency in 0.01 Hz; it is 0 in a power cut.
 LOWEST_FREQUENCY, HIGHEST_FREQUENCY = 4500, 6500
 
@@ -54,6 +58,8 @@ class KoyoeConnection(ModbusDevice):
         """One value, None when the inverter does not know it or has no such register."""
         address,count,signed=register
         words=self.optional(self.holdings,address,count,stage)
+        # Every inverter has a state of charge: refused once, it is asked for again.
+        if register is SOC: self.absent.discard(address)
         number=None if words is None else self.number(words,signed)
         return None if number in UNAVAILABLE else number
 
@@ -65,13 +71,19 @@ class KoyoeConnection(ModbusDevice):
 
     def identify(self):
         """The inverter has no known register for its model: its state of charge and the mains frequency have to fit."""
-        try: soc,frequency=self.value(SOC,'identity'),self.value(FREQUENCY,'identity')
+        soc=self.fitting(SOC,lambda value: self.percent(value) is not None)
+        frequency=self.fitting(FREQUENCY,lambda value: not value or LOWEST_FREQUENCY<=value<=HIGHEST_FREQUENCY)
+        # An empty battery in a power cut has 0 % and 0 Hz as well, but a voltage.
+        if not soc and not frequency and not self.reading(BATTERY_VOLTAGE,'identity'): self.unread('identity',SOC[0])
+
+    def fitting(self,register,fits):
+        try: value=self.value(register,'identity')
         except ModbusError as error:
             if not refused(error): raise
-            soc=frequency=None
-        if soc is None or self.percent(soc) is None or frequency and not LOWEST_FREQUENCY<=frequency<=HIGHEST_FREQUENCY:
-            self.fail('identity',SOC[0],'Expected a Koyoe hybrid inverter','device_identity')
-        if not soc and not frequency: self.unread('identity',SOC[0])
+            value=None
+        if value is None or not fits(value):
+            self.fail('identity',register[0],'Expected a Koyoe hybrid inverter','device_identity')
+        return value
 
     @staticmethod
     def percent(value):
@@ -81,11 +93,11 @@ class KoyoeConnection(ModbusDevice):
 def ac_power(shown,solar,battery):
     """The AC power, output positive. Its direction is not documented either, but follows from PV and battery.
 
-    None when their sum, less the usual losses, is too close to zero to tell it.
+    None when the usual losses decide it: their sum is positive, but hardly more than the losses or less.
     """
     amount,direct=abs(shown),solar+battery
     expected=direct-IDLE_W-LOSS*(solar+abs(battery))
-    if direct>0 and amount>UNSURE_W and abs(expected)<amount/2: return None
+    if direct>0 and amount>UNSURE_W and expected<amount/2: return None
     return amount if expected>0 else -amount
 
 
@@ -131,7 +143,7 @@ class KoyoeModbus(BatteryDriver):
 
         def missing(key,source=None):
             source=source or key
-            connection.problem(key,registers[source][0],registers[source][1],
+            connection.problem(key,registers[source][0],registers[source][1],MAX_AGE_S.get(key,120),
                                reason='not_reported' if shown[source] is None else 'out_of_range')
 
         def measured(key,least,most):
@@ -139,7 +151,8 @@ class KoyoeModbus(BatteryDriver):
             if value is None: missing(key)
             return value
 
-        voltage,current=bounded(shown['battery_voltage'],LOWEST_VOLTAGE,HIGHEST_VOLTAGE),shown['battery_current']
+        voltage=bounded(shown['battery_voltage'],LOWEST_VOLTAGE,HIGHEST_VOLTAGE)
+        current=bounded(shown['battery_current'],-HIGHEST_CURRENT,HIGHEST_CURRENT)
         # At 0 V the inverter knows nothing about its battery: 0 % would be no state of charge either.
         connected=shown['battery_voltage']!=0
         soc=connection.percent(shown['battery_soc']) if connected and shown['battery_soc'] is not None else None
@@ -158,6 +171,15 @@ class KoyoeModbus(BatteryDriver):
         charge,discharge,stamp=(None,)*3 if battery is None else (max(0,-battery),max(0,battery),now)
         return BatteryReading(soc,charge,discharge,None if soc is None else now,stamp,stamp,
                               {key:Measurement(value,None if value is None else now) for key,value in values.items()})
+
+    def nameplate(self):
+        """The inverter does not say its size; it has a grid meter when it shows a grid power and a house load."""
+        connection=self.connection
+        try:
+            connection.identity()
+            metered=connection.grid and connection.reading(GRID,'grid') and connection.reading(LOAD,'house_total')
+            return BatteryNameplate(hybrid=True,grid_meter=True if metered else None)
+        finally: connection.client.close()
 
     def _apply(self,command,states):
         """Never reached: the features offer no command."""

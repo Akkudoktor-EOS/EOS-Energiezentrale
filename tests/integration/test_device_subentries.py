@@ -22,9 +22,10 @@ from custom_components.eos_energiezentrale.flow.config_logging import configurat
 from custom_components.eos_energiezentrale.flow.device_pages import MODES
 from custom_components.eos_energiezentrale.flow.subentry_flows import ApplianceFlow, InverterFlow, StorageFlow, VehicleFlow
 from custom_components.eos_energiezentrale.flow.validation import validate_options
-from helpers.common import ROOT
+from helpers.common import NOW, ROOT
 from helpers.forms import browser_start, browser_view, form_fields, suggested
 from helpers.homeassistant import HomeAssistantCase
+from helpers.koyoe_modbus import koyoe
 from helpers.plugins import generic_wallbox
 
 FLOWS = {'storage': StorageFlow, 'inverter': InverterFlow, 'vehicle': VehicleFlow, 'appliance': ApplianceFlow}
@@ -666,6 +667,8 @@ class Storages(SubentryCase):
         signs = {'battery_power_sign': 'charging_positive', 'grid_power_sign': 'import_positive'}
         flow = self.flow('storage')
         await flow.async_step_user({'maker': 'koyoe'})
+        with patch('socket.create_connection'):
+            await flow.async_step_address({'host': '192.0.2.10'})
         form = await flow.async_step_basics({'name': 'Keller', 'capacity_kwh': 20, 'charge_kw': 10, 'discharge_kw': 10})
         self.assertEqual(form['step_id'], 'measurements')
         shown = form_fields(form)
@@ -676,6 +679,24 @@ class Storages(SubentryCase):
             created = await flow.async_step_measurements({'host': '192.0.2.10', **signs})
         self.assertEqual((created['type'], created['data']['plugin']), ('create_entry', 'koyoe_modbus'))
         self.assertEqual({key: created['data']['parameters'][key] for key in signs}, signs)
+
+    async def test_a_koyoe_set_up_on_one_page_measures_the_house(self):
+        self.hass.config_entries.async_update_entry(self.entry, options={**self.entry.options, 'grid_entity': ''})
+        with koyoe() as (_, server):
+            address = {'host': '127.0.0.1', 'advanced': {'port': server.server_address[1], 'unit_id': 247}}
+            flow = self.flow('storage')
+            flow.quick = True
+            await flow.async_step_user({'maker': 'koyoe'})
+            form = await flow.async_step_address(address)
+            self.assertEqual(form['step_id'], 'quick', form['errors'])
+            saved = await flow.async_step_quick({'name': 'Keller', 'capacity_kwh': 10, 'battery_power_sign': 'discharging_positive',
+                                                 'grid_power_sign': 'import_positive', **address})
+            site = devices.DeviceSite(None, [{key: value for key, value in saved['data'].items() if key != 'topology'}])
+            try:
+                measured = site.read({}, NOW).measurements
+            finally:
+                site.close()
+        self.assertEqual({key: measured[key].value for key in ('grid', 'house_total')}, {'grid': 400, 'house_total': 5300})
 
     async def test_a_storage_that_is_only_read_is_checked_for_an_answer_as_well(self):
         with patch.object(subentry_flows, 'control_styles', return_value=()), \
