@@ -31,7 +31,7 @@ def measurement_scale(factor):
 
 class FroniusModbus(BatteryDriver):
     measurement_keys = BatteryDriver.measurement_keys + ("solar", "grid", "house_total", "inverter_ac")
-    counter_keys = ("grid_import", "grid_export")
+    counter_keys = ("grid_import", "grid_export", "solar", "battery_charge", "battery_discharge")
     info = PluginInfo("fronius_modbus", "Fronius GEN24 direct Modbus TCP", "battery")
     configuration = (
         PluginField("host", "Modbus host / IP", "text"),
@@ -71,8 +71,12 @@ class FroniusModbus(BatteryDriver):
         self.grid_invert = values["grid_meter_invert"]
         self.grid_model = None
         self.grid_energy = CounterPoll(self.info.identifier)
+        self.device_energy = CounterPoll(self.info.identifier)
+        # Lifetime energy (Wh) of the DC channels, read along with their power, and the channels that ever counted.
+        self._channel_wh = {}
+        self._counting = set()
         if not values["grid_meter_enabled"]:
-            self.counter_keys = ()
+            self.counter_keys = tuple(key for key in self.counter_keys if not key.startswith("grid_"))
             self.measurement_keys = BatteryDriver.measurement_keys + ("solar", "inverter_ac")
         # Fixed cause and register location of each missing measurement (diagnostics only).
         self._source_problems = {}
@@ -86,6 +90,8 @@ class FroniusModbus(BatteryDriver):
         primary_capacity=capacity(values['battery_capacity_wh'],optional=True)
         if values['additional_inverters']:
             self.site=FroniusSite(self,values['additional_inverters'],primary_capacity,type(self))
+            # The counters of one inverter are not those of the group; the grid meter is common.
+            self.counter_keys = tuple(key for key in self.counter_keys if key.startswith("grid_"))
 
     @property
     def device_key(self):
@@ -153,7 +159,7 @@ class FroniusModbus(BatteryDriver):
             extra["house_total"] = Measurement(house, now if house is not None else None)
         # Timestamp a successful live poll, never a cached value. `now` is the
         # acquisition start, so it remains conservative while requests complete.
-        counters = self._grid_counters(now) if include_grid else {}
+        counters = {**self._grid_counters(now), **self._device_counters(now)} if include_grid else {}
         supply = self.backup.read(now) if self.backup is not None else None
         if self.backup is not None and self.backup.error is not None:
             from ..sdk import partial_read_failure
@@ -186,6 +192,7 @@ class FroniusModbus(BatteryDriver):
             if not self.discovered:
                 self._discover()
             ac=self._ac_power()
+            self._channel_wh={}
             if self.mppt is not None:
                 powers=self._powers()
                 if any((powers.get(key) or 0)>0 for key in (3,4)):
@@ -287,7 +294,25 @@ class FroniusModbus(BatteryDriver):
     def _grid_counters(self, now):
         """Import and export of the grid meter (kWh). Only asked after its power was read in this
         connection, so an unreachable meter costs no further waiting time."""
-        return self.grid_energy.read(now, self._grid_energy) if self.counter_keys and self.grid_model is not None else {}
+        return (self.grid_energy.read(now, self._grid_energy)
+                if "grid_import" in self.counter_keys and self.grid_model is not None else {})
+
+    def _device_counters(self, now, storage=True):
+        """PV, charged and discharged energy (kWh) of the inverter itself, without any further request."""
+        if "solar" not in self.counter_keys:
+            return {}
+        found = self.device_energy.read(now, self._device_energy)
+        return found if storage else {key: value for key, value in found.items() if key == "solar"}
+
+    def _device_energy(self):
+        def total(*channels):
+            """Sum of the channels there are. One that counted before and now shows nothing leaves the sum
+            unknown: without it the counter would seem to run backwards. An unused string stays at 0."""
+            present = [self._channel_wh[key] for key in channels if key in self._channel_wh]
+            if not present or None in present or any(key in self._counting and not self._channel_wh.get(key) for key in channels):
+                return None
+            return sum(present) / 1000 or None
+        return {"solar": total(1, 2), "battery_charge": total(3), "battery_discharge": total(4)}
 
     def _grid_energy(self):
         address, identity, length = self.grid_model
@@ -330,7 +355,8 @@ class FroniusModbus(BatteryDriver):
             self.model = self.mppt = self.inverter_model = None
             raise ModbusError("Invalid SunSpec MPPT model layout")
         powers = {}
-        scale = signed(header[4])
+        self._channel_wh = {}
+        scale, energy_scale = signed(header[4]), signed(header[5])
         for index in range(count):
             start = address + 10 + index * 20
             module = self.client.read(start, 20)
@@ -340,6 +366,12 @@ class FroniusModbus(BatteryDriver):
                 if identity in powers:
                     raise ModbusError("Duplicate SunSpec measurement channel")
                 powers[identity] = self._scaled(module[11], header[4], 1000000)
+                # DCWH (acc32, +12): 0 means "not implemented", or that the channel never had any energy.
+                raw = module[12] << 16 | module[13]
+                self._channel_wh[identity] = (raw * 10 ** energy_scale if measurement_scale(energy_scale) and raw != 0xFFFFFFFF
+                                              else None)
+                if self._channel_wh[identity]:
+                    self._counting.add(identity)
                 if powers[identity] is None:
                     # Distinguish a not implemented value, an unsupported power scale and
                     # an implausible result; only the register location is retained.

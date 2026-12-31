@@ -156,6 +156,22 @@ class Commissioning(HomeAssistantCase):
                                  'grid_export_emr_entity_ids': [own['grid_export']], 'load_emr_entity_ids': [own['load']]})
         self.assertEqual({name for name, entity in own.items() if registry.async_get(entity).disabled_by is None}, {'grid_export', 'load'})
 
+    async def test_a_counter_the_device_does_not_have_leaves_its_place_to_the_computed_energy(self):
+        registry = er.async_get(self.hass)
+        self.configure(pv_entity='')
+        self.app.config.battery = SimpleNamespace(counter_keys=('grid_import', 'solar'), driver=None)
+        self.app.config.battery.driver = self.app.config.battery
+        self.backend.current['adapter']['homeassistant']['homeassistant_entity_ids'] = ['sensor.anything']
+        own = {key: registry.async_get_or_create('sensor', DOMAIN, f'{self.entry.entry_id}_{key}', config_entry=self.entry,
+                                                 disabled_by=er.RegistryEntryDisabler.INTEGRATION).entity_id
+               for key in ('counter_grid_import', 'storage_primary_counter_solar', 'computed_solar')}
+        for solar, chosen in ((None, 'computed_solar'), (43583.7, 'storage_primary_counter_solar')):
+            self.coordinator.data = {'device_counters': {'site': {'grid_import': 8912.}, 'devices': {'primary': {'solar': solar}}}}
+            with patch.object(self.coordinator.energy_slices, 'totals', return_value={'solar': 1.}):
+                found = self.coordinator.commissioning.meters()
+            self.assertEqual({name: list(entities) for name, entities in found.items()},
+                             {'grid_import': [own['counter_grid_import']], 'solar': [own[chosen]]})
+
     async def test_another_pv_inverter_makes_new_sensors_which_eos_gets_with_the_next_setup(self):
         await ir.async_load(self.hass, load_empty=True)
         registry, issues = er.async_get(self.hass), ir.async_get(self.hass)

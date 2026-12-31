@@ -401,8 +401,8 @@ Automationen bleiben sie nutzbar.
 
 ### Zähler der Geräte als Sensoren
 
-Liest ein Geräte-Plugin Energiezähler (Fronius über Modbus TCP: Netzbezug und Netzeinspeisung;
-NRGkick lokal: geladene Energie), gibt es dafür je einen Sensor in kWh (`total_increasing`), der
+Liest ein Geräte-Plugin Energiezähler (Fronius über Modbus TCP: Netzbezug und Netzeinspeisung,
+PV-Energie, geladene und entladene Energie des Speichers; NRGkick lokal: geladene Energie), gibt es dafür je einen Sensor in kWh (`total_increasing`), der
 sich für das Energie-Dashboard eignet. Diese Sensoren sind **deaktiviert** angelegt, weil viele
 Anlagen denselben Zähler schon über eine andere Integration haben; aktiviert werden sie unter
 **Einstellungen → Geräte & Dienste → Entitäten**. Sie zeigen immer den Zähler des Geräts, auch wenn

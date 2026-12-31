@@ -145,7 +145,7 @@ house measurements. A counter of the house takes precedence over that of a devic
 export there is only one each.
 
 Some device plugins read counters themselves, then the field stays empty: **Fronius over Modbus TCP** grid import
-and export of the grid meter, **NRGkick local** the total charged energy. A sensor you enter takes precedence,
+and export of the grid meter, PV energy and charged and discharged battery energy of the inverter, **NRGkick local** the total charged energy. A sensor you enter takes precedence,
 even while it fails. If the source of a counter changes, the comparison starts again. Sensors that Home Assistant
 calculates from a power (integral helper) are not real counters: they do not check the power value and therefore
 add nothing.

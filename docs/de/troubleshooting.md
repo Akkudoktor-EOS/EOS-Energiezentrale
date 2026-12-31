@@ -169,7 +169,8 @@ nicht aus den Messwerten des Hauses. Ein Zähler des Hauses hat Vorrang vor dem 
 für Netzbezug und Netzeinspeisung gibt es je nur einen.
 
 Einige Geräte-Plugins lesen Zähler selbst, dann bleibt das Feld leer: **Fronius über
-Modbus TCP** Netzbezug und Netzeinspeisung des Netzanschlusszählers, **NRGkick lokal** die
+Modbus TCP** Netzbezug und Netzeinspeisung des Netzanschlusszählers sowie PV-Energie und geladene und
+entladene Energie des Speichers vom Wechselrichter, **NRGkick lokal** die
 gesamte geladene Energie. Ein eingetragener Sensor hat Vorrang, auch während er ausfällt.
 Wechselt die Quelle eines Zählers, beginnt der Vergleich neu. Keine echten Zähler sind
 Sensoren, die Home Assistant aus einer Leistung errechnet (Integral-Helfer): Sie prüfen den

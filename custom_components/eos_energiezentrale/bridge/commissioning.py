@@ -95,7 +95,8 @@ class Commissioning:
         return meter_entities(getattr(self.coordinator, 'hass', None), getattr(self.coordinator, 'entry', None),
                               site_meters(getattr(config.battery, 'driver', config.battery), config.options),
                               slices.totals() if slices is not None else (),
-                              slices.edition if slices is not None else lambda name: 1)
+                              slices.edition if slices is not None else lambda name: 1,
+                              (getattr(self.coordinator, 'data', None) or {}).get('device_counters'))
 
     def turn_on_meters(self):
         """Turn on the own energy sensors EOS now reads (event loop); it knows the current ones again."""

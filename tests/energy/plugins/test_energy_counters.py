@@ -168,7 +168,7 @@ def test_without_a_reachable_or_enabled_meter_there_is_no_counter():
         assert driver.read({}, later(20)).counters == {}
         params = {'host': '127.0.0.1', 'port': server.server_address[1], 'grid_meter_enabled': False}
         for registry in (BATTERY_DRIVERS, INVERTER_DRIVERS):
-            assert registry['fronius_modbus'](None, params).counter_keys == ()
+            assert not {'grid_import', 'grid_export'} & set(registry['fronius_modbus'](None, params).counter_keys)
 
 
 def test_the_older_multi_inverter_setup_and_the_pv_inverter_read_the_same_meter():
@@ -180,6 +180,76 @@ def test_the_older_multi_inverter_setup_and_the_pv_inverter_read_the_same_meter(
         integer_meter(server)
         plugin = INVERTER_DRIVERS['fronius_modbus'](None, {'host': '127.0.0.1', 'port': server.server_address[1]})
         assert values(plugin.read({}, NOW)) == {'grid_import': 8453.546, 'grid_export': 5641.723}
+
+
+# Fronius PV and storage ---------------------------------------------------------------------
+
+def channels(server, *raw, scale=-2):
+    """Lifetime energy of the DC channels of model 160: two strings, charging, discharging."""
+    server.registers[40069 + 5] = scale & 65535
+    for index, value in enumerate(raw):
+        acc32(server.registers, 40079 + index * 20 + 12, value)
+
+
+def test_fronius_reads_pv_and_storage_energy_along_with_the_power():
+    with inverter() as (driver, server):
+        driver.read({}, NOW)
+        before = len(server.requests)
+        driver.read({}, later(5))
+        without = len(server.requests) - before
+        # Values as a GEN24 gives them, above 2^31.
+        channels(server, 2613865029, 1744505713, 822542235, 760667982)
+        before = len(server.requests)
+        reading = driver.read({}, later(65))
+        found = values(reading)
+        assert found == pytest.approx({'solar': 43583.70742, 'battery_charge': 8225.42235, 'battery_discharge': 7606.67982})
+        assert reading.counters['solar'].sample == later(65)
+        # Only the grid meter is asked for its counters (once a minute), the inverter for nothing more.
+        assert len(server.requests) - before == without + 1 and not server.writes
+
+
+def test_an_unused_string_is_no_missing_counter_and_a_storage_without_energy_has_none():
+    with inverter() as (driver, server):
+        channels(server, 500000, 0, 0, 0)
+        assert values(driver.read({}, NOW)) == {'solar': 5}
+
+
+@pytest.mark.parametrize('raw, scale', [((500000, 0, 7000, 6000), -2), ((500000, 0xFFFFFFFF, 7000, 6000), -2)])
+def test_a_string_that_counted_before_and_shows_nothing_leaves_the_pv_unknown_not_smaller(raw, scale):
+    with inverter() as (driver, server):
+        channels(server, 500000, 300000, 7000, 6000)
+        assert values(driver.read({}, NOW))['solar'] == 8
+        channels(server, *raw, scale=scale)
+        reading = driver.read({}, later(60))
+        assert values(reading) == {'battery_charge': 0.07, 'battery_discharge': 0.06}
+        assert reading.measurements['solar'].value == 2000
+
+
+def test_without_a_scale_there_is_no_energy_but_the_power_stays():
+    with inverter() as (driver, server):
+        driver.backup = None
+        channels(server, 500000, 300000, 7000, 6000, scale=0x8000)
+        reading = driver.read({}, NOW)
+        assert reading.counters == {} and (reading.charge, reading.measurements['solar'].value) == (1500, 2000)
+        assert driver.telemetry_status == []
+
+
+def test_a_fronius_pv_inverter_counts_its_strings_and_the_older_group_only_the_grid():
+    with inverter() as (_, server):
+        pv_only(server)
+        channels(server, 500000, 300000)
+        params = {'host': '127.0.0.1', 'port': server.server_address[1], 'grid_meter_enabled': False}
+        plugin = INVERTER_DRIVERS['fronius_modbus'](None, params)
+        assert plugin.counter_keys == ('solar',) and values(plugin.read({}, NOW)) == {'solar': 8}
+        # Without the model of the strings there is only power.
+        pv_only(server, mppt=False)
+        plugin = INVERTER_DRIVERS['fronius_modbus'](None, params)
+        assert plugin.read({}, NOW).counters == {}
+    with site() as (driver, server, _, _):
+        integer_meter(server)
+        channels(server, 500000, 300000, 7000, 6000)
+        assert driver.counter_keys == ('grid_import', 'grid_export')
+        assert set(values(driver.read({}, NOW))) == {'grid_import', 'grid_export'}
 
 
 # Several devices ----------------------------------------------------------------------------

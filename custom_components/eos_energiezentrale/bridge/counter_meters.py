@@ -74,16 +74,28 @@ def current_sensor(hass, entry, key, number):
     return own_sensor(hass, entry, edition_key(key, number))
 
 
-def meter_entities(hass, entry, meters, computed=(), edition=lambda name: 1):
+def counts(item, values):
+    """Whether an own counter has a value (``device_counters`` of the snapshot): a device may not implement one its
+    plugin can read. True while nothing was read yet."""
+    if not values:
+        return True
+    found = values.get('site') if item.device is None else (values.get('devices') or {}).get(item.device)
+    return (found or {}).get(item.name) is not None
+
+
+def meter_entities(hass, entry, meters, computed=(), edition=lambda name: 1, values=None):
     """{name: {entity id: kind}} for ``EOSSetup.meters``: the counters of ``site_meters``, where an energy needs
     all of its counters, else the total the Energiezentrale computes (``computed`` names those it measures).
+    A counter of a device without a value (``values``, see ``counts``) is none.
     ``edition`` gives the running edition of a total; 'former' names the earlier ones, which EOS may still have."""
     result = {}
     for name, items in meters.items():
         found = {}
         for item in items:
             own = isinstance(item, OwnCounter)
-            if own and item.device is None:
+            if own and not counts(item, values):
+                entity_id = None
+            elif own and item.device is None:
                 entity_id = current_sensor(hass, entry, f'counter_{item.name}', edition(GRID_METER))
             else:
                 entity_id = own_sensor(hass, entry, *counter_keys(item)) if own else item
