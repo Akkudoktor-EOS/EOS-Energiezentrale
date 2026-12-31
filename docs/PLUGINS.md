@@ -894,7 +894,9 @@ aus dem Datenblatt eintragen.
 
 Ein gesperrtes Gerät (`0x0054` = 0) nimmt keine Befehle an. Ist `unlock_password` eingetragen, schickt es das Plugin vor dem
 ersten Befehl; laut SolaX-Dokument sind das vier Ziffern. Zeigt sich das Gerät fünfeinhalb Minuten danach noch gesperrt,
-schaltet sich die Steuerung ab (`remote_control_locked`). Dann stimmt wohl das Passwort nicht: Es schickt es erst wieder, wenn die Integration neu geladen wird.
+schaltet sich die Steuerung ab (`remote_control_locked`). Dann stimmt wohl das Passwort nicht. Damit das Gerät den Zugang nicht
+sperrt, schickt das Plugin das Passwort höchstens dreimal in 15 Minuten, bis das Gerät einen Befehl annimmt. Lehnt das Gerät es
+ausdrücklich ab, liegt zwischen den Versuchen mindestens eine Minute.
 Nach einem Neustart des Wechselrichters ist das Gerät wieder gesperrt, zeigt das aber manchmal verspätet. Deshalb schickt das
 Plugin das Passwort auch dann noch einmal, wenn es einen Befehl außer der Reihe wiederholt.
 Das Passwort steht in keinem Log, in keiner Diagnose und in keinem Formular; die Seite **Schreibbefehle** zeigt nur, dass
@@ -935,6 +937,12 @@ entsperrt wurde.
   jede Minute, ob sie wieder übernehmen kann. Läuft die Fernsteuerung danach noch, gilt sie als fremd (`forcible_foreign`). Ein
   Modus, den das Plugin laut seinem gespeicherten Stand nicht geschickt hat, gilt sofort als fremd. Genauso geht das Plugin vor,
   wenn es das Gerät achteinhalb Minuten lang nicht erreicht hat: Es beendet nur, was zu seinen Modi passt.
+- **Vor einer neuen IP-Adresse die Steuerung ausschalten.** Unter der neuen Adresse, oder wenn die Datei `held_limits.json`
+  fehlt, weiß das Plugin nicht mehr, was es geschickt hat. Findet es dann Modus 4 oder 7 vor, beendet es ihn nicht, sondern
+  wartet wie oben auf das Ende (`former_command`). Jeder andere Modus gilt sofort als fremd, auch „Eigenverbrauch ohne Netzladen“
+  (Modus 6), in dem ein Gerät nach dem Ablauf stehen kann. Dann die Fernsteuerung mit dem Programm beenden, das sie gestartet
+  hat, und die Steuerung wieder einschalten. Bleibt Modus 6 stehen, hilft vermutlich ein Neustart des Wechselrichters; am Gerät
+  ist das noch nicht geprüft.
 - Firmware und Verbund prüft das Plugin vor dem ersten Befehl und immer dann, wenn es das Gerät nach einer Unterbrechung neu
   erkannt hat. Passt etwas nicht mehr, schreibt es nichts; ein laufender Befehl endet von selbst.
 - Ob das Gerät einen Modus angenommen hat, liest das Plugin zurück (`0x0100`). Zeigt das Gerät ihn verspätet, sendet es den Befehl
@@ -960,8 +968,13 @@ entsperrt wurde.
   Fernsteuerung, gilt sie beim nächsten Befehl als fremd (`forcible_foreign`).
 - Bei leerem Akku ohne PV schläft das Gerät (Betriebszustand 9) und nimmt laut Nutzerberichten keine Befehle an. Das Plugin wartet
   dann, bis es wieder wach ist. Geplantes Netzladen kann in dieser Zeit ausfallen; die Steuerung meldet das.
-- **Pause oder Abschalten:** Antwortet das Gerät nicht oder nur mit Nullen, pausiert die Steuerung und versucht es jede Minute
-  erneut; nach 30 Minuten schaltet sie sich ab. Bei `forcible_foreign`, `battery_not_following`, `readback_mismatch` und
+- **Zwei Geräte als Speichergruppe:** Beide gleich anschließen. Zeigt eines seine Messwerte einige Sekunden später als das
+  andere, kann die Gruppe dauernd zwischen Laden und Entladen schwanken und dabei Strom aus dem Netz holen und einspeisen;
+  die Steuerung kann sich dann mit `battery_not_following` abschalten.
+- **Pause oder Abschalten:** Antwortet das Gerät nicht oder nur mit Nullen, ist der Akku nicht verbunden, fehlt
+  für eine begrenzte Leistung der Netzwert oder kann das Gerät einzelne Werte nicht lesen (Fehler 4), pausiert die Steuerung und
+  versucht es jede Minute erneut; nach 30 Minuten schaltet sie sich ab. Lehnt das Gerät eine Begrenzung länger als 30 s ab,
+  schaltet sie sich ab. Bei `forcible_foreign`, `battery_not_following`, `readback_mismatch` und
   `remote_control_locked` schaltet sie sich ab und muss wieder eingeschaltet werden.
 - **Nur ein Regler:** Steht das Gerät schon in einer Fernsteuerung, die nicht vom Plugin stammt, lehnt es ab
   (`forcible_foreign`) und lässt sie laufen; die Steuerung schaltet sich ab. Das prüft es vor jedem Befehl und bei der Freigabe.

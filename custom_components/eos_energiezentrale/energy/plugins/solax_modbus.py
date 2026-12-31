@@ -28,7 +28,7 @@ from ._transport.modbus_late import (
 )
 from ._transport.modbus_tcp import ModbusError
 from ..sdk import (
-    BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, DeviceReadError, GridChargeUnavailable,
+    BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, GridChargeUnavailable,
     Measurement, PluginField, PluginInfo, PluginParameterError, PowerSupplyReading, WriteDurability, bounded,
     house_consumption, parameters, plugin_operation,
 )
@@ -273,8 +273,11 @@ class SolaxModbus(BatteryDriver):
         self.former_ended=False
         # What the device told last about the grid, and when.
         self.supply=None
-        # When the password was sent to a device that was locked.
+        # When the device took the password, when it refused it, and all times it was sent since the device took a
+        # command.
         self.unlocked_at=None
+        self.password_refused_at=-inf
+        self.passwords=[]
         # How and since when the battery does not follow the command, and whether that was repeated; when a charge may
         # be tried again.
         self.deviation=self.retry_at=None
@@ -367,7 +370,9 @@ class SolaxModbus(BatteryDriver):
 
     def _watch(self,sample):
         """Note since when the battery power does not follow the command."""
-        if not sample.locked: self.unlocked_at=None
+        # Shown after the password has worked, or so late: once locked again, the device gets it again.
+        if not sample.locked and not (self.passwords and monotonic()-(self.unlocked_at or -inf)<LATE_S):
+            self.unlocked_at=None
         kind=None
         if self.order is not None and sample.watts is not None:
             (mode,target),watts=self.order,sample.watts
@@ -414,7 +419,7 @@ class SolaxModbus(BatteryDriver):
         """Mode of the remote control and battery power, charging positive, for a command."""
         most_charge,most_discharge=self._maximum(sample)
         # A vehicle must not start on a support that will not come.
-        support=min(self._possible(sample)[1],command.discharge_w) if command.mode=='limits' else 0
+        support=self._possible(sample)[1] if command.mode=='limits' else 0
         if support<command.required_discharge_w: raise ValueError('The battery cannot support the vehicle')
         charge=floor(min(most_charge,command.charge_w))
         if command.mode=='grid_charge': return BATTERY_POWER,charge
@@ -427,7 +432,7 @@ class SolaxModbus(BatteryDriver):
         if discharge<STEP_W and charge<STEP_W: return BATTERY_POWER,0
         # The own meter is measured together with the battery and never older than that.
         demand=command.net_demand_w if sample.grid is None else sample.grid-sample.watts
-        if demand is None: raise DeviceReadError('The power at the grid connection is not known')
+        if demand is None: self.connection.unread('grid_power',EXPORT)
         return BATTERY_POWER,int(max(-discharge,min(charge,-demand)))
 
     @plugin_operation('apply')
@@ -439,8 +444,8 @@ class SolaxModbus(BatteryDriver):
         connection.identity()
         self._after_gap()
         sample=connection.recent()
-        # Perhaps only for a moment.
-        if sample.soc is None or sample.watts is None: connection.unread('battery_power',BMS,1,'telemetry_missing')
+        # The battery may be connected again soon.
+        if sample.soc is None or sample.watts is None: connection.unread('battery_power',BMS)
         # After its restart the device is locked again and has forgotten the remote control. The lock alone may be an
         # old value from before the password.
         if sample.locked and self.order is not None and self._compare()=='ended':
@@ -473,8 +478,7 @@ class SolaxModbus(BatteryDriver):
             elif state=='ended': self._ended()
             elif state=='stuck' and mode==self.modes.last: self._not_taken(charging)
             renews=renews or state=='late' and now-self.sent_at>=REPEAT_S
-        if sample.locked: self._unlock()
-        elif self.order is not None and (renews or due and not self.modes.shown): self._unlock_again()
+        self._unlock(sample.locked,self.order is not None and (renews or due and not self.modes.shown))
         if not (renews or due or changes): return
         # The modes sent are kept with the mark: after a restart another one is that of another control.
         self.hold_limits(True,{**self.held_settings,f'mode_{mode}':mode})
@@ -515,6 +519,8 @@ class SolaxModbus(BatteryDriver):
         """Compare the mode in the device with the last one sent (``ShownCommand.judge``); refuse another control."""
         state=self.modes.judge(self._mode())
         if state=='foreign': self._foreign()
+        # Only the right password makes the device take a mode.
+        if state=='shown' and self.modes.last!=OFF: self.passwords.clear()
         return state
 
     def _foreign(self):
@@ -522,6 +528,8 @@ class SolaxModbus(BatteryDriver):
         self.modes=ShownCommand()
         self.order=self.deviation=None
         self.charging=False
+        # Nothing of this plugin is waited for any more.
+        self.started_at=-inf
         self.ended.clear()
         report_end(self,False)
         self.hold_limits(False)
@@ -553,23 +561,28 @@ class SolaxModbus(BatteryDriver):
         """After a restart of Home Assistant or a long gap: True while a remote control from before may still run.
 
         One in a mode that this plugin has sent is ended once, however long it has been running: something else may
-        have kept it going. Without the modes sent nobody knows whose it is: it is neither taken over nor ended, as
-        the own ends by itself after its duration. What then still runs is of another control, as is a mode this
-        plugin has not sent.
+        have kept it going. Without the modes sent, e.g. under a new address, nobody knows whose it is: it is neither
+        taken over nor ended, as the own ends by itself after its duration. What then still runs is of another
+        control, as is a mode this plugin has not sent.
         """
         if self.modes.last is not None: return False
         # Its time counts from here even if the mode cannot be read.
         if self.started_at is None: self.started_at=monotonic()
         mode,former=self._mode(),self.held_settings.values()
         if mode!=OFF:
-            if self.limits_held is False or former and mode not in former: self._foreign()
+            # Nothing is remembered, but it may be one of the modes of this plugin.
+            own=former or self.limits_held is False and (BATTERY_POWER,PV_CHARGE)
+            if own and mode not in own: self._foreign()
             if former and not self.former_ended:
                 self._check_device()
                 self.connection.remote(OFF)
                 self.former_ended,self.started_at=True,monotonic()
                 mode=self._mode()
             elif self._over(): self._foreign()
-        if mode!=OFF: return True
+        if mode!=OFF:
+            # Marked from here on, the mode it may leave behind is ended, too.
+            if self.limits_held is False: self.hold_limits(True)
+            return True
         # One that was started just before the restart may be shown late.
         if self.limits_held is not False and not self._over(): self.modes.expect(former)
         self.modes.add(OFF)
@@ -582,22 +595,32 @@ class SolaxModbus(BatteryDriver):
         self.charging=False
         self.checked_at=self.sent_at=monotonic()
 
-    def _unlock(self):
-        """Send the password once; a device that stays locked has refused it."""
-        if self.connection.password is not None and self.unlocked_at is None:
-            self.unlocked_at=monotonic()
-            try: self.connection.unlock()
-            except OSError as error:
-                if getattr(error,'reason',None)!='not_acknowledged': self.unlocked_at=None
-                raise
-        elif self.unlocked_at is None or monotonic()-self.unlocked_at>=LATE_S:
-            self.connection.fail('lock_state',LOCK,'The device is locked','remote_control_locked')
+    def _unlock(self,locked,repeats):
+        """Send the password to a locked device, and to any other with a repeated command: after a restart it is locked
+        again, and may only show that late.
 
-    def _unlock_again(self):
-        """Before a command is repeated: after a restart the device is locked again, and may only show that late."""
-        if self.connection.password is None: return
-        try: self.connection.unlock()
-        except OSError: pass
+        Until the device takes a command, the password is sent only TRIES times in RETRY_S: a device may lock out
+        whoever sends a wrong one more often.
+        """
+        now=monotonic()
+        since=inf if self.unlocked_at is None else now-self.unlocked_at
+        # The lock may be shown from before the password.
+        if since<LATE_S if locked else not repeats: return
+        self.passwords=[sent for sent in self.passwords if now-sent<RETRY_S]
+        left=self.connection.password is not None and len(self.passwords)<TRIES
+        if locked:
+            if not left or since<RETRY_S:
+                self.connection.fail('lock_state',LOCK,'The device is locked','remote_control_locked')
+            # Perhaps it was only starting.
+            if now-self.password_refused_at<RENEW_S: self.connection.unread('lock_state',LOCK)
+        if not left: return
+        self.passwords.append(now)
+        try:
+            self.unlocked_at=now
+            self.connection.unlock()
+        except OSError as error:
+            if getattr(error,'reason',None)!='not_acknowledged': self.unlocked_at,self.password_refused_at=None,now
+            if locked: raise
 
     def _ended(self):
         """The device has ended the remote control itself, or something else has."""

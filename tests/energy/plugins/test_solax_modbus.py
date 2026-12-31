@@ -372,9 +372,9 @@ def test_a_grid_power_no_house_can_have_drives_no_command(exported):
         assert watts(value)['grid'] is None and watts(value)['house_total'] is None
         assert value.measurements['grid'].sample is None and value.soc == 50
         assert set(driver._source_problems) == {'grid', 'house_total'}
-        with pytest.raises(DeviceReadError):
+        with pytest.raises(DeviceReadError) as failure:
             driver.apply(LITTLE_CHARGE, {})
-        assert not server.writes
+        assert pauses_control(failure.value) and not server.writes
 
 
 def test_the_own_meter_counts_before_the_demand_the_control_has_measured_earlier():
@@ -461,9 +461,22 @@ def test_a_battery_that_is_not_connected_is_not_commanded():
     with controlled({0x17: 0}) as (driver, server, _):
         with pytest.raises(DeviceReadError) as failure:
             driver.apply(HOLD, {})
-        # Only for a moment this is no reason to end the control.
-        assert failure.value.reason == 'telemetry_missing' and brief_device_failure(failure.value)
-        assert not server.writes
+        # It may be connected again soon.
+        assert pauses_control(failure.value) and not server.writes
+
+
+@pytest.mark.parametrize('block', [(4, 0x100), (3, 0x7B)])
+def test_values_the_device_fails_to_read_only_pause_the_control(block):
+    with controlled() as (driver, server, _):
+        server.errors[block] = 4
+        with pytest.raises(DeviceReadError) as failure:
+            driver.apply(HOLD, {})
+        assert pauses_control(failure.value) and not server.writes
+        # A command that the device refuses does not.
+        server.errors = {(16, 0x7C): 4}
+        with pytest.raises(ModbusError) as failure:
+            driver.apply(HOLD, {})
+        assert not pauses_control(failure.value)
 
 
 @pytest.mark.parametrize('command,mode', [(FREE, 0), (HOLD, 7), (LITTLE_DISCHARGE, 4)])
@@ -745,14 +758,38 @@ def test_a_lost_command_is_repeated_even_if_the_password_is_refused():
 
 
 def test_after_a_lost_answer_the_password_may_be_sent_again():
-    with controlled(LOCKED, unlock_password='0042') as (driver, server, _):
+    with controlled(LOCKED, unlock_password='0042') as (driver, server, advance):
         server.password = 42
         server.errors[6, 0] = 6
         with pytest.raises(ModbusError):
             driver.apply(HOLD, {})
         server.errors.clear()
+        advance(plugin.RENEW_S)
         driver.apply(HOLD, {})
         assert server.mode == 7
+
+
+# A connection that breaks is opened again once for the same request.
+@pytest.mark.parametrize('answer,times', [(3, 1), (4, 1), (6, 1), ('dropped', 2)])
+def test_a_password_that_is_not_accepted_is_tried_three_times_and_then_only_much_later(answer, times):
+    with controlled(LOCKED, unlock_password='4321') as (driver, server, advance):
+        server.errors[6, 0] = answer
+        for second in range(0, plugin.RETRY_S, 5):
+            with pytest.raises((ModbusError, ConnectionError)) as failure:
+                driver.apply(HOLD, {})
+            assert asked(server, 6, 0) == times * min(3, second // plugin.RENEW_S + 1)
+            assert (getattr(failure.value, 'reason', None) == 'remote_control_locked') == (second > 2 * plugin.RENEW_S)
+            advance(5)
+        with pytest.raises((ModbusError, ConnectionError)):
+            driver.apply(HOLD, {})
+        assert asked(server, 6, 0) == 4 * times and not server.writes
+
+
+def test_the_password_is_not_repeated_with_every_command_the_device_does_not_take():
+    with controlled(unlock_password=str(PASSWORD)) as (driver, server, advance):
+        server.obeys = False
+        run(driver, advance, HOLD, modbus_late.LATE_S)
+        assert asked(server, 6, 0) == 3 and len(modes(server)) == modbus_late.LATE_S // modbus_late.REPEAT_S
 
 
 def test_the_password_shows_up_nowhere(caplog):
@@ -787,7 +824,7 @@ def test_only_the_two_writes_of_the_remote_control_exist():
 
 # Other controls, restart and release
 
-@pytest.mark.parametrize('mode', [1, 4, 6, 7])
+@pytest.mark.parametrize('mode', [1, 3, 6])
 def test_a_battery_another_control_drives_is_not_commanded(mode):
     with controlled() as (driver, server, _):
         server.drive(mode)
@@ -844,6 +881,15 @@ def test_another_control_is_noticed_before_the_command_changes(before):
         server.writes.clear()
         assert refusal(driver, BatteryCommand('grid_charge', 3000)) == 'forcible_foreign'
         assert server.mode == 1 and not server.writes
+
+
+def test_what_was_found_to_be_another_control_remains_that():
+    with controlled(solar=0) as (driver, server, advance):
+        run(driver, advance, HOLD, 15)
+        server.drive(4)
+        server.writes.clear()
+        for _ in range(3):
+            assert refusal(driver, REST) == 'forcible_foreign' and not server.writes
 
 
 # After a restart of Home Assistant
@@ -943,14 +989,31 @@ def test_without_the_modes_sent_a_remote_control_from_before_a_restart_is_left_t
         assert driver.limits_held if command is HOLD else given_back(driver, advance)
 
 
-@pytest.mark.parametrize('command', [None, HOLD])
-def test_a_remote_control_that_goes_on_after_a_restart_is_another_one_and_never_ended(command):
+@pytest.mark.parametrize('left', [0, 6])
+@pytest.mark.parametrize('mode', [4, 7])
+def test_under_a_new_address_the_own_remote_control_is_left_to_run_out(mode, left):
     with controlled(solar=0, house=2000) as (driver, server, advance):
-        driver.limits_held = True
+        assert driver.limits_held is False
+        server.drive(mode)
+        server.left = 100
+        for _ in range(0, 100, 5):
+            assert order(driver, HOLD) and not server.writes and server.mode == mode
+            advance(5)
+        # Some devices fall into another mode then.
+        if left:
+            server.drive(left)
+        assert not order(driver, HOLD) and server.mode == 7
+
+
+@pytest.mark.parametrize('held', [True, False])
+@pytest.mark.parametrize('command', [None, HOLD])
+def test_a_remote_control_that_goes_on_after_a_restart_is_another_one_and_never_ended(command, held):
+    with controlled(solar=0, house=2000) as (driver, server, advance):
+        driver.limits_held = held
         server.drive(7)
         for _ in range(0, plugin.DURATION_S + modbus_late.LATE_S, 5):
             order(driver, command)
-            assert driver.limits_held is True
+            assert driver.limits_held is (held or command is HOLD)
             advance(5)
         if command is HOLD:
             assert refusal(driver, HOLD) == 'forcible_foreign'
@@ -1327,6 +1390,12 @@ def test_a_battery_that_takes_nothing_at_the_moment_is_charged_as_soon_as_it_doe
         assert driver.retry_at is None
 
 
+def test_a_battery_that_names_no_limits_is_charged():
+    with controlled({0x24: 0, 0x25: 0}, solar=0) as (driver, server, _):
+        driver.read({}, NOW)
+        assert driver.grid_charge_available and sent(server, driver, CHARGE) == [(4, 4000)]
+
+
 def test_a_battery_that_takes_nothing_is_noticed_without_a_measurement_before():
     with controlled({0x24: 0}, solar=0) as (driver, server, _):
         with pytest.raises(GridChargeUnavailable):
@@ -1350,6 +1419,8 @@ def test_a_charge_the_device_never_takes_is_declined_before_it_is_sent_once_more
         assert not server.writes and server.battery == 0 and driver.limits_held is True
         advance(modbus_late.REFUSED_MOST_S)
         assert not driver.grid_charge_available
+        # The password may be sent again by then.
+        advance(plugin.RETRY_S)
         driver.apply(HOLD, {})
         assert server.mode == 7
 
