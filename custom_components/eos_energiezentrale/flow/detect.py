@@ -72,6 +72,8 @@ INTEGRATIONS = {
     'solarman': Integration(STORAGE, None, True),
     'growatt_server': Integration(STORAGE, None, True),
     'goodwe': Integration(STORAGE, None, True),
+    # Reads the same local interface; which of its versions the device has is not known here.
+    'sonnenbatterie': Integration(STORAGE, 'sonnen_http_v2', sure=False),
     'sungrow': Integration(STORAGE),
     'deye': Integration(STORAGE),
     # Battery packs: one BMS per pack behind the storage

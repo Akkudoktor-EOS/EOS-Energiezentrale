@@ -19,7 +19,8 @@ TRANSPORT_REASONS = frozenset({'rejected', 'not_acknowledged', 'readback_mismatc
 # Fixed causes of a device state that forbids a command, found before anything is written
 # (ModbusError.reason of a plugin's precondition check). Retrying at once does not help.
 DEVICE_STATE_REASONS = frozenset({'device_identity', 'telemetry_missing', 'storage_mode', 'forcible_foreign',
-                                  'power_limits_invalid', 'remote_block_unreadable', 'ess_service_missing'})
+                                  'power_limits_invalid', 'remote_block_unreadable', 'ess_service_missing',
+                                  'access_denied', 'read_only_device', 'automatic_mode_off', 'backup_reserve_full'})
 # Those that can end on their own, e.g. a service of the device that starts late: control
 # pauses with the cause as its notice and checks again, as for an unreachable device.
 AWAITED_REASONS = frozenset({'ess_service_missing'})

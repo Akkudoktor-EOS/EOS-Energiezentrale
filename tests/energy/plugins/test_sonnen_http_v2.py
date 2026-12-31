@@ -1,0 +1,813 @@
+"""sonnenBatterie: measurements, reserve, setpoints and their return over a local emulator of the JSON API v2."""
+from contextlib import contextmanager
+import logging
+from unittest.mock import Mock, patch
+
+import pytest
+
+from custom_components.eos_energiezentrale.const import DEFAULTS
+from custom_components.eos_energiezentrale.energy.control.controller import Controller
+from custom_components.eos_energiezentrale.energy.control.drivers import BATTERY_DRIVERS
+from custom_components.eos_energiezentrale.energy.control.settings import Configuration
+from custom_components.eos_energiezentrale.energy.plugins import sonnen_http_v2 as plugin
+from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryCommand
+from custom_components.eos_energiezentrale.energy.sdk.failures import (
+    DeviceReadError, GridChargeUnavailable, PluginParameterError, brief_device_failure, connection_lost,
+)
+
+from helpers.common import NOW, temporary_project_directory
+from helpers.controller import ControllerCase
+from helpers.sonnen import TOKEN, driver_for, sonnen
+
+FREE, HOLD = BatteryCommand('limits', 4600, 4600), BatteryCommand('block_discharge', 4600)
+REST, CHARGE = BatteryCommand('limits'), BatteryCommand('grid_charge', 3000)
+STOP = ('setpoint', 0)
+
+
+def watts(value):
+    return {key: item.value for key, item in value.measurements.items()}
+
+
+@contextmanager
+def controlled(**options):
+    """A driver that may control, with a clock that only moves on demand."""
+    now = [1000.]
+    with patch.object(plugin, 'monotonic', side_effect=lambda: now[0]), \
+            sonnen(**{'remote_control': True, 'grid_charge_supported': True, **options}) as (driver, server):
+        def advance(seconds, command=None, step=5, driver=driver):
+            """Control cycles: read, then the command."""
+            for _ in range(0, seconds, step):
+                now[0] += step
+                server.tick(step)
+                driver.read({}, NOW)
+                if command is not None:
+                    driver.apply(command, {})
+        yield driver, server, advance
+
+
+def sent(server, driver, command):
+    server.writes.clear()
+    driver.apply(command, {})
+    return list(server.writes)
+
+
+def restarted(driver, server):
+    """The driver after a restart of Home Assistant, with the mark control has kept."""
+    other = driver_for(server, remote_control=True, grid_charge_supported=True, api_token=TOKEN)
+    other.limits_held, other.held_settings = driver.limits_held, driver.held_settings
+    return other
+
+
+def reason(call, *args):
+    with pytest.raises(OSError) as caught:
+        call(*args)
+    return caught.value.reason
+
+
+# Reading
+
+@pytest.mark.parametrize('site,battery,expected', [
+    ({'solar': 3000, 'house': 500}, (2500, 0), {'inverter_ac': -2500, 'solar': 3000, 'grid': 0, 'house_total': 500}),
+    ({'solar': 0, 'house': 1700}, (0, 1700), {'inverter_ac': 1700, 'solar': 0, 'grid': 0, 'house_total': 1700}),
+    ({'solar': 0, 'house': 6000}, (0, 4600), {'inverter_ac': 4600, 'solar': 0, 'grid': 1400, 'house_total': 6000}),
+    ({'solar': 9000, 'house': 400}, (4600, 0),
+     {'inverter_ac': -4600, 'solar': 9000, 'grid': -4000, 'house_total': 400}),
+])
+def test_values_have_canonical_signs_and_need_no_token(site, battery, expected):
+    with sonnen(**site) as (driver, server):
+        value = driver.read({}, NOW)
+        assert (value.soc, value.charge, value.discharge) == (50, *battery) and watts(value) == expected
+        assert value.soc_sample == NOW and value.power_supply.mode == 'grid'
+        assert server.requests == [('GET', 'status')] and not driver._source_problems
+
+
+def test_without_the_meter_only_the_battery_is_reported():
+    with sonnen(grid=False) as (driver, _):
+        assert set(watts(driver.read({}, NOW))) == {'inverter_ac'}
+
+
+def test_the_last_word_about_the_grid_stands_and_only_backup_pauses_the_control():
+    with temporary_project_directory() as directory, controlled() as (driver, server, _):
+        ha = Mock()
+        config = Configuration({**DEFAULTS, 'wallbox_type': 'none'}, ha, directory)
+        config.battery = driver
+        app = Controller(ha, config)
+        app.external_eos_polling = True
+        app.sync_battery_limits = Mock()
+        ha.states.return_value = ControllerCase.states(when=NOW)
+        server.status_changes['SystemStatus'] = None
+        assert driver.read({}, NOW).power_supply is None
+        paused = []
+        reports = None, 'OnGrid', None, 'made-up', 'OffGrid', None, 'made-up', 'OnGrid', None
+        for clock, status in enumerate(reports, 1):
+            server.status_changes['SystemStatus'] = status
+            app.tick(NOW, clock)
+            paused.append(app.backup_paused)
+        assert paused == [False]*4 + [True]*3 + [False]*2
+
+
+@pytest.mark.parametrize('house,charging,discharging,known', [
+    (2000, False, True, True), (2000, None, None, True), (2000, False, False, False), (2000, True, True, False),
+    (200, False, False, True)])
+def test_a_battery_power_whose_direction_the_device_does_not_confirm_is_unknown(house, charging, discharging, known):
+    with sonnen(house=house) as (driver, server):
+        server.status_changes.update(BatteryCharging=charging, BatteryDischarging=discharging)
+        value = driver.read({}, NOW)
+        assert (value.charge, value.discharge) == ((0, house) if known else (None, None))
+
+
+def test_the_battery_power_of_a_hybrid_that_reports_its_pv_power_as_well_is_unknown():
+    with sonnen(solar=3000, house=200, strings=400) as (driver, server):
+        server.battery = 1000  # Output 2000 W although the battery charges.
+        value = driver.read({}, NOW)
+        assert (value.soc, value.charge, value.discharge) == (50, None, None)
+        assert driver._source_problems['battery_charge']['reason'] == 'sign_conflict'
+        assert watts(value)['inverter_ac'] == 2000
+
+
+@pytest.mark.parametrize('fault', [503, 'broken', 'zeros', 'lost', 429])
+def test_a_failed_or_empty_answer_is_a_short_read_failure(fault):
+    with sonnen() as (driver, server):
+        server.faults['status'] = fault
+        with pytest.raises(DeviceReadError):
+            driver.read({}, NOW)
+        server.faults.clear()
+        assert driver.read({}, NOW).soc == 50
+
+
+@pytest.mark.parametrize('limit', ['TIMEOUT_S', 'DEADLINE_S'])
+def test_a_device_that_does_not_answer_is_given_up_in_time(limit):
+    with sonnen() as (driver, server), patch.object(plugin, limit, .05):
+        server.faults['status'] = 'silent'
+        with pytest.raises(DeviceReadError) as caught:
+            driver.read({}, NOW)
+        assert connection_lost(caught.value)
+
+
+@pytest.mark.parametrize('missing', ['USOC', 'Pac_total_W'])
+def test_an_answer_without_battery_values_is_a_read_failure(missing):
+    with sonnen() as (driver, server):
+        server.status_changes[missing] = None
+        with pytest.raises(DeviceReadError):
+            driver.read({}, NOW)
+
+
+def test_missing_meter_values_leave_the_battery_readable():
+    with sonnen() as (driver, server):
+        server.status_changes.update(dict.fromkeys(('Production_W', 'Consumption_W', 'GridFeedIn_W')))
+        value = driver.read({}, NOW)
+        assert value.discharge == 1000
+        assert watts(value) == {'inverter_ac': 1000, 'solar': None, 'grid': None, 'house_total': None}
+
+
+def test_a_device_without_the_interface_is_named():
+    with sonnen() as (driver, server):
+        server.faults['status'] = 404
+        assert reason(driver.read, {}, NOW) == 'device_identity'
+
+
+def test_a_repeated_old_answer_is_no_measurement():
+    with controlled() as (driver, server, advance):
+        server.frozen = '2026-12-31 11:00:00'
+        advance(plugin.STALE_S)
+        with pytest.raises(DeviceReadError):
+            advance(5)
+        server.frozen = None
+        advance(5)
+
+
+# Configuration
+
+@pytest.mark.parametrize('params,field', [
+    ({'host': 'http://192.0.2.1'}, 'host'), ({'port': 0}, 'port'), ({'port': 80.5}, 'port'),
+    ({'remote_control': True}, 'api_token'), ({'api_token': 'with\nbreak'}, 'api_token')])
+def test_a_wrong_setting_is_named(params, field):
+    with pytest.raises(PluginParameterError) as caught:
+        BATTERY_DRIVERS['sonnen_http_v2'](None, {'host': '192.0.2.1', **params})
+    assert caught.value.parameter == field
+
+
+def test_control_is_off_by_default():
+    driver = BATTERY_DRIVERS['sonnen_http_v2'](None, {'host': '192.0.2.1'})
+    assert not any((driver.features.charge_limit, driver.features.discharge_limit, driver.features.grid_charge))
+
+
+def test_the_token_is_in_no_error_log_identity_or_diagnosis(caplog):
+    caplog.set_level(logging.DEBUG)
+    with controlled() as (driver, server, advance):
+        for fault in (401, 503, 'broken', 'lost'):
+            server.faults['configurations'] = fault
+            with pytest.raises(OSError) as caught:
+                driver._settings()
+            assert TOKEN not in repr(caught.value)+repr(caught.value.__cause__)+repr(caught.value.__dict__)
+        with pytest.raises(OSError):
+            driver.apply(HOLD, {})
+        assert TOKEN not in caplog.text+driver.device_key+repr(driver.telemetry_status)
+
+
+def test_the_same_device_is_recognized_however_its_address_is_written():
+    keys = {BATTERY_DRIVERS['sonnen_http_v2'](None, {'host': host}).device_key for host in ('SB-1.local', 'sb-1.LOCAL')}
+    assert keys == {'sonnen:sb-1.local:80'}
+
+
+# Commands
+
+def test_full_power_is_left_to_the_device_and_writes_nothing():
+    with controlled() as (driver, server, advance):
+        advance(60, FREE)
+        assert not server.writes and driver.limits_held is False and server.battery == -1000
+
+
+def test_a_blocked_discharge_fills_the_reserve_once_and_pv_still_charges():
+    with controlled() as (driver, server, advance):
+        advance(300, HOLD)
+        # The first setpoint only shows whether the device takes commands.
+        assert server.writes == [STOP, ('reserve', 100)] and server.battery == 0
+        assert driver.limits_held is True and dict(driver.held_settings) == {'backup_reserve': 5}
+        server.solar = 3000
+        advance(60, HOLD)
+        assert server.battery == 2000 and len(server.writes) == 2
+
+
+def test_the_reserve_of_the_user_comes_back_and_the_mark_goes_once_it_is_shown():
+    with controlled(reserve=20) as (driver, server, advance):
+        advance(10, HOLD)
+        assert sent(server, driver, FREE) == [('reserve', 20)]
+        advance(plugin.SETTLE_S-5, FREE)
+        assert driver.limits_held is True
+        advance(5, FREE)
+        assert driver.limits_held is False and server.writes == [('reserve', 20)]
+
+
+@pytest.mark.parametrize('reserve,given_back', [(0, 0), (3, 5), (5, 5), (99, 99)])
+def test_a_reserve_the_device_would_refuse_is_given_back_as_its_smallest(reserve, given_back):
+    with controlled(reserve=reserve, soc=100) as (driver, server, advance):
+        advance(5, HOLD)
+        driver.release({})
+        assert server.reserve == given_back
+
+
+def test_rest_is_a_setpoint_that_is_repeated_and_leaves_the_reserve_alone():
+    with controlled(solar=3000) as (driver, server, advance):
+        advance(60, REST)
+        assert server.battery == 0 and set(server.writes) == {STOP} and len(server.writes) == 6
+        assert driver.limits_held is False
+
+
+def test_without_repetitions_the_device_regulates_itself_again():
+    with controlled() as (driver, server, advance):
+        driver.apply(REST, {})
+        assert server.battery == 0
+        server.tick(30)
+        assert server.battery == -1000
+
+
+def test_a_grid_charge_is_repeated_follows_the_power_and_ends_at_once():
+    with controlled() as (driver, server, advance):
+        assert sent(server, driver, CHARGE) == [('setpoint', 3000)] and server.battery == 3000
+        advance(60, CHARGE)
+        assert set(server.writes) == {('setpoint', 3000)} and server.battery == 3000
+        assert sent(server, driver, BatteryCommand('grid_charge', 1500)) == [('setpoint', 1500)]
+        assert sent(server, driver, FREE) == [STOP]
+        assert sent(server, driver, FREE) == []
+
+
+def test_a_charge_that_could_not_be_ended_is_ended_with_the_next_command():
+    with controlled() as (driver, server, advance):
+        driver.apply(CHARGE, {})
+        server.faults['setpoint'] = 503
+        with pytest.raises(OSError) as caught:
+            driver.apply(FREE, {})
+        assert connection_lost(caught.value)
+        server.faults.clear()
+        assert sent(server, driver, FREE) == [STOP] and server.battery == 0
+
+
+def test_a_charge_whose_answer_is_lost_is_ended_all_the_same():
+    with controlled() as (driver, server, advance):
+        server.faults['setpoint'] = 'lost'
+        with pytest.raises(OSError):
+            driver.apply(CHARGE, {})
+        assert server.battery == 3000
+        server.faults.clear()
+        assert sent(server, driver, FREE) == [STOP] and server.battery == 0
+
+
+def test_a_release_returns_the_reserve_although_the_charge_could_not_be_ended():
+    with controlled(reserve=20) as (driver, server, advance):
+        driver.apply(HOLD, {})
+        driver.apply(CHARGE, {})
+        server.faults['setpoint'] = 503
+        driver.release({})
+        assert server.reserve == 20
+
+
+def test_small_changes_of_a_charge_wait_for_its_repetition():
+    with controlled() as (driver, server, advance):
+        driver.apply(CHARGE, {})
+        assert sent(server, driver, BatteryCommand('grid_charge', 3080)) == []
+        advance(10, BatteryCommand('grid_charge', 3080))
+        assert server.writes == [('setpoint', 3080)]
+        # Less may be needed at once, to keep to the limit of the grid connection.
+        assert sent(server, driver, BatteryCommand('grid_charge', 3070)) == [('setpoint', 3070)]
+
+
+def test_a_charge_is_no_more_than_the_rated_power_and_a_tiny_one_means_rest():
+    with controlled() as (driver, server, advance):
+        assert sent(server, driver, BatteryCommand('grid_charge', 9000)) == [('setpoint', 4600)]
+        advance(5, BatteryCommand('grid_charge', 50))
+        assert server.battery == 0 and server.reserve == 5
+
+
+def test_without_permission_a_planned_grid_charge_is_refused_so_that_control_can_hold_the_charge():
+    with controlled(grid_charge_supported=False) as (driver, server, advance):
+        with pytest.raises(GridChargeUnavailable):
+            driver.apply(CHARGE, {})
+        assert not driver.grid_charge_available and not server.writes
+        advance(40, HOLD)
+        assert server.battery == 0
+
+
+@pytest.mark.parametrize('charge,discharge,house,solar,battery', [
+    (4600, 2000, 1500, 0, -1500), (4600, 2000, 2500, 0, 0), (2000, 4600, 500, 2000, 1500), (2000, 4600, 500, 4000, 0),
+    (0, 4600, 2000, 0, -2000), (0, 4600, 500, 3000, 0), (4600, 4600, 9000, 0, -4600), (4490, 4490, 4590, 0, 0),
+    (4550, 4550, 9000, 0, -4600)])
+def test_above_a_partial_limit_the_battery_rests(charge, discharge, house, solar, battery):
+    with controlled(house=house, solar=solar) as (driver, server, advance):
+        advance(20, BatteryCommand('limits', charge, discharge))
+        assert server.battery == battery and driver.limits_held is False
+
+
+def test_rest_because_of_a_partial_limit_is_noted_once(caplog):
+    with controlled(house=2500) as (driver, server, advance):
+        advance(20, REST)
+        assert 'rests_above_limit' not in caplog.text
+        server.solar = 5000
+        advance(60, BatteryCommand('limits', 0, 4600))
+        assert 'rests_above_limit' not in caplog.text
+        server.solar = 0
+        advance(300, BatteryCommand('limits', 4600, 2000))
+        assert caplog.text.count('rests_above_limit') == 1 and '2000 W discharging' in caplog.text
+
+
+def test_rest_because_of_a_limit_does_not_flap_with_the_house_load():
+    with controlled(house=2500) as (driver, server, advance):
+        partly = BatteryCommand('limits', 4600, 2000)
+        for _ in range(3):
+            server.house = 2500
+            advance(5, partly)
+            server.house = 1500
+            advance(plugin.REST_MIN_S-5, partly)
+            assert server.battery == 0
+        advance(30, partly)
+        assert server.battery == -1500
+
+
+@pytest.mark.parametrize('missing', ['Production_W', 'Consumption_W'])
+def test_without_the_house_power_a_partial_limit_means_rest(missing):
+    with controlled() as (driver, server, advance):
+        server.status_changes[missing] = None
+        advance(5, FREE)
+        assert not server.writes
+        advance(5, BatteryCommand('limits', 4600, 2000))
+        assert server.battery == 0
+
+
+def test_alternating_plans_do_not_wear_the_stored_reserve():
+    with controlled() as (driver, server, advance):
+        for _ in range(12):
+            advance(300, HOLD)
+            assert server.battery == 0
+            advance(300, FREE)
+        # Two hours: blocked by a setpoint of 0 W for a while after each return.
+        assert sum(kind == 'reserve' for kind, _ in server.writes) <= 2*7200/plugin.RESERVE_PAUSE_S
+
+
+# Return and restart
+
+def test_a_release_after_a_restart_returns_the_remembered_reserve():
+    with controlled(reserve=30) as (driver, server, advance):
+        advance(5, HOLD)
+        other = restarted(driver, server)
+        server.writes.clear()
+        other.release({})
+        assert server.writes == [('reserve', 30)] and other.limits_held is True
+        requests = len(server.requests)
+        other.release({})
+        assert len(server.requests) == requests
+        advance(300, driver=other)
+        assert other.limits_held is False and len(server.writes) == 1
+
+
+def test_a_release_without_a_command_writes_nothing():
+    with controlled() as (driver, server, _):
+        driver.release({})
+        assert not server.requests
+
+
+def test_a_release_ends_a_charge_at_once():
+    with controlled() as (driver, server, _):
+        driver.apply(CHARGE, {})
+        assert sent(server, driver, REST) == [STOP]
+        driver.apply(CHARGE, {})
+        server.writes.clear()
+        driver.release({})
+        assert server.writes == [STOP]
+
+
+@pytest.mark.parametrize('lag', [0, 8, 60, 290])
+def test_a_late_display_never_makes_the_own_value_the_users(lag):
+    with controlled(reserve=20) as (driver, server, advance):
+        server.lag = lag
+        for command in (HOLD, FREE, HOLD, FREE):
+            advance(15, command)
+        driver.release({})
+        for _ in range(0, 700, 5):
+            advance(5)
+            assert driver.limits_held or server.shown_reserve() == 20
+        assert server.reserve == 20 and driver.limits_held is False
+
+
+def test_the_mark_stays_as_long_as_the_device_shows_a_full_reserve():
+    with controlled(reserve=20) as (driver, server, advance):
+        advance(10, HOLD)
+        server.lag = plugin.SETTLE_S+60
+        advance(plugin.SETTLE_S+50, FREE)
+        assert driver.limits_held is True
+        advance(2*plugin.SETTLE_S, FREE)
+        assert driver.limits_held is False and server.reserve == 20
+
+
+@pytest.mark.parametrize('command', [FREE, None])
+def test_a_return_that_is_acknowledged_without_effect_is_repeated_and_the_battery_discharges_again(command):
+    with controlled(reserve=20) as (driver, server, advance):
+        advance(40, HOLD)
+        server.ignored = {20}
+        driver.release({})
+        advance(60, command)
+        assert server.battery == 0
+        server.ignored = set()
+        advance(plugin.SETTLE_S, command)
+        assert not driver.telemetry_status
+        advance(plugin.SETTLE_S+60, command)
+        assert server.battery == -1000 and driver.limits_held is False
+
+
+def test_every_unconfirmed_return_is_repeated_anew():
+    with controlled(reserve=20) as (driver, server, advance):
+        for _ in range(plugin.REPEATS+1):
+            advance(plugin.RESERVE_PAUSE_S+60, HOLD)
+            assert server.reserve == 100
+            server.ignored = {20}
+            driver.release({})
+            server.ignored = set()
+            advance(2*plugin.SETTLE_S+60)
+            assert server.reserve == 20 and driver.limits_held is False
+
+
+def test_a_new_return_is_repeated_although_the_former_one_was_given_up():
+    with controlled(reserve=20) as (driver, server, advance):
+        advance(10, HOLD)
+        server.ignored = {20}
+        advance((plugin.REPEATS+2)*plugin.SETTLE_S, FREE)
+        advance(100, HOLD)
+        driver.release({})
+        server.ignored = set()
+        advance(2*plugin.SETTLE_S+60)
+        assert server.reserve == 20 and driver.limits_held is False
+
+
+def test_the_return_is_repeated_although_the_block_before_it_was_given_up():
+    with controlled(reserve=20, solar=5000) as (driver, server, advance):
+        server.ignored = {100}
+        advance((plugin.REPEATS+2)*plugin.SETTLE_S, HOLD)
+        # Carried out late, just before the return.
+        server.reserve, server.ignored = 100, {20}
+        driver.release({})
+        advance(60)
+        server.ignored = set()
+        advance(2*plugin.SETTLE_S+60)
+        assert server.reserve == 20 and driver.limits_held is False
+
+
+def test_a_reserve_the_user_sets_after_the_return_stays():
+    with controlled(reserve=20) as (driver, server, advance):
+        advance(10, HOLD)
+        driver.release({})
+        server.reserve = 40
+        advance(plugin.SETTLE_S+60)
+        assert server.reserve == 40 and driver.limits_held is False and not driver.telemetry_status
+
+
+def test_a_return_shown_after_almost_five_minutes_is_not_repeated():
+    with controlled(reserve=20) as (driver, server, advance):
+        advance(10, HOLD)
+        server.lag = plugin.SETTLE_S-1
+        advance(plugin.SETTLE_S+60, FREE)
+        assert server.writes.count(('reserve', 20)) == 1 and driver.limits_held is False
+
+
+def test_the_notice_ends_soon_after_the_user_has_set_the_reserve_by_hand():
+    with controlled(reserve=20) as (driver, server, advance):
+        advance(10, HOLD)
+        server.ignored = {20}
+        driver.release({})
+        advance((plugin.REPEATS+1)*plugin.SETTLE_S+60)
+        assert driver.telemetry_status
+        server.reserve = 20
+        advance(120)
+        assert not driver.telemetry_status and driver.limits_held is False
+
+
+def test_a_repeated_return_that_fails_is_not_sent_in_every_cycle():
+    with controlled(reserve=20) as (driver, server, advance):
+        advance(40, HOLD)
+        server.ignored = {20}
+        driver.release({})
+        server.faults['PUT'] = 503
+        server.requests.clear()
+        advance(plugin.SETTLE_S+60)
+        assert server.requests.count(('PUT', 'configurations')) == 1
+        advance(3600)
+        assert server.requests.count(('PUT', 'configurations')) == plugin.REPEATS and driver.limits_held is True
+
+
+def test_a_return_that_can_never_be_compared_is_reported_after_half_an_hour():
+    with controlled(reserve=20) as (driver, server, advance):
+        advance(3600, HOLD)
+        server.faults['configurations'] = 503
+        advance(120)
+        # A short failure during a long block is none of it.
+        assert not driver.telemetry_status
+        server.faults.clear()
+        driver.release({})
+        server.faults['configurations'] = 503
+        advance(1700)
+        assert not driver.telemetry_status
+        advance(200)
+        (notice,) = driver.telemetry_status
+        assert notice['details']['reason'] == 'settings_unconfirmed' and driver.limits_held is True
+        server.faults.clear()
+        advance(120)
+        assert not driver.telemetry_status and driver.limits_held is False
+
+
+@pytest.mark.parametrize('held,ignored', [(FREE, 20), (None, 20), (HOLD, 100)])
+def test_a_reserve_that_is_never_carried_out_is_reported_and_rarely_written(held, ignored):
+    with controlled(reserve=20, house=200) as (driver, server, advance):
+        if ignored == 20:
+            advance(10, HOLD)
+            driver.release({})
+            server.reserve, server.shown = 100, []
+        server.ignored = {ignored}
+        # The first fill of the reserve is no repetition.
+        repeats = plugin.REPEATS+(ignored == 100)
+        server.writes.clear()
+        advance(3600, held)
+        assert server.writes.count(('reserve', ignored)) == repeats
+        (notice,) = driver.telemetry_status
+        assert notice['details']['reason'] == 'settings_unconfirmed'
+        advance(6*3600, held, step=60)
+        # Once given back, a full reserve may also be the user's by now: it is not written over again and again.
+        assert server.writes.count(('reserve', ignored)) == repeats+(ignored == 100)
+        assert driver.limits_held is True and driver.held_settings['backup_reserve'] == 20
+        server.ignored = set()
+        advance(6*3600+600, held, step=60)
+        assert bool(driver.telemetry_status) is (ignored != 100) and server.reserve == 100
+
+
+def test_a_write_without_an_answer_is_counted():
+    with controlled() as (driver, server, _):
+        counted = []
+        driver.write_listener = lambda setting, value: counted.append((setting, value))
+        driver.apply(REST, {})
+        for path, command in (('PUT', HOLD), ('setpoint', CHARGE)):
+            server.faults[path] = 'lost'
+            with pytest.raises(OSError):
+                driver.apply(command, {})
+            server.faults.clear()
+        assert counted == [('battery_setpoint', 0), ('backup_reserve', 100), ('battery_setpoint', 3000)]
+
+
+@pytest.mark.parametrize('fault', ['lost', 503])
+def test_a_missing_answer_to_the_reserve_is_retried_and_the_value_still_returned(fault):
+    with controlled(reserve=20) as (driver, server, advance):
+        driver.apply(REST, {})
+        server.faults['PUT'] = fault
+        with pytest.raises(OSError) as caught:
+            driver.apply(HOLD, {})
+        assert connection_lost(caught.value) and driver.limits_held is True
+        server.faults.clear()
+        assert sent(server, driver, HOLD) == [('reserve', 100)]
+        server.faults['PUT'] = fault
+        with pytest.raises(OSError):
+            driver.release({})
+        server.faults.clear()
+        driver.release({})
+        assert server.reserve == 20
+
+
+def test_an_unreadable_mark_never_makes_a_full_reserve_the_users():
+    with controlled() as (driver, server, advance):
+        driver.limits_held = None
+        server.reserve = 100
+        assert reason(driver.apply, FREE, {}) == 'backup_reserve_full'
+        assert reason(driver.release, {}) == 'backup_reserve_full'
+        assert driver.limits_held is None and not server.writes
+        server.reserve = 15
+        driver.release({})
+        assert driver.limits_held is False and server.reserve == 15
+
+
+# States in which the battery is not commanded
+
+@pytest.mark.parametrize('command', [HOLD, FREE, CHARGE])
+def test_a_full_reserve_of_the_user_is_reported_instead_of_guessed(command):
+    with controlled(reserve=100) as (driver, server, _):
+        assert reason(driver.apply, command, {}) == 'backup_reserve_full' and not server.writes
+
+
+@pytest.mark.parametrize('mode', [1, 4, 6])
+@pytest.mark.parametrize('command', [FREE, HOLD, CHARGE])
+def test_outside_the_automatic_modes_nothing_is_written(mode, command):
+    with controlled(mode=mode) as (driver, server, _):
+        assert reason(driver.apply, command, {}) == 'automatic_mode_off' and not server.writes
+
+
+@pytest.mark.parametrize('mode', [2, 10, 11])
+def test_every_automatic_mode_can_be_controlled(mode):
+    with controlled(mode=mode) as (driver, server, _):
+        driver.apply(CHARGE, {})
+        assert server.battery == 3000
+
+
+def test_a_mode_changed_during_an_own_charge_is_noticed():
+    with controlled() as (driver, server, advance):
+        driver.apply(CHARGE, {})
+        server.mode = 1
+        with pytest.raises(OSError) as caught:
+            advance(5, CHARGE)
+        assert caught.value.reason == 'automatic_mode_off'
+
+
+@pytest.mark.parametrize('command', [HOLD, REST, CHARGE])
+def test_a_device_of_the_virtual_power_plant_keeps_its_reserve(command):
+    with controlled() as (driver, server, _):
+        server.vpp = True
+        assert reason(driver.apply, command, {}) == 'read_only_device'
+        assert not server.writes and driver.limits_held is False
+
+
+def test_a_device_that_joins_the_virtual_power_plant_later_keeps_its_reserve_as_well():
+    with controlled() as (driver, server, advance):
+        advance(10, HOLD)
+        driver.release({})
+        advance(plugin.RESERVE_PAUSE_S+60)
+        server.vpp = True
+        server.writes.clear()
+        assert reason(driver.apply, HOLD, {}) == 'read_only_device'
+        assert not server.writes and driver.limits_held is False
+
+
+@pytest.mark.parametrize('closed', ['write', 'token'])
+def test_missing_access_is_named(closed):
+    with controlled() as (driver, server, _):
+        if closed == 'write':
+            server.write_access = False
+        else:
+            server.faults['configurations'] = 401
+        assert reason(driver.apply, HOLD, {}) == 'access_denied' and not server.writes
+
+
+def test_a_wrong_token_is_named_and_leaves_the_measurements_alone():
+    with sonnen() as (_, server):
+        driver = driver_for(server, remote_control=True, api_token='another-token')
+        assert driver.read({}, NOW).soc == 50
+        assert reason(driver.apply, FREE, {}) == 'access_denied' and not server.writes
+
+
+def test_a_hybrid_is_recognized_in_daylight_and_not_controlled():
+    with controlled(solar=2000, strings=420) as (driver, server, _):
+        assert reason(driver.apply, REST, {}) == 'read_only_device' and not server.writes
+
+
+def test_the_question_for_pv_strings_ends_with_its_answer_and_its_failure_does_no_harm():
+    with controlled(solar=2000) as (driver, server, advance):
+        server.faults['inverter'] = 500
+        advance(5, FREE)
+        assert driver.hybrid is None
+        server.faults.clear()
+        advance(300, FREE)
+        assert driver.hybrid is False and server.requests.count(('GET', 'inverter')) == 2
+
+
+def test_somebody_else_changing_the_filled_reserve_ends_control_and_keeps_the_new_value():
+    with controlled() as (driver, server, advance):
+        advance(10, HOLD)
+        server.reserve = 40
+        with pytest.raises(OSError) as caught:
+            advance(400, HOLD)
+        assert caught.value.reason == 'forcible_foreign'
+        server.writes.clear()
+        driver.release({})
+        assert not server.writes and server.reserve == 40
+
+
+@pytest.mark.parametrize('house', [200, 1000])
+def test_a_reserve_the_device_has_lost_is_filled_again(house):
+    with controlled(house=house) as (driver, server, advance):
+        advance(10, HOLD)
+        server.reserve = 5
+        advance(400, HOLD)
+        assert server.reserve == 100 and driver.held_settings['backup_reserve'] == 5
+
+
+# Effect
+
+def test_a_battery_that_discharges_in_spite_of_its_reserve_is_reported():
+    with controlled() as (driver, server, advance):
+        server.obeys = False
+        # The setpoint that asks whether the device takes commands blocks the discharge for 30 s.
+        advance(30+plugin.EFFECT_S, HOLD)
+        assert server.writes.count(('reserve', 100)) == 2
+        with pytest.raises(OSError) as caught:
+            advance(5, HOLD)
+        assert caught.value.reason == 'readback_mismatch' and brief_device_failure(caught.value)
+
+
+def test_a_reserve_that_fills_from_the_grid_is_replaced_by_a_setpoint(caplog):
+    with controlled() as (driver, server, advance):
+        server.refills = True
+        advance(120, HOLD)
+        assert server.reserve == 5 and server.battery == 0 and 'reserve_refills' in caplog.text
+        advance(1200, HOLD)
+        assert server.battery == 0 and server.writes.count(('reserve', 100)) == 1
+
+
+def test_a_charge_without_effect_is_given_up_and_tried_again_later():
+    with controlled() as (driver, server, advance):
+        server.charges = False
+        for attempt in range(plugin.ATTEMPTS):
+            with pytest.raises(GridChargeUnavailable):
+                advance(200, CHARGE)
+            assert not driver.grid_charge_available
+            with pytest.raises(GridChargeUnavailable):
+                driver.apply(CHARGE, {})
+            advance(plugin.RETRY_S, HOLD)
+            assert driver.grid_charge_available is (attempt < plugin.ATTEMPTS-1)
+
+
+def test_a_successful_charge_clears_the_failed_attempts():
+    with controlled() as (driver, server, advance):
+        for _ in range(plugin.ATTEMPTS):
+            server.charges = False
+            with pytest.raises(GridChargeUnavailable):
+                advance(200, CHARGE)
+            server.charges = True
+            advance(plugin.RETRY_S, HOLD)
+            advance(30, CHARGE)
+        assert driver.grid_charge_available
+
+
+def test_a_nearly_full_battery_need_not_charge():
+    with controlled(soc=99) as (driver, server, advance):
+        server.charges = False
+        advance(300, CHARGE)
+
+
+@pytest.mark.parametrize('fault', [400, 500])
+def test_a_refused_charge_keeps_control_on(fault):
+    with controlled() as (driver, server, _):
+        driver.apply(REST, {})
+        server.faults['setpoint'] = fault
+        with pytest.raises(GridChargeUnavailable):
+            driver.apply(CHARGE, {})
+
+
+def test_an_unreachable_device_pauses_control():
+    with controlled() as (driver, server, _):
+        driver.apply(REST, {})
+        server.faults['setpoint'] = 'lost'
+        with pytest.raises(OSError) as caught:
+            driver.apply(CHARGE, {})
+        assert connection_lost(caught.value)
+
+
+def test_a_command_uses_no_old_measurement():
+    with controlled(house=2500) as (driver, server, advance):
+        advance(5)
+        server.requests.clear()
+        driver.apply(REST, {})
+        assert ('GET', 'status') not in server.requests
+        advance(20, step=20)
+        server.house = 1000
+        driver.sampled_at -= plugin.SAMPLE_MAX_AGE_S
+        driver.apply(BatteryCommand('limits', 4600, 2000), {})
+        assert driver.need == 1000
+
+
+def test_power_limits_are_the_rated_power_once_it_is_known():
+    with controlled() as (driver, _, __):
+        assert driver.power_limits({}) is None
+        driver.apply(FREE, {})
+        assert driver.power_limits({}) == (4600, 4600)

@@ -432,7 +432,8 @@
           "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
-          "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+          "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+          "api_token": "Clave API (token) de la sonnenBatterie"
         },
         "data_description": {
           "grid_source": "Actívalo solo si este equipo lee el contador de la acometida.",
@@ -511,7 +512,8 @@
           "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
           "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+          "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
         },
         "sections": {
           "advanced": {
@@ -598,7 +600,8 @@
               "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
-              "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+              "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+              "api_token": "Clave API (token) de la sonnenBatterie"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -681,7 +684,8 @@
               "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
               "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+              "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
             }
           },
           "inverter_values": {
@@ -798,7 +802,8 @@
           "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
-          "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+          "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+          "api_token": "Clave API (token) de la sonnenBatterie"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -876,7 +881,8 @@
           "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
           "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+          "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
         },
         "sections": {
           "advanced": {
@@ -963,7 +969,8 @@
               "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
-              "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+              "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+              "api_token": "Clave API (token) de la sonnenBatterie"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -1046,7 +1053,8 @@
               "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
               "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+              "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
             }
           }
         }
@@ -1130,7 +1138,8 @@
           "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
-          "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+          "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+          "api_token": "Clave API (token) de la sonnenBatterie"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -1208,7 +1217,8 @@
           "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
           "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+          "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
         },
         "sections": {
           "advanced": {
@@ -1295,7 +1305,8 @@
               "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
-              "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+              "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+              "api_token": "Clave API (token) de la sonnenBatterie"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -1378,7 +1389,8 @@
               "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
               "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+              "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
             }
           }
         }
@@ -1462,7 +1474,8 @@
           "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
-          "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+          "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+          "api_token": "Clave API (token) de la sonnenBatterie"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -1540,7 +1553,8 @@
           "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
           "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+          "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
         },
         "sections": {
           "advanced": {
@@ -1627,7 +1641,8 @@
               "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
-              "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+              "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+              "api_token": "Clave API (token) de la sonnenBatterie"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -1710,7 +1725,8 @@
               "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
               "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+              "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
             }
           }
         }
@@ -1794,7 +1810,8 @@
           "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
-          "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+          "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+          "api_token": "Clave API (token) de la sonnenBatterie"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -1872,7 +1889,8 @@
           "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
           "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+          "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
         },
         "sections": {
           "advanced": {
@@ -1959,7 +1977,8 @@
               "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
-              "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+              "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+              "api_token": "Clave API (token) de la sonnenBatterie"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -2042,7 +2061,8 @@
               "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
               "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+              "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
             }
           }
         }
@@ -2126,7 +2146,8 @@
           "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
-          "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+          "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+          "api_token": "Clave API (token) de la sonnenBatterie"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -2204,7 +2225,8 @@
           "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
           "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+          "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
         },
         "sections": {
           "advanced": {
@@ -2291,7 +2313,8 @@
               "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
-              "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+              "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+              "api_token": "Clave API (token) de la sonnenBatterie"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -2374,7 +2397,8 @@
               "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
               "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+              "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
             }
           }
         }
@@ -2504,7 +2528,8 @@
           "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
-          "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+          "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+          "api_token": "Clave API (token) de la sonnenBatterie"
         },
         "data_description": {
           "capacity_kwh": "P. ej. 10. Toma el tamaño útil si se indican ambos.",
@@ -2584,7 +2609,8 @@
           "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
           "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+          "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
         },
         "sections": {
           "advanced": {
@@ -2671,7 +2697,8 @@
               "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
-              "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+              "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+              "api_token": "Clave API (token) de la sonnenBatterie"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -2754,7 +2781,8 @@
               "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
               "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+              "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
             }
           }
         }
@@ -3186,7 +3214,7 @@
       "feedin_price_needed": "Introduce la compensación por kWh, p. ej. 8,03. Si no recibes nada, elige «Sin compensación».",
       "capacity_missing": "Introduce el tamaño en kWh. Está en la ficha técnica o en la app del fabricante.",
       "inverter_has_storage": "Este inversor tiene una batería. Añádelo con «Añadir batería»; si no, EOS no planifica la batería. Si solo quieres los valores fotovoltaicos, envía la página otra vez.",
-      "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez.",
+      "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y, si es un equipo Modbus, está activado Modbus TCP? Si solo está apagado ahora, envía la página otra vez.",
       "st_needed": "Introduce la tarifa normal (ST). Figura en la hoja de precios de tu operador de red.",
       "state_values_needed": "Con un estado de funcionamiento se necesitan ambas listas de estados; sin él, ambas quedan vacías.",
       "program_required": "Elige un programa.",
@@ -4320,7 +4348,8 @@
         "victron_gx": "Victron – mediante la integración «Victron GX»",
         "victron_ha": "Victron – mediante la integración «Victron MQTT» (HACS)",
         "victron_modbus": "Victron – directamente en el equipo GX (Modbus)",
-        "solaredge_ha": "SolarEdge – mediante la integración «SolarEdge Modbus» de Home Assistant"
+        "solaredge_ha": "SolarEdge – mediante la integración «SolarEdge Modbus» de Home Assistant",
+        "sonnen_http_v2": "sonnenBatterie – directamente en el equipo (API JSON v2)"
       }
     },
     "plugin_choice_inverter": {
@@ -4513,7 +4542,8 @@
         "sma": "SMA",
         "victron": "Victron",
         "other": "Otro fabricante (a través de Home Assistant)",
-        "solaredge": "SolarEdge"
+        "solaredge": "SolarEdge",
+        "sonnen": "sonnen"
       }
     },
     "storage_control": {
@@ -4732,7 +4762,8 @@
             "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
-            "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+            "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+            "api_token": "Clave API (token) de la sonnenBatterie"
           },
           "data_description": {
             "grid_source": "Actívalo solo si este equipo lee el contador de la acometida.",
@@ -4811,7 +4842,8 @@
             "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
             "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+            "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
           },
           "sections": {
             "advanced": {
@@ -4898,7 +4930,8 @@
                 "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
-                "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+                "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+                "api_token": "Clave API (token) de la sonnenBatterie"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -4981,7 +5014,8 @@
                 "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
                 "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+                "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
               }
             },
             "inverter_values": {
@@ -5098,7 +5132,8 @@
             "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
-            "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+            "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+            "api_token": "Clave API (token) de la sonnenBatterie"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -5176,7 +5211,8 @@
             "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
             "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+            "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
           },
           "sections": {
             "advanced": {
@@ -5263,7 +5299,8 @@
                 "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
-                "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+                "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+                "api_token": "Clave API (token) de la sonnenBatterie"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -5346,7 +5383,8 @@
                 "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
                 "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+                "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
               }
             }
           }
@@ -5430,7 +5468,8 @@
             "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
-            "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+            "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+            "api_token": "Clave API (token) de la sonnenBatterie"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -5508,7 +5547,8 @@
             "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
             "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+            "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
           },
           "sections": {
             "advanced": {
@@ -5595,7 +5635,8 @@
                 "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
-                "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+                "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+                "api_token": "Clave API (token) de la sonnenBatterie"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -5678,7 +5719,8 @@
                 "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
                 "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+                "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
               }
             }
           }
@@ -5762,7 +5804,8 @@
             "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
-            "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+            "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+            "api_token": "Clave API (token) de la sonnenBatterie"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -5840,7 +5883,8 @@
             "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
             "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+            "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
           },
           "sections": {
             "advanced": {
@@ -5927,7 +5971,8 @@
                 "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
-                "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+                "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+                "api_token": "Clave API (token) de la sonnenBatterie"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -6010,7 +6055,8 @@
                 "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
                 "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+                "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
               }
             }
           }
@@ -6094,7 +6140,8 @@
             "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
-            "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+            "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+            "api_token": "Clave API (token) de la sonnenBatterie"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -6172,7 +6219,8 @@
             "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
             "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+            "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
           },
           "sections": {
             "advanced": {
@@ -6259,7 +6307,8 @@
                 "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
-                "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+                "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+                "api_token": "Clave API (token) de la sonnenBatterie"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -6342,7 +6391,8 @@
                 "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
                 "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+                "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
               }
             }
           }
@@ -6426,7 +6476,8 @@
             "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
-            "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+            "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+            "api_token": "Clave API (token) de la sonnenBatterie"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -6504,7 +6555,8 @@
             "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
             "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+            "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
           },
           "sections": {
             "advanced": {
@@ -6591,7 +6643,8 @@
                 "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
-                "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+                "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+                "api_token": "Clave API (token) de la sonnenBatterie"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -6674,7 +6727,8 @@
                 "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
                 "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+                "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
               }
             }
           }
@@ -6804,7 +6858,8 @@
             "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
-            "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+            "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+            "api_token": "Clave API (token) de la sonnenBatterie"
           },
           "data_description": {
             "capacity_kwh": "P. ej. 10. Toma el tamaño útil si se indican ambos.",
@@ -6884,7 +6939,8 @@
             "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
             "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+            "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
           },
           "sections": {
             "advanced": {
@@ -6971,7 +7027,8 @@
                 "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
-                "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+                "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+                "api_token": "Clave API (token) de la sonnenBatterie"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -7054,7 +7111,8 @@
                 "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
                 "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+                "api_token": "Solo hace falta para el control. Está en la interfaz web de tu sonnenBatterie (abre su dirección en el navegador e inicia sesión como usuario), en «Integración de software» («Software-Integration»). Activa allí también la API JSON v2 con acceso de lectura y escritura. Se mantiene en secreto: al editar, el campo aparece vacío, y dejarlo vacío conserva la clave."
               }
             }
           }
@@ -7102,7 +7160,7 @@
         "advanced_invalid": "Un valor en «Avanzado» no encaja. Revísalo allí; los campos vacíos y los valores predefinidos funcionan.",
         "other_page_invalid": "Falta un valor en otra página (mediciones o control). Añádelo allí.",
         "capacity_missing": "Introduce el tamaño en kWh. Está en la ficha técnica o en la app del fabricante.",
-        "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez.",
+        "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y, si es un equipo Modbus, está activado Modbus TCP? Si solo está apagado ahora, envía la página otra vez.",
         "address_in_use": "Este equipo ya está configurado. Si de verdad hay dos equipos en esta dirección, envía la página otra vez y dales después puertos o direcciones Modbus distintos.",
         "address_duplicate": "Ya hay otro equipo configurado con esta dirección, este puerto y esta dirección Modbus. Cambia uno de estos datos.",
         "device_configured": "El equipo encontrado ya está configurado. Lo encuentras en la página de la integración. Para añadir otro, introduce su dirección."
@@ -7254,7 +7312,7 @@
         "other_page_invalid": "Falta un valor en otra página (mediciones o control). Añádelo allí.",
         "capacity_missing": "Introduce el tamaño en kWh. Está en la ficha técnica o en la app del fabricante.",
         "inverter_has_storage": "Este inversor tiene una batería. Añádelo con «Añadir batería»; si no, EOS no planifica la batería. Si solo quieres los valores fotovoltaicos, envía la página otra vez.",
-        "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez.",
+        "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y, si es un equipo Modbus, está activado Modbus TCP? Si solo está apagado ahora, envía la página otra vez.",
         "address_duplicate": "Ya hay otro equipo configurado con esta dirección, este puerto y esta dirección Modbus. Cambia uno de estos datos.",
         "phases_or_no_switching": "Sin una entidad de fases, desactiva «Usar conmutación de fases». La wallbox carga entonces con tres fases, o con una para un vehículo monofásico."
       },
@@ -7540,7 +7598,7 @@
         "value_rejected": "Este valor no encaja con el equipo. Revísalo.",
         "other_page_invalid": "Falta un valor en otra página (mediciones o control). Añádelo allí.",
         "capacity_missing": "Introduce el tamaño en kWh. Está en la ficha técnica o en la app del fabricante.",
-        "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez.",
+        "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y, si es un equipo Modbus, está activado Modbus TCP? Si solo está apagado ahora, envía la página otra vez.",
         "wallbox_shared": "Este cargador ya está asignado a «{other}». Cada cargador pertenece a un solo coche eléctrico. Cambia los campos o elige abajo cómo continuar.",
         "wallbox_shared_advanced": "Un valor en «Avanzado» ya pertenece al cargador de «{other}». Cada cargador pertenece a un solo coche eléctrico. Cámbialo allí o elige abajo cómo continuar.",
         "phases_or_no_switching": "Sin una entidad de fases, desactiva «Usar conmutación de fases». La wallbox carga entonces con tres fases, o con una para un vehículo monofásico."

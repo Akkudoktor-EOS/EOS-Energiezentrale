@@ -432,7 +432,8 @@
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
-          "power_step_w": "Smallest limit change that is written (W)"
+          "power_step_w": "Smallest limit change that is written (W)",
+          "api_token": "API token of the sonnenBatterie"
         },
         "data_description": {
           "grid_source": "Only turn on if this device reads the meter at the house connection.",
@@ -511,7 +512,8 @@
           "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
           "battery_max_discharge_w": "From the data sheet. It is also set on release.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+          "api_token": "Only needed for control. You find it in the web interface of your sonnenBatterie (open its address in the browser, sign in as user) under “Software integration” (“Software-Integration”). Switch on the JSON API v2 with read and write access there as well. It stays secret: when editing, the field is empty, and leaving it empty keeps the token."
         },
         "sections": {
           "advanced": {
@@ -598,7 +600,8 @@
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
-              "power_step_w": "Smallest limit change that is written (W)"
+              "power_step_w": "Smallest limit change that is written (W)",
+              "api_token": "API token of the sonnenBatterie"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -681,7 +684,8 @@
               "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
               "battery_max_discharge_w": "From the data sheet. It is also set on release.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+              "api_token": "Only needed for control. You find it in the web interface of your sonnenBatterie (open its address in the browser, sign in as user) under “Software integration” (“Software-Integration”). Switch on the JSON API v2 with read and write access there as well. It stays secret: when editing, the field is empty, and leaving it empty keeps the token."
             }
           },
           "inverter_values": {
@@ -798,7 +802,8 @@
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
-          "power_step_w": "Smallest limit change that is written (W)"
+          "power_step_w": "Smallest limit change that is written (W)",
+          "api_token": "API token of the sonnenBatterie"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -876,7 +881,8 @@
           "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
           "battery_max_discharge_w": "From the data sheet. It is also set on release.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+          "api_token": "Only needed for control. You find it in the web interface of your sonnenBatterie (open its address in the browser, sign in as user) under “Software integration” (“Software-Integration”). Switch on the JSON API v2 with read and write access there as well. It stays secret: when editing, the field is empty, and leaving it empty keeps the token."
         },
         "sections": {
           "advanced": {
@@ -963,7 +969,8 @@
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
-              "power_step_w": "Smallest limit change that is written (W)"
+              "power_step_w": "Smallest limit change that is written (W)",
+              "api_token": "API token of the sonnenBatterie"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -1046,7 +1053,8 @@
               "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
               "battery_max_discharge_w": "From the data sheet. It is also set on release.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+              "api_token": "Only needed for control. You find it in the web interface of your sonnenBatterie (open its address in the browser, sign in as user) under “Software integration” (“Software-Integration”). Switch on the JSON API v2 with read and write access there as well. It stays secret: when editing, the field is empty, and leaving it empty keeps the token."
             }
           }
         }
@@ -1130,7 +1138,8 @@
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
-          "power_step_w": "Smallest limit change that is written (W)"
+          "power_step_w": "Smallest limit change that is written (W)",
+          "api_token": "API token of the sonnenBatterie"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -1208,7 +1217,8 @@
           "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
           "battery_max_discharge_w": "From the data sheet. It is also set on release.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+          "api_token": "Only needed for control. You find it in the web interface of your sonnenBatterie (open its address in the browser, sign in as user) under “Software integration” (“Software-Integration”). Switch on the JSON API v2 with read and write access there as well. It stays secret: when editing, the field is empty, and leaving it empty keeps the token."
         },
         "sections": {
           "advanced": {
@@ -1295,7 +1305,8 @@
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
-              "power_step_w": "Smallest limit change that is written (W)"
+              "power_step_w": "Smallest limit change that is written (W)",
+              "api_token": "API token of the sonnenBatterie"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -1378,7 +1389,8 @@
               "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
               "battery_max_discharge_w": "From the data sheet. It is also set on release.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+              "api_token": "Only needed for control. You find it in the web interface of your sonnenBatterie (open its address in the browser, sign in as user) under “Software integration” (“Software-Integration”). Switch on the JSON API v2 with read and write access there as well. It stays secret: when editing, the field is empty, and leaving it empty keeps the token."
             }
           }
         }
@@ -1462,7 +1474,8 @@
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
-          "power_step_w": "Smallest limit change that is written (W)"
+          "power_step_w": "Smallest limit change that is written (W)",
+          "api_token": "API token of the sonnenBatterie"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -1540,7 +1553,8 @@
           "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
           "battery_max_discharge_w": "From the data sheet. It is also set on release.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+          "api_token": "Only needed for control. You find it in the web interface of your sonnenBatterie (open its address in the browser, sign in as user) under “Software integration” (“Software-Integration”). Switch on the JSON API v2 with read and write access there as well. It stays secret: when editing, the field is empty, and leaving it empty keeps the token."
         },
         "sections": {
           "advanced": {
@@ -1627,7 +1641,8 @@
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
-              "power_step_w": "Smallest limit change that is written (W)"
+              "power_step_w": "Smallest limit change that is written (W)",
+              "api_token": "API token of the sonnenBatterie"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -1710,7 +1725,8 @@
               "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
               "battery_max_discharge_w": "From the data sheet. It is also set on release.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+              "api_token": "Only needed for control. You find it in the web interface of your sonnenBatterie (open its address in the browser, sign in as user) under “Software integration” (“Software-Integration”). Switch on the JSON API v2 with read and write access there as well. It stays secret: when editing, the field is empty, and leaving it empty keeps the token."
             }
           }
         }
@@ -1794,7 +1810,8 @@
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
-          "power_step_w": "Smallest limit change that is written (W)"
+          "power_step_w": "Smallest limit change that is written (W)",
+          "api_token": "API token of the sonnenBatterie"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -1872,7 +1889,8 @@
           "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
           "battery_max_discharge_w": "From the data sheet. It is also set on release.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+          "api_token": "Only needed for control. You find it in the web interface of your sonnenBatterie (open its address in the browser, sign in as user) under “Software integration” (“Software-Integration”). Switch on the JSON API v2 with read and write access there as well. It stays secret: when editing, the field is empty, and leaving it empty keeps the token."
         },
         "sections": {
           "advanced": {
@@ -1959,7 +1977,8 @@
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
-              "power_step_w": "Smallest limit change that is written (W)"
+              "power_step_w": "Smallest limit change that is written (W)",
+              "api_token": "API token of the sonnenBatterie"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -2042,7 +2061,8 @@
               "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
               "battery_max_discharge_w": "From the data sheet. It is also set on release.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+              "api_token": "Only needed for control. You find it in the web interface of your sonnenBatterie (open its address in the browser, sign in as user) under “Software integration” (“Software-Integration”). Switch on the JSON API v2 with read and write access there as well. It stays secret: when editing, the field is empty, and leaving it empty keeps the token."
             }
           }
         }
@@ -2126,7 +2146,8 @@
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
-          "power_step_w": "Smallest limit change that is written (W)"
+          "power_step_w": "Smallest limit change that is written (W)",
+          "api_token": "API token of the sonnenBatterie"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -2204,7 +2225,8 @@
           "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
           "battery_max_discharge_w": "From the data sheet. It is also set on release.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+          "api_token": "Only needed for control. You find it in the web interface of your sonnenBatterie (open its address in the browser, sign in as user) under “Software integration” (“Software-Integration”). Switch on the JSON API v2 with read and write access there as well. It stays secret: when editing, the field is empty, and leaving it empty keeps the token."
         },
         "sections": {
           "advanced": {
@@ -2291,7 +2313,8 @@
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
-              "power_step_w": "Smallest limit change that is written (W)"
+              "power_step_w": "Smallest limit change that is written (W)",
+              "api_token": "API token of the sonnenBatterie"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -2374,7 +2397,8 @@
               "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
               "battery_max_discharge_w": "From the data sheet. It is also set on release.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+              "api_token": "Only needed for control. You find it in the web interface of your sonnenBatterie (open its address in the browser, sign in as user) under “Software integration” (“Software-Integration”). Switch on the JSON API v2 with read and write access there as well. It stays secret: when editing, the field is empty, and leaving it empty keeps the token."
             }
           }
         }
@@ -2504,7 +2528,8 @@
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
-          "power_step_w": "Smallest limit change that is written (W)"
+          "power_step_w": "Smallest limit change that is written (W)",
+          "api_token": "API token of the sonnenBatterie"
         },
         "data_description": {
           "capacity_kwh": "E.g. 10. Take the usable size if both are given.",
@@ -2584,7 +2609,8 @@
           "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
           "battery_max_discharge_w": "From the data sheet. It is also set on release.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+          "api_token": "Only needed for control. You find it in the web interface of your sonnenBatterie (open its address in the browser, sign in as user) under “Software integration” (“Software-Integration”). Switch on the JSON API v2 with read and write access there as well. It stays secret: when editing, the field is empty, and leaving it empty keeps the token."
         },
         "sections": {
           "advanced": {
@@ -2671,7 +2697,8 @@
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
-              "power_step_w": "Smallest limit change that is written (W)"
+              "power_step_w": "Smallest limit change that is written (W)",
+              "api_token": "API token of the sonnenBatterie"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -2754,7 +2781,8 @@
               "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
               "battery_max_discharge_w": "From the data sheet. It is also set on release.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+              "api_token": "Only needed for control. You find it in the web interface of your sonnenBatterie (open its address in the browser, sign in as user) under “Software integration” (“Software-Integration”). Switch on the JSON API v2 with read and write access there as well. It stays secret: when editing, the field is empty, and leaving it empty keeps the token."
             }
           }
         }
@@ -3186,7 +3214,7 @@
       "feedin_price_needed": "Please enter the payment per kWh, e.g. 8.03. If you get nothing, choose \"No payment\".",
       "capacity_missing": "Please enter the size in kWh. It is on the data sheet or in the app of the maker.",
       "inverter_has_storage": "This inverter has a battery. Add it with \"Add storage\" instead, otherwise EOS does not plan with the battery. If you only want the PV values, submit the page again.",
-      "device_unreachable": "The device does not answer at this address. Is the address right, and is Modbus TCP switched on at the device? If it is just off right now, submit the page again.",
+      "device_unreachable": "The device does not answer at this address. Is the address right, and does a Modbus device have Modbus TCP switched on? If it is just off right now, submit the page again.",
       "st_needed": "Please enter the standard tariff (ST). It is in the price sheet of your grid operator.",
       "state_values_needed": "With an operating state both lists of states are needed; without one both stay empty.",
       "program_required": "Please choose a program.",
@@ -4320,7 +4348,8 @@
         "victron_gx": "Victron – through the \"Victron GX\" integration",
         "victron_ha": "Victron – through the \"Victron MQTT\" integration (HACS)",
         "victron_modbus": "Victron – directly at the GX device (Modbus)",
-        "solaredge_ha": "SolarEdge – through the \"SolarEdge Modbus\" integration in Home Assistant"
+        "solaredge_ha": "SolarEdge – through the \"SolarEdge Modbus\" integration in Home Assistant",
+        "sonnen_http_v2": "sonnenBatterie – directly at the device (JSON API v2)"
       }
     },
     "plugin_choice_inverter": {
@@ -4513,7 +4542,8 @@
         "sma": "SMA",
         "victron": "Victron",
         "other": "Another maker (through Home Assistant)",
-        "solaredge": "SolarEdge"
+        "solaredge": "SolarEdge",
+        "sonnen": "sonnen"
       }
     },
     "storage_control": {
@@ -4732,7 +4762,8 @@
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
-            "power_step_w": "Smallest limit change that is written (W)"
+            "power_step_w": "Smallest limit change that is written (W)",
+            "api_token": "API token of the sonnenBatterie"
           },
           "data_description": {
             "grid_source": "Only turn on if this device reads the meter at the house connection.",
@@ -4811,7 +4842,8 @@
             "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
             "battery_max_discharge_w": "From the data sheet. It is also set on release.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+            "api_token": "Only needed for control. You find it in the web interface of your sonnenBatterie (open its address in the browser, sign in as user) under “Software integration” (“Software-Integration”). Switch on the JSON API v2 with read and write access there as well. It stays secret: when editing, the field is empty, and leaving it empty keeps the token."
           },
           "sections": {
             "advanced": {
@@ -4898,7 +4930,8 @@
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
-                "power_step_w": "Smallest limit change that is written (W)"
+                "power_step_w": "Smallest limit change that is written (W)",
+                "api_token": "API token of the sonnenBatterie"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -4981,7 +5014,8 @@
                 "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
                 "battery_max_discharge_w": "From the data sheet. It is also set on release.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+                "api_token": "Only needed for control. You find it in the web interface of your sonnenBatterie (open its address in the browser, sign in as user) under “Software integration” (“Software-Integration”). Switch on the JSON API v2 with read and write access there as well. It stays secret: when editing, the field is empty, and leaving it empty keeps the token."
               }
             },
             "inverter_values": {
@@ -5098,7 +5132,8 @@
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
-            "power_step_w": "Smallest limit change that is written (W)"
+            "power_step_w": "Smallest limit change that is written (W)",
+            "api_token": "API token of the sonnenBatterie"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -5176,7 +5211,8 @@
             "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
             "battery_max_discharge_w": "From the data sheet. It is also set on release.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+            "api_token": "Only needed for control. You find it in the web interface of your sonnenBatterie (open its address in the browser, sign in as user) under “Software integration” (“Software-Integration”). Switch on the JSON API v2 with read and write access there as well. It stays secret: when editing, the field is empty, and leaving it empty keeps the token."
           },
           "sections": {
             "advanced": {
@@ -5263,7 +5299,8 @@
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
-                "power_step_w": "Smallest limit change that is written (W)"
+                "power_step_w": "Smallest limit change that is written (W)",
+                "api_token": "API token of the sonnenBatterie"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -5346,7 +5383,8 @@
                 "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
                 "battery_max_discharge_w": "From the data sheet. It is also set on release.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+                "api_token": "Only needed for control. You find it in the web interface of your sonnenBatterie (open its address in the browser, sign in as user) under “Software integration” (“Software-Integration”). Switch on the JSON API v2 with read and write access there as well. It stays secret: when editing, the field is empty, and leaving it empty keeps the token."
               }
             }
           }
@@ -5430,7 +5468,8 @@
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
-            "power_step_w": "Smallest limit change that is written (W)"
+            "power_step_w": "Smallest limit change that is written (W)",
+            "api_token": "API token of the sonnenBatterie"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -5508,7 +5547,8 @@
             "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
             "battery_max_discharge_w": "From the data sheet. It is also set on release.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+            "api_token": "Only needed for control. You find it in the web interface of your sonnenBatterie (open its address in the browser, sign in as user) under “Software integration” (“Software-Integration”). Switch on the JSON API v2 with read and write access there as well. It stays secret: when editing, the field is empty, and leaving it empty keeps the token."
           },
           "sections": {
             "advanced": {
@@ -5595,7 +5635,8 @@
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
-                "power_step_w": "Smallest limit change that is written (W)"
+                "power_step_w": "Smallest limit change that is written (W)",
+                "api_token": "API token of the sonnenBatterie"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -5678,7 +5719,8 @@
                 "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
                 "battery_max_discharge_w": "From the data sheet. It is also set on release.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+                "api_token": "Only needed for control. You find it in the web interface of your sonnenBatterie (open its address in the browser, sign in as user) under “Software integration” (“Software-Integration”). Switch on the JSON API v2 with read and write access there as well. It stays secret: when editing, the field is empty, and leaving it empty keeps the token."
               }
             }
           }
@@ -5762,7 +5804,8 @@
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
-            "power_step_w": "Smallest limit change that is written (W)"
+            "power_step_w": "Smallest limit change that is written (W)",
+            "api_token": "API token of the sonnenBatterie"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -5840,7 +5883,8 @@
             "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
             "battery_max_discharge_w": "From the data sheet. It is also set on release.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+            "api_token": "Only needed for control. You find it in the web interface of your sonnenBatterie (open its address in the browser, sign in as user) under “Software integration” (“Software-Integration”). Switch on the JSON API v2 with read and write access there as well. It stays secret: when editing, the field is empty, and leaving it empty keeps the token."
           },
           "sections": {
             "advanced": {
@@ -5927,7 +5971,8 @@
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
-                "power_step_w": "Smallest limit change that is written (W)"
+                "power_step_w": "Smallest limit change that is written (W)",
+                "api_token": "API token of the sonnenBatterie"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -6010,7 +6055,8 @@
                 "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
                 "battery_max_discharge_w": "From the data sheet. It is also set on release.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+                "api_token": "Only needed for control. You find it in the web interface of your sonnenBatterie (open its address in the browser, sign in as user) under “Software integration” (“Software-Integration”). Switch on the JSON API v2 with read and write access there as well. It stays secret: when editing, the field is empty, and leaving it empty keeps the token."
               }
             }
           }
@@ -6094,7 +6140,8 @@
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
-            "power_step_w": "Smallest limit change that is written (W)"
+            "power_step_w": "Smallest limit change that is written (W)",
+            "api_token": "API token of the sonnenBatterie"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -6172,7 +6219,8 @@
             "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
             "battery_max_discharge_w": "From the data sheet. It is also set on release.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+            "api_token": "Only needed for control. You find it in the web interface of your sonnenBatterie (open its address in the browser, sign in as user) under “Software integration” (“Software-Integration”). Switch on the JSON API v2 with read and write access there as well. It stays secret: when editing, the field is empty, and leaving it empty keeps the token."
           },
           "sections": {
             "advanced": {
@@ -6259,7 +6307,8 @@
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
-                "power_step_w": "Smallest limit change that is written (W)"
+                "power_step_w": "Smallest limit change that is written (W)",
+                "api_token": "API token of the sonnenBatterie"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -6342,7 +6391,8 @@
                 "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
                 "battery_max_discharge_w": "From the data sheet. It is also set on release.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+                "api_token": "Only needed for control. You find it in the web interface of your sonnenBatterie (open its address in the browser, sign in as user) under “Software integration” (“Software-Integration”). Switch on the JSON API v2 with read and write access there as well. It stays secret: when editing, the field is empty, and leaving it empty keeps the token."
               }
             }
           }
@@ -6426,7 +6476,8 @@
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
-            "power_step_w": "Smallest limit change that is written (W)"
+            "power_step_w": "Smallest limit change that is written (W)",
+            "api_token": "API token of the sonnenBatterie"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -6504,7 +6555,8 @@
             "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
             "battery_max_discharge_w": "From the data sheet. It is also set on release.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+            "api_token": "Only needed for control. You find it in the web interface of your sonnenBatterie (open its address in the browser, sign in as user) under “Software integration” (“Software-Integration”). Switch on the JSON API v2 with read and write access there as well. It stays secret: when editing, the field is empty, and leaving it empty keeps the token."
           },
           "sections": {
             "advanced": {
@@ -6591,7 +6643,8 @@
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
-                "power_step_w": "Smallest limit change that is written (W)"
+                "power_step_w": "Smallest limit change that is written (W)",
+                "api_token": "API token of the sonnenBatterie"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -6674,7 +6727,8 @@
                 "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
                 "battery_max_discharge_w": "From the data sheet. It is also set on release.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+                "api_token": "Only needed for control. You find it in the web interface of your sonnenBatterie (open its address in the browser, sign in as user) under “Software integration” (“Software-Integration”). Switch on the JSON API v2 with read and write access there as well. It stays secret: when editing, the field is empty, and leaving it empty keeps the token."
               }
             }
           }
@@ -6804,7 +6858,8 @@
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
-            "power_step_w": "Smallest limit change that is written (W)"
+            "power_step_w": "Smallest limit change that is written (W)",
+            "api_token": "API token of the sonnenBatterie"
           },
           "data_description": {
             "capacity_kwh": "E.g. 10. Take the usable size if both are given.",
@@ -6884,7 +6939,8 @@
             "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
             "battery_max_discharge_w": "From the data sheet. It is also set on release.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+            "api_token": "Only needed for control. You find it in the web interface of your sonnenBatterie (open its address in the browser, sign in as user) under “Software integration” (“Software-Integration”). Switch on the JSON API v2 with read and write access there as well. It stays secret: when editing, the field is empty, and leaving it empty keeps the token."
           },
           "sections": {
             "advanced": {
@@ -6971,7 +7027,8 @@
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
-                "power_step_w": "Smallest limit change that is written (W)"
+                "power_step_w": "Smallest limit change that is written (W)",
+                "api_token": "API token of the sonnenBatterie"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -7054,7 +7111,8 @@
                 "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
                 "battery_max_discharge_w": "From the data sheet. It is also set on release.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+                "api_token": "Only needed for control. You find it in the web interface of your sonnenBatterie (open its address in the browser, sign in as user) under “Software integration” (“Software-Integration”). Switch on the JSON API v2 with read and write access there as well. It stays secret: when editing, the field is empty, and leaving it empty keeps the token."
               }
             }
           }
@@ -7102,7 +7160,7 @@
         "advanced_invalid": "A value under \"Advanced\" does not fit. Please check it there; empty fields and the defaults work.",
         "other_page_invalid": "A value on another page (measurements or control) is still missing. Please add it there.",
         "capacity_missing": "Please enter the size in kWh. It is on the data sheet or in the app of the maker.",
-        "device_unreachable": "The device does not answer at this address. Is the address right, and is Modbus TCP switched on at the device? If it is just off right now, submit the page again.",
+        "device_unreachable": "The device does not answer at this address. Is the address right, and does a Modbus device have Modbus TCP switched on? If it is just off right now, submit the page again.",
         "address_in_use": "This device is already set up. If there really are two devices at this address, submit the page again and give them different ports or Modbus addresses later.",
         "address_duplicate": "Another device is already set up with this address, port and Modbus address. Change one of them.",
         "device_configured": "The device found is already set up. You find it on the integration page. To add another one, enter its address."
@@ -7254,7 +7312,7 @@
         "other_page_invalid": "A value on another page (measurements or control) is still missing. Please add it there.",
         "capacity_missing": "Please enter the size in kWh. It is on the data sheet or in the app of the maker.",
         "inverter_has_storage": "This inverter has a battery. Add it with \"Add storage\" instead, otherwise EOS does not plan with the battery. If you only want the PV values, submit the page again.",
-        "device_unreachable": "The device does not answer at this address. Is the address right, and is Modbus TCP switched on at the device? If it is just off right now, submit the page again.",
+        "device_unreachable": "The device does not answer at this address. Is the address right, and does a Modbus device have Modbus TCP switched on? If it is just off right now, submit the page again.",
         "address_duplicate": "Another device is already set up with this address, port and Modbus address. Change one of them.",
         "phases_or_no_switching": "Without a phase entity, please turn off \"Use phase switching\". The wallbox then charges on three phases, or on one for a single-phase vehicle."
       },
@@ -7540,7 +7598,7 @@
         "value_rejected": "This value does not fit the device. Please check it.",
         "other_page_invalid": "A value on another page (measurements or control) is still missing. Please add it there.",
         "capacity_missing": "Please enter the size in kWh. It is on the data sheet or in the app of the maker.",
-        "device_unreachable": "The device does not answer at this address. Is the address right, and is Modbus TCP switched on at the device? If it is just off right now, submit the page again.",
+        "device_unreachable": "The device does not answer at this address. Is the address right, and does a Modbus device have Modbus TCP switched on? If it is just off right now, submit the page again.",
         "wallbox_shared": "This wallbox is already set up for “{other}”. A wallbox belongs to one electric car only. Change the fields or choose below how to continue.",
         "wallbox_shared_advanced": "A value under \"Advanced\" already belongs to the wallbox of “{other}”. A wallbox belongs to one electric car only. Change it there or choose below how to continue.",
         "phases_or_no_switching": "Without a phase entity, please turn off \"Use phase switching\". The wallbox then charges on three phases, or on one for a single-phase vehicle."

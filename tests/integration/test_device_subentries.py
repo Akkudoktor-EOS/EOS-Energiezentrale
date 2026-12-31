@@ -495,7 +495,8 @@ class Storages(SubentryCase):
         form = await self.flow('storage').async_step_user()
         self.assertEqual([(row['value'], row['label']) for row in fields(form, 'maker').config['options']], [
             ('deye', 'Deye'), ('fronius', 'Fronius'), ('huawei', 'Huawei'), ('sma', 'SMA'),
-            ('solaredge', 'SolarEdge'), ('victron', 'Victron'), ('other', 'Anderer Hersteller (über Home Assistant)')])
+            ('solaredge', 'SolarEdge'), ('sonnen', 'sonnen'), ('victron', 'Victron'),
+            ('other', 'Anderer Hersteller (über Home Assistant)')])
         self.assertEqual(form_fields(form)['maker'][0].default(), 'other')
         form = await self.flow('inverter').async_step_user()
         self.assertEqual([row['label'] for row in fields(form, 'plugin').config['options']],
@@ -669,6 +670,46 @@ class Storages(SubentryCase):
         # Another maker is never given the address of the SMA.
         _, form = await self.through_basics('storage', 'huawei_modbus')
         self.assertEqual(self.host_of(form), (None, None))
+
+    async def test_the_control_of_a_sonnenbatterie_asks_for_its_token_and_never_shows_it_again(self):
+        page = {'name': 'Keller', 'capacity_kwh': 10, 'host': '192.0.2.30'}
+        for quick in (True, False):
+            with self.subTest(quick=quick), patch('socket.create_connection') as connect:
+                flow = self.flow('storage')
+                flow.quick = quick
+                await flow.async_step_user({'plugin': 'sonnen_http_v2'})
+                if quick:
+                    form = await flow.async_step_quick({**page, 'control': 'control'})
+                else:
+                    await flow.async_step_basics(
+                        {'name': 'Keller', 'capacity_kwh': 10, 'charge_kw': 4.6, 'discharge_kw': 4.6})
+                    await flow.async_step_measurements({'host': '192.0.2.30', 'inverter_values': {'grid_source': True}})
+                    form = await flow.async_step_control_remote()
+                self.assertEqual(connect.call_args.args[0], ('192.0.2.30', 80))
+                self.assertEqual((form['step_id'], {str(key) for key in form['data_schema'].schema}),
+                                 ('control_remote', {'api_token', 'grid_charge_supported'}))
+                form = await flow.async_step_control_remote({'grid_charge_supported': False})
+                self.assertEqual(form['errors'], {'api_token': 'enter_text'})
+                saved = await flow.async_step_control_remote({'api_token': 'made-up-1', 'grid_charge_supported': True})
+                stored = saved['data']['parameters']
+                self.assertEqual((stored['remote_control'], stored['api_token']), (True, 'made-up-1'))
+        storage = self.saved('storage', saved)
+        for typed, kept in (({}, 'made-up-1'), ({'api_token': 'made-up-2'}, 'made-up-2')):
+            flow = self.flow('storage', storage)
+            await flow.async_step_reconfigure()
+            form = await flow.async_step_control_remote()
+            self.assertNotIn('made-up', repr([(key.default, key.description) for key in form['data_schema'].schema]))
+            await flow.async_step_control_remote({'grid_charge_supported': False, **typed})
+            storage = self.entry.subentries[storage.subentry_id]
+            self.assertEqual(storage.data['parameters']['api_token'], kept)
+
+    async def test_a_sonnenbatterie_that_is_only_shown_needs_no_token(self):
+        flow = self.flow('storage')
+        flow.quick = True
+        await flow.async_step_user({'plugin': 'sonnen_http_v2'})
+        with patch('socket.create_connection'):
+            saved = await flow.async_step_quick({'name': 'Keller', 'capacity_kwh': 10, 'host': '192.0.2.30'})
+        self.assertFalse(saved['data']['parameters']['remote_control'])
 
     async def test_every_storage_that_says_its_key_data_is_asked_for_its_address_first(self):
         huawei = subentry_flows.REGISTRIES['battery']['huawei_modbus']

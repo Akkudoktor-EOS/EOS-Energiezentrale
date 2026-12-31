@@ -37,7 +37,7 @@ CONTROL_KEYS = frozenset({
     'battery_nominal_voltage', 'grid_to_battery_efficiency', 'max_current_a', 'normal_work_mode', 'export_work_mode',
     'solar_export_when_full', 'readback_timeout_s', 'current_step_a', 'current_step_percent', 'voltage_max_age_s',
     'storage_control_mode', 'storage_default_mode', 'battery_max_charge_w', 'battery_max_discharge_w', 'block_discharge_with',
-    'power_step_w',
+    'power_step_w', 'api_token',
 })
 # Fields with valid defaults that are rarely changed: collapsed under "Erweitert".
 ADVANCED_KEYS = frozenset({
@@ -110,6 +110,8 @@ CONTROL_STYLES = {
                     ControlStyle('remote', (('remote_control', True),), ('grid_discharge_supported',))),
     'sma_modbus': (ControlStyle('observe', (('remote_control', False),)),
                    ControlStyle('remote', (('remote_control', True),), ('grid_charge_supported',))),
+    'sonnen_http_v2': (ControlStyle('observe', (('remote_control', False),)),
+                       ControlStyle('remote', (('remote_control', True),), ('api_token', 'grid_charge_supported'))),
     'fronius_modbus': (ControlStyle('remote', (), ('grid_discharge_supported',)),),
     'solarassistant': (ControlStyle('observe', (('control_enabled', False),)),
                        ControlStyle('remote', (('control_enabled', True),),
@@ -126,7 +128,7 @@ STYLE_KEYS = ('observe', 'modes', 'setpoint', 'remote', 'device')
 # Integration (entity platform) of each plugin, for suggestions; the reverse of ``plugin_choice``.
 PLUGIN_PLATFORMS = {'huawei_modbus': ('huawei_solar',), 'sma_modbus': ('sma',), 'victron_gx': ('victron_gx',), 'victron_ha': ('victron_mqtt',),
                     'fronius': ('fronius_modbus',), 'fronius_modbus': ('fronius',), 'solaredge_ha': ('solaredge_modbus',), 'nrgkick': ('nrgkick',),
-                    'goe_http_v2': ('goecharger_api2', 'goecharger')}
+                    'goe_http_v2': ('goecharger_api2', 'goecharger'), 'sonnen_http_v2': ('sonnenbatterie',)}
 # Integration whose config entry holds the address (``host``) of the device the plugin talks to itself.
 HOST_PLATFORMS = {'sma_modbus': 'sma'}
 # Integrations of cars: their sensors are the vehicle's own measurements.
