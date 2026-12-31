@@ -640,7 +640,7 @@ class SolisModbus(BatteryDriver):
         self.outdated=shown is not None and self.checked_at-sent_at(shown)>OVER_S
         if shown is not None: self.seen=shown
         # Switched on, but without an order in effect; a battery that is to rest does that anyway.
-        if state==WAITING and (shown is None or self.current is None or shown.mode!=STANDBY): return START
+        if state==WAITING and (shown is None or self.current is None or self.current.mode!=STANDBY): return START
         if shown is not None: return shown.key
         # Of orders from before a restart the power is not known.
         for key in self.commands.keys():

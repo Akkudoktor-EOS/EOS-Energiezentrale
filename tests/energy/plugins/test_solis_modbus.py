@@ -1091,6 +1091,22 @@ def test_an_inverter_that_does_not_tell_its_time_limit_is_waited_for_as_well():
         assert order(driver, REST) and not server.writes
 
 
+def test_an_order_refused_after_a_long_gap_leaves_no_other_control_behind():
+    with controlled(solar=0, house=2000) as (driver, server, advance):
+        run(driver, advance, REST, 15)
+        advance(plugin.OVER_S)
+        server.errors[REALTIME] = 6
+        with pytest.raises(ModbusError):
+            driver.apply(CHARGE, {})
+        server.errors.clear()
+        # Switched on, it waits for the order and still holds the values of the last one.
+        advance(5)
+        driver.apply(CHARGE, {})
+        advance(modbus_late.REPEAT_S)
+        driver.apply(CHARGE, {})
+        assert server.battery == 4000
+
+
 def test_what_was_found_to_be_another_control_remains_that():
     with controlled(solar=0) as (driver, server, advance):
         run(driver, advance, HOLD, 15)
