@@ -67,6 +67,7 @@ class Site:
         self.app.config.eos.solution.return_value = {}
         self.plan = [instruction(NOW, 'FORCED_CHARGE', 1)] + [
             {**instruction(NOW), 'resource_id': row['resource']} for row in rows]
+        self.plan_id = None
         self.commands = []
         storage = self.app.battery_driver
 
@@ -83,7 +84,8 @@ class Site:
         self.ha.rows[self.options['grid_entity']]['state'] = str(grid)
         for row in self.ha.rows.values():
             row['last_reported'] = row['last_updated'] = now.isoformat()
-        self.app.config.eos.plan.return_value = {'generated_at': now.isoformat(), 'instructions': self.plan}
+        self.app.config.eos.plan.return_value = {
+            'id': self.plan_id, 'generated_at': now.isoformat(), 'instructions': self.plan}
         self.app.tick(now, seconds)  # A command the storage refuses raises here.
         return self.commands[-1]
 
@@ -116,6 +118,16 @@ def test_a_grid_charge_carries_the_import_limit_with_one_and_several_vehicles(si
     installed.app.battery_driver.uses_dispatch_context = True
     limit = float(installed.options['grid_limit_w'])
     assert [installed.cycle(seconds, grid).grid_target_w for seconds, grid in ((0, 600), (20, 900))] == [limit, limit]
+
+
+@pytest.mark.parametrize('vehicles', [1, 2])
+def test_a_grid_charge_carries_the_lower_threshold_with_one_and_several_vehicles(site, vehicles):
+    installed = site(vehicles)
+    installed.app.battery_driver.uses_dispatch_context = True
+    installed.plan_id = 'plan-ohmrakel42@1'
+    installed.plan[0]['peak_shaving_threshold_w'] = 3000
+    command = installed.cycle(0, 600)
+    assert (command.mode, command.grid_target_w) == ('grid_charge', 3000)
 
 
 def test_a_missing_wallbox_reading_leaves_pv_charging_on_with_several_vehicles(site):
