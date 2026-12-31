@@ -584,7 +584,8 @@ Laden aus dem Netz); Grenzen für Laden und Entladen hat dort noch niemand damit
 - Nur ein Programm am Anschluss. Ein zweites würde die Pause stören, die der Wechselrichter zwischen zwei Anfragen
   braucht.
 - Ein Growatt-Zähler oder Stromwandler am Netzanschluss. Ohne ihn fehlen Netz-, Haus- und AC-Leistung, und eine
-  eingeschaltete Steuerung schaltet sich ab (`telemetry_missing`).
+  eingeschaltete Steuerung schaltet sich ab (`telemetry_missing`). Fehlen Akkuleistung oder Zählerwerte nur
+  vorübergehend, pausiert die Steuerung (`invalid_response`) und macht von selbst weiter.
 - **Zum Steuern** außerdem:
   - Firmware mit Growatts Fernsteuerung („VPP“, Holding 30099 zeigt 200 bis 299). Fehlt sie, liest das Plugin
     weiter, und eine eingeschaltete Steuerung schaltet sich ab (`remote_control_missing`). Ein Nutzer berichtet von
@@ -668,8 +669,19 @@ Growatt kennt für den Eigenverbrauch keine Lade- und Entladegrenze, nur eine fe
 - Bevor der Akku mit einer Ladegrenze aus PV lädt, muss das Gerät „Laden aus dem Netz“ (30410) als ausgeschaltet
   zeigen. Bis dahin ruht der Akku, nach einem Neustart von Home Assistant bis zu 6 Minuten.
 - Prozentwerte rundet das Plugin ab: Eine Grenze unter 1 % der größten Leistung heißt Ruhe.
-- Änderungen unter 100 W warten bis zur nächsten Erneuerung (alle 2 Minuten). Eine kleinere Leistung beim Netzladen
-  sendet das Plugin sofort.
+- Änderungen unter 100 W warten außerhalb einer Speichergruppe bis zur nächsten Erneuerung (alle 2 Minuten).
+  Eine kleinere Leistung beim Netzladen sendet das Plugin sofort.
+- **In einer Speichergruppe** bekommt jeder Speicher seinen Anteil am gemeinsamen Bedarf:
+  - Ein Speicher erhält vom PV-Überschuss höchstens, was die PV am eigenen Wechselrichter liefert, denn ohne Netzladen
+    kann er nur daraus laden. Den Rest bekommen die anderen.
+  - Leistet ein Akku seinen Anteil 60 s lang nicht von selbst, etwa weil sein Wechselrichter keinen Zähler hat, gibt
+    das Plugin die Leistung vor.
+  - Den Anteil rundet das Plugin auf das nächste Prozent, bei 5000 W also auf bis zu 25 W genau.
+  - **Schwankt der Bedarf schneller als der Regeltakt, ist die Gruppe schlechter als Geräte, die sich ohne Steuerung
+    selbst abstimmen:** Bis zum nächsten Takt fließt der Unterschied ins Netz oder aus dem Netz. Ein kurzer Regeltakt
+    verkleinert das: An einem simulierten Tag, an dem Verbrauch und Sonne alle 45 s sprangen, waren es bei 60 s Takt
+    je 8,4 kWh in beide Richtungen, bei 20 s Takt 3,5 und 3,8 kWh, ohne Steuerung nichts. Auch eine Autoladung mit
+    Unterstützung aus dem Akku kann dann unterbrochen werden.
 - Lehnt das Gerät eine Leistung ab, gilt die größte, die es bisher angenommen hat, sonst ruht der Akku. Beim
   nächsten Regeltakt versucht das Plugin es erneut, nach jeder weiteren Ablehnung etwas später, höchstens nach 60 s.
   Nimmt das Gerät auch die Ruhe nicht an, schaltet sich die Steuerung ab.
@@ -703,6 +715,13 @@ Growatt kennt für den Eigenverbrauch keine Lade- und Entladegrenze, nur eine fe
   eine neue Adresse bekommen hat; den übernimmt es, und die Freigabe beendet ihn. Hat inzwischen ein anderes Programm
   übernommen, lässt die Freigabe alles, wie es ist. Sind dabei noch Schalter des Plugins verändert, bleibt sie
   unbestätigt (`forcible_foreign`), bis das andere Programm fertig ist, und gibt sie dann zurück.
+
+- **Neue Adresse oder verlorene Merkdatei während eines Befehls:** Bleibt die Steuerung ausgeschaltet, läuft der
+  Befehl nach 6 bis 8 Minuten von selbst ab (bei einem anderen Growatt-Gerät dauerte das bis zu einem Drittel länger).
+  Die beiden gespeicherten Schalter (30100, 30410) bleiben dann eingeschaltet; einmal einschalten und wieder
+  ausschalten stellt beide auf „aus“. Zeigt das Gerät den alten Befehl nicht mehr als eingeschaltet, etwa nach einem
+  Neustart des Wechselrichters, kann das Plugin die Schalter nicht von denen des Nutzers unterscheiden: Es lässt sie
+  dann, wie sie sind. In dem Fall bitte 30100 und 30410 am Gerät selbst auf 0 stellen.
 
 **Was das Plugin im Gerät speichert**
 

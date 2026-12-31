@@ -1,12 +1,15 @@
 """Growatt SPH inverters: register profile and control over a local Modbus TCP emulator."""
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import timedelta
 from random import Random
+from threading import Thread
 from unittest.mock import Mock, patch
 
 import pytest
 
 from custom_components.eos_energiezentrale.const import DEFAULTS
+from custom_components.eos_energiezentrale.energy.control import controller
 from custom_components.eos_energiezentrale.energy.control.controller import GRID_CHARGE, Controller
 from custom_components.eos_energiezentrale.energy.control.devices import DeviceSite, DuplicateDevice
 from custom_components.eos_energiezentrale.energy.control.drivers import BATTERY_DRIVERS
@@ -21,11 +24,11 @@ from custom_components.eos_energiezentrale.energy.sdk.failures import (
     DeviceReadError, GridChargeUnavailable, PluginParameterError, brief_device_failure, pauses_control,
 )
 
-from helpers.common import NOW, temporary_project_directory
-from helpers.controller import ControllerCase
+from helpers.common import NOW, instruction, temporary_project_directory
+from helpers.controller import ControllerCase, operate, state
 from helpers.growatt_modbus import (
     AUTHORITY, DEVICE_CODE, DURATION, GRID, LEVEL, OUTSIDE, PERIODS, POWER, PRIORITY, REMOTE, STATE, VERSION, VOLTAGE,
-    Request, controlled, growatt, serial, words,
+    Device, Request, controlled, growatt, serial, words,
 )
 
 
@@ -2936,3 +2939,279 @@ def test_closing_the_driver_closes_its_connection():
         assert driver.client._connection is not None
         driver.close()
         assert driver.client._connection is None
+
+
+@pytest.mark.parametrize('remote,switches', [(1, [0, 0]), (0, [1, 1])], ids=['still on', 'switched off'])
+def test_a_command_left_under_another_address_ends_and_never_becomes_a_wish_of_the_user(remote, switches):
+    with controlled(0, 1000) as (driver, server):
+        for _ in range(4):
+            cycle(driver, server, BatteryCommand('grid_charge', 1000), 10)
+        assert server.battery == 1000 and [server.holdings[key] for key in (AUTHORITY, GRID)] == [1, 1]
+        server.tick(900)
+        server.regulate()
+        assert server.battery == -1000
+        # Once the device no longer shows the command, the switches could as well be those of the user.
+        server.holdings[REMOTE] = remote
+        again = restarted(driver, server, limits_held=False, held_settings={})
+        cycle(again, server, HOLD)
+        assert server.battery == 0
+        released(again, server)
+        server.regulate()
+        assert server.battery == -1000 and [server.holdings[key] for key in (AUTHORITY, GRID)] == switches
+        again.close()
+
+
+# Two of them as a group, under the whole control
+
+class Member(Device):
+    """One of two inverters behind the same grid connection; ``others`` is what the other one gives to the house.
+
+    ``time`` is the server whose clock the client follows as well."""
+    others, time = 0, None
+
+    @property
+    def clock(self):
+        return self.time.clock
+
+    @clock.setter
+    def clock(self, value):
+        self.time.clock = max(value, self.time.clock)
+
+    def regulate(self):
+        if self.plant is None:
+            return
+        solar, house = self.plant
+        power = min(solar, solar - house + self.others) if self.meter else 0
+        if self.remote:
+            power = self.percent * 50
+            if power > 0 and not self.holdings[GRID]:
+                power = min(power, solar)
+        self.balance(solar, max(-5000, min(5000, power)), house - self.others)
+
+
+class Site:
+    """A house with two storages, one plan for both and one grid connection."""
+
+    def __init__(self, solar, house, *, both_metered=True, order=('SELF_CONSUMPTION', 1.), cycle=20):
+        self.solar, self.house, self.order, self.cycle, self.second = solar, house, order, cycle, 0
+        self.both_metered = both_metered
+
+    @contextmanager
+    def running(self):
+        with growatt() as (_, clock), patch.object(Member, 'time', clock):
+            servers = self.servers = [Member(sun, None, self.house, 'RA1.0', None, metered, 203)
+                                      for sun, metered in zip(self.solar, (True, self.both_metered))]
+            self.clock = clock
+            for server in servers:
+                Thread(target=server.serve_forever, kwargs={'poll_interval': .01}, daemon=True).start()
+            case = ControllerCase()
+            case.setUp()
+            case.config.battery = DeviceSite(None, [{
+                'id': str(number), 'name': f'Storage {number}', 'kind': 'battery', 'plugin': 'growatt_modbus',
+                'capacity_wh': 10000, 'charge_w': 5000, 'discharge_w': 5000, 'grid_source': number == 0,
+                'parameters': {'host': '127.0.0.1', 'port': server.server_address[1], 'remote_control': True,
+                               'battery_max_charge_w': 5000, 'battery_max_discharge_w': 5000,
+                               'grid_charge_supported': True}} for number, server in enumerate(servers)])
+            case.config.options.update(wallbox_type='none', heat_entity='', battery_charge_w=10000,
+                                       battery_discharge_w=10000, regulation_interval_s=self.cycle)
+            self.app = Controller(case.ha, case.config)
+            self.app.remember_control = Mock()
+            case.ha.states.side_effect = lambda: self.states(case)
+            case.eos.plan.side_effect = lambda *_: {'generated_at': self.time().isoformat(), 'instructions': [
+                instruction(NOW - timedelta(minutes=5), *self.order)]}
+            try:
+                with patch.object(controller, 'datetime') as time:
+                    time.now.side_effect = self.time
+                    self.app.set_armed(True, persist=False)
+                    yield self
+            finally:
+                case.config.battery.close()
+                case.doCleanups()
+                for server in servers:
+                    server.shutdown()
+                    server.server_close()
+
+    def time(self, *_):
+        return NOW + timedelta(seconds=self.second)
+
+    def settle(self):
+        """Every inverter follows what it measures, one after the other."""
+        for _ in range(4):
+            for server, other in zip(self.servers, self.servers[::-1]):
+                server.others = other.plant[0] - other.battery
+                server.regulate()
+        self.battery = [server.battery for server in self.servers]
+        self.grid = self.house + sum(self.battery) - sum(self.solar)
+
+    def states(self, case):
+        self.settle()
+        now = self.time()
+        return {**case.states(when=now), 'sensor.pv': state(sum(self.solar), when=now),
+                'sensor.grid': state(self.grid, when=now), 'sensor.house': state(self.house, when=now)}
+
+    def run(self, minutes):
+        for _ in range(minutes * 60 // self.cycle):
+            begin = self.clock.clock
+            operate(self.app, second=self.second)
+            self.clock.clock = max(self.clock.clock, begin + self.cycle)
+            self.second += self.cycle
+            self.settle()
+
+
+@pytest.mark.parametrize('both_metered', [True, False], ids=['both with a meter', 'one with a meter'])
+@pytest.mark.parametrize('solar,house', [
+    ((0, 0), 250), ((0, 0), 1000), ((0, 0), 5000), ((1100, 0), 300), ((3000, 0), 1000), ((0, 3000), 1000),
+    ((3000, 3000), 1000), ((2000, 0), 3500)])
+def test_a_group_leaves_no_more_to_the_grid_than_without_control(solar, house, both_metered):
+    with Site(solar, house, both_metered=both_metered).running() as site:
+        site.run(6)
+        # One percent of the power is 50 W: each of them may be half of it away from its share.
+        assert site.app.armed and abs(site.grid) <= 50, (site.battery, site.app.errors)
+
+
+def test_in_a_group_every_storage_charges_from_the_grid_although_only_one_has_pv():
+    with Site((3000, 0), 1000).running() as site:
+        site.run(6)
+        assert site.battery == [2000, 0]
+        site.order = 'FORCED_CHARGE', 1.
+        site.run(3)
+        assert site.battery == [5000, 5000]
+
+
+def test_a_limit_of_the_plan_is_never_exceeded_by_a_share():
+    with controlled(0, 3000) as (driver, server):
+        # 1240 W are 24.8 %. The group needs more than it may give.
+        assert cycle(driver, server, BatteryCommand('limits', 0, 1240, net_demand_w=1500)) == [ON, *start(-24)]
+
+
+def test_in_a_group_a_small_change_of_the_share_does_not_wait():
+    share = BatteryCommand('limits', 0, 500, net_demand_w=500)
+    with controlled(0, 3000) as (driver, server):
+        cycle(driver, server, share)
+        # What every storage leaves out adds up.
+        assert cycle(driver, server, replace(share, discharge_w=560, net_demand_w=560), 10) == [(POWER, -11)]
+        assert cycle(driver, server, replace(share, discharge_w=564, net_demand_w=564), 10) == []
+
+
+def test_a_share_that_is_missing_only_for_a_moment_is_left_to_the_inverter():
+    share = BatteryCommand('limits', 0, 2000, net_demand_w=2000)
+    with controlled(0, 500) as (driver, server):
+        for _ in range(4):
+            assert cycle(driver, server, share, 40) == []
+            server.at(0, 2000)
+            assert cycle(driver, server, share, 40) == []
+            server.at(0, 500)
+
+
+def test_a_share_of_a_surplus_without_a_pv_power_is_not_limited_by_it():
+    with controlled(3000, 1000) as (driver, server):
+        cycle(driver, server, BatteryCommand('limits', 2000, 0, net_demand_w=-2000))
+        assert driver.power_limits({}) == (3000, 5000)
+        shown = server.shown
+        with patch.object(server, 'shown', lambda: (shown()[0], {**shown()[1], 1: 0xFFFF, 2: 0xFFFF})):
+            server.tick(60)
+            driver.read({}, NOW)
+            assert driver.power_limits({}) == (5000, 5000)
+
+
+def test_after_a_time_without_sun_a_group_charges_from_the_grid_at_once():
+    with controlled(0, 1000) as (driver, server):
+        cycle(driver, server, BatteryCommand('limits', 0, 500, net_demand_w=500))
+        # Asked before the first command to charge.
+        assert driver.power_limits({}) == (5000, 5000)
+
+
+def test_a_limit_of_a_single_storage_is_never_exceeded_by_rounding():
+    with controlled(5000, 1000) as (driver, server):
+        # 1240 W are 24.8 %.
+        cycle(driver, server, BatteryCommand('limits', 1240, 5000))
+        assert server.percent == 24
+
+
+def test_a_single_storage_that_gives_less_than_it_may_is_left_to_the_inverter():
+    with controlled(0, 3000) as (driver, server):
+        shown = server.shown
+        # A battery at its own limit, while the meter shows the rest.
+        weak = {1009: 0, 1010: 5000, 1021: 0, 1022: 25000}
+        with patch.object(server, 'shown', lambda: (shown()[0], {**shown()[1], **weak})):
+            for _ in range(5):
+                assert cycle(driver, server, BatteryCommand('limits', 0, 4000), 40) == []
+
+
+def test_a_missing_share_from_before_the_release_does_not_count():
+    share = BatteryCommand('limits', 0, 2000, net_demand_w=2000)
+    with controlled(0, 500) as (driver, server):
+        assert cycle(driver, server, share, 40) == [] == cycle(driver, server, share, 40)
+        driver.release({})
+        assert cycle(driver, server, share, 40) == []
+
+
+def test_a_missing_share_from_before_the_last_command_does_not_count():
+    share = BatteryCommand('limits', 0, 2000, net_demand_w=2000)
+    with controlled(0, 500) as (driver, server):
+        while not server.remote:
+            cycle(driver, server, share, 40)
+        while server.remote:
+            cycle(driver, server, BatteryCommand('limits', 5000, 5000, net_demand_w=2000), 10)
+        assert cycle(driver, server, share, 10) == []
+
+
+# A part fails for a while
+
+@pytest.mark.parametrize('registers', [
+    {VOLTAGE: 0, LEVEL: 0, 1009: 0, 1010: 0}, {1009: 0xFFFF, 1010: 0xFFFF}, {1021: 0xFFFF, 1022: 0xFFFF},
+    {1021: 0, 1022: 0, 1029: 0, 1030: 0, 1037: 0, 1038: 0}], ids=['battery', 'battery power', 'grid power', 'meter'])
+def test_measurements_missing_for_a_while_pause_control(registers):
+    with controlled(0, 1000) as (driver, server):
+        cycle(driver, server, HOLD)
+        shown = server.shown
+        server.writes.clear()
+        with patch.object(server, 'shown', lambda: (shown()[0], {**shown()[1], **registers})):
+            server.tick(plugin.FRESH_S + 1)
+            with pytest.raises(DeviceReadError) as failure:
+                driver.apply(HOLD, {})
+            assert pauses_control(failure.value) and not server.writes
+        assert cycle(driver, server, HOLD) is not None and server.battery == 0
+
+
+@pytest.mark.parametrize('address', [REMOTE, VERSION, plugin.PRIORITY, 1000])
+def test_a_reading_the_device_fails_to_answer_pauses_control(address):
+    with controlled(0, 1000) as (driver, server):
+        cycle(driver, server, HOLD)
+        server.writes.clear()
+        server.errors[address] = 4
+        server.tick(plugin.RENEW_S + 1)
+        with pytest.raises(DeviceReadError) as failure:
+            driver.apply(HOLD, {})
+        assert pauses_control(failure.value) and not server.writes
+        server.errors.clear()
+        cycle(driver, server, HOLD, 10)
+        assert server.battery == 0
+
+
+def test_a_write_the_device_fails_to_carry_out_is_a_refusal():
+    with controlled(0, 1000) as (driver, server):
+        server.refused = dict.fromkeys((AUTHORITY, REMOTE, DURATION, POWER), 4)
+        driver.read({}, NOW)
+        with pytest.raises(ModbusError) as failure:
+            driver.apply(HOLD, {})
+        assert not pauses_control(failure.value)
+
+
+def test_a_device_that_has_named_its_version_does_not_lose_the_remote_control():
+    with controlled(0, 1000) as (driver, server):
+        cycle(driver, server, HOLD)
+        # The connection starts anew.
+        driver.connection.protocol = None
+        server.errors[VERSION] = 4
+        server.tick(plugin.RENEW_S + 1)
+        with pytest.raises(DeviceReadError) as failure:
+            driver.apply(HOLD, {})
+        assert pauses_control(failure.value)
+
+
+def test_firmware_that_fails_for_want_of_a_remote_control_is_named():
+    with controlled() as (driver, server):
+        server.errors[VERSION] = 4
+        driver.read({}, NOW)
+        assert refusal(driver, HOLD) == 'remote_control_missing' and not server.writes
