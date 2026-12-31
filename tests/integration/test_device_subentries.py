@@ -658,6 +658,16 @@ class Storages(SubentryCase):
                 self.assertEqual((stored['host'], stored['remote_control'], stored['grid_charge_supported']),
                                  ('sma.local', enabled, grid))
 
+    async def test_a_storage_that_is_only_read_is_checked_for_an_answer_as_well(self):
+        with patch.object(subentry_flows, 'control_styles', return_value=()), \
+                patch('socket.create_connection', side_effect=OSError('refused')):
+            flow, _ = await self.through_basics('storage', 'victron_modbus')
+            result = await flow.async_step_measurements({'host': 'gx.local'})
+            self.assertEqual((result['step_id'], result['errors']), ('measurements', {'host': 'device_unreachable'}))
+            # The device may just be switched off: the same address sent again is taken.
+            result = await flow.async_step_measurements({'host': 'gx.local'})
+        self.assertEqual(result['type'], 'create_entry', result.get('errors'))
+
     def sma_entry(self, host, name='SMA'):
         self.device('sma', name, ('sensor', f'{name.lower()}_soc', 'battery', '%'))
         entry = self.hass.config_entries.async_entries('sma')[-1]

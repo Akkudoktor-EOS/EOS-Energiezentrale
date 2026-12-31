@@ -897,7 +897,10 @@ class StorageFlow(DeviceFlow):
                     self.data = data
                     return await self.async_step_control()
             else:
-                errors, result = self.duplicate(data) or await self.misplaced(data), None
+                # No page follows for a storage that is only read: this one asks whether it answers.
+                asked = self.sequence and self.kind == 'battery'
+                errors, result = self.duplicate(data) or asked and await self.unanswered(data) \
+                    or await self.misplaced(data), None
                 if not errors:
                     errors, result = await self.complete(data, (*shown, *inverter))
                 if result is not None:
