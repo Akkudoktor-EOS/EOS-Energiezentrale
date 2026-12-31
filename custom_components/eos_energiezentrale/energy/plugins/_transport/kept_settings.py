@@ -12,11 +12,17 @@ For every setting on its own:
 * A value that neither the user had nor this plugin can have written was set by somebody else. It becomes the user's
   value and is not written over. If it has replaced a limit, the next command fails.
 * Reading alone repeats only the return to the user's value. A limit is repeated by the next command, after its checks.
+
+Without usable remembered values (the file cannot be read, or they are impossible) a release writes nothing and fails.
+The next command takes what the device shows for the user's settings, except for a value in BLOCKS.
 """
 from dataclasses import dataclass, replace
+import logging
 from time import monotonic
 
 from ...sdk import HardwareAPIError, report_plugin_read
+
+_LOGGER = logging.getLogger(__name__)
 
 # A value that is not confirmed is written again this often, then there is a notice and, while it limits, one more
 # attempt after every LATE_S.
@@ -49,6 +55,8 @@ class KeptSettings:
     SETTINGS = {}
     #: Register -> values that can be true. Others are never written, and an answer with one counts as none.
     RANGES = {}
+    #: Register -> values by which it blocks the battery. Nobody knows whether one left behind is the user's own.
+    BLOCKS = {}
     #: Registers written in one request; by default each on its own.
     GROUPS = ()
     #: Stage of the failures; '<STAGE>_invalid' is their reason without usable values of the user.
@@ -64,6 +72,8 @@ class KeptSettings:
         self.replaced = None
         # Whether ``prove`` has passed since the takeover or the start.
         self.proven = False
+        # Number of another device that answers instead of the one with the limits, and when it was first seen.
+        self.stranger = None
         # Since when the battery passes a limit, and whether that was sent once more for it.
         self.excess_since, self.repeated = None, False
         # The last answer with all settings, and when it came; since when there has been none.
@@ -94,7 +104,8 @@ class KeptSettings:
         """Fail if the device read at ``since`` or later must not get settings at all, limits or the user's own ones.
 
         Returns an integer that is another one for another device, e.g. from its serial number; None if it tells
-        none. It is remembered with the settings, so that another device does not get those of this one.
+        none. It is remembered with the settings, so that another device does not get those of this one. The number
+        has to be read anew: seen twice, SETTLE_S apart, it stands for an exchanged device and ends the mark.
         """
 
     def adopt(self, own, foreign, shown):
@@ -167,6 +178,8 @@ class KeptSettings:
         repeat = self._passed(REPEAT_S) and not self.repeated
         for since in self._since(clock), clock:
             check(since)
+            if self.driver.limits_held is not False and not self._usable():
+                self._assume(clock)
             own, late = self._compare(since)
             if self.replaced is not None:
                 self._fail(self.replaced, 'Something else changes the settings', 'forcible_foreign')
@@ -221,26 +234,24 @@ class KeptSettings:
 
     def _compare(self, since):
         """The settings of the user, and the registers that show an earlier value although it is late for that."""
+        if self.driver.limits_held:
+            self._check_device(since)
         if self.driver.limits_held is False:
             own = dict(self._shown(since))
             self.settings = {address: Setting(word, since-self.SETTLE_S) for address, word in own.items()}
             return own, set()
         own = self.own()
-        # Without a usable mark the device may show limits of this plugin: they must not become the user's.
-        if not all(own[address] in values for address, values in self.RANGES.items()):
+        if not self._usable():
             self._fail(next(iter(own)), 'No usable settings of the user', f'{self.STAGE}_invalid')
-        device, known = self.device(since), self.driver.held_settings.get(DEVICE)
-        if known is not None and known != device:
-            self._fail(next(iter(own)), 'The limits are in another device', 'device_identity')
         if not self.settings:
             self.settings = {address: Setting(None, monotonic(), inherited=True) for address in own}
         shown, foreign, late = self._shown(since), {}, set()
         for address, word in shown.items():
             setting = self.settings[address]
             settled = setting.at+self.SETTLE_S <= since
-            if word == setting.sent:
+            if word == setting.sent or setting.sent is None and word == own[address]:
                 if settled:
-                    self.settings[address] = replace(setting, maybe=frozenset(), inherited=False)
+                    self.settings[address] = replace(setting, sent=word, maybe=frozenset(), inherited=False)
             elif word != own[address] and word not in setting.maybe and not (
                     setting.inherited and self.possible(address, word, own)):
                 foreign[address] = word
@@ -261,9 +272,42 @@ class KeptSettings:
             self._mark(own)
         return own, late
 
-    def _mark(self, own, **device):
+    def _usable(self):
+        """Whether the settings of the user are remembered."""
+        own = self.own()
+        return all(own[address] in values for address, values in self.RANGES.items())
+
+    def _assume(self, since):
+        """Begin as without a mark: what the settings of the user were is not known any more."""
+        for address, word in self._shown(since).items():
+            if word in self.BLOCKS.get(address, ()):
+                self.connection.fail(self.SETTINGS[address], address, 'The setting blocks the battery',
+                                     f'{self.STAGE}_invalid')
+        _LOGGER.warning('%s settings_assumed: the settings of the user are not known any more, those in the device now '
+                        'count as such; one of them may be a limit left behind', self.driver.info.identifier)
+        self.driver.hold_limits(False)
+
+    def _check_device(self, since):
+        """Fail for another device than the one with the limits; once it is sure to be exchanged, forget these."""
+        device, known = self.device(since), self.driver.held_settings.get(DEVICE)
+        if known is None or device == known:
+            self.stranger = None
+            return
+        # A single answer may be garbled. One without a number tells nothing.
+        if device is not None:
+            if self.stranger is None or self.stranger[0] != device:
+                self.stranger = device, monotonic()
+            elif since >= self.stranger[1]+self.SETTLE_S:
+                _LOGGER.warning('%s device_exchanged: another device answers at this address; the former one may still '
+                                'have limits of this installation', self.driver.info.identifier)
+                self.replaced, self.proven = None, False
+                self.driver.hold_limits(False)
+                return
+        self._fail(next(iter(self.SETTINGS)), 'The limits are in another device', 'device_identity')
+
+    def _mark(self, own, device=None):
         # What a plugin remembers beside them, e.g. of a charge, stays; so does the mark while there is any.
-        self.driver.hold_limits(True, {**self.driver.held_settings, **device,
+        self.driver.hold_limits(True, {**self.driver.held_settings, **({} if device is None else {DEVICE: device}),
                                        **{self.SETTINGS[address]: word for address, word in own.items()}})
 
     def _send(self, words, own, since):
@@ -273,8 +317,7 @@ class KeptSettings:
             self.prove(since)
             self.proven = True
         if not self.driver.limits_held:
-            device = self.device(since)
-            self._mark(own, **({} if device is None else {DEVICE: device}))
+            self._mark(own, self.device(since))
         self._write(words)
 
     def _write(self, words):
