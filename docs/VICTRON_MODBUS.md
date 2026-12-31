@@ -187,8 +187,17 @@ Beim Netzladen schreibt das Plugin den **erlaubten Netzbezug** als festen Sollwe
 Netzbezugsgrenze `grid_limit_w` oder die niedrigere Lastspitzenschwelle aus dem EOS-Plan, abzüglich
 der Leistung gleich startender Haushaltsgeräte. Die Ladeleistung bestimmt allein der Ladestrom in
 Register 2705. Der GX misst selbst am Netzanschluss; Änderungen der Hauslast brauchen deshalb keinen
-neuen Sollwert. Würde der Bezug den Sollwert überschreiten, nimmt der GX Ladeleistung zurück. Das ist
+neuen Wert. Würde der Bezug den Sollwert überschreiten, nimmt der GX Ladeleistung zurück. Das ist
 kein Sofortschutz: In einem Test mit Venus OS 3.87 dauerte es 13 bis 20 Sekunden.
+
+### Auffrischen des flüchtigen Sollwerts
+
+Ab Venus OS 3.50 schreibt das Plugin einen Sollwert ungleich 0 W in 2716/2717 bei jedem Regelbefehl
+erneut, auch wenn er gleich bleibt. Auf einer älteren Venus-Version verlor ein nicht wiederholter
+Sollwert nach kurzer Zeit seine Wirkung. Das Register ist flüchtig, der Flash-Speicher wird dadurch
+nicht belastet. Der Sollwert 0 W und das dauerhaft gespeicherte Register 2700 werden nicht wiederholt.
+
+### Grenzfälle beim Netzladen
 
 Vor Venus OS 3.50 fasst Register 2700 höchstens 32767 W; ein höherer erlaubter Bezug wird darauf
 begrenzt. Kann der Akku nicht laden (voll, oder die Leistung reicht nicht für 1 A), bleibt der Sollwert
@@ -404,8 +413,12 @@ While charging from the grid, the plugin writes the **permitted import** as a fi
 the import limit `grid_limit_w` or the lower peak shaving threshold of the EOS plan, less the
 power of household appliances about to start. The charge current in register 2705 alone decides
 on the charging power. The GX measures the grid connection itself, so changes of the house load
-need no new setpoint. If the import would exceed the setpoint, the GX lowers the charge. This is
-not an instant protection: in a test with Venus OS 3.87 it took 13 to 20 seconds. Before Venus
+need no new value. If the import would exceed the setpoint, the GX lowers the charge. This is
+not an instant protection: in a test with Venus OS 3.87 it took 13 to 20 seconds. From Venus OS
+3.50 on, a setpoint other than 0 W is written to 2716/2717 again with every control command, even if
+unchanged: on an older Venus version a setpoint that was not repeated lost its effect after a short
+time. The register is volatile, so this does not wear the flash. 0 W and the persistent register
+2700 are not repeated. Before Venus
 OS 3.50 register 2700 holds at most 32767 W; a higher permitted import is limited to that. If the
 battery cannot charge (full, or too little power for 1 A), the setpoint stays at 0 W while the
 house imports. In a storage group the calculated setpoint still applies, as several storages with

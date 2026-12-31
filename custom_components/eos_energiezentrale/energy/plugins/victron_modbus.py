@@ -367,9 +367,10 @@ class VictronModbus(BatteryDriver):
                               reason='ess_service_missing') from None
         self._ess_service_connection=self.client.opened
 
-    def _write(self,address,words,current=None):
+    def _write(self,address,words,current=None,refresh=False):
         try:
-            if (current or self._registers(address,len(words),'control_readback'))!=words:
+            present=current or self._registers(address,len(words),'control_readback')
+            if refresh or present!=words:
                 self._operation_context={'stage':'write_confirmation','unit':100,'address':address,'count':len(words)}
                 try: self.client.write(address,words)
                 except OSError as error:
@@ -391,12 +392,14 @@ class VictronModbus(BatteryDriver):
         raw=int(watts)&0xffffffff
         return 2716,[raw>>16,raw&65535]
 
-    def _setpoint(self,watts):
+    def _setpoint(self,watts,*,refresh=False):
         address,words=self._setpoint_command(watts)
         if address==2700 and not self._legacy_warning:
             _LOGGER.warning('victron_modbus legacy_persistent_setpoint: ESS uses register 2700 before Venus OS 3.50; changed setpoints are persistent and may cause flash writes and VRM logging')
             self._legacy_warning=True
-        self._write(address,words)
+        # The volatile setpoint is repeated on every command: on an older Venus OS it was seen to lose its
+        # effect after a while. This costs no flash. 0 needs no repetition; register 2700 is persistent.
+        self._write(address,words,refresh=refresh and address==2716 and watts!=0)
 
     def close(self):
         self.client.close()
@@ -440,7 +443,7 @@ class VictronModbus(BatteryDriver):
                 for address,words in ((2705,[amps]),(2704,[outgoing//10]))]
         for address,words,current in limits:
             if words<=current: self._write(address,words,current)
-        self._setpoint(target)
+        self._setpoint(target,refresh=True)
         for address,words,current in limits:
             if words>current: self._write(address,words,current)
 

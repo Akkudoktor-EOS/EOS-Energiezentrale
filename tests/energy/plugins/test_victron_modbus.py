@@ -97,6 +97,13 @@ def test_beta_revision_word_does_not_change_the_major_minor_control_threshold():
         assert target(server)==3000
 
 
+def renewed(server,setpoint):
+    """The writes of a repeated command: only a volatile setpoint other than 0 is written again."""
+    if server.registers[834]<0x0350 or not setpoint:return []
+    raw=setpoint&0xffffffff
+    return [(2716,[raw>>16,raw&65535])]
+
+
 @pytest.mark.parametrize('firmware',[0x0290,0x0349,0x0350])
 @pytest.mark.parametrize('mode,charge,discharge,grid,battery,amps,outgoing,expected',[
     ('grid_charge',2000,0,1000,0,40,0,3000),
@@ -123,9 +130,9 @@ def test_mode_budgets_scaling_and_versioned_setpoint(mode,charge,discharge,grid,
         if setpoint_address in order:
             after=order[order.index(setpoint_address)+1:]
             assert set(after)=={address for address,before,now in ((2705,60,amps),(2704,450,outgoing)) if now>before}
-        before=list(server.writes)
+        server.writes.clear()
         driver.apply(command(mode,charge,discharge),{})
-        assert server.writes==before
+        assert server.writes==renewed(server,expected)
 
 
 @pytest.mark.parametrize('firmware',[0x0349,0x0350])
@@ -149,11 +156,11 @@ def test_grid_charging_holds_the_given_grid_target_while_the_load_changes(firmwa
         charging=command('grid_charge',2000,0,grid_target_w=17250.9)
         driver.apply(charging,{})
         assert (server.registers[2705],server.registers[2704],target(server))==(40,0,17250)
-        before=list(server.writes)
         for grid,battery in ((3000,2000),(5450,1980),(2300,2010),(-500,2000)):
             server.registers.update({820:grid&65535,842:battery})
+            server.writes.clear()
             driver.apply(charging,{})
-        assert server.writes==before
+            assert server.writes==renewed(server,17250)
 
 
 @pytest.mark.parametrize('firmware,expected',[(0x0349,32767),(0x0350,43000)])
