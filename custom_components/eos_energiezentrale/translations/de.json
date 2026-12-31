@@ -332,6 +332,20 @@
         },
         "data_description": {
           "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers."
+        },
+        "sections": {
+          "advanced": {
+            "name": "Erweitert",
+            "description": "Nur ändern, wenn dein Gerät andere Werte verwendet. Die Vorgabe passt meist.",
+            "data": {
+              "port": "Port",
+              "unit_id": "Modbus-Adresse"
+            },
+            "data_description": {
+              "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
+              "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters."
+            }
+          }
         }
       },
       "storage_basics": {
@@ -4349,7 +4363,8 @@
         "victron_gx": "Victron – über die Integration „Victron GX“",
         "victron_ha": "Victron – über die Integration „Victron MQTT“ (HACS)",
         "victron_modbus": "Victron – direkt am GX-Gerät (Modbus)",
-        "solaredge_ha": "SolarEdge – über die Integration „SolarEdge Modbus“ in Home Assistant"
+        "solaredge_ha": "SolarEdge – über die Integration „SolarEdge Modbus“ in Home Assistant",
+        "sungrow_modbus": "Sungrow-Hybridwechselrichter (Modbus)"
       }
     },
     "plugin_choice_inverter": {
@@ -4544,7 +4559,8 @@
         "sma": "SMA",
         "victron": "Victron",
         "other": "Anderer Hersteller (über Home Assistant)",
-        "solaredge": "SolarEdge"
+        "solaredge": "SolarEdge",
+        "sungrow": "Sungrow"
       }
     },
     "storage_control": {
@@ -4654,6 +4670,20 @@
           },
           "data_description": {
             "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers."
+          },
+          "sections": {
+            "advanced": {
+              "name": "Erweitert",
+              "description": "Nur ändern, wenn dein Gerät andere Werte verwendet. Die Vorgabe passt meist.",
+              "data": {
+                "port": "Port",
+                "unit_id": "Modbus-Adresse"
+              },
+              "data_description": {
+                "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
+                "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters."
+              }
+            }
           }
         },
         "reconfigure": {
