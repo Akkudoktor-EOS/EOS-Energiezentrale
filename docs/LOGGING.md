@@ -271,9 +271,10 @@ Freigabe bestätigt ist oder die wieder aufgenommene Steuerung das Gerät erneut
 Genauso pausiert die Steuerung, wenn ein Victron GX keine ESS-Regelung (`hub4`) anbietet,
 z. B. mit Multi RS oder kurz nach einem Neustart des GX. `control_resume` erscheint dann
 sofort, mit `details.reason` `ess_service_missing` und eigenem Hinweistext; nach 30 Minuten
-nennt `runtime` denselben Grund. Ebenso mit `backup_operation`, wenn eine Sigenergy-Anlage Ebenso mit `limit_not_returnable`, wenn ein
-Notstrombetrieb meldet, die eingestellte Notstrom-Entität aber nicht.
-Sungrow-Wechselrichter seine eigene Lade- oder Entladegrenze zurzeit nicht annimmt.
+nennt `runtime` denselben Grund. Ebenso mit `limit_not_returnable`, wenn ein
+Sungrow-Wechselrichter seine eigene Lade- oder Entladegrenze zurzeit nicht annimmt, mit
+`backup_operation`, wenn eine Sigenergy-Anlage Notstrombetrieb meldet, die eingestellte
+Notstrom-Entität aber nicht, und mit `storage_fault`, wenn die Anlage eine Störung meldet.
 
 Die Warnung `held_limits` erscheint, wenn sich die Datei `held_limits.json` nicht lesen oder
 speichern lässt (gesetzte Speichergrenzen, siehe `VICTRON_MODBUS.md`). Die Steuerung läuft weiter.
@@ -620,9 +621,10 @@ every cycle. It ends once a release is confirmed or resumed control commands the
 Control pauses in the same way if a Victron GX offers no ESS control (`hub4`), e.g. with a
 Multi RS or shortly after a restart of the GX. `control_resume` then appears at once, with
 `details.reason` `ess_service_missing` and its own notice text; after 30 minutes `runtime`
-names the same cause. The same happens with `backup_operation` if a Sigenergy plant reports The same happens with `limit_not_returnable` if a Sungrow inverter
-backup operation but the configured backup power entity does not.
-does not accept its own charge or discharge limit at the moment.
+names the same cause. The same happens with `limit_not_returnable` if a Sungrow inverter
+does not accept its own charge or discharge limit at the moment, with `backup_operation` if a
+Sigenergy plant reports backup operation but the configured backup power entity does not, and
+with `storage_fault` if the plant reports a fault.
 
 The warning `held_limits` appears if the file `held_limits.json` cannot be read or stored
 (limits set on the storage, see `VICTRON_MODBUS.md`). Control keeps running.

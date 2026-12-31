@@ -716,7 +716,7 @@ vom Gerät. Die nutzbare Kapazität nennt Sigenergy nicht.
 | Netzleistung | 30005, positiv beim Bezug; nur mit verbundenem Sensor (30004 = 1) |
 | Ladestand | 30014 |
 | Akkuleistung | 30037, positiv beim Laden |
-| Notstrombetrieb | 30009 (0 = am Netz, 1 und 2 = Inselbetrieb); bei anderen Werten gilt die letzte Meldung weiter |
+| Notstrombetrieb | 30009 (0 = am Netz, 1 und 2 = Inselbetrieb). Kommt nichts Gültiges mehr, veraltet die letzte Meldung; nach zwei Minuten pausiert die Steuerung |
 
 - Das Vorzeichen der AC-Leistung steht nicht ausdrücklich im Protokoll. Es ergibt sich aus den
   Grenzwerten daneben und einem Feldwert. Vor dem Steuern prüfen, ob der Hausverbrauch stimmt.
@@ -741,7 +741,11 @@ Betriebsart. Das Plugin setzt ihr dafür nur Grenzen:
   noch einen älteren Wert, schreibt das Plugin bis zu dreimal neu und meldet dann
   `settings_unconfirmed`. Solange die Steuerung läuft, versucht es das alle 6 Stunden wieder. Nach
   der Freigabe schreibt es nicht mehr, denn der Nutzer kann den Wert inzwischen selbst geändert haben.
-  Dieselbe Meldung kommt, wenn die Grenzen 30 Minuten lang nicht lesbar sind.
+  Dieselbe Meldung kommt, wenn die Grenzen 30 Minuten lang nicht lesbar sind. Neue Befehle in der
+  Zwischenzeit verschieben diese Prüfung nicht.
+- **Störung:** Vor jeder Änderung fragt das Plugin den Zustand der Anlage (30051). Meldet sie eine
+  Störung, eine Abschaltung oder unzulässige Umgebungsbedingungen (2, 3 oder 7), sendet es keinen neuen
+  Befehl, sondern meldet `storage_fault`. Die Freigabe geht trotzdem.
 - Lehnt das Gerät eine höhere Grenze ab, setzt das Plugin wenigstens die Leistung, die der Akku
   gerade zulässt (30047 und 30049). Bremst die Grenze den Akku dann nicht, folgt der Rest nach
   5 Minuten, sonst mit dem nächsten Befehl und nach jeder weiteren Ablehnung 10 s später, höchstens
@@ -767,7 +771,12 @@ Betriebsart. Das Plugin setzt ihr dafür nur Grenzen:
   darüber, sendet es die Grenzen nach 60 s noch einmal und meldet nach 150 s `readback_mismatch`.
 - **Nur ein Regler:** Ist die Fernsteuerung (Remote EMS) schon durch etwas anderes aktiv, schreibt
   das Plugin nicht und meldet `forcible_foreign`; bei Volleinspeisung und eigenen Betriebsarten
-  `storage_mode`. Vor und während eines Netzladens prüft es das bei jedem Befehl. evcc, andere Integrationen und Fernsteuerung durch Stromanbieter ausschalten.
+  `storage_mode`. Vor und während eines Netzladens prüft es das bei jedem Befehl. Auch die Freigabe
+  wartet dann: Erst wenn die andere Steuerung endet, stellt das Plugin die vorherigen Werte ein. evcc,
+  andere Integrationen und Fernsteuerung durch Stromanbieter ausschalten.
+- Lässt sich die Datei mit den gemerkten Werten nicht lesen, während Grenzen oder die Fernsteuerung
+  aktiv sind, gibt das Plugin nichts zurück und meldet `power_limits_invalid`: Es könnten auch Werte des
+  Nutzers sein. Bei aktiver Fernsteuerung sendet es auch keine Befehle. Dann beides in mySigen prüfen.
 - Die Ladestandsgrenzen (40046 bis 40048) schreibt das Plugin nie. Eine angehobene untere Grenze
   hat bei einem Nutzer im Netzausfall den Notstrom verhindert.
 
@@ -785,7 +794,9 @@ Betriebsart. Das Plugin setzt ihr dafür nur Grenzen:
   als vorgegeben, oder lehnt das Gerät einen Schritt ab, beendet das Plugin den Versuch als
   Fehlschlag. Danach hält die Steuerung den Ladestand und meldet das. Das Plugin versucht es
   nach 15 Minuten erneut, nach drei Fehlschlägen in Folge erst nach dem Neuladen der Integration.
-- Eine kleinere Ladeleistung sendet das Plugin sofort, eine größere erst ab 100 W Unterschied.
+- Entlädt der Akku trotz Ladebefehl, gilt das auch nahe der oberen Ladestandsgrenze als Fehlschlag.
+- Eine kleinere Ladeleistung sendet das Plugin sofort, eine größere erst ab 100 W Unterschied. Vor dem
+  Start und vor jeder Erhöhung liest es die Messwerte neu; gelingt das nicht, erhöht es nicht.
 - Unter 100 W geplanter Ladeleistung sperrt es nur das Entladen.
 
 Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.

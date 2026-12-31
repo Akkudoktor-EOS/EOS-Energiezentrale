@@ -1,5 +1,6 @@
 """Sigenergy plants: register profile, limits and grid charging over a local Modbus TCP emulator."""
 from contextlib import contextmanager
+from datetime import timedelta
 from random import Random
 from unittest.mock import Mock, patch
 
@@ -14,10 +15,10 @@ from custom_components.eos_energiezentrale.energy.plugins import sigenergy_modbu
 from custom_components.eos_energiezentrale.energy.plugins._transport import modbus_device
 from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_tcp import ModbusError
 from custom_components.eos_energiezentrale.energy.sdk.contracts import (
-    BatteryCommand, BatteryNameplate, UnsupportedFeature,
+    BatteryCommand, BatteryNameplate, PowerSupplyReading, UnsupportedFeature,
 )
 from custom_components.eos_energiezentrale.energy.sdk.failures import (
-    DeviceReadError, GridChargeUnavailable, brief_device_failure,
+    DeviceReadError, GridChargeUnavailable, brief_device_failure, pauses_control,
 )
 
 from helpers.common import NOW, temporary_project_directory
@@ -64,6 +65,12 @@ def released(server, driver):
     server.writes.clear()
     driver.release({})
     return list(server.writes)
+
+
+def release_fails(driver, reason):
+    with pytest.raises(ModbusError) as failure:
+        driver.release({})
+    assert failure.value.reason == reason
 
 
 def given_back(driver, advance):
@@ -136,6 +143,41 @@ def test_an_impossible_value_is_missing_and_named(register, missing):
         reported = {**watts(value), 'battery_soc': value.soc, 'battery_charge': value.charge,
                     'battery_discharge': value.discharge}
         assert {key for key, item in reported.items() if item is None} == missing == set(driver._source_problems)
+
+
+def test_a_grid_state_that_disappears_grows_old_instead_of_being_told_again():
+    with sigenergy() as (driver, server):
+        assert driver.read({}, NOW).power_supply == PowerSupplyReading('grid', NOW)
+        server.inputs[30009] = 0xFFFF
+        later = NOW + timedelta(seconds=60)
+        assert driver.read({}, later).power_supply == PowerSupplyReading('grid', NOW)
+        server.inputs[30009] = 1
+        assert driver.read({}, later).power_supply == PowerSupplyReading('backup', later)
+
+
+def test_backup_of_one_plant_in_a_group_pauses_at_once_through_the_whole_way():
+    with controlled() as (one, server, _), sigenergy() as (two, _), temporary_project_directory() as directory:
+        rows = [{'id': f'plant{number}', 'name': f'Plant {number}', 'kind': 'battery', 'plugin': 'sigenergy_modbus',
+                 'capacity_wh': 16000, 'charge_w': 8000, 'discharge_w': 9000, 'parameters': {
+                     'host': '127.0.0.1', 'port': driver.client.port, 'remote_control': True}}
+                for number, driver in enumerate((one, two))]
+        site = DeviceSite(None, rows)
+        for _, driver in site.batteries:
+            driver.client.pause = 0
+        ha = Mock()
+        config = Configuration({**DEFAULTS, 'wallbox_type': 'none'}, ha, directory)
+        config.battery = site
+        app = Controller(ha, config)
+        app.external_eos_polling = True
+        app.sync_battery_limits = Mock()
+        ha.states.return_value = ControllerCase.states(when=NOW)
+        assert site.read({}, NOW).power_supply.mode == 'grid'
+        app.tick(NOW, 1)
+        paused = [app.backup_paused]
+        server.inputs[30009] = 1
+        app.tick(NOW, 2)
+        assert [*paused, app.backup_paused] == [False, True]
+        site.close()
 
 
 def test_the_last_grid_state_the_device_told_goes_on_until_it_tells_another():
@@ -303,10 +345,12 @@ def test_firmware_without_limits_in_every_mode_is_read_but_not_controlled(active
         assert driver.read({}, NOW).soc == 50
         for command in (FREE, HOLD, CHARGE):
             fails(driver, command, 'limits_unsupported')
-        driver.limits_held = None
-        fails(driver, HOLD, 'limits_unsupported')
-        driver.release({})
-        assert not server.writes
+        # Also with a mark from before a restart: the address may lead to another plant by now.
+        for held in (None, True):
+            driver.limits_held = held
+            fails(driver, HOLD, 'limits_unsupported')
+            release_fails(driver, 'limits_unsupported')
+            assert not server.writes and driver.limits_held is held
 
 
 def test_a_battery_without_rated_powers_is_read_but_not_controlled():
@@ -331,7 +375,12 @@ def test_another_control_is_noticed_while_limits_are_in_effect_and_is_not_switch
         server.write(40029, [1])
         advance(5)
         fails(driver, HOLD, 'forcible_foreign')
-        assert released(server, driver) == GIVEN_BACK and server.holdings[40029] == 1
+        server.writes.clear()
+        release_fails(driver, 'forcible_foreign')
+        assert not server.writes and driver.limits_held is True
+        server.write(40029, [0])
+        # It may have changed all of them.
+        assert released(server, driver) == [(40032, 8000), *GIVEN_BACK]
 
 
 @pytest.mark.parametrize('command,power', [(HOLD, -3000), (BatteryCommand('limits', 0, 9000), 3000)])
@@ -443,7 +492,7 @@ def test_a_refused_substitute_is_tried_again_soon_while_the_battery_is_blocked()
         for available in (0, 5000):
             server.set(30049, available)
             server.refused[40034] = 4
-            assert sent(server, driver, FREE) == [] and driver.sent[40034] == 0
+            assert sent(server, driver, FREE) == [] and driver.record.sent[40034] == 0
         server.refused.clear()
         advance(plugin.REFUSED_STEP_S)
         assert sent(server, driver, FREE) == [(40034, 9000)]
@@ -542,7 +591,7 @@ def test_a_limit_acknowledged_but_not_carried_out_is_written_again(first, regist
             advance(plugin.SETTLE_S)
         driver.apply(command, {})
         expected = {40032: 8000, 40034: 0 if command is HOLD else 9000, 40162: 1}
-        assert settings(server) == expected and driver.repeats == 0 and sent(server, driver, command) == []
+        assert settings(server) == expected and not driver.record.tries and sent(server, driver, command) == []
 
 
 def test_a_limit_that_never_shows_is_written_three_times_then_reported_and_rarely_repeated():
@@ -757,7 +806,7 @@ def test_after_any_sequence_of_commands_and_faults_the_release_lets_the_battery_
                     driver.release({}) if random.random() < .1 else driver.apply(command, {})
                 except (ModbusError, GridChargeUnavailable):
                     pass
-                advance(random.choice([5, 5, 30, 120]))
+                advance(random.choice([2.6, 5, 11, 30, 120]))
         server.refused = {}
         server.ignored = {register: min(count, 1) for register, count in server.ignored.items()}
         # Full power really frees the battery, and the release gives back what the user had.
@@ -783,7 +832,9 @@ def test_after_a_restart_the_limits_are_given_back_whatever_the_device_shows():
 def test_without_the_remembered_values_the_limits_shown_are_not_taken_for_those_of_the_user():
     with controlled(holdings={40033: 1000, 40035: 0, 40162: 1}) as (driver, server, _):
         driver.limits_held = None
-        assert released(server, driver) == [] and driver.limits_held is None
+        # They may be those of the user as well.
+        release_fails(driver, 'power_limits_invalid')
+        assert not server.writes and driver.limits_held is None
         assert sent(server, driver, FREE) == [(40032, 8000), (40034, 9000), (40162, 1)]
         assert released(server, driver) == [(40162, 0)]
 
@@ -991,8 +1042,12 @@ def test_after_a_restart_another_control_that_took_over_is_left_alone(command):
         if command:
             fails(driver, command, 'forcible_foreign')
             restarted(driver)
+        server.writes.clear()
+        release_fails(driver, 'forcible_foreign')
+        assert not server.writes and driver.limits_held is True
+        # That is still known when the other control has ended.
+        server.write(40029, [0])
         assert released(server, driver) == [(40032, 8000), (40034, 9000), (40162, 0)]
-        assert server.holdings[40029] == 1
 
 
 @pytest.mark.parametrize('delay', [0, 8, 60, 300])
@@ -1048,6 +1103,9 @@ def test_after_another_control_has_taken_over_a_charge_the_limit_of_the_user_com
         advance(5)
         server.write(40032, [0, 2000])
         fails(driver, CHARGE, 'forcible_foreign')
+        release_fails(driver, 'forcible_foreign')
+        assert server.limit(40032) == 2000 and server.holdings[40029] == 1
+        server.write(40029, [0])
         driver.release({})
         assert server.limit(40032) == 8000
 
@@ -1060,9 +1118,8 @@ def test_another_control_during_a_charge_keeps_its_power(register, value):
         server.write(register, [value] if register == 40031 else [0, value])
         server.writes.clear()
         fails(driver, BatteryCommand('grid_charge', 6000), 'forcible_foreign')
-        assert not server.writes
-        driver.release({})
-        assert server.holdings[40029] == 1
+        release_fails(driver, 'forcible_foreign')
+        assert not server.writes and server.holdings[40029] == 1
 
 
 def test_a_charge_follows_a_lower_power_at_once_and_a_higher_one_from_a_real_change():
@@ -1112,7 +1169,7 @@ def test_an_end_of_the_charge_that_does_not_show_is_sent_again_and_then_reported
             advance(plugin.SETTLE_S)
             server.inputs[30003] = 7
             driver.read({}, NOW)
-            assert sent(server, driver, HOLD) == STOPPED
+            assert sent(server, driver, HOLD) == [(40029, 0)]
         advance(plugin.SETTLE_S)
         fails(driver, HOLD, 'readback_mismatch')
 
@@ -1120,17 +1177,17 @@ def test_an_end_of_the_charge_that_does_not_show_is_sent_again_and_then_reported
 def test_a_lost_answer_does_not_use_up_the_attempts_to_end_a_charge():
     with controlled(solar=0) as (driver, server, advance):
         driver.apply(CHARGE, {})
-        server.ignored[40029] = 1
+        server.ignored[40029] = 6
         driver.apply(HOLD, {})
         advance(plugin.SETTLE_S)
-        server.refused[40031] = 'lost'
+        server.refused[40029] = 'lost'
         for _ in range(5):
             with pytest.raises(ModbusError) as failure:
                 driver.apply(HOLD, {})
             assert brief_device_failure(failure.value)
             advance(5)
         server.refused.clear()
-        assert sent(server, driver, HOLD)[:2] == STOPPED and server.holdings[40029] == 0
+        assert sent(server, driver, HOLD)[0] == (40029, 0) and server.holdings[40029] == 0
 
 
 @pytest.mark.parametrize('step', STARTED)
@@ -1239,7 +1296,7 @@ def test_another_control_that_takes_over_a_charge_is_reported_and_left_alone(reg
         advance(1)
         advance(plugin.START_S)
         fails(driver, CHARGE, 'forcible_foreign')
-        driver.release({})
+        release_fails(driver, 'forcible_foreign')
         assert server.holdings[40029] == 1
 
 
@@ -1253,3 +1310,315 @@ def test_a_charge_ended_at_the_device_is_not_started_again_at_once(solar):
         with pytest.raises(GridChargeUnavailable):
             driver.apply(CHARGE, {})
         assert not driver.grid_charge_available
+
+
+# One place knows what was asked for, what of it is proven and since when: for commands, release and restart.
+
+def lost_memory(driver, held=True):
+    """A restart after which only the mark is left of what was remembered."""
+    restarted(driver)
+    driver.limits_held, driver.held_settings = held, {}
+
+
+@pytest.mark.parametrize('held', [None, True])
+def test_a_charge_nobody_remembers_is_neither_ended_nor_called_foreign(held):
+    with controlled(solar=0) as (driver, server, _):
+        driver.apply(CHARGE, {})
+        lost_memory(driver, held)
+        server.writes.clear()
+        for command in (HOLD, CHARGE):
+            fails(driver, command, 'power_limits_invalid')
+        release_fails(driver, 'power_limits_invalid')
+        assert not server.writes and driver.limits_held is held
+
+
+def test_a_charge_nobody_remembers_is_also_told_by_the_operating_mode():
+    with controlled(solar=0) as (driver, server, advance):
+        lost_memory(driver)
+        driver.apply(HOLD, {})
+        driver.held_settings = {}
+        server.inputs[30003] = 7
+        advance(5)
+        fails(driver, HOLD, 'power_limits_invalid')
+
+
+def test_unreadable_marks_end_when_the_device_has_nothing_in_effect():
+    with controlled() as (driver, server, _):
+        driver.limits_held = None
+        assert released(server, driver) == [] and driver.limits_held is False
+
+
+def test_remembered_values_that_are_incomplete_do_not_stop_the_release():
+    with controlled(solar=0) as (driver, server, advance):
+        driver.apply(CHARGE, {})
+        server.write(40029, [0])
+        advance(5)
+        restarted(driver)
+        driver.held_settings = {'remote_mode': 0}
+        driver.apply(HOLD, {})
+        given_back(driver, advance)
+        assert server.limit(40032) == 8000 and server.limit(40034) == 9000 and server.holdings[40162] == 0
+
+
+@pytest.mark.parametrize('register', [40034, 40032])
+def test_a_reduction_that_is_never_carried_out_is_reported_also_while_the_commands_go_on_changing(register):
+    with controlled(solar=0, house=100) as (driver, server, advance):
+        driver.apply(BatteryCommand('limits', 5000, 5000), {})
+        server.ignored[register] = 10**6
+        with patch.object(plugin, 'report_plugin_read') as report:
+            for step in range(500):
+                watts = 4000 - step % 7 * 200
+                driver.apply(BatteryCommand('limits', *((watts, 5000) if register == 40032 else (5000, watts))), {})
+                advance(11)
+            assert report.call_args.kwargs['error'].reason == 'settings_unconfirmed'
+            # The battery follows again: the notice ends.
+            server.ignored.clear()
+            for _ in range(80):
+                driver.apply(BatteryCommand('limits', 3000, 3000), {})
+                advance(11)
+            assert report.call_args.kwargs['error'] is None and server.limit(register) == 3000
+
+
+def test_commands_that_change_all_the_time_behind_a_late_display_are_no_failure():
+    with controlled(solar=0, house=100) as (driver, server, advance):
+        server.delay = 300
+        with patch.object(plugin, 'report_plugin_read') as report:
+            for step in range(400):
+                driver.apply(BatteryCommand('limits', 8000, 4000 - step % 7 * 200), {})
+                advance(11)
+            assert all(call.kwargs['error'] is None for call in report.call_args_list)
+        assert [value for register, value in server.writes if register == 40162] == [1]
+
+
+def test_a_power_the_device_refused_is_not_taken_for_an_own_one():
+    with controlled(solar=0) as (driver, server, advance):
+        driver.apply(CHARGE, {})
+        server.refused[40032, 6000] = 4
+        with pytest.raises(GridChargeUnavailable):
+            driver.apply(BatteryCommand('grid_charge', 6000), {})
+        server.refused.clear()
+        for register, words in ((40032, [0, 6000]), (40031, [4]), (40029, [1])):
+            server.write(register, words)
+        advance(5)
+        server.writes.clear()
+        fails(driver, HOLD, 'forcible_foreign')
+        assert not server.writes and server.battery == 6000
+
+
+@pytest.mark.parametrize('before', [HOLD, CHARGE])
+def test_a_charge_is_neither_started_nor_raised_by_old_measurements(before):
+    with controlled(solar=0) as (driver, server, _):
+        driver.apply(before, {})
+        server.writes.clear()
+        server.errors[30003] = 6
+        with pytest.raises(ModbusError):
+            driver.apply(BatteryCommand('grid_charge', 6000), {})
+        assert not server.writes
+        if before is CHARGE:
+            # The running one goes on, and may be lowered.
+            driver.apply(CHARGE, {})
+            assert sent(server, driver, BatteryCommand('grid_charge', 3000)) == [(40032, 3000)]
+
+
+@pytest.mark.parametrize('state', [2, 3, 7])
+def test_a_plant_with_a_fault_takes_no_new_command_but_is_given_back(state):
+    with controlled(solar=0) as (driver, server, advance):
+        driver.apply(HOLD, {})
+        server.inputs[30051] = state
+        advance(5)
+        server.writes.clear()
+        # An empty answer is no proof that the fault is over.
+        server.empty[30051] = 1
+        for command in (FREE, CHARGE, BatteryCommand('grid_charge', 8000)):
+            with pytest.raises(ModbusError) as failure:
+                driver.apply(command, {})
+            assert failure.value.reason == 'storage_fault' and pauses_control(failure.value)
+        driver.apply(HOLD, {})
+        assert not server.writes
+        assert released(server, driver) == GIVEN_BACK
+
+
+def test_a_plant_that_does_not_tell_its_state_is_controlled():
+    with controlled() as (driver, server, _):
+        server.errors[30051] = 2
+        assert sent(server, driver, HOLD) == BLOCKED
+
+
+def test_a_plant_that_cannot_tell_its_state_right_now_gets_no_new_command_but_keeps_the_charge():
+    with controlled(solar=0) as (driver, server, _):
+        driver.apply(CHARGE, {})
+        server.writes.clear()
+        server.errors[30051] = 4
+        fails(driver, BatteryCommand('grid_charge', 6000), 'rejected')
+        assert not server.writes and server.battery == 4000
+
+
+def test_the_state_of_the_plant_is_only_asked_for_before_something_is_sent():
+    with controlled() as (driver, server, advance):
+        for _ in range(5):
+            driver.apply(HOLD, {})
+            advance(11)
+        assert server.requests.count((4, 30051, 1)) == 1
+
+
+def test_a_missing_battery_power_neither_clears_nor_confirms_an_excess():
+    with controlled(solar=0, house=3000) as (driver, server, advance):
+        driver.apply(HOLD, {})
+        server.forced = -3000
+        advance(5)
+        for step in range(20):
+            server.forced = -0x80000000 if step % 2 else -3000
+            advance(11)
+            if step < 12:
+                driver.apply(HOLD, {})
+        fails(driver, HOLD, 'readback_mismatch')
+
+
+@pytest.mark.parametrize('values', [{30014: 0xFFFF}, {30085: 0xFFFF}, {30085: 0xFFFF, 30014: 960}])
+def test_a_missing_state_of_charge_or_upper_limit_does_not_end_every_check(values):
+    with controlled(solar=0) as (driver, server, advance):
+        driver.apply(CHARGE, {})
+        server.inputs.update(values)
+        server.forced = 0
+        advance(5)
+        advance(plugin.START_S)
+        if values.get(30014) == 960:
+            # Nearly full: little power is normal.
+            driver.apply(CHARGE, {})
+            assert server.holdings[40029] == 1
+        else:
+            with pytest.raises(GridChargeUnavailable):
+                driver.apply(CHARGE, {})
+
+
+def test_a_charge_is_not_judged_without_a_battery_power():
+    with controlled(solar=0) as (driver, server, advance):
+        driver.apply(CHARGE, {})
+        server.forced = 0
+        advance(5)
+        server.forced = -0x80000000
+        advance(plugin.START_S)
+        driver.apply(CHARGE, {})
+        assert server.holdings[40029] == 1
+
+
+@pytest.mark.parametrize('soc', [500, 990])
+def test_a_battery_that_discharges_despite_a_charge_is_noticed_also_when_nearly_full(soc):
+    with controlled(solar=0) as (driver, server, advance):
+        server.inputs[30014] = soc
+        driver.apply(CHARGE, {})
+        server.forced = -2000
+        advance(5)
+        advance(plugin.START_S)
+        with pytest.raises(GridChargeUnavailable):
+            driver.apply(CHARGE, {})
+        assert server.holdings[40029] == 0
+
+
+def test_an_end_of_the_charge_the_device_refuses_leaves_the_command_unconfirmed():
+    with controlled(solar=0) as (driver, server, _):
+        driver.apply(CHARGE, {})
+        server.refused[40029, 0] = 4
+        for _ in range(3):
+            fails(driver, HOLD, 'rejected')
+        release_fails(driver, 'rejected')
+        server.refused.clear()
+        assert sent(server, driver, HOLD)[:1] == [(40029, 0)] and server.battery <= 0
+
+
+@pytest.mark.parametrize('cycle', [2.6, 11])
+def test_every_deadline_holds_with_the_cycles_of_a_real_home_assistant(cycle):
+    with controlled(solar=0, house=3000) as (driver, server, advance):
+        driver.apply(CHARGE, {})
+        for _ in range(int(600 / cycle)):
+            driver.apply(CHARGE, {})
+            advance(cycle)
+        server.writes.clear()
+        server.forced = 0
+        seconds = 0
+        with pytest.raises(GridChargeUnavailable):
+            while True:
+                driver.apply(CHARGE, {})
+                advance(cycle)
+                seconds += cycle
+        assert plugin.START_S <= seconds <= plugin.START_S + 2 * cycle
+        server.forced = None
+        driver.apply(HOLD, {})
+        driver.release({})
+        waited = 0
+        while driver.limits_held:
+            advance(cycle)
+            waited += cycle
+        assert plugin.SETTLE_S <= waited <= plugin.SETTLE_S + 2 * cycle
+
+
+@pytest.mark.parametrize('remembered', [True, False])
+def test_nothing_is_sent_again_after_the_release_while_something_else_drives_the_battery(remembered):
+    with controlled(solar=0) as (driver, server, advance):
+        driver.apply(HOLD, {})
+        if not remembered:
+            driver.held_settings = {}
+        server.ignored[40034] = 1
+        driver.release({})
+        server.write(40031, [5])
+        server.write(40029, [1])
+        server.writes.clear()
+        for _ in range(4):
+            advance(plugin.SETTLE_S)
+        assert not server.writes and driver.limits_held is True
+        # Its end is what the limits of the user have waited for.
+        server.write(40029, [0])
+        given_back(driver, advance)
+        assert server.limit(40034) == 9000
+
+
+def test_a_repetition_after_the_release_whose_answer_gets_lost_is_sent_again_at_once_and_does_not_count():
+    with controlled(solar=0) as (driver, server, advance):
+        driver.apply(HOLD, {})
+        server.ignored[40034] = 1
+        driver.release({})
+        server.refused[40034] = 'lost'
+        server.ignored[40034] = 100
+        advance(plugin.SETTLE_S)
+        for _ in range(10):
+            advance(5)
+        server.refused.clear()
+        server.ignored.clear()
+        advance(5)
+        assert server.limit(40034) == 9000 and driver.record.tries[40034] == 1
+
+
+def test_a_limit_the_user_raises_after_the_release_is_not_measured_against_the_former_one():
+    with controlled(holdings={40162: 1, 40035: 2000}, solar=0, house=5000) as (driver, server, advance):
+        driver.apply(HOLD, {})
+        given_back(driver, advance)
+        assert server.limit(40034) == 2000
+        server.write(40034, [0, 9000])
+        for _ in range(40):
+            advance(5)
+        driver.apply(FREE, {})
+        assert driver.deviation is None
+
+
+def test_a_fault_also_stops_what_is_left_of_a_command():
+    with controlled(solar=0) as (driver, server, _):
+        server.refused[40162, 1] = 4
+        fails(driver, HOLD, 'rejected')
+        server.refused.clear()
+        server.writes.clear()
+        server.inputs[30051] = 2
+        fails(driver, HOLD, 'storage_fault')
+        assert not server.writes
+
+
+def test_another_control_that_takes_over_while_the_end_of_a_charge_is_missing_is_left_alone():
+    with controlled(solar=0) as (driver, server, advance):
+        driver.apply(CHARGE, {})
+        server.ignored[40029] = 1
+        driver.apply(HOLD, {})
+        advance(plugin.SETTLE_S)
+        assert 40029 not in driver.record.sent
+        server.write(40031, [5])
+        server.writes.clear()
+        fails(driver, HOLD, 'forcible_foreign')
+        assert not server.writes and server.holdings[40029] == 1

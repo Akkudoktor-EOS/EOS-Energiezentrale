@@ -12,7 +12,7 @@ PLANT = 247
 # Input registers of a made-up SigenStor with 16 kWh, 8 kW charging and 9 kW discharging; numbers as in the
 # maker's document: operating mode, grid sensor, grid state, state of charge, powers available at the moment,
 # rated powers and capacity, highest and lowest allowed state of charge.
-INPUTS = {30003: 0, 30004: 1, 30009: 0, 30014: 500, 30048: 8000, 30050: 9000, 30069: 8000, 30071: 9000,
+INPUTS = {30003: 0, 30004: 1, 30009: 0, 30014: 500, 30048: 8000, 30050: 9000, 30051: 1, 30069: 8000, 30071: 9000,
           30084: 1600, 30085: 1000, 30086: 50}
 # Holding registers: Remote EMS and its mode, limits for charging and discharging, limits in every mode.
 HOLDINGS = {40029: 0, 40030: 0, 40031: 0, 40032: 0, 40033: 8000, 40034: 0, 40035: 9000, 40162: 0}

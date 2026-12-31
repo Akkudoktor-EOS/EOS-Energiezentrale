@@ -17,6 +17,7 @@ a restart, and what is left of an own command is ended first.
 from math import floor
 from time import monotonic
 
+from ._transport.command_record import CommandRecord, Shown
 from ._transport.modbus_device import ModbusDevice, connection_fields, refused
 from ._transport.modbus_tcp import ModbusError, register_value
 from ..sdk import (
@@ -30,7 +31,9 @@ from ..sdk import (
 STATUS, STATUS_COUNT = 30003, 36
 MODE, GRID_SENSOR, GRID, GRID_STATE, LEVEL, AC_POWER, PV_POWER, BATTERY_POWER = (
     30003, 30004, 30005, 30009, 30014, 30031, 30035, 30037)
-AVAILABLE, RATED_POWER, CAPACITY, HIGHEST_SOC = 30047, 30068, 30083, 30085
+AVAILABLE, PLANT_STATE, RATED_POWER, CAPACITY, HIGHEST_SOC = 30047, 30051, 30068, 30083, 30085
+# States of the plant in which it takes no new command: fault, shut down, abnormal surroundings.
+FAULTS = (2, 3, 7)
 # Holding registers: Remote EMS on or off and its mode; limits of the battery in W; limits in every mode on or off.
 REMOTE, REMOTE_MODE, MAX_CHARGE, MAX_DISCHARGE, LIMITS_ACTIVE = 40029, 40031, 40032, 40034, 40162
 SETTINGS = {REMOTE:'remote_mode',REMOTE_MODE:'operating_mode',MAX_CHARGE:'max_charge_power',
@@ -89,7 +92,8 @@ class SigenergyConnection(ModbusDevice):
     def __init__(self,values):
         super().__init__(values,pause=PAUSE_S)
         self.capacity_wh=self.rated=None
-        self.mode=self.supply=None
+        # Operating mode; whether the house has the grid, as told by the last look and as told last at all.
+        self.mode=self.told=self.supply=None
         self.shown=None
 
     def solid(self,read,address,count,stage):
@@ -122,8 +126,8 @@ class SigenergyConnection(ModbusDevice):
         data=self.inputs(STATUS,STATUS_COUNT,'telemetry')
         if not any(data): self.unread('telemetry',STATUS,STATUS_COUNT)
         self.mode=data[MODE-STATUS]
-        # What the device told last goes on until it tells another: without a state control would pause.
-        self.supply={0:'grid',1:'backup',2:'backup'}.get(data[GRID_STATE-STATUS],self.supply)
+        self.told={0:'grid',1:'backup',2:'backup'}.get(data[GRID_STATE-STATUS])
+        self.supply=self.told or self.supply
         return data
 
     def read(self,now):
@@ -150,6 +154,12 @@ class SigenergyConnection(ModbusDevice):
         if watts is None:
             for key in ('battery_charge','battery_discharge'): self.problem(key,BATTERY_POWER,2)
         return soc,watts,{key:Measurement(value,now if value is not None else None) for key,value in values.items()}
+
+    def check_state(self):
+        """Refuse a new command while the plant reports a fault."""
+        state=self.solid(self.inputs,PLANT_STATE,1,'plant_state')
+        if state is not None and state[0] in FAULTS:
+            self.fail('plant_state',PLANT_STATE,'The plant reports a fault','storage_fault')
 
     def settings(self,max_age=0):
         """The settings as the device shows them (register -> value)."""
@@ -195,22 +205,20 @@ class SigenergyModbus(BatteryDriver):
         # Grid charging is declared, so that a planned one holds the charge instead of ending control.
         self.features=BatteryFeatures(self.enabled,self.enabled,self.enabled)
         self.grid_charge=self.enabled and values['grid_charge_supported']
-        # Settings the device has acknowledged (register -> value) and when the last one was sent; from when on they
-        # are compared with those it shows, and how often they were sent again for that.
-        self.sent={}
-        self.sent_at=self.compare_at=None
-        self.repeats=0
-        # What the device showed before the first command and every limit sent since: it may go on showing those.
-        # None after a restart, when that is not known: then it may be any value.
-        self.ours=None
+        # What was sent, what of it the device has acknowledged and shown, and since when (register -> value); from when
+        # on that is compared with what it shows.
+        self.record=CommandRecord(SETTLE_S,lambda: monotonic())
+        self.compare_at=None
         # The own settings are sent; the mark stays until the device shows them.
         self.released=False
         # Limits the device refused to raise: from which value on and until when they are left alone, refused how often.
         self.postponed={}
-        # Power of a charge from the grid in effect; when its end was sent and how often again.
+        # Power of a charge from the grid in effect.
         self.charging=None
-        self.stopped_at=None
-        self.stops=0
+        # Whether the house has the grid and when the device told that last.
+        self.supply=None
+        # Whether the plant was asked for a fault since the present command began.
+        self.asked=False
         # Battery power and state of charge last read. Since when the power does not follow the command, and
         # whether the limits were sent once more for that; attempts to charge without effect.
         self.seen=(None,None)
@@ -232,6 +240,11 @@ class SigenergyModbus(BatteryDriver):
         return SETTINGS[REMOTE] in self.held_settings
 
     @property
+    def _remembered(self):
+        """Whether it is known what the device had before the first command, and so whether a charge was running."""
+        return all(SETTINGS[address] in self.held_settings for address in (*LIMITS,LIMITS_ACTIVE))
+
+    @property
     def grid_charge_available(self):
         return (self.grid_charge and (self.retry_at is None or monotonic()>=self.retry_at)
                 and (self._own_charge or self.connection.mode in (None,SELF_CONSUMPTION)))
@@ -246,9 +259,10 @@ class SigenergyModbus(BatteryDriver):
         charge=max(0,watts) if watts is not None else None
         discharge=max(0,-watts) if watts is not None else None
         stamp=now if watts is not None else None
-        supply=PowerSupplyReading(self.connection.supply,now) if self.connection.supply else None
+        # A state that disappears is not told again and again: the last one grows old.
+        if self.connection.told: self.supply=PowerSupplyReading(self.connection.told,now)
         return BatteryReading(soc,charge,discharge,now if soc is not None else None,stamp,stamp,measurements,
-                              power_supply=supply)
+                              power_supply=self.supply)
 
     def nameplate(self):
         """Size and rated powers of the battery and whether a sensor measures the grid."""
@@ -285,12 +299,14 @@ class SigenergyModbus(BatteryDriver):
     def _watch(self,watts,soc):
         """Note since when the battery power does not follow the command."""
         self.seen=(watts,soc)
+        # Without a value nothing is known, neither good nor bad.
+        if watts is None: return
         kind=None
-        if watts is not None and self.charging is not None:
+        if self.charging is not None:
             if abs(watts-self.charging)<=EFFECT_MARGIN_W: self.failures=0
             else: kind='charge'
-        elif watts is not None and self.sent.get(LIMITS_ACTIVE)==1 and not self.released:
-            charge,discharge=(self.sent.get(address,1000000) for address in LIMITS)
+        elif self.record.sent.get(LIMITS_ACTIVE)==1 and not self.released:
+            charge,discharge=(self.record.sent.get(address,1000000) for address in LIMITS)
             if not -discharge-EFFECT_MARGIN_W<=watts<=charge+EFFECT_MARGIN_W: kind='excess'
         if kind is None: self.deviation,self.repeated=None,False
         elif self.deviation is None or self.deviation[0]!=kind: self.deviation=(kind,monotonic())
@@ -305,47 +321,54 @@ class SigenergyModbus(BatteryDriver):
         Only an earlier value counts as late: any other was set by the user or another control. After a release
         the mark ends here, so that nothing the device shows late is ever taken for a setting of the user.
         """
-        since=self.compare_at
-        if since is None or monotonic()<since: return
+        due=self.compare_at
+        if due is None or monotonic()<due: return
+        connection,record=self.connection,self.record
         try:
-            shown=self.connection.settings()
-            meant=self._own_settings() if self.released else {
-                address:self.sent[address] for address in (*LIMITS,LIMITS_ACTIVE) if address in self.sent}
-            late=[address for address,value in meant.items() if shown[address]!=value and self._is_ours(address,shown)]
-            if self.released and self._own_charge and shown[REMOTE]==1 and self._is_ours(REMOTE_MODE,shown):
-                meant[REMOTE]=0
-                late.append(REMOTE)
-            self._note(late and self.repeats>=REPEATS,now)
-            if not late: self._confirmed()
-            elif self._may_repeat():
-                for address in late: self.sent.pop(address,None)
-                if self.released:
-                    for address in late: self._put(address,meant[address])
-            else: self.compare_at=monotonic()+SETTLE_S
+            shown=dict(connection.settings())
+            # The operating mode tells as well that a charge has not ended.
+            if connection.mode==REMOTE_EMS: shown[REMOTE]=1
+            drives=self._drives(shown)
+            if drives=='other' and self.released and self._own_charge: self._forget_charge()
+            late,again=record.compare(shown)
+            if self._own_charge and self.charging is None and record.sent.get(REMOTE)==0 and REMOTE not in record.open:
+                # Its end is proven: from now on such a charge is another one.
+                self._forget_charge()
+                late=[address for address in late if address in record.open]
+            # A running charge is looked at with every command; one ended at the device is not started again.
+            if self.charging is not None: late=[address for address in late if address in LIMITS]
+            self._note(any(record.tries.get(address,0)>=REPEATS for address in late),now)
+            # After a release nothing is sent, nor counted as sent, while something else drives the battery.
+            if drives in (None,'own'):
+                given_up=[address for address in late if not self._may_repeat(address)]
+                for address in late:
+                    if address not in given_up: record.retry(address)
+                if self.released: self._send_again(record.open-record.sent.keys()-set(given_up))
+            if self.released and not record.open: return self._confirmed()
+            self.compare_at=again
         except OSError:
             # The measurements are complete; compared again with the next ones.
-            self.connection.diagnostics['failure']=None
-            if monotonic()-since>=UNREAD_S: self._note(True,now)
+            connection.diagnostics['failure']=None
+            if monotonic()-due>=UNREAD_S: self._note(True,now)
 
-    def _is_ours(self,address,shown):
-        """Whether the device shows a value of this plugin, or one from before its first command."""
-        if address==REMOTE_MODE: return shown[address] in (*WRITABLE[address],self.held_settings.get(SETTINGS[address]))
-        return self.ours is None or shown[address] in self.ours[address]
+    def _may_repeat(self,address):
+        """Whether a setting that does not show may be sent once more by now."""
+        if self.record.tries.get(address,0)<REPEATS: return True
+        # After a release never again: the user may have set the value meanwhile.
+        return not self.released and monotonic()-self.record.at[address]>=LATE_S
+
+    def _send_again(self,addresses):
+        """After a release: what was not carried out, and what got no answer."""
+        for address in sorted(addresses,reverse=True):
+            try: self._put(address,self.record.meant[address])
+            except ModbusError as error:
+                if not refused(error): raise
 
     def _confirmed(self):
-        self.compare_at,self.repeats=None,0
-        if not self.released: return
+        """The device has its own settings again."""
         self.hold_limits(False)
-        self.sent.clear()
-        self.released=False
-
-    def _may_repeat(self):
-        """Whether settings that do not show may be sent once more by now; counts that."""
-        if self.repeats>=REPEATS:
-            # After a release never again: the user may have set the value meanwhile.
-            if self.released or monotonic()-self.sent_at<LATE_S: return False
-        self.repeats=min(self.repeats+1,REPEATS)
-        return True
+        self.record.sent.clear()
+        self.released,self.compare_at=False,None
 
     def _note(self,failing,now):
         """One notice while a limit stays unconfirmed; it ends when it is confirmed."""
@@ -356,16 +379,14 @@ class SigenergyModbus(BatteryDriver):
 
     def _put(self,address,value):
         """Write one setting unless the device has acknowledged this value already."""
-        if self.sent.get(address)==value: return
-        if self.ours is not None: self.ours[address].add(value)
-        before=self.sent.pop(address,None)
-        self.sent_at=monotonic()
-        self.compare_at=self.sent_at+SETTLE_S
-        try: self.connection.command(address,value)
-        except ModbusError as error:
-            if refused(error) and before is not None: self.sent[address]=before
-            raise
-        self.sent[address]=value
+        if self.compare_at is None and self.record.sent.get(address)!=value: self.compare_at=monotonic()+SETTLE_S
+        self.record.put(address,value,self.connection.command,refused)
+
+    def _check_state(self,address,value):
+        """No new command while the plant reports a fault; asked once, and only if the command changes something."""
+        if self.asked or self.record.sent.get(address)==value: return
+        self.connection.check_state()
+        self.asked=True
 
     def _offer(self,address,value,raised):
         """Write a limit. A raise the device refuses is no failure: the battery stays limited further than asked for."""
@@ -373,16 +394,17 @@ class SigenergyModbus(BatteryDriver):
         if value>=least and monotonic()<until: return
         # A lower limit in between is raised again at once.
         self.postponed.pop(address,None)
+        self._check_state(address,value)
         try: return self._put(address,value)
         except ModbusError as error:
             if not (raised and refused(error)): raise
         # At least what the battery takes at the moment.
         takes=self.connection.available()[LIMITS.index(address)]
-        if self.sent.get(address,0)<takes<value:
+        if self.record.sent.get(address,0)<takes<value:
             try: self._put(address,takes)
             except ModbusError as error:
                 if not refused(error): raise
-        pause=REFUSED_S if 0<takes<=self.sent.get(address,0) else min(REFUSED_MOST_S,tries*REFUSED_STEP_S)
+        pause=REFUSED_S if 0<takes<=self.record.sent.get(address,0) else min(REFUSED_MOST_S,tries*REFUSED_STEP_S)
         self.postponed[address]=(value,monotonic()+pause,tries+1)
 
     def _remember(self,own,*,charge=False):
@@ -391,43 +413,55 @@ class SigenergyModbus(BatteryDriver):
         The mark also tells that a charge is running, and the mode of Remote EMS the device may still show for it.
         """
         shown=self.connection.settings(SETTINGS_MAX_AGE_S)
-        if self.limits_held is False: self.ours={address:{value} for address,value in shown.items()}
+        if self.limits_held is False: self.record.start(shown)
         if charge: own={**own,REMOTE:0,REMOTE_MODE:shown[REMOTE_MODE]}
         self.hold_limits(True,{SETTINGS[address]:value for address,value in own.items()})
 
+    def _drives(self,shown):
+        """Who drives the battery by Remote EMS: None, 'own', 'other', or 'unknown' if a charge may be our own."""
+        if not shown[REMOTE]: return None
+        if self.limits_held is not False and not self._remembered: return 'unknown'
+        modes=(*WRITABLE[REMOTE_MODE],self.held_settings.get(SETTINGS[REMOTE_MODE]))
+        own=self._own_charge and shown[REMOTE_MODE] in modes and self.record.knows(MAX_CHARGE,shown[MAX_CHARGE])
+        return 'own' if own else 'other'
+
+    def _check_access(self,shown=None):
+        """The one check before anything is sent: by a command, by the release and after a restart.
+
+        What another control has set is never written over, and what nobody can tell is left as it is; the mark stays.
+        """
+        drives=self._drives(shown or self.connection.settings())
+        if drives in (None,'own'): return
+        if drives=='unknown':
+            self.connection.fail('operating_mode',REMOTE_MODE,'Unknown whose charge is running','power_limits_invalid')
+        # It may have changed any setting.
+        self.record.sent.clear()
+        if self._own_charge: self._forget_charge()
+        self.connection.fail('operating_mode',REMOTE_MODE,'The battery is driven by another control','forcible_foreign')
+
     def _check_mode(self):
         """Finish an own charge; refuse to command a battery that something else drives."""
-        connection=self.connection
+        connection,record=self.connection,self.record
+        # The first command after a restart: the address may lead to another plant by now.
+        if self.limits_held is not False and not record.at: self._check_access()
         if self.charging is not None: return
         if self._own_charge:
-            if self.stopped_at is None:
-                # From before a restart of Home Assistant.
-                if not self._taken_over(): return self._stop_charging()
-            elif monotonic()-self.stopped_at<SETTLE_S:
-                if connection.mode!=REMOTE_EMS or not self._taken_over(): return
-            elif connection.mode==REMOTE_EMS:
-                if self.stops>=ATTEMPTS-1:
+            if REMOTE not in record.sent:
+                # From before a restart, or its end was not carried out.
+                if record.tries.get(REMOTE,0)>=ATTEMPTS:
                     connection.fail('operating_mode',MODE,'The charge from the grid does not end','readback_mismatch')
-                for address in (REMOTE,REMOTE_MODE): self.sent.pop(address,None)
-                self._stop_charging()
-                self.stops+=1
-                return
-            self._forget_charge()
-        if connection.mode==REMOTE_EMS:
-            connection.fail('operating_mode',MODE,'The battery is driven by another control','forcible_foreign')
+                self._check_access()
+                return self._stop_charging()
+            if connection.mode==REMOTE_EMS: return self._check_access()
+            return
+        if connection.mode==REMOTE_EMS: self._check_access({**connection.settings(),REMOTE:1})
         if connection.mode not in USER_MODES:
             connection.fail('operating_mode',MODE,'The operating mode does not fit','storage_mode')
 
-    def _taken_over(self):
-        """Whether Remote EMS is on with a mode that is not from the charge of this plugin."""
-        shown=self.connection.settings()
-        return shown[REMOTE]==1 and not self._is_ours(REMOTE_MODE,shown)
-
     def _forget_charge(self):
-        self.charging=self.stopped_at=self.deviation=None
-        self.stops=0
-        for address in (REMOTE,REMOTE_MODE): self.sent.pop(address,None)
-        self._remember({address:self.held_settings[SETTINGS[address]] for address in (*LIMITS,LIMITS_ACTIVE)})
+        self.charging=self.deviation=None
+        self.record.drop(REMOTE,REMOTE_MODE)
+        self._remember(self._own_settings())
 
     def _check_grid_charge(self):
         if self.grid_charge_available: return
@@ -438,14 +472,15 @@ class SigenergyModbus(BatteryDriver):
     def _charge(self,watts):
         """Charge the battery with ``watts``, from PV first and the rest from the grid."""
         shown=self.connection.settings()
-        self._leave_to_others(shown)
+        self._check_access(shown)
         if self._deviates('charge',START_S): self._judge_charge(shown)
-        before=self.sent.get(MAX_CHARGE)
-        if self.charging is None: self._remember(self._own_settings(SETTINGS_MAX_AGE_S),charge=True)
+        before=self.record.sent.get(MAX_CHARGE)
         # Less at once: the import limit may be what asks for it.
-        elif before is not None and 0<=watts-before<STEP_W: watts=before
+        if self.charging is not None and before is not None and 0<=watts-before<STEP_W: watts=before
+        self._check_state(*(REMOTE,1) if self.charging is None else (MAX_CHARGE,watts))
+        if self.charging is None: self._remember(self._own_settings(SETTINGS_MAX_AGE_S),charge=True)
         # From here on the device may charge, even if its answer gets lost.
-        self.charging,self.stopped_at,self.stops,self.released=watts,None,0,False
+        self.charging,self.released=watts,False
         try:
             # The old mode comes into effect with Remote EMS, so that is switched on last.
             for address,value in ((MAX_CHARGE,watts),(REMOTE_MODE,CHARGE),(REMOTE,1)): self._put(address,value)
@@ -454,24 +489,16 @@ class SigenergyModbus(BatteryDriver):
             self._stop_charging()
             self._give_up_charging('The device refuses to charge from the grid')
 
-    def _leave_to_others(self,shown):
-        """Refuse to charge while Remote EMS is on with settings that are not from this plugin."""
-        own=self._own_charge
-        if not shown[REMOTE]: return
-        if own and all(self._is_ours(address,shown) for address in (REMOTE_MODE,MAX_CHARGE)): return
-        if own:
-            self.sent.pop(MAX_CHARGE,None)
-            self._forget_charge()
-        self.connection.fail('operating_mode',REMOTE_MODE,'Another control has taken over','forcible_foreign')
-
     def _judge_charge(self,shown):
         """The battery power does not match the charge: find out why, and end it unless that is harmless."""
         watts,soc=self.seen
-        highest=self.connection.inputs(HIGHEST_SOC,1,'battery_ratings')[0]/10
-        idle=watts<IDLE_W and soc is not None and soc<highest-NEARLY_FULL
-        carried_out=(shown[REMOTE],shown[REMOTE_MODE],shown[MAX_CHARGE])==(1,CHARGE,self.sent.get(MAX_CHARGE))
-        # It may show late.
-        if monotonic()-self.sent_at>=SETTLE_S and not carried_out or idle or watts>self.charging+EFFECT_MARGIN_W:
+        if watts is None: return
+        highest=bounded(self.connection.inputs(HIGHEST_SOC,1,'battery_ratings')[0]/10,0,100) or 100
+        # A nearly full battery takes little power, but it does not discharge.
+        idle=watts<IDLE_W and (soc is None or soc<highest-NEARLY_FULL) or watts<-IDLE_W
+        not_carried_out=any(self.record.judge(address,shown[address]) is Shown.LATE
+                            for address in (REMOTE,REMOTE_MODE,MAX_CHARGE))
+        if not_carried_out or idle or watts>self.charging+EFFECT_MARGIN_W:
             self._stop_charging()
             self._give_up_charging('The battery does not follow the charging command')
         # A cold or nearly full battery takes less than it is offered.
@@ -491,7 +518,6 @@ class SigenergyModbus(BatteryDriver):
             if not refused(error): raise
         self._put(REMOTE,0)
         self.charging=self.deviation=None
-        self.stopped_at=monotonic()
 
     def _limit(self,charge,discharge):
         """Set the limits in W; unchanged ones and small changes are not written."""
@@ -503,12 +529,13 @@ class SigenergyModbus(BatteryDriver):
         if not self.limits_held: self._remember(own)
         self.released=False
         if self._deviates('excess',REPEAT_S) and not self.repeated:
-            self.sent.clear()
+            self.record.sent.clear()
             self.repeated=True
         for address,watts,cap in zip(LIMITS,(charge,discharge),self._caps(own)):
-            value,before=min(watts,cap),self.sent.get(address)
+            value,before=min(watts,cap),self.record.sent.get(address)
             if before is not None and abs(value-before)<STEP_W and value not in (0,cap): continue
             self._offer(address,value,value>=(cap if before is None else before))
+        self._check_state(LIMITS_ACTIVE,1)
         self._put(LIMITS_ACTIVE,1)
 
     def _left_blocked(self):
@@ -517,12 +544,17 @@ class SigenergyModbus(BatteryDriver):
         return shown[LIMITS_ACTIVE]==1 and any(shown[address]<STEP_W for address in LIMITS)
 
     def _give_back(self):
-        """End an own charge and write back what the device had before."""
-        if not self.limits_held: return
+        """End an own charge and write back what the device had before; nothing without a command of this plugin."""
+        if self.limits_held is False or self.released: return
+        shown=self.connection.settings()
+        if self.limits_held is None:
+            # The marks cannot be read. Limits that are not in effect need no release; others may be the user's own.
+            if not shown[REMOTE] and not shown[LIMITS_ACTIVE]: return self.hold_limits(False)
+            self.connection.fail('power_limits',LIMITS_ACTIVE,'Unknown whether limits are still set',
+                                 'power_limits_invalid')
+        self._check_access(shown)
         own=self._own_settings()
-        if self._own_charge:
-            if self.charging is None and self.stopped_at is None and self._taken_over(): self._forget_charge()
-            else: self._stop_charging()
+        if self._own_charge: self._stop_charging()
         failure=None
         for address in (*LIMITS,LIMITS_ACTIVE):
             try: self._put(address,own[address])
@@ -537,8 +569,10 @@ class SigenergyModbus(BatteryDriver):
     def _apply(self,command,states):
         connection=self.connection
         connection.identity()
-        # A charge takes the battery over: whether something else drives it must not be known from before.
-        if connection.mode is None or command.mode=='grid_charge' and self.charging is None: connection.telemetry()
+        self.asked=False
+        # A charge is never started or raised by what is known from before.
+        more=command.mode=='grid_charge' and (self.charging is None or command.charge_w>self.charging)
+        if connection.mode is None or more: connection.telemetry()
         if connection.supply=='backup':
             self._give_back()
             connection.fail('grid_state',GRID_STATE,'The house runs on backup power','backup_operation')
@@ -557,7 +591,7 @@ class SigenergyModbus(BatteryDriver):
     @plugin_operation('release')
     def _release(self,states):
         """Back to the settings of the user; without a command of this plugin nothing is written."""
-        if not self.limits_held or self.released: return
+        if self.limits_held is False or self.released: return
         self.connection.identity()
         self._give_back()
 
