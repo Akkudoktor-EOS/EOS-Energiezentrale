@@ -21,10 +21,11 @@ TRANSPORT_REASONS = frozenset({'rejected', 'not_acknowledged', 'readback_mismatc
 DEVICE_STATE_REASONS = frozenset({'device_identity', 'telemetry_missing', 'storage_mode', 'forcible_foreign',
                                   'power_limits_invalid', 'remote_block_unreadable', 'ess_service_missing',
                                   'write_access_missing', 'storage_unsupported', 'storage_fault',
-                                  'battery_not_following'})
-# Those that can end on their own, e.g. a service of the device that starts late or a fault that clears: control
+                                  'battery_not_following',
+                                  'limit_not_returnable'})
+# Those that can end on their own, e.g. a service of the device that starts late or a fault that clears or a battery too cold: control
 # pauses with the cause as its notice and checks again, as for an unreachable device.
-AWAITED_REASONS = frozenset({'ess_service_missing', 'storage_fault'})
+AWAITED_REASONS = frozenset({'ess_service_missing', 'storage_fault', 'limit_not_returnable'})
 FIELDS = frozenset({'target_soc', 'pv_target_soc', 'reserve_w', 'regulation_interval_s',
     'battery_min_soc', 'battery_max_soc', 'battery_pv_min_soc', 'battery_pv_wait_s', 'battery_pv_surplus_w',
     'pv', 'fast', 'battery_pv_support', 'battery_pv_start', 'phase_auto', 'fixed_phases', 'schedule', 'departure',
