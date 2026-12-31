@@ -16,6 +16,7 @@ wird die Tabelle angepasst.
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
+| SOFAR HYD hybrid inverter / Modbus TCP | `sofar_modbus` | Emulator | Hardwaretest steht aus |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
 | OCPP 1.6J – direct connection | `ocpp` | Emulator | Kein Hardwaretest dokumentiert |
@@ -118,6 +119,7 @@ kein Notstromnachweis.
 - **Victron GX direkt:** Register 826 (`/Ac/ActiveIn/Source`) liefert
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
+- **SOFAR HYD:** Betriebszustand 3 (0x0404) gilt als Notstrombetrieb, jeder andere als Netzbetrieb.
 - **Andere Systeme oder explizite Quelle:** Unter **Messwerte des Hauses** kann ein
   optionaler Notstromstatus aus `binary_sensor` oder `sensor` gewählt werden.
   Die Felder für aktiven/inaktiven Zustand legen die Zuordnung fest
@@ -812,6 +814,115 @@ Steuerung stammen aus Projekten wie evcc und Nutzerberichten, nicht aus einer SM
 Implementierung ist mit einem lokalen Geräteemulator geprüft. An einem Sunny Tripower Smart
 Energy (STP10.0-3SE-40) wurden Messwerte, Entladesperre, Entladegrenze, Netzladen und Freigabe
 jeweils kurz geprüft. Ein Dauerbetrieb und die anderen Bauarten stehen aus.
+
+## SOFAR HYD über Modbus TCP
+
+Das Plugin `sofar_modbus` liest SOFAR-Hybridwechselrichter mit Akku (HYD 5…20K-3PH und
+HYD 3…6K-EP) direkt vom Gerät. Auf Wunsch begrenzt es Laden und Entladen des Akkus und lädt ihn,
+getrennt erlaubt, aus dem Netz. Ab Werk ist beides aus, dann schreibt es keine Register.
+
+**Stand:** Bisher nur mit einem Geräteemulator geprüft, noch an keinem echten Gerät. Die
+Steuerung erst einschalten, wenn die Messwerte mit der Anzeige des Wechselrichters übereinstimmen.
+
+**Voraussetzungen**
+
+- Ein Hybridwechselrichter mit SOFARs Registerkarte „General“. Das Plugin erkennt ihn an der
+  Seriennummer und daran, dass er Akkuregister anbietet; sonst liest es keine Messwerte
+  (`device_identity`). Ältere Geräte mit anderer Registerkarte (ME3000SP, frühe HYD-ES) und reine
+  PV-Wechselrichter gehen nicht. Baugleiche Geräte von Azzurro/ZCS sollten gehen, geprüft ist das nicht.
+- RS485 am COM-Anschluss des Wechselrichters mit einem Gateway, das Modbus TCP spricht (Vorgabe des
+  Wechselrichters: 9600 Baud, 8N1). Sticks, die nur Solarman V5 (Port 8899) sprechen, gehen nicht.
+  Der LAN-Stick LSE-3 bestätigt Schreibbefehle nach den Angaben freier Projekte nicht der Norm entsprechend; damit
+  ist nur Lesen zu erwarten.
+- **Nur ein Programm am Anschluss:** Freie Projekte berichten, dass der Wechselrichter nur eine Verbindung
+  zugleich bedient. Die Home-Assistant-Integration `sofar`, evcc oder ein anderes Programm am selben
+  Anschluss vorher ausschalten.
+- Ein Netzzähler oder Stromwandler, den der Wechselrichter kennt. Ohne ihn fehlen Netz- und Hauswerte,
+  und er kann nicht auf Eigenverbrauch regeln.
+- Laufen mehrere Wechselrichter im Verbund, den Hauptwechselrichter (Master) eintragen. Das Plugin prüft
+  das nicht und sieht nur die Werte dieses einen Geräts.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Gateways. |
+| `port` | Modbus-TCP-Port, Vorgabe 502. |
+| `unit_id` | Modbus-Adresse des Wechselrichters, Vorgabe 1. |
+| `grid_meter_enabled` | Netz- und Hauswerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+| `remote_control` | Steuerung erlauben, Vorgabe aus. |
+| `grid_charge_supported` | Nur mit `remote_control`: Laden aus dem Netz erlauben, Vorgabe aus. |
+
+Die Einrichtung fragt zuerst die Adresse und liest dann die Nennleistung und, bei genau einem Akku mit
+eingetragener Nennspannung, seine Größe. Die Größe hat der Installateur am Gerät eingetragen; bitte prüfen.
+
+**Messwerte**
+
+| Wert | Register |
+| --- | --- |
+| PV-Leistung | Summe der vorhandenen Eingänge, 0x0586 und je drei weiter |
+| AC-Leistung | Betrag von 0x0485, Richtung aus PV- und Akkuleistung |
+| Netzleistung | 0x0488 mit umgekehrtem Vorzeichen (SOFAR zählt Einspeisung positiv) |
+| Ladestand | 0x0608; bei mehreren Akkus der Mittelwert aller Eingänge |
+| Akkuleistung | 0x0606; bei mehreren Akkus die Summe |
+| Betriebszustand | 0x0404; 3 gilt als Notstrombetrieb |
+
+- SOFARs Dokument widerspricht sich beim Vorzeichen der AC-Leistung. Das Plugin nimmt deshalb nur den Betrag:
+  Liefert die PV mehr, als der Akku lädt, gibt der Wechselrichter ab, sonst nimmt er auf.
+- Der Mittelwert des Ladestands stimmt nur für gleich große Akkus.
+- Hausverbrauch ist AC-Leistung plus Netzbezug; bis −200 W gilt die Summe als 0 W. Speist ein weiterer
+  Erzeuger ein, gehört er als eigener PV-Wechselrichter in die Geräteliste.
+
+**Steuerung** (`remote_control`)
+
+Das Plugin nutzt den Passiv-Modus von SOFAR (0x1110 = 3). Darin regelt der Wechselrichter weiter selbst auf
+0 W am Netzanschluss und hält die Akkuleistung zwischen einem kleinsten und einem größten Wert
+(0x1187 bis 0x118C):
+
+| Befehl | Wirkung |
+| --- | --- |
+| Volle Leistung in beide Richtungen | Eigenverbrauch (0x1110 = 0), kein Passiv-Modus |
+| Grenzen | Akkuleistung zwischen −Entladegrenze und +Ladegrenze, höchstens die Nennleistung |
+| Entladen sperren | Akkuleistung zwischen 0 W und +Ladegrenze, Laden aus PV bleibt möglich |
+| Netzladen | Nur mit `grid_charge_supported`: Akkuleistung fest auf dem Sollwert. Unter 100 W sperrt es nur das Entladen. |
+| Freigabe | Die vorher eingestellten Werte, danach schreibt das Plugin nichts mehr |
+
+- Der Wechselrichter muss auf Eigenverbrauch stehen. Bei jeder anderen Betriebsart (etwa Time of Use) schreibt das
+  Plugin nichts und meldet `storage_mode`. Steht er schon im Passiv-Modus, steuert ihn ein anderes Programm:
+  Dann meldet es `forcible_foreign`.
+- Vor der ersten Änderung merkt sich das Plugin Betriebsart, Zeitlimit und die Werte des Passiv-Modus über einen
+  Neustart hinweg. Bei der Freigabe schreibt es sie zurück, zuerst die Betriebsart. Nimmt das Gerät die Werte des
+  Passiv-Modus außerhalb davon nicht an, bleiben die letzten stehen; sie wirken nur im Passiv-Modus.
+- Geschrieben wird nur bei Änderungen ab 100 W und beim Wechsel von oder auf 0 W. Ob der Wechselrichter diese
+  Einstellungen dauerhaft speichert und wie oft er das verträgt, sagt SOFAR nicht; der Schreibmonitor zählt sie mit.
+- Behält das Gerät einen bestätigten Befehl nicht, sendet ihn das Plugin erneut, beim dritten Mal innerhalb einer
+  Stunde gibt es auf (`forcible_foreign` oder `readback_mismatch`).
+- Ob ein Befehl wirkt, prüft das Plugin an der Akkuleistung: Liegt sie 150 s ohne Unterbrechung mehr als 300 W
+  außerhalb des Bereichs, meldet es `readback_mismatch`.
+
+**Netzladen**
+
+Zwei Nutzer berichten, dass ihr Gerät im Passiv-Modus nicht aus dem Netz geladen hat; eine Ursache ist nicht
+bekannt. Lädt der Akku 180 s lang nicht (unter 95 % Ladestand, Sollwert über 300 W), gilt der Versuch als
+fehlgeschlagen. Danach hält die Steuerung den Ladestand und meldet das. Das Plugin versucht es nach 15 Minuten
+erneut, nach drei Fehlschlägen in Folge erst nach dem Neuladen der Integration. Aus PV-Überschuss lädt der Akku
+beim Netzladen nicht schneller als der Sollwert; der Rest wird eingespeist.
+
+**Ausfall von Home Assistant**
+
+- Das Plugin stellt ein Zeitlimit von 300 s ein (0x1184, ab Werk aus). Hört der Wechselrichter so lange nichts,
+  geht er zurück in den Eigenverbrauch. Der Regeltakt lässt sich auf höchstens 120 s einstellen; das Zeitlimit
+  übersteht also auch einen ausgefallenen Takt.
+- **Auch reines Lesen kann das Zeitlimit zurücksetzen.** SOFAR schreibt, dass jede Kommunikation zählt. Das Zeitlimit
+  hilft also, wenn Home Assistant oder das Netzwerk ausfällt, aber vermutlich nicht, solange noch ein Programm vom
+  Wechselrichter liest. Dann bleibt der letzte Befehl stehen, bis die Steuerung zurückkommt oder am Gerät eine
+  andere Betriebsart gewählt wird.
+- Was nach einem Neustart des Wechselrichters gilt, ist nicht dokumentiert.
+
+Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.
+
+Quellen: SOFAR „Modbus Protocol – General“ (23.11.2020),
+[sofar-modbus](https://github.com/darkrain-nl/sofar-modbus) (Apache 2.0), [evcc](https://github.com/evcc-io/evcc) (MIT),
+[HA-Sofar-Modbus](https://github.com/mimikm/HA-Sofar-Modbus) (MIT) und
+[homeassistant-solax-modbus](https://github.com/wills106/homeassistant-solax-modbus) (Apache 2.0).
 
 ## SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant
 

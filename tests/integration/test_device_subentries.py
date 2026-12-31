@@ -495,7 +495,8 @@ class Storages(SubentryCase):
         form = await self.flow('storage').async_step_user()
         self.assertEqual([(row['value'], row['label']) for row in fields(form, 'maker').config['options']], [
             ('deye', 'Deye'), ('fronius', 'Fronius'), ('huawei', 'Huawei'), ('sma', 'SMA'),
-            ('solaredge', 'SolarEdge'), ('victron', 'Victron'), ('other', 'Anderer Hersteller (über Home Assistant)')])
+            ('sofar', 'SOFAR'), ('solaredge', 'SolarEdge'), ('victron', 'Victron'),
+            ('other', 'Anderer Hersteller (über Home Assistant)')])
         self.assertEqual(form_fields(form)['maker'][0].default(), 'other')
         form = await self.flow('inverter').async_step_user()
         self.assertEqual([row['label'] for row in fields(form, 'plugin').config['options']],
@@ -638,6 +639,31 @@ class Storages(SubentryCase):
                 stored = saved['data']['parameters']
                 self.assertEqual((stored['host'], stored['remote_control'], stored['grid_charge_supported']),
                                  ('sma.local', enabled, grid))
+
+    async def test_a_sofar_storage_takes_its_address_from_its_integration_and_is_controlled_only_when_chosen(self):
+        self.device('sofar', 'HYD 10KTL-3PH', ('sensor', 'sofar_soc', 'battery', '%'))
+        entry = self.hass.config_entries.async_entries('sofar')[-1]
+        self.hass.config_entries.async_update_entry(entry, data={'host': '192.0.2.20'})
+        sofar = subentry_flows.REGISTRIES['battery']['sofar_modbus'].plugin_class
+        with patch('socket.create_connection'), \
+                patch.object(sofar, 'nameplate', return_value=BatteryNameplate(20000, 10000, 10000)):
+            flow = self.flow('storage', topology=None)
+            form = await flow.async_step_user({'maker': 'sofar'})
+            self.assertEqual((form['step_id'], self.host_of(form)), ('address', ('192.0.2.20', None)))
+            form = await flow.async_step_address({'host': '192.0.2.20'})
+            # Every HYD is a hybrid inverter: nobody is asked how PV and storage are connected.
+            self.assertEqual((form['step_id'], flow.data['topology']), ('basics', 'hybrid'))
+            await flow.async_step_basics({'name': 'Keller', 'capacity_kwh': 20, 'charge_kw': 10, 'discharge_kw': 10})
+            result = await flow.async_step_measurements(
+                {'host': '192.0.2.20', 'inverter_values': {'grid_source': True}})
+            self.assertEqual(list(result['menu_options']), ['control_observe', 'control_remote'])
+            form = await flow.async_step_control_remote()
+            self.assertEqual({str(key): key.default() for key in form['data_schema'].schema},
+                             {'grid_charge_supported': False})
+            for step, given, enabled in ((flow.async_step_control_observe, (), False),
+                                         (flow.async_step_control_remote, ({'grid_charge_supported': False},), True)):
+                stored = (await step(*given))['data']['parameters']
+                self.assertEqual((stored['remote_control'], stored['grid_charge_supported']), (enabled, False))
 
     def sma_entry(self, host, name='SMA'):
         self.device('sma', name, ('sensor', f'{name.lower()}_soc', 'battery', '%'))

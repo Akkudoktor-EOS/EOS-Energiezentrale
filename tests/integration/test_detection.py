@@ -535,6 +535,14 @@ def test_a_tesla_that_is_a_house_battery_or_a_charger_is_no_car():
     assert [row.name for row in found[STORAGE]] == ['Tesla Powerwall 2 (Speicher)']
 
 
+def test_a_sofar_storage_is_offered_with_its_plugin_but_not_as_a_sure_match():
+    # The integration reads the inverter over the one connection it has, and PV inverters without a battery as well.
+    devices = [DeviceRecord('hyd', 'HYD 10KTL-3PH', 'SofarSolar', 'HYD 10KTL-3PH')]
+    entities = [EntityRecord('sensor.hyd_battery_soc', 'hyd', 'sofar', 'battery', '%', 'Battery state of charge')]
+    (storage,) = detect(devices, entities, registries=PLUGINS)[STORAGE]
+    assert storage.plugin == 'sofar_modbus' and storage.confidence != HIGH
+
+
 def test_an_sma_storage_is_offered_with_its_plugin_but_not_as_a_sure_match():
     # Home Assistant reads the web interface of the inverter; the plugin needs Modbus TCP, which may be off.
     devices = [DeviceRecord('sma', 'Sunny Tripower', 'SMA', 'STP10.0-3SE-40')]
