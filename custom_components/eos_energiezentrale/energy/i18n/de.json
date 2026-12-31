@@ -882,6 +882,8 @@
     "notice.runtime_battery_not_following": "Der Akku folgt den Vorgaben nicht: Er lädt oder entlädt stärker als verlangt oder in die falsche Richtung; die Steuerung wurde abgeschaltet. Andere Steuerungen (App, Zeitplan, andere Integration) beenden, die Messwerte des Akkus prüfen und die Steuerung danach wieder übernehmen.",
     "notice.control_resume_limit_not_returnable": "Der Speicher nimmt seine eigene Lade- oder Entladegrenze zurzeit nicht wieder an, etwa weil der Akku kalt, fast voll oder fast leer ist und gerade weniger Leistung zulässt. Damit später kein falscher Wert stehen bleibt, hat EOS diese Grenze nicht verändert. Die Steuerung ist pausiert und prüft bis zu 30 Minuten lang jede Minute erneut.",
     "notice.runtime_limit_not_returnable": "Der Speicher nimmt seine eigene Lade- oder Entladegrenze nicht wieder an; die Steuerung wurde abgeschaltet und diese Grenze nicht verändert. Die Steuerung wieder übernehmen, sobald der Akku mehr Leistung zulässt (nicht zu kalt, nicht fast voll oder fast leer), oder am Gerät eine niedrigere größte Lade- und Entladeleistung einstellen.",
+    "notice.control_resume_former_command": "Im Speicher kann noch ein früherer Befehl laufen, etwa nach einem Neustart von Home Assistant. Er endet nach wenigen Minuten von selbst. Bis dahin ist die Steuerung pausiert; sie prüft jede Minute erneut und übernimmt dann von selbst wieder.",
+    "notice.runtime_former_command": "Im Speicher kann noch ein früherer Befehl laufen; die Steuerung wurde abgeschaltet. Einige Minuten warten und die Steuerung dann wieder übernehmen. Bleibt die Meldung, prüfen, ob eine andere Steuerung den Speicher regelt.",
     "action.interface": "UI-Dateien",
     "weather.clear-night": "Klare Nacht",
     "weather.cloudy": "Bewölkt",

@@ -882,6 +882,8 @@
     "notice.runtime_battery_not_following": "The battery does not follow the commands: it charges or discharges more than asked for or in the wrong direction; control was switched off. End other controls (app, schedule, other integration), check the measurements of the battery, then take over control again.",
     "notice.control_resume_limit_not_returnable": "The storage does not take back its own charge or discharge limit at the moment, for example because the battery is cold, nearly full or nearly empty and allows less power right now. So that no wrong value is left behind later, EOS has not changed this limit. Control is paused and checks again every minute for up to 30 minutes.",
     "notice.runtime_limit_not_returnable": "The storage does not take back its own charge or discharge limit; control was switched off and this limit was not changed. Take over control again once the battery allows more power (not too cold, not nearly full or nearly empty), or set lower maximum charge and discharge powers at the device.",
+    "notice.control_resume_former_command": "An earlier command may still be running in the storage, for example after a restart of Home Assistant. It ends on its own after a few minutes. Until then control is paused; it checks again every minute and then takes over again on its own.",
+    "notice.runtime_former_command": "An earlier command may still be running in the storage; control was switched off. Wait a few minutes, then take over control again. If the notice stays, check whether another control commands the storage.",
     "action.interface": "UI files",
     "weather.clear-night": "Clear night",
     "weather.cloudy": "Cloudy",
