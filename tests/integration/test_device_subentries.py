@@ -718,6 +718,11 @@ class Storages(SubentryCase):
         with patch('socket.create_connection'):
             saved = await flow.async_step_quick(page)
         self.assertEqual((saved['type'], saved['data']['plugin']), ('create_entry', 'senec_http'))
+        # The same on the page of the integration, where no question about the control follows either.
+        flow, _ = await self.through_basics('storage', 'senec_http', name='Garage')
+        with patch('socket.create_connection', side_effect=ConnectionRefusedError):
+            form = await flow.async_step_measurements({'host': '192.0.2.31'})
+        self.assertEqual((form['step_id'], form['errors']), ('measurements', {'host': 'senec_unanswered'}))
 
     async def test_every_storage_that_says_its_key_data_is_asked_for_its_address_first(self):
         huawei = subentry_flows.REGISTRIES['battery']['huawei_modbus']

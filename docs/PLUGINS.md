@@ -858,7 +858,10 @@ bestimmten Leistung ein- und ausschalten. Eine Entladesperre oder Leistungsgrenz
 | Netzleistung | `GUI_GRID_POW` |
 | Hausverbrauch | `GUI_HOUSE_POW` |
 
-- Das Plugin fragt das Gerät höchstens alle 10 s, auch wenn die Regelung öfter läuft.
+- Das Plugin fragt das Gerät höchstens alle 10 s, auch wenn die Regelung öfter läuft oder eine Abfrage
+  scheitert. Nennt es seine Baureihe nicht, folgt der nächste Versuch erst nach 2 Minuten.
+- Die PV-Leistung ist die gesamte, die der Speicher kennt. Misst er beim V2 oder V2.1 einen getrennten
+  PV-Wechselrichter mit, diesen in der Energiezentrale nicht zusätzlich anlegen, sonst zählt PV doppelt.
 - Kapazität und höchste Leistungen liest es nicht; bitte in der Einrichtung eintragen.
 - Das Gerät stellt sein Zertifikat selbst aus. Die Verbindung ist verschlüsselt, aber das Plugin kann
   nicht prüfen, ob wirklich der Speicher antwortet. Es sendet keine Zugangsdaten.

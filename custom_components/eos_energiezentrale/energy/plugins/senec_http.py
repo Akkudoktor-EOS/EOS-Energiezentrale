@@ -25,22 +25,27 @@ from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryReading, DeviceReadError, HardwareAPIError, Measurement, NoRedirect,
     PluginField, PluginInfo, PluginParameterError, RequestDeadline, bounded, parameters,
 )
+from ..sdk.issues import TRANSIENT_HTTP_STATUSES
 
 # Socket inactivity and the whole exchange, with a new encrypted connection for each request.
 TIMEOUT_S, DEADLINE_S, MAX_ANSWER = 8, 10, 65536
-# The device is asked no more often; within that time the last reading stands.
+# The device is asked no more often; within that time the last reading or failure stands.
 PAUSE_S = 10
+# The same for a device that does not say what it is: a system before the V2 bears a request only every few minutes.
+UNKNOWN_PAUSE_S = 120
 # How often the device is asked again what it is, which also renews its session.
 IDENTITY_MAX_AGE_S = 900
 # SYS_TYPE of the first V2, as listed by ha-senec-v3. The systems before it must be asked only every few minutes, so
 # they are left alone.
 FIRST_V2 = 9
-# Small negative PV and house powers are noise of the measurement.
-MAX_W, NOISE_W = 100000, 100
 IDENTITY = ('SYS_TYPE', 'COUNTRY', 'DEVICE_ID')
 # Section ENERGY: import positive, PV, charging positive, state of charge in %, house.
 GRID, SOLAR, BATTERY, SOC, HOUSE = (
     'GUI_GRID_POW', 'GUI_INVERTER_POWER', 'GUI_BAT_DATA_POWER', 'GUI_BAT_DATA_FUEL_CHARGE', 'GUI_HOUSE_POW')
+# Plausible values. Small negative PV and house powers are noise of the measurement.
+MAX_W, NOISE_W = 100000, 100
+RANGES = {GRID: (-MAX_W, MAX_W), SOLAR: (-NOISE_W, MAX_W), BATTERY: (-MAX_W, MAX_W), SOC: (0, 100),
+          HOUSE: (-NOISE_W, MAX_W)}
 
 
 class SenecError(HardwareAPIError):
@@ -92,11 +97,13 @@ class SenecAPI:
             raw = self.deadline.run(exchange, DEADLINE_S)
         except HTTPError as refusal:
             refusal.close()
-            if refusal.code < 500:
+            if refusal.code < 500 and refusal.code not in TRANSIENT_HTTP_STATUSES:
                 return None
-            raise SenecReadError('The SENEC system refused a request', 'connection_closed') from None
+            raise SenecReadError('The SENEC system refused a request', 'connection_closed') from refusal
         except (OSError, HTTPException) as error:
             raise SenecReadError('No answer of the SENEC system') from error
+        if len(raw) > MAX_ANSWER:
+            return None
         try:
             answer = json.loads(raw)
         except ValueError:
@@ -134,24 +141,25 @@ class SenecHTTP(BatteryDriver):
         self.measured = {'solar': SOLAR,
                          **({'grid': GRID, 'house_total': HOUSE} if values['grid_meter_enabled'] else {})}
         self.measurement_keys = (*BatteryDriver.measurement_keys, *self.measured)
-        self.identified_at = self.read_at = -inf
+        self.identified_at = self.ask_at = -inf
         self.too_old = False
-        self.last = None
+        self.last = self.failure = None
         self._source_problems = {}
 
     def _identify(self):
-        answer = {}
+        kind = None
         if not self.too_old:
             self.api.start()
             answer = self.api.ask('FACTORY', IDENTITY)
             kind = None if answer is None else decoded(answer.get('SYS_TYPE'))
             self.too_old = kind is not None and kind < FIRST_V2
-        if answer is None or self.too_old:
+        if kind is None or self.too_old:
+            self.ask_at = monotonic()+UNKNOWN_PAUSE_S
             raise SenecError('Expected a SENEC.Home V2, V2.1 or V3', 'device_identity')
         self.identified_at = monotonic()
 
     def _values(self):
-        """All values the device has at the moment."""
+        """All values as the device sends them, and those of them that are plausible."""
         if monotonic()-self.identified_at >= IDENTITY_MAX_AGE_S:
             self._identify()
         since, self.identified_at = self.identified_at, -inf
@@ -159,43 +167,49 @@ class SenecHTTP(BatteryDriver):
         if answer is None:
             raise SenecReadError('No values of the SENEC system', 'invalid_response')
         values = {key: decoded(answer.get(key)) for key in (GRID, SOLAR, BATTERY, SOC, HOUSE)}
+        plausible = {key: bounded(value, *RANGES[key]) for key, value in values.items()}
         # Nothing but zeros is the answer of a device without its measurements.
-        if not any(values.values()):
+        if not any(plausible.values()):
             raise SenecReadError('Empty answer of the SENEC system', 'invalid_response')
         # After any failure the device is asked again what it is, with a new session.
         self.identified_at = since
-        return values
+        return values, plausible
 
     def _read(self, states, now):
         clock = monotonic()
-        if clock-self.read_at < PAUSE_S:
-            return self.last
+        if clock >= self.ask_at:
+            self.ask_at = clock+PAUSE_S
+            self.last = self.failure = None
+            try:
+                self.last = self._reading(now)
+            except SenecError as error:
+                self.failure = error
+        if self.failure is not None:
+            raise self.failure.with_traceback(None)
+        return self.last
+
+    def _reading(self, now):
         self._source_problems = {}
-        values = self._values()
+        values, plausible = self._values()
 
-        def value(field, *keys, least=-MAX_W, most=MAX_W):
-            number = bounded(values[field], least, most)
-            if number is None:
-                missing = values[field] is None
+        def value(field, *keys):
+            if plausible[field] is None:
                 for key in keys:
-                    self._source_problems[key] = {'reason': 'not_reported' if missing else 'out_of_range',
-                                                  'max_age_s': 120}
-            return number
+                    self._source_problems[key] = {'reason': 'not_reported' if values[field] is None else 'out_of_range',
+                                                  'max_age_s': 45 if key in ('solar', 'grid') else 120}
+            return plausible[field]
 
-        soc = value(SOC, 'battery_soc', least=0, most=100)
+        soc = value(SOC, 'battery_soc')
         battery = value(BATTERY, 'battery_charge', 'battery_discharge')
-        measured = {key: value(field, key, least=-MAX_W if key == 'grid' else -NOISE_W)
-                    for key, field in self.measured.items()}
+        measured = {key: value(field, key) for key, field in self.measured.items()}
         for key in {'solar', 'house_total'} & set(measured):
             measured[key] = None if measured[key] is None else max(0, measured[key])
         stamp = None if battery is None else now
-        self.last = BatteryReading(
+        return BatteryReading(
             None if soc is None else round(soc, 1), None if battery is None else round(max(0, battery)),
             None if battery is None else round(max(0, -battery)), None if soc is None else now, stamp, stamp,
             {key: Measurement(None if number is None else round(number), None if number is None else now)
              for key, number in measured.items()})
-        self.read_at = clock
-        return self.last
 
     def _apply(self, command, states):
         """Never reached: the features offer no command."""
