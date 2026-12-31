@@ -1,5 +1,6 @@
 """Limits that stay in a storage as settings: confirmation, repetition and return, against a made-up device."""
 from contextlib import contextmanager
+from dataclasses import replace
 from functools import partial
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -417,6 +418,34 @@ def test_a_setting_changed_before_the_limit_but_shown_after_it_is_what_the_relea
         device.shown = {}
         run(2*SETTLE, settings=settings)
         assert device.values == {**OWN, LOW: 95} and settings.driver.limits_held is False
+
+
+def test_nothing_is_written_over_another_control_that_takes_over_before_the_return_is_shown():
+    with limits() as (settings, device, run):
+        def adopt(own, foreign, shown):
+            """Whoever changes the rate has taken over the other settings as they are."""
+            settings.settings.update({key: replace(settings.settings[key], sent=shown[key]) for key in (LOW, HIGH)})
+            return {**own, **shown}
+        settings.adopt = adopt
+        run(MINUTE, BLOCK)
+        device.ignored = set(OWN.items())
+        settings.give_back()
+        run(SETTLE-10)
+        device.values[RATE] = 33
+        run(3*SETTLE)
+        assert device.writes == [BLOCK, {LOW: 10, HIGH: 20}] and settings.driver.limits_held is False
+
+
+def test_a_limit_that_is_not_carried_out_stays_reported_when_the_user_changes_another_setting():
+    with limits() as (settings, device, run):
+        device.ignored = set(BLOCK.items())
+        run(5*SETTLE, BLOCK)
+        assert settings.notes == ['settings_unconfirmed']
+        device.values[RATE] = 33
+        for _ in range(MINUTE, 2*SETTLE, 10):
+            run(10, BLOCK)
+            assert settings.notes == ['settings_unconfirmed']
+        assert settings.own()[RATE] == 33
 
 
 def test_a_setting_changed_soon_after_the_return_ends_the_mark():
