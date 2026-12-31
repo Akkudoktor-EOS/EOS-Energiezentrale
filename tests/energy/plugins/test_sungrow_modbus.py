@@ -212,9 +212,14 @@ def test_backup_pauses_the_control_although_a_measurement_fails():
         assert not paused(0x0040)
         # The PV power is read after the state.
         server.errors[5017] = 4
-        assert not paused(0x0040)
         assert paused(0x1000)
-        assert [row['details']['address'] for row in driver.telemetry_status] == [5017]
+        assert [(row['code'], row['details']['address']) for row in driver.telemetry_status] == [
+            ('plugin_read_failed', 5017)]
+        del server.errors[5017]
+        assert not paused(0x0040)
+        # On the grid a reading that fails is bridged as before.
+        server.errors[5017] = 4
+        assert not paused(0x0040)
         # A state that does not tell is no new report: the reading fails like any other.
         server.state = 0x0100
         server.balance()
