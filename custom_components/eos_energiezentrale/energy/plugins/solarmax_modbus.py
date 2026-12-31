@@ -12,8 +12,9 @@ self-consumption, or it rests. A limit in between becomes the state that stays w
 at the moment. Charging from the grid is not offered: an owner reports that the storage did not charge in the dark.
 
 The storage only rests while a life sign changes all the time. If Home Assistant fails, it regulates itself again after
-10 s according to SolarMax, after up to 60 s according to owners. A cycle of the control takes about 10 s: a storage
-that does not wait longer than that is noticed, because its life sign is gone each time, and reported.
+10 s according to SolarMax, after up to 60 s according to owners. The life sign comes with the cycle of the control,
+every 2.6 to 11 s. A storage that waits only 10 s therefore regulates itself for a moment whenever a cycle takes longer.
+Its life sign is gone then; when that happens in more than every third cycle, the rest is reported as failed.
 """
 from math import floor
 from time import monotonic
@@ -21,8 +22,9 @@ from time import monotonic
 from ._transport.modbus_device import ModbusDevice, connection_fields, refused
 from ._transport.modbus_tcp import ModbusError
 from ..sdk import (
-    BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, GridChargeUnavailable, Measurement, PluginField,
-    PluginInfo, PluginParameterError, WriteDurability, bounded, parameters, plugin_operation,
+    BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, GridChargeUnavailable, HardwareAPIError,
+    Measurement, PluginField, PluginInfo, PluginParameterError, WriteDurability, bounded, parameters, plugin_operation,
+    report_plugin_read,
 )
 
 # Input registers: firmware (+0), state (+1) and rated AC power in W (+3); then PV of this inverter (+0) and of the
@@ -44,10 +46,15 @@ HIGHEST_READING_W = 100000
 LOWEST_W, HIGHEST_W = 100, 20000
 # Limits count as reached within this much.
 STEP_W = 100
-# A resting storage regulates itself again only from this surplus or demand on, and at most this often.
+# A resting storage regulates itself again only from this surplus or demand on, and at most this often as long as its
+# discharge is limited.
 MARGIN_W, CHANGE_S = 200, 120
 # Zeros may be an empty answer: they count when they are seen this often in a row.
 DOUBTS = 3
+# This long after the last life sign every storage regulates itself again, according to owners.
+LAPSED_S = 60
+# A life sign that came too late counts twice, one in time takes one off; at this sum the storage does not rest.
+LAPSES = 6
 # A battery that does not rest is reported after this long.
 EFFECT_MARGIN_W, EFFECT_S = 300, 150
 
@@ -113,9 +120,10 @@ class SolarMaxConnection(ModbusDevice):
         if 0<self.locked<DOUBTS: self.unread('frequency',FREQUENCY)
         if self.locked: self.fail('frequency',FREQUENCY,'Connectivity+ is not unlocked','remote_block_unreadable')
 
-    def settings(self):
-        """The two words of the power, and the life sign."""
+    def settings(self,sure=True):
+        """The two words of the power, and the life sign; ``sure``: ask again when all are 0, as in an empty answer."""
         words=self.holdings(SETPOINT,SETTINGS_WORDS,'settings')
+        if sure and not any(words): words=self.holdings(SETPOINT,SETTINGS_WORDS,'settings')
         return words[:2],words[2]
 
 
@@ -154,11 +162,12 @@ class SolarMaxModbus(BatteryDriver):
             else: self.most.append(floor(watts))
         # Grid charging is declared, so that a planned one holds the charge instead of ending control.
         self.features=BatteryFeatures(self.enabled,self.enabled,self.enabled)
-        # Whether the storage is to rest, when a rest was ended last, the last life sign of this one, and how often in
-        # a row it had lapsed.
+        # Whether the storage is to rest, when a rest was ended last, and since when the storage refuses to end one.
         self.resting=False
-        self.ended_at=None
+        self.ended_at=self.refused_at=None
+        # The last life sign of this rest, its time, and how often it came too late, see LAPSES.
         self.sent=self.lapses=0
+        self.sent_at=None
         # Since when the battery does not rest.
         self.moving_since=None
 
@@ -175,8 +184,10 @@ class SolarMaxModbus(BatteryDriver):
     def _read(self,states,now):
         values=self.connection.read()
         soc,battery=values.pop('battery_soc'),values.pop('battery')
-        if not self.resting or battery is None or abs(battery)<=EFFECT_MARGIN_W: self.moving_since=None
-        elif self.moving_since is None: self.moving_since=monotonic()
+        # A value that is missing says nothing about the battery.
+        if not self.resting or battery is not None and abs(battery)<=EFFECT_MARGIN_W: self.moving_since=None
+        elif battery is not None and self.moving_since is None: self.moving_since=monotonic()
+        self._follow_end(now)
         charge,discharge,stamp=(None,)*3 if battery is None else (max(0,-battery),max(0,battery),now)
         return BatteryReading(soc,charge,discharge,None if soc is None else now,stamp,stamp,
                               {key:Measurement(value,None if value is None else now)
@@ -184,9 +195,11 @@ class SolarMaxModbus(BatteryDriver):
 
     def nameplate(self):
         """The usable capacity; the rated power is that of the inverter, not of the battery."""
-        try: capacity=bounded(self.connection.read()['capacity']*1000,1000,100000)
+        try: values=self.connection.read()
         finally: self.client.close()
-        return BatteryNameplate(capacity,hybrid=True,grid_meter=True)
+        # Nothing says whether there is a meter; without one its power stays 0.
+        return BatteryNameplate(bounded(values['capacity']*1000,1000,100000),hybrid=True,
+                                grid_meter=True if values['grid'] else None)
 
     def power_limits(self,states):
         """The powers the user has entered: what the storage says itself is what it can do at the moment."""
@@ -213,15 +226,17 @@ class SolarMaxModbus(BatteryDriver):
         """Leave a storage alone that another control drives; without a life sign nothing drives it."""
         # Without a mark of this plugin its life sign is that of another Home Assistant.
         if self._foreign(power,life) or life and self.limits_held is False:
+            # Nothing of this plugin is left, so the release must not touch the storage either.
+            self._ended()
             self.connection.fail(SETTINGS[LIFE_SIGN],LIFE_SIGN,'The storage is driven by another control',
                                  'forcible_foreign')
 
     def _rest(self,life):
         """Keep the battery at 0 W, or go on doing so with the next life sign."""
-        connection=self.connection
-        # A life sign that is gone had not come in time, or the answer was empty.
-        self.lapses=self.lapses+1 if self.resting and not life else 0
-        if self.lapses>=DOUBTS:
+        connection,now=self.connection,monotonic()
+        # After a longer break it is no wonder that the life sign is gone.
+        if self.resting and now-self.sent_at<=LAPSED_S: self.lapses=max(0,self.lapses+(-1 if life else 2))
+        if self.lapses>=LAPSES:
             connection.fail(SETTINGS[LIFE_SIGN],LIFE_SIGN,'The storage does not go on resting','readback_mismatch')
         if not self.limits_held: self.hold_limits(True,{})
         if not life:
@@ -229,11 +244,13 @@ class SolarMaxModbus(BatteryDriver):
             for address in (SETPOINT,SETPOINT+1): connection.write(address,[0],SETTINGS[address])
         self.sent=LIFE[(life or self.sent)==LIFE[0]]
         connection.write(LIFE_SIGN,[self.sent],SETTINGS[LIFE_SIGN])
-        self.resting=True
+        self.resting,self.sent_at,self.refused_at=True,now,None
 
-    def _regulate_itself(self,life):
+    def _regulate_itself(self,life,command):
         now=monotonic()
-        if self.resting and self.ended_at is not None and now-self.ended_at<CHANGE_S: return self._rest(life)
+        # The control counts on a discharge it allows in full, so only the other commands wait.
+        waits=command.mode=='block_discharge' or command.discharge_w<self.most[1]-STEP_W
+        if waits and self.resting and self.ended_at is not None and now-self.ended_at<CHANGE_S: return self._rest(life)
         self._end(life)
         if self.resting: self.ended_at=now
         self.resting=False
@@ -245,9 +262,29 @@ class SolarMaxModbus(BatteryDriver):
             except ModbusError as error:
                 if not refused(error): raise
                 # The storage does so soon nevertheless; until then the life sign is still the own one.
-                if life: return
-        self.sent=0
+                if life:
+                    if self.refused_at is None: self.refused_at=monotonic()
+                    return
+        self._ended()
+
+    def _ended(self):
+        """Nothing of this plugin is in effect any more."""
+        self.sent,self.refused_at=0,None
         if self.limits_held is not False: self.hold_limits(False)
+
+    def _follow_end(self,now):
+        """See whether a rest that the storage refused to end has ended by itself, and report it if it has not."""
+        failure=self.read_diagnostics['failure']
+        if self.refused_at is not None:
+            try: power,life=self.connection.settings()
+            except OSError: self.read_diagnostics['failure']=failure
+            else:
+                if not life or self._foreign(power,life): self._ended()
+        late=self.refused_at is not None and monotonic()-self.refused_at>LAPSED_S
+        error=HardwareAPIError('The storage does not end the rest',reason='settings_unconfirmed') if late else None
+        report_plugin_read(self,error=error,group='readback',context={'stage':'readback'} if late else {},
+                           scope=getattr(self,'diagnostic_scope','plugin/battery')+'/readback',include_partial=False,
+                           failure_code='plugin_operation_failed',now=now,brief=False)
 
     @plugin_operation('apply')
     def _apply(self,command,states):
@@ -256,22 +293,24 @@ class SolarMaxModbus(BatteryDriver):
         connection.identity()
         connection.check_state()
         connection.check_unlocked()
-        power,life=connection.settings()
+        fits=self._fits(command)
+        # Without anything to write an empty answer does no harm.
+        power,life=connection.settings(not fits or self.limits_held is not False)
         self._check_foreign(power,life)
         if self.moving_since is not None and monotonic()-self.moving_since>=EFFECT_S:
             connection.fail(SETTINGS[SETPOINT],SETPOINT,'The battery does not rest','readback_mismatch',2)
-        if self._fits(command): self._regulate_itself(life)
+        if fits: self._regulate_itself(life,command)
         else: self._rest(life)
 
     @plugin_operation('release')
     def _release(self,states):
         """End a rest of this plugin; the storage would do so itself soon."""
-        self.resting=False
+        self.resting,self.lapses=False,0
         if self.limits_held is False: return
         connection=self.connection
         connection.identity()
         power,life=connection.settings()
-        if self._foreign(power,life): self.hold_limits(False)
+        if self._foreign(power,life): self._ended()
         else: self._end(life)
 
 

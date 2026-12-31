@@ -1291,17 +1291,22 @@ zwei Zustände: Der Speicher **regelt selbst** auf Eigenverbrauch, oder er **ruh
 | Grenze dazwischen | Speicher regelt selbst, solange er die Grenze dabei höchstens um 100 W überschreitet, sonst ruht er |
 | Laden aus dem Netz | Nicht angeboten, siehe unten |
 
-- **Ruhen beginnt sofort, endet aber höchstens alle 2 Minuten,** und bei einer Sperre erst ab 200 W Überschuss oder Bedarf.
-  Im Ruhen lädt der Akku auch nicht aus der eigenen PV.
+- **Ruhen beginnt sofort.** Solange das Entladen begrenzt ist, endet es höchstens alle 2 Minuten, und bei einer Sperre
+  erst ab 200 W Überschuss oder Bedarf. Darf der Akku frei entladen, endet es sofort. Im Ruhen lädt der Akku auch nicht
+  aus der eigenen PV.
 - **Lebenszeichen:** Der Speicher ruht nur, solange sich Register 142 laufend ändert. Das Plugin schreibt es in jedem
-  Regeltakt, etwa alle 10 Sekunden.
+  Regeltakt, also alle 2,6 bis 11 Sekunden.
 - **Zeitgrenze:** SolarMax nennt 10 Sekunden, Nutzer berichten von bis zu 60. Gibt das Gerät schon nach 10 Sekunden auf,
-  reicht der Takt nicht: Das Plugin merkt das nach drei Takten und meldet `readback_mismatch`.
+  reicht der Takt nicht immer: Nach jedem längeren Takt regelt der Speicher bis zum nächsten Lebenszeichen kurz selbst.
+  Kommt das in mehr als jedem dritten Takt vor, meldet das Plugin `readback_mismatch`, und die Steuerung schaltet sich ab.
+  Seltenere Aussetzer meldet es nicht.
+- **Ende abgelehnt:** Lehnt das Gerät das Ende des Ruhens ab, läuft das Lebenszeichen von selbst ab. Ruht der Speicher
+  nach 60 Sekunden immer noch, meldet das Plugin `settings_unconfirmed`.
 - **Wirkung:** Bleibt die Akkuleistung beim Ruhen 150 s lang über 300 W, meldet das Plugin ebenfalls `readback_mismatch`.
 - **Warnung oder Fehler am Gerät** (Register 103): Das Plugin schreibt nichts und meldet `telemetry_missing`. Einen vom
   Verkäufer abgeschalteten Speicher schaltet es nicht wieder ein.
 - **Nur ein Regler:** Steht in 142 ein fremder Wert oder neben dem eigenen eine Leistung, schaltet sich die Steuerung mit
-  `forcible_foreign` ab und lässt die fremde Einstellung stehen. Geprüft wird das vor jedem Befehl.
+  `forcible_foreign` ab und lässt die fremde Einstellung stehen, auch bei der Freigabe. Geprüft wird das vor jedem Befehl.
 
 **Bei einem Ausfall von Home Assistant** bleibt das Lebenszeichen aus, und der Speicher regelt nach 10 bis 60 Sekunden
 wieder selbst.
