@@ -954,8 +954,8 @@ Wert aus dem Datenblatt eintragen. Die Größe des Akkus meldet der Wechselricht
   fehlt, weiß das Plugin nicht mehr, was es geschickt hat. Hat eine laufende Fernsteuerung die Ablaufzeit des Plugins (3 min)
   oder zeigt das Gerät keine, beendet es sie nicht, sondern wartet wie oben auf das Ende (`former_command`). Mit einer anderen
   Ablaufzeit gilt sie sofort als fremd. Dann die Fernsteuerung in SolisCloud oder mit dem Programm beenden, das sie gestartet
-  hat, und die Steuerung wieder einschalten. Zeigt das
-  Gerät seine Werte verspätet, kann in dieser Lage auch ein eigener früherer Befehl als fremd gelten.
+  hat, und die Steuerung wieder einschalten. Zeigt das Gerät seine Werte verspätet, kann in dieser Lage auch ein eigener früherer
+  Befehl als fremd gelten.
 - Fassung von Remote Dispatch und Verbund prüft das Plugin vor dem ersten Befehl und immer dann, wenn es das Gerät nach einer
   Unterbrechung neu erkannt hat. Passt etwas nicht mehr, schreibt es nichts; eine laufende Vorgabe endet von selbst.
 - Folgt der Akku nicht, wiederholt das Plugin die Vorgabe und beendet nach 90 s die Fernsteuerung; die Steuerung schaltet sich ab
