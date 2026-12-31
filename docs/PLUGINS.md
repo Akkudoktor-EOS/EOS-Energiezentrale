@@ -881,15 +881,17 @@ einer Steckdose meist 800 W. Das Plugin hebt sie nie an:
 - Es stellt nie mehr ein, als eingetragen ist, auch nicht bei der Freigabe.
 - Steht im Gerät eine niedrigere Grenze als eingetragen, gilt die niedrigere. Mehr Leistung also
   **zuerst in der App** wählen, dann hier eintragen.
-- Steht im Gerät eine Grenze von 0 W, etwa als Rest einer anderen Steuerung, hebt das Plugin sie mit dem
-  ersten Befehl auf, aber höchstens auf 800 W.
-- Fehlen die gespeicherten Angaben des Plugins, während seine Grenzen noch im Gerät stehen, stellt es
-  höchstens 800 W ein, oder so viel, wie das Gerät gerade als Grenze anzeigt.
-- Zeigt das Gerät bei der Freigabe eine höhere Grenze als vor der Steuerung, und stammt sie nicht vom Plugin, hat sie der
-  Nutzer inzwischen in der App gewählt. Sie bleibt stehen.
+- Ist weniger eingetragen, als im Gerät steht, stellt schon der erste Befehl die eingetragene Leistung ein. Sie bleibt
+  auch nach der Freigabe.
+- Steht im Gerät eine Grenze von 0 W, etwa als Rest einer anderen Steuerung, weiß das Plugin nicht, wie viel erlaubt
+  ist. Es schreibt dann nichts, und die Steuerung schaltet sich ab (`power_limits_invalid`). Abhilfe: in der App die
+  Leistung wählen.
+- Ändert der Nutzer in der App eine Leistung, die das Plugin gerade begrenzt, bleibt sein neuer Wert stehen. Die
+  Steuerung schaltet sich mit dem nächsten Befehl ab (`forcible_foreign`), die Freigabe überschreibt ihn nicht.
+  Nach einem Neustart von Home Assistant gilt wieder höchstens die eingetragene Leistung.
 - **Venus D und A** zeigen ihre Grenzen nicht zuverlässig an. Dort zählt nur, was eingetragen ist.
-  Bitte genau den Wert aus der App eintragen. Das Plugin schreibt ihn einmal, sobald die Steuerung den
-  Speicher übernimmt. Nimmt der Speicher ihn nicht an, ändert es nichts und meldet `power_limits_invalid`.
+  Bitte genau den Wert aus der App eintragen. Das Plugin schreibt ihn, sobald die Steuerung den Speicher übernimmt, und
+  nach 2 Minuten ein zweites Mal. Lehnt der Speicher ihn ab, schaltet sich die Steuerung ab.
 
 **Steuerung** (`remote_control`)
 
@@ -905,51 +907,66 @@ Der Speicher regelt weiter selbst auf Eigenverbrauch, das Plugin setzt ihm nur G
 - **Wenig schreiben:** Der Speicher merkt sich die Grenzen dauerhaft; wie oft er das verträgt, sagt
   Marstek nicht. Das Plugin schreibt nur Änderungen ab 100 W, senkt eine Grenze sofort und hebt sie
   höchstens alle 5 Minuten an. Nur wenn sich die Steuerung sofort auf das Entladen verlässt (Akku hilft beim
-  Autoladen), wartet das Anheben nicht. Nach 100 Schreibvorgängen einer Grenze in
+  Autoladen), wartet das Anheben nicht; darf oder kann der Speicher nicht so viel abgeben, lehnt das Plugin den Befehl
+  ab (`not_acknowledged`). Nach 100 Schreibvorgängen einer Grenze in
   24 Stunden (gezählt ab dem Laden der Integration) hebt es sie nicht mehr an und senkt sie nur noch
   auf 0 W, bis wieder Platz ist. Die Freigabe geht immer. Der Schreibmonitor zeigt die Zahl.
 - **Bei einem Ausfall bleibt die letzte Grenze im Speicher.** War das Entladen gesperrt, entlädt er
   nicht, bis Home Assistant wieder läuft oder die Leistung in der App neu gewählt wird.
 - **Bestätigung:** Zeigt der Speicher eine Grenze nach 2 Minuten nicht an, schreibt das Plugin sie noch
   bis zu dreimal und meldet dann `settings_unconfirmed`. Danach versucht es das bei eingeschalteter Steuerung
-  alle 6 Stunden, nach der Freigabe gar nicht mehr. Solange die Steuerung läuft, wiederholt nur ihr nächster Befehl etwas,
-  nie das Abfragen der Messwerte. Venus D und A zeigen die Grenzen nicht an; dort sendet
+  alle 6 Stunden, nach der Freigabe gar nicht mehr. Solange die Steuerung läuft, wiederholt nur ihr nächster Befehl eine
+  Grenze, nie das Abfragen der Messwerte. Venus D und A zeigen die Grenzen nicht an; dort sendet
   es die Freigabe nach 2 Minuten ein zweites Mal. Lassen sich die Grenzen nach der Freigabe eine halbe Stunde lang
   nicht lesen, meldet es das ebenfalls.
-- **Abgelehnt:** Lehnt der Speicher eine höhere Grenze ab, versucht es das Plugin mit dem nächsten Befehl
-  wieder und dann immer seltener, bis zu jeder Minute.
+- **Bekannte Grenzen nach einem Neustart:** Antwortet der Speicher in den ersten 2 Minuten dreimal hintereinander leer,
+  überschreibt die Freigabe eine inzwischen in der App geänderte Leistung mit der gemerkten. Zeigt er länger als 2
+  Minuten einen alten Wert an und lehnt zugleich die Freigabe ab, hält das Plugin sie für erledigt, und die Grenze
+  bleibt im Speicher. Dann in der App die Leistung neu wählen.
+- **Abgelehnt:** Lehnt der Speicher es ab, eine Grenze zu senken, schaltet sich die Steuerung ab. Lehnt er es ab, eine
+  anzuheben, bleibt die niedrigere, und das Plugin versucht es nach 10, 20 und höchstens 60 s erneut. Die andere Grenze
+  stellt es trotzdem ein.
 - **Wirkung:** Liegt die Akkuleistung 75 s lang mehr als 300 W über der Grenze (bei einer Grenze von 0 W mehr als
-  100 W), sendet das Plugin sie noch einmal, nach 150 s meldet es `readback_mismatch`.
+  100 W), sendet das Plugin sie noch einmal, nach 150 s schaltet sich die Steuerung ab (`readback_mismatch`).
+- **Leere Antworten:** Manche Geräte antworten zeitweise mit lauter Nullen. Das Plugin liest daraus erst nach 2 Minuten
+  0 W oder den Modus „manuell“; bis dahin schreibt es nichts.
 - **Nur ein Regler:** Steht der Speicher nicht im Eigenverbrauch (`storage_mode`) oder steuert ihn
   etwas anderes fern (`forcible_foreign`), schaltet sich die Steuerung ab. Geprüft wird jede Minute, unmittelbar vor jeder
   neuen Grenze und jedem Netzladen, währenddessen bei jedem Befehl und vor seinem Ende: Hat etwas anderes die
-  Fernsteuerung übernommen, beendet das Plugin sie nicht. Auch der Handels- oder KI-Modus bleibt, wenn er während eines
-  Netzladens in der App gewählt wurde. Den Modus „manuell“ kann das Plugin nicht vom eigenen Laden unterscheiden und
-  stellt ihn auf Eigenverbrauch zurück.
-- **Anderer Speicher unter derselben Adresse:** Das Plugin merkt sich eine Prüfsumme der Bluetooth-Adresse und liest sie
-  vor jeder Änderung und jeder Freigabe neu. Antwortet ein anderer Speicher, bekommt er die Freigabe nicht
-  (`device_identity`); eine neue Steuerung beginnt bei ihm von vorn. Der ausgetauschte Speicher behält seine letzte
-  Grenze: Dann die Leistung in der App neu wählen. Nennt ein Gerät keine Bluetooth-Adresse, entfällt diese Prüfung.
-- **Gemerkte Werte verloren:** Fehlen nach einem Neustart die gespeicherten Angaben und ist die Fernsteuerung
-  eingeschaltet, ist unklar, wer lädt. Dann rührt das Plugin das Laden nicht an und meldet es, bis die Fernsteuerung aus
-  ist. Abhilfe: in der App den Eigenverbrauch wählen.
+  Fernsteuerung übernommen, beendet das Plugin sie nicht. Wurde während eines Netzladens in der App der Handels- oder
+  KI-Modus gewählt, beendet es nur das eigene Laden, der Modus bleibt. Den Modus „manuell“ kann das Plugin nicht vom
+  eigenen Laden unterscheiden und stellt ihn auf Eigenverbrauch zurück.
+- **Anderer Speicher unter derselben Adresse:** Das Plugin merkt sich eine Prüfsumme der Bluetooth-Adresse und liest
+  sie vor jeder Änderung und jeder Freigabe neu. Antwortet ein anderer Speicher, bekommt er weder Grenzen noch
+  Freigabe, und die Steuerung schaltet sich ab (`device_identity`). Bleibt es länger als 2 Minuten bei dem anderen,
+  gilt der Speicher als ausgetauscht: Im Protokoll steht `device_exchanged`, und die Steuerung kann bei ihm von vorn
+  beginnen. Der ausgetauschte Speicher behält seine letzte Grenze, und ein Netzladen läuft dort womöglich weiter: Dann
+  in der App den Eigenverbrauch und die Leistung neu wählen. Nennt ein Gerät keine Bluetooth-Adresse, entfällt diese
+  Prüfung.
+- **Gemerkte Werte verloren:** Fehlen nach einem Neustart die gespeicherten Angaben, schreibt die Freigabe nichts. Der
+  nächste Befehl nimmt an, was im Speicher steht (`settings_assumed`), auch eine liegen gebliebene Grenze; ist das 0
+  W, schaltet sich die Steuerung ab (`power_limits_invalid`). Ist die Fernsteuerung eingeschaltet, ist unklar, wer
+  lädt: Dann rührt das Plugin das Laden nicht an, und die Steuerung schaltet sich ab (`forcible_foreign`). Abhilfe in
+  beiden Fällen: in der App Eigenverbrauch und Leistung wählen.
 - **Venus D und A bei vollem Akku:** Ist das Entladen gesperrt, regelt der Speicher laut
   Nutzerberichten seine eigenen PV-Eingänge ab.
 
 **Netzladen** (`grid_charge_supported`, ab Werk aus)
 
-- Das Plugin löscht einen alten Befehl, schaltet die Fernsteuerung ein (42000), setzt die Ladeleistung (42020) und startet
-  das Laden (42010) erst, wenn der Speicher keine höhere Leistung mehr anzeigt. Zeigt er sie nach 2 Minuten noch, bricht
-  es ab. Am Ende stoppt es das Laden, stellt den Betriebsmodus Eigenverbrauch ein (43000) und
-  schaltet die Fernsteuerung aus. Zeigt der Speicher das nach 2 Minuten nicht an, wiederholt es das
-  bis zu dreimal.
+- **Start:** Vor jedem Schritt prüft das Plugin, ob derselbe Speicher antwortet und ihn nichts anderes steuert. Es löscht
+  einen alten Befehl (42010) und schaltet die Fernsteuerung (42000) erst ein, wenn der Speicher keinen mehr anzeigt.
+  Dann setzt es die Ladeleistung (42020) und startet das Laden erst, wenn er genau diese Leistung anzeigt.
 - Eine niedrigere Ladeleistung setzt es sofort, eine höhere erst ab 100 W Unterschied.
-- Beendet der Speicher das Laden selbst, startet das Plugin es bis zu dreimal nacheinander neu. Lädt er
-  180 s lang nicht (unter 95 % Ladestand), bricht es ab, hält den Ladestand und versucht es nach 15 Minuten erneut,
-  höchstens dreimal nacheinander. Bei einer Vorgabe bis 300 W zählt ein solcher Versuch nicht mit: Vielleicht nimmt der
-  Akku nur so wenig Leistung nicht an. Entlädt er währenddessen, bricht es auch bei vollem Akku ab.
-- Lehnt der Speicher einen Schritt ab oder übernimmt er eine geänderte Ladeleistung auch nach drei
-  Wiederholungen nicht, hält das Plugin ebenfalls den Ladestand, statt sich abzuschalten.
+- **Ende:** Es stoppt das Laden, stellt den Betriebsmodus Eigenverbrauch ein (43000) und schaltet die Fernsteuerung
+  aus, auch wenn sich die Grenzen gerade nicht lesen lassen. Zeigt der Speicher das nach 2 Minuten nicht an, wiederholt es
+  alles bis zu dreimal und meldet dann `settings_unconfirmed`. Lädt der Speicher danach weiter, versucht es das alle
+  6 Stunden noch einmal. Den Stopp sendet es immer, auch wenn der Speicher gar kein Laden anzeigt.
+- **Abbruch:** Das Plugin bricht ab und hält den Ladestand, wenn der Speicher einen Schritt ablehnt, eine geänderte
+  Ladeleistung nach 2 Minuten nicht anzeigt, das Laden in den ersten 5 Minuten selbst beendet oder 180 s lang nicht lädt
+  (unter 95 % Ladestand; entlädt er dabei, auch bei vollem Akku). Nach 15 Minuten versucht es das erneut, nach drei
+  erfolglosen Versuchen nur noch alle 6 Stunden. Bei einer Vorgabe bis 300 W zählt ein Versuch nicht mit: Vielleicht
+  nimmt der Akku nur so wenig Leistung nicht an. Beendet der Speicher ein längeres Laden
+  selbst, startet es das Plugin gleich neu.
 - **Achtung bei einem Ausfall:** Ein Zeitlimit ist nicht beschrieben. Manche Speicher beenden das Laden
   nach Sekunden selbst, andere laden weiter. Fällt Home Assistant dabei aus, lädt der Speicher
   womöglich weiter, bis er voll ist. Nach einem Neustart beendet es der erste Befehl oder die Freigabe.
