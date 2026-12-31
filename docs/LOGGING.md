@@ -261,7 +261,8 @@ Sie hält den Ladestand (Entladesperre, PV-Laden bleibt möglich), und die Warnu
 wieder angenommen wird oder nicht mehr geplant ist; Beginn und Ende stehen im Log.
 
 Ist ein Gerät während der Steuerung nicht erreichbar (auch Modbus-Ausnahme 10 oder 11
-eines Gateways wie des Victron GX), erscheint statt `runtime`
+eines Gateways wie des Victron GX oder ein ausgelasteter Sungrow WiNet-S, der anhaltend mit Ausnahme 4 oder nur mit Nullen antwortet),
+erscheint statt `runtime`
 die Warnung `control_resume`: Die Steuerung ist pausiert und wird jede Minute
 wieder aufgenommen. Gelingt ein Regelzyklus, wird `control_resume` als behoben
 protokolliert. Nach 30 Minuten ohne Verbindung wird daraus der Fehler `runtime`,
@@ -273,7 +274,8 @@ Genauso pausiert die Steuerung, wenn ein Victron GX keine ESS-Regelung (`hub4`) 
 z. B. mit Multi RS oder kurz nach einem Neustart des GX. `control_resume` erscheint dann
 sofort, mit `details.reason` `ess_service_missing` und eigenem Hinweistext; nach 30 Minuten
 nennt `runtime` denselben Grund. Ebenso mit `limit_not_returnable`, wenn ein
-Sungrow-Wechselrichter seine eigene Lade- oder Entladegrenze zurzeit nicht annimmt.
+Sungrow-Wechselrichter zurzeit weder seine eigene Lade- oder Entladegrenze annimmt noch die
+Leistung, die der Akku gerade zulässt, oder wenn der Akku keine nennt.
 
 Die Warnung `held_limits` erscheint, wenn sich die Datei `held_limits.json` nicht lesen oder
 speichern lässt (gesetzte Speichergrenzen, siehe `VICTRON_MODBUS.md`). Die Steuerung läuft weiter.
@@ -626,7 +628,8 @@ The last reported run counts as ongoing even if EOS does not answer the health c
 meanwhile, for at most 15 minutes.
 
 A device that cannot be reached during control (timeout, refused or dropped
-connection, or Modbus gateway exception 10/11) raises the warning `control_resume` instead of `runtime`: control is
+connection, Modbus gateway exception 10/11, or a busy Sungrow WiNet-S that keeps answering with
+exception 4 or only zeros) raises the warning `control_resume` instead of `runtime`: control is
 paused, not stored as switched off, and taken back every minute once readings and
 an EOS plan are valid. After 30 minutes it becomes the `runtime` error and control
 stays off. Refusals and wrong confirmations of a device still switch control off.
@@ -637,7 +640,8 @@ Control pauses in the same way if a Victron GX offers no ESS control (`hub4`), e
 Multi RS or shortly after a restart of the GX. `control_resume` then appears at once, with
 `details.reason` `ess_service_missing` and its own notice text; after 30 minutes `runtime`
 names the same cause. The same happens with `limit_not_returnable` if a Sungrow inverter
-does not accept its own charge or discharge limit at the moment.
+accepts neither its own charge or discharge limit at the moment nor the power the battery
+allows right now, or if the battery reports none.
 
 The warning `held_limits` appears if the file `held_limits.json` cannot be read or stored
 (limits set on the storage, see `VICTRON_MODBUS.md`). Control keeps running.
