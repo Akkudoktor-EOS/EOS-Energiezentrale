@@ -117,13 +117,14 @@ def _control(factory, field):
 
 
 def _marker(field, value):
-    """Required or optional; a known value prefilled, a stored secret never sent back."""
+    """Required or optional; a known value prefilled, a known password never sent back and so not asked for again."""
     shown = value not in (None, '') and field.kind != 'password'
     if field.kind in ('boolean', 'choice', 'number') and field.required and shown:
         return vol.Required(field.key, default=value)
     # Suggested only: a cleared optional field must not get its old value back.
     description = {'suggested_value': value} if shown else {}
-    return (vol.Required if field.required else vol.Optional)(field.key, description=description)
+    needed = field.required and not (field.kind == 'password' and value)
+    return (vol.Required if needed else vol.Optional)(field.key, description=description)
 
 
 def plugin_fields(factory, supplied=None, shown=None, suggestions=None, hidden=(), exists=None, extra=None):
