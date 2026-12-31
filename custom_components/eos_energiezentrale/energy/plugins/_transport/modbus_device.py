@@ -7,13 +7,24 @@ the field, the register and a fixed reason, never a value.
 import ipaddress
 from time import monotonic
 
-from ...sdk import PluginField, PluginParameterError
+from ...sdk import DeviceReadError, PluginField, PluginParameterError
 from .modbus_tcp import ModbusError, ModbusTCP, checked_host
 
 TIMEOUT_S = 5
 # A reconnect after a dropped request is very likely the same device; it is identified again only after this time.
 IDENTITY_RECHECK_S = 900
 ILLEGAL_ADDRESS = 2
+# Exceptions that say nothing about the request itself: still processing, busy, gateway without its device.
+PASSING = (5, 6, 10, 11)
+
+
+class ModbusReadError(ModbusError, DeviceReadError):
+    """An answer without content, e.g. only zeros. Nothing was sent; the next request may work again."""
+
+
+def refused(error):
+    """True when the device declined a request for good: it was not carried out, and repeating it does not help."""
+    return error.exception_code is not None and error.exception_code not in PASSING
 
 
 def connection_fields(unit,port=502):
@@ -90,10 +101,14 @@ class ModbusDevice:
             self.diagnostics['failure']=None
             return None
 
-    def fail(self,stage,address,message,reason,count=1):
+    def fail(self,stage,address,message,reason,count=1,error=ModbusError):
         context=self._context(stage,address,count)
-        self.diagnostics['failure']={**context,'type':'ModbusError','reason':reason}
-        raise ModbusError(message,reason=reason)
+        self.diagnostics['failure']={**context,'type':error.__name__,'reason':reason}
+        raise error(message,reason=reason)
+
+    def unread(self,stage,address,count=1):
+        """The device answered, but without content: a brief failure to read."""
+        self.fail(stage,address,'Empty answer','invalid_response',count,ModbusReadError)
 
     def problem(self,key,address,count=1,max_age=120,reason='not_reported'):
         # Retain rejected field locations, never register contents or values.
