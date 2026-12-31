@@ -779,8 +779,9 @@ Reserve aus dem Netz. Das Plugin kann den Akku deshalb nur freigeben, sperren od
   ein Auto den Akku braucht: Dort kann er gesperrt bleiben, während das Auto schon lädt, dann mit Strom aus dem Netz.
 - **Schreibzugriffe:** höchstens rund 100 am Tag je Einstellung, mit den Weckimpulsen (nächster Punkt) höchstens rund
   150, dazu bis zu drei Wiederholungen je Änderung, wenn das Gerät sie bestätigt, aber nicht zeigt. Bei einem
-  gewöhnlichen Plan sind es wenige. Bleibt die Antwort auf eine Änderung aus, sendet das Plugin sie bis zu dreimal,
-  danach höchstens alle fünf Minuten und gar nicht mehr, sobald das Gerät sie dann zeigt. Ob LG die Einstellungen im
+  gewöhnlichen Plan sind es wenige. Bleibt die Antwort auf eine Änderung aus, sendet das Plugin sie bis zu dreimal.
+  Fünf Minuten nach dem ersten Versuch entscheidet, was das Gerät zeigt: Hat es die Änderung übernommen, ist sie
+  erledigt. Sonst folgen noch drei solche Runden, danach eine alle sechs Stunden. Ob LG die Einstellungen im
   Dauerspeicher ablegt, sagen die freien Quellen nicht. Der Schreibmonitor zählt jede Änderung, die das Gerät
   ausgeführt haben kann, und warnt im Log, wenn es mehr als 48 am Tag sind.
 - **Bekannter Gerätefehler:** Nach einer Sperre kann der Akku in Bereitschaft bleiben, obwohl er entladen dürfte; das
@@ -793,10 +794,11 @@ Reserve aus dem Netz. Das Plugin kann den Akku deshalb nur freigeben, sperren od
   Reserve gilt das Ruhen als gewollt.
 - **Wirkung prüfen:** Entlädt der Akku trotz Sperre mit mindestens 300 W oder lädt er nach dem Ende eines Netzladens
   weiter mit mindestens 300 W aus dem Netz, sendet das Plugin die Einstellungen nach gut einer Minute einmal erneut
-  und meldet nach zweieinhalb Minuten `readback_mismatch`. Lädt er beim Netzladen fünf Minuten lang nicht (bis 5
-  Prozentpunkte vor dem Ziel) oder entlädt er dabei mit mindestens 300 W, gibt es das Netzladen für 30 Minuten auf,
-  nach drei vergeblichen Versuchen nacheinander bis zum Neuladen der Integration. Fehlt zwischendurch ein Messwert,
-  läuft die Zeit weiter. Ohne Ladestand oder Akkuleistung beginnt das Plugin kein Netzladen.
+  und meldet nach zweieinhalb Minuten `readback_mismatch`. Dann sendet es keine Sperre und kein Netzladen mehr, bis
+  der Akku wieder folgt oder freigegeben ist. Lädt er beim Netzladen fünf Minuten lang nicht (bis 5 Prozentpunkte vor
+  dem Ziel) oder entlädt er dabei mit mindestens 300 W, gibt es das Netzladen für 30 Minuten auf, nach drei
+  vergeblichen Versuchen nacheinander bis zum Neuladen der Integration. Fehlt zwischendurch ein Messwert, läuft die
+  Zeit weiter. Ohne Ladestand oder Akkuleistung beginnt das Plugin kein Netzladen.
 - **Störung:** Meldet das Gerät eine Störung seiner Leistungselektronik oder ist es gestoppt, sendet das Plugin keine
   neuen Befehle; es fragt das unmittelbar vor jedem Befehl ab. Die Steuerung pausiert und prüft bis zu 30 Minuten lang
   jede Minute erneut (`device_fault`). Die eigenen Einstellungen des Geräts schreibt das Plugin trotzdem zurück.

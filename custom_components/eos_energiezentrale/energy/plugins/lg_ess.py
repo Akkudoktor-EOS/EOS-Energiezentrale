@@ -65,8 +65,6 @@ REASONS = {'battery_settings_invalid':'own_settings_unknown','forcible_foreign':
 OWN, HOLD, CHARGE, WAKE = 'own', 'hold', 'charge', 'wake'
 # The settings may lie in memory that wears out: a block is ended or a charge started only this often.
 CHANGE_S = 1800
-# A command without an answer is sent again this often in a row, then only when the device had time to show it.
-TRIES = 3
 # There is a notice when the device has not shown for this long what was sent last, however often that has changed.
 UNCONFIRMED_S = 1200
 # In the setup PV, battery and grid fit the consumption of the house within this much, or this share of PV and battery:
@@ -262,8 +260,6 @@ class BatterySettings(KeptSettings):
         super().__init__(driver,connection)
         # The last settings but a block that the device may have received, and when they came.
         self.loosened=self.loosened_at=None
-        # The last command while it has no answer, how often it was sent and when last.
-        self.unanswered,self.tries,self.tried_at=None,0,0
         # Since when the device shows something else than what was sent last.
         self.open_since=None
 
@@ -307,31 +303,22 @@ class BatterySettings(KeptSettings):
     def possible(self,address,word,own):
         return word in self._noted()
 
-    def _usable(self):
-        """After a restart also not with the whole battery in reserve: that is never taken for the user's own."""
-        return super()._usable() and (bool(self.settings) or not whole(self.own()[0]))
+    def valid(self,own):
+        """After a restart not with the whole battery in reserve: that is never taken for the user's own."""
+        return bool(self.settings) or not whole(own[0])
 
     def write(self,words):
-        word,now=words[0],monotonic()
-        if word!=self.unanswered: self.unanswered,self.tries=word,0
-        elif now-self.tried_at>=self.SETTLE_S and self.shown==words:
-            # Carried out although the answer was lost: the memory of the device may wear out.
-            self.unanswered=None
-            return
-        elif self.tries>=TRIES and now-self.tried_at<self.SETTLE_S:
-            raise ConnectionError('LG ESS does not confirm a command')
+        word=words[0]
         self._remember()
         try: self.connection.command(decoded(word))
         except ConnectionError:
-            self.tries,self.tried_at=self.tries+1,now
-            self._sent(word,now)
+            self._sent(word)
             raise
-        self.unanswered=None
-        self._sent(word,now)
+        self._sent(word)
 
-    def _sent(self,word,now):
+    def _sent(self,word):
         if word==encoded(BLOCKED): self.loosened=None
-        elif word!=self.loosened: self.loosened,self.loosened_at=word,now
+        elif word!=self.loosened: self.loosened,self.loosened_at=word,monotonic()
 
     def confirm(self,now):
         super().confirm(now)
@@ -459,8 +446,8 @@ class LGESS(BatteryDriver):
                 self._signed(GRID,'is_grid_selling_','is_grid_buying_'))
 
     def _read(self,states,now):
-        self._refresh(now)
-        self.settings.confirm(now)
+        try: self._refresh(now)
+        finally: self.settings.confirm(now)
         statistics,stamp=self.answer[0],self.answer[-1]
         soc,watts,grid=self._flow()
         solar,house=(bounded(number(statistics.get(key)),0,1000000) for key in (PV,HOUSE))

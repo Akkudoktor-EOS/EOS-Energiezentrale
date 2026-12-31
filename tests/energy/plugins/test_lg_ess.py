@@ -975,7 +975,7 @@ def failures(rig, command, seconds):
 def test_a_device_that_never_answers_a_command_is_not_written_to_in_every_cycle(rig):
     # What it shows may be from before the restart; only later does it confirm the block.
     rig.server.answers['PUT', SETTINGS] = 'done'
-    assert 50 < failures(rig, HOLD, 600) < 70 and len(rig.server.writes) == plugin.TRIES
+    assert 50 < failures(rig, HOLD, 600) < 70 and len(rig.server.writes) == kept_settings.REPEATS
     # Another command does not wait for that.
     rig.server.deaf = True
     failures(rig, CHARGE, 60)
@@ -984,19 +984,33 @@ def test_a_device_that_never_answers_a_command_is_not_written_to_in_every_cycle(
     assert rig.server.writes[written:] == [BLOCKED]
 
 
-def test_a_device_that_answers_again_after_a_long_time_gets_the_command(rig):
-    rig.server.answers['PUT', SETTINGS] = 'lost'
-    failures(rig, HOLD, 60)
-    rig.server.answers.clear()
-    assert failures(rig, HOLD, 600) > 50 and rig.server.writes == [BLOCKED]
+@pytest.mark.parametrize('answer', ['lost', 'done'])
+def test_a_release_without_an_answer_goes_on_until_the_device_answers(rig, answer):
+    rig.wait(HOLD)
+    rig.server.answers['PUT', SETTINGS] = answer
+    written, left = len(rig.server.writes), []
+    for cycle in range(120):
+        rig.reads(1)
+        try:
+            rig.driver.release({})
+        except OSError as error:
+            assert brief_device_failure(error)
+            left.append(cycle)
+        if cycle == 20:
+            rig.server.answers.clear()
+    # As soon as the device can show what it has taken.
+    assert 50 < len(left) < 65 and rig.server.settings == OWN
+    assert len(rig.server.writes) - written == (1 if answer == 'lost' else kept_settings.REPEATS)
 
 
-def test_a_command_that_was_answered_in_the_end_may_be_sent_again_later(rig):
-    rig.server.answers['PUT', SETTINGS] = ['lost']
-    failures(rig, HOLD, 900)
-    rig.server.fixed = -800
-    failures(rig, HOLD, kept_settings.REPEAT_S + 2 * CYCLE_S)
-    assert rig.server.writes == [BLOCKED] * 2
+def test_own_settings_are_confirmed_without_measurements(rig):
+    rig.wait(HOLD)
+    rig.driver.release({})
+    rig.server.answers[HOME] = (200, {})
+    for _ in range(40):
+        with pytest.raises(OSError):
+            rig.reads(1, plugin.POLL_S)
+    assert rig.driver.limits_held is False
 
 
 def test_only_a_charge_without_an_answer_is_tried_again_at_once(rig):
