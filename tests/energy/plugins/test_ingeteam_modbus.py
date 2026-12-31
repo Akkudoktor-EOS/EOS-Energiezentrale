@@ -739,7 +739,7 @@ def test_a_command_uses_the_measurements_of_its_control_cycle_and_reads_old_ones
     ('read', 401, 'access_denied', False), ('read', 403, 'access_denied', False),
     ('read', 404, 'device_identity', False), ('read', 400, 'rejected', False),
     ('read', 503, 'connection_closed', True), ('read', b'<html>', 'not_acknowledged', False),
-    ('read', b'{}', 'invalid_response', False), ('read', b'{"Data":[1]}', 'invalid_response', False),
+    ('read', b'{}', 'invalid_response', True), ('read', b'{"Data":[1]}', 'invalid_response', True),
     # User and password are not sent anywhere else.
     ('read', 302, 'rejected', False), ('write', 307, 'rejected', False),
     ('write', 403, 'access_denied', False), ('write', 'refused', 'rejected', False),
