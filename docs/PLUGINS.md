@@ -511,8 +511,10 @@ Die Einrichtung fragt zuerst nach der Adresse und füllt die Größe des Akkus a
 - Zeigt das Gerät seit dem Verbinden als Netzleistung nur 0 W, gilt sie als fehlend: So sieht ein Gerät
   ohne Zähler aus.
 - Meldet das Gerät Inselbetrieb (10000 = 2), gilt das als Notstrom, bis es wieder Netzbetrieb meldet (1).
-  Bereitschaft (3) und Störung (4) sagen nichts über das Netz und ändern daran nichts. Bei jedem anderen Wert, den Anker
-  nicht beschreibt, gilt der Netzstatus als unbekannt.
+  Bereitschaft (3) und Störung (4) sagen nichts über das Netz. Bereitschaft hält einen gemeldeten Netzbetrieb aktuell,
+  solange das Gerät ihn zuletzt vor weniger als 120 s bestätigt hat; eine Störung tut das nie. Danach pausiert die
+  Steuerung, bis das Gerät wieder Netzbetrieb meldet. Bei jedem anderen Wert, den Anker nicht beschreibt, gilt der
+  Netzstatus als unbekannt.
 - Eine Solarbank mit Firmware 1.0.3.13 meldet laut Anker Laden und Entladen falsch.
 
 **Steuerung** (`remote_control`)
@@ -548,6 +550,11 @@ auf Eigenverbrauch, oder er **ruht** mit 0 W.
 - **Wirkung:** Bleibt die Akkuleistung beim Ruhen 75 s lang über 300 W, sendet das Plugin den Befehl noch einmal,
   nach 150 s meldet es `readback_mismatch`. Eine mögliche Ursache ist der Reserve-Ladestand der App: Liegt der
   Ladestand darunter, lädt eine Solarbank von selbst mit voller Leistung aus dem Netz.
+- **Notstrom:** Ohne Netz ruht der Speicher nie; ein laufendes Ruhen endet mit dem nächsten Befehl.
+- **Anderer Speicher unter derselben Adresse:** Das Plugin merkt sich beim Ruhen eine Prüfsumme der Seriennummer und
+  liest die Nummer vor jedem Befehl und jeder Freigabe neu. Antwortet ein anderer Speicher, bekommt er die Freigabe nicht
+  (`device_identity`); eine neue Steuerung beginnt bei ihm von vorn. Der ausgetauschte Speicher ruht eventuell noch:
+  Dann in der App den Eigenverbrauch wählen.
 - **Nur ein Regler:** Setzt etwas anderes eine Leistung oder wählt die App einen anderen Modus, schaltet sich die
   Steuerung ab und lässt die fremde Einstellung stehen, auch bei der Freigabe. Geprüft wird das vor jedem Befehl.
 - **Gemerkter Wert verloren:** Vor dem Ruhen merkt sich das Plugin die bisher eingestellte Leistung, denn der Speicher

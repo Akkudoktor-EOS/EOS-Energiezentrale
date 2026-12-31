@@ -121,7 +121,7 @@ def test_standby_and_a_fault_say_nothing_new_about_the_grid():
     with anker() as (driver, server):
         # State of the storage, what counts then, and how many seconds old this report is.
         for turn, (state, supply, age) in enumerate((
-                (3, None, 0), (7, None, 0), (1, 'grid', 0), (3, 'grid', 0), (4, 'grid', 0), (2, 'backup', 0),
+                (3, None, 0), (7, None, 0), (1, 'grid', 0), (3, 'grid', 0), (4, 'grid', 50), (2, 'backup', 0),
                 (3, 'backup', 50), (4, 'backup', 100), (3, 'unknown', None), (2, 'backup', 0), (1, 'grid', 0),
                 # A state that is not documented may be a power cut.
                 (7, 'unknown', None), (3, 'unknown', None), (1, 'grid', 0))):
@@ -132,6 +132,33 @@ def test_standby_and_a_fault_say_nothing_new_about_the_grid():
             reading = driver.read({}, now).power_supply
             reported = None if age is None else now - timedelta(seconds=age)
             assert (reading and (reading.mode, reading.sample)) == (supply and (supply, reported))
+
+
+@pytest.mark.parametrize('state,gap,supply,age', [
+    (3, 110, 'grid', 0), (4, 110, 'grid', 110),
+    # Anker does not say that a storage without the grid is never in standby.
+    (3, 130, 'unknown', None), (4, 130, 'unknown', None), (1, 130, 'grid', 0)])
+def test_standby_only_confirms_a_grid_that_was_reported_shortly_before(state, gap, supply, age):
+    with anker() as (driver, server):
+        driver.read({}, NOW)
+        server.state = state
+        for seconds in (gap, gap + 5):
+            now = NOW + timedelta(seconds=seconds)
+            reading = driver.read({}, now).power_supply
+            if state == 4 and age is not None:
+                age = seconds
+            assert (reading.mode, reading.sample) == (supply, None if age is None else now - timedelta(seconds=age))
+
+
+def test_a_power_cut_is_reported_although_a_measurement_fails():
+    with anker('x1') as (driver, server):
+        driver.read({}, NOW)
+        server.errors[10183] = 6
+        with pytest.raises(ModbusError):
+            driver.read({}, NOW + timedelta(seconds=5))
+        server.state, now = 2, NOW + timedelta(seconds=10)
+        value = driver.read({}, now)
+        assert value.soc is None and (value.power_supply.mode, value.power_supply.sample) == ('backup', now)
 
 
 def test_only_a_power_cut_pauses_the_control_until_the_grid_is_reported_again():
@@ -241,10 +268,11 @@ def test_the_storage_rests_while_it_must_not_discharge_and_then_regulates_itself
     with controlled(model, need=600, power=-1500) as rig:
         assert not rig.send(FREE) and rig.driver.limits_held is False
         assert rig.driver.power_limits({}) == (2500, 2500)
-        assert rig.send(HOLD) == RESTED and rig.server.battery == 0
-        assert rig.driver.held_settings == {'power_setpoint': 1500}
+        # Only the X1 takes a power before the mode that puts it into effect.
+        assert rig.send(HOLD) == RESTED[1:] * (model == 'x1') + RESTED and rig.server.battery == 0
+        assert rig.driver.held_settings['power_setpoint'] == 1500
         rig.wait(900, HOLD)
-        assert rig.server.writes == RESTED
+        assert rig.server.writes[-2:] == RESTED and len(rig.server.writes) == 2 + (model == 'x1')
         assert rig.send(FREE) == FREED and rig.server.battery == 600
         rig.wait(900, FREE)
         assert rig.server.writes == FREED and rig.driver.limits_held is False
@@ -307,6 +335,49 @@ def test_a_storage_with_a_fault_gets_no_command():
         with pytest.raises(ModbusError) as failure:
             rig.send(HOLD)
         assert failure.value.reason == 'telemetry_missing' and not rig.server.writes
+
+
+def test_what_the_storage_does_is_asked_right_before_a_command():
+    with controlled(need=400) as rig:
+        rig.driver.read({}, NOW)
+        rig.server.state = 4
+        with pytest.raises(ModbusError) as failure:
+            rig.send(HOLD)
+        assert failure.value.reason == 'telemetry_missing' and rig.driver.limits_held is False
+        rig.server.state, rig.server.stale[10000] = 1, 1
+        with pytest.raises(DeviceReadError):
+            rig.send(HOLD)
+        assert not rig.server.writes and rig.send(FREE) == []
+
+
+def test_without_the_grid_the_storage_goes_on_supplying_the_house():
+    with controlled(need=400) as rig:
+        rig.driver.read({}, NOW)
+        for command in (HOLD, FREE, HOLD):
+            rig.send(command)
+        rig.server.state = 2
+        # Right after the start of the rest, before control has read it.
+        assert rig.send(HOLD) == FREED and rig.server.battery == 400
+        rig.server.state = 3
+        assert not rig.send(HOLD)
+        assert rig.driver.read({}, NOW).power_supply.mode == 'backup'
+        rig.server.state = 1
+        assert rig.send(HOLD) == RESTED
+
+
+def test_a_storage_without_the_grid_does_not_rest_before_the_first_reading_either():
+    with controlled(need=400) as rig:
+        rig.server.state = 2
+        assert not rig.send(HOLD)
+
+
+def test_a_release_before_the_first_reading_tells_nothing_about_the_grid():
+    with controlled() as rig:
+        rig.send(HOLD)
+        rig.restart()
+        rig.release()
+        rig.server.state = 3
+        assert rig.driver.read({}, NOW).power_supply is None
 
 
 # Another control
@@ -373,6 +444,20 @@ def test_another_power_than_the_remembered_one_is_that_of_another_control(comman
         assert not rig.release() and rig.driver.limits_held is False
 
 
+@pytest.mark.parametrize('restart', [False, True])
+def test_the_power_from_before_is_no_longer_own_once_the_storage_has_shown_0_w(restart):
+    with controlled(power=-1500) as rig:
+        for _ in range(2):
+            rig.send(HOLD)
+        if restart:
+            rig.restart()
+        rig.server.set(POWER, -1500)
+        with pytest.raises(ModbusError) as failure:
+            rig.send(HOLD)
+        assert failure.value.reason == 'forcible_foreign' and not rig.release()
+        assert rig.server.settings == {MODE: 3, POWER: -1500}
+
+
 @pytest.mark.parametrize('end,written', [
     (lambda rig: rig.server.set(POWER, 0), FREED), (lambda rig: rig.server.set(MODE, 0), FREED[1:])])
 @pytest.mark.parametrize('command', [None, HOLD])
@@ -406,7 +491,7 @@ def test_a_rest_started_with_a_mark_without_values_remembers_them():
         rig.driver.limits_held = True
         rig.server.lag = 60
         rig.send(HOLD)
-        assert rig.driver.held_settings == {'power_setpoint': 1500}
+        assert rig.driver.held_settings['power_setpoint'] == 1500
 
 
 @pytest.mark.parametrize('lag', [60, 300])
@@ -500,7 +585,6 @@ def test_after_a_lost_answer_neither_a_rest_nor_its_end_counts_as_done():
         unanswered(HOLD)
         assert rig.release() == FREED and rig.server.battery == 300
         unanswered(HOLD)
-        assert rig.driver.held_settings == {'power_setpoint': 1500}
         # Not known to rest, so its end does not wait.
         assert rig.send(needing(-1000)) == FREED and rig.send(HOLD) == RESTED
         rig.wait(plugin.CHANGE_S)
@@ -516,6 +600,14 @@ def test_an_earlier_power_does_not_take_effect_when_the_storage_does_not_take_0_
         assert brief_device_failure(failure.value) and rig.server.battery == 300
         rig.server.refused.clear()
         assert rig.send(HOLD) == RESTED
+
+
+def test_an_earlier_power_that_may_still_be_set_does_not_take_effect():
+    with controlled('x1', need=300, power=-1500) as rig:
+        rig.server.refused[POWER] = 'lost'
+        with pytest.raises(ModbusError):
+            rig.send(HOLD)
+        assert rig.server.battery == 300 and rig.server.settings[MODE] == 0
 
 
 def test_a_storage_that_has_0_w_set_already_rests_even_if_it_does_not_take_them_again():
@@ -568,12 +660,14 @@ def test_a_rest_that_is_acknowledged_without_effect_is_sent_again_a_few_times_an
             rig.server.refused[register] = 'ignored'
             rig.send(HOLD)
             rig.wait(plugin.REPEATS * (plugin.SETTLE_S + 30), HOLD)
-            assert rig.server.writes == RESTED * (plugin.REPEATS + 1) and not rig.driver.telemetry_status
+            # An X1 with a power that is set gets 0 W before the mode as well.
+            sent = [write for write in rig.server.writes if write[0] == MODE]
+            assert sent == RESTED[:1] * (plugin.REPEATS + 1) and not rig.driver.telemetry_status
             rig.wait(plugin.SETTLE_S + 30, HOLD)
             (notice,) = rig.driver.telemetry_status
             assert notice['details']['reason'] == 'settings_unconfirmed'
             rig.wait(plugin.LATE_S - 1800, HOLD, step=600)
-            assert rig.server.writes == RESTED * (plugin.REPEATS + 1)
+            assert [write for write in rig.server.writes if write[0] == MODE] == sent
             rig.server.refused.clear()
             rig.wait(3600, HOLD, step=600)
             assert rig.server.settings == {MODE: 3, POWER: 0} and not rig.driver.telemetry_status
@@ -684,6 +778,43 @@ def test_small_powers_and_the_own_pv_inputs_do_not_count_as_a_battery_that_does_
         rig.server.forced = forced
         rig.wait(600, HOLD)
         assert rig.server.writes == RESTED
+
+
+def test_the_end_of_a_rest_does_not_fail_because_the_battery_does_not_rest():
+    with controlled(need=400) as rig:
+        rig.send(HOLD)
+        rig.server.forced = 1000
+        rig.wait(plugin.EFFECT_S + 60)
+        assert rig.send(FREE) == FREED
+
+
+def test_another_storage_under_the_same_address_gets_no_release():
+    with controlled() as rig:
+        rig.send(HOLD)
+        rig.release()
+        rig.server.model, former = 'solarbank_4', dict(rig.driver.held_settings)
+        # Its settings do not say anything about the storage that was to be released either.
+        rig.wait(900)
+        assert rig.server.writes == FREED and rig.driver.held_settings == former
+        rig.restart()
+        for _ in range(2):
+            with pytest.raises(ModbusError) as failure:
+                rig.release()
+            assert failure.value.reason == 'device_identity' and rig.driver.limits_held and not rig.server.writes
+        rig.server.model = 'max_ac'
+        assert rig.release() == FREED[1:]
+
+
+def test_a_storage_that_replaces_another_one_is_controlled_from_the_start():
+    with controlled(need=400) as rig:
+        rig.send(HOLD)
+        rig.server.model = 'solarbank_4'
+        # It rests as well, but not at a command to this one.
+        with pytest.raises(ModbusError) as failure:
+            rig.send(HOLD)
+        assert failure.value.reason == 'forcible_foreign' and rig.driver.limits_held is False
+        rig.server.set(MODE, 0)
+        assert rig.send(HOLD) == RESTED and rig.send(FREE) == FREED
 
 
 # Restart and outage
