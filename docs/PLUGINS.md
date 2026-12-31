@@ -855,8 +855,9 @@ E3/DC passt hier nicht.
 
 - Kapazität und höchste Leistungen nennt das Gerät nicht; bitte in der Einrichtung eintragen.
 - Den Notstrombetrieb kennt bisher nur Hagers Tabelle: 1 heißt aktiv, 2 nicht aktiv. Die übrigen Werte
-  sagen nichts über das Netz, dann gilt die letzte Meldung weiter. Meldet das Gerät ihn nicht, bleiben die
-  anderen Messwerte davon unberührt.
+  sagen nichts über das Netz, dann gilt die letzte Meldung weiter. Ein gemeldeter Notstrombetrieb wird
+  ohne neue Meldung nach zwei Minuten als „unbekannt“ geführt; die Pause bleibt bestehen. Meldet das Gerät
+  ihn nicht, bleiben die anderen Messwerte davon unberührt.
 - Ob das Gerät bei mehreren Speichern die Summe zeigt, ist nicht belegt.
 - Wallboxen, Zähler und Wärmepumpen am Energiemanager liest das Plugin nicht.
 

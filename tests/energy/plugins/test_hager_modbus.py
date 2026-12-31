@@ -1,14 +1,17 @@
 """Hager flow: measurements over a local emulator of the energy manager; nothing is ever written."""
+from datetime import timedelta
 from unittest.mock import Mock
 
 import pytest
 
 from custom_components.eos_energiezentrale.const import DEFAULTS
 from custom_components.eos_energiezentrale.energy.control.controller import Controller
+from custom_components.eos_energiezentrale.energy.control.devices import DeviceSite
 from custom_components.eos_energiezentrale.energy.control.settings import Configuration
 from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_tcp import ModbusError
 from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryCommand, UnsupportedFeature
 from custom_components.eos_energiezentrale.energy.sdk.failures import DeviceReadError
+from custom_components.eos_energiezentrale.energy.sdk.power_supply import supply_view
 
 from helpers.common import NOW, temporary_project_directory
 from helpers.controller import ControllerCase
@@ -88,21 +91,24 @@ def test_the_last_word_about_the_grid_stands_and_only_backup_pauses_the_control(
     with temporary_project_directory() as directory, hager() as (driver, server):
         ha = Mock()
         config = Configuration({**DEFAULTS, 'wallbox_type': 'none'}, ha, directory)
-        config.battery = driver
+        # A reading passes the site and its checks on the way to control.
+        config.battery = site = DeviceSite(None, [{
+            'id': 'storage', 'name': 'Storage', 'kind': 'battery', 'plugin': 'hager_modbus', 'grid_source': True,
+            'capacity_wh': 10000, 'charge_w': 3000, 'discharge_w': 3000, 'parameters': {'host': '192.0.2.4'}}])
+        site.devices = site.batteries = [(site.devices[0][0], driver)]
         app = Controller(ha, config)
         app.external_eos_polling = True
         app.sync_battery_limits = Mock()
-        ha.states.return_value = ControllerCase.states(when=NOW)
-        server.values[BACKUP] = [0]
-        assert driver.read({}, NOW).power_supply is None
-        paused, modes = [], []
-        for clock, value in enumerate((2, 0, 3, 4, 9, 1, 4, 0, 3, 2, 4), 1):
-            server.values[BACKUP] = [value]
-            app.tick(NOW, clock)
-            paused.append(app.backup_paused)
-            modes.append(driver.read({}, NOW).power_supply.mode)
-        assert modes == ['grid']*5+['backup']*4+['grid']*2
-        assert paused == [mode == 'backup' for mode in modes]
+        seen = []
+        # One look a minute: grid operation lasts, backup without a new word becomes unknown and goes on pausing.
+        for minute, state in enumerate((0, 2, 0, 3, 4, 1, 4, 0, 3, 2, 9)):
+            now = NOW + timedelta(minutes=minute)
+            server.values[BACKUP] = [state]
+            ha.states.return_value = ControllerCase.states(when=now)
+            app.tick(now, minute*60)
+            seen.append((app.backup_paused, supply_view(app.power_supply, now)['state']))
+        assert seen == [(False, 'unsupported'), *[(False, 'grid')]*4, *[(True, 'backup')]*2, *[(True, 'unknown')]*2,
+                        *[(False, 'grid')]*2]
 
 
 def test_a_backup_state_that_is_refused_later_leaves_the_last_one():

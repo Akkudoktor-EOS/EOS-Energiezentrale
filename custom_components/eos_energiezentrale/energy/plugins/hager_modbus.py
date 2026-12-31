@@ -7,6 +7,8 @@ that limits or charges the battery, so the storage cannot be controlled.
 
 If Home Assistant fails, nothing happens to the device.
 """
+from dataclasses import replace
+
 from ._transport.modbus_device import ModbusDevice, connection_fields, refused
 from ._transport.modbus_tcp import ModbusError
 from ..sdk import (
@@ -32,7 +34,7 @@ class HagerConnection(ModbusDevice):
         # The base takes no address 0 from the user, but this device has it.
         self.client.unit=UNIT
         # Grid or backup operation as last reported by the device.
-        self.reported=None
+        self.supply=None
 
     def identify(self):
         words=self.holdings(IDENTITY,IDENTITY_COUNT,'identity')
@@ -48,10 +50,11 @@ class HagerConnection(ModbusDevice):
         if value is None: self.problem(key,address,2,reason='out_of_range')
         return value
 
-    def supply(self,now):
+    def report_supply(self,now):
         """Grid or backup operation; None as long as the device has never said it.
 
-        The last word about the grid stands: a state that vanishes would pause the whole control.
+        The last word about the grid stands: a state that vanishes would pause the whole control. Backup keeps the time
+        it was last reported and so becomes unknown, which goes on pausing.
         """
         try: words=self.optional(self.holdings,BACKUP,1,'backup')
         except ModbusError as error:
@@ -59,8 +62,10 @@ class HagerConnection(ModbusDevice):
             # Known only from the maker's table: a device without it keeps its measurements.
             self.absent.add(BACKUP)
             self.diagnostics['failure']=words=None
-        if words is not None: self.reported=SUPPLY.get(words[0],self.reported)
-        return PowerSupplyReading(self.reported,now) if self.reported else None
+        told=SUPPLY.get(words[0]) if words is not None else None
+        if told: self.supply=PowerSupplyReading(told,now)
+        elif self.supply is not None and self.supply.mode=='grid': self.supply=replace(self.supply,sample=now)
+        return self.supply
 
 
 class HagerModbus(BatteryDriver):
@@ -105,7 +110,7 @@ class HagerModbus(BatteryDriver):
         charge,discharge=(None,None) if battery is None else (max(0,battery),max(0,-battery))
         measurements={key:Measurement(value,now if value is not None else None) for key,value in values.items()}
         return BatteryReading(soc,charge,discharge,now if soc is not None else None,stamp,stamp,measurements,
-                              power_supply=connection.supply(now))
+                              power_supply=connection.report_supply(now))
 
     def _apply(self,command,states):
         """Never reached: the features offer no command."""
