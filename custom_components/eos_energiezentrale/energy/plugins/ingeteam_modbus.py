@@ -9,9 +9,8 @@ https://github.com/scresp0/ingeteam-solar-manager (measurements at a plant).
 Control (off by default, TL M only) leaves self-consumption to the inverter and only changes settings of its web
 interface, with a user who has installer rights; Modbus only reads them back. A smallest state of charge of 95 %
 keeps the battery from discharging, the largest charging current limits charging. The inverter keeps both until they
-are changed, so the values it had before are remembered across a restart and written back by the release. The effect
-of its discharging current has not been measured: while the battery would exceed such a limit, discharging is
-blocked. Charging from the grid is not offered.
+are changed (see ``_transport/kept_settings.py``). The effect of its discharging current has not been measured: while
+the battery would exceed such a limit, discharging is blocked. Charging from the grid is not offered.
 """
 from base64 import b64encode
 from dataclasses import dataclass, replace
@@ -22,13 +21,16 @@ from math import floor
 from time import monotonic
 from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, Request, build_opener
+from zlib import crc32
 
-from ._transport.modbus_device import ModbusDevice, connection_fields
+from ._transport.kept_settings import KeptSettings
+from ._transport.modbus_device import ModbusDevice, ModbusReadError, connection_fields, supply_alone
 from ..sdk import (
-    BatteryDriver, BatteryFeatures, BatteryReading, DeviceReadError, GridChargeUnavailable, HardwareAPIError,
-    Measurement, NoRedirect, PluginField, PluginInfo, PluginParameterError, PowerSupplyReading, RequestDeadline,
-    bounded, house_consumption, parameters, partial_read_failure, plugin_operation, report_plugin_read,
+    BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, DeviceReadError, GridChargeUnavailable,
+    HardwareAPIError, Measurement, NoRedirect, PluginField, PluginInfo, PluginParameterError, PowerSupplyReading,
+    RequestDeadline, bounded, house_consumption, parameters, plugin_operation,
 )
+from ..sdk.issues import TRANSIENT_HTTP_STATUSES
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -65,9 +67,6 @@ FAULTS = (9, 10)
 # Holding registers: largest charging current in A, smallest state of charge and the one from which on the battery
 # discharges again, in %.
 CURRENT, LOWEST, RESUME = 86, 125, 130
-# Their names in the write monitor, and in the values remembered for the release.
-SETTINGS = {CURRENT: 'max_charge_current', LOWEST: 'lowest_soc', RESUME: 'discharge_resume_soc'}
-RANGES = {CURRENT: range(1, 67), LOWEST: range(101), RESUME: range(101)}
 # Operating mode and state of charge levels; schedules; options (bit 14 of the first: peak shaving) and schedules.
 MODE, MODE_COUNT, SCHEDULES, OPTIONS = 122, 10, 100, 132
 SELF_CONSUMPTION = 1
@@ -78,38 +77,18 @@ BLOCKED = {LOWEST: 95, RESUME: 98}
 # Nobody has measured what 0 A does.
 SMALLEST_A = 1
 
-# With a second between two requests this takes several; before a takeover and a write they are read anew.
-SETTINGS_MAX_AGE_S = 300
 # A command uses the measurements of the same control cycle; older ones are read again.
 SAMPLE_MAX_AGE_S = 15
+# The inverter may leave out its state for this long.
+STATE_MAX_AGE_S = 120
 # Powers up to FLOW_W count as none; the battery may exceed a limit by MARGIN_W before that counts.
 FLOW_W, MARGIN_W = 100, 300
 # These are stored settings. Less current is sent at once, more only from STEP_A on and after RAISE_S; discharging
 # blocked for a power limit stays blocked for PARTIAL_S.
 STEP_A, RAISE_S, PARTIAL_S = 2, 300, 1800
-# Seconds of a flow beyond a limit until it is sent once more, then reported.
-REPEAT_S, EFFECT_S = 75, 150
-# An owner has seen writes that were acknowledged and not carried out. If the inverter still shows an earlier value
-# after SETTLE_S, it is written again this often, then with a notice and, while it limits, only a few times a day.
-SETTLE_S = 300
-REPEATS, LATE_S = 3, 6*3600
-# The settings cannot be read for this long after the return: that is reported.
-UNREAD_S = 1800
 
 # Causes that do not pass on their own.
 LASTING = frozenset({'access_denied', 'device_identity', 'rejected'})
-
-
-def supply_alone(driver, error, supply, now):
-    """The reading when a measurement fails after the device has just said that it is not on the grid.
-
-    Control bridges a failed reading with the last one, but a report that pauses it must arrive all the same.
-    Without such a report the failure is raised.
-    """
-    if supply is None or supply.mode == 'grid' or supply.sample != now:
-        raise error
-    partial_read_failure(driver, error, 'battery')
-    return BatteryReading(None, None, None, power_supply=supply)
 
 
 class WebError(HardwareAPIError):
@@ -131,22 +110,24 @@ class WebInterface:
     """Settings of the inverter through the requests of its own web pages."""
 
     def __init__(self, host, unit, user, password):
-        self.url = f"http://{f'[{host}]' if ':' in host else host}:{WEB_PORT}/inverter/holding/"
+        self.url = f"http://{f'[{host}]' if ':' in host else host}:{WEB_PORT}/"
         self.unit, self.user = unit, user
         self.authorization = 'Basic '+b64encode(f'{user}:{password}'.encode('latin-1')).decode()
-        self.opener = build_opener(ProxyHandler({}), NoRedirect())
+        # Made by the first request: it loads certificates, which must not hold up Home Assistant.
+        self.opener = None
         self.deadline = RequestDeadline('eos-ingeteam-request')
 
-    def _post(self, action, payload):
+    def _ask(self, path, payload=None):
         # The web pages send JSON with this content type.
         headers = {'Accept': 'application/json', 'Authorization': self.authorization,
                    'Content-Type': 'application/x-www-form-urlencoded'}
-        request = Request(f'{self.url}{action}/{self.unit}', json.dumps(payload, separators=(',', ':')).encode(),
-                          headers)
+        request = Request(f'{self.url}{path}', None if payload is None else json.dumps(
+            payload, separators=(',', ':')).encode(), headers)
         started = []
 
         def exchange():
             started.append(True)
+            self.opener = self.opener or build_opener(ProxyHandler({}), NoRedirect())
             try:
                 with self.opener.open(request, timeout=WEB_TIMEOUT_S) as response:
                     return response.status, response.read(MAX_ANSWER+1)
@@ -156,26 +137,21 @@ class WebInterface:
         try:
             status, raw = self.deadline.run(exchange, WEB_DEADLINE_S)
             if 200 <= status < 300:
-                answer = json.loads(raw)
-                if not isinstance(answer, dict):
-                    raise ValueError('Unexpected answer')
-                return answer
+                return json.loads(raw)
         except (OSError, HTTPException, ValueError) as error:
             # Without a connection, or behind a request that is still open, nothing was sent.
             raise WebError('No valid answer of the web interface',
                            'not_acknowledged' if isinstance(error, ValueError) else None,
                            bool(started) and not isinstance(error, URLError)) from None
-        if status >= 500:
-            raise WebError('The web interface has failed', 'connection_closed', True)
+        if status >= 500 or status in TRANSIENT_HTTP_STATUSES:
+            raise WebError('The web interface has failed or is busy', 'connection_closed', status >= 500)
         raise WebError('The web interface has refused a request',
                        {401: 'access_denied', 403: 'access_denied', 404: 'device_identity'}.get(status, 'rejected'))
 
-    def read(self, addresses):
-        """The settings as the web pages show them; one that is missing is left out."""
+    def _get(self, take, path, payload=None):
+        """What ``take`` finds in an answer; nothing is sent that changes the inverter."""
         try:
-            answer = self._post('read', [{'address': address, 'length': 1} for address in addresses])
-            fields = [field for block in answer['Data'] for field in block['data']]
-            return {field['address']: field['value'] for field in fields}
+            return take(self._ask(path, payload))
         except WebError as error:
             if error.reason in LASTING:
                 raise
@@ -183,17 +159,33 @@ class WebInterface:
         except (KeyError, TypeError):
             raise WebReadError('Unexpected answer of the web interface', 'invalid_response') from None
 
+    def serial(self):
+        """The serial number of the inverter's communication board, which the web interface runs on."""
+        return self._get(lambda answer: str(answer['SerialNumber'] or '').strip(), 'system/info/device')
+
+    def read(self, addresses):
+        """The settings as the web pages show them; one that is missing is left out."""
+        return self._get(lambda answer: {field['address']: field['value'] for block in answer['Data']
+                                         for field in block['data']},
+                         f'inverter/holding/read/{self.unit}',
+                         [{'address': address, 'length': 1} for address in addresses])
+
     def write(self, words):
         """Change several settings in one request."""
-        answer = self._post('write', {
+        answer = self._ask(f'inverter/holding/write/{self.unit}', {
             'Values': [{'address': address, 'startbit': 0, 'value': word} for address, word in words.items()],
             'metadata': {'user': self.user, 'host': 'home-assistant'}})
-        result = answer.get('result')
-        done = [isinstance(field, dict) and field.get('success') for field in result] if isinstance(
-            result, list) else [None]
-        if done and all(success is True for success in done):
+        done, missing = [], list(words)
+        try:
+            for field in answer['result']:
+                # Every register exactly once; where the answer does not name them their number has to do.
+                missing.remove(field.get('address', missing[0]))
+                done.append(field['success'])
+        except (AttributeError, IndexError, KeyError, TypeError, ValueError):
+            missing = words
+        if not missing and all(success is True for success in done):
             return
-        if done and all(success is False for success in done):
+        if not missing and all(success is False for success in done):
             raise WebError('The inverter has refused a setting', 'rejected')
         raise WebError('The inverter has not confirmed every setting', 'not_acknowledged', True)
 
@@ -221,9 +213,10 @@ class IngeteamConnection(ModbusDevice):
         self.old = False
         self.settings = {}
         self.look = None
-        self.fault = False
-        # Grid or backup operation as last reported by the inverter.
-        self.supply = None
+        self.number = None  # From the serial number, and when it was asked for.
+        self.state = None  # The state of the inverter as last told, and when.
+        # Grid or backup operation as last reported by the inverter; the series without M does not tell it.
+        self.supply = PowerSupplyReading('unknown', None)
 
     def identify(self):
         clock = self.inputs(CLOCK, CLOCK_COUNT, 'identity')
@@ -243,33 +236,53 @@ class IngeteamConnection(ModbusDevice):
                 self.unread('identity', FREQUENCIES, 6)
         self.fail('identity', CLOCK, 'Expected an INGECON SUN STORAGE 1Play', 'device_identity', CLOCK_COUNT)
 
+    def serial(self, since):
+        """A number of its own for every inverter, read at ``since`` or later."""
+        if self.number is None or self.number[1] < since:
+            asked = monotonic()
+            text = self._web('identity', (CLOCK,), lambda web: web.serial())
+            if not text:
+                self.unread('identity', CLOCK)
+            known, self.number = self.number, (crc32(text.encode()), asked)
+            if known is not None and known[0] != self.number[0]:
+                # What the former inverter is and shows says nothing about its successor: the next command asks anew.
+                self.identified = self.state = self.look = None
+                self.unread('identity', CLOCK)
+        return self.number[0]
+
+    def check_series(self):
+        self.identity()
+        if self.old:
+            self.fail('identity', CLOCK, 'The series without M is only read', 'read_only_device')
+
     # Settings
 
-    def block(self, address, count, stage, max_age):
-        """Holding registers that rarely change, asked again only when they are older than ``max_age``."""
+    def block(self, address, count, stage, since):
+        """Holding registers that rarely change, asked again only when they were read before ``since``."""
         known = self.settings.get(address)
-        if known is not None and monotonic()-known[1] < max_age:
+        if known is not None and known[1] >= since:
             return known[0]
         words = self.holdings(address, count, stage)
-        # The largest current and the levels are never all zero, the bits of the other blocks may be.
-        if address in (CURRENT, MODE) and not any(words):
+        # The operating mode and its levels are never all zero, the bits of the other blocks may be.
+        if address == MODE and not any(words) or not all(
+                word in BatterySettings.RANGES.get(register, (word,)) for register, word in enumerate(words, address)):
             self.unread(stage, address, count)
         self.settings[address] = words, monotonic()
         return words
 
-    def levels(self, max_age):
+    def levels(self, since):
         """The settings this plugin changes, as the inverter shows them."""
-        levels = self.block(MODE, MODE_COUNT, 'battery_settings', max_age)
-        return {CURRENT: self.block(CURRENT, 1, 'battery_settings', max_age)[0],
+        levels = self.block(MODE, MODE_COUNT, 'battery_settings', since)
+        return {CURRENT: self.block(CURRENT, 1, 'battery_settings', since)[0],
                 LOWEST: levels[LOWEST-MODE], RESUME: levels[RESUME-MODE]}
 
-    def check_mode(self, max_age):
+    def check_mode(self, since):
         """Only self-consumption without a program of the user may be limited; returns whether peak shaving is on."""
-        if self.block(MODE, MODE_COUNT, 'battery_settings', max_age)[0] != SELF_CONSUMPTION:
+        if self.block(MODE, MODE_COUNT, 'battery_settings', since)[0] != SELF_CONSUMPTION:
             self.settings.clear()  # Asked again as soon as the user has corrected it.
             self.fail('operating_mode', MODE, 'The inverter does not regulate self-consumption', 'storage_mode')
-        schedules = self.block(SCHEDULES, 1, 'schedules', max_age)[0]
-        options, more = self.block(OPTIONS, 2, 'schedules', max_age)
+        schedules = self.block(SCHEDULES, 1, 'schedules', since)[0]
+        options, more = self.block(OPTIONS, 2, 'schedules', since)
         if schedules & SCHEDULE_BITS or more & MORE_SCHEDULE_BITS:
             self.settings.clear()
             self.fail('schedules', SCHEDULES, 'A schedule of the inverter is active', 'forcible_foreign')
@@ -293,11 +306,24 @@ class IngeteamConnection(ModbusDevice):
 
     def status(self):
         """State of the inverter, read with its operating time, which is never zero; None for an empty answer."""
+        asked = monotonic()
         words = self.inputs(UPTIME, STATUS+1-UPTIME, 'inverter_status')
         if not any(words):
             return None
-        self.fault = words[-1] in FAULTS
+        self.state = words[-1], asked
         return words[-1]
+
+    def check_status(self):
+        """Fail for a fault, an island, or an inverter that does not tell its state any more."""
+        if self.state is None or monotonic()-self.state[1] >= SAMPLE_MAX_AGE_S:
+            self.status()
+        if self.state is None or monotonic()-self.state[1] >= STATE_MAX_AGE_S:
+            self.unread('inverter_status', STATUS)
+        if self.state[0] in FAULTS:
+            self.fail('inverter_status', STATUS, 'The inverter reports a fault', 'storage_fault')
+        if SUPPLY.get(self.state[0]) == 'backup':
+            # Seen only now: the next reading pauses control.
+            self.fail('inverter_status', STATUS, 'The inverter supplies an island', None, error=ModbusReadError)
 
     def battery(self):
         first, count, state = OLD_BATTERY if self.old else BATTERY
@@ -315,7 +341,7 @@ class IngeteamConnection(ModbusDevice):
         self.look = Look(monotonic(), soc, watts, volts)
         return self.look
 
-    def _powers(self):
+    def powers(self):
         """PV, AC, grid and house power in W, as far as the inverter tells them."""
         if self.old:
             return {'solar': bounded(self.inputs(OLD_SOLAR, 1, 'solar')[0], 0, 30000)}
@@ -332,18 +358,19 @@ class IngeteamConnection(ModbusDevice):
         return values
 
     def report_supply(self, now):
-        """Note grid or backup operation; without a report the last one keeps its time and so becomes unknown."""
+        """Grid or backup operation; without a report the last one keeps its time and so becomes unknown."""
         if self.old:
-            return
+            return None
         status = self.status()
         told = SUPPLY.get(status)
         if told:
             self.supply = PowerSupplyReading(told, now)
-        elif status in NO_ISLAND and self.supply is not None and self.supply.mode == 'grid':
+        elif status in NO_ISLAND and self.supply.mode == 'grid':
             self.supply = replace(self.supply, sample=now)
+        return self.supply
 
     def read(self, keys, now):
-        look, values = self.battery(), self._powers()
+        look, values = self.battery(), self.powers()
         values = {key: values.get(key) for key in keys}
         battery = dict(zip(BatteryDriver.measurement_keys, (look.soc, look.watts, look.watts)))
         for key, value in {**battery, **values}.items():
@@ -351,6 +378,57 @@ class IngeteamConnection(ModbusDevice):
                 self.problem(key, {'grid': GRID, 'house_total': METERS}.get(key, INVERTER) if key in values
                              else BATTERY[0])
         return look, {key: Measurement(value, now if value is not None else None) for key, value in values.items()}
+
+
+class BatterySettings(KeptSettings):
+    """Largest charging current in A, smallest state of charge and the one from which on it discharges again, in %."""
+    SETTINGS = {CURRENT: 'max_charge_current', LOWEST: 'lowest_soc', RESUME: 'discharge_resume_soc'}
+    RANGES = {CURRENT: range(1, 67), LOWEST: range(101), RESUME: range(101)}
+    BLOCKS = {CURRENT: (SMALLEST_A,), **{address: (level,) for address, level in BLOCKED.items()}}
+    GROUPS = (CURRENT,), (LOWEST, RESUME)
+    STAGE = 'battery_settings'
+    # With a second between two requests a look at all of them takes several.
+    MAX_AGE_S = 300
+
+    def read(self, since):
+        return self.connection.levels(since)
+
+    def write(self, words):
+        delivered = True
+        try:
+            self.connection.write_settings(words)
+        except WebError as error:
+            delivered = error.delivered
+            raise
+        finally:
+            if delivered:
+                for address, word in words.items():
+                    self.driver.written(self.SETTINGS[address], word)
+
+    def refused(self, error):
+        return not getattr(error, 'delivered', True)
+
+    def possible(self, address, word, own):
+        """Any current up to the user's own, or the block."""
+        return word <= own[CURRENT] if address == CURRENT else word == max(own[address], BLOCKED[address])
+
+    def valid(self, own):
+        return own[LOWEST] <= own[RESUME]
+
+    def device(self, since):
+        return self.connection.serial(since)
+
+    def prove(self, since):
+        self.connection.check_series()
+        self.connection.check_web(self.read(since))
+
+    def adopt(self, own, foreign, shown):
+        result = super().adopt(own, foreign, shown)
+        if LOWEST in foreign and RESUME not in foreign and own[RESUME] not in (
+                shown[RESUME], self.settings[RESUME].sent):
+            # The other level still is that of the block; the inverter wants a distance between the two.
+            result[RESUME] = min(100, foreign[LOWEST]+own[RESUME]-own[LOWEST])
+        return result
 
 
 class IngeteamModbus(BatteryDriver):
@@ -365,6 +443,7 @@ class IngeteamModbus(BatteryDriver):
                     required=False),
     )
     ids = dict.fromkeys(('soc', 'charge_power', 'discharge_power', 'mode'), '')
+    measures_consumption = True
 
     def __init__(self, ha, params):
         values = parameters(self.configuration, params)
@@ -389,25 +468,11 @@ class IngeteamModbus(BatteryDriver):
             if self.enabled and bounded(values[key], FLOW_W, 100000) is None:
                 raise PluginParameterError('The highest powers of the battery are required', key)
             self.highest.append(values[key])
-        # Settings in the device as acknowledged, or as read before the first command, and all it may still show.
-        self.sent = {}
-        self.ours = {address: set() for address in SETTINGS}
-        # True: marked before a restart, so any value may be one of this plugin.
-        self.inherited = False
-        # When a setting was last written, and how often again because the device showed an earlier one.
-        self.written_at = None
-        self.repeats = 0
-        # Whether the web interface has been compared with Modbus since the takeover or the start.
-        self.compared = False
-        # When the charging current was last written.
-        self.current_at = 0
+        self.limits = BatterySettings(self, self.connection)
         # Until when discharging stays blocked because the battery has exceeded a power limit.
         self.blocked_until = 0
         self.noted = False
         self.peak_shaving = False
-        # Since when the battery passes a limit, and whether that was sent once more for it.
-        self.excess_since = None
-        self.repeated = False
 
     @property
     def device_key(self):
@@ -423,176 +488,51 @@ class IngeteamModbus(BatteryDriver):
     def close(self):
         self.client.close()
 
+    def nameplate(self):
+        """Whether the inverter measures the grid; size and powers of the battery it does not tell."""
+        connection = self.connection
+        try:
+            connection.identity()
+            powers = connection.powers()
+            # Without a power at the grid, or with a house power that does not match, the meter is not claimed.
+            matches = bool(powers.get('grid')) and None not in powers.values() and abs(
+                powers['house_total']-powers['inverter_ac']-powers['grid']) <= MARGIN_W
+            return BatteryNameplate(hybrid=True, grid_meter=True if matches else None)
+        finally:
+            self.client.close()
+
     def _read(self, states, now):
+        try:
+            return self._measured(now)
+        finally:
+            self.limits.confirm(now)
+
+    def _measured(self, now):
         connection = self.connection
         connection.diagnostics['failure'] = None
         connection.problems.clear()
         connection.identity()
-        connection.report_supply(now)
+        # The series without M tells only its PV power.
+        powers = ('solar',) if connection.old else self.powers
+        self.measurement_keys = BatteryDriver.measurement_keys+powers
+        supply = connection.report_supply(now)
         try:
-            look, measurements = connection.read(self.powers, now)
+            look, measurements = connection.read(powers, now)
         except OSError as error:
-            return supply_alone(self, error, connection.supply, now)
+            return supply_alone(self, error, supply, now)
         self._watch(look)
-        self._confirm(now)
         stamp = now if look.watts is not None else None
         charge, discharge = (None, None) if stamp is None else (max(0, look.watts), max(0, 0-look.watts))
         return BatteryReading(look.soc, charge, discharge, now if look.soc is not None else None, stamp, stamp,
-                              measurements, power_supply=connection.supply)
-
-    # Watching the effect
-
-    def _limited(self, address):
-        """The value of this plugin in the device; None while it is the user's own or unknown."""
-        value = self.sent.get(address)
-        return None if value == self.held_settings.get(SETTINGS[address]) else value
+                              measurements, power_supply=supply)
 
     def _watch(self, look):
-        """Note since when the battery goes on charging or discharging beyond a limit of this plugin."""
-        if None in (look.soc, look.watts):
-            return  # That does not tell whether it does.
-        beyond = False
-        if self.limits_held:
-            amps, lowest = self._limited(CURRENT), self._limited(LOWEST)
-            beyond = (amps is not None and look.watts > (amps+1)*look.volts+MARGIN_W
-                      # Down to that state of charge the battery goes on; peak shaving passes the block.
-                      or lowest is not None and look.soc < lowest-1 and look.watts < -MARGIN_W
-                      and not self.peak_shaving)
-        if not beyond:
-            self.excess_since, self.repeated = None, False
-        elif self.excess_since is None:
-            self.excess_since = monotonic()
-
-    def _exceeded(self, seconds):
-        return self.excess_since is not None and monotonic()-self.excess_since >= seconds
-
-    # The settings of the user
-
-    def _returned(self):
-        """True when the last settings sent are the user's own."""
-        return all(self.sent.get(address) == self.held_settings.get(name, -1) for address, name in SETTINGS.items())
-
-    def _confirm(self, now):
-        """Compare the settings of the device with those sent; clear the mark once it shows the own ones again.
-
-        An earlier value of this plugin may be shown late, or the last one was acknowledged without effect: it is
-        written again. Such a value must not be taken for the user's. A third value was set by somebody else.
-        """
-        clock = monotonic()
-        # An unknown one is written by the next command.
-        if not self.limits_held or len(self.sent) < len(SETTINGS):
-            return
-        settled = clock-self.written_at-SETTLE_S
-        if settled <= 0:
-            return
-        sent = dict(self.sent)
-        try:
-            shown = self._shown(min(SETTINGS_MAX_AGE_S, settled))
-            late = {address: sent[address] for address, word in shown.items() if word != sent[address]
-                    and (self.inherited or word in self.ours[address]
-                         or word == self.held_settings.get(SETTINGS[address]))}
-            # A notice only ends with a confirmation.
-            if not late or self.repeats >= REPEATS:
-                self._note(late, now)
-            if late:
-                # After the return only the few times: a later change by the user must not be undone.
-                if self.repeats < REPEATS or not self._returned() and clock-self.written_at >= LATE_S:
-                    self.repeats = min(self.repeats+1, REPEATS)
-                    self._write(late)
-                return
-        except OSError:
-            # The measurements are complete; the settings are compared again with the next ones.
-            self.connection.diagnostics['failure'] = None
-            self.sent = sent
-            # With control on, the next command reports it.
-            if self._returned() and clock-self.written_at >= UNREAD_S:
-                self._note(True, now)
-            return
-        if self._returned():
-            for values in self.ours.values():
-                values.clear()
-            self.inherited = self.compared = False
-            self.hold_limits(False)
-
-    def _note(self, failing, now):
-        """One notice while a setting stays unconfirmed; it ends when it is confirmed."""
-        error = HardwareAPIError('The inverter does not show the settings sent',
-                                 reason='settings_unconfirmed') if failing else None
-        report_plugin_read(self, error=error, group='readback', context={'stage': 'readback'} if failing else {},
-                           scope=getattr(self, 'diagnostic_scope', 'plugin/battery')+'/readback',
-                           include_partial=False, failure_code='plugin_operation_failed', now=now, brief=False)
-
-    def _shown(self, max_age):
-        """The settings the device shows; an answer that cannot be true is none."""
-        words = self.connection.levels(max_age)
-        if any(words[address] not in values for address, values in RANGES.items()):
-            self.connection.unread('battery_settings', MODE, MODE_COUNT)
-        return words
-
-    def _own_settings(self, max_age, release=False):
-        """The settings of the user: the remembered ones, else those the device shows.
-
-        A value that neither the user had before nor this plugin has set belongs to somebody else: it stays, and
-        control ends if it replaces a limit.
-        """
-        own = self.connection.levels(max_age) if self.limits_held is False else {
-            address: self.held_settings.get(name) for address, name in SETTINGS.items()}
-        # Without a usable mark the device may show values of this plugin: they must not become the user's.
-        if any(own[address] not in values for address, values in RANGES.items()) or own[LOWEST] > own[RESUME]:
-            self.connection.fail('battery_settings', LOWEST, 'No usable settings of the user',
-                                 'battery_settings_invalid')
-        if self.limits_held is False:
-            self.sent = dict(own)
-            return own
-        if not self.sent and not any(self.ours.values()):
-            self.inherited = True
-        foreign = {address: word for address, word in self._shown(max_age).items()
-                   if self._foreign(address, word, own[address])}
-        if foreign:
-            limited = [address for address in foreign if self.sent.get(address, own[address]) != own[address]]
-            if LOWEST in foreign and RESUME not in foreign:
-                # The other level still is that of the block; the inverter wants a distance between the two.
-                own[RESUME] = min(100, foreign[LOWEST]+own[RESUME]-own[LOWEST])
-            own.update(foreign)
-            self.sent.update(foreign)
-            self.written_at = self.written_at or monotonic()  # From then on it is compared, also after a restart.
-            self.hold_limits(True, {SETTINGS[address]: word for address, word in own.items()})
-            if limited and not release:
-                self.connection.fail('battery_settings', limited[0], 'Something else changes the settings',
-                                     'forcible_foreign')
-        return own
-
-    def _foreign(self, address, word, own):
-        """Whether a value shown by the device was set neither by the user before nor by this plugin."""
-        if word in self.ours[address] or word in (own, self.sent.get(address)):
-            return False
-        # From before a restart it may have been any current up to the user's own, or the block.
-        return not self.inherited or (word > own if address == CURRENT else word != max(own, BLOCKED[address]))
-
-    def _write(self, words):
-        """Write settings; without an acknowledgement they are unknown and written again by the next command."""
-        before = {address: self.sent.pop(address, None) for address in words}
-        self.written_at = monotonic()
-        if CURRENT in words:
-            self.current_at = self.written_at
-        new = {address: word for address, word in words.items() if word not in self.ours[address]}
-        for address, word in new.items():
-            self.ours[address].add(word)
-        delivered = True
-        try:
-            self.connection.write_settings(words)
-        except WebError as error:
-            delivered = error.delivered
-            if not delivered:
-                self.sent.update({address: word for address, word in before.items() if word is not None})
-                for address, word in new.items():
-                    self.ours[address].discard(word)
-            raise
-        finally:
-            if delivered:
-                for address, word in words.items():
-                    self.written(SETTINGS[address], word)
-        self.sent.update(words)
+        """Note whether the battery charges or discharges beyond a limit of this plugin."""
+        amps, lowest = self.limits.limit(CURRENT), self.limits.limit(LOWEST)
+        self.limits.watch(None if None in (look.soc, look.watts) else (
+            amps is not None and look.watts > (amps+1)*look.volts+MARGIN_W
+            # Down to that state of charge the battery goes on; peak shaving passes the block.
+            or lowest is not None and look.soc < lowest-1 and look.watts < -MARGIN_W and not self.peak_shaving))
 
     # Commands
 
@@ -600,18 +540,10 @@ class IngeteamModbus(BatteryDriver):
         """The battery in this control cycle."""
         look = self.connection.look
         if look is None or monotonic()-look.at >= SAMPLE_MAX_AGE_S:
-            self.connection.status()
             look = self.connection.battery()
         if None in (look.soc, look.watts):
             self.connection.fail('battery', BATTERY[0], 'No state of the battery', 'telemetry_missing', BATTERY[1])
-        if self.connection.fault:
-            self.connection.fail('inverter_status', STATUS, 'The inverter reports a fault', 'storage_fault')
         return look
-
-    def _check_series(self):
-        self.connection.identity()
-        if self.connection.old:
-            self.connection.fail('identity', CLOCK, 'The series without M is only read', 'read_only_device')
 
     def _discharge_blocked(self, watts, look):
         """Whether to block discharging, of which ``watts`` are allowed."""
@@ -631,71 +563,36 @@ class IngeteamModbus(BatteryDriver):
     def _amps(self, watts, own, look):
         """The charging current for a power, never more than the user's own."""
         amps = min(own, max(SMALLEST_A, floor(watts/look.volts)))
-        before = self.sent.get(CURRENT)
-        if before is not None and before < amps and (
-                amps-before < STEP_A or monotonic()-self.current_at < RAISE_S):
-            return before
+        before = self.limits.settings[CURRENT]
+        if before.sent is not None and before.sent < amps and (
+                amps-before.sent < STEP_A or monotonic()-before.at < RAISE_S):
+            return before.sent
         return amps
+
+    def _check(self, since):
+        self.connection.check_series()
+        self.peak_shaving = self.connection.check_mode(since)
 
     @plugin_operation('apply')
     def _apply(self, command, states):
         if command.mode == 'grid_charge':
             raise GridChargeUnavailable('Charging from the grid is not offered')
-        self._check_series()
-        look = self._look()
-        blocked = self._discharge_blocked(
-            0 if command.mode == 'block_discharge' else floor(command.discharge_w), look)
-        limited = command.charge_w < self.highest[0]-FLOW_W
-        repeat = self._exceeded(REPEAT_S) and not self.repeated
-        # No write relies on settings of up to a minute ago: the user or another control may have changed them since.
-        for max_age in SETTINGS_MAX_AGE_S, SAMPLE_MAX_AGE_S:
-            self.peak_shaving = self.connection.check_mode(max_age)
-            own = self._own_settings(max_age)
-            words = dict(own)
-            if limited:
+        discharge = 0 if command.mode == 'block_discharge' else floor(command.discharge_w)
+
+        def wanted(own):
+            self.connection.check_status()
+            look, words = self._look(), dict(own)
+            if command.charge_w < self.highest[0]-FLOW_W:
                 words[CURRENT] = self._amps(command.charge_w, own[CURRENT], look)
-            if blocked:
+            if self._discharge_blocked(discharge, look):
                 words.update({address: max(own[address], level) for address, level in BLOCKED.items()})
-            words = {address: word for address, word in words.items()
-                     if word != self.sent.get(address) or repeat and word != own[address]}
-            if not words:
-                break
-        self._send(words, own)
-        self.repeated = self.repeated or repeat
-        if self._exceeded(EFFECT_S):
-            self.connection.fail('battery_settings', BATTERY[0]+POWER, 'The battery passes the limit',
-                                 'readback_mismatch')
-
-    def _send(self, words, own):
-        """Write what is new, both levels together, after the user's settings are remembered."""
-        if not words:
-            return
-        if words.keys() & BLOCKED.keys():
-            words = {address: words.get(address, self.sent.get(address)) for address in SETTINGS
-                     if address in words or address in BLOCKED}
-        self._compare_web()
-        self.hold_limits(True, {SETTINGS[address]: word for address, word in own.items()})
-        self.repeats = 0
-        self._write(words)
-
-    def _compare_web(self):
-        if not self.compared:
-            self.connection.check_web(self.connection.levels(SAMPLE_MAX_AGE_S))
-            self.compared = True
+            return words
+        self.limits.command(self._check, wanted)
 
     @plugin_operation('release')
     def _release(self, states):
         """Back to the user's settings; without a command of this plugin nothing is written."""
-        if self.limits_held is False or self._returned():
-            return
-        self._check_series()
-        own = self._own_settings(SAMPLE_MAX_AGE_S, release=True)
-        # Not skipped because the device shows them already: it may show old values.
-        words = {address: word for address, word in own.items() if self.sent.get(address) != word}
-        if words:
-            self._compare_web()
-            self.repeats = 0
-            self._write(words)
+        self.limits.give_back()
 
 
 PLUGINS = (IngeteamModbus,)

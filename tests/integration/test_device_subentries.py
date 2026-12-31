@@ -14,6 +14,7 @@ from custom_components.eos_energiezentrale.const import DOMAIN
 from custom_components.eos_energiezentrale.energy.control import devices
 from custom_components.eos_energiezentrale.energy.control.plugin_registry import PluginFactory
 from custom_components.eos_energiezentrale.energy.control.settings import Configuration
+from custom_components.eos_energiezentrale.energy.plugins import ingeteam_modbus
 from custom_components.eos_energiezentrale.energy.sdk import (
     BatteryDriver, BatteryFeatures, BatteryNameplate, PluginField, PluginInfo, PluginParameterError, parameters,
 )
@@ -22,9 +23,10 @@ from custom_components.eos_energiezentrale.flow.config_logging import configurat
 from custom_components.eos_energiezentrale.flow.device_pages import MODES
 from custom_components.eos_energiezentrale.flow.subentry_flows import ApplianceFlow, InverterFlow, StorageFlow, VehicleFlow
 from custom_components.eos_energiezentrale.flow.validation import validate_options
-from helpers.common import ROOT
+from helpers.common import NOW, ROOT
 from helpers.forms import browser_missing, browser_start, browser_view, form_fields, suggested
 from helpers.homeassistant import HomeAssistantCase
+from helpers.ingeteam import ingeteam
 from helpers.plugins import generic_wallbox
 
 FLOWS = {'storage': StorageFlow, 'inverter': InverterFlow, 'vehicle': VehicleFlow, 'appliance': ApplianceFlow}
@@ -706,20 +708,27 @@ class Storages(SubentryCase):
     async def test_the_control_of_an_ingeteam_storage_asks_for_a_user_and_its_powers(self):
         asked = {'web_user': 'made-up', 'web_password': 'made-up-1', 'battery_charge_power': 3000,
                  'battery_discharge_power': 5900}
-        with patch('socket.create_connection'):
+        self.hass.config_entries.async_update_entry(self.entry, options={**self.entry.options, 'grid_entity': ''})
+        with ingeteam(house=9000) as (_, server), patch.object(ingeteam_modbus, 'PAUSE_S', 0):
             flow = self.flow('storage')
             flow.quick = True
             await flow.async_step_user({'maker': 'ingeteam'})
+            await flow.async_step_address(
+                {'host': '127.0.0.1', 'advanced': {'port': server.server_address[1], 'unit_id': 1}})
             form = await flow.async_step_quick(
-                {'name': 'Keller', 'capacity_kwh': 10, 'host': '192.0.2.10', 'control': 'control'})
+                {'name': 'Keller', 'capacity_kwh': 10, 'host': '127.0.0.1', 'control': 'control'})
             self.assertEqual((form['step_id'], list(form_fields(form))), ('control_remote', list(asked)))
             for missing, error in (('web_password', 'enter_text'), ('battery_charge_power', 'enter_number')):
                 form = await flow.async_step_control_remote({**asked, missing: None})
                 self.assertEqual(form['errors'], {missing: error})
             saved = await flow.async_step_control_remote(asked)
+            storage = self.saved('storage', saved)
+            site = Configuration(self.options(), Mock(), self.directory).battery
+            measured = site.read({}, NOW).measurements
+            site.close()
+        self.assertEqual((measured['grid'].value, measured['house_total'].value), (3000, 9000))
         self.assertEqual((saved['data']['charge_w'], saved['data']['discharge_w']), (3000, 5900))
         self.assertEqual(saved['data']['parameters'], {**saved['data']['parameters'], 'remote_control': True, **asked})
-        storage = self.saved('storage', saved)
         flow = self.flow('storage', storage)
         await flow.async_step_reconfigure()
         del asked['web_password']

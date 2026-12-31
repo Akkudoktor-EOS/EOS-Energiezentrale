@@ -143,6 +143,10 @@ class DeviceSite(BatteryDriver):
         return bool(self.batteries) and all(getattr(driver,'writes_via_home_assistant',False) is True
                                             for _,driver in self.batteries)
 
+    @property
+    def grid_charge_available(self):
+        return all(driver.grid_charge_available for _,driver in self.batteries)
+
     def _read(self,states,now):
         samples=[];snapshots=[]
         for row,driver in self.devices:
@@ -198,7 +202,8 @@ class DeviceSite(BatteryDriver):
                 for row,_,value in samples if row.get('grid_source')))
             if 'house_total' in self.measurement_keys:
                 provider=next(((driver,value) for row,driver,value in samples if row.get('grid_source')),None)
-                if provider and provider[0].provides_site_consumption:
+                if provider and (provider[0].provides_site_consumption or len(self.devices)==1
+                                 and getattr(provider[0],'measures_consumption',False) is True):
                     measurement=provider[1].measurements.get('house_total',Measurement(None,None)) if provider[1] else Measurement(None,None)
                     extra['house_total'],stamps['house_total']=measurement.value,measurement.sample
                 else:

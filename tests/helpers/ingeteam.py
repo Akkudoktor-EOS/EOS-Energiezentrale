@@ -38,13 +38,16 @@ class Inverter(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.web = ThreadingHTTPServer(('127.0.0.1', 0), WebRequest)
         self.web.daemon_threads, self.web.inverter = True, self
         self.holdings = {**HOLDINGS, **holdings}
+        self.serial = 'TEST-0001'
         self.soc, self.solar, self.house, self.old = soc, solar, house, old
         # Modbus requests, requests of the web interface and settings written there.
         self.requests, self.web_requests, self.writes = [], [], []
+        # How often the web interface was asked for the serial number.
+        self.identified = 0
         # Register -> exception code, 'lost' (no answer) or 'zeros'.
         self.errors = {}
-        # 'read' or 'write' -> HTTP status, 'refused', 'partial', 'slow', 'late' (carried out, status 503), 'lost'
-        # (carried out, no answer) or the answer itself.
+        # 'read', 'write' or 'device' -> HTTP status, 'refused', 'partial', 'slow', 'late' (carried out, status 503),
+        # 'lost' (carried out, no answer) or the answer itself.
         self.faults = {}
         # Register -> value it shows whatever happens.
         self.fixed = {}
@@ -144,8 +147,23 @@ class WebRequest(BaseHTTPRequestHandler):
         raw = body if isinstance(body, bytes) else json.dumps(body).encode()
         self.send_response(status)
         self.send_header('Content-Length', str(len(raw)))
+        if 300 <= status < 400:
+            self.send_header('Location', '/elsewhere')
         self.end_headers()
         self.wfile.write(raw)
+
+    def allowed(self):
+        return self.headers['Authorization'] == 'Basic ' + b64encode(f'{USER}:{PASSWORD}'.encode('latin-1')).decode()
+
+    def do_GET(self):
+        inverter = self.server.inverter
+        inverter.identified += 1
+        fault = inverter.faults.get('device')
+        if not self.allowed():
+            return self.reply(401, {})
+        if self.path != '/system/info/device' or isinstance(fault, int):
+            return self.reply(fault or 404, {})
+        return self.reply(200, {'SerialNumber': inverter.serial, 'Made': 'up'} if fault is None else fault)
 
     def do_POST(self):
         inverter = self.server.inverter
@@ -154,7 +172,7 @@ class WebRequest(BaseHTTPRequestHandler):
         action = self.path.removeprefix('/inverter/holding/').removesuffix('/1')
         inverter.web_requests.append((self.path, raw))
         fault = inverter.faults.get(action)
-        if self.headers['Authorization'] != 'Basic ' + b64encode(f'{USER}:{PASSWORD}'.encode('latin-1')).decode():
+        if not self.allowed():
             return self.reply(401, {})
         if isinstance(fault, int):
             return self.reply(fault, {'error': 'made-up'})
@@ -187,12 +205,13 @@ def driver_for(server, **options):
 
 
 @contextmanager
-def ingeteam(holdings=None, *, soc=50, solar=0, house=1000, old=False, **options):
+def ingeteam(holdings=None, *, soc=50, solar=0, house=1000, old=False, fixed=None, **options):
     with Inverter(holdings or {}, soc, solar, house, old) as server, server.web:
         threads = [Thread(target=part.serve_forever, kwargs={'poll_interval': .01}, daemon=True)
                    for part in (server, server.web)]
         for thread in threads:
             thread.start()
+        server.fixed = fixed or {}
         driver = driver_for(server, **options)
         try:
             yield driver, server

@@ -861,7 +861,7 @@ beiden, meldet es `device_identity`.
 | --- | --- |
 | `host` | Lokale IP / Hostname des Wechselrichters. |
 | `port`, `unit_id` | Modbus-TCP-Port (Vorgabe 502) und Geräteadresse (Vorgabe 1). |
-| `grid_meter_enabled` | Netzwerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+| `grid_meter_enabled` | Netzwerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. Die erste Einrichtung wählt das Gerät dafür aus, wenn es gerade eine Netzleistung ungleich 0 W meldet, der Hausverbrauch dazu passt und das Haus noch keine Netzquelle hat. |
 | `remote_control` | Steuerung erlauben, Vorgabe aus. |
 | `web_user`, `web_password` | Benutzer und Kennwort der Weboberfläche, nötig mit Steuerung. Beim Bearbeiten ist das Kennwortfeld leer; leer lassen behält das Kennwort. |
 | `battery_charge_power`, `battery_discharge_power` | Höchste Lade- und Entladeleistung in W, nötig mit Steuerung. Es gilt der kleinere Wert aus den Datenblättern von Akku und Wechselrichter. |
@@ -880,6 +880,8 @@ beiden, meldet es `device_identity`.
 - Beim TL ohne M ist das Vorzeichen der Akkuleistung nicht beschrieben. Die Richtung kommt dort aus dem
   Akkustatus; nennt er keine, bleibt die Leistung unbekannt. Netz- und Hausleistung meldet das Plugin
   dort nicht.
+- Den gemessenen Hausverbrauch übernimmt die Energiezentrale, solange der Wechselrichter das einzige Gerät
+  der Anlage ist. Mit weiteren Geräten rechnet sie ihn aus Netz- und Wechselrichterleistungen aus.
 - Netz- oder Notstrombetrieb (nur TL M): 2 ist Notstrom, 3 und 4 sind Netzbetrieb. Steht der Wechselrichter
   still, versorgt er das Haus direkt aus dem Netz oder lädt er den Akku zum Schutz aus dem Netz (0, 6, 8),
   bleibt eine Meldung „Netzbetrieb“ gültig. In jedem anderen Zustand läuft sie nach zwei Minuten ab, und die
@@ -923,20 +925,37 @@ beiden, meldet es `device_identity`.
   einen größeren sonst erst ab 2 A Unterschied und höchstens alle fünf Minuten.
 - Vor der ersten Änderung, auch nach einem Neustart, meldet sich das Plugin an und vergleicht die drei
   Werte der Weboberfläche mit denen über Modbus. Weichen sie ab, schreibt es nichts und meldet
-  `device_identity`; lehnt die Weboberfläche den Benutzer ab, meldet es `access_denied`.
+  `device_identity`; lehnt die Weboberfläche den Benutzer ab, meldet es `access_denied`. Ist sie nur
+  beschäftigt oder gestört (HTTP 408, 409, 423, 429 oder 5xx), gilt das als Verbindungsproblem.
 - Ein Nutzer hat erlebt, dass das Gerät eine Änderung bestätigt und trotzdem nicht ausgeführt hat. Das
   Plugin liest die Werte deshalb über Modbus zurück. Zeigt das Gerät nach fünf Minuten noch einen
-  früheren Wert, schreibt es den aktuellen erneut, höchstens dreimal. Danach meldet es
-  `settings_unconfirmed`. Solange es sperrt oder begrenzt, versucht es das alle 6 Stunden wieder, nach
-  dem Zurückstellen nicht mehr. Dieselbe Meldung kommt, wenn sich die Werte nach dem Zurückstellen
-  30 Minuten lang nicht lesen lassen.
+  früheren Wert, schreibt es den aktuellen erneut, höchstens dreimal: eine Sperre oder Begrenzung nur mit
+  dem nächsten Befehl, die eigenen Werte von selbst. Danach meldet es `settings_unconfirmed`. Solange es
+  sperrt oder begrenzt, versucht es das alle 6 Stunden wieder, nach dem Zurückstellen nicht mehr. Zeigt das
+  Gerät eine Sperre oder Begrenzung eine Stunde nach dem letzten Schreiben noch, beginnt die Zählung neu.
+  Dieselbe Meldung kommt, wenn sich die Werte 30 Minuten lang nicht lesen lassen, solange eine Sperre, eine
+  Begrenzung oder ihr Zurückstellen offen ist.
 - Ob eine Grenze wirkt, prüft das Plugin an der Akkuleistung. Liegt sie deutlich darüber (300 W, beim
-  Laden dazu 1 A), sendet es nach 75 s erneut und meldet nach 150 s `readback_mismatch`.
+  Laden dazu 1 A), sendet es nach 75 s erneut und meldet nach 150 s `readback_mismatch`. Dann
+  schreibt es keine Grenze mehr, sondern nur noch die eigenen Werte zurück.
+- **Austausch des Wechselrichters:** Mit den eigenen Werten merkt sich das Plugin eine Prüfzahl der
+  Seriennummer, die die Weboberfläche nennt; laut Quelle ist es die der Kommunikationskarte. Meldet sich unter
+  der Adresse eine andere, schreibt es nichts und meldet `device_identity`. Bleibt es fünf Minuten dabei,
+  vergisst es die gemerkten Werte und warnt im Log mit `device_exchanged`: Der frühere Wechselrichter kann
+  noch begrenzt sein. Das gilt auch, wenn nur die Karte getauscht wurde; dann bitte die drei Werte am Gerät
+  prüfen. Nennt die Weboberfläche keine Seriennummer, liest das Plugin nur und lehnt Befehle ab
+  (`invalid_response`, oder `device_identity`, wenn sie die Seite dafür nicht kennt).
 - Läuft im Wechselrichter ein Zeitprogramm zum Laden oder Entladen, steuert das Plugin nicht und meldet
-  `forcible_foreign`, in einer anderen Betriebsart `storage_mode`. Sind die Einstellungen oder die
-  gemerkten Werte unbrauchbar, meldet es `battery_settings_invalid`.
+  `forcible_foreign`, in einer anderen Betriebsart `storage_mode`. Liegt SOC Min über SOC Recovery, meldet
+  es `battery_settings_invalid`.
+- Sind die gemerkten eigenen Werte nicht mehr lesbar, schreibt die Freigabe nichts und meldet
+  `battery_settings_invalid`. Der nächste Befehl nimmt dann die Werte im Gerät als die eigenen; die Warnung
+  `settings_assumed` im Log weist einmal darauf hin. Stehen dort 1 A Ladestrom, SOC Min 95 % oder SOC
+  Recovery 98 %, ist das vermutlich noch eine Sperre: Dann steuert das Plugin erst wieder, wenn die Werte
+  am Gerät richtiggestellt sind.
 - Ist der Wechselrichter gesperrt oder im Fehlerzustand (Register 15: 9 oder 10), sendet das Plugin keine
-  neuen Befehle und meldet `storage_fault`. Danach macht die Steuerung von selbst weiter.
+  neuen Befehle und meldet `storage_fault`. Danach macht die Steuerung von selbst weiter. Nennt er seinen
+  Zustand zwei Minuten lang nicht, sendet das Plugin ebenfalls keine neuen Befehle (`invalid_response`).
 
 Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.
 
@@ -2159,6 +2178,8 @@ dürfen daher sowohl als Speicher- als auch als PV-Plugin vorkommen.
 der Anlage in `house_total`. Die gewählte Netzquelle darf damit einen direkten
 Hausverbrauch liefern. Ohne diese Kennzeichnung wird eine geräteweise aus Netz
 und Wechselrichterleistung abgeleitete Messung nicht als Standortsumme verwendet.
+Misst ein Speicher den Hausverbrauch nur für sich selbst, setzt er `measures_consumption = True`:
+Dann zählt sein `house_total`, solange er das einzige Gerät der Anlage ist.
 
 Speicher können `nameplate(self)` implementieren und ein `BatteryNameplate` liefern (Größe, größte
 Lade- und Entladeleistung, Hybrid, misst den Netzanschluss; `None`, wo das Gerät nichts sagt). Die
