@@ -789,12 +789,12 @@ class StorageFlow(DeviceFlow):
 
     def entered_powers(self, submitted):
         """The powers entered for the control as those EOS plans with, instead of an estimate from the size or of the
-        ones entered here before. Others are a limit of the user and stay."""
+        ones entered here before. Others are a limit of the user and stay, as do all when nothing new is entered here."""
         replaced = {round((self.data.get('capacity_wh') or 0) * POWER_PER_SIZE)}
         before, powers = self.data['parameters'], {}
         for key, field in asked_powers(self.factory).items():
-            power = numeric(submitted.get(field))
-            if power and self.data.get(key) and self.data[key] in {*replaced, round(numeric(before.get(field)) or 0)}:
+            power, last = numeric(submitted.get(field)), numeric(before.get(field))
+            if power and power != last and self.data.get(key) in {*replaced, round(last or 0)} - {0}:
                 powers[key] = round(power)
         return powers
 
