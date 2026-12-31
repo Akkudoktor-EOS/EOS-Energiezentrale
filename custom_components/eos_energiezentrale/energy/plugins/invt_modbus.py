@@ -61,6 +61,8 @@ RESERVE_SOC = 10
 SIGN_W = 300
 # A battery that allows less than this share of the rated power is probably cold, full or empty at the moment.
 LIKELY_SHARE = .5
+# No battery of these inverters has a voltage outside this range (V).
+VOLTS = (30, 1000)
 IDLE_W = 100
 
 
@@ -102,7 +104,9 @@ class InvtConnection(ModbusDevice):
         if kind!=HYBRID or rated not in PLAUSIBLE or not serial or not all(32<=char<127 for char in serial):
             self.fail('identity',KIND,'Expected an INVT hybrid inverter','device_identity')
         if serial!=self.serial:
-            self.sample=None
+            # Another inverter: what the former one lacked or said does not count.
+            self.absent.clear()
+            self.sample=self.supply=None
             self.commanded=False
         self.rated,self.serial=rated*100,serial
 
@@ -163,7 +167,9 @@ class InvtConnection(ModbusDevice):
         soc=watts=None
         linked=battery[LINK]==1
         # Without a battery its voltage is 0.
-        if battery[VOLTAGE]:
+        volts=battery[VOLTAGE]/10
+        if not VOLTS[0]<=volts<=VOLTS[1]: volts=0
+        if volts:
             if linked or self.setting(BATTERY_TYPE,monotonic()-CurrentLimits.MAX_AGE_S)!=LITHIUM:
                 soc=bounded(battery[SOC],0,100)
             watts=bounded(round(s32(battery,POWER)/10),-1000000,1000000)
@@ -180,15 +186,30 @@ class InvtConnection(ModbusDevice):
         if ac is None: self.problem('inverter_ac',AC,2)
         values={'solar':solar,'inverter_ac':ac}
         if self.grid:
-            grid=bounded(round(s32(plant,GRID)/10),-1000000,1000000)
+            grid=bounded(round(s32(plant,GRID)/10),-1000000,1000000) if self._measures_grid() else None
             house=house_consumption(ac,grid)
             values.update(grid=grid,house_total=house)
             if grid is None: self.problem('grid',GRID,2,45)
             if house is None:
                 self.problem('house_total',AC,2,reason='not_reported' if None in (ac,grid) else 'out_of_range')
-        self.sample=Sample(monotonic(),linked and plant[STATE] not in (FAULT,UPDATE),soc,watts,battery[VOLTAGE]/10,
+        ready=linked and plant[STATE] not in (FAULT,UPDATE,OFF_GRID) and None not in (soc,watts)
+        self.sample=Sample(monotonic(),ready,soc,watts,volts,
                            (battery[CHARGE_AMPS]/10,battery[DISCHARGE_AMPS]/10),values)
         return self.sample
+
+    def _measures_grid(self):
+        """False while the meter is known to measure another inverter instead of the grid."""
+        kind,asked_at=self.settings.get(METER,(None,None))
+        if asked_at is None or monotonic()-asked_at>=CurrentLimits.MAX_AGE_S:
+            try:
+                # 0 may also be an empty answer.
+                kind=self.holdings(METER,1,'grid_meter')[0] or self.holdings(METER,1,'grid_meter')[0]
+            except OSError as error:
+                if not refused(error): raise
+                # What was told stays, also when the device does not answer for it any more.
+                self.diagnostics['failure']=None
+            self.settings[METER]=(kind,monotonic())
+        return kind!=OTHER_INVERTER
 
     @staticmethod
     def backup_beside(ac,source,backup):
@@ -197,9 +218,9 @@ class InvtConnection(ModbusDevice):
         INVT does not say so. What PV and battery deliver decides: it has to go somewhere, apart from some losses."""
         return backup if backup>IDLE_W and source-ac>backup/2+abs(source)*.05+50 else 0
 
-    def recent(self):
-        """The measurements of this cycle, or new ones."""
-        if self.sample is None or monotonic()-self.sample.taken>SAMPLE_MAX_AGE_S: self.read()
+    def recent(self,since=0):
+        """The measurements of this cycle, but read at ``since`` or later."""
+        if self.sample is None or self.sample.taken<max(since,monotonic()-SAMPLE_MAX_AGE_S): self.read()
         return self.sample
 
     @property
@@ -286,8 +307,12 @@ class InvtModbus(BatteryDriver):
         self.client.close()
 
     def _read(self,states,now):
+        opened=self.client.opened
         try: sample=self.connection.read()
-        except OSError as error: return supply_alone(self,error,self._supply(now),now)
+        except OSError as error:
+            # The settings have registers of their own. Without a connection there is nothing to compare.
+            if self.client.connected or self.client.opened!=opened: self.limits.confirm(now)
+            return supply_alone(self,error,self._supply(now),now)
         self._watch(sample)
         self.limits.confirm(now)
         def stamp(value): return None if value is None else now
@@ -299,7 +324,8 @@ class InvtModbus(BatteryDriver):
     def _supply(self,now):
         """The last report on the supply; its time is that of the reading in which it was told."""
         if self.connection.told: self.supply_at=now
-        return PowerSupplyReading(self.connection.supply,self.supply_at) if self.supply_at else None
+        supply=self.connection.supply
+        return PowerSupplyReading(supply,self.supply_at) if supply and self.supply_at else None
 
     def nameplate(self):
         """Maximum powers of the battery and whether the inverter measures the grid; its size is not reported."""
@@ -313,8 +339,6 @@ class InvtModbus(BatteryDriver):
             # other one, a meter is not claimed.
             grid,ac=sample.values.get('grid'),sample.values['inverter_ac']
             meter=grid and house_consumption(ac,grid) is not None and house_consumption(ac,-grid) is None
-            kind=self.connection.optional(self.connection.holdings,METER,1,'grid_meter') if meter else None
-            if kind is not None and kind[0]==OTHER_INVERTER: meter=False
             return BatteryNameplate(None,power,power,hybrid=True,grid_meter=True if meter else None)
         finally: self.client.close()
 
@@ -331,7 +355,9 @@ class InvtModbus(BatteryDriver):
         self.connection.identity()
         if not self.connection.controllable: return None
         most=self._maximum(self.limits.users())
-        return most[MAX_CHARGE],most[MAX_DISCHARGE]
+        # The limits are not calculated with 0 A, as that may end any time, but nothing is to be expected of it.
+        return tuple(most[address] if amps else 0
+                     for address,amps in zip((MAX_CHARGE,MAX_DISCHARGE),self.connection.recent().allowed))
 
     def _watch(self,sample):
         """Note whether the battery power is beyond a limit of this plugin."""
@@ -363,16 +389,19 @@ class InvtModbus(BatteryDriver):
         connection.identity()
         allowed={MAX_CHARGE:command.charge_w,
                  MAX_DISCHARGE:0 if command.mode=='block_discharge' else command.discharge_w}
+        asked=0
 
         def check(since):
+            nonlocal asked
+            asked=since
             connection.check_device(since)
             connection.check_controllable(since)
-            sample=connection.recent()
-            if sample.soc is None or sample.watts is None or not sample.ready:
-                connection.sample=None
-                raise DeviceReadError('The battery is not ready')
 
         def wanted(own):
+            # Before a write the measurements are read again as well: by now the grid may have failed.
+            if not connection.recent(asked).ready:
+                connection.sample=None
+                raise DeviceReadError('The battery is not ready')
             for address,word in own.items():
                 if not word:
                     connection.fail(self.limits.STAGE,address,'This limit is set to 0 in the inverter',
