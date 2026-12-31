@@ -906,8 +906,9 @@ Grenzen:
 - **Verspätete Anzeige:** Der WiNet-S zeigt neue Werte teils erst nach Minuten. Nach der Freigabe
   behält das Plugin die ursprünglichen Werte deshalb mindestens 6 Minuten und so lange, bis das Gerät
   sie zeigt. Ein anderer Wert gilt danach als neue Einstellung des Nutzers. Hängt die Anzeige noch weiter
-  zurück, kann das Plugin eine eigene alte Grenze dafür halten; dann den Wert in der App prüfen. Zeigt das Gerät nach 6 Minuten noch eine ältere Grenze der Energiezentrale, schreibt das
-  Plugin die aktuelle erneut, höchstens dreimal. Danach meldet es `settings_unconfirmed` und
+  zurück, kann das Plugin eine eigene alte Grenze dafür halten; dann den Wert in der App prüfen. Zeigt
+  das Gerät nach 6 Minuten noch eine ältere Grenze der Energiezentrale, schreibt das Plugin die
+  aktuelle erneut, höchstens dreimal. Danach meldet es `settings_unconfirmed` und
   versucht es bei eingeschalteter Steuerung noch alle sechs Stunden, nach der Freigabe gar nicht mehr.
   Dieselbe Meldung kommt, wenn die Grenzen 30 Minuten nach der Freigabe noch nicht lesbar sind.
 - **Eine Grenze in der App ändern:** vorher die Steuerung ausschalten und acht Minuten warten, dabei
@@ -953,8 +954,9 @@ Grenzen:
   jede Minute. Nicht erkennbar ist ein anderer Energiemanager, der im Netzladen des Plugins oder bis
   sechs Minuten danach übernimmt und dasselbe kurze Lebenszeichen (bis 60 s) oder denselben Ladebefehl
   mit derselben Leistung sendet. Läuft beim Neustart von Home Assistant ein Netzladen des Plugins, gilt
-  danach jeder Ladebefehl im Gerät zunächst als der eigene und wird einmal beendet. Zeigt ein WiNet-S nach einem Netzladen des Plugins die
-  Betriebsart 3 länger weiter, gilt das bei abgelaufenem Lebenszeichen (0) nicht als andere Steuerung. evcc, Automationen und andere Steuerungen auf demselben
+  danach jeder Ladebefehl im Gerät zunächst als der eigene und wird einmal beendet. Zeigt ein WiNet-S
+  nach einem Netzladen des Plugins die Betriebsart 3 länger weiter, gilt das bei abgelaufenem
+  Lebenszeichen (0) nicht als andere Steuerung. evcc, Automationen und andere Steuerungen auf demselben
   Wechselrichter deshalb ausschalten.
 
 **Netzladen** (`grid_charge_supported`)

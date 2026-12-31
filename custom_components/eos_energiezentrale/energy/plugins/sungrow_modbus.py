@@ -549,8 +549,8 @@ class SungrowModbus(BatteryDriver):
     def _anothers(self,left):
         """True when External EMS with ``left`` seconds of its heartbeat runs the command of another energy manager.
 
-        The heartbeat of this plugin counts down from HEARTBEAT_S; Sungrow's own managers use many minutes. Something may
-        also have raised it in a charge of this plugin.
+        The heartbeat of this plugin counts down from HEARTBEAT_S; Sungrow's own managers use many minutes. Something
+        may also have raised it in a charge of this plugin.
         """
         if left<=HEARTBEAT_S: return False
         command,power=self.connection.holdings(COMMAND,2,SETTINGS[COMMAND])
