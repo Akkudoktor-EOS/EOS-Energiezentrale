@@ -101,7 +101,7 @@ def test_configured_status_supports_inversion_and_unavailable_is_not_grid_operat
     assert configured_supply(options, states, NOW).mode == 'grid'
     for value in ('unavailable', 'unknown', 'unexpected', None):
         states[options['backup_mode_entity']]['state'] = value
-        assert configured_supply(options, states, NOW).mode == 'unknown'
+        assert configured_supply(options, states, NOW) == PowerSupplyReading('unknown', None)
 
 
 @pytest.mark.parametrize('changes', [
@@ -194,7 +194,8 @@ def test_fronius_modbus_keeps_power_readings_when_solar_api_fails(caplog):
 def test_victron_explicit_island_source_is_separate_from_generator_and_missing_data(source, expected):
     with gx(control_enabled=False) as (driver, server, _):
         server.registers[826] = source
-        assert driver.read({}, NOW).power_supply.mode == expected
+        # A source that proves neither is no report: it is bridged like a failed read.
+        assert driver.read({}, NOW).power_supply == PowerSupplyReading(expected, NOW if expected != 'unknown' else None)
         assert not server.writes
 
 

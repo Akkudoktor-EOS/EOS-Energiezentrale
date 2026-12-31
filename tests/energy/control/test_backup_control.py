@@ -7,10 +7,11 @@ import pytest
 
 from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryReading, PowerSupplyReading
 from custom_components.eos_energiezentrale.energy.control.controller import SUPPLY_GRACE_S
-from custom_components.eos_energiezentrale.energy.sdk.power_supply import aggregate_supply
+from custom_components.eos_energiezentrale.energy.control.devices import DeviceSite
 from custom_components.eos_energiezentrale.energy.views.status import view_state
 from helpers.common import NOW
 import helpers.controller as requirements
+from helpers.plugins import storage
 
 
 @pytest.fixture
@@ -222,12 +223,22 @@ def test_reported_backup_or_status_pauses_at_once_and_a_retained_grid_never_ends
     assert poll(control, 30, 'unknown')['control_paused']
 
 
-def test_backup_of_one_storage_in_a_group_pauses_at_once(control):
+@pytest.mark.parametrize('numbers', [True, False])
+@pytest.mark.parametrize('other', [None, 'grid', 'failed'])
+def test_backup_of_one_storage_in_a_group_pauses_at_once(control, other, numbers):
     now = NOW + timedelta(seconds=5)
     assert poll(control, 0, 'grid')['control_status'] == 'active'
+    row, _ = storage()
+    again = {key: f'{entity}_2' for key, entity in row['parameters'].items()}
+    site = DeviceSite(None, [row, {**row, 'id': 'second', 'name': 'Second battery', 'parameters': again}])
     mute = BatteryReading(50, 0, 0, now, now, now)
-    supply = aggregate_supply([(False, replace(mute, power_supply=PowerSupplyReading('backup', now))), (False, mute)])
-    control.battery.read.return_value = replace(mute, power_supply=supply)
+    backup = replace(mute if numbers else BatteryReading(None, None, None), power_supply=PowerSupplyReading('backup', now))
+    first, second = (driver for _, driver in site.batteries)
+    first.read = Mock(return_value=backup)
+    second.read = Mock(side_effect=OSError('offline') if other == 'failed' else None, return_value=replace(
+        mute, power_supply=PowerSupplyReading('grid', now) if other else None))
+    # The whole way of the reading: through the group and the check of its values.
+    control.battery.read.side_effect = site.read
     control.app.tick(now, 5)
     assert view_state(control.app.snapshot(now), now)['control_paused']
 

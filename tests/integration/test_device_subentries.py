@@ -702,11 +702,15 @@ class Storages(SubentryCase):
                                   ({'unit_id': 248}, {'base': 'advanced_invalid'}), ({'unit_id': 0}, {'base': 'advanced_invalid'})):
                 form = await flow.async_step_address({'host': 'proxy.local', 'advanced': {'port': 502, 'unit_id': 1, **values}})
                 self.assertEqual((form['step_id'], form['errors']), ('address', error))
-            form = await flow.async_step_address({'host': 'http://proxy.local/'})
-            self.assertEqual((form['step_id'], form['errors']), ('address', {'host': 'value_rejected'}))
-            connect.assert_not_called()
-            form = await flow.async_step_address({'host': 'proxy.local'})
-            self.assertEqual((form['step_id'], form['errors']), ('address', {'host': 'device_unreachable'}))
+            with self.assertLogs('custom_components.eos_energiezentrale.flow.config_logging', level='INFO') as logs:
+                form = await flow.async_step_address({'host': 'http://proxy.local/'})
+                self.assertEqual((form['step_id'], form['errors']), ('address', {'host': 'value_rejected'}))
+                connect.assert_not_called()
+                form = await flow.async_step_address({'host': 'proxy.local'})
+                self.assertEqual((form['step_id'], form['errors']), ('address', {'host': 'device_unreachable'}))
+            self.assertIn('sungrow_modbus', logs.output[0])
+            self.assertIn('resolved', logs.output[-1])
+            self.assertNotIn('proxy.local', '\n'.join(logs.output))
             # Another port is another try, not the consent to a device that is off.
             other = {'host': 'proxy.local', 'advanced': {'port': 5020, 'unit_id': 3}}
             form = await flow.async_step_address(other)

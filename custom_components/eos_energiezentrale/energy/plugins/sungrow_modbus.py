@@ -272,13 +272,13 @@ class SungrowModbus(BatteryDriver):
         self.repeats=0
         self.returned=False
         # Power of a charge from the grid that may be in effect; when its heartbeat was sent, None unless the whole
-        # start was acknowledged; the heartbeat last shown (0: none to compare with) and when, and for how many
-        # seconds it was not seen to fall; until when the device may still show the mode of a charge that has ended.
+        # start was acknowledged; the heartbeat last shown (0: none to compare with), when it was last looked at and
+        # for how many seconds it was not seen to fall; until when the device may still show the mode of a charge
+        # that has ended.
         # True: the device refuses more power than the battery takes.
         self.charging=None
         self.renewed_at=self.settle_until=None
-        self.shown=(0,0)
-        self.unproven=0
+        self.shown=self.looked_at=self.unproven=0
         self.capped=False
         # True: the device has counted a heartbeat of this plugin down, maybe before a restart.
         self.counts=None
@@ -480,8 +480,6 @@ class SungrowModbus(BatteryDriver):
 
     def _beat(self):
         """Send the heartbeat; False when the device does not count it down, i.e. is not in External EMS."""
-        # One that may have been renewed, even without an answer, is not compared with that before.
-        self.shown=(0,0)
         try: self.connection.send(HEARTBEAT,HEARTBEAT_S,'heartbeat')
         except ModbusError as error:
             if not refused(error): raise
@@ -490,21 +488,22 @@ class SungrowModbus(BatteryDriver):
         while not 0<(left:=self.connection.heartbeat())<=HEARTBEAT_S:
             if monotonic()>=deadline: return False
             sleep(CONFIRM_STEP_S)
-        self.shown=(left,monotonic())
+        self.shown=left
         self.counts=True
         return True
 
     def _prove(self,left,expired):
         """Look for the proof that the device would end the charge on its own: the heartbeat falls.
 
-        The time counts in which it does not, however often it is looked at.
+        All the time counts in which it was not seen to, also while there is nothing to compare it with. Only a gap
+        counts no longer than the heartbeat lasts: then the charge is over. True if a fall would have been seen.
         """
-        (before,at),now=self.shown,monotonic()
-        if not before: return
+        before,now=self.shown,monotonic()
         if 0<left<before: self.unproven=0
         # At 0 it may have run out; before that it is an empty answer, which proves nothing.
-        elif left or not expired: self.unproven+=min(now-at,PROOF_S)
-        self.shown=(left or before,now)
+        elif left or not expired: self.unproven+=min(now-self.looked_at,HEARTBEAT_S)
+        self.shown,self.looked_at=left or before,now
+        return before>0
 
     def _give_up_charging(self,message):
         """Control holds the charge instead until the next attempt, or until the integration is reloaded."""
@@ -524,10 +523,11 @@ class SungrowModbus(BatteryDriver):
             self.connection.fail('operating_mode',EMS_MODE,'The battery is driven by another control',
                                  'forcible_foreign')
         expired=age is None or age>=HEARTBEAT_S
-        self._prove(left,expired)
+        compared=self._prove(left,expired)
         if self.unproven>=UNPROVEN_S:
-            # Not tried again: it would go on charging if Home Assistant failed during the attempt.
-            self.grid_charge=False
+            # Not tried again: it would go on charging if Home Assistant failed during the attempt. Lost answers are
+            # no fault of the heartbeat, but then nothing tells that the charge would end.
+            if compared: self.grid_charge=False
             self._stop_charging()
             self._give_up_charging('The device would not end a charge on its own')
         if expired: return False
@@ -557,7 +557,9 @@ class SungrowModbus(BatteryDriver):
         # that on its own.
         self._remember(own,charge=True)
         self._set_charging_power(watts)
-        now=monotonic()
+        now=self.looked_at=monotonic()
+        # The start may change the heartbeat by itself, even if its answer gets lost.
+        self.shown=0
         try:
             connection.send(COMMAND,CHARGE,'forcible_command')
             connection.send(EMS_MODE,EXTERNAL_EMS,'operating_mode')

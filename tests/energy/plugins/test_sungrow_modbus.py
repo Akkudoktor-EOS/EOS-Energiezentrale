@@ -1432,7 +1432,7 @@ def test_a_heartbeat_that_does_not_count_down_ends_the_charge(step, empty, shown
     with controlled(solar=0) as (driver, server, advance):
         server.heartbeat = shown
         with pytest.raises(GridChargeUnavailable):
-            for count in range((1 + (empty > 0)) * -(-plugin.UNPROVEN_S // min(step, plugin.PROOF_S)) + 1):
+            for count in range((1 + (empty > 0)) * -(-plugin.UNPROVEN_S // min(step, plugin.HEARTBEAT_S)) + 1):
                 kept = server.holdings[13080]
                 # The stick answers with zeros always, every second or every third time.
                 if empty and count % empty == empty - 1:
@@ -1478,11 +1478,10 @@ def test_one_old_heartbeat_after_a_long_interruption_does_not_end_the_charge():
         assert driver.grid_charge_available and server.battery == 4000
 
 
-@pytest.mark.parametrize('register', [13080, 13051])
-def test_starts_whose_answer_gets_lost_do_not_accuse_the_heartbeat(register):
+def test_starts_whose_answer_gets_lost_do_not_accuse_the_heartbeat():
     with controlled(solar=0) as (driver, server, advance):
         driver.apply(CHARGE, {})
-        server.refused[register] = 'landed'
+        server.refused[13051] = 'landed'
         driver.renewed_at = None
         for _ in range(2 * plugin.UNPROVEN_S // 5):
             advance(5, reads=False)
@@ -1491,6 +1490,57 @@ def test_starts_whose_answer_gets_lost_do_not_accuse_the_heartbeat(register):
         server.refused.clear()
         driver.apply(CHARGE, {})
         assert driver.grid_charge_available and server.battery == 4000
+
+
+def test_a_heartbeat_that_is_never_acknowledged_ends_the_charge_only_for_a_while():
+    with controlled(solar=0) as (driver, server, advance):
+        driver.apply(CHARGE, {})
+        server.refused[13080] = 'landed'
+        driver.renewed_at = None
+        with pytest.raises(GridChargeUnavailable):
+            for _ in range(plugin.UNPROVEN_S // 5 + 1):
+                advance(5, reads=False)
+                try:
+                    driver.apply(CHARGE, {})
+                except ModbusError:
+                    pass
+        assert server.holdings[13050] == 0 and server.now >= plugin.UNPROVEN_S and not driver.grid_charge_available
+        server.refused.clear()
+        advance(plugin.RETRY_S)
+        driver.apply(CHARGE, {})
+        assert server.battery == 4000
+
+
+def test_the_heartbeat_a_start_sets_by_itself_is_no_proof():
+    with controlled(solar=0) as (driver, server, advance):
+        server.heartbeat = 'stuck'
+        with pytest.raises(GridChargeUnavailable):
+            for _ in range(8):
+                driver.apply(CHARGE, {})
+                # Every other start sets the heartbeat to 20 s, but its answer gets lost.
+                advance(plugin.HEARTBEAT_S, reads=False)
+                server.refused[13050] = 'landed'
+                try:
+                    driver.apply(CHARGE, {})
+                except ModbusError:
+                    pass
+                server.refused.clear()
+                advance(5, reads=False)
+        assert server.now < 2 * plugin.UNPROVEN_S and server.holdings[13050] == 0
+        advance(plugin.RETRY_S)
+        assert not driver.grid_charge_available
+
+
+def test_the_time_without_a_proof_does_not_depend_on_how_often_it_is_looked_for():
+    with controlled(solar=0) as (driver, server, advance):
+        server.heartbeat = 'stuck'
+        for pause in (50, 50, plugin.UNPROVEN_S - 100):
+            driver.apply(CHARGE, {})
+            advance(pause)
+        server.writes.clear()
+        with pytest.raises(GridChargeUnavailable):
+            driver.apply(BatteryCommand('grid_charge', 6000), {})
+        assert server.writes == STOPPED
 
 
 @pytest.mark.parametrize('busy', [False, True])

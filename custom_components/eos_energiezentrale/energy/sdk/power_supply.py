@@ -7,12 +7,16 @@ MAX_AGE = 120
 
 
 def checked_supply(value, now):
+    """The status if it is fresh, else unknown without a sample: that stands for a failed read.
+
+    An unknown status with a fresh sample is a report of its own and keeps it.
+    """
     if value is None:
         return None
     if not isinstance(value, PowerSupplyReading):
         raise PluginContractError('Power supply must be PowerSupplyReading')
     sample = value.sample if isinstance(value.sample, datetime) and value.sample.utcoffset() is not None else None
-    if (value.mode not in ('grid', 'backup') or sample is None
+    if (value.mode not in ('grid', 'backup', 'unknown') or sample is None
             or not 0 <= (now-sample).total_seconds() < MAX_AGE):
         return PowerSupplyReading('unknown', None)
     return value
@@ -49,7 +53,9 @@ def entity_supply(row, now, active='on', inactive='off'):
     state = row.get('state')
     mode = ('backup' if state.casefold() == active.casefold() else
             'grid' if state.casefold() == inactive.casefold() else 'unknown') if isinstance(state, str) else 'unknown'
-    return checked_supply(PowerSupplyReading(mode, instant(row.get('last_reported') or row.get('last_updated'))), now)
+    # An entity without a usable state is no report.
+    stamp = instant(row.get('last_reported') or row.get('last_updated')) if mode != 'unknown' else None
+    return checked_supply(PowerSupplyReading(mode, stamp), now)
 
 
 def configured_supply(options, states, now):
