@@ -531,6 +531,24 @@ class Storages(SubentryCase):
             self.assertEqual((form['step_id'], form['errors']), ('control_setpoint', {}), plugin)
             self.assertLessEqual({'ess_mode', 'grid_setpoint', 'charge_limit', 'discharge_limit'}, set(form_fields(form)))
 
+    async def test_the_first_setup_asks_for_the_numbers_a_victron_is_controlled_with_over_modbus(self):
+        with patch('socket.create_connection'):
+            flow = self.flow('storage')
+            flow.quick = True
+            form = await flow.async_step_user({'plugin': 'victron_modbus'})
+            self.assertEqual(form['step_id'], 'quick')
+            page = {'name': 'Victron', 'capacity_kwh': 10, 'host': 'gx.local'}
+            form = await flow.async_step_quick({**page, 'control': 'control'})
+            # The plugin does not control without the limits that apply again after the release.
+            self.assertEqual((form['step_id'], form['errors']), ('control_setpoint', {}))
+            self.assertLessEqual({'release_charge_current', 'release_discharge_power'}, set(form_fields(form)))
+            result = await flow.async_step_control_setpoint(
+                {'release_charge_current': -1, 'release_discharge_power': 5000, 'grid_discharge_supported': False})
+        self.assertEqual(result['type'], 'create_entry', result.get('errors'))
+        stored = result['data']['parameters']
+        self.assertEqual([stored[key] for key in ('control_enabled', 'release_charge_current', 'release_discharge_power')],
+                         [True, -1, 5000])
+
     async def test_the_help_of_the_grid_power_does_not_contradict_the_sign_of_a_solaredge_meter(self):
         # The plugin counts export as positive unless told otherwise; "positive when importing" alone is wrong there.
         for language in ('de', 'en', 'es'):
@@ -670,6 +688,16 @@ class Storages(SubentryCase):
                                          (flow.async_step_control_remote, ({'grid_charge_supported': False},), True)):
                 stored = (await step(*given))['data']['parameters']
                 self.assertEqual((stored['remote_control'], stored['grid_charge_supported']), (enabled, False))
+
+    async def test_a_storage_that_is_only_read_is_checked_for_an_answer_as_well(self):
+        with patch.object(subentry_flows, 'control_styles', return_value=()), \
+                patch('socket.create_connection', side_effect=OSError('refused')):
+            flow, _ = await self.through_basics('storage', 'victron_modbus')
+            result = await flow.async_step_measurements({'host': 'gx.local'})
+            self.assertEqual((result['step_id'], result['errors']), ('measurements', {'host': 'device_unreachable'}))
+            # The device may just be switched off: the same address sent again is taken.
+            result = await flow.async_step_measurements({'host': 'gx.local'})
+        self.assertEqual(result['type'], 'create_entry', result.get('errors'))
 
     def sma_entry(self, host, name='SMA'):
         self.device('sma', name, ('sensor', f'{name.lower()}_soc', 'battery', '%'))
