@@ -9,15 +9,17 @@ The inverter keeps them until they are changed (see ``_transport/kept_settings.p
 There is no charging from the grid: with the remote control of the inverter a setpoint of 0 W has been seen to charge
 with full power, and nothing would end that when Home Assistant fails. Its registers are never written.
 """
-from math import floor
+from functools import partial
+from math import floor, inf
 from time import monotonic
 from typing import NamedTuple
 from zlib import crc32
 
 from ._transport.kept_settings import DEVICE, KeptSettings
-from ._transport.modbus_device import ModbusDevice, connection_fields, refused, supply_alone
+from ._transport.modbus_device import ModbusDevice, ModbusReadError, connection_fields, refused, supply_alone
+from ._transport.modbus_tcp import ModbusError
 from ..sdk import (
-    BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, DeviceReadError, GridChargeUnavailable,
+    BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, GridChargeUnavailable,
     Measurement, PluginField, PluginInfo, PowerSupplyReading, bounded, house_consumption, parameters, plugin_operation,
 )
 
@@ -51,6 +53,9 @@ STEP = 5
 # What the battery can take changes with its voltage. A limit just below that is none: it is not set above the first
 # share, and one that is set is lifted above the second.
 FULL_SHARES = (.85, .95)
+# In a group of storages the share of a surplus changes all the time. Its limit gets this much more room, at least in W
+# and as a share, so that it neither cuts off PV nor is written anew each time.
+ROOM_W, ROOM_SHARE = 200, .2
 # The battery may exceed a limit by this much before that counts.
 EFFECT_MARGIN_W = 300
 # Close to its lowest state of charge the inverter may charge the battery on its own.
@@ -71,6 +76,20 @@ def signed(word):
 
 def text(words):
     return b''.join(word.to_bytes(2,'big') for word in words).strip(b'\0 ')
+
+
+def wanted_limits(command):
+    """The charging and discharging power a command allows (W), and whether the former is a share of a surplus.
+
+    In a group of storages both follow the present need of the house. What covers all that this storage has to deliver
+    is no limit then. For charging the need is told for the whole group, so that such a share cannot be told apart.
+    """
+    charge,discharge=command.charge_w,0 if command.mode=='block_discharge' else command.discharge_w
+    need=command.net_demand_w
+    if need is None: return charge,discharge,False
+    if 0<need<=discharge+1: discharge=inf
+    if 0<-need<=charge+1: charge=inf
+    return charge,discharge,need<0
 
 
 class Sample(NamedTuple):
@@ -98,6 +117,8 @@ class KstarConnection(ModbusDevice):
     def __init__(self,values):
         super().__init__(values)
         self.model=self.serial=self.sample=self.settings=None
+        # Model and serial number of the last device.
+        self.device=None
         # The registers of MAIN by their number, and when they were read.
         self.main=None
         # Forced operation, remote control and parallel operation as last told.
@@ -105,6 +126,8 @@ class KstarConnection(ModbusDevice):
         # What the working state said last on the supply, and whether that was in the last answer.
         self.supply=None
         self.told=False
+        # First registers of the blocks that have been answered.
+        self.answered=set()
 
     @property
     def rated(self):
@@ -116,17 +139,23 @@ class KstarConnection(ModbusDevice):
         name=text(self.holdings(*NAME,'identity'))
         # Other inverters of the maker may have something else in these places.
         known=data[MODEL]<MODEL_CODES and data[BATTERY_TYPE]<BATTERY_TYPES
+        # The name of a device that has told it may be an empty answer.
+        if not name and self.model is not None: self.unread('identity',*NAME)
         if not known or not name or not all(32<=char<127 for char in name):
             self.fail('identity',MODEL,'Expected a KSTAR hybrid inverter','device_identity')
         # Asked for every time: without it the release may have to wait.
         self.absent.discard(SERIAL[0])
-        serial=text(self.optional(self.inputs,*SERIAL,'identity') or ())
-        if (data[MODEL],serial)!=(self.model,self.serial):
+        words=self.optional(self.inputs,*SERIAL,'identity')
+        # None when it is refused; empty may also be an empty answer.
+        self.serial=None if words is None else text(words)
+        model,serial=self.device or (None,None)
+        if model not in (None,data[MODEL]) or serial and self.serial and serial!=self.serial:
             # Another inverter: what the former one lacked or said does not count.
             self.absent.clear()
             self.sample=self.supply=None
             self.controls=dict.fromkeys(self.controls,0)
-        self.model,self.serial=data[MODEL],serial
+        self.model=data[MODEL]
+        self.device=(self.model,self.serial or serial)
 
     def identified_since(self,since):
         """Ask at ``since`` or later who it is: behind a gateway another device does not break the connection."""
@@ -139,9 +168,21 @@ class KstarConnection(ModbusDevice):
         """Registers by their number; zeros only are an empty answer and are asked for once more."""
         first,count=registers
         for _ in range(2):
-            words=self.inputs(first,count,stage)
+            words=self.ask(self.inputs,first,count,stage)
             if any(words): return dict(zip(range(first,first+count),words))
         self.unread(stage,first,count)
+
+    def ask(self,read,first,count,stage):
+        """Registers every device has; one that refuses them now, e.g. without its battery, may answer again."""
+        try: words=read(first,count,stage)
+        except ModbusError as error:
+            if getattr(error,'exception_code',None) is None or first not in self.answered: raise
+            raise ModbusReadError(str(error),reason='invalid_response') from error
+        self.answered.add(first)
+        return words
+
+    def optional(self,read,address,count,stage):
+        return self.ask(partial(super().optional,read),address,count,stage)
 
     def registers(self,since):
         """The registers of MAIN by their number, read at ``since`` or later."""
@@ -153,7 +194,7 @@ class KstarConnection(ModbusDevice):
                 self.identify()
                 if data[MODEL]!=self.model: self.unread('telemetry',MODEL)
             # The maker calls the data invalid in this state.
-            if data[STATE]==STARTING: raise DeviceReadError('The inverter is starting')
+            if data[STATE]==STARTING: self.unread('telemetry',STATE)
             self.main=data,monotonic()
         return self.main[0]
 
@@ -239,6 +280,12 @@ class KstarConnection(ModbusDevice):
         if self._controls(since)[PARALLEL]:
             self.fail('remote_control',PARALLEL,'A parallel system cannot be controlled','remote_control_unsupported')
 
+    def check_ready(self,sample):
+        """Fail while the battery must not be commanded. That may pass, so control pauses as for a missing answer."""
+        if not sample.ready:
+            self.sample=None
+            self.fail('telemetry',STATE,'The battery is not ready','invalid_response',error=ModbusReadError)
+
     def check_controllable(self,since):
         """Refuse to command an inverter that does not regulate on its own."""
         controls=self._controls(since)
@@ -279,7 +326,8 @@ class PowerLimits(KeptSettings):
         serial,known=self.connection.serial,self.driver.held_settings.get(DEVICE)
         # What was noted decides which of them counts; a serial number that is missing now tells nothing.
         if not serial if known is None else known<NUMBERED: return self.connection.model
-        return NUMBERED | crc32(serial) if serial else None
+        if not serial: self.connection.unread('identity',*SERIAL)
+        return NUMBERED | crc32(serial)
 
     def users(self):
         """The limits of the user: those remembered, or without any those in the device."""
@@ -356,7 +404,8 @@ class KstarModbus(BatteryDriver):
     def _maximum(self,own):
         """Largest charging and discharging power at present (W)."""
         sample,rated=self.connection.recent(),self.connection.rated
-        if not sample.volts: raise DeviceReadError('The battery reports no voltage')
+        # Without a voltage the battery does not count as ready.
+        if not sample.volts: self.connection.check_ready(sample)
         return {address:floor(min(rated,rated*own[address]/100,sample.volts*sample.data[amps] or rated))
                 for address,amps in ((MAX_CHARGE,CHARGE_AMPS),(MAX_DISCHARGE,DISCHARGE_AMPS))}
 
@@ -381,20 +430,23 @@ class KstarModbus(BatteryDriver):
         refills=(sample.soc or 0)<=100-sample.data[DEPTH]+RESERVE_SOC
         self.limits.watch(beyond(MAX_DISCHARGE,-sample.watts) or beyond(MAX_CHARGE,sample.watts) and not refills)
 
-    def _word(self,address,own,watts,most):
+    def _word(self,address,own,watts,most,shared=False):
         """The limit for ``watts``, in % of the rated power; ``most``: what can flow at present anyway."""
         before=self.limits.limit(address)
+        if shared and watts:
+            room=max(ROOM_W,watts*ROOM_SHARE)
+            if before and watts<=before*self.connection.rated/100<=watts+2*room: return before
+            watts+=room
         if watts>=most*FULL_SHARES[before is not None]: return own[address]
         word=min(own[address],floor(watts*100/self.connection.rated))
-        return before if before and word and abs(word-before)<STEP else word
+        return before if before and word and not shared and abs(word-before)<STEP else word
 
     @plugin_operation('apply')
     def _apply(self,command,states):
         if command.mode=='grid_charge': raise GridChargeUnavailable('Charging from the grid is not supported')
         connection=self.connection
         connection.identity()
-        allowed={MAX_CHARGE:command.charge_w,
-                 MAX_DISCHARGE:0 if command.mode=='block_discharge' else command.discharge_w}
+        charge,discharge,shared=wanted_limits(command)
         asked=0
 
         def check(since):
@@ -405,15 +457,14 @@ class KstarModbus(BatteryDriver):
 
         def wanted(own):
             # Before a write the measurements are read again as well: by now the grid may have failed.
-            if not connection.recent(asked).ready:
-                connection.sample=None
-                raise DeviceReadError('The battery is not ready')
+            connection.check_ready(connection.recent(asked))
             for address,word in own.items():
                 if not word:
                     connection.fail(self.limits.STAGE,address,'This limit is set to 0 in the inverter',
                                     'battery_limits_invalid')
             most=self._maximum(own)
-            return {address:self._word(address,own,watts,most[address]) for address,watts in allowed.items()}
+            return {MAX_CHARGE:self._word(MAX_CHARGE,own,charge,most[MAX_CHARGE],shared),
+                    MAX_DISCHARGE:self._word(MAX_DISCHARGE,own,discharge,most[MAX_DISCHARGE])}
         self.limits.command(check,wanted)
 
     @plugin_operation('release')

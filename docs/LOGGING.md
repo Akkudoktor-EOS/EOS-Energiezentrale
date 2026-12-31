@@ -252,7 +252,7 @@ wiederholt; `runtime` nennt die Ursache unter `details.reason` mit eigenem Hinwe
 erzwungene Ladung/Entladung), `telemetry_missing` (kein gültiger Akkuzustand),
 `device_identity` (anderes Gerät am Anschluss), `control_unsupported` (KSTAR: Modell oder Akku nur lesbar),
 `remote_control_unsupported` (KSTAR: parallel geschaltete Wechselrichter), `battery_limits_invalid`
-(KSTAR: Lade- oder Entladeleistung am Gerät auf 0, oder die gemerkten Grenzen sind nicht lesbar) oder
+(KSTAR: Lade- oder Entladeleistung am Gerät auf 0, oder die gemerkten Grenzen fehlen oder sind nicht lesbar) oder
 `power_limits_invalid`. Lehnt der
 Speicher ein von EOS geplantes Netzladen ab, weil „Laden aus dem Netz“ im Wechselrichter
 ausgeschaltet ist (`reason` `grid_charge_disabled`), läuft die Steuerung dagegen weiter:
@@ -518,6 +518,8 @@ Beim KSTAR-Plugin `kstar_modbus` heißt `sign_conflict`, dass die Richtung des A
 Wechselrichter meldet, nicht zum Vorzeichen der Leistung passt. `settings_unconfirmed` heißt, dass er auch nach drei
 Wiederholungen einen früheren Wert einer Grenze zeigt, oder dass sich geänderte Grenzen 30 Minuten lang nicht prüfen
 ließen, etwa weil sie nicht lesbar sind oder unter der Adresse kein steuerbares Gerät mehr antwortet.
+`control_resume` erscheint auch, wenn das Gerät Abfragen nur mit Nullen oder einer Ablehnung beantwortet oder sein Akku
+gerade nicht bereit ist, etwa bei einer Störung oder während einer Aktualisierung, obwohl es im Netz erreichbar ist.
 
 Begrenzt ein Plugin den Speicher über Einstellungen, die im Gerät stehen bleiben, gibt es zwei Warnungen mit
 seinem Namen davor: `settings_assumed`, wenn die gemerkten eigenen Einstellungen nicht mehr lesbar sind und
@@ -743,7 +745,7 @@ reads `0xFFFF`), `forcible_foreign` (a forced charge/discharge
 from elsewhere), `telemetry_missing` (no valid battery state), `device_identity` (another
 device at the connection), `control_unsupported` (KSTAR: model or battery can only be read),
 `remote_control_unsupported` (KSTAR: inverters in parallel), `battery_limits_invalid` (KSTAR: charge or
-discharge power set to 0 at the device, or the remembered limits cannot be read) or
+discharge power set to 0 at the device, or the remembered limits are missing or cannot be read) or
 `power_limits_invalid`. If the storage refuses a grid charge
 planned by EOS because "Charge from grid" is off in the inverter (`reason`
 `grid_charge_disabled`), control keeps running instead: it holds the state of charge (no
@@ -892,6 +894,8 @@ For the KSTAR plugin `kstar_modbus`, `sign_conflict` means that the direction of
 reported by the inverter does not match the sign of the power. `settings_unconfirmed` means that it still shows a former
 value of a limit after three repetitions, or that changed limits could not be checked for 30 minutes, for example
 because they cannot be read or no device that can be controlled answers at the address any more.
+`control_resume` also appears if the device answers requests with zeros only or refuses them, or if its battery is not
+ready, e.g. because of a fault or an update, although the device can be reached in the network.
 
 If a plugin limits the storage by settings that stay in the device, there are two warnings with its name in
 front: `settings_assumed` when the remembered settings of the user cannot be read any more and those in the
