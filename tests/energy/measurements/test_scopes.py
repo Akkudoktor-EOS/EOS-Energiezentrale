@@ -57,6 +57,13 @@ def test_the_same_sources_stay_the_same_meter(options):
     assert changed(**options) == set()
 
 
+def test_the_unit_of_a_victron_meter_names_its_counters_not_the_measured_power():
+    def site(**parameters):
+        return scopes({**HOME, 'devices': [device('primary', 'victron_modbus', grid=True, host='192.0.2.1', **parameters)]})
+    without, first, second = site(), site(grid_meter_unit_id=30), site(grid_meter_unit_id=31)
+    assert {name for name in ALL if without[name] != first[name]} == {name for name in ALL if first[name] != second[name]} == {GRID_METER}
+
+
 def test_a_single_device_and_wallbox_of_the_plain_options_count_too():
     plain = {'battery_type': 'generic', 'battery_parameters': json.dumps({'grid': 'sensor.grid'}), 'wallbox_type': 'generic',
              'wallbox_parameters': json.dumps({'power': 'sensor.box'})}

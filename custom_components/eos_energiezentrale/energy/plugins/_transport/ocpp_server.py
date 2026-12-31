@@ -17,7 +17,7 @@ from ocpp.exceptions import OCPPError as ProtocolError
 from ocpp.v16 import ChargePoint, call, call_result
 from ocpp.v16.enums import Action
 
-from ...sdk import HardwareAPIError, instant, number, report_write
+from ...sdk import HardwareAPIError, Measurement, instant, number, report_write
 
 
 _LOGGER = logging.getLogger(__name__)
@@ -36,7 +36,9 @@ CLOCK_SLACK_S = 60       # absolute profiles start this early; tolerates a charg
 REBASE_S = 45            # only older charger times for this long: its clock was set back
 START_RETRY_S = 30       # a listener that could not start is opened again after this
 COMMAND_TIMEOUT_S = 10   # a command without an answer in this time counts as unconfirmed
-MEASURANDS = 'Power.Active.Import,Current.Offered'
+ENERGY = 'Energy.Active.Import.Register'
+# Tried in this order until the charger accepts one.
+MEASURANDS = (f'Power.Active.Import,Current.Offered,{ENERGY}', 'Power.Active.Import,Current.Offered', 'Power.Active.Import')
 BOUNDARY_CONTEXTS = ('Transaction.Begin', 'Transaction.End')
 ACTIVE = ('Charging', 'SuspendedEV', 'SuspendedEVSE')
 CONFIGURATION_KEYS = ('ChargeProfileMaxStackLevel', 'ChargingScheduleAllowedChargingRateUnit',
@@ -178,14 +180,27 @@ class Session(ChargePoint):
 
 def power_watts(values, phases):
     """Prefer a total; sum only a complete, simultaneous set of phase readings."""
+    return complete(values, phases, 'Power.Active.Import', 'W', 1000000)
+
+
+def energy_kwh(values, phases):
+    """Reading of the energy meter; a value without a measurand is one (OCPP 1.6, 7.45)."""
+    total = complete(values, phases, ENERGY, 'Wh', 1e12)
+    return total / 1000 if total is not None else None
+
+
+def complete(values, phases, measurand, base, maximum):
+    """The one total of a measurand in its base unit, or the sum of all its phases."""
     totals, legs, duplicate = [], {}, False
     for item in values:
-        if item.get('measurand') != 'Power.Active.Import' or item.get('format', 'Raw') != 'Raw':
+        if item.get('measurand', ENERGY) != measurand or item.get('format', 'Raw') != 'Raw':
             continue
-        value, unit = number(item.get('value')), item.get('unit', 'W')
-        if value is None or not 0 <= value <= 1000000 or unit not in ('W', 'kW'):
+        value, unit = number(item.get('value')), item.get('unit', base)
+        if value is None or unit not in (base, 'k' + base):
             continue
-        value *= 1000 if unit == 'kW' else 1
+        value *= 1000 if unit != base else 1
+        if not 0 <= value <= maximum:
+            continue
         phase = item.get('phase')
         if not phase:
             totals.append(value)
@@ -215,6 +230,9 @@ class Server:
         # Freshness uses the local receipt time: charger clocks may be wrong or lag.
         self.watts = self.watts_at = self.watts_time = self.offered = self.limit = self.transaction = None
         self.last_seen = self.seen_at = None
+        # Meter reading (kWh) and its receipt; a register that ran backwards counts per session, not for life.
+        self.energy_kwh = self.energy_time = None
+        self.energy_restarts = False
         # Newest charger time so far and the receipt of it.
         self.charger_stamp = self.stamp_at = None
         self.failed_at = None
@@ -260,6 +278,22 @@ class Server:
             return 0., self.seen_at
         return None, None
 
+    def count(self, kwh):
+        if kwh is None or self.energy_restarts:
+            return
+        if self.energy_kwh is not None and kwh < self.energy_kwh:
+            self.energy_restarts, self.energy_kwh = True, None
+            _LOGGER.info('OCPP energy register of the charge point starts again; it is not used as a counter')
+            return
+        self.energy_kwh, self.energy_time = kwh, utc_now()
+
+    def energy(self):
+        """The charged energy as an optional counter; without a transaction it cannot have changed."""
+        if self.energy_kwh is None or not self.online():
+            return {}
+        idle = self.transaction is None and self.status in ('Available', 'Preparing', 'Finishing')
+        return {'car': Measurement(self.energy_kwh, self.seen_at if idle else self.energy_time)}
+
     def meter_values(self, blocks, transaction):
         dated = []
         for block in blocks:
@@ -275,6 +309,7 @@ class Server:
             self.charger_stamp, self.stamp_at = stamp, monotonic()
             values = [value for value in block.get('sampled_value', [])
                       if value.get('context') not in BOUNDARY_CONTEXTS]
+            self.count(energy_kwh(values, self.phases))
             watts = power_watts(values, self.phases)
             if watts is not None:
                 self.watts, self.watts_at, self.watts_time = watts, monotonic(), utc_now()
@@ -442,8 +477,10 @@ class Server:
     async def _configure(self, options):
         changed = []
         current = options.get('MeterValuesSampledData')
-        if current is None or not listed(current, 'Power.Active.Import'):
-            for value in (MEASURANDS, 'Power.Active.Import'):
+        # The selection this plugin wrote before it read energy is completed; any other one stays.
+        own = current is not None and current.replace(' ', '') == MEASURANDS[1]
+        if own or current is None or not listed(current, 'Power.Active.Import'):
+            for value in MEASURANDS[:1] if own else MEASURANDS:
                 if await self._change('MeterValuesSampledData', value):
                     changed.append('MeterValuesSampledData')
                     break

@@ -144,8 +144,25 @@ reporting. PV counters of the devices only count if the PV power also comes from
 house measurements. A counter of the house takes precedence over that of a device; for grid import and grid
 export there is only one each.
 
-Some device plugins read counters themselves, then the field stays empty: **Fronius over Modbus TCP** grid import
-and export of the grid meter, PV energy and charged and discharged battery energy of the inverter, **NRGkick local** the total charged energy. A sensor you enter takes precedence,
+Some device plugins read counters themselves, then the field stays empty. The table shows what they read; a value
+a device does not provide is left out and nothing else changes.
+
+| Plugin | Grid import, grid export | PV energy | Battery charged, discharged | Car |
+| --- | --- | --- | --- | --- |
+| Fronius over Modbus TCP | yes | yes | yes | – |
+| Huawei over Modbus TCP | yes | yes, from the PV inputs | yes | – |
+| Deye over Modbus TCP | yes | yes | yes | – |
+| SMA over Modbus TCP | yes, with an SMA energy meter | PV-only inverters (AC yield) | yes | – |
+| Victron GX over Modbus TCP | yes, if the unit ID of the grid meter is entered | – | – | – |
+| NRGkick local, go-e local | – | – | – | total charged energy |
+| OCPP | – | – | – | if the wallbox reports `Energy.Active.Import.Register` |
+
+The yield counter of an SMA hybrid inverter also contains energy from the battery, so it is not used as a PV
+counter. If the OCPP counter of a wallbox starts again with every charging session, it is not used. Fronius and
+NRGkick have been checked on real devices so far; the others follow the register lists and API descriptions of the
+manufacturers and public implementations.
+
+A sensor you enter takes precedence,
 even while it fails. If the source of a counter changes, the comparison starts again. Sensors that Home Assistant
 calculates from a power (integral helper) are not real counters: they do not check the power value and therefore
 add nothing.

@@ -348,7 +348,8 @@ def test_setup_reads_capabilities_and_configures_missing_meter_values():
         'MeterValueSampleInterval':'60'}
     async def scenario():
         async with station(configuration=configuration) as (box,cp,_,_):
-            assert ('change_configuration','MeterValuesSampledData','Power.Active.Import,Current.Offered') in cp.commands
+            assert ('change_configuration','MeterValuesSampledData',
+                'Power.Active.Import,Current.Offered,Energy.Active.Import.Register') in cp.commands
             assert ('change_configuration','MeterValueSampleInterval','10') in cp.commands
             # Without RemoteTrigger in the feature list, nothing is triggered.
             assert not [command for command in cp.commands if command[0]=='trigger']
@@ -744,3 +745,49 @@ def test_the_write_monitor_counts_a_command_whose_answer_is_lost(listener, monke
     with pytest.raises(OCPPError):
         listener.request(message)
     assert reported == ([('charging_profile', '0 W')] if counted else [])
+
+
+def energy_block(*samples, stamp=None):
+    return {'timestamp':(stamp or datetime.now(timezone.utc)).isoformat(), 'sampledValue':list(samples)}
+
+
+def test_the_energy_register_is_an_optional_counter_that_stays_current_while_nothing_charges():
+    async def scenario():
+        async with station() as (box, cp, _, _):
+            assert (await asyncio.to_thread(read, box)).counters == {}
+            # Without a measurand and a unit a value is the register in Wh (OCPP 1.6).
+            await cp.call(call.MeterValues(connector_id=1, meter_value=[energy_block({'value':'1234500'})]))
+            reading = await asyncio.to_thread(read, box)
+            assert reading.counters['car'].value == 1234.5 and reading.watts == 0
+            box.server.energy_time -= timedelta(hours=1)
+            assert (await asyncio.to_thread(read, box)).counters['car'].value == 1234.5
+            # While charging, an old reading says nothing.
+            box.server.transaction = 5
+            assert (await asyncio.to_thread(read, box)).counters == {}
+            phases = [{'measurand':'Energy.Active.Import.Register','unit':'kWh','phase':phase,'value':'500'} for phase in ('L1','L2','L3')]
+            await cp.call(call.MeterValues(connector_id=1, meter_value=[energy_block(*phases)]))
+            assert (await asyncio.to_thread(read, box)).counters['car'].value == 1500
+    asyncio.run(scenario())
+
+
+def test_a_register_that_starts_again_with_each_session_is_no_counter():
+    async def scenario():
+        async with station() as (box, cp, _, _):
+            for value in ('9000', '0', '12000'):
+                await cp.call(call.MeterValues(connector_id=1, meter_value=[energy_block({'value':value})]))
+            reading = await asyncio.to_thread(read, box)
+            assert reading.counters == {} and reading.watts == 0
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize('current, written', [
+    ('Power.Active.Import,Current.Offered', True), ('Power.Active.Import', False), ('Power.Active.Import,Voltage', False)])
+def test_only_the_selection_of_this_plugin_is_completed_with_the_energy(current, written):
+    async def scenario():
+        configuration = {'MeterValuesSampledData':current, 'MeterValueSampleInterval':'10'}
+        async with station(configuration=configuration) as (_, cp, _, _):
+            await until(lambda: ('trigger','MeterValues') in cp.commands)
+            changes = [command for command in cp.commands if command[0] == 'change_configuration']
+            assert changes == [('change_configuration','MeterValuesSampledData',
+                'Power.Active.Import,Current.Offered,Energy.Active.Import.Register')] * written
+    asyncio.run(scenario())

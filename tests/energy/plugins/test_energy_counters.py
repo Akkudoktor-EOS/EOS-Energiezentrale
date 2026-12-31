@@ -9,16 +9,22 @@ import pytest
 from custom_components.eos_energiezentrale.energy.control.devices import DeviceSite
 from custom_components.eos_energiezentrale.energy.control.drivers import BATTERY_DRIVERS, INVERTER_DRIVERS
 from custom_components.eos_energiezentrale.energy.measurements.plugin_counters import fleet_counters, plugin_counters
+from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_tcp import ModbusError
 from custom_components.eos_energiezentrale.energy.sdk import BatteryReading, Measurement, PluginContractError
 from custom_components.eos_energiezentrale.energy.sdk.energy_counters import (
     COUNTER_INTERVAL_S, COUNTER_RETRY_S, CounterPoll, checked_counters,
 )
 
 from helpers.common import NOW
+from helpers import goe
+from helpers.deye_modbus import deye
 from helpers.fronius_modbus import inverter
 from helpers.fronius_site import pv_only, site
+from helpers.huawei_modbus import huawei
 from helpers.nrgkick import api
 from helpers.plugins import primary, storage
+from helpers.sma_modbus import HYBRID, NAN, PV, STORAGE, UNSIGNED_NAN, sma
+from helpers.victron_modbus import gx
 
 
 def later(seconds):
@@ -97,6 +103,179 @@ def test_nrgkick_without_a_usable_counter_is_still_measured_and_no_problem(energ
         reading = driver.read({}, NOW)
         assert reading.counters == {} and (reading.watts, reading.status) == (0, 'connected')
         assert driver.telemetry_status == []
+
+
+# go-e -----------------------------------------------------------------------------------------
+
+def test_goe_reports_the_energy_of_its_life_with_the_same_request():
+    with goe.api() as (driver, server):
+        server.data.update(eto=1234567, wh=900)
+        assert values(driver.read({}, NOW)) == {'car': 1234.567}
+        assert len(server.requests) == 1 and not server.writes
+
+
+@pytest.mark.parametrize('total', [None, '1234', -5, True, [], float('nan')])
+def test_goe_without_a_usable_counter_is_still_measured_and_no_problem(total):
+    with goe.api() as (driver, server):
+        server.data['eto'] = total
+        reading = driver.read({}, NOW)
+        assert reading.counters == {} and (reading.watts, reading.status) == (0, 'connected')
+        assert driver.telemetry_status == []
+
+
+# Huawei ---------------------------------------------------------------------------------------
+
+def huawei_energy(server, **changes):
+    found = {'solar': 1234567, 'charge': 300000, 'discharge': 280000, 'exported': 700000, 'imported': 500000, **changes}
+    for address, key in ((32108, 'solar'), (37780, 'charge'), (37782, 'discharge'), (37119, 'exported'), (37121, 'imported')):
+        acc32(server.registers, address, found[key] & 0xFFFFFFFF)
+
+
+HUAWEI = {'solar': 12345.67, 'battery_charge': 3000, 'battery_discharge': 2800}
+
+
+def test_huawei_reads_strings_storage_and_meter_once_a_minute():
+    with huawei() as (driver, server, params):
+        huawei_energy(server, exported=-700000)  # Some meters count the export negative.
+        assert values(driver.read({}, NOW)) == {**HUAWEI, 'grid_import': 5000, 'grid_export': 7000}
+        def asked():
+            return sum(address in (32108, 37780, 37119) for _, _, address, _ in server.requests)
+        assert asked() == 3
+        driver.read({}, later(30))
+        assert asked() == 3 and not server.writes
+        turned = BATTERY_DRIVERS['huawei_modbus'](None, {**params, 'grid_meter_invert': True})
+        assert values(turned.read({}, NOW))['grid_import'] == 7000
+        plugin = INVERTER_DRIVERS['huawei_modbus'](None, {key: params[key] for key in ('host', 'port')})
+        assert set(values(plugin.read({}, NOW))) == {'solar', 'grid_import', 'grid_export'} == set(plugin.counter_keys)
+
+
+def test_huawei_without_a_meter_or_a_counter_keeps_the_others():
+    with huawei() as (driver, server, _):
+        huawei_energy(server, charge=0, discharge=0xFFFFFFFF, imported=0x7FFFFFFF)
+        server.registers[37100] = 0
+        reading = driver.read({}, NOW)
+        assert values(reading) == {'solar': 12345.67} and reading.soc == 60.5
+        server.registers[37100] = 1
+        assert values(driver.read({}, later(60))) == {'solar': 12345.67, 'grid_export': 7000}
+    with huawei(grid=False) as (driver, server, _):
+        huawei_energy(server)
+        assert values(driver.read({}, NOW)) == HUAWEI and set(driver.counter_keys) == set(HUAWEI)
+
+
+def test_huawei_a_register_the_model_does_not_know_costs_only_its_own_counter():
+    with huawei() as (driver, server, _):
+        huawei_energy(server)
+        original = driver.client.read
+        def read(address, count):
+            if address == 32108:
+                raise ModbusError('rejected', exception_code=2, reason='rejected')
+            return original(address, count)
+        driver.client.read = read
+        reading = driver.read({}, NOW)
+        assert values(reading) == {'battery_charge': 3000, 'battery_discharge': 2800, 'grid_import': 5000, 'grid_export': 7000}
+        assert driver.telemetry_status == [] and driver.read_diagnostics['failure'] is None
+
+
+# Deye -----------------------------------------------------------------------------------------
+
+def deye_energy(server, **changes):
+    found = {516: 30000, 518: 28000, 522: 50000, 524: 70000, 534: 1234567, **changes}
+    for address, value in found.items():
+        server.registers[int(address)], server.registers[int(address) + 1] = value & 65535, value >> 16
+
+
+def test_deye_reads_all_its_counters_with_one_request_a_minute():
+    with deye() as (driver, server, params):
+        deye_energy(server)
+        storage_only = {'battery_charge': 3000, 'battery_discharge': 2800}
+        common = {'solar': 123456.7, 'grid_import': 5000, 'grid_export': 7000}
+        assert values(driver.read({}, NOW)) == {**storage_only, **common}
+        driver.read({}, later(30))
+        assert sum(address == 516 for _, _, address, _ in server.requests) == 1 and not server.writes
+        turned = BATTERY_DRIVERS['deye_modbus'](None, {**params, 'grid_meter_invert': True})
+        assert values(turned.read({}, NOW))['grid_import'] == 7000
+        plugin = INVERTER_DRIVERS['deye_modbus'](None, {key: params[key] for key in ('host', 'port')})
+        assert values(plugin.read({}, NOW)) == common and set(plugin.counter_keys) == set(common)
+    with deye(grid=False) as (driver, server, _):
+        deye_energy(server, **{'516': 0, '534': 0xFFFFFFFF})
+        assert values(driver.read({}, NOW)) == {'battery_discharge': 2800}
+
+
+# SMA ------------------------------------------------------------------------------------------
+
+def wide(address, value):
+    return {address: value >> 32, address + 2: value & 0xFFFFFFFF}
+
+
+def test_sma_reads_storage_and_meter_of_a_hybrid_but_not_its_mixed_yield():
+    energy = {**wide(30513, 9000000), **wide(31397, 5000000000), **wide(31401, 4500000), 30581: 8000000, 30583: 6000000}
+    with sma({**HYBRID, **energy}) as (driver, server):
+        found = {'battery_charge': 5000000, 'battery_discharge': 4500, 'grid_import': 8000, 'grid_export': 6000}
+        assert values(driver.read({}, NOW)) == found and set(driver.counter_keys) == set(found)
+        before = len(server.requests)
+        driver.read({}, later(30))
+        assert not {31397, 30581} & {address for _, address, _ in server.requests[before:]} and not server.writes
+    with sma({**HYBRID, **energy}, kind='inverter') as (driver, _):
+        # The yield of a hybrid contains what its battery gave.
+        assert values(driver.read({}, NOW)) == {'grid_import': 8000, 'grid_export': 6000}
+
+
+def test_sma_pv_inverter_counts_its_yield_also_at_night_and_without_a_meter():
+    with sma({**PV, 30773: NAN, 30775: NAN, 30961: NAN, 30201: 303, **wide(30513, 9000000)}, kind='inverter') as (driver, server):
+        assert values(driver.read({}, NOW)) == {'solar': 9000}
+        assert not any(address == 30581 for _, address, _ in server.requests)
+
+
+@pytest.mark.parametrize('energy', [
+    {}, {31397: UNSIGNED_NAN, 31399: UNSIGNED_NAN, 31401: 0, 31403: 0, 30581: UNSIGNED_NAN, 30583: NAN}])
+def test_sma_without_counters_is_no_problem_and_not_asked_for_unknown_registers_again(energy):
+    with sma({**STORAGE, **energy}) as (driver, server):
+        for second in (0, 60, 120):
+            reading = driver.read({}, later(second))
+            assert reading.counters == {} and reading.soc == 60 and driver.telemetry_status == []
+        assert driver.read_diagnostics['failure'] is None
+        assert sum(address == 31397 for _, address, _ in server.requests) == (3 if energy else 1)
+
+
+# Victron --------------------------------------------------------------------------------------
+
+def test_victron_reads_the_counters_of_its_grid_meter_behind_the_given_unit():
+    with gx(grid_meter_unit_id=30) as (driver, server, params):
+        server.meters[30] = {}
+        acc32(server.meters[30], 2634, 1234567)
+        acc32(server.meters[30], 2636, 765432)
+        assert driver.counter_keys == ('grid_import', 'grid_export')
+        assert values(driver.read({}, NOW)) == {'grid_import': 12345.67, 'grid_export': 7654.32}
+        assert not driver.meter.connected and not server.writes
+        without = BATTERY_DRIVERS['victron_modbus'](None, {**params, 'grid_meter_unit_id': None})
+        assert without.counter_keys == () and without.read({}, NOW).counters == {}
+        for unit in (0, 248, 1.5):
+            with pytest.raises(ValueError):
+                BATTERY_DRIVERS['victron_modbus'](None, {**params, 'grid_meter_unit_id': unit})
+
+
+def test_victron_a_wrong_unit_of_the_meter_costs_no_measurement():
+    with gx(grid_meter_unit_id=31) as (driver, server, _):
+        reading = driver.read({}, NOW)
+        assert reading.counters == {} and reading.soc == 60 and reading.measurements['grid'].value == 1000
+        assert driver.telemetry_status == [] and driver.read_diagnostics['failure'] is None
+        assert not driver.meter.connected
+
+
+@pytest.mark.parametrize('name', ['huawei', 'deye', 'sma'])
+def test_a_counter_request_without_answer_costs_no_measurement(name):
+    context = {'huawei': huawei, 'deye': deye, 'sma': sma}[name]()
+    with context as parts:
+        driver, server = parts[0], parts[1]
+        original = driver.connection.client.read
+        def read(address, count):
+            if address in (32108, 37119, 516, 31397, 30581):
+                raise TimeoutError('busy')
+            return original(address, count)
+        driver.connection.client.read = read
+        reading = driver.read({}, NOW)
+        assert reading.counters == {} and reading.soc is not None and reading.measurements['grid'].value is not None
+        assert driver.telemetry_status == [] and driver.read_diagnostics['failure'] is None
 
 
 # Fronius grid meter -------------------------------------------------------------------------

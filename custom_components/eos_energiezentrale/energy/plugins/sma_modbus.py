@@ -17,7 +17,7 @@ from time import monotonic
 
 from ._transport.modbus_tcp import ModbusTCP, ModbusError, checked_host, register_value
 from ..sdk import (
-    BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, GridChargeUnavailable, InverterDriver,
+    BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, CounterPoll, GridChargeUnavailable, InverterDriver,
     InverterReading, Measurement, PluginField, PluginInfo, PluginParameterError, bounded, house_consumption,
     parameters, partial_read_failure, plugin_operation,
 )
@@ -79,6 +79,7 @@ SETTINGS = {MODE:'operating_mode',MIN_CHARGE:'min_charge_power',MAX_CHARGE:'max_
 NAN_SIGNED, NAN_UNSIGNED = 0x80000000, 0xFFFFFFFF
 # Status values use the lower 24 bits only.
 NAN_STATUS = 0xFFFFFD
+GRID_COUNTERS = ('grid_import','grid_export')
 
 CONNECTION = (
     PluginField('host','Inverter host / IP','text'),
@@ -106,6 +107,11 @@ def status(words,offset=0):
     return None if value in (NAN_STATUS,0xFFFFFF) else value
 
 
+def metered(measurements):
+    """Whether the energy meter gave its power in this reading; then its counters are worth a request."""
+    return 'grid' in measurements and measurements['grid'].value is not None
+
+
 class SmaConnection:
     def __init__(self,values,classes):
         try: host=checked_host(values['host'])
@@ -125,6 +131,7 @@ class SmaConnection:
         self.power_limits=None
         # Blocks this device rejected as unknown; they are not requested in every cycle.
         self.absent=set()
+        self.grid_energy,self.device_energy=CounterPoll('sma_modbus'),CounterPoll('sma_modbus')
 
     @property
     def device_key(self):
@@ -263,6 +270,37 @@ class SmaConnection:
                 for key in ('battery_charge','battery_discharge'): self.problem(key,31391,6)
         return soc,watts,{key:Measurement(value,now if value is not None else None) for key,value in values.items()}
 
+    def counters(self,now,battery,grid):
+        """Lifetime energy (kWh), after the power of the same device was read; ``grid``: the energy meter answered."""
+        found=self.device_energy.read(now,self._storage_energy if battery else self._generated_energy)
+        return {**found,**self.grid_energy.read(now,self._grid_energy)} if self.grid and grid else found
+
+    def _counted(self,address,*offsets,wide=False):
+        """Energies in Wh of one block, asked past ``registers``: a missing counter is no failure of the device.
+        0 and NaN are no counter reading."""
+        if address in self.absent: return [None]*len(offsets)
+        size=4 if wide else 2
+        try: data=self.client.read(address,offsets[-1]+size)
+        except ModbusError as error:
+            if error.exception_code!=ILLEGAL_ADDRESS: raise
+            self.absent.add(address)
+            return [None]*len(offsets)
+        values=[int.from_bytes(b''.join(word.to_bytes(2,'big') for word in data[offset:offset+size]),'big') for offset in offsets]
+        # A device without the value answers NaN; some fill the wide one with the NaN of a signed number.
+        return [value/1000 if 0<value<NAN_SIGNED<<(32 if wide else 0) else None for value in values]
+
+    def _storage_energy(self):
+        charged,discharged=self._counted(31397,0,4,wide=True)
+        return {'battery_charge':charged,'battery_discharge':discharged}
+
+    def _generated_energy(self):
+        # The yield is counted on the AC side: a hybrid inverter adds what its battery gave.
+        return {'solar':self._counted(30513,0,wide=True)[0] if self.device_class==PV_INVERTER else None}
+
+    def _grid_energy(self):
+        imported,exported=self._counted(30581,0,2)
+        return {'grid_import':imported,'grid_export':exported}
+
     def limits(self):
         """Maximum charge and discharge power the battery reports, or None."""
         self.identity()
@@ -292,6 +330,7 @@ class SmaModbus(BatteryDriver):
         self.client.on_write=self._written_register
         self.measurement_keys=BatteryDriver.measurement_keys+('solar','inverter_ac')+(
             ('grid','house_total') if self.connection.grid else ())
+        self.counter_keys=('battery_charge','battery_discharge')+GRID_COUNTERS*self.connection.grid
         self.enabled=values['remote_control']
         # Grid charging is declared, so that a planned one holds the charge instead of ending control.
         self.features=BatteryFeatures(self.enabled,self.enabled,self.enabled)
@@ -340,7 +379,8 @@ class SmaModbus(BatteryDriver):
         charge=max(0,watts) if watts is not None else None
         discharge=max(0,-watts) if watts is not None else None
         stamp=now if watts is not None else None
-        return BatteryReading(soc,charge,discharge,now if soc is not None else None,stamp,stamp,measurements)
+        return BatteryReading(soc,charge,discharge,now if soc is not None else None,stamp,stamp,measurements,
+                              counters=self.connection.counters(now,True,metered(measurements)))
 
     def nameplate(self):
         """Size and maximum powers of the battery, the kind of inverter and whether it measures the grid."""
@@ -514,6 +554,7 @@ class SmaInverter(InverterDriver):
         self.client=self.connection.client
         self.ids={}
         self.measurement_keys=('solar','inverter_ac')+(('grid','house_total') if self.connection.grid else ())
+        self.counter_keys=('solar',)+GRID_COUNTERS*self.connection.grid
 
     @property
     def device_key(self):
@@ -532,7 +573,8 @@ class SmaInverter(InverterDriver):
         finally: self.client.close()
 
     def _read(self,states,now):
-        return InverterReading(self.connection.read(now,False)[2])
+        measurements=self.connection.read(now,False)[2]
+        return InverterReading(measurements,self.connection.counters(now,False,metered(measurements)))
 
 
 PLUGINS=(SmaModbus,SmaInverter)

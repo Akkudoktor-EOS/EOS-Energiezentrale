@@ -16,7 +16,7 @@ from time import monotonic
 from ._transport.modbus_tcp import ModbusTCP, ModbusError, checked_host, register_value
 from ._transport.steady_current import SteadyCurrent
 from ..sdk import (
-    BatteryDriver, BatteryFeatures, BatteryReading, Measurement, PluginField, PluginInfo,
+    BatteryDriver, BatteryFeatures, BatteryReading, CounterPoll, Measurement, PluginField, PluginInfo,
     PluginParameterError, WriteDurability, parameters, plugin_operation,
 )
 
@@ -66,6 +66,7 @@ class VictronModbus(BatteryDriver):
         PluginField('firmware_version','Venus OS version if automatic detection is unavailable (e.g. v3.66)','text',required=False),
         PluginField('phases','System phases','choice',default='3',choices=('1','3')),
         PluginField('grid_meter_enabled','Provide common grid / consumption measurements','boolean',default=True),
+        PluginField('grid_meter_unit_id','Unit ID of the grid meter in the GX, for its energy counters','number',required=False),
         PluginField('read_consumption','Read system AC consumption','boolean',default=True),
         PluginField('dc_pv_enabled','Read DC-coupled PV','boolean',default=True),
         PluginField('ac_pv_input_enabled','Read AC PV on grid input','boolean',default=False),
@@ -100,6 +101,15 @@ class VictronModbus(BatteryDriver):
             **{key:v[key] for key in ('control_enabled','legacy_control_enabled','grid_meter_enabled','read_consumption',
                 'dc_pv_enabled','ac_pv_input_enabled','ac_pv_output_enabled')},'failure':None,'battery_power':None,
             'firmware':self._firmware_diagnostics()}
+        unit=v['grid_meter_unit_id']
+        if unit not in (None,'') and (unit!=int(unit) or not 1<=unit<=247):
+            raise PluginParameterError('Invalid Modbus endpoint','grid_meter_unit_id')
+        self.meter=None
+        if unit not in (None,'') and v['grid_meter_enabled']:
+            # The GX has no energy of the system; the meter behind its own unit ID has.
+            self.meter=ModbusTCP(host,int(v['port']),int(unit))
+            self.counter_keys=('grid_import','grid_export')
+        self.grid_energy=CounterPoll(self.info.identifier)
         for key in ('charge_efficiency','discharge_efficiency'):
             if not .1<=v[key]<=1: raise PluginParameterError('Invalid Victron efficiency',key)
         for key,low,high,step in (('max_charge_current',1,32766,1),('max_discharge_power',10,327660,10),
@@ -306,7 +316,16 @@ class VictronModbus(BatteryDriver):
         except (OSError, ValueError) as error:
             from ..sdk import partial_read_failure
             partial_read_failure(self, error, 'backup_status')
-        return replace(sample, power_supply=supply)
+        counters=self.grid_energy.read(now,self._grid_energy) if self.meter is not None else {}
+        return replace(sample, power_supply=supply, counters=counters)
+
+    def _grid_energy(self):
+        """Import and export (0.01 kWh) of the service com.victronenergy.grid. The connection is not kept:
+        it is used once a minute, and the GX serves few clients at a time."""
+        try: words=self.meter.read(2634,4)
+        finally: self.meter.close()
+        values=[words[index]<<16 | words[index+1] for index in (0,2)]
+        return {key:value/100 if 0<value<0xFFFFFFFF else None for key,value in zip(self.counter_keys,values)}
 
     @plugin_operation('power_limits')
     def power_limits(self,states):

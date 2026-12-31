@@ -168,10 +168,25 @@ meldet. PV-Zähler der Geräte zählen nur, wenn auch die PV-Leistung von den Ge
 nicht aus den Messwerten des Hauses. Ein Zähler des Hauses hat Vorrang vor dem eines Geräts;
 für Netzbezug und Netzeinspeisung gibt es je nur einen.
 
-Einige Geräte-Plugins lesen Zähler selbst, dann bleibt das Feld leer: **Fronius über
-Modbus TCP** Netzbezug und Netzeinspeisung des Netzanschlusszählers sowie PV-Energie und geladene und
-entladene Energie des Speichers vom Wechselrichter, **NRGkick lokal** die
-gesamte geladene Energie. Ein eingetragener Sensor hat Vorrang, auch während er ausfällt.
+Einige Geräte-Plugins lesen Zähler selbst, dann bleibt das Feld leer. Die Tabelle nennt, was sie lesen;
+liefert ein Gerät einen Wert nicht, bleibt er weg und alles andere unverändert.
+
+| Plugin | Netzbezug, Netzeinspeisung | PV-Energie | Speicher geladen, entladen | Auto |
+| --- | --- | --- | --- | --- |
+| Fronius über Modbus TCP | ja | ja | ja | – |
+| Huawei über Modbus TCP | ja | ja, aus den PV-Eingängen | ja | – |
+| Deye über Modbus TCP | ja | ja | ja | – |
+| SMA über Modbus TCP | ja, mit SMA-Energiezähler | nur reine PV-Wechselrichter (AC-Ertrag) | ja | – |
+| Victron GX über Modbus TCP | ja, wenn die Unit-ID des Netzzählers eingetragen ist | – | – | – |
+| NRGkick lokal, go-e lokal | – | – | – | gesamte geladene Energie |
+| OCPP | – | – | – | wenn die Wallbox `Energy.Active.Import.Register` meldet |
+
+Bei einem SMA-Hybridwechselrichter enthält der Ertragszähler auch die Energie aus dem Akku; er dient
+deshalb nicht als PV-Zähler. Beginnt der OCPP-Zähler einer Wallbox mit jedem Ladevorgang neu, wird er
+nicht verwendet. An echten Geräten geprüft sind bisher Fronius und NRGkick; die anderen folgen den
+Registerlisten bzw. API-Beschreibungen der Hersteller und öffentlichen Implementierungen.
+
+Ein eingetragener Sensor hat Vorrang, auch während er ausfällt.
 Wechselt die Quelle eines Zählers, beginnt der Vergleich neu. Keine echten Zähler sind
 Sensoren, die Home Assistant aus einer Leistung errechnet (Integral-Helfer): Sie prüfen den
 Leistungswert nicht und bringen deshalb nichts.

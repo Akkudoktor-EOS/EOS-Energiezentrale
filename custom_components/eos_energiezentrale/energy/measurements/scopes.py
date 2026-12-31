@@ -13,6 +13,8 @@ SENSOR = re.compile(r'(sensor|binary_sensor|number|input_number)\.[a-z0-9_]+')
 IGNORED = re.compile(r'soc|mode|state|status|temp|volt|price|energy|counter|backup')
 # The grid meter of a device, for the counters it shows itself.
 GRID_METER = 'grid_meter'
+# Where a plugin reads only the counters of that meter: the power, and so every total, stays the same without it.
+COUNTER_ONLY = {'victron_modbus': 'grid_meter_unit_id'}
 
 
 def _decoded(value, default):
@@ -71,11 +73,12 @@ def scopes(options, defaults=lambda plugin: {}):
     devices = sorted(_devices(options, defaults), key=lambda row: row[0])
     pv, grid = options.get('pv_entity') or '', options.get('grid_entity') or ''
     meter = [row for _, _, source, row in devices if source]
+    own = [row[2].pop(COUNTER_ONLY[row[1]], None) if row[1] in COUNTER_ONLY else None for _, _, _, row in devices]
     solar = pv if pv and not pv.startswith('@') else [row for _, _, _, row in devices]
     grid = [grid, options.get('grid_power_sign')] if grid and not grid.startswith('@') else meter
     load = [solar, grid, [row for _, battery, _, row in devices if battery], _cars(options, defaults)]
     parts = {'solar': solar, 'grid_import': grid, 'grid_export': grid, 'load': load,
-             'house': [*load, options.get('heat_entity') or ''], GRID_METER: meter}
+             'house': [*load, options.get('heat_entity') or ''], GRID_METER: [meter, *filter(None, own)] if any(own) else meter}
     return {name: hashlib.sha256(json.dumps(part, sort_keys=True).encode()).hexdigest()[:16] for name, part in parts.items()}
 
 

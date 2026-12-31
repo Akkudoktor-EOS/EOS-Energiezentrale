@@ -1432,10 +1432,12 @@ Wallbox keine Ampere-Profile annimmt. Meldet die Wallbox kein Smart Charging, st
 eine Warnung im Log.
 
 Mit **Messwerte in der Wallbox automatisch einrichten** (Standard: an) stellt das
-Plugin `MeterValuesSampledData` auf `Power.Active.Import,Current.Offered`, falls die
-Wallbox noch keine Wirkleistung meldet, und `MeterValueSampleInterval` auf
+Plugin `MeterValuesSampledData` auf
+`Power.Active.Import,Current.Offered,Energy.Active.Import.Register`, falls die Wallbox noch keine
+Wirkleistung meldet (nimmt sie das nicht an, ohne die Energie), und `MeterValueSampleInterval` auf
 10 Sekunden, falls kein Intervall bis 30 Sekunden eingestellt ist. Vorhandene
-passende Einstellungen bleiben unverändert. Ist die Option aus, die Wallbox selbst
+passende Einstellungen bleiben unverändert; nur die frühere Auswahl dieses Plugins ohne Energie
+wird ergänzt. Ist die Option aus, die Wallbox selbst
 so einstellen, dass sie mindestens alle 30 Sekunden `Power.Active.Import` in W oder kW
 meldet. Unterstützt die Wallbox Remote Trigger, fordert das Plugin Status und
 Messwerte nach der Einrichtung und immer dann an, wenn 30 Sekunden lang keine

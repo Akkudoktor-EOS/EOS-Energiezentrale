@@ -10,8 +10,8 @@ from datetime import datetime,timezone
 
 from ._transport.modbus_tcp import ModbusTCP, ModbusError, checked_host, register_value
 from ..sdk import (
-    BatteryDriver, BatteryFeatures, BatteryReading, InverterDriver, InverterReading, Measurement,
-    PluginField, PluginInfo, PluginParameterError, WriteDurability, bounded, parameters, plugin_operation,
+    BatteryDriver, BatteryFeatures, BatteryReading, CounterPoll, InverterDriver, InverterReading,
+    Measurement, PluginField, PluginInfo, PluginParameterError, WriteDurability, bounded, parameters, plugin_operation,
 )
 
 # Settings the plugin writes (remote control, registers 1100-1115). Deye keeps them in RAM; its support
@@ -35,6 +35,7 @@ CONNECTION = (
 PROTOCOL_V104 = 0x0104
 TWO_MPPT_THREE_PHASE = 0x0203
 UNSET = 0xFFFF
+GRID_COUNTERS = ('grid_import','grid_export')
 
 
 def remote_block_unreadable():
@@ -64,6 +65,7 @@ class DeyeConnection:
         self.owner=None
         self.diagnostics={'failure':None}
         self.problems={}
+        self.energy=CounterPoll('deye_modbus')
 
     def context(self,stage,address,count):
         context={'stage':stage,'unit':self.client.unit,'address':address,'count':count}
@@ -139,6 +141,25 @@ class DeyeConnection:
                     'stage':key,'unit':self.client.unit,'address':address,'count':count}
         return soc,battery,{key:Measurement(value,now if value is not None else None) for key,value in values.items()}
 
+    def counters(self,now,battery):
+        """Lifetime energy (kWh), one block after the power was read. Asked past ``registers``: a counter
+        that is missing is no failure of the device."""
+        found=self.energy.read(now,self._energy)
+        return {key:value for key,value in found.items() if battery or not key.startswith('battery_')}
+
+    def _energy(self):
+        data=self.client.read(516,20)
+        def total(address):
+            """Low word first, 0.1 kWh; 0 and "unset" are no counter reading."""
+            value=data[address-516] | data[address-515]<<16
+            return value/10 if 0<value<0xFFFFFFFF else None
+        result={'battery_charge':total(516),'battery_discharge':total(518),'solar':total(534)}
+        if self.grid:
+            imported,exported=total(522),total(524)
+            if self.invert: imported,exported=exported,imported
+            result.update(grid_import=imported,grid_export=exported)
+        return result
+
     def limits(self):
         self.identity()
         voltage=self.registers(587,1,'battery_voltage')[0]*.01
@@ -187,6 +208,7 @@ class DeyeModbus(BatteryDriver):
                                      self.enabled and values['grid_discharge_supported'])
         self.measurement_keys=BatteryDriver.measurement_keys+('solar','inverter_ac')+(
             ('grid','house_total') if self.connection.grid else ())
+        self.counter_keys=('solar','battery_charge','battery_discharge')+GRID_COUNTERS*self.connection.grid
         self.owns_remote=False
         self.expected=None
 
@@ -207,7 +229,8 @@ class DeyeModbus(BatteryDriver):
         charge=max(0,-power) if power is not None else None
         discharge=max(0,power) if power is not None else None
         return BatteryReading(soc,charge,discharge,now if soc is not None else None,
-                              now if charge is not None else None,now if discharge is not None else None,measurements)
+                              now if charge is not None else None,now if discharge is not None else None,measurements,
+                              counters=self.connection.counters(now,True))
 
     @plugin_operation('power_limits')
     def power_limits(self,states):
@@ -296,6 +319,7 @@ class DeyeInverter(InverterDriver):
         self._source_problems=self.connection.problems
         self.ids={}
         self.measurement_keys=('solar','inverter_ac')+(('grid','house_total') if self.connection.grid else ())
+        self.counter_keys=('solar',)+GRID_COUNTERS*self.connection.grid
 
     @property
     def device_key(self):
@@ -305,7 +329,7 @@ class DeyeInverter(InverterDriver):
         self.connection.client.close()
 
     def _read(self,states,now):
-        return InverterReading(self.connection.read(now)[2])
+        return InverterReading(self.connection.read(now)[2],self.connection.counters(now,False))
 
 
 PLUGINS=(DeyeModbus,DeyeInverter)

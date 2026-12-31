@@ -279,7 +279,7 @@ dashboard; they can still be used in your own dashboards and automations.
 
 ### Device counters as sensors
 
-If a device plugin reads energy counters (Fronius over Modbus TCP: grid import and grid export, PV energy, charged and discharged energy of the battery; NRGkick local: charged energy), there is a sensor in kWh (`total_increasing`) for each, suitable for the energy dashboard. These
+If a device plugin reads energy counters (the table under [Energy on time slices (comparison run)](troubleshooting.md#energy-on-time-slices-comparison-run) shows which), there is a sensor in kWh (`total_increasing`) for each, suitable for the energy dashboard. These
 sensors are created **disabled**, because many sites already have the same counter from another integration; enable them under **Settings → Devices & services → Entities**. They always show the counter of the device, even if
 another sensor is entered for the evaluation. Every battery and every wallbox has its own sensors at its device, a PV inverter one with its name. If the device cannot be reached, the last reading stays, also across a restart; a
 device without a counter stays "unknown".

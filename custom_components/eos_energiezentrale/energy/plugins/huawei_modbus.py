@@ -1,7 +1,7 @@
 """Huawei SUN2000 inverter with LUNA2000 storage over Modbus TCP (SDongle).
 
 Register addresses follow Huawei's "Solar Inverter Modbus Interface Definitions":
-inverter 30000-32089, power meter 37100-37114, storage 37046-37765 and
+inverter 30000-32109, power meter 37100-37122, storage 37046-37783 and
 storage settings 47000-47249. Values are big-endian, high word first.
 Inverter, power meter and battery share one register map, so one plugin serves
 the storage and the read-only PV variant.
@@ -12,7 +12,8 @@ from time import monotonic
 
 from ._transport.modbus_tcp import ModbusTCP, ModbusError, checked_host, register_value
 from ..sdk import (
-    BatteryDriver, BatteryFeatures, BatteryReading, GridChargeUnavailable, InverterDriver, InverterReading, Measurement,
+    BatteryDriver, BatteryFeatures, BatteryReading, CounterPoll, GridChargeUnavailable, InverterDriver, InverterReading,
+    Measurement,
     PluginField, PluginInfo, PluginParameterError, bounded, house_consumption, parameters,
     partial_read_failure, plugin_operation,
 )
@@ -50,6 +51,7 @@ SELF_CONSUMPTION = 2
 LUNA2000 = 2
 # Storage running status: standby, running, sleep. Offline (0) and fault (3) are not valid.
 STORAGE_VALID = (1, 2, 4)
+GRID_COUNTERS = ('grid_import','grid_export')
 
 CONNECTION = (
     PluginField('host','SDongle host / IP','text'),
@@ -71,6 +73,12 @@ def u32(words):
 def i32(words):
     value=u32(words)
     return value-4294967296 if value>=2147483648 else value
+
+
+def energy(words):
+    """An energy register in 0.01 kWh; 0 and "not available" are no counter reading."""
+    value=u32(words)
+    return value/100 if 0<value<0xFFFFFFFF else None
 
 
 def words32(value):
@@ -99,6 +107,8 @@ class HuaweiConnection:
         self.strings=None
         self.power_limits=None
         self.storage_state=None
+        self.grid_energy,self.device_energy=CounterPoll('huawei_modbus'),CounterPoll('huawei_modbus')
+        self.metered=False
 
     def context(self,stage,address,count):
         context={'stage':stage,'unit':self.client.unit,'address':address,'count':count}
@@ -188,9 +198,11 @@ class HuaweiConnection:
         return bounded(round(total),0,1000000)
 
     def meter(self):
+        self.metered=False
         data=self.registers(37100,15,'power_meter')
         if data[0]!=1:
             return None
+        self.metered=True
         # The meter reports feed-in as positive; import is canonical positive here.
         value=bounded(-i32(data[13:15]),-1000000,1000000)
         return -value if value is not None and self.invert else value
@@ -242,6 +254,35 @@ class HuaweiConnection:
                 for key in ('battery_soc','battery_charge','battery_discharge'): self.problem(key,37762,5)
         return soc,power,{key:Measurement(value,now if value is not None else None) for key,value in values.items()}
 
+    def counters(self,now,battery):
+        """Lifetime energy (kWh), after the power of the same device was read. Asked past ``registers``:
+        a counter that is missing is no failure of the device."""
+        found=self.device_energy.read(now,lambda:self._device_energy(battery))
+        # Without a reachable meter its counters cost no further waiting time.
+        return {**found,**self.grid_energy.read(now,self._grid_energy)} if self.grid and self.metered else found
+
+    def _device_energy(self,battery):
+        # DC input of the PV strings; the yield of the inverter (32106) also contains what the battery gave.
+        result={'solar':energy(self._counted(32108,2))}
+        if battery:
+            data=self._counted(37780,4)
+            result.update(battery_charge=energy(data[:2]),battery_discharge=energy(data[2:]))
+        return result
+
+    def _counted(self,address,count):
+        """Registers of a counter; zeros where this model does not know them, so that the others stay."""
+        try: return self.client.read(address,count)
+        except ModbusError as error:
+            if error.exception_code!=2: raise
+            return [0]*count
+
+    def _grid_energy(self):
+        data=self._counted(37119,4)
+        # Some meters report the exported energy as a negative number.
+        exported,imported=(abs(i32(words)) if words!=[0x7FFF,0xFFFF] else 0 for words in (data[:2],data[2:]))
+        if self.invert: exported,imported=imported,exported
+        return {'grid_import':imported/100 or None,'grid_export':exported/100 or None}
+
     def limits(self,cached=False):
         self.identity(True)
         if cached and self.power_limits is not None and monotonic()-self.power_limits[2]<LIMITS_MAX_AGE_S:
@@ -276,6 +317,7 @@ class HuaweiModbus(BatteryDriver):
                                      self.enabled and values['grid_discharge_supported'])
         self.measurement_keys=BatteryDriver.measurement_keys+('solar','inverter_ac')+(
             ('grid','house_total') if self.connection.grid else ())
+        self.counter_keys=('solar','battery_charge','battery_discharge')+GRID_COUNTERS*self.connection.grid
         self.owns_forcible=False
         # Monotonic time until which an active forcible command may still be this plugin's.
         self.forcible_own_until=None
@@ -298,7 +340,8 @@ class HuaweiModbus(BatteryDriver):
         charge=max(0,power) if power is not None else None
         discharge=max(0,-power) if power is not None else None
         return BatteryReading(soc,charge,discharge,now if soc is not None else None,
-                              now if charge is not None else None,now if discharge is not None else None,measurements)
+                              now if charge is not None else None,now if discharge is not None else None,measurements,
+                              counters=self.connection.counters(now,True))
 
     @plugin_operation('power_limits')
     def power_limits(self,states):
@@ -401,6 +444,7 @@ class HuaweiInverter(InverterDriver):
         self._source_problems=self.connection.problems
         self.ids={}
         self.measurement_keys=('solar','inverter_ac')+(('grid','house_total') if self.connection.grid else ())
+        self.counter_keys=('solar',)+GRID_COUNTERS*self.connection.grid
 
     @property
     def device_key(self):
@@ -410,7 +454,7 @@ class HuaweiInverter(InverterDriver):
         self.connection.client.close()
 
     def _read(self,states,now):
-        return InverterReading(self.connection.read(now,False)[2])
+        return InverterReading(self.connection.read(now,False)[2],self.connection.counters(now,False))
 
 
 PLUGINS=(HuaweiModbus,HuaweiInverter)
