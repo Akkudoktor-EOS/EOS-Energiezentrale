@@ -261,10 +261,14 @@ def test_a_supply_told_between_two_readings_counts_as_well():
 @contextmanager
 def regulated():
     """The control with this driver, not armed: a cycle with the given state, and whether control is paused."""
-    with temporary_project_directory() as directory, controlled() as (driver, server, _):
+    with temporary_project_directory() as directory, controlled() as (_, server, _):
         ha = Mock()
         config = Configuration({**DEFAULTS, 'wallbox_type': 'none'}, ha, directory)
-        config.battery = driver
+        # As in Home Assistant: the group checks the status before the control gets it.
+        config.battery = DeviceSite(None, [
+            {'id': 'storage', 'name': 'Solis', 'kind': 'battery', 'plugin': 'solis_modbus', 'grid_source': True,
+             'parameters': {'host': '127.0.0.1', 'port': server.server_address[1]}}])
+        ((_, driver),) = config.battery.batteries
         app = Controller(ha, config)
         app.external_eos_polling = True
         app.sync_battery_limits = Mock()
@@ -339,6 +343,15 @@ def test_the_setup_takes_the_power_from_the_device_but_no_size(inputs, expected)
         assert driver.nameplate().grid_meter is None
 
 
+@pytest.mark.parametrize('kind,proposed', [
+    (0x0105, True), (0x0308, True), (0x0205, None),
+    # Its place is not told.
+    (0x0001, True), (0, True)])
+def test_only_a_meter_at_the_grid_connection_is_proposed_for_the_grid(kind, proposed):
+    with solis(holdings={43140: kind}) as (driver, _):
+        assert driver.nameplate().grid_meter is proposed
+
+
 # Control
 
 def test_without_consent_nothing_is_written():
@@ -401,7 +414,7 @@ def test_only_the_orders_that_may_still_be_shown_are_kept():
         for house in range(500, 3500, 20):
             server.house = house if house // 20 % 2 else 4000 - house
             run(driver, advance, BatteryCommand('limits', 500, 9000), 5)
-        assert len(driver.orders) <= (modbus_late.LATE_S + plugin.RENEW_S) / 5 + 1
+        assert len(driver.orders) <= plugin.OVER_S / 5 + 1
 
 
 def test_before_version_3_the_registers_not_used_may_be_zero():
@@ -718,26 +731,51 @@ def test_a_check_without_an_answer_does_not_give_up_the_order_that_runs():
         assert sent(server, driver, HOLD) == [] and server.dispatch == (2, 5)
 
 
+def test_a_battery_needs_not_follow_a_command_that_ran_out_in_a_gap():
+    with controlled(solar=0, house=2000) as (driver, server, advance):
+        server.lag = 300
+        run(driver, advance, HOLD, 330)
+        # The command has ended, but is still shown.
+        for _ in range(20):
+            advance(15)
+        driver.apply(HOLD, {})
+        assert server.dispatch == (2, 5)
+
+
 @pytest.mark.parametrize('command', [HOLD, FREE])
 def test_what_still_runs_long_after_an_end_that_was_never_shown_is_another_control(command):
     with controlled(solar=0, house=2000) as (driver, server, advance):
         run(driver, advance, HOLD, 30)
         server.freeze()
         driver.release({})
-        for _ in range(0, plugin.FAILSAFE_MIN * 60 + modbus_late.LATE_S + 60, 5):
+        for _ in range(0, plugin.OVER_S + 60, 5):
             advance(5)
         server.writes.clear()
         assert refusal(driver, command) == 'forcible_foreign' and not server.writes
         assert [row['details']['reason'] for row in driver.telemetry_status] == ['forcible_foreign']
 
 
+def test_a_parallel_system_stays_one_after_answers_of_nothing_but_zeros():
+    with controlled(holdings={43391: 1}) as (driver, server, _):
+        for _ in range(2):
+            assert refusal(driver, HOLD) == 'remote_control_unsupported' and not server.writes
+            server.zeros[3, 43391] = 2
+
+
+def test_a_second_battery_stays_known_after_answers_of_nothing_but_zeros():
+    with solis({34278: 60, 34289: 3000}) as (driver, server):
+        for _ in range(2):
+            assert driver.read({}, NOW).soc is None
+            driver.connection.identified = None
+            server.zeros[4, 34278] = 2
+
+
 def test_a_refused_inverter_does_not_hide_a_remote_dispatch_from_before_a_restart():
-    with controlled(solar=0, house=2000) as (driver, server, advance):
-        driver.limits_held = True
-        server.drive(5)
+    with after_restart(2, HOLD) as (driver, server, advance):
         server.holdings[43391] = 1
         assert refusal(driver, HOLD) == 'remote_control_unsupported'
-        driver.release({})
+        with pytest.raises(ModbusError):
+            driver.release({})
         assert driver.limits_held is True
         server.restart()
         assert given_back(driver, advance) and not server.writes
@@ -904,14 +942,12 @@ def test_a_schedule_that_runs_is_not_ended_by_the_release():
 # After a restart of Home Assistant
 
 @contextmanager
-def after_restart(version, command, readable=True):
+def after_restart(version, command):
     """A plugin after a restart of Home Assistant that has not ended the command."""
     with controlled({34503: version}, solar=0, house=2000) as (first, server, advance):
         first.apply(command, {})
         server.writes.clear()
         driver = restarted(first)
-        if not readable:
-            driver.limits_held, driver.held_settings = None, {}
 
         def advance_restarted(seconds):
             advance(seconds, reads=False)
@@ -931,10 +967,45 @@ def order(driver, command):
         return True
 
 
-@pytest.mark.parametrize('version,readable', [(1, True), (2, True), (2, False)])
+@pytest.mark.parametrize('late', [False, True])
+@pytest.mark.parametrize('version,sent', [(1, CHARGE), (2, CHARGE), (2, HOLD)])
+@pytest.mark.parametrize('command', [None, FREE, HOLD])
+def test_the_own_remote_dispatch_from_before_a_restart_is_ended_at_once(command, version, sent, late):
+    with after_restart(version, sent) as (driver, server, _):
+        if late:
+            server.freeze()
+        for _ in range(3):
+            assert order(driver, command) == (late and command and True or None)
+            assert server.writes[0] == (16, 44100, [0])
+            assert server.battery == (0 if command is HOLD and not late else -2000)
+        # What is still shown then may be another one: that is not ended.
+        assert not late or len(server.writes) == 1
+
+
+@pytest.mark.parametrize('shown', [None, HOLD])
+@pytest.mark.parametrize('answer', ['lost', 'dropped', 4])
+def test_an_end_without_an_acknowledgement_after_a_restart_is_repeated(shown, answer):
+    with after_restart(2, HOLD) as (driver, server, advance):
+        driver.client.timeout = .05
+        if shown is None:
+            server.restart()
+        server.errors[16, 44100] = answer
+        for _ in range(4):
+            with pytest.raises(ModbusError):
+                driver.release({})
+            advance(modbus_late.REPEAT_S)
+        server.errors.clear()
+        server.writes.clear()
+        driver.release({})
+        assert (16, 44100, [0]) in server.writes and server.dispatch == (0, 0)
+
+
+@pytest.mark.parametrize('held', [True, None])
+@pytest.mark.parametrize('version', [1, 2])
 @pytest.mark.parametrize('command', [None, FREE, HOLD, CHARGE])
-def test_a_remote_dispatch_from_before_a_restart_is_left_to_run_out(version, readable, command):
-    with after_restart(version, CHARGE, readable) as (driver, server, advance):
+def test_without_the_orders_sent_a_remote_dispatch_from_before_a_restart_is_left_to_run_out(version, held, command):
+    with after_restart(version, CHARGE) as (driver, server, advance):
+        driver.limits_held, driver.held_settings = held, {}
         for _ in range(0, plugin.FAILSAFE_MIN * 60, 5):
             assert order(driver, command) == (command and True)
             assert not server.writes and server.battery == 4000
@@ -947,8 +1018,9 @@ def test_a_remote_dispatch_from_before_a_restart_is_left_to_run_out(version, rea
 @pytest.mark.parametrize('command', [None, HOLD])
 def test_a_remote_dispatch_that_goes_on_after_a_restart_is_another_one_and_never_ended(command):
     with after_restart(2, CHARGE) as (driver, server, advance):
+        driver.held_settings = {}
         server.drive(2, 3000, minutes=60)
-        for _ in range(0, plugin.FAILSAFE_MIN * 60 + modbus_late.LATE_S, 5):
+        for _ in range(0, plugin.OVER_S, 5):
             order(driver, command)
             assert driver.limits_held is True
             advance(5)
@@ -1002,7 +1074,7 @@ def test_a_former_remote_dispatch_that_can_not_be_checked_is_reported_after_its_
         else:
             driver.release({})
             server.errors[4, 34504] = 4
-        for _ in range(0, plugin.FAILSAFE_MIN * 60 + modbus_late.LATE_S - 5, 5):
+        for _ in range(0, plugin.OVER_S - 5, 5):
             advance(5)
             assert not driver.telemetry_status
         advance(5)
@@ -1020,7 +1092,7 @@ def test_a_former_remote_dispatch_that_can_not_be_checked_is_reported_after_its_
 def test_after_a_long_gap_a_running_order_is_that_of_another_control(command, state):
     with controlled(solar=0, house=2000) as (driver, server, advance):
         driver.apply(HOLD, {})
-        advance(plugin.FAILSAFE_MIN * 60 + modbus_late.LATE_S, reads=False)
+        advance(plugin.OVER_S, reads=False)
         server.writes.clear()
         server.drive(5, minutes=60)
         server.holdings[44108], server.ordered = 0x0821, state == 2
@@ -1054,8 +1126,6 @@ def test_a_restart_between_two_writes_does_not_leave_another_control(command, lo
         server.errors.clear()
         assert server.battery == 0
         driver = restarted(first)
-        assert order(driver, HOLD)
-        advance(plugin.FAILSAFE_MIN * 60, reads=False)
         driver.apply(HOLD, {})
         assert server.dispatch == (2, 5)
         driver.client.close()
@@ -1271,14 +1341,29 @@ def test_an_order_to_rest_is_recognized_after_the_one_that_goes_with_an_end():
         assert len(server.writes) == 2 and server.dispatch == (2, 1)
 
 
-def test_an_older_power_that_is_shown_for_good_is_still_an_own_one():
+def test_an_older_power_that_is_shown_for_good_is_an_own_one_the_inverter_does_not_give_up():
     with controlled(solar=0, house=800) as (driver, server, advance):
         run(driver, advance, LITTLE_DISCHARGE, 60)
         server.freeze()
-        for house in range(1000, 1400, 4):
-            server.house = house
-            run(driver, advance, LITTLE_DISCHARGE, 5)
-        assert server.dispatch[0] == 2
+        with pytest.raises(ModbusError) as failure:
+            for house in range(1000, 1500, 3):
+                server.house = house
+                run(driver, advance, LITTLE_DISCHARGE, 5)
+        assert failure.value.reason == 'readback_mismatch' and server.house >= 1000 + 3 * modbus_late.LATE_S // 5
+
+
+def test_a_small_reduction_the_inverter_does_not_take_is_noticed():
+    with controlled(solar=0) as (driver, server, advance):
+        run(driver, advance, BatteryCommand('grid_charge', 1000), 30)
+        write = server.write
+
+        def another(function, address, words):
+            write(function, address, words)
+            server.holdings[44107] = 100
+            server.balance()
+        # Within what a measurement may be wrong by.
+        with patch.object(server, 'write', another), pytest.raises(GridChargeUnavailable):
+            run(driver, advance, BatteryCommand('grid_charge', 800), plugin.OVER_S + plugin.RENEW_S)
 
 
 def test_after_a_restart_the_inverter_keeps_the_registers_not_used_as_they_are_then():
@@ -1401,6 +1486,23 @@ def test_a_charge_with_little_effect_is_declined_for_a_while(forced):
         assert driver.grid_charge_available
         driver.apply(CHARGE, {})
         assert server.battery == 4000
+
+
+@pytest.mark.parametrize('command', [None, FREE, HOLD])
+def test_a_charge_that_was_not_answered_is_ended_when_the_next_one_is_refused(command):
+    with controlled(solar=0) as (driver, server, _):
+        driver.client.timeout = .05
+        server.errors[REALTIME] = 'lost'
+        with pytest.raises(ModbusError):
+            driver.apply(CHARGE, {})
+        assert server.battery == 4000
+        server.errors[REALTIME] = server.errors[16, 44100] = 4
+        with pytest.raises(GridChargeUnavailable):
+            driver.apply(CHARGE, {})
+        assert server.battery == 4000
+        server.errors.clear()
+        driver.release({}) if command is None else driver.apply(command, {})
+        assert server.battery <= 0
 
 
 def test_a_charge_the_inverter_never_takes_is_declined_before_it_is_sent_once_more():
@@ -1576,7 +1678,7 @@ def test_an_end_that_can_never_be_checked_is_reported():
         driver.apply(HOLD, {})
         driver.release({})
         server.errors[4, 34504] = 4
-        for _ in range(0, plugin.FAILSAFE_MIN * 60 + modbus_late.LATE_S - 5, 5):
+        for _ in range(0, plugin.OVER_S - 5, 5):
             assert advance(5).discharge == 2000 and not driver.telemetry_status
         advance(5)
         (notice,) = driver.telemetry_status
@@ -1598,7 +1700,7 @@ def test_an_end_that_is_never_shown_is_repeated_three_times_and_then_only_report
             for _ in range(3):
                 advance(5)
         # The time counts from the last end 15 s ago, which begins with a command to rest.
-        for _ in range(15, plugin.FAILSAFE_MIN * 60 + modbus_late.LATE_S - 5, 5):
+        for _ in range(15, plugin.OVER_S - 5, 5):
             advance(5)
             assert not driver.telemetry_status
         for _ in range(4):
@@ -1797,6 +1899,7 @@ def test_the_measurements_go_on_while_a_command_from_before_a_restart_cannot_be_
     with controlled(solar=0, house=2000) as (driver, server, _):
         driver.apply(HOLD, {})
         new = restarted(driver)
+        new.held_settings = {}
         assert order(new, HOLD)
         server.errors[4, 34504] = 4
         assert new.read({}, NOW).discharge == 0 and new.limits_held is True

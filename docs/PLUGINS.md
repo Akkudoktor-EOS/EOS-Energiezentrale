@@ -907,10 +907,12 @@ Wert aus dem Datenblatt eintragen. Die Größe des Akkus meldet der Wechselricht
 - Solis-Geräte bestätigen auch Schreibbefehle ohne Wirkung. Das Plugin liest deshalb jede Vorgabe zurück. Datenlogger zeigen
   sie manchmal bis zu 5 Minuten verspätet; so lange wiederholt das Plugin sie alle 15 s. Zeigt das Gerät sie auch nach
   fünfeinhalb Minuten nicht, sendet es sie nicht mehr, und die Steuerung endet mit einer Meldung (`readback_mismatch`); beim
-  Netzladen hält sie stattdessen den Ladestand. Auch vor jeder neuen Vorgabe liest es, was gerade gilt: Eine, die es nicht geschickt hat, gilt als fremd. Das
+  Netzladen hält sie stattdessen den Ladestand. Zeigt es die Betriebsart, aber noch die Leistung einer älteren Vorgabe, gilt das,
+  sobald diese achteinhalb Minuten alt ist. Auch vor jeder neuen Vorgabe liest es, was gerade gilt: Eine, die es nicht geschickt hat, gilt als fremd. Das
   fällt spätestens nach etwa einer Minute auf. Eine Betriebsart, die es in den letzten fünfeinhalb Minuten selbst geschickt
   hat, hält es für eine verspätete Anzeige; startet eine andere Steuerung in dieser Zeit dieselbe, kann das unbemerkt bleiben.
-- Bei der Freigabe schickt das Plugin nach eigenen Befehlen das Ende immer. Zeigt das Gerät es nicht an, wiederholt es das Ende
+- Bei der Freigabe schickt das Plugin nach eigenen Befehlen das Ende immer und so lange erneut, bis das Gerät es bestätigt.
+  Zeigt das Gerät es trotzdem nicht an, wiederholt es das Ende
   höchstens dreimal im Abstand von 15 s und schreibt dann nichts mehr: Vielleicht hat inzwischen jemand anderes eine
   Fernsteuerung gestartet. EOS merkt sich, dass die eigene noch laufen kann, bis das Gerät das Ende anzeigt. Ist das
   achteinhalb Minuten nach dem letzten Befehl nicht so oder lässt sich der Zustand nicht lesen, erscheint eine Meldung
@@ -932,13 +934,14 @@ Wert aus dem Datenblatt eintragen. Die Größe des Akkus meldet der Wechselricht
   käme, liefe die Fernsteuerung nicht ab.
 - **Fällt Home Assistant aus**, beendet der Wechselrichter die Fernsteuerung laut Solis nach dieser Zeit selbst und arbeitet wieder mit
   seinen eigenen Einstellungen.
-- **Nach einem Absturz oder Neustart von Home Assistant** kann noch eine eigene Vorgabe laufen. Zeigt das Gerät dann dieselbe
-  Betriebsart, kann sie auch von einer anderen Steuerung stammen; unterscheiden lässt sich das nicht. Das Plugin übernimmt und
-  beendet sie deshalb nicht, sondern wartet, bis das Gerät sie selbst beendet, höchstens achteinhalb Minuten. So lange schreibt
-  es nichts, und die Steuerung pausiert mit einem Hinweis (`former_command`); sie prüft jede Minute, ob sie wieder übernehmen
-  kann. Läuft die Fernsteuerung danach noch, gilt sie als fremd (`forcible_foreign`). Eine Betriebsart, die das Plugin laut
-  seinem gespeicherten Stand nicht geschickt hat, gilt sofort als fremd. Dasselbe gilt, wenn das Plugin das Gerät
-  achteinhalb Minuten lang nicht erreicht hat.
+- **Nach einem Absturz oder Neustart von Home Assistant** kann noch eine eigene Vorgabe laufen. Zeigt das Gerät eine Betriebsart,
+  die das Plugin laut seinem gespeicherten Stand geschickt hat, beendet es die Fernsteuerung einmal und übernimmt dann wieder.
+  Hat inzwischen eine andere Steuerung dieselbe Betriebsart gestartet, trifft das auch sie; unterscheiden lässt sich das nicht.
+  Zeigt das Gerät danach weiter eine Fernsteuerung, etwa verspätet, oder ist der gespeicherte Stand nicht lesbar, schreibt das
+  Plugin nichts und wartet auf das Ende, höchstens achteinhalb Minuten. So lange pausiert die Steuerung mit einem Hinweis
+  (`former_command`); sie prüft jede Minute, ob sie wieder übernehmen kann. Läuft die Fernsteuerung danach noch, gilt sie als
+  fremd (`forcible_foreign`). Eine Betriebsart, die das Plugin laut seinem gespeicherten Stand nicht geschickt hat, gilt sofort
+  als fremd, ebenso jede Fernsteuerung, die noch läuft, nachdem das Plugin das Gerät achteinhalb Minuten lang nicht erreicht hat.
 - Fassung von Remote Dispatch und Verbund prüft das Plugin vor dem ersten Befehl und immer dann, wenn es das Gerät nach einer
   Unterbrechung neu erkannt hat. Passt etwas nicht mehr, schreibt es nichts; eine laufende Vorgabe endet von selbst.
 - Folgt der Akku nicht, wiederholt das Plugin die Vorgabe und beendet nach 90 s die Fernsteuerung; die Steuerung meldet es
