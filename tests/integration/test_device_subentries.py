@@ -967,6 +967,14 @@ class Storages(SubentryCase):
                 self.assertEqual((row.data['charge_w'], row.data['discharge_w']), planned)
                 self.assertEqual(row.data['parameters']['battery_max_discharge_w'], 9000)
                 self.hass.config_entries.async_remove_subentry(self.entry, row.subentry_id)
+        # Limited to just what would be estimated from its size: saved without a change it stays.
+        row = self.stored_storage(charge_w=4000, discharge_w=4000, capacity_wh=8000)
+        flow = self.flow('storage', row)
+        await flow.async_step_reconfigure()
+        await flow.async_step_control_remote({'battery_max_charge_w': 5000, 'battery_max_discharge_w': 9000})
+        row = self.entry.subentries[row.subentry_id]
+        self.assertEqual((row.data['charge_w'], row.data['discharge_w']), (4000, 9000))
+        self.hass.config_entries.async_remove_subentry(self.entry, row.subentry_id)
         # A storage only shown so far that EOS must not discharge.
         row = self.stored_storage(discharge_w=0, capacity_wh=10000, parameters={
             'host': '192.0.2.10', 'password': 'made-up-1', 'remote_control': False,
