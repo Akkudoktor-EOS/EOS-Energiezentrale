@@ -127,7 +127,7 @@ CONTROL_STYLES = {
 STYLE_KEYS = ('observe', 'modes', 'setpoint', 'remote', 'device')
 
 # Integration (entity platform) of each plugin, for suggestions; the reverse of ``plugin_choice``.
-PLUGIN_PLATFORMS = {'huawei_modbus': ('huawei_solar',), 'sma_modbus': ('sma',), 'sungrow_modbus': ('sungrow',),
+PLUGIN_PLATFORMS = {'huawei_modbus': ('huawei_solar',), 'sma_modbus': ('sma',), 'sungrow_modbus': ('sungrow', 'sungrow_modbus'),
                     'victron_gx': ('victron_gx',), 'victron_ha': ('victron_mqtt',),
                     'fronius': ('fronius_modbus',), 'fronius_modbus': ('fronius',), 'solaredge_ha': ('solaredge_modbus',), 'nrgkick': ('nrgkick',),
                     'goe_http_v2': ('goecharger_api2', 'goecharger')}

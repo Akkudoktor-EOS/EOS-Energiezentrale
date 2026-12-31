@@ -870,28 +870,41 @@ Grenzen:
 
 | Befehl | Wirkung |
 | --- | --- |
-| Grenzen | Größte Ladeleistung (33047) und Entladeleistung (33048), nie über den vorher eingestellten Werten |
-| Entladen sperren | Entladeleistung 10 W, Laden bleibt möglich. 0 W nimmt das Gerät nicht an. |
+| Grenzen | Größte Ladeleistung (33047) und Entladeleistung (33048), nie über den vorher eingestellten Werten. Die kleinste Grenze ist 10 W, 0 W nimmt das Gerät nicht an. |
+| Entladen sperren | Entladeleistung 10 W, Laden bleibt möglich |
 | Netzladen | Nur mit `grid_charge_supported`, siehe unten. Sonst sperrt die Steuerung stattdessen das Entladen und meldet das. |
 | Freigabe | Die vorher eingestellten Grenzen, danach schreibt das Plugin nichts mehr |
 
-- Geschrieben wird nur bei Änderungen ab 100 W und beim Wechsel auf und von 10 W oder dem
-  vorher eingestellten Wert. Ob das Gerät die Grenzen im Flash speichert, sagt Sungrow nicht;
+- Geschrieben wird nur bei Änderungen ab 100 W, beim Wechsel auf und von 10 W oder dem vorher
+  eingestellten Wert und einmal nach einem Neustart. Lässt der Akku gerade weniger zu als
+  gewünscht, etwa weil er kalt ist, löst das keinen Schreibzugriff aus. Ob das Gerät die Grenzen im Flash speichert, sagt Sungrow nicht;
   der Schreibmonitor zählt sie mit.
 - **Bei einem Ausfall bleiben die Grenzen stehen.** Fällt Home Assistant aus, während das
   Entladen gesperrt ist, entlädt der Akku nicht, bis die Steuerung zurückkommt oder der Wert in
   der App geändert wird. Die ursprünglichen Werte merkt sich das Plugin über einen Neustart
   hinweg und schreibt sie bei der Freigabe zurück.
+- **Verspätete Anzeige:** Der WiNet-S zeigt neue Werte teils erst nach Minuten. Nach der Freigabe
+  behält das Plugin die ursprünglichen Werte deshalb mindestens 120 s und so lange, bis das Gerät
+  keine Grenze der Energiezentrale mehr zeigt. Ein anderer Wert gilt danach als neue Einstellung des
+  Nutzers. Wer eine Grenze in der App ändern will, schaltet die Steuerung vorher aus und wartet
+  zwei Minuten.
+- **Vor einer neuen IP-Adresse die Steuerung ausschalten.** Unter der neuen Adresse kennt das
+  Plugin die ursprünglichen Werte nicht mehr. Dasselbe gilt, wenn die Datei `held_limits.json` nicht
+  lesbar ist: Die Freigabe ändert dann nichts und bleibt unbestätigt. Nach dem nächsten
+  Steuerbefehl stellt sie die Nennleistung des Wechselrichters ein.
 - Findet das Plugin eine Grenze unter 100 W vor, hält es sie für den Rest einer anderen
   Steuerung und stellt bei der Freigabe die Nennleistung des Wechselrichters ein.
 - Vor der ersten Änderung schreibt es jeder Grenze einmal ihren eigenen Wert. Lehnt das Gerät ihn
   ab, etwa bei kaltem Akku, ließe sich die Grenze später nicht zurückstellen. Dann bleibt sie
-  unverändert, und die Steuerung pausiert (`limit_not_returnable`).
+  unverändert, und die Steuerung pausiert (`limit_not_returnable`). Lehnt es später eine höhere
+  Grenze ab, gilt solange die Leistung, die der Akku gerade zulässt; das Plugin versucht es alle
+  fünf Minuten erneut, die Steuerung läuft weiter.
 - Ob eine Grenze wirkt, prüft das Plugin an der Akkuleistung: Liegt sie länger mehr als 300 W
   darüber, sendet es die Grenze nach 75 s noch einmal und meldet nach 150 s `readback_mismatch`.
 - **Nur ein Regler:** Ist am Gerät schon ein erzwungenes Laden oder Entladen, ein externer
   Energiemanager oder ein virtuelles Kraftwerk aktiv (13050 = 2, 3 oder 4), schreibt das Plugin
-  nicht und meldet `forcible_foreign`. evcc, Automationen und andere Steuerungen auf demselben
+  nicht und meldet `forcible_foreign`. Das gilt auch, wenn eine andere Steuerung während eines
+  Netzladens übernimmt; geprüft wird das alle 15 s. evcc, Automationen und andere Steuerungen auf demselben
   Wechselrichter ausschalten.
 
 **Netzladen** (`grid_charge_supported`)
@@ -900,12 +913,14 @@ Grenzen:
   (13051 = 0xAA) und die Betriebsart „Externes EMS“ (13050 = 3). Dazu sendet es alle 15 s ein
   Lebenszeichen (13080 = 60).
 - **Bei einem Ausfall endet das Laden von selbst:** Ohne Lebenszeichen geht der Wechselrichter
-  nach 60 s zurück in den Eigenverbrauch (von Nutzern gemessen). Zählt ein Gerät das
-  Lebenszeichen nicht herunter, beendet das Plugin das Laden sofort; das gilt als Fehlschlag.
+  nach 60 s zurück in den Eigenverbrauch (von Nutzern gemessen). Nimmt ein Gerät das Lebenszeichen
+  oder das Laden nicht an, beendet das Plugin das Laden sofort. Zählt es das Lebenszeichen nicht
+  herunter, fällt das nach 45 s auf und beendet das Laden ebenfalls. Beides gilt als Fehlschlag.
 - Lädt der Akku 180 s lang nicht (unter 95 % Ladestand), ist der Versuch ebenfalls
   fehlgeschlagen. Danach hält die Steuerung den Ladestand und meldet das. Das Plugin versucht es
   nach 15 Minuten erneut, nach drei Fehlschlägen in Folge erst nach dem Neuladen der Integration.
-- Unter 100 W geplanter Ladeleistung sperrt es nur das Entladen.
+- Unter 100 W geplanter Ladeleistung startet es kein Netzladen: Es sperrt das Entladen und begrenzt
+  das Laden auf die geplante Leistung.
 
 Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.
 
@@ -1805,9 +1820,12 @@ wenn eine Einstellung an einem Tag öfter als 48 Mal befohlen wird (außer den E
 **Gesetzte Grenzen merken.** Kann ein Speicher-Plugin mit eigenem Transport eine Rückgabe unter
 Umständen nicht abschließen, ruft es vor dem ersten Schreibzugriff `self.hold_limits(True)` und nach
 der vollständigen Rückgabe `self.hold_limits(False)` auf. `self.limits_held` sagt dann auch nach einem
-Neustart, ob am Gerät noch eigene Grenzen stehen (`None`: unbekannt). Voraussetzung ist ein `device_key`.
+Neustart, ob am Gerät noch eigene Grenzen stehen (`None`: unbekannt). Mit
+`self.hold_limits(True, {name: ganze_zahl})` merkt sich die Regelung zusätzlich die Werte, die das Gerät
+vorher hatte; sie stehen nach einem Neustart in `self.held_settings`. Voraussetzung ist ein `device_key`.
 Die Regelung speichert nur Änderungen, sofort auf den Datenträger (`held_limits.json`), und holt eine
-offene Rückgabe nach dem Start nach. Derzeit nutzt das `victron_modbus`.
+offene Rückgabe nach dem Start nach. Derzeit nutzen das `victron_modbus` und
+`sungrow_modbus`.
 
 Ein Plugin mit eigenem Transport kann den Probebetrieb trotzdem anbieten, wenn es `shadow_capable = True`
 setzt (Klassenattribut von `WallboxDriver`). Es übergibt dann **jeden** Schreibzugriff zuerst an

@@ -74,6 +74,7 @@ INTEGRATIONS = {
     'goodwe': Integration(STORAGE, None, True),
     # Only hybrid inverters answer the plugin, and only with Modbus TCP switched on.
     'sungrow': Integration(STORAGE, 'sungrow_modbus', sure=False),
+    'sungrow_modbus': Integration(STORAGE, 'sungrow_modbus', sure=False),
     'deye': Integration(STORAGE),
     # Battery packs: one BMS per pack behind the storage
     'bms_ble': Integration(PACK, seen=True),

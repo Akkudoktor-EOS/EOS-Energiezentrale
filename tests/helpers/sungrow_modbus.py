@@ -14,6 +14,7 @@ RUNNING, EXTERNAL_EMS = 0x0040, 0x4000
 INPUTS = {5000: 0x0E03, 5001: 100, 5628: 100, 5635: 30, 5636: 30, 5639: 1600, 13000: RUNNING, 13020: 3000, 13023: 500}
 # Holding registers: EMS mode, command and power, window of the state of charge 5-95 %, heartbeat, limits.
 HOLDINGS = {13050: 0, 13051: 0xCC, 13052: 0, 13058: 950, 13059: 50, 13080: 0, 33047: 1060, 33048: 1060}
+SHOWN_LATE = (13050, 33047, 33048)
 BLOCKS = ((4999, 5030), (5214, 5215), (5628, 5640), (13000, 13050))
 
 
@@ -21,7 +22,7 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
     """Like an SH inverter: registers one lower on the wire, low word first, measurements in input registers.
 
     The battery follows PV, house, mode and limits at once; ``tick`` lets time pass. A word outside the
-    range of a setting is refused with exception 4.
+    range of a setting is refused with exception 4. Like behind a WiNet-S, mode and limits may be shown late.
     """
     allow_reuse_address = True
     daemon_threads = True
@@ -31,22 +32,29 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.inputs, self.holdings = dict(inputs), dict(holdings)
         self.solar, self.house = solar, house
         self.requests, self.writes = [], []
-        # Register -> exception code of every request for it, or only of writes.
+        # Register -> exception code of every request for it, or only of writes (also by the value written).
         self.errors, self.refused = {}, {}
         # Highest limits the device takes at the moment, in 10 W.
         self.ceilings = {33047: 1060, 33048: 1060}
+        # The heartbeat may be 'stuck': accepted, but not counted down.
         self.follows = self.heartbeat = True
+        # Seconds until a written mode or limit is shown, the time since when the stick shows nothing new any
+        # more, and what was in effect since when.
+        self.lag, self.now, self.frozen = 0, 0, None
+        self.history = {register: [(0, self.holdings[register])] for register in SHOWN_LATE}
         # A battery power that ignores the limits (W, charging positive).
         self.forced = None
-        # Register -> number of reads that still show the value before a write.
+        # First register of a request -> number of reads that are answered with zeros.
         self.stale = {}
         self.balance()
 
     def tick(self, seconds):
-        if self.holdings[13080]:
+        self.now += seconds
+        if self.holdings[13080] and self.heartbeat != 'stuck':
             self.holdings[13080] = max(0, self.holdings[13080] - int(seconds))
             if not self.holdings[13080]:
                 self.holdings.update({13050: 0, 13051: 0xCC, 13052: 0})
+                self.shown(13050)
         self.balance()
 
     @property
@@ -79,9 +87,21 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.set(13010, self.solar - power - self.house)
         self.set(13034, self.solar - power)
 
+    def shown(self, register):
+        """A holding register as the stick shows it."""
+        if register not in self.history:
+            return self.holdings.get(register, 0)
+        if self.history[register][-1][1] != self.holdings[register]:
+            self.history[register].append((self.now, self.holdings[register]))
+        until = self.now - self.lag if self.frozen is None else self.frozen
+        due = [value for since, value in self.history[register] if since <= until]
+        return due[-1] if due else self.history[register][0][1]
+
     def write(self, register, value):
         """The exception code of a refused write; None when the device takes it."""
         code = self.refused.get(register)
+        code = code.get(value) if isinstance(code, dict) else code
+        landed, code = code == 'landed', None if code == 'landed' else code
         if code is None and register not in self.holdings:
             code = 2
         if code is None and register in self.ceilings and not 1 <= value <= self.ceilings[register]:
@@ -96,8 +116,10 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         if register == 13050:
             self.holdings[13080] = 20 if value in (3, 4) and self.heartbeat else 0
         self.holdings[register] = value
+        self.shown(register)
         self.balance()
-        return None
+        # Carried out, but the answer gets lost.
+        return 'lost' if landed else None
 
 
 class Request(socketserver.BaseRequestHandler):
@@ -137,8 +159,8 @@ class Request(socketserver.BaseRequestHandler):
             code = 2
         if code is not None:
             return bytes([function | 128, code])
-        values = server.inputs if function == 4 else server.holdings
-        words = [values.get(key, 0) for key in range(register, register + count)]
+        words = [server.inputs.get(key, 0) if function == 4 else server.shown(key)
+                 for key in range(register, register + count)]
         if server.stale.get(register):
             server.stale[register] -= 1
             words = [0] * count
