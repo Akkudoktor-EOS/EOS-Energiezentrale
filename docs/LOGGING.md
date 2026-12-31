@@ -506,9 +506,10 @@ meldet „nicht verfügbar“), `scale_invalid` (Skalierungsfaktor außerhalb �
 oder `out_of_range` (unplausibler skalierter Wert), dazu Stufe `mppt`, Unit-ID und
 Registeradresse.
 
-Beim SAJ-Plugin `saj_modbus` heißt `settings_unconfirmed`, dass der Wechselrichter eine Einstellung bestätigt
-hat, aber auch nach drei Wiederholungen einen früheren Wert zeigt, oder dass sich die Einstellungen nach der
-Freigabe 30 Minuten lang nicht lesen ließen.
+Beim SAJ-Plugin `saj_modbus` heißt `settings_unconfirmed`, dass der Wechselrichter eine Einstellung bestätigt hat,
+aber auch nach drei Wiederholungen einen früheren Wert zeigt, oder dass sich die Einstellungen nach der Freigabe 30
+Minuten lang nicht lesen ließen. Das Plugin meldet es auch, wenn der Wechselrichter nach der Freigabe eine
+Wiederholung ablehnt oder unter der Adresse kein steuerbares Gerät mehr antwortet.
 
 Das OCPP-Plugin protokolliert nach jeder Verbindung oder jedem Neustart der Wallbox
 das Ergebnis der automatischen Einrichtung als INFO `OCPP charge point setup`
@@ -868,9 +869,10 @@ names the cause per measurement: `not_implemented` (register reports "not
 available"), `scale_invalid` (scale factor outside -10 to +10) or `out_of_range`
 (implausible scaled value), with stage `mppt`, unit ID and register address.
 
-For the SAJ plugin `saj_modbus`, `settings_unconfirmed` means that the inverter has acknowledged a setting but
-still shows a former value after three repetitions, or that the settings could not be read for 30 minutes after
-the release.
+For the SAJ plugin `saj_modbus`, `settings_unconfirmed` means that the inverter has acknowledged a setting but still
+shows a former value after three repetitions, or that the settings could not be read for 30 minutes after the release.
+It is also reported when the inverter refuses a repetition after the release or when no device that can be controlled
+answers at the address any more.
 
 After every connection or charger reboot, the OCPP plugin logs the result of its
 automatic setup at INFO as `OCPP charge point setup` (stack level, rate unit, remote
