@@ -186,12 +186,20 @@ def test_settings_that_are_only_compared_are_not_read_with_every_measurement():
         assert 8 <= device.reads <= 10
 
 
-def test_a_limit_that_vanishes_again_and_again_is_not_written_every_time():
+def test_a_limit_the_device_has_shown_has_all_its_repetitions_again():
     with limits() as (settings, device, run):
-        for _ in range(3*REPEATS):
-            run(2*SETTLE, SLOW)
-            device.values = dict(OWN)
-        assert len(device.writes) == 1+REPEATS
+        device.ignored = {(RATE, 70)}
+        run((REPEATS+1)*(SETTLE+MINUTE), SLOW)
+        assert len(device.writes) == 1+REPEATS and settings.notes == ['settings_unconfirmed']
+        device.ignored, device.values[RATE] = set(), 70
+        run(2*MINUTE, SLOW)
+        assert settings.notes == []
+        # Lost by the device later on: a case of its own, not the fifth attempt of the first one.
+        device.values[RATE], device.ignored = OWN[RATE], {(RATE, 70)}
+        run(2*MINUTE, SLOW)
+        assert len(device.writes) == 2+REPEATS and settings.notes == []
+        run((REPEATS+1)*(SETTLE+MINUTE), SLOW)
+        assert len(device.writes) == 1+2*REPEATS and settings.notes == ['settings_unconfirmed']
 
 
 def test_a_limit_without_an_answer_that_is_shown_after_the_return_is_not_the_users():

@@ -53,7 +53,7 @@ class Setting:
     at: float
     #: What else the device may still show: values from before the last write, and writes without an answer.
     maybe: frozenset = frozenset()
-    #: How often the same value has been written again.
+    #: How often the same value has been written again since the device has last shown it.
     repeats: int = 0
     #: The value sent last while it has no answer, how often in a row since ``at``, and the last failure.
     unanswered: int | None = None
@@ -64,6 +64,10 @@ class Setting:
 
 
 class KeptSettings:
+    """The release counts as done once the device has acknowledged the settings of the user.
+
+    Whether it shows them ``confirm`` compares afterwards. Until then the mark stays, and the return is repeated.
+    """
     #: Register -> name in the write monitor and in the values remembered for the release.
     SETTINGS = {}
     #: Register -> values that can be true. Others are never written, and an answer with one counts as none.
@@ -296,7 +300,7 @@ class KeptSettings:
             if word in (setting.sent, setting.unanswered) or (
                     setting.sent is None and setting.unanswered is None and word == own[address]):
                 if settled:
-                    self.settings[address] = Setting(word, setting.at, repeats=setting.repeats)
+                    self.settings[address] = Setting(word, setting.at)
             elif word != own[address] and word not in setting.maybe and not (
                     setting.inherited and self.possible(address, word, own)):
                 foreign[address] = word
