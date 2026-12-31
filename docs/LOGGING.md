@@ -363,6 +363,10 @@ Anzahl und Ausnahme-Code übernommen, soweit vorhanden. Wiederholungen werden pr
 Plugin-Instanz dedupliziert; ein wieder erfolgreicher Abruf erzeugt einen INFO-Eintrag.
 Dies gilt auch für die bisherige Fronius-Speichergruppe.
 
+Kann die Einrichtung einen Speicher nicht nach Größe, Leistung und Netzzähler fragen, steht der
+Grund unter `configuration/device_nameplate` im Log. Die Seite fragt den Benutzer dann selbst
+nach Größe und Leistung; als Netzquelle wird das Gerät nicht übernommen.
+
 Alle drei Victron-Plugins (`victron_modbus`, `victron_ha`, `victron_gx`) erfassen
 zusätzlich Fehler beim Ermitteln der Leistungsgrenzen, bei ESS-Steuerbefehlen und
 bei der Gerätefreigabe als `plugin_operation_failed` mit eigenem Vorgang im Ort
