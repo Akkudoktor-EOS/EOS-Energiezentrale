@@ -8,7 +8,7 @@ from unittest.mock import patch
 import pytest
 
 from custom_components.eos_energiezentrale.energy.plugins._transport import kept_settings
-from custom_components.eos_energiezentrale.energy.plugins._transport.kept_settings import REPEATS, KeptSettings
+from custom_components.eos_energiezentrale.energy.plugins._transport.kept_settings import LATE_S, REPEATS, KeptSettings
 from custom_components.eos_energiezentrale.energy.sdk import BatteryDriver, PluginInfo
 
 from helpers.common import NOW
@@ -186,13 +186,31 @@ def test_settings_that_are_only_compared_are_not_read_with_every_measurement():
         assert 8 <= device.reads <= 10
 
 
-def test_a_limit_the_device_has_shown_has_all_its_repetitions_again():
+def test_a_limit_that_vanishes_again_and_again_is_not_written_every_time():
+    with limits() as (settings, device, run):
+        for _ in range(3*REPEATS):
+            run(2*SETTLE, SLOW)
+            device.values = dict(OWN)
+        assert len(device.writes) == 1+REPEATS
+
+
+@pytest.mark.parametrize('minutes', [10, 50])
+def test_another_control_that_always_restores_the_value_of_the_user_is_reported_and_not_fought(minutes):
+    with limits() as (settings, device, run):
+        for _ in range(24*60//minutes):
+            run(minutes*MINUTE, SLOW)
+            device.values[RATE] = OWN[RATE]
+        run(2*MINUTE, SLOW)
+        assert len(device.writes) <= 1+REPEATS+24*3600/LATE_S and settings.notes == ['settings_unconfirmed']
+
+
+def test_a_limit_the_device_has_shown_for_long_has_all_its_repetitions_again():
     with limits() as (settings, device, run):
         device.ignored = {(RATE, 70)}
         run((REPEATS+1)*(SETTLE+MINUTE), SLOW)
         assert len(device.writes) == 1+REPEATS and settings.notes == ['settings_unconfirmed']
         device.ignored, device.values[RATE] = set(), 70
-        run(2*MINUTE, SLOW)
+        run(65*MINUTE, SLOW)
         assert settings.notes == []
         # Lost by the device later on: a case of its own, not the fifth attempt of the first one.
         device.values[RATE], device.ignored = OWN[RATE], {(RATE, 70)}
@@ -485,6 +503,18 @@ def test_another_device_is_noticed_although_the_remembered_settings_are_incomple
         else:
             assert not device.writes and settings.driver.limits_held is False
         assert device.proofs == 1+(call == 'command') and 'settings_assumed' not in caplog.text
+
+
+def test_settings_of_another_device_do_not_become_the_users_in_the_former_one():
+    with limits() as (settings, device, run):
+        device.serial = 1
+        run(SETTLE+MINUTE, SLOW)
+        kept = dict(settings.driver.held_settings)
+        # Exchanged between a look at the device and the next one at its settings.
+        settings.device(device.now)
+        device.serial, device.values = 2, {LOW: 30, HIGH: 80, RATE: 40}
+        run(2*MINUTE)
+        assert settings.driver.held_settings == kept and settings.replaced is None
 
 
 def test_settings_are_not_taken_for_the_users_after_a_look_at_the_device_before_it():
