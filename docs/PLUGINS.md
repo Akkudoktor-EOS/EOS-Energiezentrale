@@ -1862,7 +1862,9 @@ Zeitlimit, übernimmt `KeptSettings` (`energy/plugins/_transport/kept_settings.p
 Wiederholen und Zurückstellen, für jede Einstellung einzeln. Das Plugin leitet eine Klasse ab, nennt
 Register und mögliche Werte und liefert `read`, `write`, `refused` und `possible`; `device` erkennt auf
 Wunsch ein ausgetauschtes Gerät. Der Treiber ruft `confirm` bei jeder Messung, `command` für einen Befehl
-und `give_back` für die Freigabe auf.
+und `give_back` für die Freigabe auf. Sind die gemerkten Werte nicht brauchbar, schreibt die Freigabe nichts
+und scheitert; der nächste Befehl nimmt die Werte im Gerät als die des Nutzers. Ausgenommen sind Werte in
+`BLOCKS`, die den Speicher sperren: Dann muss der Nutzer sie zuerst am Gerät ändern.
 
 Ein Plugin mit eigenem Transport kann den Probebetrieb trotzdem anbieten, wenn es `shadow_capable = True`
 setzt (Klassenattribut von `WallboxDriver`). Es übergibt dann **jeden** Schreibzugriff zuerst an
