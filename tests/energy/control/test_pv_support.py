@@ -434,12 +434,17 @@ def test_a_meter_that_lags_behind_the_wallbox_does_not_end_control(control):
     assert control.app.pv_support.active and site.batteries[0][1].commands[-1].required_discharge_w==0
 
 
+class ServiceRefused(Exception):
+    """An error of an integration in Home Assistant, neither an OSError nor a ValueError."""
+
+
 REFUSED=(ValueError('Insufficient storage support'),
+         ServiceRefused('battery too cold'),
          ModbusError('refused',exception_code=3,reason='rejected'),
          ModbusError('too cold',reason='readback_mismatch'))
 
 
-@pytest.mark.parametrize('error',REFUSED,ids=['no support','rejected','not effective'])
+@pytest.mark.parametrize('error',REFUSED,ids=['no support','integration','rejected','not effective'])
 def test_a_storage_that_refuses_to_support_the_start_only_ends_the_support(control,error,caplog):
     site=configured(control,4760)
     driver=site.batteries[0][1]
@@ -459,7 +464,7 @@ def test_a_storage_that_refuses_to_support_the_start_only_ends_the_support(contr
     assert control.app.pv_support.active
 
 
-@pytest.mark.parametrize('error',REFUSED,ids=['no support','rejected','not effective'])
+@pytest.mark.parametrize('error',REFUSED,ids=['no support','integration','rejected','not effective'])
 def test_a_storage_that_stops_supporting_a_charging_vehicle_only_ends_the_support(control,error):
     site=configured(control,4760)
     driver=site.batteries[0][1]
@@ -480,7 +485,7 @@ def test_a_storage_that_stops_supporting_a_charging_vehicle_only_ends_the_suppor
     assert sample(control,second+5,tick=loop)==[True] and 'runtime' not in control.app.errors
 
 
-def test_a_support_command_without_confirmation_ends_the_support_only_after_the_retries(control):
+def test_the_final_command_of_a_cycle_is_retried_before_the_support_ends(control):
     configured(control,4760)
     start(control)
     late=control.app.failed_command=ModbusError('late',reason='readback_mismatch')
@@ -489,6 +494,48 @@ def test_a_support_command_without_confirmation_ends_the_support_only_after_the_
     assert control.app.retry_command(late,100+COMMAND_RETRY_S) and not control.app.pv_support.active
     # Without a support left to end, the same failure ends control as before.
     assert control.app.retry_command(late,200) and not control.app.retry_command(late,200+COMMAND_RETRY_S)
+
+
+def test_a_wallbox_that_does_not_confirm_the_pause_still_ends_control(control):
+    # The support ended, but the vehicle may go on charging: from the grid, and nobody would notice.
+    site=configured(control,4760)
+    loop=lambda now,second:operate(control.app,second=second)
+    charging=dict(grid=0,watts=1380,discharge=880,enabled=True,tick=loop)
+    for second in (0,20,40,60): sample(control,second,tick=loop)
+    sample(control,65,**charging)
+    site.batteries[0][1].refuses=lambda command:REFUSED[0] if command.required_discharge_w else None
+    control.box.pause.side_effect=TimeoutError('wallbox')
+    assert sample(control,70,**charging)==[False]
+    assert 'runtime' in control.app.errors and 'wallbox_stop' in control.app.errors
+
+
+def test_the_vehicle_also_stops_while_its_wallbox_cannot_be_read(control):
+    # Refused by the last command of a cycle; in the next ones the reading of the wallbox is only held.
+    site=configured(control,4760)
+    loop=lambda now,second:operate(control.app,second=second)
+    charging=dict(grid=0,watts=1380,discharge=880,enabled=True,tick=loop)
+    for second in (0,20,40,60): sample(control,second,tick=loop)
+    sample(control,65,**charging)
+    asked=[]
+    def second_command(command):
+        if not command.required_discharge_w: return None
+        asked.append(command)
+        return REFUSED[0] if len(asked)==2 else None
+    site.batteries[0][1].refuses=second_command
+    control.box.pause.reset_mock()
+    assert sample(control,70,**charging)==[True] and len(asked)==2
+    control.box.pause.assert_not_called()
+    control.box.read.side_effect=TimeoutError('wallbox')
+    assert sample(control,75,**charging)==[True]
+    control.box.pause.assert_called_once()
+    assert control.app.car_pause_reason=='battery_support_ended'
+
+
+def test_the_powers_of_all_configured_storages_count_together(control):
+    from custom_components.eos_energiezentrale.energy.control.devices import discharge_capacity
+    assert discharge_capacity(configured(control,2000,1640),4760)==3640
+    assert discharge_capacity(configured(control,3000,3000),4760)==4760
+    assert discharge_capacity(control.battery,4760)==4760
 
 
 def test_an_error_in_the_program_is_not_taken_for_a_refusal(control):
@@ -547,6 +594,8 @@ def test_a_fleet_ends_the_support_of_the_vehicle_instead_of_control():
         assert not app.retry_command(ValueError('another failure'),25)
         assert app.retry_command(app.failed_command,25)
         assert not any(child.pv_support.active for _,child,_ in app.controllers)
+        # The other vehicle does not ask the same storage in between.
+        assert all(child.pv_support.refused_until==25+REFUSED_WAIT_S for _,child,_ in app.controllers)
         app.tick(NOW+timedelta(seconds=30),30)
         assert app.armed and all(value==0 for value in app.targets.values())
     finally:

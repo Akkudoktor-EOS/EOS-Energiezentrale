@@ -106,6 +106,10 @@ SoC-Untergrenze bleibt ein sofortiger Stoppgrund, soweit Speicherunterstützung
 benötigt wird. Ein neuer Ladestart nach einem Stopp benötigt wieder die volle
 Startwartezeit und den SoC-Puffer.
 
+Das Auto startet nur, wenn die eingestellte Entladeleistung der Speicher für die Unterstützung
+reicht. Lehnt der Speicher sie ab, z. B. weil er zu kalt ist, pausiert das Auto und die Steuerung
+läuft weiter; der nächste Versuch folgt nach 15 Minuten.
+
 Ziel ist eine Netzleistung von 0 W. Mess- und Stellverzögerungen können kurzzeitig
 Netzbezug verursachen. Mehr als 100 W Netzbezug über 10 Sekunden stoppt die
 Unterstützung als Sicherheitsstopp. Fehlende Messwerte, nicht bestätigte

@@ -95,6 +95,10 @@ For example, a deficit of 149 W is still bridged with the default threshold; at 
 timer starts. The lower SoC limit remains an immediate reason to stop where battery support is needed. A new
 start after a stop again needs the full waiting time and the SoC buffer.
 
+The vehicle only starts if the configured discharging power of the batteries is enough for the support. If the
+battery refuses it, e.g. because it is too cold, the vehicle pauses and control keeps running; the next attempt
+follows after 15 minutes.
+
 The goal is a grid power of 0 W. Delays in measuring and controlling can briefly cause grid import. More than
 100 W of grid import for 10 seconds stops the support as a safety stop. Missing measurements, unconfirmed device
 commands or insufficient battery power are likewise not bridged by the PV deficit waiting time. A battery without

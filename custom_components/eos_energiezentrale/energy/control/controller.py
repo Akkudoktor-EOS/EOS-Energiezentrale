@@ -94,6 +94,8 @@ CONNECTION_GIVE_UP_S = 1800
 # A storage command that briefly lacks its confirmation is sent again in the next
 # cycles for this long before it switches control off or pauses it as before.
 COMMAND_RETRY_S = DEVICE_READ_GRACE_S
+# Defects of the program, never an answer of a device or of its integration in Home Assistant.
+PROGRAM_ERRORS = (ArithmeticError, AssertionError, AttributeError, LookupError, NameError, TypeError)
 # A storage device that briefly cannot be read keeps its last confirmed grid report
 # this long; a real backup report or a longer outage pauses control as before.
 SUPPLY_GRACE_S = 60
@@ -2240,18 +2242,20 @@ class Controller:
         return True
 
     def end_refused_support(self, error, clock):
-        """End the storage support of a vehicle, not control, when the storage refuses the command for it.
+        """End the storage support of a vehicle, not control, when the storage command for it fails.
 
         False without such a support and for a lost connection, which concerns every command.
         Whether the storage follows an ordinary command shows the next one: control does not
         stay on for a storage that refuses that as well.
         """
         supported = [app for app in self.assignment_controllers() if app.pv_support.active]
-        if not supported or pauses_control(error) or not isinstance(error, (OSError, ValueError)):
+        if not supported or pauses_control(error) or isinstance(error, PROGRAM_ERRORS):
             return False
+        for app in self.assignment_controllers():
+            app.pv_support.refuse(clock)  # No other vehicle asks the same storage in between.
         for app in supported:
-            app.pv_support.refuse(clock)
-        _LOGGER.warning('Storage support for the vehicle ended, the storage refused it: %s reason=%s, '
+            app.held_stop = 'battery_support_ended'  # Also stops a wallbox whose reading is only held.
+        _LOGGER.warning('Storage support for the vehicle ended, its command failed: %s reason=%s, '
                         'next attempt after %d min', type(error).__name__,
                         failure_details(error).get('reason'), REFUSED_WAIT_S // 60)
         return True
@@ -2310,6 +2314,7 @@ class Controller:
                     driver.pause(box)
                 except Exception:
                     self.errors['wallbox_stop'] = 'StopUnconfirmed'
+                    ended = False  # The vehicle may go on charging from the grid: control must not hide that.
                 else:
                     self.release_car(0)
                 if not ended:
