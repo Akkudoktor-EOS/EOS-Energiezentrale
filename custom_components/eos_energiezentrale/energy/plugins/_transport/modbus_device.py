@@ -25,7 +25,7 @@ class ModbusReadError(ModbusError, DeviceReadError):
 
 
 def refused(error):
-    """True when the device declined a request for good: it was not carried out, and repeating it does not help."""
+    """True when the device declined a request: it was not carried out, and repeating it at once does not help."""
     code=getattr(error,'exception_code',None)
     return code is not None and code not in PASSING
 
@@ -89,7 +89,8 @@ class ModbusDevice:
             try: return action()
             except ModbusError as error:
                 if error.exception_code not in self.CHANCE: raise
-                # Still no proof of a refusal: control repeats the command for a while, as after a lost answer.
+                # Still no proof of a refusal: control repeats the command for a while and then pauses, as after a
+                # lost answer (failures.DEVICE_FAILURE).
                 if pause is None:
                     raise (ModbusError if sends else ModbusReadError)(
                         str(error),exception_code=error.exception_code,reason='not_acknowledged') from error

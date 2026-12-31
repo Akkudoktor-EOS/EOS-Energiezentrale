@@ -8,7 +8,8 @@ https://github.com/mkaiser/Sungrow-SHx-Inverter-Modbus-Home-Assistant, and the b
 Control (off by default) leaves self-consumption to the inverter and only lowers its two limits for charging
 and discharging. The inverter keeps these limits until they are changed, so the values it had before are
 remembered across a restart and written back by the release. Charging from the grid (off by default as well)
-uses the mode "External EMS": without a new heartbeat the inverter itself returns to self-consumption.
+uses the mode "External EMS": without a new heartbeat the inverter itself returns to self-consumption. A charge in
+which the heartbeat is not seen to fall is ended, since nothing else would do that if Home Assistant failed.
 """
 from dataclasses import replace
 from math import floor
@@ -87,6 +88,8 @@ STEP = STEP_W//10
 REFUSED_S = 300
 # Otherwise, e.g. at 0 A in the cold, with the next command, and after each further refusal this much later.
 REFUSED_STEP_S, REFUSED_MOST_S = 10, 60
+# After the release it is offered again this often.
+OFFER_S = 3600
 # A battery that allows less than this in both directions is cold: that says nothing about its size.
 COLD_W = 2000
 # The inverter follows a limit within a minute. Beyond it for longer, the limit is sent once more, then reported.
@@ -97,6 +100,8 @@ START_S = 180
 RETRY_S = 900
 ATTEMPTS = 3
 IDLE_W = 100
+# A changing power of this size at the grid connection tells that there is a grid.
+GRID_W = 10
 FULL_SOC = 95
 
 
@@ -185,7 +190,7 @@ class SungrowConnection(ModbusDevice):
         told=SUPPLY.get(self.state)
         export=bounded(s32(data,EXPORT-TELEMETRY),-1000000,1000000)
         # Power that flows through the grid connection and changes does tell, a value left from before does not.
-        if self.state in DERATING and abs(export or 0)>=IDLE_W and self.export not in (None,export): told='grid'
+        if self.state in DERATING and abs(export or 0)>=GRID_W and self.export not in (None,export): told='grid'
         self.export=export
         if told: self.supply=PowerSupplyReading(told,now)
         elif self.supply is not None and self.supply.mode=='grid': self.supply=replace(self.supply,sample=now)
@@ -285,8 +290,10 @@ class SungrowModbus(BatteryDriver):
         self.written_at=None
         self.repeats=0
         self.returned=False
-        # What the release set instead of own limits the device refuses at the moment (register -> 10 W).
+        # What the release set instead of own limits the device refuses at the moment (register -> 10 W; None: not known
+        # after a restart), and when the own ones were last offered again although the battery took no more.
         self.substitutes={}
+        self.offered_at=None
         # Power of a charge from the grid that may be in effect; when its heartbeat was sent, None unless the whole
         # start was acknowledged; the heartbeat last shown (0: none to compare with), when it was last looked at, for
         # how many seconds it was not seen to fall and whether a fall would have been seen in that time; until when the
@@ -303,13 +310,16 @@ class SungrowModbus(BatteryDriver):
         # without the proof that it falls.
         self.prompt=None
         self.unshown=0
-        # When a charge was last ended.
+        # When a charge was last ended, and whether one from before a restart may still run.
         self.stopped_at=None
+        self.former=False
         # Since when the battery power does not follow the command, and whether the limits were sent once more
         # for that; attempts to charge without effect.
         self.deviation=None
         self.repeated=False
         self.failures=0
+        # Attempts a busy stick refused, maybe by chance.
+        self.chances=0
         self.retry_at=None
 
     def _written_register(self,address,words):
@@ -406,7 +416,11 @@ class SungrowModbus(BatteryDriver):
         try:
             words=connection.limit_words()
             if connection.settings[MAX_CHARGE][1]-since<SETTLE_S: return
-            meant={**self._own_limits(words),**self.substitutes} if self.returned else self.sent
+            own=self._own_limits(words)
+            # The own one may have been taken although the answer got lost. One left from before a restart is known now.
+            self.substitutes={address:word or words[address] for address,word in self.substitutes.items()
+                              if words[address]!=own[address]}
+            meant={**own,**self.substitutes} if self.returned else self.sent
             # An unknown one is written by the next command.
             if any(address not in meant for address in words): return
             late=[address for address,word in words.items() if word!=meant[address] and word in self.ours[address]]
@@ -415,16 +429,17 @@ class SungrowModbus(BatteryDriver):
                 # After the release only the few times: a later change by the user must not be undone.
                 if self.repeats<REPEATS or not self.returned and clock-since>=LATE_S: self._repeat(late,meant)
                 return
-            if self.returned and self._still_substituted(words): return
+            self.repeats=0
+            if not self.returned: return
+            # From now on another value is the user's, also one that this plugin has set before.
+            for shown in self.ours.values(): shown.clear()
+            if self._still_substituted(words): return
         except OSError:
             # The measurements are complete; the limits are compared again with the next ones.
             connection.diagnostics['failure']=None
             # With control on, the next command reports it.
             if self.returned and clock-since>=UNREAD_S: self._note(True,now)
             return
-        self.repeats=0
-        if not self.returned: return
-        for shown in self.ours.values(): shown.clear()
         if self.charging is None and not self._settling():
             self.hold_limits(False)
             # The next takeover finds out again whether the device takes its own limits back.
@@ -442,13 +457,19 @@ class SungrowModbus(BatteryDriver):
         if not self.substitutes: return False
         own.update({address:word for address,word in words.items() if address not in self.substitutes})
         self._remember(own)
+        # The own one may have been refused by chance; without that it only helps when the battery takes more.
+        due=self.offered_at is None or monotonic()-self.offered_at>=OFFER_S
+        if due: self.offered_at=monotonic()
         for address,word in tuple(self.substitutes.items()):
-            # Not worth a write before the battery takes more.
-            if self._ceiling(address)-word<STEP: continue
+            if not due and self._exhausted(address): continue
             self.connection.forget(MAX_CHARGE)
             if self.connection.limit_words()[address]!=word: continue
+            # It may go on being shown for a while.
+            self.ours[address].add(word)
             if self._offer_limit(address,own[address]) is None: del self.substitutes[address]
-            else: self.substitutes[address]=self.sent[address]
+            else: self.substitutes[address]=self.sent.get(address,word)
+        # A refusal is no failure of the measurements.
+        self.connection.diagnostics['failure']=None
         return True
 
     def _repeat(self,late,meant):
@@ -470,7 +491,7 @@ class SungrowModbus(BatteryDriver):
         """Note since when the battery power does not follow the command."""
         kind=None
         if watts is not None and self.charging is not None:
-            if watts>=IDLE_W: self.failures=0
+            if watts>=IDLE_W: self.failures=self.chances=0
             # A nearly full battery takes little power; that is no failure.
             elif self.charging>EFFECT_MARGIN_W and soc is not None and soc<FULL_SOC: kind='idle'
         elif watts is not None and self.limits_held and self.connection.state!=EMERGENCY_CHARGE:
@@ -492,20 +513,26 @@ class SungrowModbus(BatteryDriver):
         """True while the device may still show, or even run, a charge of this plugin that has ended."""
         if self.settle_until is None:
             # The mark tells whether one ran before a restart of Home Assistant.
-            self.settle_until=monotonic()+SETTLE_S if SETTINGS[COMMAND] in self.held_settings else 0
-        return monotonic()<self.settle_until
+            self.former=SETTINGS[COMMAND] in self.held_settings
+            self.settle_until=monotonic()+SETTLE_S if self.former else 0
+        return self.former or monotonic()<self.settle_until
 
     def _end_former_charge(self):
         """End a charge of this plugin that is not over yet; False when the device shows none of its own."""
         connection,settling=self.connection,self._settling()
         if self.counts is None: self.counts=SETTINGS[COMMAND] in self.held_settings
-        if not (settling or self.counts) or connection.operating_mode()!=EXTERNAL_EMS: return False
+        if not (settling or self.counts): return False
+        mode=connection.operating_mode()
+        if mode!=EXTERNAL_EMS:
+            # A stick may show the charge only later; its end is sent once, whatever the device shows.
+            if self.former and mode not in FOREIGN_MODES: self._stop_charging()
+            return False
         # Our heartbeat counts down from HEARTBEAT_S; Sungrow's own managers use many minutes.
         left=connection.heartbeat()
-        # At 0 the device has ended it and only shows that late, some sticks after many minutes.
         if left>HEARTBEAT_S or left and not settling: return False
-        # A late stick may only show it as it was: by the next time it would have run out anyway.
-        if left and (self.stopped_at is None or monotonic()-self.stopped_at>=HEARTBEAT_S): self._stop_charging()
+        # Once the device has acknowledged the end, it may only be shown late, by some sticks after many minutes; one
+        # that still counts down by the next time was not carried out. Without that, 0 does not tell that it is over.
+        if self.former or left and monotonic()-self.stopped_at>=HEARTBEAT_S: self._stop_charging()
         if settling: connection.forget(EMS_MODE)
         return True
 
@@ -525,10 +552,10 @@ class SungrowModbus(BatteryDriver):
         return mode in (FORCED,POWER_PLANT) or mode==EXTERNAL_EMS and left>HEARTBEAT_S
 
     def _beat(self):
-        """Send the heartbeat; False when the device does not hold it, i.e. is not in External EMS any more.
+        """Send the heartbeat; False when a device that has always shown it at once does not any more.
 
-        That can only be told of a device that has shown one at once before. Otherwise a stick may show it late: the
-        charge goes on, and whether the heartbeat falls decides.
+        Then it may have left External EMS, or shows it late from now on. For a late one the charge goes on, and
+        whether the heartbeat falls decides.
         """
         # The device may take it even if the answer gets lost, and show another value than before from then on.
         self.shown=0
@@ -537,9 +564,8 @@ class SungrowModbus(BatteryDriver):
         while not 0<(left:=self.connection.heartbeat())<=HEARTBEAT_S:
             if self.prompt is False: return True
             if monotonic()>=deadline:
-                if self.prompt: return False
-                self.prompt=False
-                return True
+                before,self.prompt=self.prompt,False
+                return not before
             sleep(CONFIRM_STEP_S)
         if self.prompt is None: self.prompt=True
         self.shown=left
@@ -562,9 +588,13 @@ class SungrowModbus(BatteryDriver):
 
     def _give_up_charging(self,message,error=None):
         """Control holds the charge instead until the next attempt, or until the integration is reloaded."""
-        # Refused by a busy stick, maybe: that says nothing about the next attempt.
+        pause=RETRY_S
         if getattr(error,'exception_code',None)!=DEVICE_FAILURE: self.failures+=1
-        self.retry_at=monotonic()+RETRY_S
+        else:
+            # Refused by a busy stick, maybe: that says nothing about the next attempt, but it comes later each time.
+            pause=min(RETRY_S*2**self.chances,LATE_S)
+            self.chances+=1
+        self.retry_at=monotonic()+pause
         if self.failures>=ATTEMPTS: self.grid_charge=False
         raise GridChargeUnavailable(message)
 
@@ -619,20 +649,31 @@ class SungrowModbus(BatteryDriver):
         # From here on the device may charge, even if an answer gets lost or Home Assistant is restarted; it ends
         # that on its own.
         self._remember(own,charge=True)
+        # A start before may have been carried out without an answer.
+        running=self.charging is not None
         self._set_charging_power(watts)
         now=self.looked_at=monotonic()
         # The start may change the heartbeat by itself, even if its answer gets lost.
-        self.shown,refusal=0,None
+        self.shown=0
         try:
             connection.send(COMMAND,CHARGE,'forcible_command')
             connection.send(EMS_MODE,EXTERNAL_EMS,'operating_mode')
-            started=self._beat()
         except ModbusError as error:
             if not refused(error): raise
-            started,refusal=False,error
-        if not started:
-            self._stop_charging(refusable=True)
-            self._give_up_charging('The device refuses a charge, or would not end it on its own',refusal)
+            if running: self._stop_charging()
+            else:
+                # Nothing runs in the former mode, and a device without this one may not take that back as well.
+                self._stop_command()
+                self._charge_ended()
+            self._give_up_charging('The device refuses a charge',error)
+        try:
+            # Not shown at once any more: the charge goes on like with a device that shows it late.
+            self._beat()
+        except ModbusError as error:
+            if not refused(error): raise
+            # Without the heartbeat nothing would end the charge. If that fails, the next command tries it again.
+            self._stop_charging()
+            self._give_up_charging('The device refuses the heartbeat',error)
         self.renewed_at=now
 
     def _charging_power(self,watts):
@@ -656,33 +697,39 @@ class SungrowModbus(BatteryDriver):
             self._give_up_charging('The device refuses the charging power',error)
         self.charging=watts
 
-    def _stop_charging(self,refusable=False):
+    def _stop_command(self):
+        """End the charging command; refused, it has no effect in self-consumption."""
+        try: self.connection.send(COMMAND,STOP,SETTINGS[COMMAND])
+        except ModbusError as error:
+            if not refused(error): raise
+
+    def _stop_charging(self):
         """Back to self-consumption after a charge of this plugin; one that something else runs now is left alone."""
-        # Without a complete stop the charge does not count as running any more.
+        # Without a complete stop the charge does not count as running any more, but it is stopped again.
         self.renewed_at=None
         if self.charging is None or not self._taken_over(self.connection.heartbeat()):
-            for address,value in ((COMMAND,STOP),(EMS_MODE,SELF_CONSUMPTION)):
-                try: self.connection.send(address,value,SETTINGS[address])
-                except ModbusError as error:
-                    # A device that has refused to charge may refuse to end it as well.
-                    if not refusable or not refused(error): raise
-            self.stopped_at=monotonic()
+            self._stop_command()
+            self.connection.send(EMS_MODE,SELF_CONSUMPTION,SETTINGS[EMS_MODE])
         self._charge_ended()
 
     def _charge_ended(self):
         # That of a charge from before a restart is not prolonged: something else may keep the mode.
         if self.charging is not None: self.settle_until=monotonic()+SETTLE_S
         self.charging=self.renewed_at=None
+        self.stopped_at,self.former=monotonic(),False
         self.unproven,self.stuck=0,False
 
     def _set_limit(self,address,word):
         """Write one limit; without an acknowledgement it is unknown and written again by the next command."""
-        before=self.sent.pop(address,None)
+        before,since=self.sent.pop(address,None),self.written_at
         self.ours[address].add(word)
         self.written_at=monotonic()
         try: self.connection.send(address,word,SETTINGS[address])
         except ModbusError as error:
-            if refused(error) and before is not None: self.sent[address]=before
+            if refused(error):
+                # Nothing was changed, so there is nothing new to wait for.
+                self.written_at=since
+                if before is not None: self.sent[address]=before
             raise
         self.sent[address]=word
 
@@ -691,8 +738,23 @@ class SungrowModbus(BatteryDriver):
         return self.sent.get(address,self.connection.limit_words()[address]+1)<=word
 
     def _ceiling(self,address):
-        """What the battery allows at the moment, in 10 W; 0 when that is not known."""
-        return floor(self.connection.battery_limits()[LIMITS.index(address)]/10)
+        """What the battery allows at the moment, in 10 W; None when that is not known."""
+        limits=self.connection.battery_limits()
+        return floor(limits[LIMITS.index(address)]/10) if any(limits) else None
+
+    def _instead(self,address,word):
+        """Limits to try in place of a refused ``word``: what the battery takes, or a little less.
+
+        The device may calculate with another voltage, or take somewhat less than the battery does.
+        """
+        self.connection.forget(RATINGS)
+        ceiling=self._ceiling(address) or 0
+        return [less for less in (ceiling,ceiling*9//10) if 0<less<word]
+
+    def _exhausted(self,address,word=None):
+        """True when the limit in effect (or ``word``) is about what the battery takes at the moment."""
+        ceiling=self._ceiling(address)
+        return ceiling is not None and (self.sent.get(address,0) if word is None else word)>=ceiling*9//10
 
     def _offer_limit(self,address,word):
         """Write a limit; returns the refusal if the device does not take it.
@@ -704,25 +766,32 @@ class SungrowModbus(BatteryDriver):
         if least is not None and word>=least and monotonic()<until:
             self.refusals[address]=(least,until,error,tries)
             return error
+        refusal=self._try_limit(address,word)
+        if refusal is None: return None
+        before=self.sent.get(address)
+        for less in self._instead(address,word):
+            if before is not None and less-before<STEP or self._try_limit(address,less) is None: break
+        before=self.sent.get(address)
+        if before is not None and before<word:
+            # Not when the battery takes nothing: that soon changes.
+            lasting=self._ceiling(address) and self._exhausted(address)
+            pause=REFUSED_S if lasting else min(REFUSED_MOST_S,tries*REFUSED_STEP_S)
+            self.refusals[address]=(word,monotonic()+pause,refusal,tries+1)
+        return refusal
+
+    def _try_limit(self,address,word):
+        """Write a limit; returns the refusal if the device does not take it."""
         try: self._set_limit(address,word)
         except ModbusError as error:
             if not refused(error): raise
-            self.connection.forget(RATINGS)
-            ceiling,before=self._ceiling(address),self.sent.get(address)
-            if 0<ceiling<word and (before is None or ceiling-before>=STEP):
-                try: self._set_limit(address,ceiling)
-                except ModbusError as other:
-                    if not refused(other): raise
-            before=self.sent.get(address)
-            if before is not None and before<word:
-                pause=REFUSED_S if 0<ceiling<before+STEP else min(REFUSED_MOST_S,tries*REFUSED_STEP_S)
-                self.refusals[address]=(word,monotonic()+pause,error,tries+1)
             return error
         return None
 
     def _limit(self,own,wanted,*,repeat=False):
         """Set the limits (register -> 10 W); unchanged ones and small changes are not written."""
         for address in LIMITS:
+            # Where the battery takes nothing, e.g. a full one, no limit is needed, and some devices refuse any then.
+            if self._ceiling(address)==0: continue
             word,before=wanted[address],self.sent.get(address)
             ends=(SMALLEST,own[address])
             if before is None or repeat and word==before and word!=own[address]: pass
@@ -751,17 +820,13 @@ class SungrowModbus(BatteryDriver):
 
     def _substitute(self,address,own):
         """Set what the battery takes at the moment instead of a refused own limit; False when that does not work."""
-        self.connection.forget(RATINGS)
-        ceiling,held=self._ceiling(address),self.limits_held
-        if not 0<ceiling<own[address]: return False
-        self._hold(own)
-        try: self._set_limit(address,ceiling)
-        except ModbusError as error:
-            if not refused(error): raise
-            # Nothing was changed.
-            if held is False: self.hold_limits(False)
-            return False
-        return True
+        instead,held=self._instead(address,own[address]),self.limits_held
+        if instead: self._hold(own)
+        for less in instead:
+            if self._try_limit(address,less) is None: return True
+        # Nothing was changed.
+        if instead and held is False: self.hold_limits(False)
+        return False
 
     def _hold(self,own):
         """Mark the device before a limit of this plugin is sent."""
@@ -823,20 +888,23 @@ class SungrowModbus(BatteryDriver):
     def _release(self,states):
         """Back to the inverter's own regulation; without a command of this plugin nothing is written."""
         if self.charging is None and (self.limits_held is False or self.returned): return
-        self.connection.identity()
+        connection=self.connection
+        connection.identity()
         if self.charging is not None: self._stop_charging()
         else: self._end_former_charge()
         if self.limits_held is None:
             # The remembered marks cannot be read: the limits may be the user's own, and are not touched.
-            self.connection.fail('power_limits',MAX_CHARGE,'Unknown whether limits are still set',
-                                 'power_limits_invalid',2)
+            connection.fail('power_limits',MAX_CHARGE,'Unknown whether limits are still set','power_limits_invalid',2)
         own=self._limits()
         refusal=self._give_back(own)
         if refusal is None: return
-        substitutes={address:self.sent.get(address,0) for address in LIMITS if self.sent.get(address)!=own[address]}
-        if any(not 0<self._ceiling(address)<word+STEP for address,word in substitutes.items()): raise refusal
-        # Only the battery itself limits now; the own limits follow once it takes more.
-        self.substitutes=substitutes
+        # Unknown after a restart: the device tells once what it shows can no longer be late.
+        if any(address not in self.sent for address in LIMITS): self.written_at=monotonic()
+        limits={**connection.limit_words(),**self.sent}
+        if any(word!=own[address] and not self._exhausted(address,word) for address,word in limits.items()):
+            raise refusal
+        # Only the battery itself limits now; the own limits are offered again.
+        self.substitutes={address:self.sent.get(address) for address in LIMITS if self.sent.get(address)!=own[address]}
         self.returned=True
 
 

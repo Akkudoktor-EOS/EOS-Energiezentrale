@@ -32,7 +32,8 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         super().__init__(('127.0.0.1', 0), Request)
         self.inputs, self.holdings = dict(inputs), dict(holdings)
         self.solar, self.house = solar, house
-        self.requests, self.writes = [], []
+        # ``writes``: those carried out; ``asked``: all of them (register, value).
+        self.requests, self.writes, self.asked = [], [], []
         # Register -> exception code of every request for it, or only of writes (also by the value written).
         self.errors, self.refused = {}, {}
         # Register -> number of requests for it that are refused because the stick is busy.
@@ -109,6 +110,7 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
 
     def write(self, register, value):
         """The exception code of a refused write; None when the device takes it."""
+        self.asked.append((register, value))
         code = self.refused.get(register)
         code = code.get(value) if isinstance(code, dict) else code
         landed, code = code == 'landed', None if code == 'landed' else code

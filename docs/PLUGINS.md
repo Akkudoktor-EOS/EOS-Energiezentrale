@@ -125,8 +125,10 @@ kein Notstromnachweis.
   gilt eine Netzmeldung weiter. Eine Notstrommeldung wird nach zwei Minuten zu „unbekannt“; die
   Steuerung bleibt pausiert, bis das Gerät wieder Netzbetrieb meldet. Läuft der Wechselrichter
   gedrosselt (0x0080, 0x8100; ein SH-T meldet das auch im Dauerbetrieb), sagt der Zustand allein
-  nichts über das Netz. Dann gilt Netzbetrieb als bestätigt, wenn am Netzzähler mindestens 100 W
-  fließen und sich der Wert seit der letzten Abfrage geändert hat.
+  nichts über das Netz. Dann gilt Netzbetrieb als bestätigt, wenn am Netzzähler mindestens 10 W
+  fließen und sich der Wert seit der letzten Abfrage geändert hat. Ohne Netzzähler am
+  Wechselrichter bleibt die Steuerung nach einem Notstrom so lange pausiert, bis er einen Zustand
+  mit Netzbetrieb meldet.
 - **Andere Systeme oder explizite Quelle:** Unter **Messwerte des Hauses** kann ein
   optionaler Notstromstatus aus `binary_sensor` oder `sensor` gewählt werden.
   Die Felder für aktiven/inaktiven Zustand legen die Zuordnung fest
@@ -841,7 +843,8 @@ Steuerung erst einschalten, wenn die Leistungen mit der Anzeige der Sungrow-App
 - Modbus TCP über den LAN-Anschluss des Wechselrichters oder den WiNet-S-Stick. Am Stick muss
   Modbus TCP je nach Firmware erst eingeschaltet werden, und nach Nutzerberichten zeigt er
   geänderte Werte verspätet. Fragen mehrere Programme denselben Stick ab, lehnt er Anfragen ab und
-  zu mit Fehler 4 ab. Das Plugin wiederholt sie bis zu zweimal.
+  zu mit Fehler 4 ab. Das Plugin wiederholt sie bis zu zweimal. Hält das länger als 30 Sekunden an,
+  pausiert die Steuerung wie bei einem nicht erreichbaren Gerät.
 - Feste IP-Adresse im lokalen Netz.
 - Mehrere Wechselrichter im Verbund (Master/Slave) sind nicht berücksichtigt.
 
@@ -920,15 +923,20 @@ Grenzen:
 - Vor der ersten Änderung schreibt es jeder Grenze einmal ihren eigenen Wert. Lehnt das Gerät ihn
   ab, ließe sich die Grenze später nicht zurückstellen. Das kommt bei kaltem Akku vor und bei Geräten,
   deren Werkseinstellung über dem liegt, was der Akku zulässt (von Nutzern am SH15T berichtet: 30 kW
-  Laden und 15 kW Entladen). Dann stellt das Plugin die Leistung ein, die der Akku gerade zulässt, und
-  merkt sich den ursprünglichen Wert. Nach der Freigabe bleibt die Ersatzgrenze stehen; das bremst den
-  Akku nicht, solange er nicht mehr zulässt. Lässt er mindestens 100 W mehr zu, stellt das Plugin sie
-  nach und am Ende den ursprünglichen Wert, auch bei ausgeschalteter Steuerung, solange die Integration
-  läuft. Wer die Grenze in der App ändert, behält seinen Wert.
-- Nimmt das Gerät auch diese Leistung nicht an oder nennt der Akku keine kleinere, bleibt die Grenze
+  Laden und 15 kW Entladen). Dann stellt das Plugin die Leistung ein, die der Akku gerade zulässt, oder
+  90 % davon, und merkt sich den ursprünglichen Wert. Nach der Freigabe bleibt diese Ersatzgrenze
+  zunächst stehen. Das Plugin bietet dem Gerät den ursprünglichen Wert jede Stunde wieder an und
+  spätestens nach einigen Minuten, wenn der Akku deutlich mehr zulässt; lehnt es ihn weiter ab, stellt
+  das Plugin die Ersatzgrenze nach. Das geschieht auch bei ausgeschalteter Steuerung, solange die
+  Integration läuft. An manchen Geräten bleibt es deshalb dauerhaft bei der Ersatzgrenze.
+- Wer die Grenze in dieser Zeit in der App ändert, behält seinen Wert. Ausnahme: Ändert er sie, während
+  Home Assistant nicht läuft, stellt das Plugin nach dem Start wieder die Ersatzgrenze ein.
+- Nimmt der Akku in einer Richtung gerade gar nichts an (0 A, etwa Laden bei vollem Akku), setzt das
+  Plugin dort keine Grenze. Sobald er wieder etwas annimmt, folgt sie innerhalb einer Minute.
+- Nimmt das Gerät auch die Ersatzgrenze nicht an oder nennt der Akku keine Leistung, bleibt die Grenze
   unverändert, und die Steuerung pausiert (`limit_not_returnable`). Lehnt es später eine höhere
-  Grenze ab, stellt das Plugin stattdessen die Leistung ein, die der Akku gerade zulässt, und
-  versucht es alle fünf Minuten erneut; ist auch diese Leistung unbekannt oder abgelehnt, schon mit
+  Grenze ab, stellt das Plugin ebenso eine Ersatzgrenze ein und
+  versucht es alle fünf Minuten erneut; ist auch diese unbekannt oder abgelehnt, schon mit
   dem nächsten Befehl und danach immer seltener, bis zu jeder Minute. Die Steuerung läuft weiter.
   Wird Home Assistant in dieser Lage beendet, bleibt die kleinere Grenze bis zum nächsten Start stehen.
 - Ob eine Grenze wirkt, prüft das Plugin an der Akkuleistung: Liegt sie länger mehr als 300 W
@@ -949,9 +957,10 @@ Grenzen:
   (13080 = 60) und erneuert es im ersten Regelzyklus nach 15 s. Eine kleinere Ladeleistung sendet
   es sofort, eine größere erst ab 100 W Unterschied.
 - **Bei einem Ausfall endet das Laden von selbst:** Ohne Lebenszeichen geht der Wechselrichter
-  nach 60 s zurück in den Eigenverbrauch (von Nutzern gemessen). Startet Home Assistant vorher neu,
-  beendet das Plugin das Laden selbst.
-- Zählt ein Gerät das Lebenszeichen nicht herunter, würde ein Laden nicht von selbst enden. Sieht
+  nach 60 s zurück in den Eigenverbrauch (von Nutzern gemessen). Nach einem Neustart von Home
+  Assistant beendet das Plugin ein eigenes Laden mit dem ersten Befehl, was immer das Gerät anzeigt.
+- **Ausnahme:** Zählt ein Gerät das Lebenszeichen nicht herunter, endet ein Laden bei einem Ausfall
+  nicht von selbst, sondern erst, wenn Home Assistant wieder läuft. Das prüft das Plugin bei jedem Laden. Sieht
   das Plugin den Wert nicht fallen, erneuert es ihn erst nach 45 s. Fällt er zusammen 135 s lang
   nicht, beendet es das Laden und bietet Netzladen erst nach dem Neuladen der Integration wieder an.
 - Zeigt ein WiNet-S das Lebenszeichen nicht sofort, lädt das Plugin weiter und wartet bis zu 255 s
@@ -961,7 +970,8 @@ Grenzen:
   der Akku 180 s lang nicht lädt (unter 95 % Ladestand). Danach hält die Steuerung den Ladestand und
   meldet das. Das Plugin versucht es nach 15 Minuten erneut, nach drei Fehlschlägen in Folge erst
   nach dem Neuladen der Integration. Eine Ablehnung mit Fehler 4 zählt dabei nicht mit, weil ein
-  beschäftigter WiNet-S sie auch zufällig meldet.
+  beschäftigter WiNet-S sie auch zufällig meldet; nach jeder wird die Pause doppelt so lang, bis zu
+  sechs Stunden.
 - Lehnt das Gerät die Ladeleistung ab, etwa bei kaltem Akku, lädt das Plugin mit der Leistung, die
   der Akku gerade zulässt.
 - Unter 100 W geplanter Ladeleistung startet es kein Netzladen: Es sperrt das Entladen und begrenzt

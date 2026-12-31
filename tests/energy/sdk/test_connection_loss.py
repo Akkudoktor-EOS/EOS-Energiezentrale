@@ -23,7 +23,9 @@ def test_timeouts_refused_and_dropped_connections_are_connection_losses():
                   URLError(TimeoutError()), wrapped(HardwareAPIError('go-e'), TimeoutError()),
                   # A Victron GX that cannot reach the device behind the unit ID (Issue #33).
                   ModbusError('gateway', exception_code=10, reason='rejected'),
-                  ModbusError('gateway', exception_code=11, reason='rejected')):
+                  ModbusError('gateway', exception_code=11, reason='rejected'),
+                  # Refused several times by a stick that does so while it is busy (Sungrow WiNet-S).
+                  ModbusError('busy', exception_code=4, reason='not_acknowledged')):
         assert connection_lost(error), error
 
 
