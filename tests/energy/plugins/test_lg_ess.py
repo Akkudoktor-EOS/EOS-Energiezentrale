@@ -168,7 +168,8 @@ def test_an_answer_that_opens_no_session_is_a_failure_and_tried_again(answer):
 
 
 @pytest.mark.parametrize('answer', [
-    (500, {}), (200, {}), (200, {'statistics': {}}), (200, {'statistics': [], 'direction': {}})])
+    (500, {}), (200, {}), (200, {'statistics': {}}), (200, {'statistics': [], 'direction': {}}),
+    (200, {'statistics': {}, 'direction': {}})])
 def test_an_answer_without_measurements_is_a_failure(answer):
     with polled() as (_, server, read):
         server.answers[HOME] = answer
@@ -402,25 +403,15 @@ def test_own_settings_that_cannot_be_read_after_the_release_are_reported(rig, ca
         server.answers.clear()
         return unconfirmed(caplog)
 
-    # Each answer starts the time anew.
-    for deaf in (False, True):
-        rig.run(HOLD, 300, 60)
-        server.deaf = deaf
-        rig.driver.release({})
-        assert unread(20) == 0
-    rig.advance(60)
-    rig.driver.read({}, NOW)
-    for expected, minutes in ((0, 29), (1, 5)):
-        assert unread(minutes) == expected and rig.driver.limits_held
     # Once they are confirmed, the next time is reported anew.
-    server.deaf = False
-    for _ in range(2):
-        rig.advance(300)
+    for before in (0, 1):
+        rig.run(HOLD, 300, 60)
+        rig.driver.release({})
+        for expected, minutes in ((before, 29), (before + 1, 5)):
+            assert unread(minutes) == expected and rig.driver.limits_held
+        rig.advance(60)
         rig.driver.read({}, NOW)
-    assert rig.driver.limits_held is False
-    rig.run(HOLD, 300, 60)
-    rig.driver.release({})
-    assert unread(40) == 2
+        assert rig.driver.limits_held is False
 
 
 def test_a_lost_answer_does_not_end_the_check_of_the_own_settings(rig):
@@ -434,7 +425,7 @@ def test_a_lost_answer_does_not_end_the_check_of_the_own_settings(rig):
         rig.advance(plugin.SHOWN_S)
         assert rig.driver.read({}, NOW).soc == 50.5 and len(server.writes) == writes
     server.answers = {}
-    rig.advance(60)
+    rig.advance(plugin.SETTLE_S)
     rig.driver.read({}, NOW)
     assert server.settings == OWN and rig.driver.limits_held is False
 
@@ -455,6 +446,66 @@ def test_a_device_that_shows_an_old_state_for_ever_is_no_other_control(rig, capl
         assert [settings for _, settings in rig.run(HOLD, plugin.LATE_S + 1200, 600)] == [BLOCKED] * late
 
 
+def test_a_target_that_keeps_changing_does_not_hide_that_nothing_is_confirmed(rig, caplog):
+    rig.server.fixed = POWER
+    rig.run(CHARGE, 60)
+    rig.server.answers['POST', SETTINGS] = (200, {'backup_setting': 'off', 'backup_soc': '30', 'auto_charge': '0'})
+    for minutes in range(0, 30, 5):
+        rig.run(replace(CHARGE, max_soc=60 + minutes), 300, 60)
+    assert unconfirmed(caplog) == 1
+
+
+def test_a_block_that_is_no_longer_shown_is_reported_after_a_while_and_each_time_anew(rig, caplog):
+    rig.wait(HOLD)
+    for reported in (1, 2):
+        rig.server.answers['POST', SETTINGS] = (200, {'backup_setting': 'off', 'backup_soc': '30', 'auto_charge': '0'})
+        rig.run(HOLD, 1140, 60)
+        assert unconfirmed(caplog) == reported - 1
+        rig.run(HOLD, 240, 60)
+        assert unconfirmed(caplog) == reported
+        rig.server.answers.clear()
+        rig.run(HOLD, 300, 60)
+
+
+@pytest.mark.parametrize('first', [True, False])
+def test_refusals_count_anew_after_somebody_else_has_set_the_battery(rig, caplog, first):
+    if first:
+        rig.wait(HOLD)
+        rig.server.answers['PUT', SETTINGS] = REFUSED
+        rig.run(FREE, 100)
+        rig.server.answers.clear()
+        rig.server.settings = (1, 60, 0)
+        assert rig.fails(HOLD, 120).reason == 'settings_changed'
+    before = unconfirmed(caplog)
+    rig.wait(HOLD)
+    rig.server.answers['PUT', SETTINGS] = REFUSED
+    rig.run(FREE, 10)
+    assert unconfirmed(caplog) == before
+
+
+def test_own_settings_that_are_refused_again_and_again_are_reported_once(rig, caplog):
+    rig.wait(HOLD)
+    rig.server.answers['PUT', SETTINGS] = REFUSED
+    rig.run(FREE, 20)
+    assert unconfirmed(caplog) == 0
+    rig.run(FREE, 1200)
+    assert unconfirmed(caplog) == 1 and rig.server.settings == BLOCKED
+    rig.server.answers.clear()
+    rig.run(FREE, 600)
+    assert rig.server.settings == OWN and rig.driver.limits_held is False
+
+
+def test_an_unconfirmed_charge_is_not_sent_again_when_a_block_is_due(rig):
+    rig.server.fixed = POWER
+    rig.run(CHARGE, 60)
+    rig.server.answers['POST', SETTINGS] = (200, {'backup_setting': 'off', 'backup_soc': '30', 'auto_charge': '0'})
+    rig.advance(plugin.SHOWN_S)
+    rig.driver.read({}, NOW)
+    written = len(rig.server.writes)
+    rig.apply(HOLD)
+    assert rig.server.writes[written:] == [BLOCKED]
+
+
 def test_every_command_is_sent_again_a_few_times(rig):
     rig.run(CHARGE, 60)
     rig.server.answers['POST', SETTINGS] = (200, {'backup_setting': 'on', 'backup_soc': '90', 'auto_charge': '1'})
@@ -472,9 +523,21 @@ def test_a_block_left_behind_is_not_taken_for_own_settings(rig, command, found):
     assert rig.run(HOLD, 10) == [(5, BLOCKED)]
 
 
-def test_an_incomplete_note_of_the_own_settings_is_not_written_back(rig):
-    rig.driver.hold_limits(True, {'backupmode': 0})
-    assert rig.fails(FREE).reason == 'own_settings_unknown' and rig.server.writes == []
+@pytest.mark.parametrize('note', [{}, {'backupmode': 0}])
+@pytest.mark.parametrize('left', [BLOCKED, CHARGING])
+def test_an_incomplete_note_of_the_own_settings_changes_nothing_until_the_user_has_set_them(rig, note, left):
+    rig.driver.hold_limits(True, note)
+    rig.server.settings = left
+    for _ in range(2):
+        assert rig.fails(FREE).reason == rig.fails(HOLD).reason == 'own_settings_unknown'
+        with pytest.raises(plugin.LGESSError):
+            rig.driver.release({})
+        assert rig.server.writes == [] and rig.driver.limits_held
+        rig.restart()
+    rig.server.settings = (1, 20, 0)
+    assert rig.wait(HOLD) == [(60, BLOCKED)]
+    rig.driver.release({})
+    assert rig.server.settings == (1, 20, 0)
 
 
 @pytest.mark.parametrize('shown,known', [
@@ -525,6 +588,17 @@ def test_however_often_the_plan_changes_the_writes_of_a_day_stay_few(rig):
     for step in range(86400 // 300):
         rig.cycle(commands[step % len(commands)], 300)
     assert 48 <= len(rig.server.writes) <= 97
+
+
+@pytest.mark.parametrize('cycle', [2.6, 11])
+def test_control_does_the_same_whatever_its_cycle(rig, cycle):
+    rig.server.sleepy, written = True, []
+    for command, seconds in ((HOLD, 60), (CHARGE, 1900), (HOLD, 60), (FREE, 900)):
+        for _ in range(int(seconds / cycle)):
+            rig.cycle(command, cycle)
+        written, before = rig.server.writes[:], len(written)
+        assert written[before:] == {HOLD: [BLOCKED], CHARGE: [CHARGING], FREE: [OWN, PULSE, OWN]}[command]
+    assert rig.server.battery == -800
 
 
 def test_the_settings_are_read_once_a_minute_and_the_software_once(rig):
@@ -585,6 +659,96 @@ def test_a_charge_without_effect_is_given_up(rig, watts, soc, gives_up):
                         else [{None}] * (plugin.ATTEMPTS + 1))
 
 
+@pytest.mark.parametrize('command', [HOLD, FREE])
+@pytest.mark.parametrize('late', [0, 90])
+def test_a_charge_that_does_not_end_is_reported(rig, command, late):
+    rig.server.late = late
+    rig.run(CHARGE, plugin.CHANGE_S + 60, 60)
+    rig.server.deaf = True
+    assert [settings for _, settings in rig.run(command, plugin.EFFECT_S)] == [BLOCKED if command is HOLD else OWN]
+    failure = rig.fails(command, 120)
+    assert failure.reason == 'readback_mismatch' and brief_device_failure(failure)
+    rig.driver.release({})
+    assert rig.server.writes[-1] == OWN and rig.server.settings == CHARGING
+    # The release goes on until the device follows.
+    rig.server.deaf = False
+    for _ in range(160):
+        rig.advance(CYCLE_S)
+        rig.driver.read({}, NOW)
+    assert rig.server.settings == OWN and rig.driver.limits_held is False
+
+
+@pytest.mark.parametrize('command', [HOLD, FREE])
+def test_a_grid_power_that_is_missing_now_and_then_does_not_hide_a_charge_that_does_not_end(rig, command):
+    rig.run(CHARGE, plugin.CHANGE_S + 60, 60)
+    rig.server.deaf, start = True, rig.now
+    with pytest.raises(plugin.LGESSError) as failure:
+        for cycle in range(40):
+            rig.server.statistics = {'grid_power': None} if cycle % 2 else {}
+            rig.cycle(command, 10)
+    assert failure.value.reason == 'readback_mismatch' and rig.now - start < 200
+
+
+def test_the_own_settings_may_charge_from_the_grid(rig):
+    rig.server.settings = (1, 95, 1)
+    rig.wait(HOLD)
+    assert rig.wait(FREE) == [(60, (1, 95, 1))]
+    # Or once they are confirmed, e.g. a mode for the winter.
+    rig.server.settings, rig.server.fixed = (0, 30, 0), POWER
+    rig.run(FREE, 900)
+
+
+def test_confirmed_own_settings_are_the_affair_of_the_device(rig):
+    rig.run(HOLD, 5)
+    rig.run(FREE, plugin.SETTLE_S + 10)
+    # Confirmed, but remembered a while longer. Its own mode for the winter charges now, and the settings are unread.
+    rig.server.fixed = POWER
+    rig.server.answers['POST', SETTINGS] = 'lost'
+    assert rig.run(FREE, 160) == [] and rig.driver.limits_held
+
+
+def test_a_block_does_not_end_the_charge_from_pv(rig):
+    rig.server.solar = 3000
+    rig.run(HOLD, 2 * plugin.EFFECT_S)
+    assert rig.server.battery == 3000 - rig.server.house
+
+
+@pytest.mark.parametrize('gap', [{'bat_user_soc': ''}, {'bat_user_soc': '255'}, {'batconv_power': None}])
+def test_a_value_that_is_missing_now_and_then_does_not_hide_that_a_charge_has_no_effect(rig, gap):
+    rig.server.fixed, outcomes = 0, set()
+    for cycle in range(40):
+        rig.server.statistics = gap if cycle % 2 else {}
+        outcomes.add(rig.cycle(CHARGE, 10))
+    assert outcomes == {None, 'refused'}
+
+
+def test_without_a_present_measurement_nothing_is_reported(rig):
+    rig.run(HOLD, 5)
+    rig.server.fixed = -800
+    rig.run(HOLD, plugin.EFFECT_S - 20)
+    rig.server.statistics, rig.server.fixed = {'batconv_power': None}, 0
+    rig.run(HOLD, 300)
+    rig.server.statistics = {}
+    rig.run(HOLD, 300)
+
+
+@pytest.mark.parametrize('gap', [{'bat_user_soc': ''}, {'batconv_power': None}, {'grid_power': None}])
+def test_a_value_that_is_missing_now_and_then_does_not_hide_that_the_battery_discharges(rig, gap):
+    rig.run(HOLD, 5)
+    rig.server.fixed = -800
+    with pytest.raises(plugin.LGESSError) as failure:
+        for cycle in range(40):
+            rig.server.statistics = gap if cycle % 2 else {}
+            rig.cycle(HOLD, 10)
+    assert failure.value.reason == 'readback_mismatch' and rig.now < 1300
+
+
+def test_a_discharge_near_the_target_of_a_charge_is_a_failure(rig):
+    rig.server.soc, rig.server.fixed = 88, -800
+    outcomes = {rig.cycle(CHARGE) for _ in range(0, plugin.START_S + 60, CYCLE_S)}
+    assert outcomes == {None, 'refused'}
+
+
 def test_a_battery_in_standby_is_woken_by_a_short_charge_or_the_user_is_told(rig, caplog):
     server = rig.server
     server.sleepy = True
@@ -596,6 +760,36 @@ def test_a_battery_in_standby_is_woken_by_a_short_charge_or_the_user_is_told(rig
     rig.wait(HOLD)
     assert rig.wait(FREE) == [(60, OWN)] and server.battery == 0
     assert caplog.text.count('battery_standby') == 1
+
+
+@pytest.mark.parametrize('gap', [{'bat_user_soc': ''}, {'grid_power': None}])
+def test_a_value_that_is_missing_now_and_then_does_not_hide_a_standby(rig, gap):
+    rig.server.sleepy = True
+    rig.wait(HOLD)
+    for cycle in range(90):
+        rig.server.statistics = gap if cycle % 2 else {}
+        rig.cycle(FREE, 10)
+    assert PULSE in rig.server.writes
+
+
+def test_a_standby_after_a_charge_that_ended_late_is_found(rig):
+    rig.server.sleepy = True
+    rig.wait(HOLD)
+    rig.server.fixed = POWER
+    rig.run(FREE, 60)
+    rig.server.fixed = None
+    rig.run(FREE, 900)
+    assert PULSE in rig.server.writes
+
+
+def test_a_long_standby_does_not_count_against_the_charge_after_it(rig):
+    rig.server.sleepy = True
+    rig.wait(HOLD)
+    # The device goes on showing the block, so nothing wakes the battery.
+    rig.server.answers['POST', SETTINGS] = (200, {'backup_setting': 'on', 'backup_soc': '100', 'auto_charge': '0'})
+    rig.wait(FREE)
+    rig.server.late = 60
+    assert {rig.cycle(CHARGE) for _ in range(3)} == {None}
 
 
 def test_a_battery_that_may_still_be_blocked_is_not_woken(rig, caplog):
@@ -795,6 +989,40 @@ def test_settings_changed_by_another_control_end_the_own_one_and_stay(rig, comma
     assert rig.server.settings == settings
 
 
+@pytest.mark.parametrize('command', [HOLD, CHARGE, FREE, 'release'])
+def test_settings_changed_while_home_assistant_was_off_are_not_overwritten(rig, command):
+    rig.run(HOLD, 60)
+    rig.server.settings = (1, 60, 1)
+    rig.restart()
+    reasons = []
+    for _ in range(6):
+        rig.advance(CYCLE_S)
+        try:
+            rig.driver.release({}) if command == 'release' else rig.driver.apply(command, {})
+        except GridChargeUnavailable:
+            pytest.fail('a hold would follow')
+        except OSError as error:
+            reasons.append((error.reason, brief_device_failure(error)))
+            if error.reason == 'settings_changed':
+                break
+    # The device may still be taking the last command; for that a few cycles are enough.
+    assert {('device_api_error', True)} <= {*reasons} <= {('device_api_error', True), ('settings_changed', False)}
+    assert rig.server.writes == [BLOCKED] and rig.driver.limits_held is False
+
+
+@pytest.mark.parametrize('version,statistics,reason', [
+    ('10.05.7429', {}, 'firmware_too_old'),
+    (None, {**dict.fromkeys(POWERS), 'pcs_pv_total_power': 12}, 'device_unsupported')])
+def test_after_a_restart_the_release_writes_nothing_to_a_device_of_another_kind(rig, version, statistics, reason):
+    rig.run(HOLD, 60)
+    rig.restart()
+    rig.server.version, rig.server.statistics = version, statistics
+    for _ in range(2):
+        with pytest.raises(plugin.LGESSError) as failure:
+            rig.driver.release({})
+        assert failure.value.reason == reason and rig.server.writes == [BLOCKED] and rig.driver.limits_held
+
+
 @pytest.mark.parametrize('command', [CHARGE, FREE, 'release'])
 def test_settings_changed_just_before_a_command_are_not_overwritten(rig, command):
     rig.wait(HOLD)
@@ -820,6 +1048,82 @@ def test_settings_the_device_takes_one_after_the_other_are_no_other_control(rig)
     assert rig.run(HOLD, 100) == []
     rig.driver.release({})
     assert rig.server.settings == OWN and rig.driver.limits_held
+
+
+@pytest.mark.parametrize('command,between', [(FREE, (0, 100, 0)), (CHARGE, (1, 100, 1))])
+def test_settings_the_device_is_still_taking_after_a_lost_answer_are_no_other_control(rig, command, between):
+    rig.wait(HOLD)
+    rig.server.answers['PUT', SETTINGS] = ['done']
+    rig.fails(command)
+    reserve, level, charge = between
+    rig.server.answers['POST', SETTINGS] = (200, {'backup_setting': 'on' if reserve else 'off',
+                                                  'backup_soc': str(level), 'auto_charge': str(charge)})
+    rig.run(command, 100)
+    rig.server.answers.clear()
+    rig.wait(command)
+    rig.driver.release({})
+    assert rig.server.settings == OWN
+
+
+def test_the_notice_ends_when_somebody_else_has_set_the_battery(rig, caplog):
+    for reported in (1, 2):
+        rig.run(HOLD, 60)
+        rig.server.deaf = True
+        rig.driver.release({})
+        for minute in range(40):
+            rig.advance(60)
+            rig.driver.read({}, NOW)
+            assert minute > 15 or unconfirmed(caplog) == reported - 1
+        assert unconfirmed(caplog) == reported
+        rig.server.settings, rig.server.deaf = (1, 40 + reported, 0), False
+        rig.advance(60)
+        rig.driver.read({}, NOW)
+        assert rig.driver.limits_held is False
+
+
+def test_settings_changed_while_the_own_ones_are_sent_again_stay(rig):
+    rig.run(HOLD, 300, 60)
+    rig.server.deaf = True
+    rig.driver.release({})
+    rig.advance(plugin.SHOWN_S)
+    blocked, other = ((200, {'backup_setting': 'on', 'backup_soc': level, 'auto_charge': '0'})
+                      for level in ('100', '45'))
+    rig.server.settings, rig.server.deaf = (1, 45, 0), False
+    rig.server.answers['POST', SETTINGS] = [blocked, other, other]
+    rig.driver.read({}, NOW)
+    for _ in range(10):
+        rig.advance(60)
+        rig.driver.read({}, NOW)
+    assert rig.server.writes == [BLOCKED, OWN] and rig.driver.limits_held is False
+
+
+def test_settings_changed_while_a_block_is_sent_again_stay(rig):
+    rig.wait(HOLD)
+    own, other = ((200, {'backup_setting': mode, 'backup_soc': level, 'auto_charge': '0'})
+                  for mode, level in (('off', '30'), ('on', '45')))
+    rig.server.answers['POST', SETTINGS] = [own, other, other]
+    assert rig.fails(HOLD, 120).reason == 'settings_changed' and rig.server.writes == [BLOCKED]
+
+
+def test_a_refused_target_is_not_remembered_as_an_own_one(rig):
+    rig.run(CHARGE, 5)
+    rig.server.answers['PUT', SETTINGS] = [REFUSED]
+    assert rig.cycle(replace(CHARGE, max_soc=70)) == 'refused'
+    assert 70 not in rig.driver.held_settings.values()
+    # Somebody else charges up to it.
+    rig.run(HOLD, 180, 60)
+    rig.server.settings = (1, 70, 1)
+    assert rig.fails(HOLD, 120).reason == 'settings_changed'
+
+
+def test_a_first_command_that_is_refused_leaves_nothing_to_give_back(rig):
+    rig.server.answers['PUT', SETTINGS] = REFUSED
+    rig.fails(HOLD)
+    assert rig.driver.limits_held is False
+    rig.server.settings = (1, 60, 0)
+    rig.server.answers.clear()
+    rig.driver.release({})
+    assert rig.server.writes == []
 
 
 def test_one_wrong_answer_is_no_other_control(rig):
@@ -855,7 +1159,7 @@ def test_whatever_happens_the_battery_can_discharge_after_the_release(rig, seed)
                 (HOME, ['lost', (200, {'statistics': dict.fromkeys(POWERS, '0'), 'direction': {}})]),
                 (LOGIN, ['lost'])])
             server.answers[key] = [chance.choice(answers)]
-        rig.advance(chance.choice([5, 5, 30, 130, 700, 1900]))
+        rig.advance(chance.choice([2.6, 5, 11, 30, 130, 700, 1900]))
         command = chance.choice(commands)
         try:
             if command == 'restart':
@@ -898,6 +1202,25 @@ def test_an_older_device_software_is_only_read(rig, version):
     # After an update control may start.
     rig.server.version = '10.05.8001'
     assert [settings for _, settings in rig.run(HOLD, 10)] == [BLOCKED]
+
+
+@pytest.mark.parametrize('operation,fault', [
+    ({}, {'pcs_status': 'pcs_fault'}), ({'status': 'stop', 'mode': '1'}, {}), ({'status': 'start', 'mode': '0'}, None)])
+def test_a_device_with_a_fault_or_stopped_gets_no_new_commands(rig, operation, fault):
+    rig.run(HOLD, 5)
+    normal = rig.server.operation, rig.server.fault
+    rig.server.operation, rig.server.fault = operation, fault
+    rig.advance(60)
+    for command in (CHARGE, FREE, HOLD):
+        failure = rig.fails(command)
+        assert failure.reason == 'device_fault' and pauses_control(failure) and failure.reason in COMMAND_REASONS
+    assert rig.server.writes == [BLOCKED] and rig.driver.read({}, NOW).soc == 50.5
+    # The settings it had are given back all the same.
+    rig.driver.release({})
+    assert rig.server.settings == OWN
+    for rig.server.operation, rig.server.fault in (normal, (None, None), ({}, {'pcs_status': ''})):
+        assert rig.wait(HOLD) == [(60, BLOCKED)]
+        rig.driver.release({})
 
 
 def test_without_the_control_switch_nothing_is_written():

@@ -55,7 +55,7 @@ SWITCH = {'off':0,'on':1,'0':0,'1':1}
 CHARGED = ('charged_to', 'charged_before')
 # With the whole battery as reserve it is not discharged, and the reserve is never near the state of charge: there the
 # device goes to standby and may stay in it.
-BLOCKED = (1, 100, 0)
+BLOCKED, PULSE = (1, 100, 0), (1, 100, 1)
 # Battery settings are changed by commands only since 10.05.7430; the last number counts.
 FIRMWARE, FIRST_FIRMWARE = re.compile(r'\.(\d{4})$'), 7430
 
@@ -63,18 +63,20 @@ FIRMWARE, FIRST_FIRMWARE = re.compile(r'\.(\d{4})$'), 7430
 OWN, HOLD, CHARGE, WAKE = 'own', 'hold', 'charge', 'wake'
 # The settings may lie in memory that wears out: a block is ended or a charge started only this often.
 CHANGE_S = 1800
-# The settings are compared with those sent this often, first after SETTLE_S. The device may go on showing earlier ones
-# for SHOWN_S.
-CHECK_S, SETTLE_S, SHOWN_S = 60, 120, 300
+# The settings are compared with those sent this often, first after SETTLE_S: until then the device may be taking them
+# one after the other, after a restart for START_SETTLE_S. It may go on showing earlier ones for SHOWN_S.
+CHECK_S, SETTLE_S, START_SETTLE_S, SHOWN_S = 60, 120, 20, 300
 # Settings that are acknowledged but not shown are sent again this often, then while control is on only after LATE_S.
-REPEATS, LATE_S = 3, 21600
-# After the release: a notice when the settings cannot be read for this long.
+# There is a notice when none have been confirmed for UNCONFIRMED_S, however often they were changed.
+REPEATS, LATE_S, UNCONFIRMED_S = 3, 21600, 1200
+# After the release: a notice when they are still not confirmed after this long because they cannot be read.
 UNREAD_S = 1800
 # The settings the device had are given back again this much later after each refusal.
 REFUSED_STEP_S, REFUSED_MOST_S = 10, 60
 # The entered discharging power counts as reached within this much; also the least power that counts as charging.
 STEP_W = 100
-# The battery has to follow: no discharge while it is blocked, some charge while it takes power from the grid.
+# The battery has to follow: no discharge while it is blocked, some charge while it is charged from the grid, and no
+# power from the grid afterwards.
 EFFECT_MARGIN_W, EFFECT_S, START_S = 300, 120, 300
 # Near the end of a charge the device takes little power.
 NEAR_SOC = 5
@@ -171,17 +173,22 @@ class LGConnection:
         raise DeviceReadError('The device does not keep the session')
 
     def home(self):
-        """Statistics and directions of the energy flow."""
+        """Statistics and directions of the energy flow, and whether the device is stopped or reports a fault."""
         _,answer=self.ask('POST',HOME)
         statistics,directions=answer.get('statistics'),answer.get('direction')
         if not isinstance(statistics,dict) or not isinstance(directions,dict):
             raise DeviceReadError('LG ESS gives no measurements')
+        if not statistics: raise DeviceReadError('Empty measurements')
         # The Home 15 has other fields, with numbers in steps of 100 W.
         if not any(isinstance(statistics.get(key),str) for key in POWERS):
             raise LGESSError('Expected an LG ESS Home 8 or Home 10','device_unsupported')
         # A house always draws some power: without any the answer is empty.
         if not any(number(statistics.get(key)) for key in (*POWERS,SOC)): raise DeviceReadError('Empty measurements')
-        return statistics,directions
+        operation,fault=(value if isinstance(value,dict) else {}
+                         for value in map(answer.get,('operation','pcs_fault')))
+        faulty=(operation.get('status')=='stop' or operation.get('mode')=='0'
+                or fault.get('pcs_status') not in (None,'','pcs_ok'))
+        return statistics,directions,faulty
 
     def battery_settings(self):
         """The battery settings as whole numbers in the order of ``KEYS``."""
@@ -238,23 +245,26 @@ class LGESS(BatteryDriver):
         self.grid_charge=self.enabled and values['grid_charge_supported']
         self.measurement_keys=BatteryDriver.measurement_keys+('solar','inverter_ac')+(
             ('grid','house_total') if values['grid_meter_enabled'] else ())
-        # The last answer (statistics, directions) with its time, and when it was asked for.
+        # The last answer (statistics, directions, fault) with its time, and when it was asked for.
         self.answer=self.asked_at=None
-        # Whether the device software and the settings found allow the control, since it was taken over.
-        self.prepared=False
-        # State and settings the device has acknowledged (None: not known), and when; the last change but a block.
-        self.state=self.sent=self.sent_at=self.loosened_at=None
-        # The last command that was not the own settings; one from before a restart may be only seconds old.
-        self.commanded_at=monotonic()
-        # When the settings were compared last, since when they cannot be read, and how often they were sent again.
-        self.checked_at=0
-        self.unread_since=None
-        self.repeats=0
+        # Whether the device takes battery settings, and whether those found allow the control since it was taken over.
+        self.eligible=self.prepared=False
+        # State and settings the device has acknowledged (None: not known), and the last change but a block.
+        self.state=self.sent=self.loosened_at=None
+        # Since when nothing that was sent has been confirmed, and whether it has to be sent again.
+        self.open_since=None
+        self.again=False
+        # The last command it may have received, and the last that was not the own settings; before a restart there may
+        # have been one only seconds ago.
+        self.sent_at=self.commanded_at=monotonic()
+        # When the settings were compared last, and how often they were sent again.
+        self.checked_at=self.repeats=0
         # How often the own settings were refused since they were taken last.
         self.refusals=0
-        # Since when the battery does something else than commanded, and whether it was blocked before.
-        self.deviating_since=None
-        self.rested=False
+        # What the battery does against the command ('acts' or 'rests') and since when, whether the last measurements
+        # tell; whether it was blocked before.
+        self.deviation=None
+        self.measured=self.rested=False
         self.standby_soc=100
         # Charges without effect in a row, and when the next one may start.
         self.failures=0
@@ -292,7 +302,7 @@ class LGESS(BatteryDriver):
 
     def _signed(self,key,negative,positive):
         """A power whose direction is given apart; without one, or with both at once, it is no reading."""
-        statistics,directions,_=self.answer
+        statistics,directions=self.answer[:2]
         value=bounded(number(statistics.get(key)),0,1000000)
         less,more=flag(directions,negative),flag(directions,positive)
         if value is None or less and more: return None
@@ -301,13 +311,13 @@ class LGESS(BatteryDriver):
 
     def _flow(self):
         """State of charge, battery power (charging positive) and grid power (import positive)."""
-        return (number(self.answer[0].get(SOC)),
+        return (bounded(number(self.answer[0].get(SOC)),0,100),
                 self._signed(BATTERY,'is_battery_discharging_','is_battery_charging_'),
                 self._signed(GRID,'is_grid_selling_','is_grid_buying_'))
 
     def _read(self,states,now):
         self._refresh(now)
-        statistics,_,stamp=self.answer
+        statistics,stamp=self.answer[0],self.answer[-1]
         soc,watts,grid=self._flow()
         solar,house=(bounded(number(statistics.get(key)),0,1000000) for key in (PV,HOUSE))
         # The device reports no AC power: it is what the house does not take from the grid.
@@ -322,24 +332,35 @@ class LGESS(BatteryDriver):
     # Checking what the device does
 
     def _watch(self,now):
-        """Note since when the battery does something else than commanded."""
+        """Note since when the battery does something else than commanded; without a value it needs nothing changes."""
         soc,watts,grid=self._flow()
-        deviates=False
-        if None not in (soc,watts):
-            if self.state==HOLD: deviates=watts<=-EFFECT_MARGIN_W
-            elif self.state==CHARGE:
-                if watts>=STEP_W: self.failures=0
-                else: deviates=soc<self.sent[1]-NEAR_SOC
-            elif self.rested and self.state in (OWN,None):
-                if abs(watts)>=STEP_W: self.rested=False
-                else: deviates=grid is not None and grid>=EFFECT_MARGIN_W and soc>=self.standby_soc
-        if not deviates: self.deviating_since=None
-        elif self.deviating_since is None: self.deviating_since=now
+        self.measured=watts is not None
+        if watts is None: return
+        kind=None
+        # The own settings may charge from the grid themselves, or be changed to that once they are confirmed.
+        ended=self.state==HOLD or self.state==OWN and self.open_since is not None and not self.sent[2]
+        if ended and watts>=EFFECT_MARGIN_W:
+            if grid is None: self.measured=False
+            elif grid>=EFFECT_MARGIN_W: kind='acts'
+        elif self.state==HOLD:
+            if watts<=-EFFECT_MARGIN_W: kind='acts'
+        elif self.state==CHARGE:
+            if watts>=STEP_W: self.failures=0
+            elif watts<=-EFFECT_MARGIN_W: kind='rests'
+            elif soc is None: self.measured=False
+            elif soc<self.sent[1]-NEAR_SOC: kind='rests'
+        elif self.rested and self.state in (OWN,None):
+            if abs(watts)>=STEP_W: self.rested=False
+            elif None in (soc,grid): self.measured=False
+            elif grid>=EFFECT_MARGIN_W and soc>=self.standby_soc: kind='rests'
+        if not self.measured: return
+        if kind is None: self.deviation=None
+        elif self.deviation is None or self.deviation[0]!=kind: self.deviation=(kind,now)
 
-    def _deviates(self,seconds,*states):
-        """True when the battery has not done what it should in one of these states for this long."""
-        return (self.state in states and self.deviating_since is not None
-                and monotonic()-self.deviating_since>=seconds)
+    def _deviates(self,seconds,kind,*states):
+        """True when the battery has done this against the command in one of these states for this long."""
+        return (self.state in states and self.measured and self.deviation is not None and self.deviation[0]==kind
+                and monotonic()-self.deviation[1]>=seconds)
 
     def _shown(self):
         """The battery settings if they are the own ones or of this plugin; None if something else has set them."""
@@ -351,24 +372,27 @@ class LGESS(BatteryDriver):
         return None
 
     def _compare(self,now):
-        """What the device shows: True for the settings sent last, False for earlier ones, which are then sent again,
-        'changed' for those of something else; None when it is too soon to say."""
-        if now-self.checked_at<CHECK_S or now-self.commanded_at<SETTLE_S: return None
+        """What the device shows: True for the settings sent last, False for earlier ones, 'changed' for those of
+        something else; None when it is too soon to say. ``again`` tells whether they have to be sent once more."""
+        if now-self.checked_at<CHECK_S or now-self.sent_at<SETTLE_S: return None
         shown=self._shown()
         self.checked_at=now
         if shown is None: return 'changed'
         # Whether a charge goes on is seen at the battery; the device may end it by itself.
         confirmed=shown==self.sent or self.state==CHARGE and shown[:2]==self.sent[:2]
+        if confirmed:
+            self.open_since=None
+            # As long as the device refuses the own settings, a block it shows does not end the notice.
+            if not self.refusals: self._note(False)
+            return True
+        if self.open_since is None: self.open_since=now  # Shown once, but not any more.
+        if now-self.open_since>=UNCONFIRMED_S: self._note(True)
         late=now-self.sent_at
-        if confirmed: self._note(False)
-        elif late>=SHOWN_S:
-            again=self.repeats<REPEATS
-            if not again: self._note(True)
+        if late>=SHOWN_S:
             # After the release only these few times: the user may set the same by now.
-            if again or self.state!=OWN and late>=LATE_S:
-                self.repeats+=again
-                self._send(self.state,self.sent)
-        return confirmed
+            self.again=self.repeats<REPEATS or self.state!=OWN and late>=LATE_S
+            self.repeats+=self.repeats<REPEATS
+        return False
 
     def _note(self,failing):
         """One notice while the settings stay unconfirmed; it ends when they are confirmed."""
@@ -380,71 +404,94 @@ class LGESS(BatteryDriver):
 
     def _check_settings(self,now):
         """Refuse to go on when something else has changed the settings in effect."""
-        if self.state not in (HOLD,CHARGE): return
-        try: shown=self._compare(now)
-        except LGESSError:
-            # Refused when they were sent again; whether the battery follows all the same is checked anyway. Any other
-            # reason shows with the next measurements.
-            return
-        if shown=='changed': self._lost()
+        if self.state in (HOLD,CHARGE) and self._compare(now)=='changed': self._lost()
+
+    def _forget(self):
+        """Nothing is left to be given back, and nothing to be confirmed."""
+        self.state=self.open_since=None
+        self.refusals=0
+        self.hold_limits(False)
+        self._note(False)
 
     def _lost(self):
-        """These are the settings of the user or of another control now: nothing is left to be given back."""
-        self.state=None
-        self.hold_limits(False)
+        """These are the settings of the user or of another control now."""
+        self._forget()
         raise LGESSError('Something else has changed the battery settings','settings_changed')
 
     def _confirm_own(self,now):
         """Forget the own settings once the device shows them again, or others the user has chosen meanwhile."""
         try:
             confirmed=self._compare(now)
-            self.unread_since=None
+            if self.again: self._send(OWN)
         except OSError:
+            if self.limits_held is False: return  # Changed by something else just now.
             # The measurements are complete; the settings are compared again later.
             self.state,confirmed=OWN,None
-            if self.unread_since is None: self.unread_since=now
-            elif now-self.unread_since>=UNREAD_S: self._note(True)
+            if self.open_since is not None and now-self.open_since>=UNREAD_S: self._note(True)
         # What was sent last may not be shown yet: the own settings can also be those from before the last command.
-        if confirmed=='changed' or confirmed and now-self.commanded_at>=SHOWN_S:
-            self.hold_limits(False)
-            self.state=None
+        if confirmed=='changed' or confirmed and now-self.commanded_at>=SHOWN_S: self._forget()
 
     # Writing
 
+    def _check_device(self):
+        """Before anything is written, also by a release: today another device may have this address."""
+        if self.eligible: return
+        if self.answer is None: self._refresh(datetime.now(timezone.utc))
+        if not self.connection.controllable():
+            raise LGESSError('The device software takes no battery settings','firmware_too_old')
+        self.eligible=True
+
     def _own(self):
         """The settings of the device without this plugin."""
-        if self.limits_held:
-            own=tuple(self.held_settings.get(key) for key in KEYS)
-        else:
-            own=self.connection.battery_settings()
-            if self.connection.battery_settings()!=own: raise DeviceReadError('The battery settings change')
-            # A whole battery in reserve was left behind, e.g. by another control or under another address. Without a
-            # readable note a charge may be one of this plugin as well.
-            if own[0] and (own[1]==100 or own[2] and self.limits_held is None): own=(None,)
-        if None in own: raise LGESSError('The own settings of the device are not known','own_settings_unknown')
+        noted=tuple(self.held_settings.get(key) for key in KEYS)
+        if None not in noted: return noted
+        own=self.connection.battery_settings()
+        if self.connection.battery_settings()!=own: raise DeviceReadError('The battery settings change')
+        # A whole battery in reserve was left behind, e.g. by another control or under another address. Without a
+        # readable note a charge may be one of this plugin as well.
+        if own[0] and (own[1]==100 or own[2] and self.limits_held is not False):
+            raise LGESSError('The own settings of the device are not known','own_settings_unknown')
         return own
 
     def _remember(self,charge_to=None):
         """Keep the own settings of the device, also across a restart, before a command changes them."""
         own=self._own()
-        # The last look may be a minute old.
-        if monotonic()-self.commanded_at>=SETTLE_S and self._shown() is None: self._lost()
+        # The last look may be a minute old, or from before a restart.
+        settled=monotonic()-self.sent_at>=(SETTLE_S if self.sent else START_SETTLE_S)
+        if (settled or not self.sent) and self._shown() is None:
+            if settled: self._lost()
+            raise DeviceReadError('The battery settings change')
         targets=[self.held_settings.get(key) for key in CHARGED]
         if charge_to not in (None,targets[0]): targets=[charge_to,targets[0]]
         self.hold_limits(True,{key:value for key,value in zip((*KEYS,*CHARGED),(*own,*targets)) if value is not None})
         self.standby_soc=max(STANDBY_SOC,own[0]*own[1]+RESERVE_MARGIN)
         return own
 
-    def _send(self,state,settings):
-        """Send a command; without an answer the state is not known, after a refusal it is the one before."""
-        before,self.state=self.state,None
-        if state!=before: self.deviating_since=None
+    def _send(self,state,settings=None):
+        """The only way to write: these battery settings, or the own ones of the device.
+
+        Without an answer the state is not known afterwards; after a refusal everything is as before."""
+        before,held,noted=self.state,self.limits_held,self.held_settings
+        own=self._remember(settings[1] if settings and settings[2] else None)
+        settings=settings or own
+        self.state,self.again=None,False
+        if state!=before: self.deviation=None
         try: self.connection.command(settings)
         except LGESSError as error:
-            if error.reason=='settings_refused': self.state=before
+            if error.reason=='settings_refused':
+                self.state=before
+                self.hold_limits(bool(held),noted)
+            raise
+        except OSError:
+            self._taken(state)
             raise
         self.state,self.sent=state,settings
+        self._taken(state)
+
+    def _taken(self,state):
+        """The device has these settings now, or may have them."""
         self.sent_at=monotonic()
+        if self.open_since is None: self.open_since=self.sent_at
         if state!=OWN: self.commanded_at=self.sent_at
 
     def _too_soon(self,now):
@@ -452,30 +499,34 @@ class LGESS(BatteryDriver):
 
     def _change(self,state,settings):
         """Block the battery or charge it."""
-        if self.state==state and self.sent==settings: return
-        self._remember(settings[1] if state==CHARGE else None)
-        self._send(state,settings)
+        same=self.state==state and self.sent==settings
+        if same and not self.again: return
+        try: self._send(state,settings)
+        except LGESSError as error:
+            if not same or error.reason!='settings_refused': raise
+            # Acknowledged before, but neither shown nor taken again: it stays unconfirmed. Whether the battery follows
+            # is checked anyway.
+            return
+        if same: return
         self.repeats=0
         if state!=HOLD: self.loosened_at=self.sent_at
 
     def _give_back(self):
         """Write back the own settings; without a command of this plugin nothing is written."""
         if self.limits_held is False or self.state==OWN: return
-        own,woken=self._remember(),self.state==WAKE
-        self._send(OWN,own)
+        woken=self.state==WAKE
+        self._send(OWN)
         self.repeats=self.refusals=0
         self.loosened_at=self.sent_at
         self.rested=not woken
 
     def _wake(self):
         """End a standby with a short charge, or say that the user has to."""
-        self.deviating_since,self.rested=None,False
+        self.rested=False
         if self.grid_charge:
-            own=self._remember(100)
-            try: return self._send(WAKE,(1,100,1))
+            try: return self._send(WAKE,PULSE)
             except LGESSError as error:
                 if error.reason!='settings_refused': raise
-                self.state,self.sent=OWN,own  # Nothing has changed.
         _LOGGER.warning('lg_ess battery_standby: the battery stays in standby after it was blocked; stop and start the '
                         'device in the app of LG')
 
@@ -491,7 +542,7 @@ class LGESS(BatteryDriver):
         # Less may be all that the grid connection allows; the device cannot charge with it.
         if round(command.charge_w)<round(self.maximum[0]):
             self._refuse_charge('The device only charges with its full power')
-        if self._deviates(START_S,CHARGE):
+        if self._deviates(START_S,'rests',CHARGE):
             self.failures+=1
             self._refuse_charge('The battery does not follow the charging command')
         try: self._change(CHARGE,(1,100 if command.max_soc is None else round(command.max_soc),1))
@@ -503,23 +554,29 @@ class LGESS(BatteryDriver):
         """Leave the battery to the device with its own settings."""
         if self.state==WAKE and now-self.sent_at<WAKE_S: return
         # Not before the device shows its own settings again: until then it may still be blocked.
-        if self._deviates(STANDBY_S,None): return self._wake()
+        if self._deviates(STANDBY_S,'rests',None): return self._wake()
+        self._check_effect(OWN)
         try: self._give_back()
         except LGESSError as error:
             if error.reason!='settings_refused': raise
             # The battery stays blocked. Nothing was written, so the next attempt follows soon, then less often.
             self.refusals+=1
+            if self.refusals>=REPEATS: self._note(True)
             self.loosened_at=now-CHANGE_S+min(REFUSED_MOST_S,self.refusals*REFUSED_STEP_S)
             self._change(HOLD,BLOCKED)
+
+    def _check_effect(self,state):
+        if self._deviates(EFFECT_S,'acts',state):
+            raise LGESSError('The battery does not follow the battery settings','readback_mismatch')
 
     @plugin_operation('apply')
     def _apply(self,command,states):
         if command.mode=='grid_charge' and not self.grid_charge_available:
             raise GridChargeUnavailable('Charging from the grid is switched off, has no effect or has to wait')
         self._refresh(datetime.now(timezone.utc))
+        if self.answer[2]: raise LGESSError('The device is stopped or reports a fault','device_fault')
+        self._check_device()
         if not self.prepared:
-            if not self.connection.controllable():
-                raise LGESSError('The device software takes no battery settings','firmware_too_old')
             # A block that was found has to be known also when nothing is limited.
             self._own()
             self.prepared=True
@@ -532,13 +589,14 @@ class LGESS(BatteryDriver):
         waits=self.state in (HOLD,CHARGE) and self._too_soon(now)
         if discharge>0 and discharge>=needed-STEP_W and not waits: return self._regulate_itself(now)
         self._change(HOLD,BLOCKED)
-        if self._deviates(EFFECT_S,HOLD):
-            raise LGESSError('The battery discharges although it is blocked','readback_mismatch')
+        self._check_effect(HOLD)
 
     @plugin_operation('release')
     def _release(self,states):
         """Back to the own settings of the device, also when control is switched off by now."""
         self.prepared=False
+        if self.limits_held is False: return
+        self._check_device()
         try: self._give_back()
         except LGESSError as error:
             # What something else has set stays.

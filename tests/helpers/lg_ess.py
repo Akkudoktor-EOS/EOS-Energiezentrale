@@ -33,6 +33,7 @@ def server_context(name):
                    # Expired: the plugin compares the certificate only with the one it saw first.
                    .not_valid_after(now - timedelta(days=1)).sign(key, hashes.SHA256()))
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
     with TemporaryDirectory() as directory:
         path = Path(directory) / 'device.pem'
         path.write_bytes(certificate.public_bytes(serialization.Encoding.PEM) + key.private_bytes(
@@ -63,6 +64,8 @@ class Device(ThreadingHTTPServer):
         self.past = [(0, self.settings, self.battery)]
         # Changes of the statistics and the directions; None removes a field.
         self.statistics, self.directions = {}, {}
+        # Whether it runs and what it says about its power electronics.
+        self.operation, self.fault = {'status': 'start', 'mode': '1'}, {'pcs_status': 'pcs_ok'}
         # Path or (method, path) -> (HTTP status, body as bytes or JSON) instead of the normal answer, 'lost' without
         # an answer or 'done': a command carried out without one. A list is used up answer by answer.
         self.answers = {}
@@ -124,7 +127,7 @@ class Device(ThreadingHTTPServer):
         changed = {**{key: str(value) for key, value in statistics.items()}, **self.statistics}
         turned = {**{key: str(int(value)) for key, value in directions.items()}, **self.directions}
         return {'statistics': {key: value for key, value in changed.items() if value is not None}, 'direction': turned,
-                'operation': {'status': 'start', 'mode': '1'}, 'pcs_fault': {'pcs_status': 'pcs_ok'}}
+                'operation': self.operation, 'pcs_fault': self.fault}
 
 
 class Handler(BaseHTTPRequestHandler):
