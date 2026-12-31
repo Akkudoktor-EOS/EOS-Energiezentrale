@@ -668,7 +668,8 @@ class Storages(SubentryCase):
         self.assertEqual(shown['unit_id'][0].default(), 247)
         for sign in signs:
             self.assertIs(shown[sign][0].default, vol.UNDEFINED)
-        created = await flow.async_step_measurements({'host': '192.0.2.10', **signs})
+        with patch('socket.create_connection'):
+            created = await flow.async_step_measurements({'host': '192.0.2.10', **signs})
         self.assertEqual((created['type'], created['data']['plugin']), ('create_entry', 'koyoe_modbus'))
         self.assertEqual({key: created['data']['parameters'][key] for key in signs}, signs)
 
