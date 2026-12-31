@@ -10,12 +10,12 @@ from helpers.fronius_modbus import receive
 
 POWERS = {'battery_charge_power': 9000, 'battery_discharge_power': 9000}
 CONTROL = {'remote_control': True, **POWERS}
-MODE, UPPER, LOWER, GRID, SECOND = 1103, 1153, 1154, 6433, 1749
+MODE, UPPER, LOWER, GRID, SECOND, STATE = 1103, 1153, 1154, 6433, 1749, 1308
 # A made-up 10.0 NH3: registers on the wire, self-consumption, limits of the state of charge 10-100 %.
 HOLDINGS = {MODE: 2, UPPER: 10000, LOWER: 1000}
 NAME = 'KACO new energy', 'bp 10.0 NH3 M2'
 # First and last input register of the areas the device knows; the second battery is always there, but empty.
-INPUTS = ((1370, 1371), (1600, 1639), (1739, 1754))
+INPUTS = ((1300, 1311), (1370, 1371), (1600, 1639), (1739, 1754))
 CAPACITY_WH = 10000
 
 
@@ -78,7 +78,7 @@ class Inverter(socketserver.ThreadingMixIn, socketserver.TCPServer):
         packs = {1616: (self.soc, battery)}
         if self.second is not None:
             packs = {1616: (self.soc, battery / 2), SECOND: (self.second, battery / 2)}
-        values = dict(enumerate(self.signed(self.solar - battery), 1370))
+        values = {STATE: 1, **dict(enumerate(self.signed(self.solar - battery), 1370))}
         values.update(enumerate(self.signed(self.solar), 1600))
         for first, (soc, power) in packs.items():
             values.update(enumerate((40000, 0, *self.signed(-power), 250, self.rounded(soc)), first))

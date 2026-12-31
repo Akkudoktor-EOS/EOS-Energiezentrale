@@ -32,6 +32,8 @@ SUNSPEC = [0x5375, 0x6E53]
 # power (two registers), temperature and state of charge.
 AC_POWER, PV_POWER, BATTERY, SECOND_BATTERY, BATTERY_COUNT = 1370, 1600, 1616, 1749, 6
 VOLTAGE, POWER, LEVEL = 0, 2, 5
+# Input register: state of the inverter.
+STATE, FAULT = 1308, 2
 # Holding registers: power at the grid connection, operating mode, limits of the state of charge in 0.01 %.
 GRID, MODE, UPPER, LOWER = 6433, 1103, 1153, 1154
 SELF_CONSUMPTION, GIVEN_POWER = 2, 4
@@ -39,6 +41,8 @@ SELF_CONSUMPTION, GIVEN_POWER = 2, 4
 SETTINGS = {LOWER:'lower_soc_limit',UPPER:'upper_soc_limit'}
 FULL = 10000
 NAN_16 = 0xFFFF
+# Exceptions by which the inverter says that it does not know a register.
+NO_REGISTER = (1, 2, 3)
 # Voltage of a battery that is not there.
 ABSENT = (0, NAN_16)
 
@@ -91,11 +95,11 @@ class KacoConnection(ModbusDevice):
         super().__init__(values)
         self.settings={}
         self.second=False
+        self.fault=None  # Until the inverter has told its state.
         self.look=None
 
     def identify(self):
         self.settings.clear()
-        self.second=False
         marker=self.holdings(MARKER,2,'identity')
         if not any(marker): self.unread('identity',MARKER,2)
         text=''
@@ -105,21 +109,34 @@ class KacoConnection(ModbusDevice):
         if 'KACO' not in text or 'NH3' not in text:
             self.fail('identity',MARKER,'Expected a KACO blueplanet hybrid NH3','device_identity',2)
 
-    def setting(self,address,count,stage,valid):
-        """Holding registers that rarely change, asked again only after SETTINGS_MAX_AGE_S."""
+    def setting(self,address,count,stage,valid,max_age):
+        """Holding registers that rarely change, asked again only when they are older than ``max_age``."""
         known=self.settings.get(address)
-        if known is not None and monotonic()-known[1]<SETTINGS_MAX_AGE_S: return known[0]
+        if known is not None and monotonic()-known[1]<max_age: return known[0]
         words=self.holdings(address,count,stage)
         if not valid(words): self.unread(stage,address,count)
         self.settings[address]=(words,monotonic())
         return words
 
-    def limits(self):
+    def limits(self,max_age=SETTINGS_MAX_AGE_S):
         """The two limits as set in the device, in 0.01 %."""
-        return dict(zip((UPPER,LOWER),self.setting(UPPER,2,'soc_limits',any)))
+        return dict(zip((UPPER,LOWER),self.setting(UPPER,2,'soc_limits',any,max_age)))
 
-    def operating_mode(self):
-        return self.setting(MODE,1,'operating_mode',any)[0]
+    def operating_mode(self,max_age):
+        return self.setting(MODE,1,'operating_mode',any,max_age)[0]
+
+    def faulty(self):
+        """Whether the inverter reports a fault; while it does not tell its state the last word counts."""
+        try: words=self.optional(self.inputs,STATE,1,'inverter_state')
+        except ModbusError as error:
+            if not refused(error): raise
+            # Known only from AISWEI's document: a stick without it can be controlled all the same.
+            if error.exception_code in NO_REGISTER: self.absent.add(STATE)
+            self.diagnostics['failure']=words=None
+        if words is not None and words[0] not in ABSENT: self.fault=words[0]==FAULT
+        # An inverter that has told its state once is asked again: its last word must not count for good.
+        if self.fault is not None: self.absent.discard(STATE)
+        return self.fault
 
     def battery(self):
         """State of charge and power (charging positive) of all batteries."""
@@ -231,7 +248,8 @@ class KacoModbus(BatteryDriver):
 
     def _watch(self,look):
         """Note since when the battery goes on charging or discharging beyond a limit of this plugin."""
-        beyond=look.soc is not None and self.limits_held and any(
+        if look.watts is None: return  # That does not tell whether it does.
+        beyond=self.limits_held and any(
             self.sent.get(limit) not in (None,self.held_settings.get(SETTINGS[limit]))
             and look.flow(limit)>MARGIN_W and self._loose(limit,look.soc*100)<=-100 for limit in SETTINGS)
         if not beyond: self.excess_since,self.repeated=None,False
@@ -259,7 +277,7 @@ class KacoModbus(BatteryDriver):
         if not self.limits_held or self.written_at is None: return
         connection,sent=self.connection,dict(self.sent)
         try:
-            words=connection.limits()
+            words=self._shown(SETTINGS_MAX_AGE_S)
             # An unknown one is written by the next command.
             if connection.settings[UPPER][1]-self.written_at<SETTLE_S or len(sent)<len(words): return
             late=[limit for limit,word in words.items() if word!=sent[limit]
@@ -293,42 +311,78 @@ class KacoModbus(BatteryDriver):
                            scope=getattr(self,'diagnostic_scope','plugin/battery')+'/readback',
                            include_partial=False,failure_code='plugin_operation_failed',now=now,brief=False)
 
-    def _own_limits(self):
-        """The limits of the user: the remembered ones, else those the device shows."""
-        own=self.connection.limits() if self.limits_held is False else {
+    def _shown(self,max_age):
+        """The limits the device shows; an answer that cannot be true is none."""
+        words=self.connection.limits(max_age)
+        if not 0<words[UPPER]<=FULL or words[LOWER]>FULL: self.connection.unread('soc_limits',UPPER,2)
+        return words
+
+    def _own_limits(self,max_age=SETTINGS_MAX_AGE_S,release=False):
+        """The limits of the user: the remembered ones, else those the device shows.
+
+        A limit that neither the user had before nor this plugin has set belongs to somebody else: it stays, and
+        control ends if it replaces a block.
+        """
+        own=self.connection.limits(max_age) if self.limits_held is False else {
             limit:self.held_settings.get(name) for limit,name in SETTINGS.items()}
         # Without a usable mark the device may show limits of this plugin: they must not become the user's.
         if None in own.values() or not own[LOWER]<own[UPPER]<=FULL:
             self.connection.fail('soc_limits',UPPER,'No usable limits of the user','soc_limits_invalid',2)
-        if self.limits_held is False: self.sent=dict(own)
-        elif not self.sent and not any(self.ours.values()): self.inherited=True
+        if self.limits_held is False:
+            self.sent=dict(own)
+            return own
+        if not self.sent and not any(self.ours.values()): self.inherited=True
+        foreign={limit:word for limit,word in self._shown(max_age).items() if self._foreign(limit,word,own)}
+        if foreign:
+            blocked=[limit for limit in foreign if self.sent.get(limit,own[limit])!=own[limit]]
+            own.update(foreign)
+            self.sent.update(foreign)
+            self.written_at=self.written_at or monotonic()  # From then on it is compared, also after a restart.
+            self.hold_limits(True,{SETTINGS[limit]:word for limit,word in own.items()})
+            if blocked and not release:
+                self.connection.fail('soc_limits',blocked[0],'Something else changes the limits','forcible_foreign')
         return own
+
+    def _foreign(self,limit,word,own):
+        """Whether a limit shown by the device was set neither by the user before nor by this plugin."""
+        if word in self.ours[limit] or word in (own[limit],self.sent.get(limit)): return False
+        # From before a restart it may have blocked at any state of charge within the user's limits.
+        return not self.inherited or not own[LOWER]<=word<=(FULL if limit==LOWER else own[UPPER])
 
     def _write(self,limit,word):
         """Write one limit; without an acknowledgement it is unknown and written again by the next command."""
-        before=self.sent.pop(limit,None)
+        before,known=self.sent.pop(limit,None),word in self.ours[limit]
         self.ours[limit].add(word)
         self.written_at=monotonic()
         try: self.connection.send(limit,word,SETTINGS[limit])
         except ModbusError as error:
-            if before is not None and refused(error): self.sent[limit]=before
+            if refused(error):
+                if before is not None: self.sent[limit]=before
+                if not known: self.ours[limit].discard(word)
             raise
         self.sent[limit]=word
 
-    def _look(self):
-        """The battery in this control cycle."""
+    def _single(self):
+        """The battery in this control cycle; with a second one the limits are not touched."""
         connection=self.connection
         look=connection.look
         if look is None or monotonic()-look.at>=SAMPLE_MAX_AGE_S: look=connection.battery()
         if connection.second:
             connection.fail('second_battery',SECOND_BATTERY,'The limits apply to only one battery','two_batteries')
-        if look.soc is None:
-            connection.fail('battery',BATTERY,'No state of charge','telemetry_missing',BATTERY_COUNT)
         return look
 
-    def _check_mode(self):
-        mode=self.connection.operating_mode()
+    def _look(self):
+        look=self._single()
+        if look.watts is None:
+            self.connection.fail('battery',BATTERY,'No state of the battery','telemetry_missing',BATTERY_COUNT)
+        if self.connection.faulty():
+            self.connection.fail('inverter_state',STATE,'The inverter reports a fault','storage_fault')
+        return look
+
+    def _check_mode(self,max_age):
+        mode=self.connection.operating_mode(max_age)
         if mode!=SELF_CONSUMPTION:
+            del self.connection.settings[MODE]  # Asked again as soon as the user has corrected it.
             self.connection.fail('operating_mode',MODE,'The inverter does not regulate self-consumption',
                                  'forcible_foreign' if mode==GIVEN_POWER else 'storage_mode')
 
@@ -364,14 +418,16 @@ class KacoModbus(BatteryDriver):
         allowed={UPPER:floor(command.charge_w),
                  LOWER:0 if command.mode=='block_discharge' else floor(command.discharge_w)}
         blocked={limit:self._blocked(limit,watts,look.flow(limit)) for limit,watts in allowed.items()}
-        # A takeover must not rely on settings of up to a minute ago: the user may have changed them since.
-        if self.limits_held is False and any(blocked.values()): self.connection.settings.clear()
-        self._check_mode()
-        own=self._own_limits()
         repeat=self._exceeded(REPEAT_S) and not self.repeated
-        for limit in allowed:
-            word=self._word(limit,own,look) if blocked[limit] else own[limit]
-            if word==self.sent.get(limit) and not (repeat and word!=own[limit]): continue
+        # No write relies on settings of up to a minute ago: the user or another control may have changed them since.
+        for max_age in SETTINGS_MAX_AGE_S,SAMPLE_MAX_AGE_S:
+            self._check_mode(max_age)
+            own=self._own_limits(max_age)
+            words={limit:self._word(limit,own,look) if blocked[limit] else own[limit] for limit in allowed}
+            words={limit:word for limit,word in words.items()
+                   if word!=self.sent.get(limit) or repeat and word!=own[limit]}
+            if not words: break
+        for limit,word in words.items():
             self.hold_limits(True,{SETTINGS[key]:value for key,value in own.items()})
             self.repeats=0
             self._write(limit,word)
@@ -384,7 +440,9 @@ class KacoModbus(BatteryDriver):
         """Back to the user's limits; without a command of this plugin nothing is written."""
         if self.limits_held is False or self._returned(): return
         self.connection.identity()
-        own=self._own_limits()
+        own=self._own_limits(SAMPLE_MAX_AGE_S,release=True)
+        # Since a restart it may be another inverter at the same address.
+        if self.inherited: self._single()
         failure=None
         for limit in SETTINGS:
             # Not skipped because the device shows it already: it may show old values.

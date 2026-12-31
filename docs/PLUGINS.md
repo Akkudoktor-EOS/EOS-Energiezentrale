@@ -887,8 +887,10 @@ Ladestandsgrenzen; die Eigenverbrauchsregelung bleibt beim Gerät.
   gesperrtem Entladen lädt der Akku weiter aus PV, entlädt aber nicht. Das Plugin merkt sich deshalb die
   eigenen Grenzen, bevor es sie ändert, und stellt sie nach einem Neustart wieder ein. Vor dem Entfernen
   der Energiezentrale die Steuerung ausschalten und prüfen, dass beide Grenzen am Gerät wieder stimmen.
-- **Eigene Grenzen nur bei ausgeschalteter Steuerung ändern.** Eine Änderung, während das Plugin sperrt,
-  kann es mit der Freigabe überschreiben.
+- **Eigene Grenzen nur bei ausgeschalteter Steuerung ändern.** Findet das Plugin in einer Grenze einen
+  Wert, der weder der eigene noch von ihm ist, lässt es ihn stehen und merkt ihn sich als eigenen. Hat er
+  eine Sperre ersetzt, endet die Steuerung mit `forcible_foreign`. Nach einem Neustart kann es ihn nur
+  außerhalb des Bereichs erkennen, in dem es selbst gesperrt haben könnte.
 - Die Grenzen sind Einstellungen des Geräts. Das Plugin schreibt sie deshalb nur, wenn sich der Befehl
   ändert; bei einer Teilgrenze sind das je Richtung in der Regel höchstens zwei Schreibvorgänge in
   30 Minuten. Eine Sperre zieht es erst nach, wenn sich der Ladestand um 2 % von der Grenze entfernt hat
@@ -902,6 +904,9 @@ Ladestandsgrenzen; die Eigenverbrauchsregelung bleibt beim Gerät.
 - Lassen die Grenzen im Gerät keinen Spielraum (untere nicht kleiner als obere), oder sind die gemerkten
   Werte nicht lesbar, steuert das Plugin nicht und meldet `soc_limits_invalid`. Steht das Gerät auf
   Vorgabe von außen, meldet es `forcible_foreign`, in einer anderen Betriebsart `storage_mode`.
+- Meldet der Wechselrichter eine Störung (Register 1308, Funktion 4), sendet das Plugin keine neuen
+  Befehle und meldet `storage_fault`. Danach macht die Steuerung von selbst weiter. Das Register ist nur
+  durch das Dokument des Elektronik-Herstellers belegt; kennt der Stick es nicht, entfällt die Prüfung.
 - Beim Ruhen können beide Grenzen gleich sein. Wie sich das Gerät genau dann verhält, ist nicht belegt.
 - Spitzenkappung und Speichergruppen arbeiten mit wechselnden Teilgrenzen. Sie sind mit diesem Gerät nur
   eingeschränkt sinnvoll, weil eine Richtung dann oft gesperrt ist.
