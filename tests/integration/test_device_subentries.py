@@ -738,7 +738,7 @@ class Storages(SubentryCase):
                 self.device_key = values['host']
 
             def _read(self, states, now):
-                raise NotImplementedError
+                raise ConnectionError
 
             def _apply(self, command, states):
                 raise NotImplementedError
