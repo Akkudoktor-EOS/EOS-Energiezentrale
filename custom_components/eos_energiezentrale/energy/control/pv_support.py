@@ -1,8 +1,13 @@
 """Debounced battery assistance for a PV session below minimum EV power."""
 
 
+# The storage refused to support a vehicle, e.g. because it is too cold: only after this time is it asked again.
+REFUSED_WAIT_S = 900
+
+
 class PVSupport:
     def __init__(self):
+        self.refused_until = self.refused_policy = None
         self.reset()
 
     def reset(self):
@@ -11,6 +16,15 @@ class PVSupport:
         self.session = False
         self.required_w = 0
         self.policy = None
+
+    def refuse(self, clock):
+        """End the support because the storage refused it; the next update stops the vehicle.
+
+        New settings of the user end the wait early.
+        """
+        self.active = False
+        self.required_w = 0
+        self.refused_until, self.refused_policy = clock+REFUSED_WAIT_S, self.policy
 
     def update(self, *, enabled, eligible, soc, floor, wait, clock, surplus,
                minimum, required, capacity, grid, threshold, pv_balance, running):
@@ -21,6 +35,11 @@ class PVSupport:
         if self.policy != policy:
             self.reset()
         self.policy, self.last = policy, clock
+        if self.refused_until is not None:
+            if clock < self.refused_until and policy == self.refused_policy:
+                self.reset()
+                return False
+            self.refused_until = None
         valid = (enabled and eligible and soc is not None and soc > floor
                  and surplus is not None and pv_balance is not None)
         if not valid:
@@ -59,5 +78,6 @@ class PVSupport:
         else:
             self.import_since = None
         self.active = assisting
-        self.required_w = required if self.active else 0
+        # A meter reading older than that of the wallbox can show more PV than the vehicle needs.
+        self.required_w = max(0, required) if self.active else 0
         return self.active
