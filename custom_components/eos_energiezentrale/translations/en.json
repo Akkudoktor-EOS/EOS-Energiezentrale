@@ -332,6 +332,20 @@
         },
         "data_description": {
           "host": "Four numbers with dots (like 192.168.x.x) or the name in the network, without http://. You find it in your router among the connected devices. Modbus devices need \"Modbus TCP\" switched on at the device; your installer or the app of the maker does that."
+        },
+        "sections": {
+          "advanced": {
+            "name": "Advanced",
+            "description": "Only change this if your device uses other values. The default usually fits.",
+            "data": {
+              "port": "Port",
+              "unit_id": "Modbus address"
+            },
+            "data_description": {
+              "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
+              "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter."
+            }
+          }
         }
       },
       "storage_basics": {
@@ -4625,6 +4639,20 @@
           },
           "data_description": {
             "host": "Four numbers with dots (like 192.168.x.x) or the name in the network, without http://. You find it in your router among the connected devices. Modbus devices need \"Modbus TCP\" switched on at the device; your installer or the app of the maker does that."
+          },
+          "sections": {
+            "advanced": {
+              "name": "Advanced",
+              "description": "Only change this if your device uses other values. The default usually fits.",
+              "data": {
+                "port": "Port",
+                "unit_id": "Modbus address"
+              },
+              "data_description": {
+                "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
+                "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter."
+              }
+            }
           }
         },
         "reconfigure": {

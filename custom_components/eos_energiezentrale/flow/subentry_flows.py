@@ -530,14 +530,17 @@ class StorageFlow(DeviceFlow):
         return await self.ask_topology()
 
     async def async_step_address(self, user_input=None):
-        """The address of a storage that says its key data itself, with the devices found; then it is asked for them."""
+        """The address of a storage that says its key data itself, with the devices found; then it is asked for them.
+
+        Port and unit are on this page as well: behind a Modbus proxy the device answers only there."""
         if not self.data.get('plugin'):
             return await self.async_step_user()
         factory = self.factory
-        shown = tuple(field for field in factory.configuration if field.key == 'host')
+        shown = tuple(field for field in factory.configuration if field.key in ('host', 'port', 'unit_id'))
         errors, values = {}, self.data['parameters']
         if user_input is not None:
-            values = {**values, 'host': str(user_input.get('host') or '').strip()}
+            values = {**values, **plugin_input(factory, user_input, shown),
+                      'host': str(user_input.get('host') or '').strip()}
             data = {**self.data, 'parameters': values}
             errors = page_errors(factory, values, shown) or self.in_use(values['host']) or await self.unanswered(data)
             if not errors:
@@ -715,16 +718,16 @@ class StorageFlow(DeviceFlow):
     async def unanswered(self, data):
         """A field error when a storage with its own network address does not answer there.
 
-        The same address sent again is taken: the device may just be switched off right now."""
+        The same address and port sent again are taken: the device may just be switched off right now."""
         parameters = data['parameters']
         host = parameters.get('host')
-        if not host or not any(field.key == 'host' for field in self.factory.configuration) or host == self.unreachable:
+        if not host or not any(field.key == 'host' for field in self.factory.configuration):
             return {}
-        port = numeric(parameters.get('port')) or next(
-            (field.default for field in self.factory.configuration if field.key == 'port'), 502)
-        if await self.hass.async_add_executor_job(answers, host, int(port)):
+        port = int(numeric(parameters.get('port')) or next(
+            (field.default for field in self.factory.configuration if field.key == 'port'), 502))
+        if (host, port) == self.unreachable or await self.hass.async_add_executor_job(answers, host, port):
             return {}
-        self.unreachable = host
+        self.unreachable = host, port
         return {'host': 'device_unreachable'}
 
     async def misplaced(self, data):

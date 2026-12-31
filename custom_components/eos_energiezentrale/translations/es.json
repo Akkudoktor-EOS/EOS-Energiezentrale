@@ -332,6 +332,20 @@
         },
         "data_description": {
           "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante."
+        },
+        "sections": {
+          "advanced": {
+            "name": "Avanzado",
+            "description": "Cámbialo solo si tu equipo usa otros valores. El valor por defecto suele servir.",
+            "data": {
+              "port": "Puerto",
+              "unit_id": "Dirección Modbus"
+            },
+            "data_description": {
+              "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
+              "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor."
+            }
+          }
         }
       },
       "storage_basics": {
@@ -4625,6 +4639,20 @@
           },
           "data_description": {
             "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante."
+          },
+          "sections": {
+            "advanced": {
+              "name": "Avanzado",
+              "description": "Cámbialo solo si tu equipo usa otros valores. El valor por defecto suele servir.",
+              "data": {
+                "port": "Puerto",
+                "unit_id": "Dirección Modbus"
+              },
+              "data_description": {
+                "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
+                "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor."
+              }
+            }
           }
         },
         "reconfigure": {

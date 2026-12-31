@@ -119,6 +119,10 @@ kein Notstromnachweis.
 - **Victron GX direkt:** Register 826 (`/Ac/ActiveIn/Source`) liefert
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
+- **Sungrow direkt über Modbus:** Der Betriebszustand (Register 13000) meldet Netzbetrieb
+  (0x0000, 0x0040, 0x8200) oder Notstrom (0x1000, 0x0041). Andere Zustände wie Bereitschaft,
+  Warnung oder externes EMS sagen dazu nichts aus; dann gibt das Plugin keinen Status aus. Nach
+  einem Notstrom gilt er so lange weiter, bis das Gerät wieder Netzbetrieb meldet.
 - **Andere Systeme oder explizite Quelle:** Unter **Messwerte des Hauses** kann ein
   optionaler Notstromstatus aus `binary_sensor` oder `sensor` gewählt werden.
   Die Felder für aktiven/inaktiven Zustand legen die Zuordnung fest
@@ -130,7 +134,8 @@ Fehlende, ungültige, zukünftige oder veraltete Statusmeldungen ergeben
 „unbekannt“, keine behauptete Rückkehr zum Netz. Unterstützt ein Gerät keine
 Statusquelle, bleibt die bisherige Darstellung erhalten. Bei Speichergruppen
 hat der ausgewählte gemeinsame Netzmesspunkt Vorrang; sonst müssen die
-Statusmeldungen aller beteiligten Speicher übereinstimmen.
+Statusmeldungen aller beteiligten Speicher übereinstimmen. Meldet ein Speicher keinen Status,
+genügt es, dass die übrigen das Netz bestätigen; bei Notstrom gilt der Status dann als unbekannt.
 
 Das Backend protokolliert Auftreten, Ursachenwechsel und Behebung unabhängig
 von geöffneten Browsern unter den Kennungen `backup_power_active` und
@@ -844,7 +849,8 @@ Steuerung erst einschalten, wenn die Leistungen mit der Anzeige der Sungrow-App
 | `grid_charge_supported` | Nur mit `remote_control`: Laden aus dem Netz erlauben, Vorgabe aus. |
 
 Die Einrichtung fragt zuerst die Adresse und liest dann Größe und größte Lade- und
-Entladeleistung vom Gerät.
+Entladeleistung vom Gerät. Port und Modbus-Adresse stehen auf derselben Seite unter
+**Erweitert**, etwa für einen Modbus-Proxy.
 
 **Messwerte** (Registernummern wie bei Sungrow; auf der Leitung ist die Adresse um 1 kleiner)
 
@@ -854,7 +860,7 @@ Entladeleistung vom Gerät.
 | AC-Leistung | 13034 mit Vorzeichen |
 | Netzleistung | 13010 mit umgekehrtem Vorzeichen (Sungrow zählt Einspeisung positiv) |
 | Ladestand | 13023, umgerechnet mit den Ladestandsgrenzen 13058 und 13059 |
-| Akkuleistung | 5214 mit umgekehrtem Vorzeichen; fehlt es, 13022 mit der Richtung aus 13001 |
+| Akkuleistung | 5214 mit umgekehrtem Vorzeichen; fehlt es, 13022 mit der Richtung aus 13001. Ohne eindeutige Richtung fehlt der Wert ab 100 W. |
 
 - Sungrow meldet den Ladestand von der unteren bis zur oberen eingestellten Grenze als 0 bis
   100 %. Das Plugin rechnet ihn auf den ganzen Akku um: Bei den Grenzen 5 und 95 % werden aus
@@ -862,6 +868,10 @@ Entladeleistung vom Gerät.
   Sungrow-App abweichen. Sind die Grenzen nicht lesbar, fehlt der Ladestand.
 - Steuert ein anderer Energiemanager mit eigenem Zähler den Wechselrichter, meldet dieser für
   Netz und Haus 0 W. Das Plugin gibt dann keine Netzleistung aus.
+- Einstellungen wie die Grenzen liest das Plugin jede Minute. Antwortet das Gerät dabei nur mit
+  Nullen, gelten die vorigen Werte höchstens 15 Minuten weiter.
+- Meldet das Gerät Notstrom, pausiert die Steuerung und gibt die Grenzen frei, siehe
+  [Notstrombetrieb erkennen](#notstrombetrieb-erkennen).
 
 **Steuerung** (`remote_control`)
 
@@ -889,6 +899,7 @@ Grenzen:
   Nutzers. Zeigt das Gerät nach 6 Minuten noch eine ältere Grenze der Energiezentrale, schreibt das
   Plugin die aktuelle erneut, höchstens dreimal. Danach meldet es `settings_unconfirmed` und
   versucht es bei eingeschalteter Steuerung noch alle sechs Stunden, nach der Freigabe gar nicht mehr.
+  Dieselbe Meldung kommt, wenn die Grenzen 30 Minuten nach der Freigabe noch nicht lesbar sind.
 - **Eine Grenze in der App ändern:** vorher die Steuerung ausschalten und acht Minuten warten, dabei
   muss Home Assistant laufen; zeigt der WiNet-S neue Werte noch später, dreißig Minuten. Sonst stellt
   das Plugin wieder den alten Wert ein. Bleibt die Meldung `settings_unconfirmed` stehen, zeigt das
@@ -912,7 +923,7 @@ Grenzen:
 - **Nur ein Regler:** Ist am Gerät schon ein erzwungenes Laden oder Entladen, ein externer
   Energiemanager oder ein virtuelles Kraftwerk aktiv (13050 = 2, 3 oder 4), schreibt das Plugin
   nicht und meldet `forcible_foreign`. Das gilt auch, wenn eine andere Steuerung während eines
-  Netzladens übernimmt; geprüft wird das alle 15 s. Nicht erkennbar ist ein anderer Energiemanager,
+  Netzladens übernimmt; geprüft wird das bei jedem Befehl. Nicht erkennbar ist ein anderer Energiemanager,
   der im Netzladen des Plugins oder bis sechs Minuten danach übernimmt und dasselbe kurze
   Lebenszeichen (bis 60 s) sendet. Zeigt ein WiNet-S nach einem Netzladen des Plugins die
   Betriebsart 3 länger weiter, gilt das bei abgelaufenem Lebenszeichen (0) nicht als andere Steuerung. evcc, Automationen und andere Steuerungen auf demselben
@@ -922,13 +933,15 @@ Grenzen:
 
 - Das Plugin gibt erst die Grenzen frei, setzt dann die Ladeleistung (13052), den Ladebefehl
   (13051 = 0xAA) und die Betriebsart „Externes EMS“ (13050 = 3). Dazu sendet es alle 15 s ein
-  Lebenszeichen (13080 = 60).
+  Lebenszeichen (13080 = 60). Eine kleinere Ladeleistung sendet es sofort, eine größere erst ab
+  100 W Unterschied.
 - **Bei einem Ausfall endet das Laden von selbst:** Ohne Lebenszeichen geht der Wechselrichter
   nach 60 s zurück in den Eigenverbrauch (von Nutzern gemessen). Startet Home Assistant vorher neu,
   beendet das Plugin das Laden selbst.
-- Zählt ein Gerät das Lebenszeichen nicht herunter, würde ein Laden nicht von selbst enden. Das
-  fällt nach 45 s auf: Das Plugin beendet das Laden und bietet Netzladen erst nach dem Neuladen der
-  Integration wieder an.
+- Zählt ein Gerät das Lebenszeichen nicht herunter, würde ein Laden nicht von selbst enden. Sieht
+  das Plugin den Wert nicht fallen, erneuert es ihn erst nach 45 s. Bleibt er dreimal in Folge
+  stehen, beendet es das Laden nach gut zwei Minuten und bietet Netzladen erst nach dem Neuladen
+  der Integration wieder an.
 - Ein Versuch ist fehlgeschlagen, wenn das Gerät das Lebenszeichen oder das Laden nicht annimmt oder
   der Akku 180 s lang nicht lädt (unter 95 % Ladestand). Danach hält die Steuerung den Ladestand und
   meldet das. Das Plugin versucht es nach 15 Minuten erneut, nach drei Fehlschlägen in Folge erst

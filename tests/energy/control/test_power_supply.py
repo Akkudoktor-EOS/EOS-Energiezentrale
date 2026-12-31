@@ -207,6 +207,16 @@ def test_storage_groups_require_agreement_or_an_explicit_common_grid_source():
     assert aggregate_supply([(True,grid),(False,backup)]).mode == 'grid'
 
 
+def test_a_storage_that_reports_no_status_does_not_contradict_the_grid_the_others_confirm():
+    mute = BatteryReading(50, 0, 1000)
+    grid, unsure = (replace(mute, power_supply=PowerSupplyReading(mode, NOW)) for mode in ('grid', 'unknown'))
+    assert aggregate_supply([(False,grid),(False,mute)]) == PowerSupplyReading('grid', NOW)
+    assert aggregate_supply([(False,grid),(True,mute)]).mode == 'grid'
+    assert aggregate_supply([(False,grid),(False,unsure),(False,mute)]).mode == 'unknown'
+    assert aggregate_supply([(False,replace(mute, power_supply=PowerSupplyReading('grid', None))),(False,mute)]).mode == 'unknown'
+    assert aggregate_supply([(False,mute),(False,mute)]) is None
+
+
 def test_controller_exposes_backup_even_when_control_is_off_and_never_falls_back_from_explicit_source():
     from custom_components.eos_energiezentrale.energy.control.controller import Controller
     from custom_components.eos_energiezentrale.energy.control.settings import Configuration

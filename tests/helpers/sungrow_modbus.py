@@ -38,8 +38,10 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.ignored = set()
         # Highest limits the device takes at the moment, in 10 W.
         self.ceilings = {33047: 1060, 33048: 1060}
-        # The heartbeat may be 'stuck': accepted, but not counted down.
+        # The heartbeat may be 'stuck' (accepted, but not counted down) or a number it always shows.
         self.follows = self.heartbeat = True
+        # A running state other than the one that follows from the mode.
+        self.state = None
         # Seconds until a written mode or limit is shown, the time since when the stick shows nothing new any
         # more, and what was in effect since when.
         self.lag, self.now, self.frozen = 0, 0, None
@@ -52,7 +54,7 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
 
     def tick(self, seconds):
         self.now += seconds
-        if self.holdings[13080] and self.heartbeat != 'stuck':
+        if self.holdings[13080] and self.heartbeat is True:
             self.holdings[13080] = max(0, self.holdings[13080] - int(seconds))
             if not self.holdings[13080]:
                 self.holdings.update({13050: 0, 13051: 0xCC, 13052: 0})
@@ -80,7 +82,7 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
             power = min(self.holdings[13052], charge) if self.follows else 0
         else:
             power = max(-discharge, min(charge, self.solar - self.house))
-        self.inputs[13000] = EXTERNAL_EMS if self.holdings[13050] == 3 else RUNNING
+        self.inputs[13000] = (EXTERNAL_EMS if self.holdings[13050] == 3 else RUNNING) if self.state is None else self.state
         self.inputs[13001] = 0x02 if power > 0 else 0x04 if power < 0 else 0
         self.inputs[13022] = abs(power)
         self.set(5017, self.solar)
@@ -117,6 +119,8 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
             return None
         if register == 13080 and (self.holdings[13050] not in (3, 4) or not self.heartbeat):
             value = 0
+        elif register == 13080 and isinstance(self.heartbeat, int) and self.heartbeat > 1:
+            value = self.heartbeat
         if register == 13050:
             self.holdings[13080] = 20 if value in (3, 4) and self.heartbeat else 0
         self.holdings[register] = value

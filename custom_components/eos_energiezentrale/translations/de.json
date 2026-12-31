@@ -332,6 +332,20 @@
         },
         "data_description": {
           "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers."
+        },
+        "sections": {
+          "advanced": {
+            "name": "Erweitert",
+            "description": "Nur ändern, wenn dein Gerät andere Werte verwendet. Die Vorgabe passt meist.",
+            "data": {
+              "port": "Port",
+              "unit_id": "Modbus-Adresse"
+            },
+            "data_description": {
+              "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
+              "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters."
+            }
+          }
         }
       },
       "storage_basics": {
@@ -4625,6 +4639,20 @@
           },
           "data_description": {
             "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers."
+          },
+          "sections": {
+            "advanced": {
+              "name": "Erweitert",
+              "description": "Nur ändern, wenn dein Gerät andere Werte verwendet. Die Vorgabe passt meist.",
+              "data": {
+                "port": "Port",
+                "unit_id": "Modbus-Adresse"
+              },
+              "data_description": {
+                "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
+                "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters."
+              }
+            }
           }
         },
         "reconfigure": {

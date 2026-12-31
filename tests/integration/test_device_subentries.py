@@ -684,6 +684,34 @@ class Storages(SubentryCase):
         self.assertEqual((form['step_id'], flow.data['topology']), ('basics', 'hybrid'))
         self.assertEqual((flow.data['capacity_wh'], flow.data['charge_w'], flow.data['discharge_w']), (12000, 8000, 7000))
 
+    async def test_a_storage_behind_a_modbus_proxy_is_asked_at_its_port_and_unit(self):
+        factory = subentry_flows.REGISTRIES['battery']['sungrow_modbus']
+        asked = []
+
+        def nameplate(driver):
+            asked.append((driver.client.host, driver.client.port, driver.client.unit))
+            return BatteryNameplate(16000, 9000, 9000, hybrid=True)
+        with patch('socket.create_connection', side_effect=OSError('refused')) as connect, \
+                patch.object(factory.plugin_class, 'nameplate', nameplate):
+            flow = self.flow('storage', topology=None)
+            form = await flow.async_step_user({'maker': 'sungrow'})
+            folded = next(value for key, value in form['data_schema'].schema.items() if str(key) == 'advanced')
+            self.assertEqual(({str(key): key.default() for key in folded.schema.schema}, folded.options['collapsed']),
+                             ({'port': 502, 'unit_id': 1}, True))
+            form = await flow.async_step_address({'host': 'proxy.local'})
+            self.assertEqual((form['step_id'], form['errors']), ('address', {'host': 'device_unreachable'}))
+            # Another port is another try, not the consent to a device that is off.
+            other = {'host': 'proxy.local', 'advanced': {'port': 5020, 'unit_id': 3}}
+            form = await flow.async_step_address(other)
+            self.assertEqual((form['step_id'], form['errors']), ('address', {'host': 'device_unreachable'}))
+            self.assertEqual([args.args[0] for args in connect.call_args_list], [('proxy.local', 502), ('proxy.local', 5020)])
+            form = await flow.async_step_address(other)
+            self.assertEqual((form['step_id'], asked), ('basics', [('proxy.local', 5020, 3)]))
+            form = await flow.async_step_basics({'name': 'Keller', 'capacity_kwh': 16, 'charge_kw': 9, 'discharge_kw': 9})
+            folded = next(value for key, value in form['data_schema'].schema.items() if str(key) == 'advanced')
+            shown = {str(key): key.default() for key in folded.schema.schema if str(key) in ('port', 'unit_id')}
+            self.assertEqual(shown, {'port': 5020, 'unit_id': 3})
+
     async def test_a_sungrow_storage_is_controlled_and_charged_from_the_grid_only_when_chosen(self):
         factory = subentry_flows.REGISTRIES['battery']['sungrow_modbus']
         for style, answers in (('observe', {}), ('remote', {'grid_charge_supported': False}), ('remote', {'grid_charge_supported': True})):

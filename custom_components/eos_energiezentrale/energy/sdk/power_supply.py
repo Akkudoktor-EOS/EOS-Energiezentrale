@@ -85,15 +85,20 @@ def fronius_entity_supply(states, identities, now):
 
 
 def aggregate_supply(readings):
-    """Use the common-grid device, otherwise require storage-wide agreement."""
+    """Use the common-grid device, otherwise require storage-wide agreement.
+
+    A device that reports no status does not contradict a grid the others confirm.
+    """
     readings = list(readings)
     primary = [getattr(value, 'power_supply', None) for selected, value in readings if selected]
     if len(primary) == 1 and primary[0] is not None:
         return primary[0]
     values = [getattr(value, 'power_supply', None) for _, value in readings]
-    if not any(value is not None for value in values):
+    reported = [value for value in values if value is not None]
+    if not reported:
         return None
-    if (any(value is None or value.sample is None for value in values)
-            or len({value.mode for value in values}) != 1):
+    modes = {value.mode for value in reported}
+    if (any(value.sample is None for value in reported) or len(modes) != 1
+            or len(reported) < len(values) and modes != {'grid'}):
         return PowerSupplyReading('unknown', None)
-    return PowerSupplyReading(values[0].mode, min(value.sample for value in values))
+    return PowerSupplyReading(modes.pop(), min(value.sample for value in reported))
