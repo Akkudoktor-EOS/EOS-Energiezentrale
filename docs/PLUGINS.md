@@ -624,8 +624,9 @@ Grenzen von selbst einhält, und schreibt dann nichts.
 | Netzladen | Nur mit `grid_charge_supported`: geplante Leistung, höchstens die gerade mögliche, wenn das Gerät sie meldet. Die Module laden zuerst, den Rest liefert das Netz. Sonst sperrt die Steuerung stattdessen das Entladen und meldet das. |
 | Freigabe | 40199 = 1, danach regelt das Gerät sofort wieder selbst. |
 
-- Liegt der Bedarf 30 s lang mindestens 200 W innerhalb der Grenzen, beendet das Plugin seine Vorgabe
-  mit 40199 = 1. Der Abstand verhindert ständiges Umschalten bei wechselnder Bewölkung.
+- Liegt der Bedarf 30 s lang mindestens 200 W innerhalb der Grenzen, beendet das Plugin seine Vorgabe mit 40199 = 1.
+  Der Abstand verhindert ständiges Umschalten bei wechselnder Bewölkung. Eine Grenze, die mindestens so hoch ist wie
+  die gerade mögliche Leistung des Akkus, gilt dabei immer als eingehalten.
 - Ein Durchlauf der Regelung dauert je nach Rechner und Geräten etwa 3 bis 11 s, unabhängig vom eingestellten
   Regelintervall (das bremst nur die Wallbox). Das Plugin erneuert eine Vorgabe nach 8 bis 16 s und ändert sie im
   nächsten Durchlauf ab 100 W Unterschied sowie von und auf 0 W. Weniger Laden und den Wechsel zwischen Laden und
@@ -647,14 +648,14 @@ Grenzen von selbst einhält, und schreibt dann nichts.
   `remote_control_missing` und schreibt nichts weiter. Dann **Nur anzeigen** wählen.
 - **Notstrom:** Meldet das Gerät Notstrombetrieb, beendet das Plugin seine Vorgabe und schreibt keine
   neue; die Steuerung pausiert, siehe [Notstrombetrieb erkennen](#notstrombetrieb-erkennen).
-- **Nur ein Regler:** Eine fremde Vorgabe ist nicht lesbar. Das Plugin erkennt sie daran, dass der Akku
-  ohne eigene Vorgabe drei Minuten lang mit mindestens 300 W aus dem Netz lädt oder ins Netz entlädt, und
-  lehnt dann ab (`forcible_foreign`). Unter 10 % Ladestand gilt das nicht, weil sich ein leerer Akku selbst
-  schützen darf. Macht der Akku auch gegen eine eigene Vorgabe so weiter, lehnt das Plugin schon nach zwei
-  Minuten ab. Solange es nach einer anderen Steuerung aussieht, beginnt es kein Netzladen, und eine erkannte
-  beendet es auch bei der Freigabe nicht; die eigene Vorgabe verfällt dann von selbst. Übernimmt eine andere
-  Steuerung während einer eigenen Vorgabe, fällt das nur auf, wenn der Akku ihr nicht mehr folgt. Zeitpläne
-  und Netzladen am Gerät und andere Steuerungen (evcc, ioBroker) vorher ausschalten.
+- **Nur ein Regler:** Eine fremde Vorgabe ist nicht lesbar. Das Plugin erkennt sie daran, dass der Akku ohne eigene
+  Vorgabe drei Minuten lang mit mindestens 300 W aus dem Netz lädt oder ins Netz entlädt, und lehnt dann ab
+  (`forcible_foreign`). Unter 10 % Ladestand gilt das nicht, weil sich ein leerer Akku selbst schützen darf. Macht der
+  Akku auch gegen eine eigene Vorgabe so weiter, lehnt das Plugin schon nach zwei Minuten ab. Solange es nach einer
+  anderen Steuerung aussieht, beginnt es kein Netzladen, und eine erkannte beendet es auch bei der Freigabe nicht;
+  vorher misst es noch einmal. Die eigene Vorgabe verfällt dann von selbst. Übernimmt eine andere Steuerung während
+  einer eigenen Vorgabe, fällt das nur auf, wenn der Akku ihr nicht mehr folgt. Zeitpläne und Netzladen am Gerät und
+  andere Steuerungen (evcc, ioBroker) vorher ausschalten.
 - **Netzladen** gibt das Plugin auf, wenn der Akku unter 95 % Ladestand drei Minuten nicht lädt, wenn er
   zwei Minuten lang entlädt oder stärker lädt als vorgegeben oder wenn das Gerät die Leistung ablehnt.
   Danach hält die Steuerung den Ladestand und meldet das. Nach 15 Minuten versucht das Plugin es erneut,
@@ -664,10 +665,12 @@ Grenzen von selbst einhält, und schreibt dann nichts.
   am Tag, bei schwankendem höchstens einer je Durchlauf; ohne Vorgabe keine. Der Verfall nach 30 s verlangt das
   Wiederholen. Ob E3/DC diese Register im Dauerspeicher ablegt, sagen die freien Quellen nicht. Der
   Schreibmonitor zählt sie deshalb mit und warnt im Log, wenn es mehr als 48 am Tag sind.
-- Zeigt das Gerät seine Messwerte bis zu einer Minute verspätet, arbeitet die Steuerung weiter; Haus und
-  Netz gleichen den Unterschied so lange aus. Lehnt das Gerät das Lesen ab, antwortet es nur mit Nullen oder
-  meldet es einen unmöglichen Wert für Ladestand, Akku- oder Netzleistung oder für die mögliche Leistung, gilt
-  das als kurzer Lesefehler; dann ändert das Plugin keine Vorgabe.
+- Zeigt das Gerät seine Messwerte bis zu einer Minute verspätet, arbeitet die Steuerung weiter; Haus und Netz gleichen
+  den Unterschied so lange aus. In den ersten 90 s nach dem Ende einer Vorgabe und nach einem Neustart entscheidet
+  deshalb neben der gezeigten Akkuleistung auch der Bedarf des Hauses, ob eine Grenze eingehalten ist. Lehnt das Gerät
+  das Lesen ab, antwortet es nur mit Nullen oder meldet es einen unmöglichen Wert für Ladestand, Akku- oder
+  Netzleistung oder für die mögliche Leistung, gilt das als kurzer Lesefehler; dann ändert das Plugin keine Vorgabe,
+  beendet sie bei der Freigabe aber trotzdem.
 - Lehnt das Gerät eine neue Grenze ab, versucht es das Plugin bis zu 30 s lang erneut, wenn die vorige Vorgabe
   sie noch einhält und dabei weder aus dem Netz lädt noch ins Netz entlädt. Sonst meldet es den Fehler sofort,
   auch wenn die Antwort auf die vorige Vorgabe ausblieb.
