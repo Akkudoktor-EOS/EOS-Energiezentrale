@@ -755,7 +755,7 @@ class Controller:
                 return value
             supply = checked_supply(value.power_supply, now) if isinstance(value, BatteryReading) else None
             # Only the missing numbers are bridged, never a fresh report of the power supply.
-            return replace(held, power_supply=supply) if supply is not None and supply.mode != 'unknown' else held
+            return replace(held, power_supply=supply) if supply is not None and supply.sample is not None else held
         self.valid_reads[area] = (value, now)
         self.read_hold.discard(area)
         self.note_hold_end(area, 'valid_reading')

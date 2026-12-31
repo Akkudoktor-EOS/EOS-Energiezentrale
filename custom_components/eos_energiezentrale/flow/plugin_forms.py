@@ -117,13 +117,14 @@ def _control(factory, field):
 
 
 def _marker(field, value):
-    """Required or optional; a known value prefilled, a stored secret never sent back."""
+    """Required or optional; a known value prefilled, a known password never sent back and so not asked for again."""
     shown = value not in (None, '') and field.kind != 'password'
     if field.kind in ('boolean', 'choice', 'number') and field.required and shown:
         return vol.Required(field.key, default=value)
     # Suggested only: a cleared optional field must not get its old value back.
     description = {'suggested_value': value} if shown else {}
-    return (vol.Required if field.required else vol.Optional)(field.key, description=description)
+    needed = field.required and not (field.kind == 'password' and value)
+    return (vol.Required if needed else vol.Optional)(field.key, description=description)
 
 
 def plugin_fields(factory, supplied=None, shown=None, suggestions=None, hidden=(), exists=None, extra=None):
@@ -171,7 +172,8 @@ def plugin_input(factory, user_input, shown=None, hidden=()):
         source = section_values if inside else user_input
         if field.key in source:
             values[field.key] = source[field.key]
-        elif (not inside or sent_section) and not field.required and field.kind in ('entity', 'text', 'password', 'number'):
+        elif (not inside or sent_section) and (
+                field.kind == 'password' or not field.required and field.kind in ('entity', 'text', 'number')):
             values[field.key] = None if field.kind == 'number' else ''
     return values
 
@@ -202,13 +204,14 @@ def typed_secrets(factory, values, typed):
     password, else ``typed`` of an earlier try."""
     given = {field.key: values[field.key] for field in factory.configuration
              if field.kind == 'password' and values.get(field.key)}
-    return values if given and not any(_refused_alone(factory, key, given[key]) for key in given) else typed
+    return values if given and not any(_refused(factory, key, tried) for key in given
+                                       for tried in ({key: given[key]}, values)) else typed
 
 
-def _refused_alone(factory, key, value):
-    """Whether the plugin refuses this value whatever the other fields hold: they have their defaults here."""
+def _refused(factory, key, values):
+    """Whether the plugin refuses the value of this field; a field left out has its default."""
     try:
-        configured(factory, {key: value})
+        configured(factory, values)
     except (ValueError, TypeError, KeyError) as error:
         return getattr(error, 'parameter', None) == key
     return False

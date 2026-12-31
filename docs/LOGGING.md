@@ -269,7 +269,8 @@ Freigabe bestätigt ist oder die wieder aufgenommene Steuerung das Gerät erneut
 Genauso pausiert die Steuerung, wenn ein Victron GX keine ESS-Regelung (`hub4`) anbietet,
 z. B. mit Multi RS oder kurz nach einem Neustart des GX. `control_resume` erscheint dann
 sofort, mit `details.reason` `ess_service_missing` und eigenem Hinweistext; nach 30 Minuten
-nennt `runtime` denselben Grund.
+nennt `runtime` denselben Grund. Ebenso mit `limit_not_returnable`, wenn ein
+Sungrow-Wechselrichter seine eigene Lade- oder Entladegrenze zurzeit nicht annimmt.
 
 Die Warnung `held_limits` erscheint, wenn sich die Datei `held_limits.json` nicht lesen oder
 speichern lässt (gesetzte Speichergrenzen, siehe `VICTRON_MODBUS.md`). Die Steuerung läuft weiter.
@@ -357,6 +358,10 @@ Anzahl und Ausnahme-Code übernommen, soweit vorhanden. Wiederholungen werden pr
 Plugin-Instanz dedupliziert; ein wieder erfolgreicher Abruf erzeugt einen INFO-Eintrag.
 Dies gilt auch für die bisherige Fronius-Speichergruppe.
 
+Kann die Einrichtung einen Speicher nicht nach Größe, Leistung und Netzzähler fragen, steht der
+Grund unter `configuration/device_nameplate` im Log. Die Seite fragt den Benutzer dann selbst
+nach Größe und Leistung; als Netzquelle wird das Gerät nicht übernommen.
+
 Alle drei Victron-Plugins (`victron_modbus`, `victron_ha`, `victron_gx`) erfassen
 zusätzlich Fehler beim Ermitteln der Leistungsgrenzen, bei ESS-Steuerbefehlen und
 bei der Gerätefreigabe als `plugin_operation_failed` mit eigenem Vorgang im Ort
@@ -412,6 +417,22 @@ nie. Beim Einschalten der Steuerung muss ein klarer Befund einmal bestätigt wer
 die Steuerung wird nie gesperrt. Gespeichert wird nur, welche Befunde bestätigt wurden
 (`measurement_check.json`). Zahlen der Prüfung, Sensornamen und Messwerte stehen weder im
 Log noch im Hinweis.
+
+Der [Netzmonitor](de/panel.md) liest die Statistik auf Anfrage. Scheitert der Abruf oder
+die Berechnung, erscheint `grid_observation unavailable (<Ausnahmetyp>)` als WARNING.
+Der gleiche Fehler wird erst bei einem Ursachenwechsel oder nach einer Behebung erneut
+protokolliert. Der nächste erfolgreiche Abruf meldet `grid_observation available again`
+als INFO. Bei optionalen Abfragen gibt es folgende DEBUG-Meldungen.
+
+- `grid_observation frequency statistics unavailable` (Frequenz),
+  `grid_observation power statistics unavailable` (PV) oder
+  `grid_observation price history unavailable` (Preis).
+- `grid_observation minutes unavailable (<Ausnahmetyp>)` (Shelly-Minutenfenster)
+  oder `grid_observation week unavailable (<Ausnahmetyp>)` (Shelly-Wochensuche).
+
+Die 5-Minuten-Spannungswerte bleiben bei diesen optionalen Fehlern verfügbar.
+Messlücken und Indexstufen erzeugen keine Warnung. Die Meldungen enthalten weder
+Messwerte noch Sensornamen oder Geräteadressen.
 
 Kann die EOS-Prognose nicht gelesen werden, erscheint `forecast` (Kennung
 `system/forecast`) mit der festen Ursache unter `details.reason`: `timeout` (EOS antwortet
@@ -487,6 +508,12 @@ Fehlt beim Fronius-Plugin `fronius_modbus` eine MPPT-Leistung, nennt
 meldet „nicht verfügbar“), `scale_invalid` (Skalierungsfaktor außerhalb −10 bis +10)
 oder `out_of_range` (unplausibler skalierter Wert), dazu Stufe `mppt`, Unit-ID und
 Registeradresse.
+
+Begrenzt ein Plugin den Speicher über Einstellungen, die im Gerät stehen bleiben, gibt es zwei Warnungen mit
+seinem Namen davor: `settings_assumed`, wenn die gemerkten eigenen Einstellungen nicht mehr lesbar sind und
+die im Gerät jetzt als die eigenen gelten, obwohl eine Begrenzung von früher darin stehen kann; und
+`device_exchanged`, wenn unter der Adresse ein anderes Gerät antwortet und im alten noch Begrenzungen
+stehen können.
 
 Das OCPP-Plugin protokolliert nach jeder Verbindung oder jedem Neustart der Wallbox
 das Ergebnis der automatischen Einrichtung als INFO `OCPP charge point setup`
@@ -600,7 +627,8 @@ every cycle. It ends once a release is confirmed or resumed control commands the
 Control pauses in the same way if a Victron GX offers no ESS control (`hub4`), e.g. with a
 Multi RS or shortly after a restart of the GX. `control_resume` then appears at once, with
 `details.reason` `ess_service_missing` and its own notice text; after 30 minutes `runtime`
-names the same cause.
+names the same cause. The same happens with `limit_not_returnable` if a Sungrow inverter
+does not accept its own charge or discharge limit at the moment.
 
 The warning `held_limits` appears if the file `held_limits.json` cannot be read or stored
 (limits set on the storage, see `VICTRON_MODBUS.md`). Control keeps running.
@@ -757,6 +785,22 @@ the control is never locked. Only which findings were confirmed is stored
 (`measurement_check.json`). Numbers of the check, sensor names and measured values appear
 neither in the log nor in the notice.
 
+The [Grid monitor](en/panel.md) reads statistics on demand. A failed read or calculation
+logs `grid_observation unavailable (<exception type>)` at WARNING level. The same
+failure is logged again only after a change of cause or recovery. The next successful
+read logs `grid_observation available again` at INFO level. Optional queries can log
+the following DEBUG messages.
+
+- `grid_observation frequency statistics unavailable` (frequency),
+  `grid_observation power statistics unavailable` (PV) or
+  `grid_observation price history unavailable` (price).
+- `grid_observation minutes unavailable (<exception type>)` (Shelly minute window)
+  or `grid_observation week unavailable (<exception type>)` (Shelly weekly scan).
+
+Five-minute voltage readings remain available if these optional queries fail.
+Gaps and index levels do not trigger warnings. These messages omit readings,
+sensor names and device addresses.
+
 If the EOS forecast cannot be read, `forecast` (ID `system/forecast`) appears with the
 fixed cause in `details.reason`: `timeout` (EOS did not answer in time), `unreachable`
 (no connection), `http_error` (EOS returned an HTTP error), `start_unknown` (the
@@ -827,6 +871,11 @@ If the `fronius_modbus` plugin lacks an MPPT power, `plugin_measurements_incompl
 names the cause per measurement: `not_implemented` (register reports "not
 available"), `scale_invalid` (scale factor outside -10 to +10) or `out_of_range`
 (implausible scaled value), with stage `mppt`, unit ID and register address.
+
+If a plugin limits the storage by settings that stay in the device, there are two warnings with its name in
+front: `settings_assumed` when the remembered settings of the user cannot be read any more and those in the
+device now count as such, although a limit of before may be left among them; and `device_exchanged` when
+another device answers at the address and the former one may still have limits.
 
 After every connection or charger reboot, the OCPP plugin logs the result of its
 automatic setup at INFO as `OCPP charge point setup` (stack level, rate unit, remote
