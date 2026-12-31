@@ -1904,6 +1904,12 @@ Entladeleistung entspricht (`net_demand_w × discharge_w / Summe aller discharge
 Die Summe der Anteile ergibt wieder den gemeinsamen Bedarf, sodass mehrere Speicher, die
 jeweils auf ihren Wert regeln, den Bedarf nicht mehrfach decken. Speicher ohne Entladeanteil
 sowie ein Ladeüberschuss (`net_demand_w` ≤ 0) erhalten den Wert unverändert.
+`grid_target_w` (Standard `None`, Bezug positiv) nennt einem Speicher, der selbst am Netzanschluss
+regelt, einen festen Sollwert, der nicht von der Hauslast abhängt. Die Lade- und Entladegrenzen des
+Befehls gelten weiter. Bisher trägt nur `grid_charge` einen Wert: den Netzbezug, den alle Verbraucher
+zusammen nutzen dürfen (`grid_limit_w` oder die niedrigere Lastspitzenschwelle von EOS, abzüglich der
+Reserve für startende Haushaltsgeräte). `None` heißt: Das Plugin rechnet selbst; in einer Speichergruppe
+ist das immer so. Bisher nutzt ihn nur `victron_modbus`.
 Einzelgeräte können
 diese Angaben weiterhin ignorieren. Ein Plugin mit
 `requires_dispatch_context = True` erhält sie vom Controller; fehlender oder

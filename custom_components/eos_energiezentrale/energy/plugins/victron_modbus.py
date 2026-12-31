@@ -367,9 +367,9 @@ class VictronModbus(BatteryDriver):
                               reason='ess_service_missing') from None
         self._ess_service_connection=self.client.opened
 
-    def _write(self,address,words):
+    def _write(self,address,words,current=None):
         try:
-            if self._registers(address,len(words),'control_readback')!=words:
+            if (current or self._registers(address,len(words),'control_readback'))!=words:
                 self._operation_context={'stage':'write_confirmation','unit':100,'address':address,'count':len(words)}
                 try: self.client.write(address,words)
                 except OSError as error:
@@ -424,13 +424,25 @@ class VictronModbus(BatteryDriver):
         target=ceil(demand-desired)
         # With discharge blocked, the limit written below (2704 = 0) already prevents discharging. The
         # demand of the house as setpoint would only keep the inverter running to hold that import.
-        if outgoing==0 and demand>0 and command.mode!='grid_charge': target=0
+        if outgoing==0 and demand>0 and not (command.mode=='grid_charge' and amps): target=0
+        # The GX regulates the grid connection itself. With the permitted import as setpoint the charge
+        # current decides on the power, and no change of the load needs a new setpoint. The GX still
+        # lowers the charge when the import would exceed it.
+        if command.mode=='grid_charge' and amps and command.grid_target_w is not None:
+            target=floor(command.grid_target_w)
+            if self._firmware<0x0350: target=min(target,32767)  # Signed 16-bit register 2700.
         if not -1000000<=target<=1000000: raise ValueError('GX setpoint outside supported range')
         self._setpoint_command(target)  # Reject legacy overflow before changing any limits.
         self.hold_limits(True)
-        self._write(2705,[amps])
-        self._write(2704,[outgoing//10])
+        # Lower limits first and raise them last: a failure in between must not leave the setpoint of a
+        # grid charge together with a higher charge limit. As unsigned words -1 (unlimited) is the highest.
+        limits=[(address,words,self._registers(address,1,'control_readback'))
+                for address,words in ((2705,[amps]),(2704,[outgoing//10]))]
+        for address,words,current in limits:
+            if words<=current: self._write(address,words,current)
         self._setpoint(target)
+        for address,words,current in limits:
+            if words>current: self._write(address,words,current)
 
     @plugin_operation('release')
     def _release(self,states):

@@ -510,7 +510,7 @@ class FleetController(Controller):
         else:
             minimum=max((app.config.daily['battery_pv_min_soc'] for _,app,_ in self.controllers
                          if app.pv_support.active),default=self.config.daily['battery_min_soc'])
-            command=self.battery_dispatch(command,self.live,max(self.config.daily['battery_min_soc'],minimum))
+            command=self.battery_dispatch(command,self.live,max(self.config.daily['battery_min_soc'],minimum),order)
             required=max((app.pv_support.required_w for _,app,_ in self.controllers if app.pv_support.active),default=0)
             if command.net_demand_w is not None and required:
                 command=replace(command,required_discharge_w=required)

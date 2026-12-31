@@ -110,6 +110,14 @@ def test_a_missing_grid_reading_keeps_a_storage_without_its_own_meter_in_control
     assert installed.app.armed
 
 
+@pytest.mark.parametrize('vehicles', [1, 2])
+def test_a_grid_charge_carries_the_import_limit_with_one_and_several_vehicles(site, vehicles):
+    installed = site(vehicles)
+    installed.app.battery_driver.uses_dispatch_context = True
+    limit = float(installed.options['grid_limit_w'])
+    assert [installed.cycle(seconds, grid).grid_target_w for seconds, grid in ((0, 600), (20, 900))] == [limit, limit]
+
+
 def test_a_missing_wallbox_reading_leaves_pv_charging_on_with_several_vehicles(site):
     installed = site(2)
     installed.app.set_control(battery=True, vehicle=True)

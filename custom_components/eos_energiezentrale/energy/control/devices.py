@@ -250,6 +250,8 @@ class DeviceSite(BatteryDriver):
                 for cap,reading in zip(caps,readings)],
                 [row['capacity_wh']*max(0,reading.soc-command.min_soc) for (row,_),reading in zip(self.batteries,readings)])
             if sum(outgoing)+1e-6<command.required_discharge_w: raise ValueError('Insufficient storage support')
+            # Storages that each hold the same grid target would work against each other.
+            command=replace(command,grid_target_w=None)
             shares=[replace(command,mode=command.mode if incoming[index] or outgoing[index] else 'limits',
                 charge_w=incoming[index],discharge_w=outgoing[index],required_discharge_w=0,
                 net_demand_w=command.net_demand_w*outgoing[index]/sum(outgoing)

@@ -179,7 +179,25 @@ bezieht das Haus Strom, schreibt das Plugin den Netzsollwert **0 W**. Die Entlad
 Register 2704 wird vorher geschrieben und bestätigt; sie verhindert das Entladen. Der aktuelle
 Bedarf des Hauses eignet sich hier nicht als Sollwert: Der Wechselrichter müsste einen Netzbezug
 halten, der ohnehin anliegt, und bliebe dafür in Betrieb, statt einzuschlafen. Bei PV-Überschuss
-und beim Netzladen gilt weiter der berechnete Sollwert.
+gilt weiter der berechnete Sollwert.
+
+### Netzsollwert beim Netzladen
+
+Beim Netzladen schreibt das Plugin den **erlaubten Netzbezug** als festen Sollwert: die
+Netzbezugsgrenze `grid_limit_w` oder die niedrigere Lastspitzenschwelle aus dem EOS-Plan, abzüglich
+der Leistung gleich startender Haushaltsgeräte. Die Ladeleistung bestimmt allein der Ladestrom in
+Register 2705. Der GX misst selbst am Netzanschluss; Änderungen der Hauslast brauchen deshalb keinen
+neuen Sollwert. Würde der Bezug den Sollwert überschreiten, nimmt der GX Ladeleistung zurück. Das ist
+kein Sofortschutz: In einem Test mit Venus OS 3.87 dauerte es 13 bis 20 Sekunden.
+
+Vor Venus OS 3.50 fasst Register 2700 höchstens 32767 W; ein höherer erlaubter Bezug wird darauf
+begrenzt. Kann der Akku nicht laden (voll, oder die Leistung reicht nicht für 1 A), bleibt der Sollwert
+bei Netzbezug des Hauses 0 W. In einer Speichergruppe gilt weiter der berechnete Sollwert, denn
+mehrere Speicher mit demselben Ziel würden gegeneinander regeln.
+
+Bei jedem Befehl senkt das Plugin zuerst Grenzen, schreibt dann den Sollwert und erhöht Grenzen
+zuletzt. Bricht ein Befehl dazwischen ab, trifft so nie der hohe Sollwert des Netzladens auf eine
+gerade erhöhte Ladegrenze.
 
 ## Messungen, Register und Grenzen
 
@@ -379,8 +397,21 @@ While discharging is blocked (EOS command, minimum SoC or zero discharge power) 
 house imports, the plugin writes a grid setpoint of 0 W. The discharge limit of 0 in
 register 2704 is written and confirmed first and prevents discharging. With the current
 demand of the house as setpoint, the inverter would have to hold a grid import that is
-there anyway, and would keep running instead of going to sleep. PV surplus and grid
-charging still use the calculated setpoint.
+there anyway, and would keep running instead of going to sleep. PV surplus still uses
+the calculated setpoint.
+
+While charging from the grid, the plugin writes the **permitted import** as a fixed setpoint:
+the import limit `grid_limit_w` or the lower peak shaving threshold of the EOS plan, less the
+power of household appliances about to start. The charge current in register 2705 alone decides
+on the charging power. The GX measures the grid connection itself, so changes of the house load
+need no new setpoint. If the import would exceed the setpoint, the GX lowers the charge. This is
+not an instant protection: in a test with Venus OS 3.87 it took 13 to 20 seconds. Before Venus
+OS 3.50 register 2700 holds at most 32767 W; a higher permitted import is limited to that. If the
+battery cannot charge (full, or too little power for 1 A), the setpoint stays at 0 W while the
+house imports. In a storage group the calculated setpoint still applies, as several storages with
+the same target would work against each other. Every command lowers limits first, then writes the
+setpoint and raises limits last, so an interrupted command never leaves the high setpoint of a
+grid charge together with a charge limit that was just raised.
 
 Telemetry uses 16-bit registers: battery/grid power per phase must be strictly
 inside −32768…32766 W, PV/consumption below 65534 W per phase. Endpoints, including
