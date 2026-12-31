@@ -252,7 +252,7 @@ wiederholt; `runtime` nennt die Ursache unter `details.reason` mit eigenem Hinwe
 erzwungene Ladung/Entladung), `telemetry_missing` (kein gültiger Akkuzustand),
 `device_identity` (anderes Gerät am Anschluss), `control_unsupported` (SAJ: Baureihe nur lesbar),
 `battery_limits_invalid` (SAJ: Lade- oder Entladegrenze am Gerät auf 0, oder die gemerkten Einstellungen
-sind nicht lesbar) oder `power_limits_invalid`. Lehnt der
+fehlen oder sind nicht lesbar) oder `power_limits_invalid`. Lehnt der
 Speicher ein von EOS geplantes Netzladen ab, weil „Laden aus dem Netz“ im Wechselrichter
 ausgeschaltet ist (`reason` `grid_charge_disabled`), läuft die Steuerung dagegen weiter:
 Sie hält den Ladestand (Entladesperre, PV-Laden bleibt möglich), und die Warnung
@@ -516,6 +516,8 @@ Registeradresse.
 Beim SAJ-Plugin `saj_modbus` heißt `settings_unconfirmed`, dass der Wechselrichter auch nach drei Wiederholungen einen
 früheren Wert einer Einstellung zeigt, oder dass sich geänderte Einstellungen 30 Minuten lang nicht prüfen ließen, etwa
 weil sie nicht lesbar sind oder unter der Adresse kein steuerbares Gerät mehr antwortet.
+`control_resume` erscheint auch, wenn das Gerät Abfragen nur mit Nullen oder einer Ablehnung beantwortet oder sein Akku
+gerade nicht bereit ist, etwa bei einer Störung oder während einer Aktualisierung, obwohl es im Netz erreichbar ist.
 
 Begrenzt ein Plugin den Speicher über Einstellungen, die im Gerät stehen bleiben, gibt es zwei Warnungen mit
 seinem Namen davor: `settings_assumed`, wenn die gemerkten eigenen Einstellungen nicht mehr lesbar sind und
@@ -740,7 +742,7 @@ If the state of a storage forbids a command, nothing is written and nothing is r
 reads `0xFFFF`), `forcible_foreign` (a forced charge/discharge
 from elsewhere), `telemetry_missing` (no valid battery state), `device_identity` (another
 device at the connection), `control_unsupported` (SAJ: series can only be read), `battery_limits_invalid`
-(SAJ: charge or discharge limit set to 0 at the device, or the remembered settings cannot be read) or
+(SAJ: charge or discharge limit set to 0 at the device, or the remembered settings are missing or cannot be read) or
 `power_limits_invalid`. If the storage refuses a grid charge
 planned by EOS because "Charge from grid" is off in the inverter (`reason`
 `grid_charge_disabled`), control keeps running instead: it holds the state of charge (no
@@ -888,6 +890,8 @@ available"), `scale_invalid` (scale factor outside -10 to +10) or `out_of_range`
 For the SAJ plugin `saj_modbus`, `settings_unconfirmed` means that the inverter still shows a former value of a setting
 after three repetitions, or that changed settings could not be checked for 30 minutes, for example because they cannot
 be read or no device that can be controlled answers at the address any more.
+`control_resume` also appears if the device answers requests with zeros only or refuses them, or if its battery is not
+ready, e.g. because of a fault or an update, although the device can be reached in the network.
 
 If a plugin limits the storage by settings that stay in the device, there are two warnings with its name in
 front: `settings_assumed` when the remembered settings of the user cannot be read any more and those in the

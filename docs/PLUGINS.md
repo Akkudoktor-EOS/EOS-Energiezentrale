@@ -751,6 +751,8 @@ Hausverbrauch damit nicht negativ wird. Bei der H2-Familie muss außerdem der Ha
   aktivem Akku deutlich daneben. Bei der Einrichtung prüft es damit nur das Vorzeichen des Zählers.
 - Ist die Akkuspannung 0 oder unmöglich (unter 30 V oder über 1000 V), fehlen Ladestand und Akkuleistung, statt 0 anzuzeigen, und das Plugin
   steuert nicht.
+- Liefert das Gerät für Gerätetyp, Seriennummer, Zustand, Akku oder Einstellungen nur Nullen oder lehnt es die Abfrage ab, obwohl es sie
+  vorher beantwortet hat, pausiert die Steuerung wie bei einem nicht erreichbaren Gerät.
 - Erlaubt der Akku in einer Richtung gerade 0 A, etwa weil er voll oder leer ist, bekommt er dafür in einer Speichergruppe keinen Anteil.
   Seine Grenzen rechnet das Plugin trotzdem mit der Nennleistung, weil sich das jederzeit ändern kann.
 
@@ -766,27 +768,39 @@ Hausverbrauch damit nicht negativ wird. Bei der H2-Familie muss außerdem der Ha
 - Den Eigenverbrauch regelt der Wechselrichter selbst. Das Plugin schreibt eine Grenze, die nicht 0 und nicht voll ist, erst ab
   5 % der Nennleistung Änderung neu.
 - Eine Grenze ab 85 % dessen, was der Akku gerade kann, gilt als keine Grenze.
+- **Mehrere Speicher als Gruppe** teilen sich im Eigenverbrauch den Hausbedarf und den PV-Überschuss. Reicht der Anteil dieses Speichers für
+  das, was er gerade liefern oder aufnehmen soll, setzt das Plugin keine Grenze. Ist er kleiner als der Überschuss, liegt die Ladegrenze um
+  ein Fünftel darüber, mindestens um 200 W, und das Plugin schreibt sie erst neu, wenn der Anteil sie übersteigt oder um mehr als das
+  Doppelte dieses Abstands darunter liegt. Der Speicher kann deshalb bis zu 40 % mehr als seinen Anteil laden, bei kleinen Anteilen bis zu
+  400 W mehr. Wechselt das Haus zwischen Überschuss und Bedarf, werden bei jedem Speicher die Grenzen neu geschrieben, bei wechselhaftem
+  Wetter also oft.
 - **Die Grenzen haben keine Ablaufzeit.** Fällt Home Assistant bei gesperrtem Entladen aus, bleibt es gesperrt, bis Home Assistant wieder
   läuft. Das Plugin merkt sich die früheren Werte über einen Neustart hinweg und schreibt sie bei der Freigabe zurück. Waren Grenzen
   gesetzt, schreibt es nach einem Neustart alle Einstellungen einmal, auch Betriebsart und Zeitfenster und auch, wenn das Gerät sie schon
   zeigt.
-- Steht die Lade- oder Entladegrenze am Gerät schon vor der Steuerung auf 0, ändert das Plugin nichts, lehnt jeden Befehl ab und meldet
-  `battery_limits_invalid`. Dann beide Grenzen (`0x364D`, `0x364E`) in der App des Wechselrichters oder durch den Installateur auf die
+- Steht die Lade- oder Entladegrenze am Gerät schon vor der Steuerung auf 0, ändert das Plugin nichts, und die Steuerung schaltet sich mit
+  `battery_limits_invalid` ab. Dann beide Grenzen (`0x364D`, `0x364E`) in der App des Wechselrichters oder durch den Installateur auf die
   gewünschten Werte stellen.
+- **Nach einer neuen IP-Adresse oder ohne die Datei `held_limits.json`** kennt das Plugin die früheren Werte nicht mehr. Steht am Gerät dann
+  noch seine eigene Sperre (0 %) oder die Betriebsart Zeitfenster aus seiner eigenen Netzladung, schreibt es nichts, auch nicht bei der
+  Freigabe, und die Steuerung schaltet sich mit `battery_limits_invalid` ab. Am Gerät dann den **Eigenverbrauch**, die gewünschten Grenzen
+  (`0x364D`, `0x364E`) und die eigenen Zeitfenster einstellen; bis dahin bleibt das Entladen gesperrt. Eine laufende Netzladung endet mit
+  ihrem Fenster. Eine eigene Grenze über 0 erkennt das Plugin nicht wieder und hält sie für den Wert des Nutzers; auch sie dann am Gerät
+  prüfen. Deshalb vor einem Wechsel der Adresse die Steuerung ausschalten.
 - Sind die gemerkten Werte nicht lesbar oder unmöglich, schreibt die Freigabe nichts und scheitert mit `battery_limits_invalid`. Der nächste
   Befehl nimmt die Werte im Gerät als die des Nutzers und schreibt eine Warnung ins Protokoll (`settings_assumed`). Darunter kann eine
   Grenze oder ein siebtes Ladefenster sein, das das Plugin selbst gesetzt hatte; dann den gewünschten Wert am Gerät einstellen. Steht dort
-  noch die Betriebsart Zeitfenster oder eine Grenze von 0, scheitert auch der Befehl mit `battery_limits_invalid`, bis am Gerät der
+  noch die Betriebsart Zeitfenster oder eine Grenze von 0, schaltet sich die Steuerung mit `battery_limits_invalid` ab, bis am Gerät der
   **Eigenverbrauch** und die gewünschten Grenzen eingestellt sind.
 - Zeigt der Wechselrichter eine Einstellung sechs Minuten nach dem Schreiben noch nicht, schreibt das Plugin sie bis zu dreimal neu und
   meldet das dann (`settings_unconfirmed`). Während der Steuerung schreibt es erst mit dem nächsten Befehl neu, nach denselben Prüfungen wie
   sonst, und später noch alle sechs Stunden. Nach der Freigabe bleibt es bei den drei Versuchen. Endet so die Betriebsart Zeitfenster nach
-  einer Netzladung nicht, lehnt es weitere Befehle ab (`readback_mismatch`). Lassen sich geänderte Einstellungen 30 Minuten lang nicht
+  einer Netzladung nicht, schaltet sich die Steuerung mit `readback_mismatch` ab. Lassen sich geänderte Einstellungen 30 Minuten lang nicht
   lesen, meldet das Plugin auch das als `settings_unconfirmed`.
-- Lehnt der Wechselrichter eine Grenze ab, scheitert der Befehl mit `rejected`; einen Ersatzwert schreibt das Plugin nicht. Ein Befehl endet
-  mit der ersten Einstellung, die scheitert. Er schreibt zuerst die Grenze für das Entladen, danach die übrigen Werte; am Ende einer
-  Netzladung kommt davor die Betriebsart. Die Freigabe schreibt die übrigen trotzdem. Lehnt der Wechselrichter dabei einen früheren Wert ab,
-  bleibt die Rückgabe offen: Die Steuerung meldet das und versucht es weiter.
+- Lehnt der Wechselrichter eine Grenze ab, schaltet sich die Steuerung mit `rejected` ab; einen Ersatzwert schreibt das Plugin nicht. Ein
+  Befehl endet mit der ersten Einstellung, die scheitert. Er schreibt zuerst die Grenze für das Entladen, danach die übrigen Werte; am Ende
+  einer Netzladung kommt davor die Betriebsart. Die Freigabe schreibt die übrigen trotzdem. Lehnt der Wechselrichter dabei einen früheren
+  Wert ab, bleibt die Rückgabe offen: Die Steuerung meldet das und versucht es weiter.
 - Bleibt die Antwort auf einen Wert aus, versucht das Plugin es höchstens dreimal nacheinander, je Versuch mit bis zu zwei Anfragen. Dann
   entscheidet, was der Wechselrichter nach sechs Minuten zeigt.
 - Eine Grenze und eine Freigabe gelten, sobald der Wechselrichter sie bestätigt hat. Danach vergleicht das Plugin weiter, ob er die Werte
@@ -797,9 +811,11 @@ Hausverbrauch damit nicht negativ wird. Bei der H2-Familie muss außerdem der Ha
 - **Netzladen endet von selbst:** Fällt Home Assistant aus, endet das Laden mit dem Ladefenster, also nach höchstens 15 Minuten. Der
   Wechselrichter bleibt dann in der Betriebsart Zeitfenster, und das Entladen bleibt gesperrt, bis Home Assistant wieder läuft. Dauert
   der Ausfall eine Woche, lädt der Akku zur selben Zeit noch einmal bis zu 15 Minuten.
-- Steht die Uhr des Wechselrichters still, würde das Fenster nicht enden. Bemerkt das Plugin das, beendet es die Ladung und lädt erst
-  wieder aus dem Netz, wenn die Integration neu geladen wurde.
-- Das Plugin beendet nur eine Ladung, die es selbst begonnen hat; den Beginn merkt es sich über einen Neustart hinweg.
+- Steht die Uhr des Wechselrichters still, würde das Fenster nicht enden. Bemerkt das Plugin das, beendet es die Ladung und hält den
+  Ladestand. Alle sechs Stunden sieht es wieder nach der Uhr und lädt erst wieder aus dem Netz, wenn sie seitdem gelaufen ist.
+- Das Plugin beendet nur eine Ladung, die es selbst begonnen hat. Dass es eine beginnt, merkt es sich vorher und über einen Neustart hinweg.
+  Es beendet sie auch dann, wenn etwas anderes inzwischen die Zeitfenster geändert hat. Lief vor einem Neustart keine eigene Ladung, bleiben
+  Betriebsart und Zeitfenster, wie sie dann am Gerät stehen.
 - Solange Netzladen gewünscht ist, verlängert das Plugin das Fenster, wenn weniger als 5 Minuten bleiben. Um Mitternacht kann das
   Laden einige Minuten aussetzen, weil ein Fenster nicht über das Tagesende reicht.
 - Während des Netzladens sind die eigenen Lade- und Entladefenster am Gerät ausgeschaltet. Danach stellt das Plugin sie, das siebte
@@ -811,25 +827,29 @@ Hausverbrauch damit nicht negativ wird. Bei der H2-Familie muss außerdem der Ha
   gibt es die Ladung auf.
 - Bleibt der Akku 10 Minuten fast ohne Leistung, obwohl er deutlich unter seinem höchsten Ladestand aus dem Netz laden soll, entlädt er sich
   stattdessen so lange oder lädt er 150 s deutlich zu stark, beendet das Plugin die Ladung und hält den Ladestand. Ebenso, wenn der
-  Wechselrichter einen Wert für die Ladung ablehnt. Nach 15 Minuten versucht es das erneut. Nach dem dritten Fehlschlag nacheinander lädt es
-  erst wieder aus dem Netz, wenn die Integration neu geladen wurde. Nimmt der Akku gerade keine Ladung an, etwa weil er kalt ist (Ladestrom
-  0 A bei erlaubter Entladung), ist das kein Fehlschlag: Die Netzladung bleibt eingeschaltet.
+  Wechselrichter einen Wert für die Ladung ablehnt. Nach 15 Minuten versucht es das erneut. Nach drei Fehlschlägen in Folge versucht es das
+  nur noch alle sechs Stunden, bis der Akku wieder lädt. Nimmt der Akku gerade keine Ladung an, etwa weil er kalt ist (Ladestrom 0 A bei
+  erlaubter Entladung), beginnt das Plugin kein Netzladen und hält den Ladestand; eine laufende Netzladung lässt es an. Als Fehlschlag zählt
+  beides nicht.
 - Lädt der Akku nach dem Ende einer Netzladung länger aus dem Netz weiter, sendet das Plugin die Betriebsart und alle noch nicht bestätigten
-  Einstellungen nach 75 s noch einmal und meldet nach 150 s `readback_mismatch`.
-- Überschreitet der Akku eine Grenze um mehr als 300 W, sendet das Plugin sie nach 75 s noch einmal. Nach 150 s meldet es
-  `readback_mismatch` und setzt keine neuen Grenzen mehr. Hält das an, endet die Steuerung.
-- **Nur ein Regler:** Ändert etwas anderes die Grenzen, die Betriebsart oder das Ladefenster, während das Plugin steuert, lehnt es ab
-  (`forcible_foreign`). Andere Steuerungen (App, evcc, eine zweite HA-Integration, die IQ-Box beim Ampere.StoragePro) ausschalten. Eine
-  Grenze, die etwas anderes geändert hat, lässt auch die Freigabe so stehen. Bei geänderten Ladefenstern nimmt sie nur das eigene, siebte
-  wieder heraus. Direkt nach einem Neustart von Home Assistant erkennt das Plugin eine fremde Grenze nur, wenn sie über dem gemerkten
-  früheren Wert liegt.
+  Einstellungen nach 75 s noch einmal. Hilft das nicht, schaltet sich die Steuerung nach rund drei Minuten mit `readback_mismatch` ab.
+- Überschreitet der Akku eine Grenze um mehr als 300 W, sendet das Plugin sie nach 75 s noch einmal. Hilft auch das nicht, schaltet sich die
+  Steuerung nach rund drei Minuten mit `readback_mismatch` ab.
+- **Nur ein Regler:** Ändert etwas anderes die Grenzen, die Betriebsart oder das Ladefenster, während das Plugin steuert, schaltet sich die
+  Steuerung mit `forcible_foreign` ab. Andere Steuerungen (App, evcc, eine zweite HA-Integration, die IQ-Box beim Ampere.StoragePro)
+  ausschalten. Eine Grenze, die etwas anderes geändert hat, lässt auch die Freigabe so stehen. Bei geänderten Ladefenstern nimmt sie nur das
+  eigene, siebte wieder heraus. Direkt nach einem Neustart von Home Assistant erkennt das Plugin eine fremde Grenze nur, wenn sie über dem
+  gemerkten früheren Wert liegt.
 - **Beim Start, bei einer Störung, während einer Aktualisierung, in Prüfungen und im Notstrombetrieb des Wechselrichters (`0x4004` = 0, 3
-  oder 5 bis 9) nimmt das Plugin keine neuen Befehle an.** Die Freigabe schreibt es trotzdem.
-- Antwortet unter der Adresse ein anderer Wechselrichter, während Grenzen gesetzt sind, schreibt das Plugin nichts und meldet
-  `device_identity`, auch bei der Freigabe. Es erkennt ihn an der Seriennummer, bei einem Gerät ohne Seriennummer nur an einem anderen
-  Gerätetyp. Meldet er sich zweimal im Abstand von mindestens sechs Minuten, gilt das Gerät als ausgetauscht: Das Plugin vergisst die
-  gemerkten Werte, schreibt eine Warnung ins Protokoll (`device_exchanged`) und beginnt mit dem neuen Gerät. Im früheren können Grenzen
-  stehen geblieben sein. Nennt das Gerät seine Seriennummer nur vorübergehend nicht, wartet das Plugin ebenso und vergisst nichts.
+  oder 5 bis 9) nimmt das Plugin keine neuen Befehle an.** Die Steuerung pausiert solange. In den Zuständen ohne Notstrombetrieb gilt das
+  höchstens 30 Minuten lang, danach schaltet sie sich ab. Ebenso pausiert sie, wenn der Akku keinen Ladestand oder keine Spannung meldet.
+  Die Freigabe schreibt das Plugin trotzdem.
+- Antwortet unter der Adresse ein anderer Wechselrichter, während Grenzen gesetzt sind, schreibt das Plugin nichts, auch nicht bei der
+  Freigabe, und die Steuerung schaltet sich mit `device_identity` ab. Es erkennt ihn an der Seriennummer, bei einem Gerät ohne Seriennummer
+  nur an einem anderen Gerätetyp. Meldet er sich zweimal im Abstand von mindestens sechs Minuten, gilt das Gerät als ausgetauscht: Das
+  Plugin vergisst die gemerkten Werte, schreibt eine Warnung ins Protokoll (`device_exchanged`) und beginnt mit dem neuen Gerät. Im früheren
+  können Grenzen stehen geblieben sein. Nennt ein Gerät seine Seriennummer nur vorübergehend nicht, pausiert die Steuerung, und das Plugin
+  vergisst nichts.
 - Darf das Plugin das antwortende Gerät nicht steuern, schreibt es ebenfalls nichts, auch bei der Freigabe. Sind gerade Grenzen gesetzt,
   bleibt der Fehler sichtbar, und sie sind am Gerät von Hand zu prüfen.
 - Einspeisen aus dem Akku und die Einspeisesperre bietet das Plugin nicht an.
