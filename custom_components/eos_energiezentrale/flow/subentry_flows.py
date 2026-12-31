@@ -26,6 +26,7 @@ import probatio as vol
 from homeassistant.config_entries import ConfigSubentryFlow
 from homeassistant.data_entry_flow import section
 from homeassistant.helpers import selector
+from homeassistant.util import dt as dt_util
 
 from ..bridge.configuration import (
     APPLIANCE, INVERTER, STORAGE, VEHICLE, global_options, legacy_storage, options_from, subentry_rows,
@@ -44,9 +45,9 @@ from .config_logging import configuration_failure, configuration_success
 from .device_pages import (
     APPLIANCE_DEFAULTS, CAR_PLATFORMS, CONTROL_NEEDS, HINTS, HOST_PLATFORMS, HYBRID, HYBRID_KEYS, INVERTER_SECTION, MAPPED, MODES,
     PLUGIN_PLATFORMS, PLUGIN_TOPOLOGY, SEPARATE, STYLE_KEYS, TOPOLOGIES, TOPOLOGY_ANSWERS, WALLBOX_CONTROLS, Hint,
-    affinity, appliance_hint, best_entity, candidates, control_styles, current_style, entity_values, inverter_fields,
-    on_device, page_fields, power_layout, same_device, sibling, style_fields, suggest_fields, suggest_mode_map,
-    uses_mapping,
+    affinity, appliance_hint, asked_powers, best_entity, candidates, control_styles, current_style, entity_values,
+    inverter_fields, on_device, page_fields, power_layout, same_device, sibling, style_fields, suggest_fields,
+    suggest_mode_map, uses_mapping,
 )
 from .energy_prefs import async_suggestions
 from .menus import show_menu
@@ -78,6 +79,9 @@ SUGGESTED_OPTIONAL = {**CONTROL_NEEDS, 'generic': ('battery_power', 'charge_powe
 WALLBOX_SUGGESTED = {'generic': ('plugged', 'status')}
 # A storage whose size is not known is planned with half its size per hour as charging and discharging power.
 POWER_PER_SIZE = 0.5
+# Why a device refuses to be read (``HardwareAPIError.reason``): the field to correct and its error.
+REFUSALS = {'credential_rejected': {'password': 'password_rejected'},
+            'device_unsupported': {'host': 'device_unsupported'}}
 # Seconds a device with its own network address gets to answer when it is added.
 CONNECT_TIMEOUT_S = 3
 # Release limits of a Victron: today's value of the limit entity they restore.
@@ -429,6 +433,8 @@ class StorageFlow(DeviceFlow):
     fitting = ()
     # Address that did not answer; sent again it is taken as it is.
     unreachable = None
+    # A password typed on a page that was rejected for another field: the form never shows it again.
+    typed = None
     # Address of an inverter with a battery; sent again it is taken as it is.
     with_storage = None
     # Plugin and the addresses found for it (``addresses``); None: not looked for yet.
@@ -641,7 +647,7 @@ class StorageFlow(DeviceFlow):
         active = [style for style in styles if style.key != 'observe']
         errors, submitted = {}, None
         if user_input is not None:
-            submitted = plugin_input(factory, user_input, shown, self.hidden)
+            submitted = self.page_input(user_input, shown)
             name = str(user_input.get('name', '')).strip()
             size = numeric(user_input.get('capacity_kwh'))
             section_values = user_input.get(ADVANCED) if isinstance(user_input.get(ADVANCED), dict) else {}
@@ -659,7 +665,7 @@ class StorageFlow(DeviceFlow):
                 if not data.get('id'):
                     data['id'] = slug(name, self.taken_ids((STORAGE, INVERTER)), 'device')
                 errors = page_errors(factory, data['parameters'], shown, self.hidden) or self.duplicate(data) \
-                    or await self.unanswered(data)
+                    or await self.unanswered(data) or await self.refused(data, shown)
                 if not errors and observe is not None and (not active or user_input.get('control') != 'control'):
                     data['parameters'].update(dict(observe.fixed))
                     errors, result = await self.complete(data, shown)
@@ -669,7 +675,8 @@ class StorageFlow(DeviceFlow):
                     self.data = data
                     self.sequence = True
                     if any(field.kind == 'entity'
-                           for style in active for field in style_fields(factory, style)) or len(active) > 1:
+                           for style in active for field in style_fields(factory, style)) or len(active) > 1 \
+                            or active and asked_powers(factory):
                         return await self.control_pages(active)
                     # Nothing to ask: the device is controlled as its plugin does, with the control switch off.
                     data['parameters'].update(dict(active[0].fixed) if active else {})
@@ -726,6 +733,34 @@ class StorageFlow(DeviceFlow):
             return {}
         self.unreachable = host
         return {'host': 'device_unreachable'}
+
+    def page_input(self, user_input, shown):
+        """The values of a submitted page; a password left empty keeps the one typed before or the stored one."""
+        values = keep_secrets(self.factory, plugin_input(self.factory, user_input, shown, self.hidden),
+                              self.data['parameters'], self.typed)
+        self.typed = typed_secrets(self.factory, values, self.typed)
+        return values
+
+    async def refused(self, data, shown):
+        """A field error when a device with a password does not accept it or is another model than its plugin reads.
+
+        A device that does not answer is not judged."""
+        factory = self.factory
+        if not any(field.kind == 'password' for field in shown):
+            return {}
+        try:
+            driver = factory(None, configured(factory, data['parameters']))
+        except (ValueError, TypeError, KeyError) as error:
+            # Said here: the page after this one does not show the field.
+            return plugin_field_errors(factory, data['parameters'], error, shown, self.hidden)
+
+        def ask():
+            try:
+                driver.read({}, dt_util.utcnow())
+            except (OSError, ValueError) as error:
+                return REFUSALS.get(getattr(error, 'reason', None), {})
+            return {}
+        return await self.hass.async_add_executor_job(ask)
 
     async def misplaced(self, data):
         """A field error when a PV inverter says that it has a battery: as a storage EOS plans with it.
@@ -867,7 +902,7 @@ class StorageFlow(DeviceFlow):
         if user_input is not None:
             # The values of the storage's own inverter sit in a collapsed section; one not sent stays as it was.
             extra = user_input.get(INVERTER_SECTION)
-            submitted = plugin_input(factory, user_input, shown, self.hidden)
+            submitted = self.page_input(user_input, shown)
             if isinstance(extra, dict):
                 submitted.update(plugin_input(factory, extra, inverter))
                 grid = extra.get('grid_source', grid) is True
@@ -876,12 +911,13 @@ class StorageFlow(DeviceFlow):
             data = {**self.data, 'parameters': {**self.data['parameters'], **submitted}, 'grid_source': grid}
             if self.sequence and control_styles(factory):
                 errors = page_errors(factory, data['parameters'], (*shown, *inverter), self.hidden) \
-                    or self.duplicate(data) or await self.unanswered(data)
+                    or self.duplicate(data) or await self.unanswered(data) or await self.refused(data, shown)
                 if not errors:
                     self.data = data
                     return await self.async_step_control()
             else:
-                errors, result = self.duplicate(data) or await self.misplaced(data), None
+                errors, result = self.duplicate(data) or await self.misplaced(data) \
+                    or await self.refused(data, shown), None
                 if not errors:
                     errors, result = await self.complete(data, (*shown, *inverter))
                 if result is not None:
@@ -947,6 +983,9 @@ class StorageFlow(DeviceFlow):
         if user_input is not None:
             submitted = plugin_input(factory, user_input, shown)
             data = {**self.data, 'parameters': {**self.data['parameters'], **dict(style.fixed), **submitted}}
+            # EOS plans with the powers entered for the control, no longer with the ones derived from the size.
+            data.update({key: round(submitted[field]) for key, field in asked_powers(factory).items()
+                         if submitted.get(field)})
             if uses_mapping(factory, style):
                 errors = page_errors(factory, data['parameters'], shown)
                 if not errors:

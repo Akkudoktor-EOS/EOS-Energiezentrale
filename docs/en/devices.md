@@ -515,6 +515,11 @@ Assistant. Because the inverter stores every written value in flash memory, the 
 5 %), does not repeat unconfirmed values endlessly, and the diagnostics count the writes per setting and day.
 [Connection, settings and limits](../PLUGINS.md#solarassistant-deye-sunsynk-sol-ark-über-home-assistant).
 
+For **LG ESS Home 8 and Home 10** there is a local connection. It reads the state of charge and the battery, PV, grid and house power. If you
+want, it blocks discharging and charges from the grid; it cannot set a power in watts. If Home Assistant fails, the last state stays. It needs
+the user password, from the factory the MAC address of the LAN port. So far the connection has only been checked against an emulator.
+[Requirements, measurements and control](../PLUGINS.md#lg-ess-home-810-über-die-lokale-https-schnittstelle).
+
 For **Huawei SUN2000 with LUNA2000** there is a local connection through the SDongle over Modbus TCP. Measurements of inverter, battery and Huawei
 grid meter need no additional HA integration; battery control is optional.
 [Requirements, setup and limits](../PLUGINS.md#huawei-sun2000-mit-luna2000-über-modbus-tcp).

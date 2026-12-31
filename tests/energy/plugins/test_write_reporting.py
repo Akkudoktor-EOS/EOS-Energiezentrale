@@ -9,7 +9,7 @@ import pytest
 
 from custom_components.eos_energiezentrale.energy.control.drivers import WALLBOX_DRIVERS
 from custom_components.eos_energiezentrale.energy.plugins import (
-    deye_modbus, fronius_modbus, huawei_modbus, sma_modbus, victron_modbus,
+    deye_modbus, fronius_modbus, huawei_modbus, lg_ess, sma_modbus, victron_modbus,
 )
 from custom_components.eos_energiezentrale.energy.plugins.solarassistant import SETTING_DOMAINS
 from custom_components.eos_energiezentrale.energy.plugins.solaredge_ha import SETTINGS as SOLAREDGE_SETTINGS
@@ -259,6 +259,7 @@ def test_every_fixed_setting_name_has_a_text(language):
     texts = json.loads(path.read_text(encoding='utf-8'))['messages']
     names = {name for plugin in (deye_modbus, fronius_modbus, huawei_modbus, sma_modbus, victron_modbus)
              for name in plugin.SETTINGS.values()}
+    names |= set(lg_ess.KEYS)
     names |= set(SETTING_DOMAINS) | set(SOLAREDGE_SETTINGS) | {'enable', 'current', 'phases', 'simulate_unplugging', 'charging_profile',
                                      'remote_start', 'meter_config', 'power_switch', 'program', 'button', 'switch'}
     missing = []

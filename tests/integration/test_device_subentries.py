@@ -11,15 +11,17 @@ from homeassistant.config_entries import ConfigSubentry
 from custom_components.eos_energiezentrale.bridge.configuration import ENTRY_VERSION, entry_options
 from custom_components.eos_energiezentrale.config_flow import ConfigFlow
 from custom_components.eos_energiezentrale.const import DOMAIN
+from custom_components.eos_energiezentrale.energy.control.drivers import BATTERY_DRIVERS
 from custom_components.eos_energiezentrale.energy.control.settings import Configuration
 from custom_components.eos_energiezentrale.energy.sdk import BatteryNameplate
 from custom_components.eos_energiezentrale.flow import subentry_flows
-from custom_components.eos_energiezentrale.flow.device_pages import MODES
+from custom_components.eos_energiezentrale.flow.device_pages import MODES, asked_powers, current_style
 from custom_components.eos_energiezentrale.flow.subentry_flows import ApplianceFlow, InverterFlow, StorageFlow, VehicleFlow
 from custom_components.eos_energiezentrale.flow.validation import validate_options
 from helpers.common import ROOT
 from helpers.forms import browser_start, browser_view, form_fields, suggested
 from helpers.homeassistant import HomeAssistantCase
+from helpers.lg_ess import HOME, PASSWORD, POWERS, lg_ess
 from helpers.plugins import generic_wallbox
 
 FLOWS = {'storage': StorageFlow, 'inverter': InverterFlow, 'vehicle': VehicleFlow, 'appliance': ApplianceFlow}
@@ -494,7 +496,7 @@ class Storages(SubentryCase):
     async def test_a_storage_is_chosen_by_its_maker_and_an_inverter_by_plain_names(self):
         form = await self.flow('storage').async_step_user()
         self.assertEqual([(row['value'], row['label']) for row in fields(form, 'maker').config['options']], [
-            ('deye', 'Deye'), ('fronius', 'Fronius'), ('huawei', 'Huawei'), ('sma', 'SMA'),
+            ('deye', 'Deye'), ('fronius', 'Fronius'), ('huawei', 'Huawei'), ('lg', 'LG'), ('sma', 'SMA'),
             ('solaredge', 'SolarEdge'), ('victron', 'Victron'), ('other', 'Anderer Hersteller (über Home Assistant)')])
         self.assertEqual(form_fields(form)['maker'][0].default(), 'other')
         form = await self.flow('inverter').async_step_user()
@@ -638,6 +640,92 @@ class Storages(SubentryCase):
                 stored = saved['data']['parameters']
                 self.assertEqual((stored['host'], stored['remote_control'], stored['grid_charge_supported']),
                                  ('sma.local', enabled, grid))
+
+    async def test_an_lg_storage_is_added_with_a_password_the_device_accepts(self):
+        with lg_ess() as (_, server):
+            address = {'host': '127.0.0.1', 'advanced': {'port': server.server_address[1]}}
+            for quick in (True, False):
+                flow = self.flow('storage', topology=None)
+                flow.quick = quick
+                form = await flow.async_step_user({'maker': 'lg'})
+                self.assertEqual(flow.data['topology'], 'hybrid')
+                if quick:
+                    page, named = flow.async_step_quick, {'name': 'Keller', 'capacity_kwh': 10}
+                else:
+                    size = {'capacity_kwh': 10, 'charge_kw': 5, 'discharge_kw': 5}
+                    await flow.async_step_basics({'name': 'Keller', **size})
+                    page, named = flow.async_step_measurements, {}
+                form = await page({**named, **address})
+                self.assertEqual(form['errors'], {'password': 'enter_text'})
+                form = await page({**named, **address, 'password': 'wrong'})
+                self.assertEqual(form['errors'], {'password': 'password_rejected'})
+                server.statistics = dict.fromkeys(POWERS)
+                form = await page({**named, **address, 'password': PASSWORD})
+                self.assertEqual(form['errors'], {'host': 'device_unsupported'})
+                self.assertIsNone(suggested(form_fields(form)['password'][0]))
+                # The password typed before is kept; a device that gives no answer now is not judged.
+                server.statistics, server.answers = {}, {HOME: 'lost'}
+                result = await page({**named, **address})
+                server.answers = {}
+                if not quick:
+                    self.assertEqual(list(result['menu_options']), ['control_observe', 'control_remote'])
+                    result = await flow.async_step_control_observe()
+                self.assertEqual(result['type'], 'create_entry', result.get('errors'))
+                stored = result['data']['parameters']
+                self.assertEqual((stored['password'], stored['remote_control']), (PASSWORD, False))
+                self.assertEqual(current_style(flow.factory, stored).key, 'observe')
+
+    async def test_the_control_of_an_lg_storage_asks_for_its_powers_and_eos_plans_with_them(self):
+        powers = {'battery_max_charge_w': 4600, 'battery_max_discharge_w': 4200}
+        with lg_ess() as (_, server):
+            flow = self.flow('storage', topology=None)
+            flow.quick = True
+            await flow.async_step_user({'maker': 'lg'})
+            form = await flow.async_step_quick({
+                'name': 'Keller', 'capacity_kwh': 10, 'host': '127.0.0.1', 'password': PASSWORD, 'control': 'control',
+                'advanced': {'port': server.server_address[1]}})
+        self.assertEqual((form['step_id'], list(form_fields(form))),
+                         ('control_remote', [*powers, 'grid_charge_supported']))
+        self.assertEqual([suggested(form_fields(form)[key][0]) for key in powers], [None, None])
+        for missing in powers:
+            form = await flow.async_step_control_remote({**powers, missing: None})
+            self.assertEqual(form['errors'], {missing: 'enter_number'})
+        created = (await flow.async_step_control_remote(powers))['data']
+        self.assertEqual((created['charge_w'], created['discharge_w'], created['parameters']['remote_control'],
+                          created['parameters']['grid_charge_supported']), (4600, 4200, True, False))
+        # A plugin with a default for them leaves the key data alone.
+        self.assertEqual(asked_powers(BATTERY_DRIVERS['solaredge_ha']), {})
+        # The same when control is allowed later; "only show" keeps what EOS plans with.
+        storage = self.add('storage', {**created, 'charge_w': 5000, 'discharge_w': 5000})
+        for step, values, planned in (('observe', None, (5000, 5000, False)), ('remote', powers, (4600, 4200, True))):
+            flow = self.flow('storage', storage)
+            await flow.async_step_reconfigure()
+            with patch.object(flow, 'async_update_and_abort', wraps=flow.async_update_and_abort) as update:
+                await getattr(flow, f'async_step_control_{step}')(values)
+            stored = update.call_args.kwargs['data']
+            control = stored['parameters']['remote_control']
+            self.assertEqual((stored['charge_w'], stored['discharge_w'], control), planned)
+
+    async def test_an_lg_storage_keeps_its_password_when_only_its_address_is_changed(self):
+        with lg_ess() as (_, server):
+            address = {'host': '127.0.0.1', 'advanced': {'port': server.server_address[1]}}
+            storage = self.add('storage', {
+                'id': 'keller', 'name': 'Keller', 'kind': 'battery', 'plugin': 'lg_ess', 'grid_source': False,
+                'capacity_wh': 10000, 'charge_w': 5000, 'discharge_w': 5000,
+                'parameters': {'host': '192.0.2.10', 'port': 443, 'password': PASSWORD}})
+            flow = self.flow('storage', storage)
+            menu = await flow.async_step_reconfigure()
+            self.assertEqual(list(menu['menu_options']), ['basics', 'measurements', 'control'])
+            self.assertIsNone(suggested(form_fields(await flow.async_step_measurements())['password'][0]))
+            form = await flow.async_step_measurements({**address, 'password': 'wrong'})
+            self.assertEqual(form['errors'], {'password': 'password_rejected'})
+            flow = self.flow('storage', storage)
+            await flow.async_step_reconfigure()
+            with patch.object(flow, 'async_update_and_abort', wraps=flow.async_update_and_abort) as update:
+                result = await flow.async_step_measurements(address)
+            self.assertEqual(result['reason'], 'reconfigure_successful')
+            stored = update.call_args.kwargs['data']['parameters']
+            self.assertEqual((stored['host'], stored['password']), ('127.0.0.1', PASSWORD))
 
     def sma_entry(self, host, name='SMA'):
         self.device('sma', name, ('sensor', f'{name.lower()}_soc', 'battery', '%'))
