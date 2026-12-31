@@ -1,5 +1,6 @@
 """sonnenBatterie: measurements, reserve, setpoints and their return over a local emulator of the JSON API v2."""
 from contextlib import contextmanager
+from datetime import timedelta
 import logging
 from unittest.mock import Mock, patch
 
@@ -7,6 +8,7 @@ import pytest
 
 from custom_components.eos_energiezentrale.const import DEFAULTS
 from custom_components.eos_energiezentrale.energy.control.controller import Controller
+from custom_components.eos_energiezentrale.energy.control.devices import DeviceSite
 from custom_components.eos_energiezentrale.energy.control.drivers import BATTERY_DRIVERS
 from custom_components.eos_energiezentrale.energy.control.settings import Configuration
 from custom_components.eos_energiezentrale.energy.plugins import sonnen_http_v2 as plugin
@@ -14,6 +16,7 @@ from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryCo
 from custom_components.eos_energiezentrale.energy.sdk.failures import (
     DeviceReadError, GridChargeUnavailable, PluginParameterError, brief_device_failure, connection_lost,
 )
+from custom_components.eos_energiezentrale.energy.sdk.power_supply import supply_view
 
 from helpers.common import NOW, temporary_project_directory
 from helpers.controller import ControllerCase
@@ -59,7 +62,7 @@ def restarted(driver, server):
 
 
 def reason(call, *args):
-    with pytest.raises(OSError) as caught:
+    with pytest.raises(plugin.SonnenError) as caught:
         call(*args)
     return caught.value.reason
 
@@ -90,20 +93,25 @@ def test_the_last_word_about_the_grid_stands_and_only_backup_pauses_the_control(
     with temporary_project_directory() as directory, controlled() as (driver, server, _):
         ha = Mock()
         config = Configuration({**DEFAULTS, 'wallbox_type': 'none'}, ha, directory)
-        config.battery = driver
+        # A reading passes the site and its checks on the way to control.
+        config.battery = site = DeviceSite(None, [{
+            'id': 'storage', 'name': 'Storage', 'kind': 'battery', 'plugin': 'sonnen_http_v2', 'grid_source': True,
+            'capacity_wh': 10000, 'charge_w': 3000, 'discharge_w': 3000, 'parameters': {'host': '192.0.2.4'}}])
+        site.devices = site.batteries = [(site.devices[0][0], driver)]
         app = Controller(ha, config)
         app.external_eos_polling = True
         app.sync_battery_limits = Mock()
-        ha.states.return_value = ControllerCase.states(when=NOW)
-        server.status_changes['SystemStatus'] = None
-        assert driver.read({}, NOW).power_supply is None
-        paused = []
-        reports = None, 'OnGrid', None, 'made-up', 'OffGrid', None, 'made-up', 'OnGrid', None
-        for clock, status in enumerate(reports, 1):
-            server.status_changes['SystemStatus'] = status
-            app.tick(NOW, clock)
-            paused.append(app.backup_paused)
-        assert paused == [False]*4 + [True]*3 + [False]*2
+        seen = []
+        # One look a minute: grid operation lasts, backup without a new word becomes unknown and goes on pausing.
+        for minute, state in enumerate((None, 'OnGrid', None, 'made-up', None, 'OffGrid', None, 'made-up', None,
+                                        'OnGrid', None)):
+            now = NOW + timedelta(minutes=minute)
+            server.status_changes['SystemStatus'] = state
+            ha.states.return_value = ControllerCase.states(when=now)
+            app.tick(now, minute*60)
+            seen.append((app.backup_paused, supply_view(app.power_supply, now)['state']))
+        assert seen == [(False, 'unsupported'), *[(False, 'grid')]*4, *[(True, 'backup')]*2, *[(True, 'unknown')]*2,
+                        *[(False, 'grid')]*2]
 
 
 @pytest.mark.parametrize('house,charging,discharging,known', [
@@ -197,10 +205,10 @@ def test_the_token_is_in_no_error_log_identity_or_diagnosis(caplog):
     with controlled() as (driver, server, advance):
         for fault in (401, 503, 'broken', 'lost'):
             server.faults['configurations'] = fault
-            with pytest.raises(OSError) as caught:
+            with pytest.raises(plugin.SonnenError) as caught:
                 driver._settings()
             assert TOKEN not in repr(caught.value)+repr(caught.value.__cause__)+repr(caught.value.__dict__)
-        with pytest.raises(OSError):
+        with pytest.raises(plugin.SonnenError):
             driver.apply(HOLD, {})
         assert TOKEN not in caplog.text+driver.device_key+repr(driver.telemetry_status)
 
@@ -276,7 +284,7 @@ def test_a_charge_that_could_not_be_ended_is_ended_with_the_next_command():
     with controlled() as (driver, server, advance):
         driver.apply(CHARGE, {})
         server.faults['setpoint'] = 503
-        with pytest.raises(OSError) as caught:
+        with pytest.raises(plugin.SonnenError) as caught:
             driver.apply(FREE, {})
         assert connection_lost(caught.value)
         server.faults.clear()
@@ -286,7 +294,7 @@ def test_a_charge_that_could_not_be_ended_is_ended_with_the_next_command():
 def test_a_charge_whose_answer_is_lost_is_ended_all_the_same():
     with controlled() as (driver, server, advance):
         server.faults['setpoint'] = 'lost'
-        with pytest.raises(OSError):
+        with pytest.raises(plugin.SonnenError):
             driver.apply(CHARGE, {})
         assert server.battery == 3000
         server.faults.clear()
@@ -547,8 +555,12 @@ def test_a_return_that_can_never_be_compared_is_reported_after_half_an_hour():
         advance(200)
         (notice,) = driver.telemetry_status
         assert notice['details']['reason'] == 'settings_unconfirmed' and driver.limits_held is True
+        # Read again, but still the former value: that confirms nothing.
         server.faults.clear()
-        advance(120)
+        server.lag, server.shown = 0, [(server.clock+100, 100)]
+        advance(90)
+        assert driver.telemetry_status
+        advance(2*plugin.SETTLE_S)
         assert not driver.telemetry_status and driver.limits_held is False
 
 
@@ -583,7 +595,7 @@ def test_a_write_without_an_answer_is_counted():
         driver.apply(REST, {})
         for path, command in (('PUT', HOLD), ('setpoint', CHARGE)):
             server.faults[path] = 'lost'
-            with pytest.raises(OSError):
+            with pytest.raises(plugin.SonnenError):
                 driver.apply(command, {})
             server.faults.clear()
         assert counted == [('battery_setpoint', 0), ('backup_reserve', 100), ('battery_setpoint', 3000)]
@@ -594,13 +606,13 @@ def test_a_missing_answer_to_the_reserve_is_retried_and_the_value_still_returned
     with controlled(reserve=20) as (driver, server, advance):
         driver.apply(REST, {})
         server.faults['PUT'] = fault
-        with pytest.raises(OSError) as caught:
+        with pytest.raises(plugin.SonnenError) as caught:
             driver.apply(HOLD, {})
         assert connection_lost(caught.value) and driver.limits_held is True
         server.faults.clear()
         assert sent(server, driver, HOLD) == [('reserve', 100)]
         server.faults['PUT'] = fault
-        with pytest.raises(OSError):
+        with pytest.raises(plugin.SonnenError):
             driver.release({})
         server.faults.clear()
         driver.release({})
@@ -645,7 +657,7 @@ def test_a_mode_changed_during_an_own_charge_is_noticed():
     with controlled() as (driver, server, advance):
         driver.apply(CHARGE, {})
         server.mode = 1
-        with pytest.raises(OSError) as caught:
+        with pytest.raises(plugin.SonnenError) as caught:
             advance(5, CHARGE)
         assert caught.value.reason == 'automatic_mode_off'
 
@@ -705,7 +717,7 @@ def test_somebody_else_changing_the_filled_reserve_ends_control_and_keeps_the_ne
     with controlled() as (driver, server, advance):
         advance(10, HOLD)
         server.reserve = 40
-        with pytest.raises(OSError) as caught:
+        with pytest.raises(plugin.SonnenError) as caught:
             advance(400, HOLD)
         assert caught.value.reason == 'forcible_foreign'
         server.writes.clear()
@@ -730,7 +742,7 @@ def test_a_battery_that_discharges_in_spite_of_its_reserve_is_reported():
         # The setpoint that asks whether the device takes commands blocks the discharge for 30 s.
         advance(30+plugin.EFFECT_S, HOLD)
         assert server.writes.count(('reserve', 100)) == 2
-        with pytest.raises(OSError) as caught:
+        with pytest.raises(plugin.SonnenError) as caught:
             advance(5, HOLD)
         assert caught.value.reason == 'readback_mismatch' and brief_device_failure(caught.value)
 
@@ -788,7 +800,7 @@ def test_an_unreachable_device_pauses_control():
     with controlled() as (driver, server, _):
         driver.apply(REST, {})
         server.faults['setpoint'] = 'lost'
-        with pytest.raises(OSError) as caught:
+        with pytest.raises(plugin.SonnenError) as caught:
             driver.apply(CHARGE, {})
         assert connection_lost(caught.value)
 

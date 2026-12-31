@@ -16,6 +16,7 @@ With a token and ``remote_control`` (off by default) it keeps the battery from d
 Sources: sonnenBatterie API 1.0.0, the description each device serves itself (``/api/doc.html``), names and values
 only; evcc (MIT), https://github.com/evcc-io/evcc, and reports of owners in its issues.
 """
+from dataclasses import replace
 from http.client import HTTPException
 import ipaddress
 import json
@@ -278,11 +279,16 @@ class SonnenHTTPv2(BatteryDriver):
         measured = {'inverter_ac': power, 'solar': self.solar, 'grid': None if grid is None else 0-grid,
                     'house_total': None if house is None else max(0, house)}
         # Without a word about the grid the last one stands: a state that vanishes would pause the whole control.
-        self.supply = {'OnGrid': 'grid', 'OffGrid': 'backup'}.get(data.get('SystemStatus'), self.supply)
+        # Backup keeps the time it was last reported and so becomes unknown, which goes on pausing.
+        told = {'OnGrid': 'grid', 'OffGrid': 'backup'}.get(data.get('SystemStatus'))
+        if told:
+            self.supply = PowerSupplyReading(told, now)
+        elif self.supply is not None and self.supply.mode == 'grid':
+            self.supply = replace(self.supply, sample=now)
         return BatteryReading(
             soc, None if battery is None else max(0, battery), None if battery is None else max(0, 0-battery),
             now, now, now, {key: Measurement(measured[key], now) for key in self.measurement_keys if key in measured},
-            power_supply=PowerSupplyReading(self.supply, now) if self.supply else None)
+            power_supply=self.supply)
 
     def _settings(self):
         """The reserve and the rated power; in daylight also whether PV hangs on the device itself."""
@@ -396,7 +402,9 @@ class SonnenHTTPv2(BatteryDriver):
                 self._settings()
             # A third value is somebody else's.
             late = self.reserve == (self._own_reserve() if sent == FULL else FULL)
-            self._note(late and self.repeats >= REPEATS, now)
+            # A notice only ends with a confirmation.
+            if not late or self.repeats >= REPEATS:
+                self._note(late, now)
             if late:
                 # After the return only the few times: the user may have filled the reserve meanwhile.
                 if self.repeats < REPEATS or sent == FULL and clock-self.sent_at >= LATE_S:
