@@ -39,6 +39,9 @@ class Sonnen(ThreadingHTTPServer):
         self.faults, self.awake = {}, Event()
         # Written reserves that are acknowledged and nevertheless not carried out.
         self.ignored = set()
+        # Battery power it keeps whatever it is told, and the states of its parts.
+        self.stuck = None
+        self.states = {'statebms': 'ready', 'stateinverter': 'running', 'statecorecontrolmodule': 'ongrid'}
         self.frozen = None
         self.status_changes = {}
         self.follow()
@@ -64,7 +67,7 @@ class Sonnen(ThreadingHTTPServer):
         power = max(-self.rated, min(self.rated, power))
         if power < 0 and (self.soc <= self.reserve and self.obeys) or power > 0 and self.soc >= 100:
             power = 0
-        self.battery = power
+        self.battery = power if self.stuck is None else self.stuck
 
     def shown_reserve(self):
         while self.shown and self.shown[0][0] <= self.clock:
@@ -131,6 +134,8 @@ class Handler(BaseHTTPRequestHandler):
         elif path == 'configurations':
             answer = 200, {'DE_Software': '1.40.5', 'EM_OperatingMode': str(site.mode),
                            'EM_USOC': str(site.shown_reserve()), 'IC_InverterMaxPower_w': str(site.rated)}
+        elif path == 'latestdata':
+            answer = 200, {'SetPoint_W': -site.battery, 'ic_status': site.states}
         elif path == 'inverter':
             answer = 200, {'udc': 359.31, 'upv': site.strings, 'upv1': site.strings, 'upv2': 0}
         elif path == 'status':

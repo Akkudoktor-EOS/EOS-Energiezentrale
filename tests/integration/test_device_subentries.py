@@ -496,7 +496,7 @@ class Storages(SubentryCase):
         form = await self.flow('storage').async_step_user()
         self.assertEqual([(row['value'], row['label']) for row in fields(form, 'maker').config['options']], [
             ('deye', 'Deye'), ('fronius', 'Fronius'), ('huawei', 'Huawei'), ('sma', 'SMA'),
-            ('solaredge', 'SolarEdge'), ('sungrow', 'Sungrow'), ('sonnen', 'sonnen'), ('victron', 'Victron'),
+            ('solaredge', 'SolarEdge'), ('sonnen', 'sonnen'), ('sungrow', 'Sungrow'), ('victron', 'Victron'),
             ('other', 'Anderer Hersteller (über Home Assistant)')])
         self.assertEqual(form_fields(form)['maker'][0].default(), 'other')
         form = await self.flow('inverter').async_step_user()

@@ -16,7 +16,6 @@ With a token and ``remote_control`` (off by default) it keeps the battery from d
 Sources: sonnenBatterie API 1.0.0, the description each device serves itself (``/api/doc.html``), names and values
 only; evcc (MIT), https://github.com/evcc-io/evcc, and reports of owners in its issues.
 """
-from dataclasses import replace
 from http.client import HTTPException
 import ipaddress
 import json
@@ -32,7 +31,7 @@ from ._transport.modbus_tcp import checked_host
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryReading, DeviceReadError, GridChargeUnavailable, HardwareAPIError,
     Measurement, NoRedirect, PluginField, PluginInfo, PluginParameterError, PowerSupplyReading, RequestDeadline,
-    WriteDurability, bounded, number, parameters, plugin_operation, report_plugin_read,
+    WriteDurability, bounded, number, parameters, partial_read_failure, plugin_operation, report_plugin_read,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -48,6 +47,7 @@ FLAG_W = 300
 # Operating modes in which a setpoint ends on its own: self-consumption, time of use, optimization.
 AUTOMATIC = ('2', '10', '11')
 RESERVE, RATED = 'EM_USOC', 'IC_InverterMaxPower_w'
+SUPPLY = {'OnGrid': 'grid', 'OffGrid': 'backup'}
 # Names of the settings in the write monitor, and of the value remembered for the release.
 SETTINGS = BACKUP_RESERVE, SETPOINT = 'backup_reserve', 'battery_setpoint'
 # A full reserve keeps the battery from discharging. The device refuses 1 to 4 %.
@@ -55,10 +55,13 @@ FULL, SMALLEST_RESERVE = 100, 5
 SETTINGS_MAX_AGE_S = 60
 # A measurement of the current control cycle; an older one is read again before a command.
 SAMPLE_MAX_AGE_S = 15
-# The device drops a setpoint after 30 s.
-RENEW_S = 10
+# The device drops a setpoint after 30 s; a charge may go on for a little longer. The control cycles of a real system
+# are 2.6 to 11 s apart, so a repetition every 10 s would often wait for 20 s.
+RENEW_S, SETPOINT_S, CHARGE_ENDS_S = 8, 30, 35
 # Smaller powers count as none; smaller changes of a setpoint wait for its next repetition.
 STEP_W = 100
+# A battery that charges with more than this part above its setpoint, and STEP_W, does not follow it.
+ABOVE = .1
 FLOW_MARGIN_W = 50
 # Rest because of a limit lasts at least this long, so that it does not flap with the house load.
 REST_MIN_S = 60
@@ -78,8 +81,23 @@ START_S, IDLE_W, FULL_SOC = 60, 100, 98
 RETRY_S, ATTEMPTS = 900, 3
 PV_VOLTAGE_V, DAYLIGHT_W = 50, 300
 
+# States in which the device reports a fault of its battery, its inverter or itself.
+FAULTS = {'statebms': 'error', 'stateinverter': 'error', 'statecorecontrolmodule': 'critical error'}
+
 # Causes that do not pass on their own.
 LASTING = frozenset({'access_denied', 'device_identity', 'read_only_device'})
+
+
+def supply_alone(driver, error, supply, now):
+    """The reading when a measurement fails after the device has just said that it is not on the grid.
+
+    Control bridges a failed reading with the last one, but a report that pauses it must arrive all the same.
+    Without such a report the failure is raised.
+    """
+    if supply is None or supply.mode == 'grid' or supply.sample != now:
+        raise error
+    partial_read_failure(driver, error, 'battery')
+    return BatteryReading(None, None, None, power_supply=supply)
 
 
 class SonnenError(HardwareAPIError):
@@ -153,7 +171,9 @@ class SonnenAPI:
             # Not when the request before it still blocked it, or without a connection.
             failure.delivered = bool(started) and not isinstance(error, URLError)
             raise failure from None
-        raise SonnenError('The sonnenBatterie refused a request', _cause(status, raw))
+        failure = SonnenError('The sonnenBatterie refused a request', _cause(status, raw))
+        failure.delivered = status >= 500  # Failed, which does not say how far it has come.
+        raise failure
 
     def get(self, path):
         """A JSON object of the device; anything that can pass on its own is a short read failure."""
@@ -218,16 +238,20 @@ class SonnenHTTPv2(BatteryDriver):
         # Last status: when, the power the house needs beyond PV, and the operating mode.
         self.sampled_at = -inf
         self.solar = self.need = self.mode = None
-        # Grid or backup operation as last reported by the device.
-        self.supply = None
+        # Grid or backup operation as the last answer tells it, and as last reported by the device.
+        self.told = self.supply = None
         # Last settings: when, the reserve and the rated power.
         self.settings_at = -inf
         self.reserve = self.rated = None
         # PV strings on the device itself; None until it could be seen in daylight.
         self.hybrid = None
+        # A fault as last reported by the device.
+        self.fault = False
         # What this plugin commands: None (nothing yet), 'free', 'rest', 'block' or 'charge'.
         self.state = None
         self.setpoint = None
+        # Until when a grid charge can go on; it counts as ended only after that or once its end is acknowledged.
+        self.charging_until = 0
         self.rest_until = 0
         # Reserve the device has acknowledged; None: unknown, or none sent. How often it was written again.
         self.sent = self.sent_at = None
@@ -242,17 +266,19 @@ class SonnenHTTPv2(BatteryDriver):
     # Reading
 
     def _status(self):
+        self.told = None
         data = self.api.get('status')
         clock = monotonic()
         values = {key: bounded(number(data.get(key)), -MAX_W, MAX_W)
                   for key in ('USOC', 'Pac_total_W', 'Production_W', 'Consumption_W', 'GridFeedIn_W')}
-        # Without one of them it is no v2 answer; nothing but zeros is one of a device that just starts.
-        if values['USOC'] is None or values['Pac_total_W'] is None or not any(values.values()):
-            raise SonnenReadError('Incomplete answer of the sonnenBatterie', 'invalid_response')
         if data.get('Timestamp') is None or data['Timestamp'] != self.stamp[0]:
             self.stamp = (data.get('Timestamp'), clock)
         elif clock-self.stamp[1] >= STALE_S:
             raise SonnenReadError('The sonnenBatterie repeats an old answer', 'invalid_response')
+        self.told = SUPPLY.get(data.get('SystemStatus'))
+        # Without one of them it is no v2 answer; nothing but zeros is one of a device that just starts.
+        if values['USOC'] is None or values['Pac_total_W'] is None or not any(values.values()):
+            raise SonnenReadError('Incomplete answer of the sonnenBatterie', 'invalid_response')
         solar, house = values['Production_W'], values['Consumption_W']
         self.solar = None if solar is None else max(0, solar)
         self.need = None if solar is None or house is None else house-self.solar
@@ -260,9 +286,19 @@ class SonnenHTTPv2(BatteryDriver):
         self.sampled_at = clock
         return data, values
 
+    def _report_supply(self, now):
+        """Note grid or backup operation; the maker knows no other word, so without one the last report expires."""
+        if self.told:
+            self.supply = PowerSupplyReading(self.told, now)
+
     def _read(self, states, now):
         self._source_problems = {}
-        data, values = self._status()
+        try:
+            data, values = self._status()
+        except SonnenError as error:
+            self._report_supply(now)
+            return supply_alone(self, error, self.supply, now)
+        self._report_supply(now)
         power = values['Pac_total_W']  # Positive: discharging.
         flags = [data.get(key) for key in ('BatteryDischarging', 'BatteryCharging')]
         if abs(power) > FLAG_W and all(type(flag) is bool for flag in flags) and flags != [power > 0, power < 0]:
@@ -278,13 +314,6 @@ class SonnenHTTPv2(BatteryDriver):
         grid, house = values['GridFeedIn_W'], values['Consumption_W']
         measured = {'inverter_ac': power, 'solar': self.solar, 'grid': None if grid is None else 0-grid,
                     'house_total': None if house is None else max(0, house)}
-        # Without a word about the grid the last one stands: a state that vanishes would pause the whole control.
-        # Backup keeps the time it was last reported and so becomes unknown, which goes on pausing.
-        told = {'OnGrid': 'grid', 'OffGrid': 'backup'}.get(data.get('SystemStatus'))
-        if told:
-            self.supply = PowerSupplyReading(told, now)
-        elif self.supply is not None and self.supply.mode == 'grid':
-            self.supply = replace(self.supply, sample=now)
         return BatteryReading(
             soc, None if battery is None else max(0, battery), None if battery is None else max(0, 0-battery),
             now, now, now, {key: Measurement(measured[key], now) for key in self.measurement_keys if key in measured},
@@ -300,6 +329,12 @@ class SonnenHTTPv2(BatteryDriver):
         # A smaller one could not be written back.
         self.reserve = SMALLEST_RESERVE if 0 < reserve < SMALLEST_RESERVE else reserve
         self.settings_at = monotonic()
+        try:
+            states = self.api.get('latestdata').get('ic_status')
+        except SonnenError:
+            states = None  # Not every version has it; a fault once reported stays until the device says otherwise.
+        if isinstance(states, dict):
+            self.fault = any(states.get(key) == fault for key, fault in FAULTS.items())
         if self.hybrid is None and (self.solar or 0) >= DAYLIGHT_W:
             try:
                 inverter = self.api.get('inverter')
@@ -319,18 +354,23 @@ class SonnenHTTPv2(BatteryDriver):
 
     def _watch(self, battery, soc):
         """Note since when the battery power (positive: charging) does not follow the command."""
+        if battery is None or self.state == 'block' and battery > 0 and self.need is None:
+            return  # That does not tell whether it follows.
         kind = None
-        if battery is None:
-            pass
-        elif self.state == 'charge':
-            if battery >= IDLE_W:
-                self.failures = 0
-            elif soc is not None and soc < FULL_SOC:
-                kind = 'idle'
-        elif self.state in ('rest', 'block') and battery <= -EFFECT_W:
-            kind = 'discharge'
-        elif self.state == 'block' and battery >= EFFECT_W and self.need is not None and self.need >= 0:
-            kind = 'refill'
+        watts, at = self.setpoint or (0, -inf)
+        # Without a repetition the setpoint has run out: the device regulates itself.
+        if self.state == 'block' or monotonic()-at < SETPOINT_S:
+            if self.state == 'charge':
+                # Nearly full it may take little, but it never discharges.
+                if battery <= -IDLE_W or battery < IDLE_W and soc < FULL_SOC:
+                    kind = 'idle'
+                elif battery >= IDLE_W:
+                    self.failures = 0
+                    kind = 'excess' if battery > watts*(1+ABOVE)+STEP_W else None
+            elif self.state in ('rest', 'block') and battery <= -EFFECT_W:
+                kind = 'discharge'
+            elif battery >= EFFECT_W:
+                kind = 'excess' if self.state == 'rest' else 'refill' if self.need >= 0 else None
         if kind is None:
             self.deviation, self.repeated = None, False
         elif self.deviation is None or self.deviation[0] != kind:
@@ -369,12 +409,29 @@ class SonnenHTTPv2(BatteryDriver):
             raise SonnenError('The sonnenBatterie did not take the backup reserve', 'readback_mismatch')
         self.sent, self.sent_at = value, monotonic()
 
+    def _foreign_reserve(self):
+        """True when somebody else has changed the reserve that this plugin has filled; it then keeps its value."""
+        own = _whole(self.held_settings.get(BACKUP_RESERVE), 0, FULL)
+        if not self.limits_held or own is None or self.reserve in (FULL, own):
+            return False
+        # Neither value of this plugin, so not a late display: it belongs to whoever has set it.
+        filled, self.sent = self.sent == FULL, None
+        self.hold_limits(False)
+        return filled
+
+    def _check_reserve(self, max_age):
+        if monotonic()-self.settings_at >= max_age:
+            self._settings()
+        if self._foreign_reserve():
+            raise SonnenError('Something else changes the backup reserve', 'forcible_foreign')
+
     def _fill_reserve(self):
         """Keep the battery from discharging; PV still charges it."""
         if self.sent == FULL and self._deviates('discharge', REPEAT_S) and not self.repeated:
             self.repeated, self.sent = True, None
         if self.sent == FULL:
             return
+        self._check_reserve(SAMPLE_MAX_AGE_S)
         own = self._own_reserve()
         if not self.limits_held:
             # A device of the virtual power plant refuses this one, before its reserve is changed.
@@ -386,6 +443,9 @@ class SonnenHTTPv2(BatteryDriver):
     def _give_back(self):
         """Write the reserve of the user back; not skipped because the device shows it already."""
         if self.limits_held is False or self.sent not in (None, FULL):
+            return
+        self._check_reserve(SAMPLE_MAX_AGE_S)
+        if not self.limits_held:
             return
         self.repeats = 0
         self._write_reserve(self._own_reserve())
@@ -429,14 +489,6 @@ class SonnenHTTPv2(BatteryDriver):
                            scope=getattr(self, 'diagnostic_scope', 'plugin/battery')+'/readback',
                            include_partial=False, failure_code='plugin_operation_failed', now=now, brief=False)
 
-    def _check_reserve(self):
-        """Notice when somebody else changes the reserve that this plugin has filled."""
-        if self.sent == FULL and self.reserve not in (FULL, self._own_reserve()):
-            # Neither value of this plugin, so not a late display: it belongs to whoever has set it.
-            self.sent = None
-            self.hold_limits(False)
-            raise SonnenError('Something else changes the backup reserve', 'forcible_foreign')
-
     # Setpoints
 
     def _command(self, watts):
@@ -453,18 +505,26 @@ class SonnenHTTPv2(BatteryDriver):
         except SonnenError as error:
             if error.delivered:
                 self.written(SETPOINT, watts)
+                if watts:
+                    self.charging_until = now+CHARGE_ENDS_S
             raise
         self.written(SETPOINT, watts)
         self.setpoint = watts, now
+        self.charging_until = now+CHARGE_ENDS_S if watts else 0
 
     def _rest(self):
         self._command(0)
         self._enter('rest')
 
-    def _free(self, state='free'):
-        """The device regulates itself: a setpoint of 0 W runs out, a charge is ended at once."""
-        if self.state == 'charge':
+    def _end_charge(self):
+        """End a grid charge at once; without an acknowledgement it goes on and the command has failed."""
+        if monotonic() < self.charging_until:
+            self._check_mode()
             self._command(0)
+
+    def _free(self, state='free'):
+        """The device regulates itself: a setpoint of 0 W runs out."""
+        self._end_charge()
         self.setpoint = None
         self._enter(state)
 
@@ -472,8 +532,7 @@ class SonnenHTTPv2(BatteryDriver):
         try:
             self._free()
         except SonnenError:
-            self.setpoint = None  # The charge ends on its own within 30 s.
-            self._enter('free')
+            pass  # The command that control sends instead ends it, or fails as well.
 
     def _charge(self, watts):
         """Charge with ``watts`` from PV and the grid; the device ends that on its own."""
@@ -500,19 +559,28 @@ class SonnenHTTPv2(BatteryDriver):
 
     # Commands
 
-    def _ready(self):
-        """Fresh values, and none of the states in which the battery must not be commanded."""
+    def _check_mode(self):
         if monotonic()-self.sampled_at >= SAMPLE_MAX_AGE_S:
             self._status()
         if self.mode not in AUTOMATIC:
             raise SonnenError('The sonnenBatterie is in no automatic mode', 'automatic_mode_off')
-        if monotonic()-self.settings_at >= SETTINGS_MAX_AGE_S:
-            self._settings()
+
+    def _check_device(self, max_age):
+        """For every write, also those of a release: a device this plugin may change, and nobody else's reserve."""
+        if monotonic()-self.sampled_at >= SAMPLE_MAX_AGE_S:
+            self._status()  # Its PV power tells when to ask for PV strings.
+        self._check_reserve(max_age)
         if self.hybrid:
             raise SonnenError('A sonnenBatterie with PV strings of its own is only read', 'read_only_device')
+
+    def _ready(self):
+        """Fresh values, and none of the states in which the battery must not be commanded."""
+        self._check_mode()
+        self._check_device(SETTINGS_MAX_AGE_S)
+        if self.fault:
+            raise SonnenError('The sonnenBatterie reports a fault', 'storage_fault')
         if not self.limits_held and self.reserve == FULL:
             self._own_reserve()
-        self._check_reserve()
 
     def _exceeds(self, charge, discharge):
         """True while the battery, left to itself, would exceed a limit; it covers only what the house needs."""
@@ -532,10 +600,12 @@ class SonnenHTTPv2(BatteryDriver):
         charge = floor(command.charge_w)
         discharge = floor(command.discharge_w) if command.mode == 'limits' else 0
         if command.mode == 'grid_charge' and charge >= STEP_W:
-            return self._charge(charge)
+            self._charge(charge)
+            return self._check_effect()
         if charge < STEP_W and discharge < STEP_W:
             self._rest()
         else:
+            self._end_charge()
             if self._deviates('refill', REPEAT_S):
                 self.refills = True
                 _LOGGER.warning('sonnen_http_v2 reserve_refills: the battery fills its backup reserve from the grid')
@@ -558,18 +628,33 @@ class SonnenHTTPv2(BatteryDriver):
                 self._rest()
             else:
                 self._free(state)
-        if self._deviates('discharge', EFFECT_S):
-            raise SonnenError('The battery discharges in spite of the command', 'readback_mismatch')
+        self._check_effect()
+
+    def _check_effect(self):
+        if self._deviates('discharge', EFFECT_S) or self._deviates('excess', EFFECT_S):
+            raise SonnenError('The battery does not follow the command', 'readback_mismatch')
 
     @plugin_operation('release')
     def _release(self, states):
         """Back to the device's own regulation; without a command of this plugin nothing is written."""
-        self._drop_charge()
-        if self.limits_held is None:
-            # The remembered mark cannot be read. This plugin sets no other reserve than 100 %.
-            self._own_reserve()
-            self.hold_limits(False)
-        self._give_back()
+        failure = None
+        try:
+            self._free()
+        except SonnenError as error:
+            failure = error  # The reserve does not wait for that.
+        if self.limits_held is not False and self.sent in (None, FULL):
+            try:
+                self._check_device(SAMPLE_MAX_AGE_S)
+            except SonnenError as error:
+                if error.reason != 'forcible_foreign':
+                    raise
+            if self.limits_held is None:
+                # The remembered mark cannot be read. This plugin sets no other reserve than 100 %.
+                self._own_reserve()
+                self.hold_limits(False)
+            self._give_back()
+        if failure is not None:
+            raise failure
 
 
 PLUGINS = (SonnenHTTPv2,)

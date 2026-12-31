@@ -1283,7 +1283,7 @@ sobald das Haus mehr braucht. Bleibt das Feld leer, rechnet EOS mit der halben G
 | Ladestand | `USOC` (nutzbarer Teil, wie in der Anzeige) |
 | Akku- und AC-Leistung | `Pac_total_W` |
 | PV-Leistung, Hausverbrauch, Netzleistung | `Production_W`, `Consumption_W`, `GridFeedIn_W` |
-| Netzbetrieb oder Notstrom | `SystemStatus`; ohne Angabe gilt die letzte Meldung weiter |
+| Netzbetrieb oder Notstrom | `SystemStatus`: `OnGrid` oder `OffGrid`. Fehlt er oder steht dort etwas anderes, gilt die letzte Meldung noch zwei Minuten; danach pausiert die Steuerung. |
 
 - Netz-, PV- und Hauswerte stammen von den Stromsensoren der sonnenBatterie. Sie misst die PV-Anlage
   schon mit: Denselben PV-Wechselrichter nicht zusätzlich in die Geräteliste aufnehmen, sonst zählt er
@@ -1299,9 +1299,9 @@ sobald das Haus mehr braucht. Bleibt das Feld leer, rechnet EOS mit der halben G
 | --- | --- |
 | Volle Leistung | Das Gerät regelt selbst, das Plugin schreibt nichts. |
 | Entladen sperren | Notstromreserve (`EM_USOC`) auf 100 %; PV-Laden bleibt möglich |
-| Ruhen | Sollwert 0 W, alle 10 s wiederholt |
+| Ruhen | Sollwert 0 W, spätestens im ersten Regelzyklus nach 8 s wiederholt |
 | Teilgrenze | Der Akku regelt frei, solange er die Grenze einhält. Würde er sie überschreiten, ruht er, mindestens 60 s lang. Die Warnung `rests_above_limit` im Log weist einmal darauf hin. |
-| Netzladen | Nur mit `grid_charge_supported`: Sollwert der Ladeleistung, alle 10 s wiederholt. Sonst sperrt die Steuerung stattdessen das Entladen und meldet das. |
+| Netzladen | Nur mit `grid_charge_supported`: Sollwert der Ladeleistung, ebenso wiederholt. Sonst sperrt die Steuerung stattdessen das Entladen und meldet das. |
 | Freigabe | Eigene Notstromreserve wieder einstellen, danach schreibt das Plugin nichts mehr |
 
 - **Bei einem Ausfall** endet ein Sollwert nach 30 s von selbst. Die volle Notstromreserve bleibt dagegen
@@ -1319,12 +1319,20 @@ sobald das Haus mehr braucht. Bleibt das Feld leer, rechnet EOS mit der halben G
   Reserve nach dem Zurückstellen 30 Minuten lang nicht prüfen lässt.
 - Steht die Reserve schon auf 100 %, ohne dass das Plugin es war, steuert es nicht und meldet
   `backup_reserve_full`. Ändert jemand die Reserve, während das Plugin das Entladen sperrt, gilt der neue
-  Wert, und die Steuerung endet mit `forcible_foreign`.
+  Wert, und die Steuerung endet mit `forcible_foreign`. Auch die Freigabe überschreibt ihn nicht, ebenso
+  wenig nach einem Neustart.
+- Meldet das Gerät eine Störung (`latestdata`: Zustand der Batterie, des Wechselrichters oder des Geräts),
+  gibt das Plugin keine neuen Befehle; die Steuerung pausiert mit `storage_fault`. Die eigene Reserve
+  stellt es trotzdem zurück.
+- Lässt sich ein Netzladen nicht beenden, gelten der nächste Befehl und die Freigabe als fehlgeschlagen,
+  bis das Gerät das Ende bestätigt oder der Sollwert abgelaufen ist (35 s).
 - Füllt das Gerät die Reserve 60 s lang aus dem Netz auf, stellt das Plugin sie zurück und sperrt das
   Entladen nur noch mit Sollwerten (`reserve_refills` im Log).
 - Ob ein Befehl wirkt, prüft das Plugin an der Akkuleistung. Entlädt der Akku trotz Sperre mit mehr als
-  300 W, sendet es nach 60 s erneut und meldet nach 120 s `readback_mismatch`.
-- Lädt der Akku beim Netzladen 60 s lang nicht (unter 98 % Ladestand), beendet das Plugin den Versuch.
+  300 W, sendet es nach 60 s erneut und meldet nach 120 s `readback_mismatch`. Dasselbe meldet es, wenn
+  der Akku 120 s lang mehr als 10 % und 100 W über dem Sollwert lädt oder trotz Ruhen mit 300 W.
+- Lädt der Akku beim Netzladen 60 s lang nicht, beendet das Plugin den Versuch. Ab 98 % Ladestand gilt
+  das nur, wenn er dabei entlädt.
   Danach hält die Steuerung den Ladestand und meldet das. Das Plugin versucht es nach 15 Minuten erneut,
   nach drei Fehlschlägen in Folge erst nach dem Neuladen der Integration.
 - **Eigene PV-Eingänge** erkennt das Plugin erst bei Tageslicht (ab 300 W PV-Leistung) an der
