@@ -262,6 +262,14 @@ def asked_powers(factory):
     return {key: field for key, field in powers.items() if field in asked}
 
 
+def asked_powers(factory):
+    """Fields for the greatest powers of a storage that does not say them, by the key EOS plans with."""
+    asked = {field.key for field in factory.configuration if field.default is None}
+    return {key: field for key, field in (
+        ('charge_w', 'battery_max_charge_w'), ('charge_w', 'battery_charge_power'),
+        ('discharge_w', 'battery_max_discharge_w'), ('discharge_w', 'battery_discharge_power')) if field in asked}
+
+
 def power_layout(factory, values=None, suggestions=None):
     """Fields of the generic storage collapsed on its measurements page: one sensor per direction, unless the
     device has those and no signed one."""
