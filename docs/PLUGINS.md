@@ -120,9 +120,11 @@ kein Notstromnachweis.
 - **Victron GX direkt:** Register 826 (`/Ac/ActiveIn/Source`) liefert
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
-- **SOFAR HYD, Azzurro:** Der Betriebszustand (0x0404) meldet Netzbetrieb (2) oder Notstrom (3). Andere Zustände wie
-  Prüfung oder Störung sagen dazu nichts aus; dann gilt eine Netzmeldung weiter. Eine Notstrommeldung wird nach zwei
-  Minuten zu „unbekannt“; die Steuerung bleibt pausiert, bis das Gerät wieder Netzbetrieb meldet.
+- **SOFAR HYD, Azzurro:** Der Betriebszustand (0x0404) meldet Netzbetrieb (2) oder Notstrom (3). Beim Warten (0) und
+  beim eigenen Laden (7) gilt eine Netzmeldung weiter, denn für Notstrom hat das Gerät einen eigenen Zustand. Hinter
+  einer Prüfung, einer Störung oder einem unbekannten Zustand kann ein Netzausfall stecken: Dauern sie länger als zwei
+  Minuten, wird die letzte Meldung zu „unbekannt“, und die Steuerung pausiert, bis das Gerät wieder Netzbetrieb
+  meldet. Dasselbe gilt nach einer Notstrommeldung.
 - **Sungrow direkt über Modbus:** Der Betriebszustand (Register 13000) meldet Netzbetrieb
   (0x0000, 0x0040, 0x8200) oder Notstrom (0x1000, 0x0041). Andere Zustände wie Bereitschaft,
   Warnung, Störung oder externes EMS (auch beim Netzladen des Plugins) sagen dazu nichts aus; dann
@@ -879,6 +881,8 @@ eingetragener Nennspannung, seine Größe. Die Größe hat der Installateur am G
 - SOFARs Dokument widerspricht sich beim Vorzeichen der AC-Leistung. Das Plugin nimmt deshalb nur den Betrag:
   Liefert die PV mehr, als der Akku lädt, gibt der Wechselrichter ab, sonst nimmt er auf.
 - Der Mittelwert des Ladestands stimmt nur für gleich große Akkus.
+- Führt das Gerät Ladestand oder Akkuleistung nicht in seiner Registerliste, fehlt der Wert.
+- Antwortet der Logger nur mit Nullen, gilt das als Messwert nur, wenn das Gerät zugleich seine Seriennummer nennt.
 - Eine Leistung über 100 kW kann nicht stimmen; der Wert fehlt dann.
 - Hausverbrauch ist AC-Leistung plus Netzbezug; bis −200 W gilt die Summe als 0 W. Speist ein weiterer
   Erzeuger ein, gehört er als eigener PV-Wechselrichter in die Geräteliste.
@@ -897,6 +901,15 @@ Das Plugin nutzt den Passiv-Modus von SOFAR (0x1110 = 3). Darin regelt der Wechs
 | Netzladen | Nur mit `grid_charge_supported`: Akkuleistung fest auf dem Sollwert. Unter 100 W sperrt es nur das Entladen. |
 | Freigabe | Die vorher eingestellten Werte, danach schreibt das Plugin nichts mehr |
 
+- **Vor jedem Befehl und vor jeder Freigabe** fragt das Plugin Seriennummer und Betriebszustand frisch ab. Den
+  Passiv-Modus schaltet es nur an einer Stelle ein, und erst, wenn zwei Dinge feststehen:
+  - Das Zeitlimit ist gesetzt. War es verloren gegangen, schreibt das Plugin es neu. **Aus dem Netz lädt es erst, wenn
+    das Gerät das Zeitlimit auch anzeigt.** Bis dahin hält die Steuerung den Ladestand und meldet, dass der Speicher
+    das Netzladen ablehnt; bei einem langsamen Datenlogger kann das einige Minuten dauern.
+  - Im Gerät steht kein Bereich, der ein Laden oder Entladen erzwingt, etwa von einem anderen Programm. Manche Firmware
+    nimmt einen neuen Bereich nur im Passiv-Modus an und würde sonst mit dem alten beginnen. Dann schaltet das Plugin
+    nicht um (`rejected` oder `readback_mismatch`).
+- Ein Netzladen beendet das Plugin in zwei Schritten: zuerst die Akkuleistung auf 0 W, dann der Passiv-Modus.
 - Der Wechselrichter muss auf Eigenverbrauch stehen. Bei jeder anderen Betriebsart (etwa Time of Use) schreibt das
   Plugin nichts und meldet `storage_mode`. Steht er schon im Passiv-Modus, steuert ihn ein anderes Programm:
   Dann meldet es `forcible_foreign`. Einen eigenen Passiv-Modus erkennt es am Zeitlimit von 310 s, etwa wenn das
@@ -905,7 +918,7 @@ Das Plugin nutzt den Passiv-Modus von SOFAR (0x1110 = 3). Darin regelt der Wechs
   Zeigt das Gerät im Passiv-Modus ein fremdes Zeitlimit oder fremde Leistungswerte, schreibt das Plugin nichts mehr
   und meldet `forcible_foreign`. In den ersten 6 Minuten nach einem Neustart erkennt es außer einem fremden Zeitlimit
   nur Leistungswerte, die Bezug oder Einspeisung am Netzanschluss verlangen. Rundet oder kappt das Gerät einen Wert
-  des Plugins, gilt er weiter als eigener.
+  des Plugins, gilt er weiter als eigener, auch nach einem Neustart oder wenn der Logger ihn erst später zeigt.
 - **Störung:** Meldet der Wechselrichter eine Störung (Betriebszustand 4 oder 5), sendet das Plugin keine Befehle; die
   Steuerung pausiert mit `storage_fault`. Freigeben geht weiterhin.
 - **Anderes Gerät:** Das Plugin merkt sich zu den alten Werten, von welchem Gerät sie sind (Prüfsumme der
@@ -915,6 +928,7 @@ Das Plugin nutzt den Passiv-Modus von SOFAR (0x1110 = 3). Darin regelt der Wechs
 - Vor der ersten Änderung merkt sich das Plugin Zeitlimit und Werte des Passiv-Modus über einen Neustart hinweg. Die
   Freigabe stellt zuerst den Eigenverbrauch wieder her und schreibt dann beides zurück. Abgeschlossen ist sie erst,
   wenn das Gerät die alten Werte wieder zeigt; bis dahin bleiben sie gemerkt und die Freigabe gilt als unbestätigt.
+  Einen alten Bereich, der ein Laden oder Entladen erzwingt, schreibt das Plugin nicht zurück.
   Nimmt das Gerät die Werte des Passiv-Modus außerhalb davon nicht an, bleiben die letzten stehen; sie wirken nur im
   Passiv-Modus. War die Merkdatei nicht lesbar, sind die alten Werte unbekannt: Dann beendet die Freigabe nur den
   Passiv-Modus und schaltet das Zeitlimit aus (SOFARs Werkseinstellung). Hat inzwischen ein anderes Programm den
@@ -948,10 +962,10 @@ Das Plugin nutzt den Passiv-Modus von SOFAR (0x1110 = 3). Darin regelt der Wechs
 **Netzladen**
 
 Zwei Nutzer berichten, dass ihr Gerät im Passiv-Modus nicht aus dem Netz geladen hat; eine Ursache ist nicht bekannt.
-Lädt der Akku 180 s lang nicht (unter 95 % Ladestand, Sollwert über 300 W) oder lehnt das Gerät den Befehl ab, gilt
-der Versuch als fehlgeschlagen; entlädt er stattdessen mit mehr als 300 W, bei jedem Ladestand. Danach hält die
-Steuerung den Ladestand und meldet das. Das Plugin versucht es nach 15 Minuten erneut, nach drei Fehlschlägen in Folge
-erst nach dem Neuladen der Integration. Aus PV-Überschuss lädt der Akku beim Netzladen nicht schneller als der
+Lädt der Akku 180 s lang nicht (unter 95 % Ladestand) oder lehnt das Gerät den Befehl ab, gilt der Versuch als
+fehlgeschlagen; entlädt er stattdessen mit mehr als 300 W, bei jedem Ladestand. Danach hält die Steuerung den
+Ladestand und meldet das. Das Plugin versucht es nach 15 Minuten erneut, nach drei Fehlschlägen in Folge mit mehr als
+300 W erst nach dem Neuladen der Integration. Aus PV-Überschuss lädt der Akku beim Netzladen nicht schneller als der
 Sollwert; der Rest wird eingespeist.
 
 **Ausfall von Home Assistant**
