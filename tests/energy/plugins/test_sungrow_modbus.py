@@ -1778,9 +1778,9 @@ def test_the_release_ends_a_grid_charge():
             assert server.writes == STOPPED
 
 
-@pytest.mark.parametrize('left,ours', [(45, True), (600, False)])
-def test_a_charge_from_just_before_a_restart_is_ended(left, ours):
-    with controlled(holdings={13050: 3, 13051: 0xAA, 13052: 4000, 13080: left}) as (driver, server, _):
+@pytest.mark.parametrize('left,command,ours', [(45, 0xAA, True), (600, 0xAA, True), (600, 0xBB, False)])
+def test_a_charge_from_just_before_a_restart_is_ended(left, command, ours):
+    with controlled(holdings={13050: 3, 13051: command, 13052: 4000, 13080: left}) as (driver, server, _):
         driver.limits_held, driver.held_settings = True, CHARGING
         if ours:
             assert sent(server, driver, FREE)[:2] == STOPPED
@@ -2096,6 +2096,155 @@ def test_a_charge_ended_after_a_restart_is_not_somebody_elses_while_a_stick_stil
             advance(10, reads=False)
         assert server.writes.count((13050, 0)) <= 3
         after.client.close()
+
+
+@pytest.mark.parametrize('end', ['release', 'hold', 'restart'])
+def test_an_own_charge_is_ended_although_something_raises_its_heartbeat(end):
+    with controlled(solar=0, house=0) as (driver, server, advance):
+        driver.apply(CHARGE, {})
+        for _ in range(4):
+            advance(10)
+            driver.apply(CHARGE, {})
+        # Another energy manager in the house, or the device itself.
+        server.holdings[13080] = 600
+        advance(10)
+        if end == 'restart':
+            driver = restarted(driver)
+        driver.release({}) if end == 'release' else driver.apply(HOLD, {})
+        assert server.holdings[13050] == 0 and server.battery == 0
+        driver.client.close()
+
+
+def test_a_charge_of_another_energy_manager_that_took_over_is_left_alone():
+    with controlled(solar=0) as (driver, server, advance):
+        driver.apply(CHARGE, {})
+        advance(10)
+        server.holdings.update({13052: 2500, 13080: 600})
+        server.writes.clear()
+        with pytest.raises(ModbusError) as failure:
+            driver.apply(CHARGE, {})
+        assert failure.value.reason == 'forcible_foreign' and server.holdings[13050] == 3
+        driver.release({})
+        assert not {13050, 13051} & {register for register, _ in server.writes}
+
+
+def test_a_charge_goes_on_while_something_raises_its_heartbeat_now_and_then():
+    with controlled(solar=0) as (driver, server, advance):
+        for step in range(180):
+            driver.apply(CHARGE, {})
+            advance(10)
+            if step % 30 == 29:
+                server.holdings[13080] = 600
+        assert server.battery == 4000 and driver.grid_charge is True
+
+
+def test_a_heartbeat_the_device_keeps_above_ours_ends_the_charge_like_one_that_does_not_fall():
+    with controlled(solar=0) as (driver, server, advance):
+        server.heartbeat = 300
+        with pytest.raises(GridChargeUnavailable):
+            for _ in range(60):
+                driver.apply(CHARGE, {})
+                advance(10)
+        assert server.holdings[13050] == 0 and driver.grid_charge is False
+        driver.apply(HOLD, {})
+        assert limits(server) == (1060, 1)
+
+
+def test_an_ended_charge_a_stick_still_shows_with_a_raised_heartbeat_is_not_somebody_elses():
+    with controlled(solar=0) as (driver, server, advance):
+        for _ in range(4):
+            driver.apply(CHARGE, {})
+            advance(10)
+        server.lag = 100
+        server.slow.update((13051, 13052, 13080))
+        server.holdings[13080] = 600
+        for _ in range(12):
+            driver.apply(HOLD, {})
+            assert server.holdings[13050] == 0
+            advance(10)
+        assert limits(server) == (1060, 1)
+
+
+def test_an_own_charge_whose_end_was_carried_out_in_part_only_is_not_somebody_elses():
+    with controlled(solar=0) as (driver, server, advance):
+        driver.apply(CHARGE, {})
+        advance(10)
+        server.holdings[13080] = 600
+        server.refused[13050] = 6
+        with pytest.raises(ModbusError):
+            driver.apply(HOLD, {})
+        assert server.holdings[13051] == 0xCC and server.holdings[13050] == 3
+        server.refused.clear()
+        advance(10)
+        driver.apply(HOLD, {})
+        assert server.holdings[13050] == 0 and limits(server) == (1060, 1)
+
+
+def test_a_charge_from_before_a_restart_a_stick_shows_late_with_a_raised_heartbeat_is_not_somebody_elses():
+    with controlled(solar=0) as (driver, server, advance):
+        server.lag = 130
+        server.slow.update((13051, 13052, 13080))
+        server.heartbeat = 300
+        for _ in range(4):
+            driver.apply(CHARGE, {})
+            advance(10)
+        after = restarted(driver)
+        after.apply(BatteryCommand('grid_charge', 2500), {})
+        for _ in range(15):
+            advance(10, reads=False)
+            after.apply(HOLD, {})
+            assert server.holdings[13050] == 0
+        assert limits(server) == (1060, 1)
+        after.client.close()
+
+
+def test_after_the_next_charge_the_former_powers_do_not_count_as_own_any_more():
+    with controlled(solar=0) as (driver, server, advance):
+        driver.apply(CHARGE, {})
+        driver.release({})
+        for _ in range(plugin.SETTLE_S // 10 + 7):
+            advance(10)
+        driver.apply(BatteryCommand('grid_charge', 2500), {})
+        server.holdings.update({13052: 4000, 13080: 600})
+        with pytest.raises(ModbusError) as failure:
+            driver.apply(HOLD, {})
+            driver.apply(HOLD, {})
+        assert failure.value.reason == 'forcible_foreign' and server.holdings[13050] == 3
+
+
+def test_a_battery_without_effect_is_tried_again_some_hours_later():
+    with controlled(solar=0) as (driver, server, advance):
+        # A hybrid inverter in standby, as at night with an empty battery.
+        server.follows, tries = False, []
+        for _ in range(6 * plugin.LATE_S // 60):
+            advance(60)
+            if driver.grid_charge_available:
+                try:
+                    driver.apply(CHARGE, {})
+                except GridChargeUnavailable:
+                    tries.append(server.now)
+        assert driver.grid_charge is True and len(tries) == plugin.ATTEMPTS + 5
+        assert min(later-earlier for earlier, later in zip(tries[2:], tries[3:])) >= plugin.LATE_S
+        server.follows = True
+        advance(plugin.LATE_S)
+        driver.apply(CHARGE, {})
+        advance(10)
+        assert server.battery == 4000
+
+
+def test_a_battery_too_cold_to_charge_starts_no_attempt_until_it_takes_something():
+    with controlled(inputs={5635: 0}, solar=0) as (driver, server, advance):
+        for _ in range(400):
+            with pytest.raises(GridChargeUnavailable):
+                driver.apply(CHARGE, {})
+            driver.apply(HOLD, {})
+            advance(10)
+        assert not {13050, 13051, 13052} & {register for register, _ in server.asked}
+        server.inputs[5635] = 30
+        advance(plugin.SETTINGS_MAX_AGE_S)
+        driver.apply(CHARGE, {})
+        advance(10)
+        assert server.battery == 4000
 
 
 def test_a_charge_that_did_not_even_begin_leaves_no_mark():
@@ -2534,7 +2683,9 @@ def test_a_busy_device_is_asked_again_and_not_given_up(code):
         assert driver.grid_charge_available
 
 
-@pytest.mark.parametrize('takeover', [{13050: 4, 13080: 600}, {13050: 2, 13080: 0}, {13080: 600}])
+@pytest.mark.parametrize('takeover', [
+    {13050: 4, 13080: 600}, {13050: 2, 13080: 0}, {13052: 2500, 13080: 600}, {13051: 0xBB, 13080: 600},
+    {13051: 0xCC, 13080: 600}])
 @pytest.mark.parametrize('following', [CHARGE, FREE, None])
 def test_another_control_that_takes_over_during_a_charge_is_left_alone(takeover, following):
     with controlled(solar=0) as (driver, server, advance):

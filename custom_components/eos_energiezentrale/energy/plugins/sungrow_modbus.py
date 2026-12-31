@@ -95,7 +95,8 @@ COLD_W = 2000
 # The inverter follows a limit within a minute. Beyond it for longer, the limit is sent once more, then reported.
 REPEAT_S, EFFECT_S = 75, 150
 EFFECT_MARGIN_W = 300
-# A charge from the grid without effect is given up, tried again after a pause, but only this often in a row.
+# A charge from the grid without effect is given up and tried again after a pause; after this many in a row only a few
+# times a day (LATE_S), as an inverter in standby with an empty battery does not charge, but one that is awake does.
 START_S = 180
 RETRY_S = 900
 ATTEMPTS = 3
@@ -300,6 +301,9 @@ class SungrowModbus(BatteryDriver):
         # device may still show the mode of a charge that has ended.
         # True: the device refuses more power than the battery takes.
         self.charging=None
+        # Commands sent for it and for one the device may still show, with their powers. They tell it from a charge of
+        # another energy manager; None: not known after a restart.
+        self.orders=set()
         self.renewed_at=self.settle_until=None
         self.shown=self.looked_at=self.unproven=0
         self.stuck=False
@@ -514,6 +518,7 @@ class SungrowModbus(BatteryDriver):
         if self.settle_until is None:
             # The mark tells whether one ran before a restart of Home Assistant.
             self.former=SETTINGS[COMMAND] in self.held_settings
+            if self.former: self.orders=None
             self.settle_until=monotonic()+SETTLE_S if self.former else 0
         return self.former or monotonic()<self.settle_until
 
@@ -527,9 +532,8 @@ class SungrowModbus(BatteryDriver):
             # A stick may show the charge only later; its end is sent once, whatever the device shows.
             if self.former and mode not in FOREIGN_MODES: self._stop_charging()
             return False
-        # Our heartbeat counts down from HEARTBEAT_S; Sungrow's own managers use many minutes.
         left=connection.heartbeat()
-        if left>HEARTBEAT_S or left and not settling: return False
+        if left and not settling or self._anothers(left): return False
         # Once the device has acknowledged the end, it may only be shown late, by some sticks after many minutes; one
         # that still counts down by the next time was not carried out. Without that, 0 does not tell that it is over.
         if self.former or left and monotonic()-self.stopped_at>=HEARTBEAT_S: self._stop_charging()
@@ -542,14 +546,29 @@ class SungrowModbus(BatteryDriver):
             self.connection.fail('operating_mode',EMS_MODE,'The battery is driven by another control',
                                  'forcible_foreign')
 
+    def _anothers(self,left):
+        """True when External EMS with ``left`` seconds of its heartbeat runs the command of another energy manager.
+
+        The heartbeat of this plugin counts down from HEARTBEAT_S; Sungrow's own managers use many minutes. Something may
+        also have raised it in a charge of this plugin.
+        """
+        if left<=HEARTBEAT_S: return False
+        command,power=self.connection.holdings(COMMAND,2,SETTINGS[COMMAND])
+        if self.orders is None: return command not in (CHARGE,STOP)
+        return (command,power if command==CHARGE else None) not in self.orders
+
+    def _order(self,command,power=None):
+        """Remember a command before it is sent: it may be carried out although the answer gets lost."""
+        if self.orders is not None: self.orders.add((command,power))
+
     def _taken_over(self,left):
         """True when something else drives the battery since a charge of this plugin has begun.
 
-        ``left``: the heartbeat in the device; that of another energy manager is longer.
+        ``left``: the heartbeat in the device.
         """
         self.connection.forget(EMS_MODE)
         mode=self.connection.operating_mode()
-        return mode in (FORCED,POWER_PLANT) or mode==EXTERNAL_EMS and left>HEARTBEAT_S
+        return mode in (FORCED,POWER_PLANT) or mode==EXTERNAL_EMS and self._anothers(left)
 
     def _beat(self):
         """Send the heartbeat; False when a device that has always shown it at once does not any more.
@@ -587,15 +606,14 @@ class SungrowModbus(BatteryDriver):
         self.shown,self.looked_at=left or before,now
 
     def _give_up_charging(self,message,error=None):
-        """Control holds the charge instead until the next attempt, or until the integration is reloaded."""
+        """Control holds the charge instead until the next attempt."""
         pause=RETRY_S
         if getattr(error,'exception_code',None)!=DEVICE_FAILURE: self.failures+=1
         else:
             # Refused by a busy stick, maybe: that says nothing about the next attempt, but it comes later each time.
             pause=min(RETRY_S*2**self.chances,LATE_S)
             self.chances+=1
-        self.retry_at=monotonic()+pause
-        if self.failures>=ATTEMPTS: self.grid_charge=False
+        self.retry_at=monotonic()+(LATE_S if self.failures>=ATTEMPTS else pause)
         raise GridChargeUnavailable(message)
 
     def _renewed(self,watts,own):
@@ -651,6 +669,7 @@ class SungrowModbus(BatteryDriver):
         self._remember(own,charge=True)
         # A start before may have been carried out without an answer.
         running=self.charging is not None
+        if not running and not self._settling(): self.orders=set()
         self._set_charging_power(watts)
         now=self.looked_at=monotonic()
         # The start may change the heartbeat by itself, even if its answer gets lost.
@@ -683,6 +702,7 @@ class SungrowModbus(BatteryDriver):
 
     def _set_charging_power(self,watts,running=False):
         """Set the power of a charge that is about to start, or of a ``running`` one."""
+        self._order(CHARGE,watts)
         try: self.connection.send(COMMAND_POWER,watts,SETTINGS[COMMAND_POWER])
         except ModbusError as error:
             if not refused(error): raise
@@ -699,6 +719,7 @@ class SungrowModbus(BatteryDriver):
 
     def _stop_command(self):
         """End the charging command; refused, it has no effect in self-consumption."""
+        self._order(STOP)
         try: self.connection.send(COMMAND,STOP,SETTINGS[COMMAND])
         except ModbusError as error:
             if not refused(error): raise
@@ -874,6 +895,8 @@ class SungrowModbus(BatteryDriver):
             # A charge takes the battery over: whether something else drives it must not be known from before.
             if forced: connection.forget(EMS_MODE)
             self._check_foreign()
+            if forced and self._ceiling(MAX_CHARGE)==0:
+                raise GridChargeUnavailable('The battery takes nothing at the moment, e.g. in the cold')
         if forced: return self._charge(min(charge,connection.rated_w or charge),own)
         discharge=0 if command.mode in ('block_discharge','grid_charge') else floor(command.discharge_w)
         repeat=self._deviates('excess',REPEAT_S) and not self.repeated

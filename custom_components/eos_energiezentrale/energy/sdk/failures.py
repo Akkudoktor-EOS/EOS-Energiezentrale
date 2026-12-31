@@ -136,6 +136,7 @@ def connection_lost(error):
     """True when a device or service could not be reached: timeout, refused or dropped
     connection, a Modbus gateway that cannot reach its target device, or a device too busy to answer.
 
+    An empty answer to a reading (DeviceReadError with 'invalid_response') counts as too busy.
     A device that answered with a refusal or a wrong confirmation (other Modbus
     exceptions, readback mismatch, invalid response) or whose state forbids the command
     is not a connection loss, even if an earlier timeout is part of the exception context.
@@ -149,6 +150,8 @@ def connection_lost(error):
         if reason == 'rejected' and getattr(error, 'exception_code', None) in GATEWAY_UNREACHABLE:
             return True
         if reason == 'not_acknowledged' and getattr(error, 'exception_code', None) == DEVICE_FAILURE:
+            return True
+        if reason == 'invalid_response' and isinstance(error, DeviceReadError):
             return True
         if isinstance(reason, str) and reason in TRANSPORT_REASONS | DEVICE_STATE_REASONS:
             return False

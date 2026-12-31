@@ -15,6 +15,8 @@ INPUTS = {5000: 0x0E03, 5001: 100, 5628: 100, 5635: 30, 5636: 30, 5639: 1600, 13
 # Holding registers: EMS mode, command and power, window of the state of charge 5-95 %, heartbeat, limits.
 HOLDINGS = {13050: 0, 13051: 0xCC, 13052: 0, 13058: 950, 13059: 50, 13080: 0, 33047: 1060, 33048: 1060}
 SHOWN_LATE = (13050, 33047, 33048)
+# These only when a test says so.
+LATE_COMMAND = (13051, 13052, 13080)
 BLOCKS = ((4999, 5030), (5214, 5215), (5628, 5640), (13000, 13050))
 
 
@@ -50,7 +52,7 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         # Seconds until a written mode or limit is shown, the time since when the stick shows nothing new any
         # more, and what was in effect since when.
         self.lag, self.now, self.frozen = 0, 0, None
-        self.history = {register: [(0, self.holdings.get(register, 0))] for register in (*SHOWN_LATE, 13080)}
+        self.history = {register: [(0, self.holdings.get(register, 0))] for register in (*SHOWN_LATE, *LATE_COMMAND)}
         # A battery power that ignores the limits (W, charging positive).
         self.forced = None
         # First register of a request -> number of reads that are answered with zeros.
