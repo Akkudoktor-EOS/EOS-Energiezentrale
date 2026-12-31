@@ -57,9 +57,9 @@ class ModbusTCP:
         self.confirm_timeout, self.confirm_interval = confirm_timeout, confirm_interval
         # Some devices (e.g. Huawei SUN2000) ignore requests sent right after connecting.
         self.connect_delay = connect_delay
-        # Seconds some devices need between an answer and the next request.
+        # Seconds some devices need between an answer, or a request without one, and the next request.
         self.pause = pause
-        self._answered = None
+        self._exchanged_at = None
         self.transaction = 0
         self._connection = None
         # Counts opened connections; a new one can mean a restarted device.
@@ -102,8 +102,8 @@ class ModbusTCP:
         self.transaction = (self.transaction + 1) % 65536
         pdu = bytes([function]) + payload
         header = struct.pack(">HHHB", self.transaction, 0, len(pdu) + 1, self.unit)
-        if self.pause and self._answered is not None:
-            sleep(max(0, self._answered + self.pause - monotonic()))
+        if self.pause and self._exchanged_at is not None:
+            sleep(max(0, self._exchanged_at + self.pause - monotonic()))
         kept = self._connection is not None
         if not kept:
             self._connection = socket.create_connection((self.host, self.port), timeout=self.timeout)
@@ -116,6 +116,7 @@ class ModbusTCP:
             connection.settimeout(self.timeout)
             connection.sendall(header + pdu)
             self._sent = True
+            self._exchanged_at = monotonic()
             first = self._receive(connection, 7, deadline)
         except (ConnectionError, ModbusError) as error:
             self.close()
@@ -139,7 +140,7 @@ class ModbusTCP:
             self.close()
             raise
         finally:
-            self._answered = monotonic()
+            self._exchanged_at = monotonic()
 
     def _request(self, function, payload):
         response = self._exchange(function, payload)
