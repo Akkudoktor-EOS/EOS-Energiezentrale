@@ -223,7 +223,8 @@ class InvtConnection(ModbusDevice):
 
 class CurrentLimits(KeptSettings):
     """The limits of the battery current in 0.1 A."""
-    SETTINGS={MAX_CHARGE:'max_charge_current',MAX_DISCHARGE:'max_discharge_current'}
+    # A command ends with the first refusal: the block of the discharge comes first.
+    SETTINGS={MAX_DISCHARGE:'max_discharge_current',MAX_CHARGE:'max_charge_current'}
     RANGES={address:VALUES[address] for address in (MAX_CHARGE,MAX_DISCHARGE)}
     BLOCKS={MAX_CHARGE:(0,),MAX_DISCHARGE:(0,)}
     STAGE='battery_limits'

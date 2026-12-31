@@ -769,8 +769,9 @@ anderen wäre der Hausverbrauch negativ.
   das dann (`settings_unconfirmed`). Während der Steuerung schreibt es erst mit dem nächsten Befehl neu, nach denselben Prüfungen wie sonst,
   und später noch alle sechs Stunden. Nach der Freigabe bleibt es bei den drei Versuchen. Lassen sich geänderte Grenzen 30 Minuten lang
   nicht lesen, meldet das Plugin auch das als `settings_unconfirmed`.
-- Lehnt der Wechselrichter eine Grenze ab, scheitert der Befehl mit `rejected`; einen Ersatzwert schreibt das Plugin nicht. Lehnt er bei
-  der Freigabe den früheren Wert ab, bleibt die Rückgabe offen: Die Steuerung meldet das und versucht es weiter.
+- Lehnt der Wechselrichter eine Grenze ab, scheitert der Befehl mit `rejected`; einen Ersatzwert schreibt das Plugin nicht. Ein Befehl
+  schreibt zuerst die Grenze für das Entladen und endet mit der ersten, die scheitert. Die Freigabe schreibt die andere trotzdem. Lehnt der
+  Wechselrichter dabei den früheren Wert ab, bleibt die Rückgabe offen: Die Steuerung meldet das und versucht es weiter.
 - **Bevor ein Befehl etwas schreibt**, liest das Plugin Betriebsart, Akkuart, EMS-Betrieb, Seriennummer und die Grenzen neu. Was es davon in
   der letzten Minute gelesen hat, entscheidet nur, ob es überhaupt etwas zu schreiben gibt.
 - **Nur ein Regler:** Ist der EMS-Betrieb (`0x314A`) oder sein Sollwert (`0x3140`) an oder ändert etwas anderes die Grenzen, lehnt das
