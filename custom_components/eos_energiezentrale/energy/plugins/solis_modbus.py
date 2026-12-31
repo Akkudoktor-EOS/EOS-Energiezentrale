@@ -12,37 +12,50 @@ Control (off by default) uses the remote dispatch, where the inverter offers it.
 is switched off, and it ends by itself after FAILSAFE_MIN without a new command, also when Home Assistant fails; no
 setting of the user is changed. From version 2 on, blocked discharging is a mode of the inverter. It has none for a
 limited power: there, for blocked discharging on version 1, and for charging from the grid (off by default as well),
-the plugin sets the battery power and follows the house with every command.
+the plugin sets the battery power and follows the house with every command. A data logger may show a command late or
+answer with zeros now and then: neither ends the control, and the remote dispatch counts as given back only once the
+inverter shows it.
 """
 from math import floor, inf
 from time import monotonic
 from typing import NamedTuple
 
-from ._transport.modbus_device import ModbusDevice, connection_fields
+from ._transport.modbus_device import connection_fields
+from ._transport.modbus_late import (
+    LATE_S, OFF, PASSING, REFUSED_MOST_S, REFUSED_STEP_S, REPEAT_S, START, TRIES, FreeLimits, LateDevice,
+    ShownCommand, report_end,
+)
+from ._transport.modbus_tcp import ModbusError
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, DeviceReadError, GridChargeUnavailable,
-    Measurement, PluginField, PluginInfo, WriteDurability, bounded, parameters, plugin_operation,
+    Measurement, PluginField, PluginInfo, PowerSupplyReading, WriteDurability, bounded, parameters, plugin_operation,
 )
 
 # The maker asks for more than 0.3 s between two requests and more than 0.7 s before a command.
 PAUSE_S, COMMAND_PAUSE_S = .35, .75
-# Types of inverters (35000). The larger and the American ones are only read.
-CONTROLLED = frozenset({0x2030, 0x2031, 0x2060, 0x2070, 0x2071, 0x2171, 0x2172, 0x2090, 0x2190, 0x2091})
-READ_ONLY = frozenset({0x2073, 0x2173, 0x2273, 0x2074, 0x2080, 0x2181, 0x2183})
+# Types of inverters (35000). Those from 29.9 kW on have a second word for the power of the house.
+LARGE = frozenset({0x2073, 0x2173, 0x2273, 0x2074})
+SUPPORTED = LARGE | {0x2030, 0x2031, 0x2060, 0x2070, 0x2071, 0x2171, 0x2172, 0x2090, 0x2190, 0x2091, 0x2080, 0x2181,
+                     0x2183}
 # Input registers in the blocks they are read in, each as (first, count).
 TYPE = 35000
-OUTPUT, SOLAR, RATED, AC = (33057, 24), 33057, 33067, 33079
+OUTPUT, SOLAR, RATED, AC, STATUS = (33057, 39), 33057, 33067, 33079, 33095
 BATTERY, VOLTAGE, DIRECTION, SOC = (33133, 18), 33133, 33135, 33139
 AMPS, LOAD, BACKUP, POWER = 33143, 33147, 33148, 33149
 METER, METER_VOLTAGE, EXPORT = (33251, 14), 33251, 33263
 SECOND, SECOND_SOC, SECOND_VOLTAGE = (34278, 12), 34278, 34289
+# States of the inverter (33095) that name its supply; the others do not.
+SUPPLY = {3: 'grid', 4: 'backup'}
+# High words of the power of the house, without and at the backup output.
+LOAD_HIGH, LOAD_HIGHER, BACKUP_HIGHER = (34343, 2), 34343, 34344
 # Remote dispatch: marker and version of the function, then its state.
 DISPATCH, STATE, MARKER = 34502, 34504, 0xAA55
 # Holding registers: older remote control, role in a parallel system, and the parts of the remote dispatch.
 OLD_REMOTE, PARALLEL, GENERAL, REALTIME, KEPT, SCHEDULE = 43135, 43391, 44100, 44105, (44111, 5), 44116
 # The six periods of the schedule, their first register each being the switch.
 PERIODS, PERIOD_LENGTH = 6, 14
-# States of the remote dispatch, and its modes: battery at rest, battery power as commanded, self-consumption.
+# States of the remote dispatch, WAITING being on without an order; its modes: battery at rest, battery power as
+# commanded, self-consumption.
 STOPPED, WAITING, RUNNING, SCHEDULED = 0, 1, 2, 3
 STANDBY, BATTERY_POWER, SELF_USE = 1, 2, 5
 # Switches (44108), two bits each; one that is left at 0 keeps its last value.
@@ -50,23 +63,27 @@ PV_STAYS_ON, GRID_CHARGE, NO_GRID_CHARGE, DISCHARGE, NO_DISCHARGE = 0x0001, 0x00
 POWER_UNIT_W = 10
 UNLIMITED = 0xFFFF
 
-# The inverter ends the remote dispatch after FAILSAFE_MIN without a command; RENEW_S leaves two renewals to spare.
+# The inverter ends the remote dispatch after FAILSAFE_MIN without a command; RENEW_S leaves two renewals to spare. The
+# values in the inverter are compared with the last command before every new one and until they are shown.
 FAILSAFE_MIN, RENEW_S = 3, 60
-# A command is read back this often, each a pause apart.
-CONFIRM_READS = 10
+# Ended this often within this time by something else, the battery is driven by another control.
+ENDED_OFTEN, ENDED_S = 4, 600
 # Measurements for a command are read again when they are older than this.
 SAMPLE_MAX_AGE_S = 15
-# Smaller changes of the battery power are not worth a command.
-STEP_W = 100
-# What the battery can take changes with its voltage. A limit just below that is none.
-FULL_SHARE = .85
-# How long the battery may not follow: with a multiple of the power after a command (the maker's documents
-# disagree about the unit, W or 10 W; seen in two readings), in the other direction, with more than was asked for, or
+# Smaller changes of the battery power are not worth a command. Less power to charge with from the grid is: the grid
+# connection may not give more.
+STEP_W, LESS_W = 100, 10
+# A battery that allows less than this at present is cold, full or empty: that is not its rating.
+COLD_W = 2000
+# How long the battery may not follow, as the measurements may be late: with a multiple of the power after a command
+# (the maker's documents disagree about the unit, W or 10 W), with more than was asked for or in the other direction, or
 # with next to nothing when it is to charge from the grid.
-PATIENCE_S = {'multiple': 4, 'opposite': 30, 'excess': 60, 'idle': 180}
+PATIENCE_S = {'multiple': 10, 'excess': 90, 'idle': 180}
 EFFECT_MARGIN_W, EFFECT_SHARE, MULTIPLE, IDLE_SHARE = 300, .1, 3, .2
+# The battery may still have the power of a command from this time.
+FOLLOWS_S = 30
 FULL_SOC = 95
-# A charge from the grid that failed is tried again after this time.
+# A charge from the grid that had no effect is tried again after this time.
 RETRY_S = 900
 
 
@@ -109,32 +126,60 @@ class Order(NamedTuple):
         power=int(self.watts/POWER_UNIT_W) & 0xFFFFFFFF
         return [self.mode,power>>16,power & 0xFFFF,self.switches]
 
+    @property
+    def key(self):
+        # Whether the grid may charge it means nothing to a resting battery.
+        return self.mode,self.switches & ~(GRID_CHARGE | NO_GRID_CHARGE if self.mode==STANDBY else 0)
 
-class SolisConnection(ModbusDevice):
+    def matches(self,values):
+        """Whether these are its values in the inverter."""
+        return values[:3]==self.words[:3] and runs(self.key,values)
+
+
+def runs(key,values):
+    """Whether the inverter shows this mode with these switches; a switch left at 0 shows its last value."""
+    mode,switches=key
+    return values[0]==mode and all(values[3]>>bit & 3==switches>>bit & 3
+                                   for bit in range(0,16,2) if switches>>bit & 3)
+
+
+class SolisConnection(LateDevice):
     def __init__(self,values):
         super().__init__(values,pause=PAUSE_S)
-        self.type=self.version=self.sample=None
+        self.type=self.version=self.sample=self.kept=self.supply=None
         self.two_batteries=False
 
     def block(self,registers,stage):
         """Input registers by their number."""
         first,count=registers
-        return dict(zip(range(first,first+count),self.inputs(first,count,stage)))
+        return dict(zip(range(first,first+count),self.certain(self.inputs,first,count,stage)))
 
     def identify(self):
-        self.version=None
-        self.type=self.inputs(TYPE,1,'identity')[0]
-        if self.type not in CONTROLLED|READ_ONLY:
-            self.fail('identity',TYPE,'Expected a Solis hybrid inverter','device_identity')
+        self.version=self.kept=None
+        self.type=self.certain(self.inputs,TYPE,1,'identity')[0]
+        if not self.type: self.unread('identity',TYPE,1,'device_identity')
+        if self.type not in SUPPORTED: self.fail('identity',TYPE,'Expected a Solis hybrid inverter','device_identity')
         second=self.block(SECOND,'second_battery')
         self.two_batteries=1<=second[SECOND_SOC]<=100 and second[SECOND_VOLTAGE]>0
+
+    def house(self,data):
+        """Power of the house including the backup output, which may also feed in."""
+        load,backup=data[LOAD],s16(data[BACKUP])
+        if self.type in LARGE:
+            high=self.block(LOAD_HIGH,'telemetry')
+            load,backup=high[LOAD_HIGHER]<<16 | load,s32({0:high[BACKUP_HIGHER],1:data[BACKUP]},0)
+        return max(0,load+backup)
 
     def read(self):
         self.diagnostics['failure']=None
         self.sample=None
         self.problems.clear()
         self.identity()
-        data=self.block(OUTPUT,'telemetry') | self.block(BATTERY,'telemetry')
+        data=self.block(OUTPUT,'telemetry')
+        if not any(data.values()): self.unread('telemetry',*OUTPUT)
+        data|=self.block(BATTERY,'telemetry')
+        # What was told last goes on to count: without it the control would pause.
+        self.supply=SUPPLY.get(data[STATUS],self.supply)
         soc=watts=grid=house=None
         # Without a battery the state of charge is 0. The values of one of two batteries would mislead.
         if data[SOC] and not self.two_batteries:
@@ -148,7 +193,7 @@ class SolisConnection(ModbusDevice):
             data|=self.block(METER,'telemetry')
             # An inverter without a meter reports 0 W; a meter also reports its voltage.
             if data[METER_VOLTAGE] or s32(data,EXPORT):
-                grid,house=-s32(data,EXPORT),max(0,data[LOAD]+s16(data[BACKUP]))
+                grid,house=-s32(data,EXPORT),self.house(data)
             else:
                 for key in ('grid','house_total'): self.problem(key,EXPORT)
         # The battery is asked in 0.1 A and 0.1 V.
@@ -164,10 +209,12 @@ class SolisConnection(ModbusDevice):
     def check_dispatch(self):
         """Version of the remote dispatch; refused where the inverter does not offer it or works with others."""
         if self.version is None:
-            found=self.optional(self.inputs,DISPATCH,2,'remote_dispatch')
-            if self.type not in CONTROLLED or found is None or found[0]!=MARKER or not found[1]:
-                self.unsupported(DISPATCH)
-            if self.optional(self.holdings,PARALLEL,1,'parallel_system') not in (None,[0]): self.unsupported(PARALLEL)
+            found=self.certain(self.optional_inputs,DISPATCH,2,'remote_dispatch')
+            # An inverter without it answers with zeros, too; so that is only believed after a while.
+            if found==[0,0]: self.unread('remote_dispatch',DISPATCH,2,'remote_control_unsupported')
+            if found is None or found[0]!=MARKER or not found[1]: self.unsupported(DISPATCH)
+            parallel=self.certain(self.optional_holdings,PARALLEL,1,'parallel_system')
+            if parallel not in (None,[0]): self.unsupported(PARALLEL)
             self.version=found[1]
         return self.version
 
@@ -175,24 +222,18 @@ class SolisConnection(ModbusDevice):
         self.fail('remote_dispatch',address,'This inverter cannot be controlled remotely','remote_control_unsupported')
 
     def state(self):
-        """State of the remote dispatch and, from version 2 on, its mode."""
-        word=self.inputs(STATE,1,'remote_state')[0]
-        return word & 0xFF,word>>8
+        """State of the remote dispatch; from version 2 on, the high byte is its mode."""
+        return self.certain(self.inputs,STATE,1,'remote_state')[0] & 0xFF
 
-    def runs(self,mode):
-        state,running=self.state()
-        if state==RUNNING: return self.version<2 or running==mode
-        return state==WAITING and mode==STANDBY
+    def values(self):
+        """Mode, battery power and switches the inverter shows."""
+        return self.certain(self.holdings,REALTIME,4,'remote_dispatch')
 
-    def holds(self,order):
-        """Whether the inverter has the values of an order; a switch left at 0 shows its last value."""
-        *values,switches=self.holdings(REALTIME,4,'remote_dispatch')
-        *wanted,bits=order.words
-        return values==wanted and all(switches>>bit & 3==bits>>bit & 3 for bit in range(0,16,2) if bits>>bit & 3)
+    def older_remote_control(self):
+        return bool(self.holdings(OLD_REMOTE,1,'other_control')[0])
 
-    def driven_by_others(self):
-        """Whether the older remote control or a period of the schedule is switched on; the schedule goes first."""
-        if self.holdings(OLD_REMOTE,1,'other_control')[0]: return True
+    def scheduled(self):
+        """Whether a period of the schedule is switched on; the inverter prefers it to every command."""
         half=PERIODS*PERIOD_LENGTH//2
         return any(any(self.holdings(first,half,'other_control')[::PERIOD_LENGTH])
                    for first in (SCHEDULE,SCHEDULE+half))
@@ -207,12 +248,16 @@ class SolisConnection(ModbusDevice):
         self._command(GENERAL,[1,FAILSAFE_MIN,0,UNLIMITED,UNLIMITED])
 
     def order(self,order):
-        # The rest of the block goes back as it is: zeros would switch PV off on version 3.
-        self._command(REALTIME,[*order.words,0,100,*self.holdings(*KEPT,'remote_dispatch')])
+        if self.kept is None:
+            kept=self.certain(self.holdings,*KEPT,'remote_dispatch')
+            # Zeros would switch PV off from version 3 on.
+            if self.version>=3 and not any(kept): self.unread('remote_dispatch',*KEPT)
+            self.kept=kept
+        # The rest of the block goes back as it was.
+        self._command(REALTIME,[*order.words,0,100,*self.kept])
 
     def stop(self):
-        """Switch the remote dispatch off, without leaving a power for the next one that uses it."""
-        self.order(Order(STANDBY,0,PV_STAYS_ON | (DISCHARGE if self.check_dispatch()>=2 else 0)))
+        """Switch the remote dispatch off."""
         self._command(GENERAL,[0])
 
 
@@ -242,12 +287,28 @@ class SolisModbus(BatteryDriver):
         # Grid charging is declared, so that a planned one holds the charge instead of ending control.
         self.features=BatteryFeatures(self.enabled,self.enabled,self.enabled)
         self.grid_charge=values['grid_charge_supported']
-        # The order in effect, when it was last checked that it still is, and whether it is to charge from the grid.
-        self.sent=self.checked_at=None
+        # The last order, None while nothing of this plugin is in effect; when it was acknowledged, None while that is
+        # open; whether it is to charge from the grid.
+        self.current=self.sent_at=None
         self.charging=False
-        # Battery power before the order; how and since when it does not follow; when a charge may be tried again.
+        self.limits=FreeLimits()
+        # The commands sent, and when the one in the inverter was last compared with them; the orders among them with
+        # the time they were last sent, and the one that was last shown. When the older remote control was last asked.
+        self.commands=ShownCommand()
+        self.checked_at=self.others_at=None
+        self.orders={}
+        self.seen=None
+        # When the plugin first looked at the inverter; when it last switched the remote dispatch on and off, and when
+        # something else ended it.
+        self.looked_at=self.started_at=self.ended_at=None
+        self.ended=[]
+        # Battery power before the order; how and since when it does not follow, and whether the order was repeated;
+        # when a charge may be tried again.
         self.before=0
         self.deviation=self.retry_at=None
+        self.repeated=False
+        # Refusals of a charge one after the other.
+        self.refusals=0
 
     def _written_register(self,address,words):
         if address==REALTIME and words[0]==BATTERY_POWER: self.written('remote_power',s32(words,1)*POWER_UNIT_W)
@@ -269,21 +330,27 @@ class SolisModbus(BatteryDriver):
     def _read(self,states,now):
         sample=self.connection.read()
         self._watch(sample)
+        if self.current is None and self.looked_at is not None and self.limits_held is not False:
+            try: self._settle()
+            except OSError:
+                # The measurements are complete; the state is asked again with the next ones.
+                self.connection.diagnostics['failure']=None
+                if self.limits_held is not False: report_end(self,self._over())
         values={'solar':sample.solar,'inverter_ac':sample.ac}
         if self.connection.grid: values.update(grid=sample.grid,house_total=sample.house)
         def stamp(value): return None if value is None else now
+        supply=PowerSupplyReading(self.connection.supply,now) if self.connection.supply else None
         charge,discharge=(None,None) if sample.watts is None else (max(0,sample.watts),max(0,-sample.watts))
         return BatteryReading(sample.soc,charge,discharge,stamp(sample.soc),stamp(charge),stamp(discharge),
-                              {key:Measurement(value,stamp(value)) for key,value in values.items()})
+                              {key:Measurement(value,stamp(value)) for key,value in values.items()},supply)
 
     def _maximum(self,sample):
         """Greatest charging and discharging power at present."""
+        if not sample.rated_w and not any(sample.allowed):
+            self.connection.unread('power_limits',AMPS,2,'power_limits_invalid')
         # A full battery reports no charging current; both directions are rated alike then.
-        limits=[floor(min((watts for watts in (sample.rated_w,own or other) if watts),default=0))
-                for own,other in zip(sample.allowed,reversed(sample.allowed))]
-        if not all(limits):
-            self.connection.fail('power_limits',AMPS,'The inverter reports no power limits','power_limits_invalid',2)
-        return tuple(limits)
+        return tuple(max(1,floor(min(watts for watts in (sample.rated_w,own or other) if watts)))
+                     for own,other in zip(sample.allowed,reversed(sample.allowed)))
 
     @plugin_operation('power_limits')
     def power_limits(self,states):
@@ -293,50 +360,67 @@ class SolisModbus(BatteryDriver):
         """Maximum powers of the battery and whether the inverter measures the grid; it does not tell the size."""
         try:
             sample=self.connection.read()
-            return BatteryNameplate(None,*self._maximum(sample),hybrid=True,
-                                    grid_meter=None if sample.grid is None else True)
+            # What the battery allows at the moment falls when it is cold, full or empty, but not for both directions
+            # alike: the larger one is closest to its rating.
+            power=max(self._maximum(sample))
+            if power<COLD_W: power=None
+            return BatteryNameplate(None,power,power,hybrid=True,grid_meter=None if sample.grid is None else True)
         finally: self.client.close()
 
     def _watch(self,sample):
         """Note since when the battery power does not follow the order."""
         kind=None
-        if self.sent is not None and sample.watts is not None:
-            target,watts=self.sent.watts,sample.watts
+        if self.current is not None and sample.watts is not None:
+            target,watts=self.current.watts,sample.watts
             margin=max(EFFECT_MARGIN_W,abs(target)*EFFECT_SHARE)
-            highest=inf if self.sent.mode==SELF_USE else max(0,target)
+            highest=inf if self.current.mode==SELF_USE else max(0,target)
             if not min(0,target)-margin<=watts<=highest+margin:
-                kind='opposite' if watts*target<0 else 'excess'
+                kind='excess'
                 # It rose to that with the order; a battery that is only slow to give way did not.
                 rose=abs(watts)>abs(self.before)+margin or self.deviation is not None and self.deviation[0]=='multiple'
-                if watts*target>0 and abs(watts)>MULTIPLE*abs(target)+margin and rose: kind='multiple'
+                asked=[abs(order.watts) for order,since in self.orders.items() if monotonic()-since<=FOLLOWS_S]
+                if watts*target>0 and abs(watts)>MULTIPLE*max(asked+[abs(target)])+margin and rose: kind='multiple'
             # A nearly full battery takes little power; that is no failure.
             elif self.charging and watts<IDLE_SHARE*target and (sample.soc or 0)<FULL_SOC: kind='idle'
-        if kind is None: self.deviation=None
-        elif self.deviation is None or self.deviation[0]!=kind: self.deviation=(kind,monotonic())
+        if self.deviation is None or self.deviation[0]!=kind: self.deviation,self.repeated=(kind,monotonic()),False
 
-    def _check_effect(self):
+    def _check_effect(self,charging):
         """End the remote dispatch of a battery that does not follow it."""
-        if self.deviation is None or monotonic()-self.deviation[1]<PATIENCE_S[self.deviation[0]]: return
-        if not self._in_effect():
-            # The inverter has ended it itself, e.g. after its own restart: that is not the battery's fault.
-            self.sent=self.deviation=None
-            return
-        without_effect=self.deviation[0]=='idle'
+        kind,since=self.deviation or (None,0)
+        # A charge that is over needs no effect.
+        if kind is None or kind=='idle' and not charging: return
+        if kind!='multiple':
+            if monotonic()-since<REPEAT_S: return
+            # The order may be lost although it was acknowledged. It is repeated before the battery is blamed.
+            if not self.repeated: self.sent_at,self.repeated=None,True
+        if monotonic()-since<PATIENCE_S[kind]: return
+        # An order that is not shown is not the battery's fault: the inverter has not taken it, or something else has
+        # ended it. But too much power has to end at once.
+        state=self._compare()
+        if state=='ended': self._ended()
+        if state!='shown' and kind!='multiple': return
         self._end()
-        if without_effect:
-            # Control holds the charge instead until the next attempt.
-            self.retry_at=monotonic()+RETRY_S
-            raise GridChargeUnavailable('The battery does not follow the charging command')
+        if kind=='idle': self._decline_charge('The battery does not follow the charging command',RETRY_S)
         self.connection.fail('battery_power',POWER,'The battery does not follow the commands','battery_not_following')
+
+    def _decline_charge(self,message,seconds=None):
+        """Control holds the charge instead until the next attempt, by default soon and then less and less often."""
+        if seconds is None:
+            self.refusals+=1
+            seconds=min(REFUSED_MOST_S,self.refusals*REFUSED_STEP_S)
+        self.retry_at=monotonic()+seconds
+        raise GridChargeUnavailable(message)
 
     def _limits(self,command,sample):
         """Limits for charging and discharging, None where there is nothing to limit."""
         most_charge,most_discharge=self._maximum(sample)
         charge=floor(min(most_charge,command.charge_w))
+        if command.mode=='grid_charge': return charge,None
         discharge=0 if command.mode=='block_discharge' else floor(min(most_discharge,command.discharge_w))
         # A full battery takes no more in any case.
-        free=command.mode!='grid_charge' and (sample.soc==100 or charge>=FULL_SHARE*most_charge)
-        return None if free else charge,None if discharge>=FULL_SHARE*most_discharge else discharge
+        free_charge=self.limits.free('charge',command.charge_w,most_charge) or sample.soc==100
+        free_discharge=self.limits.free('discharge',discharge and command.discharge_w,most_discharge)
+        return None if free_charge else charge,None if free_discharge else discharge
 
     def _order(self,command,charge,discharge,sample,version):
         """The order of the remote dispatch for a command with limits."""
@@ -363,62 +447,227 @@ class SolisModbus(BatteryDriver):
         connection=self.connection
         connection.identity()
         sample=connection.recent()
-        if sample.soc is None or sample.watts is None:
-            connection.fail('battery_power',SOC,'The battery reports no state','telemetry_missing')
-        self._check_effect()
+        # Perhaps only for a moment.
+        if sample.soc is None or sample.watts is None: connection.unread('battery_power',SOC,1,'telemetry_missing')
+        self._check_effect(charging)
         charge,discharge=self._limits(command,sample)
-        if charge is None and discharge is None:
-            if self.sent is not None or self.limits_held is not False: self._end()
-            return
-        order=self._order(command,charge,discharge,sample,connection.check_dispatch())
-        now,before=monotonic(),self.sent
-        renews=before is None or now-self.checked_at>=RENEW_S
-        if not renews and order[::2]==before[::2] and abs(order.watts-before.watts)<STEP_W: return
-        starts=renews and not self._in_effect()
-        self.hold_limits(True)
-        # Without a confirmation everything is sent and checked again.
-        self.sent=None
-        if starts: connection.start()
-        connection.order(order)
-        changed=starts or before is None or order.mode!=before.mode
-        if not any(connection.holds(order) and (not changed or connection.runs(order.mode))
-                   for _ in range(CONFIRM_READS)):
-            connection.fail('remote_dispatch',REALTIME,'The inverter does not take the command','readback_mismatch',4)
-        self.sent,self.charging,self.before=order,charging,sample.watts
-        if renews: self.checked_at=now
+        if charge is None and discharge is None: return self._give_back()
+        self._command(self._order(command,charge,discharge,sample,connection.check_dispatch()),charging,sample)
 
-    def _in_effect(self):
-        """Whether the own order still runs; refused when another control drives the battery."""
-        connection=self.connection
-        state,_=connection.state()
-        # One from before a restart is the own, but it is started anew.
-        own=self.limits_held is not False if self.sent is None else connection.holds(self.sent)
-        foreign=state!=STOPPED and not own or state==SCHEDULED
-        in_effect=self.sent is not None and state!=STOPPED
-        if foreign or not in_effect and connection.driven_by_others():
-            # The release does not end it either.
-            self.sent=None
-            self.hold_limits(False)
-            connection.fail('remote_state',STATE,'Another control drives the battery','forcible_foreign')
-        return in_effect
+    def _command(self,order,charging,sample):
+        """Send an order if it is new, due, or not shown yet."""
+        now,connection=monotonic(),self.connection
+        if self.current is None and not self._start():
+            # Until then a charge is held instead; a limit has to wait.
+            if charging: self._decline_charge('A former remote dispatch may still run')
+            return
+        starts=self.current is None or self.sent_at is None
+        due,stuck=self.sent_at is None or now-self.sent_at>=RENEW_S,False
+        changes=self.current is None or self._changes(order,charging)
+        # Another control may have taken over since the last order: that is looked up before anything is written.
+        if self.current is not None and (due or changes or not self.commands.shown):
+            if (now-self.others_at>=RENEW_S or charging and not self.charging) and self._older_control():
+                self._end()
+                self._refuse_foreign()
+            state=self._compare()
+            if state=='ended': self._ended()
+            stuck=state=='stuck' and order.key==self.commands.last
+            # The command that switches the remote dispatch on may be lost as well.
+            starts=starts or state in ('ended','stuck') or state=='late' and now-self.sent_at>=REPEAT_S
+        if not (starts or due or changes): return
+        # The orders sent are kept with the mark: after a restart another one is that of another control.
+        keys=order.key,self._rest().key
+        self.hold_limits(True,{**self.held_settings,**{f'order_{mode}_{bits}':mode<<16 | bits for mode,bits in keys}})
+        # Without an acknowledgement it may be in effect all the same; it is sent again.
+        self.current,self.sent_at=order,None
+        self.charging,self.before=charging,sample.watts
+        # Switched on, even once more, the inverter rests until the order follows.
+        self._note(order,starts and self.commands.taken)
+        try:
+            if starts:
+                self.started_at=now
+                connection.start()
+            connection.order(order)
+        except ModbusError as error:
+            if not charging or error.reason!='rejected' or error.exception_code in PASSING: raise
+            self._decline_charge('The inverter refuses the charging command')
+        self.sent_at=now
+        if charging: self.refusals=0
+        if stuck and charging: self._decline_charge('The inverter does not take the charging command',RETRY_S)
+        if stuck:
+            connection.fail('remote_dispatch',REALTIME,'The inverter does not take the command','readback_mismatch',4)
+        if not self.commands.shown: self._compare()
+
+    def _changes(self,order,charging):
+        """Whether an order differs enough from the last one to be sent."""
+        before=self.current.watts
+        return (order.key!=self.current.key
+                or abs(order.watts-before)>=(LESS_W if charging and order.watts<before else STEP_W))
+
+    def _note(self,order,anew=False):
+        """Note an order before it is sent."""
+        now=monotonic()
+        self.commands.add(order.key,anew)
+        self.orders={sent:since for sent,since in self.orders.items() if now-since<=LATE_S+RENEW_S}
+        self.orders[order]=now
+
+    def _compare(self):
+        """Compare the inverter with the last command (``ShownCommand.judge``); refuse another control."""
+        state=self.connection.state()
+        self.checked_at=monotonic()
+        shown=self._shown(state)
+        # One that waits without having been switched on by this plugin waits for another control.
+        waits=self.started_at is not None and self.checked_at-self.started_at<=LATE_S
+        judged='foreign' if state==SCHEDULED or shown==START and not waits else self.commands.judge(shown)
+        if judged=='foreign': self._foreign()
+        return judged
+
+    def _values(self,state):
+        values=self.connection.values()
+        # Only an inverter that waits for its first order has none.
+        if state==RUNNING and not any(values): self.connection.unread('remote_dispatch',REALTIME,4)
+        return values
+
+    def _shown(self,state):
+        """Key of the command the inverter shows; None for the last one with values the inverter may have changed."""
+        if state==STOPPED: return OFF
+        values=self._values(state)
+        own=*self.orders,*filter(None,[self.seen])
+        shown=next((order for order in own if order.matches(values)),None)
+        if shown is not None: self.seen=shown
+        # Switched on, but without an order in effect; a battery that is to rest does that anyway.
+        if state==WAITING and (shown is None or self.current is None or shown.mode!=STANDBY): return START
+        if shown is not None: return shown.key
+        # Of orders from before a restart the power is not known.
+        for key in self.commands.keys():
+            if key!=OFF and runs(key,values): return key
+        return None if self.current is not None and values[0]==self.current.mode else (values[0],values[3])
+
+    def _older_control(self):
+        """Whether the older remote control is switched on, which the state of the remote dispatch does not tell."""
+        found=self.connection.older_remote_control()
+        self.others_at=monotonic()
+        return found
+
+    def _refuse_foreign(self):
+        self.connection.fail('remote_state',STATE,'Another control drives the battery','forcible_foreign')
+
+    def _foreign(self):
+        """Refuse to command a battery that something else drives; the release does not end that either."""
+        self.commands=ShownCommand()
+        self.current=self.deviation=self.seen=None
+        self.charging=False
+        self.ended.clear()
+        report_end(self,False)
+        self.hold_limits(False)
+        self._refuse_foreign()
+
+    def _start(self):
+        """Before the first order: refuse to command a battery that something else drives.
+
+        False while the first order has to wait.
+        """
+        # Whatever has changed them since the last run stays in effect.
+        self.connection.kept=None
+        if self._older_control() or self.connection.scheduled(): self._foreign()
+        if self._former_runs(): return False
+        self._compare()
+        report_end(self,False)
+        return True
+
+    def _former_runs(self):
+        """After a restart of Home Assistant: True while a remote dispatch from before may still run.
+
+        One of another control may look the same. So neither is taken over or ended: the own ends by itself after its
+        time limit, and what then still runs is of another control, as is an order this plugin has not sent.
+        """
+        if self.commands.last is not None: return False
+        state,now=self.connection.state(),monotonic()
+        if self.looked_at is None: self.looked_at=now
+        former=[(value>>16,value & 0xFFFF) for value in self.held_settings.values()]
+        if state!=STOPPED:
+            over=now-self.looked_at>=FAILSAFE_MIN*60+LATE_S
+            if self.limits_held is False or over or state==SCHEDULED: self._foreign()
+            if former and state==RUNNING:
+                values=self._values(state)
+                if not any(runs(key,values) for key in former): self._foreign()
+            return True
+        # One that was started just before the restart may be shown late.
+        if self.limits_held is not False:
+            self.commands.expect(former)
+            self.started_at=now
+        self.commands.add(OFF)
+        self.checked_at=self.ended_at=now
+        return False
+
+    def _forget(self):
+        """Nothing of this plugin is to be in effect any more; the inverter may still show it."""
+        self.commands.add(OFF)
+        self.current=self.deviation=None
+        self.charging=False
+        self.checked_at=self.sent_at=self.ended_at=monotonic()
+
+    def _ended(self):
+        """The inverter has ended the remote dispatch itself, or something else has."""
+        now=monotonic()
+        # After its restart the inverter has forgotten all values.
+        self.connection.kept=None
+        self.ended=[since for since in self.ended if now-since<ENDED_S]+[now]
+        if len(self.ended)>=ENDED_OFTEN: self._foreign()
+
+    def _rest(self):
+        return Order(STANDBY,0,PV_STAYS_ON | (DISCHARGE if self.connection.check_dispatch()>=2 else 0))
+
+    def _switch_off(self):
+        # No power is left for the next one that uses the remote dispatch.
+        self.connection.order(self._rest())
+        self.connection.stop()
 
     def _end(self):
         """End the remote dispatch: the inverter works as the user has set it again."""
-        connection=self.connection
-        self.sent=self.deviation=None
-        self.charging=False
-        # A schedule is not the own.
-        if connection.state()[0] in (WAITING,RUNNING):
-            connection.stop()
-            if not any(connection.state()[0]==STOPPED for _ in range(CONFIRM_READS)):
-                connection.fail('remote_state',STATE,'The remote dispatch does not end','readback_mismatch')
-        self.hold_limits(False)
+        # Without an acknowledgement the end may be in effect all the same; the next order starts anew.
+        self.sent_at=None
+        # Not skipped because the inverter shows no remote dispatch: that may be late.
+        self._note(self._rest())
+        self._switch_off()
+        self._forget()
+        self._settle()
+
+    def _settle(self):
+        """Clear the mark once the inverter shows that the remote dispatch is off, and not only an old value.
+
+        Until that is sure, the end is repeated a few times. After its time limit the remote dispatch should be over
+        in any case; an inverter that goes on showing it is reported.
+        """
+        if self._former_runs(): return
+        now,over=monotonic(),self._over()
+        if (self.commands.taken or over) and now-self.checked_at<REPEAT_S: return
+        state,again=self._compare(),self.commands.times<=TRIES
+        report_end(self,over and state!='shown')
+        # The inverter may have taken only the second of the two commands and still have the power.
+        if self.commands.shown and not (again and any(self.connection.values()[1:3])): self.hold_limits(False)
+        elif again and now-(self.sent_at or 0)>=REPEAT_S:
+            self.commands.add(OFF)
+            self._switch_off()
+            self.sent_at=now
+
+    def _over(self):
+        """Whether an own remote dispatch should be over and shown as such in any case."""
+        return self.ended_at is not None and monotonic()-self.ended_at>=FAILSAFE_MIN*60+LATE_S
 
     @plugin_operation('release')
     def _release(self,states):
-        """End the remote dispatch, also one from before a restart; without one nothing is written."""
-        if self.sent is None and self.limits_held is False: return
+        self._give_back()
+
+    def _give_back(self):
+        """End the remote dispatch; one from before a restart ends by itself. Without one nothing is written."""
+        if self.current is None and (self.commands.last==OFF or self.limits_held is False): return
         self.connection.identity()
+        if self._former_runs(): return
+        try: self._compare()
+        except OSError as error:
+            # Another control is not ended. Without an answer the end is sent all the same.
+            if getattr(error,'reason',None)=='forcible_foreign': raise
         self._end()
 
 
