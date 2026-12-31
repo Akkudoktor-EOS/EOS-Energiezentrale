@@ -20,7 +20,7 @@ DEFAULTS = {'battery': 'generic', 'inverter': 'generic', 'wallbox': 'none'}
 # "Von welchem Hersteller ist dein Speicher?": the plugins of each maker, the one talking to the device itself last.
 MAKERS = {'deye': ('solarassistant', 'deye_modbus'), 'foxess': ('foxess_modbus',),
           'fronius': ('fronius', 'fronius_modbus'), 'huawei': ('huawei_modbus',),
-          'sma': ('sma_modbus',), 'solaredge': ('solaredge_ha',), 'solarwatt': ('foxess_modbus',),
+          'sma': ('sma_modbus',), 'solaredge': ('solaredge_ha',), 'solarwatt': ('foxess_modbus',), 'sungrow': ('sungrow_modbus',),
           'victron': ('victron_gx', 'victron_ha', 'victron_modbus'), 'other': ('generic',)}
 
 
