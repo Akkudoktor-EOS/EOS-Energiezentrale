@@ -16,6 +16,7 @@ wird die Tabelle angepasst.
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
+| Koyoe-Hybridwechselrichter / Modbus-Gateway (nur lesen) | `koyoe_modbus` | Emulator | Hardwaretest steht aus |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
 | OCPP 1.6J – direct connection | `ocpp` | Emulator | Kein Hardwaretest dokumentiert |
@@ -664,6 +665,60 @@ Steuerung sind Vorzeichen, erzwungene Ladung und deren Dauer sowie die Rückgabe
 am Gerät zu bestätigen.
 
 Quelle: Huawei, „Solar Inverter Modbus Interface Definitions“ (SUN2000).
+
+## Koyoe-Hybridwechselrichter über ein Modbus-Gateway
+
+Das Plugin `koyoe_modbus` liest Hybridwechselrichter der Reihe KY-EST05KH bis KY-EST25KH über ihren RS485-Anschluss.
+Es liest nur und schreibt nie: Koyoe veröffentlicht keine Beschreibung der Register zum Steuern.
+
+**Stand:** Bisher nur mit einem Geräteemulator geprüft, noch an keinem echten Gerät. Die Register stammen aus einem
+freien Projekt, das einen KY-EST20KH liest. Dort wurde der Ladestand mit der Anzeige am Gerät verglichen, die
+Leistungen nicht. Andere Modelle der Reihe sind ungeprüft.
+
+**Vorbereitung**
+
+- Ein **RS485-Gateway für Modbus TCP** an der Buchse „PARA“ des Wechselrichters anschließen, eingestellt auf 9600 Baud, 8N1.
+- **Die Belegung der Buchse unterscheidet sich je nach Ausführung.** Vorher im Handbuch des eigenen Geräts oder beim
+  Installateur nachsehen und nicht an die Klemmen des Netzzählers gehen. Arbeiten am Wechselrichter gehören in die
+  Hand eines Installateurs. Sind mehrere Wechselrichter parallel geschaltet, ist diese Buchse dafür belegt.
+- Am Display unter „Communication Setting“ die Modbus-Adresse ablesen (am Testgerät des Projekts 247).
+- Kein zweites Programm darf den Wechselrichter über dasselbe Kabel abfragen.
+
+**Einstellungen**
+
+| Feld | Bedeutung |
+| --- | --- |
+| `host`, `port` | IP-Adresse und Port des Gateways, Vorgabe 502. |
+| `unit_id` | Modbus-Adresse des Wechselrichters, Vorgabe 247. |
+| `battery_power_sign` | Ob eine positive Akkuleistung Laden oder Entladen bedeutet, Pflicht. |
+| `grid_power_sign` | Ob eine positive Netzleistung Bezug oder Einspeisung bedeutet, Pflicht. |
+
+**Die beiden Richtungen sind nicht dokumentiert.** Deshalb fragt die Einrichtung danach. Eine Möglichkeit wählen und
+danach mit dem Display vergleichen:
+
+- Abends ohne PV: Versorgt der Akku das Haus, muss die Energiezentrale „entlädt“ zeigen, sonst `battery_power_sign` umstellen.
+- Mittags bei voller Sonne und vollem Akku: Sie muss Einspeisung zeigen, sonst `grid_power_sign` umstellen.
+
+Die Seite „Messwerte geprüft“ der Einrichtung hilft hier nicht: Sie prüft Sensoren aus Home Assistant, nicht die Werte
+dieses Plugins. Auch die Option „Vorzeichen der Netzleistung“ unter den Haussensoren gilt nur für einen eigenen Netzsensor.
+
+**Messwerte** (Funktion 03, zwischen zwei Anfragen eine halbe Sekunde Pause)
+
+| Wert | Adresse |
+| --- | --- |
+| Ladestand (0,4 % je Einheit) | 30303 |
+| Akkuleistung = Strom × Spannung | 30301 × 30302 |
+| PV-Leistung | 30163 |
+| AC-Leistung des Wechselrichters | 30181 |
+| Netzleistung, Hausverbrauch | 30167, 30214 |
+
+- Die Richtung der AC-Leistung ist ebenfalls nicht dokumentiert. Das Plugin nimmt die, die zu PV- und Akkuleistung passt.
+- Koyoe nennt kein Register für das Modell. Das Plugin prüft deshalb nur, ob Ladestand und Netzfrequenz (30146)
+  möglich sind. **Es erkennt ein fremdes Gerät nicht sicher**; Adresse und Modbus-Adresse sorgfältig eintragen.
+- Kapazität sowie Lade- und Entladeleistung nennt das Gerät nicht; sie stehen im Datenblatt.
+
+Quellen: [koyoe-home-assistant](https://github.com/ursolino69/koyoe-home-assistant) (MIT) und das
+[Handbuch](https://www.koyoe.com/UpLoad/en/5-25kW%20Hybrid%20Inverter%20_%20Three-phase%20-%20User%20manual.pdf) der Reihe.
 
 ## SMA über Modbus TCP
 

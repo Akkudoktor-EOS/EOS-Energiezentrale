@@ -494,8 +494,8 @@ class Storages(SubentryCase):
     async def test_a_storage_is_chosen_by_its_maker_and_an_inverter_by_plain_names(self):
         form = await self.flow('storage').async_step_user()
         self.assertEqual([(row['value'], row['label']) for row in fields(form, 'maker').config['options']], [
-            ('deye', 'Deye'), ('fronius', 'Fronius'), ('huawei', 'Huawei'), ('sma', 'SMA'),
-            ('solaredge', 'SolarEdge'), ('victron', 'Victron'), ('other', 'Anderer Hersteller (über Home Assistant)')])
+            ('deye', 'Deye'), ('fronius', 'Fronius'), ('huawei', 'Huawei'), ('koyoe', 'Koyoe'),
+            ('sma', 'SMA'), ('solaredge', 'SolarEdge'), ('victron', 'Victron'), ('other', 'Anderer Hersteller (über Home Assistant)')])
         self.assertEqual(form_fields(form)['maker'][0].default(), 'other')
         form = await self.flow('inverter').async_step_user()
         self.assertEqual([row['label'] for row in fields(form, 'plugin').config['options']],
@@ -638,6 +638,20 @@ class Storages(SubentryCase):
                 stored = saved['data']['parameters']
                 self.assertEqual((stored['host'], stored['remote_control'], stored['grid_charge_supported']),
                                  ('sma.local', enabled, grid))
+
+    async def test_a_koyoe_asks_which_way_its_powers_count_and_offers_no_control(self):
+        signs = {'battery_power_sign': 'charging_positive', 'grid_power_sign': 'import_positive'}
+        flow = self.flow('storage')
+        await flow.async_step_user({'maker': 'koyoe'})
+        form = await flow.async_step_basics({'name': 'Keller', 'capacity_kwh': 20, 'charge_kw': 10, 'discharge_kw': 10})
+        self.assertEqual(form['step_id'], 'measurements')
+        shown = form_fields(form)
+        self.assertEqual(shown['unit_id'][0].default(), 247)
+        for sign in signs:
+            self.assertIs(shown[sign][0].default, vol.UNDEFINED)
+        created = await flow.async_step_measurements({'host': '192.0.2.10', **signs})
+        self.assertEqual((created['type'], created['data']['plugin']), ('create_entry', 'koyoe_modbus'))
+        self.assertEqual({key: created['data']['parameters'][key] for key in signs}, signs)
 
     def sma_entry(self, host, name='SMA'):
         self.device('sma', name, ('sensor', f'{name.lower()}_soc', 'battery', '%'))
