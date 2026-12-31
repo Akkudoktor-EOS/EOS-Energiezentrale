@@ -4320,7 +4320,8 @@
         "victron_gx": "Victron – über die Integration „Victron GX“",
         "victron_ha": "Victron – über die Integration „Victron MQTT“ (HACS)",
         "victron_modbus": "Victron – direkt am GX-Gerät (Modbus)",
-        "solaredge_ha": "SolarEdge – über die Integration „SolarEdge Modbus“ in Home Assistant"
+        "solaredge_ha": "SolarEdge – über die Integration „SolarEdge Modbus“ in Home Assistant",
+        "sungrow_modbus": "Sungrow-Hybridwechselrichter (Modbus)"
       }
     },
     "plugin_choice_inverter": {
@@ -4513,7 +4514,8 @@
         "sma": "SMA",
         "victron": "Victron",
         "other": "Anderer Hersteller (über Home Assistant)",
-        "solaredge": "SolarEdge"
+        "solaredge": "SolarEdge",
+        "sungrow": "Sungrow"
       }
     },
     "storage_control": {

@@ -16,6 +16,7 @@ wird die Tabelle angepasst.
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
+| Sungrow hybrid inverter / Modbus TCP | `sungrow_modbus` | Emulator | Hardwaretest steht aus |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
 | OCPP 1.6J – direct connection | `ocpp` | Emulator | Kein Hardwaretest dokumentiert |
@@ -812,6 +813,107 @@ Steuerung stammen aus Projekten wie evcc und Nutzerberichten, nicht aus einer SM
 Implementierung ist mit einem lokalen Geräteemulator geprüft. An einem Sunny Tripower Smart
 Energy (STP10.0-3SE-40) wurden Messwerte, Entladesperre, Entladegrenze, Netzladen und Freigabe
 jeweils kurz geprüft. Ein Dauerbetrieb und die anderen Bauarten stehen aus.
+
+## Sungrow-Hybridwechselrichter über Modbus TCP
+
+Das Plugin `sungrow_modbus` liest Sungrow-Hybridwechselrichter mit Akku (Baureihen SH und MG)
+direkt vom Gerät. Auf Wunsch begrenzt es Laden und Entladen des Akkus und lädt ihn, getrennt
+erlaubt, aus dem Netz. Ab Werk ist beides aus, dann schreibt es keine Register.
+
+**Stand:** Bisher nur mit einem Geräteemulator geprüft, noch an keinem echten Gerät. Die
+Steuerung erst einschalten, wenn die Leistungen mit der Anzeige der Sungrow-App
+übereinstimmen; der Ladestand kann abweichen (siehe Messwerte).
+
+**Voraussetzungen**
+
+- Ein Hybridwechselrichter. Das Plugin erkennt ihn an der Gerätekennung (Register 5000); bei
+  einem reinen PV-Wechselrichter (SG) liest es keine Messwerte (`device_identity`).
+- Modbus TCP über den LAN-Anschluss des Wechselrichters oder den WiNet-S-Stick. Am Stick muss
+  Modbus TCP je nach Firmware erst eingeschaltet werden, und nach Nutzerberichten zeigt er
+  geänderte Werte verspätet.
+- Feste IP-Adresse im lokalen Netz.
+- Mehrere Wechselrichter im Verbund (Master/Slave) sind nicht berücksichtigt.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Wechselrichters oder WiNet-S. |
+| `port` | Modbus-TCP-Port, Vorgabe 502. |
+| `unit_id` | Modbus-Adresse des Geräts, Vorgabe 1. |
+| `grid_meter_enabled` | Netz- und Hauswerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+| `remote_control` | Steuerung erlauben, Vorgabe aus. |
+| `grid_charge_supported` | Nur mit `remote_control`: Laden aus dem Netz erlauben, Vorgabe aus. |
+
+Die Einrichtung fragt zuerst die Adresse und liest dann Größe und größte Lade- und
+Entladeleistung vom Gerät.
+
+**Messwerte** (Registernummern wie bei Sungrow; auf der Leitung ist die Adresse um 1 kleiner)
+
+| Wert | Register |
+| --- | --- |
+| PV-Leistung | 5017 |
+| AC-Leistung | 13034 mit Vorzeichen |
+| Netzleistung | 13010 mit umgekehrtem Vorzeichen (Sungrow zählt Einspeisung positiv) |
+| Ladestand | 13023, umgerechnet mit den Ladestandsgrenzen 13058 und 13059 |
+| Akkuleistung | 5214 mit umgekehrtem Vorzeichen; fehlt es, 13022 mit der Richtung aus 13001 |
+
+- Sungrow meldet den Ladestand von der unteren bis zur oberen eingestellten Grenze als 0 bis
+  100 %. Das Plugin rechnet ihn auf den ganzen Akku um: Bei den Grenzen 5 und 95 % werden aus
+  gemeldeten 50 % wieder 50 %, aus gemeldeten 0 % aber 5 %. Der Wert kann deshalb von der
+  Sungrow-App abweichen. Sind die Grenzen nicht lesbar, fehlt der Ladestand.
+- Steuert ein anderer Energiemanager mit eigenem Zähler den Wechselrichter, meldet dieser für
+  Netz und Haus 0 W. Das Plugin gibt dann keine Netzleistung aus.
+
+**Steuerung** (`remote_control`)
+
+Der Wechselrichter regelt weiter selbst auf Eigenverbrauch, das Plugin setzt ihm dafür nur
+Grenzen:
+
+| Befehl | Wirkung |
+| --- | --- |
+| Grenzen | Größte Ladeleistung (33047) und Entladeleistung (33048), nie über den vorher eingestellten Werten |
+| Entladen sperren | Entladeleistung 10 W, Laden bleibt möglich. 0 W nimmt das Gerät nicht an. |
+| Netzladen | Nur mit `grid_charge_supported`, siehe unten. Sonst sperrt die Steuerung stattdessen das Entladen und meldet das. |
+| Freigabe | Die vorher eingestellten Grenzen, danach schreibt das Plugin nichts mehr |
+
+- Geschrieben wird nur bei Änderungen ab 100 W und beim Wechsel auf und von 10 W oder dem
+  vorher eingestellten Wert. Ob das Gerät die Grenzen im Flash speichert, sagt Sungrow nicht;
+  der Schreibmonitor zählt sie mit.
+- **Bei einem Ausfall bleiben die Grenzen stehen.** Fällt Home Assistant aus, während das
+  Entladen gesperrt ist, entlädt der Akku nicht, bis die Steuerung zurückkommt oder der Wert in
+  der App geändert wird. Die ursprünglichen Werte merkt sich das Plugin über einen Neustart
+  hinweg und schreibt sie bei der Freigabe zurück.
+- Findet das Plugin eine Grenze unter 100 W vor, hält es sie für den Rest einer anderen
+  Steuerung und stellt bei der Freigabe die Nennleistung des Wechselrichters ein.
+- Vor der ersten Änderung schreibt es jeder Grenze einmal ihren eigenen Wert. Lehnt das Gerät ihn
+  ab, etwa bei kaltem Akku, ließe sich die Grenze später nicht zurückstellen. Dann bleibt sie
+  unverändert, und die Steuerung pausiert (`limit_not_returnable`).
+- Ob eine Grenze wirkt, prüft das Plugin an der Akkuleistung: Liegt sie länger mehr als 300 W
+  darüber, sendet es die Grenze nach 75 s noch einmal und meldet nach 150 s `readback_mismatch`.
+- **Nur ein Regler:** Ist am Gerät schon ein erzwungenes Laden oder Entladen, ein externer
+  Energiemanager oder ein virtuelles Kraftwerk aktiv (13050 = 2, 3 oder 4), schreibt das Plugin
+  nicht und meldet `forcible_foreign`. evcc, Automationen und andere Steuerungen auf demselben
+  Wechselrichter ausschalten.
+
+**Netzladen** (`grid_charge_supported`)
+
+- Das Plugin gibt erst die Grenzen frei, setzt dann die Ladeleistung (13052), den Ladebefehl
+  (13051 = 0xAA) und die Betriebsart „Externes EMS“ (13050 = 3). Dazu sendet es alle 15 s ein
+  Lebenszeichen (13080 = 60).
+- **Bei einem Ausfall endet das Laden von selbst:** Ohne Lebenszeichen geht der Wechselrichter
+  nach 60 s zurück in den Eigenverbrauch (von Nutzern gemessen). Zählt ein Gerät das
+  Lebenszeichen nicht herunter, beendet das Plugin das Laden sofort; das gilt als Fehlschlag.
+- Lädt der Akku 180 s lang nicht (unter 95 % Ladestand), ist der Versuch ebenfalls
+  fehlgeschlagen. Danach hält die Steuerung den Ladestand und meldet das. Das Plugin versucht es
+  nach 15 Minuten erneut, nach drei Fehlschlägen in Folge erst nach dem Neuladen der Integration.
+- Unter 100 W geplanter Ladeleistung sperrt es nur das Entladen.
+
+Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.
+
+Quellen: Register und Verhalten stammen aus
+[Sungrow-SHx-Inverter-Modbus-Home-Assistant](https://github.com/mkaiser/Sungrow-SHx-Inverter-Modbus-Home-Assistant)
+(MIT) mit Messungen vieler Anlagen, aus [evcc](https://github.com/evcc-io/evcc) (MIT) und aus
+Sungrows „Communication Protocol of Residential Hybrid Inverter“. Eine Zusage von Sungrow zum
+Verhalten der Steuerung liegt nicht vor.
 
 ## SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant
 

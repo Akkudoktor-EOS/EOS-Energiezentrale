@@ -495,7 +495,7 @@ class Storages(SubentryCase):
         form = await self.flow('storage').async_step_user()
         self.assertEqual([(row['value'], row['label']) for row in fields(form, 'maker').config['options']], [
             ('deye', 'Deye'), ('fronius', 'Fronius'), ('huawei', 'Huawei'), ('sma', 'SMA'),
-            ('solaredge', 'SolarEdge'), ('victron', 'Victron'), ('other', 'Anderer Hersteller (über Home Assistant)')])
+            ('solaredge', 'SolarEdge'), ('sungrow', 'Sungrow'), ('victron', 'Victron'), ('other', 'Anderer Hersteller (über Home Assistant)')])
         self.assertEqual(form_fields(form)['maker'][0].default(), 'other')
         form = await self.flow('inverter').async_step_user()
         self.assertEqual([row['label'] for row in fields(form, 'plugin').config['options']],
@@ -683,6 +683,28 @@ class Storages(SubentryCase):
             form = await flow.async_step_address({'host': 'inverter.local'})
         self.assertEqual((form['step_id'], flow.data['topology']), ('basics', 'hybrid'))
         self.assertEqual((flow.data['capacity_wh'], flow.data['charge_w'], flow.data['discharge_w']), (12000, 8000, 7000))
+
+    async def test_a_sungrow_storage_is_controlled_and_charged_from_the_grid_only_when_chosen(self):
+        factory = subentry_flows.REGISTRIES['battery']['sungrow_modbus']
+        for style, answers in (('observe', {}), ('remote', {'grid_charge_supported': False}), ('remote', {'grid_charge_supported': True})):
+            with self.subTest(style=style, **answers), patch('socket.create_connection'), \
+                    patch.object(factory.plugin_class, 'nameplate', return_value=BatteryNameplate(16000, 9000, 9000, hybrid=True)):
+                flow = self.flow('storage', topology=None)
+                form = await flow.async_step_user({'maker': 'sungrow'})
+                self.assertEqual((form['step_id'], flow.data['plugin']), ('address', 'sungrow_modbus'))
+                form = await flow.async_step_address({'host': 'inverter.local'})
+                self.assertEqual((form['step_id'], flow.data['topology'], flow.data['capacity_wh']), ('basics', 'hybrid', 16000))
+                await flow.async_step_basics({'name': 'Keller', 'capacity_kwh': 16, 'charge_kw': 9, 'discharge_kw': 9})
+                menu = await flow.async_step_measurements({'host': 'inverter.local', 'inverter_values': {'grid_source': True}})
+                self.assertEqual(list(menu['menu_options']), ['control_observe', 'control_remote'])
+                result = await getattr(flow, f'async_step_control_{style}')(None if style == 'remote' else {})
+                if style == 'remote':
+                    self.assertEqual([control[0].default() for control in form_fields(result).values()], [False])
+                    result = await flow.async_step_control_remote(answers)
+                self.assertEqual(result['type'], 'create_entry', result.get('errors'))
+                saved = result['data']['parameters']
+                self.assertEqual((saved['remote_control'], saved.get('grid_charge_supported', False)),
+                                 (style == 'remote', answers.get('grid_charge_supported', False)))
 
     async def test_a_device_named_by_its_serial_number_is_called_by_maker_and_model(self):
         from homeassistant.helpers import device_registry as dr

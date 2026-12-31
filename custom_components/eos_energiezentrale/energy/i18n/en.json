@@ -554,6 +554,8 @@
     "notice.runtime_power_limits_invalid": "The storage reports invalid charge or discharge limits; control was switched off. Check the battery, then take over control again.",
     "notice.control_resume_ess_service_missing": "The Victron GX currently offers no ESS control (hub4 service) for the grid setpoint. Control is paused and checks again every minute for up to 30 minutes, for example after a restart of the GX. Inverter/chargers of the RS series (e.g. Multi RS) run ESS in the device and cannot be controlled this way. With a MultiPlus or Quattro, check that ESS is set up.",
     "notice.runtime_ess_service_missing": "The Victron GX offers no ESS control (hub4 service) for the grid setpoint; control was switched off. Inverter/chargers of the RS series (e.g. Multi RS) run ESS in the device and cannot be controlled this way. With a MultiPlus or Quattro, check that ESS is set up.",
+    "notice.control_resume_limit_not_returnable": "The storage does not take back its own charge or discharge limit at the moment, for example because the battery is cold, nearly full or nearly empty and allows less power right now. So that no wrong value is left behind later, EOS has not changed this limit. Control is paused and checks again every minute for up to 30 minutes.",
+    "notice.runtime_limit_not_returnable": "The storage does not take back its own charge or discharge limit; control was switched off and this limit was not changed. Take over control again once the battery allows more power (not too cold, not nearly full or nearly empty), or set lower maximum charge and discharge powers at the device.",
     "action.interface": "UI files",
     "weather.clear-night": "Clear night",
     "weather.cloudy": "Cloudy",
