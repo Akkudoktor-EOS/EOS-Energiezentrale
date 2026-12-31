@@ -921,12 +921,14 @@ entsperrt wurde.
   käme, liefe sie nicht ab.
 - **Fällt Home Assistant aus**, beendet das Gerät die Fernsteuerung laut SolaX nach dieser Dauer selbst. Laut Nutzerberichten steht es
   danach zum Teil in „Eigenverbrauch ohne Netzladen“ statt in der eingestellten Betriebsart. Beim nächsten Start beendet das Plugin diesen Rest.
-- **Nach einem Absturz oder Neustart von Home Assistant** kann noch ein eigener Befehl laufen. Zeigt das Gerät dann denselben
-  Modus, kann er auch von einer anderen Steuerung stammen; unterscheiden lässt sich das nicht. Das Plugin übernimmt und beendet ihn
-  deshalb nicht, sondern wartet, bis das Gerät ihn selbst beendet, höchstens achteinhalb Minuten. So lange schreibt es nichts, und
-  die Steuerung pausiert mit einem Hinweis (`former_command`); sie prüft jede Minute, ob sie wieder übernehmen kann. Läuft die
-  Fernsteuerung danach noch, gilt sie als fremd (`forcible_foreign`). Ein Modus, den das Plugin laut seinem gespeicherten Stand
-  nicht geschickt hat, gilt sofort als fremd. Dasselbe gilt, wenn das Plugin das Gerät achteinhalb Minuten lang nicht erreicht hat.
+- **Nach einem Absturz oder Neustart von Home Assistant** kann noch ein eigener Befehl laufen. Zeigt das Gerät einen Modus, den das
+  Plugin laut seinem gespeicherten Stand geschickt hat, beendet es ihn einmal und übernimmt dann wieder. Hat inzwischen eine andere
+  Steuerung denselben Modus gestartet, trifft das auch sie; unterscheiden lässt sich das nicht. Zeigt das Gerät danach weiter eine
+  Fernsteuerung, etwa verspätet, oder ist der gespeicherte Stand nicht lesbar, schreibt das Plugin nichts und wartet auf das Ende,
+  höchstens achteinhalb Minuten. So lange pausiert die Steuerung mit einem Hinweis (`former_command`); sie prüft jede Minute, ob
+  sie wieder übernehmen kann. Läuft die Fernsteuerung danach noch, gilt sie als fremd (`forcible_foreign`). Ein Modus, den das
+  Plugin laut seinem gespeicherten Stand nicht geschickt hat, gilt sofort als fremd, ebenso jede Fernsteuerung, die noch läuft,
+  nachdem das Plugin das Gerät achteinhalb Minuten lang nicht erreicht hat.
 - Firmware und Verbund prüft das Plugin vor dem ersten Befehl und immer dann, wenn es das Gerät nach einer Unterbrechung neu
   erkannt hat. Passt etwas nicht mehr, schreibt es nichts; ein laufender Befehl endet von selbst.
 - Ob das Gerät einen Modus angenommen hat, liest das Plugin zurück (`0x0100`). Zeigt das Gerät ihn verspätet, sendet es den
@@ -940,8 +942,8 @@ entsperrt wurde.
 - Lädt der Akku beim Netzladen 180 s lang nicht (unter 95 % Ladestand) oder nimmt das Gerät den Modus nicht an, sperrt die
   Steuerung stattdessen das Entladen; nach 15 Minuten versucht es das Plugin erneut. Lehnt das Gerät den Ladebefehl ab,
   versucht es das Plugin schon nach 10 s wieder und wartet nach jeder weiteren Ablehnung 10 s länger, höchstens 1 Minute.
-- Bei der Freigabe schickt das Plugin nach eigenen Befehlen das Ende immer, auch wenn das Gerät schon „aus“ zeigt. Zeigt das
-  Gerät es nicht an, wiederholt es das Ende höchstens dreimal im Abstand von 15 s und schreibt dann nichts mehr: Vielleicht
+- Bei der Freigabe schickt das Plugin nach eigenen Befehlen das Ende immer, auch wenn das Gerät schon „aus“ zeigt, und so lange
+  erneut, bis das Gerät es bestätigt. Zeigt das Gerät es trotzdem nicht an, wiederholt es das Ende höchstens dreimal im Abstand von 15 s und schreibt dann nichts mehr: Vielleicht
   hat inzwischen jemand anderes eine Fernsteuerung gestartet. EOS merkt sich, dass die eigene noch laufen kann, bis das
   Gerät das Ende anzeigt. Ist das achteinhalb Minuten nach dem letzten Befehl nicht so oder lässt sich der Modus nicht lesen,
   erscheint eine Meldung (`settings_unconfirmed`); nach einem Neustart zählt die Zeit ab der ersten Prüfung. Die Meldung

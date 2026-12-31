@@ -128,7 +128,7 @@ class SolaxConnection(LateDevice):
         self.model=self.rated_w=self.sample=None
         # What the device has told about the grid last, and whether the last measurements did.
         self.supply,self.told=None,False
-        self.controllable=False
+        self.controllable=self.grouped=False
         self.meter_checked=None
 
     def identify(self):
@@ -198,7 +198,9 @@ class SolaxConnection(LateDevice):
         arm=words[1] or words[5]*100+words[8]
         if dsp<self.model.dsp or arm<self.model.arm: self.unsupported(VERSIONS)
         parallel=self.certain(self.optional_holdings,PARALLEL,1,'parallel_system')
-        if parallel not in (None,[0]): self.unsupported(PARALLEL)
+        # Once found it stays one: later zeros may be an answer without content.
+        self.grouped=self.grouped or parallel not in (None,[0])
+        if self.grouped: self.unsupported(PARALLEL)
         self.controllable=True
 
     def send(self,address,value,stage):
@@ -264,6 +266,8 @@ class SolaxModbus(BatteryDriver):
         # when something else has ended it.
         self.started_at=None
         self.ended=[]
+        # Whether the one from before a restart was ended.
+        self.former_ended=False
         # What the device told last about the grid, and when.
         self.supply=None
         # When the password was sent to a device that was locked.
@@ -366,6 +370,8 @@ class SolaxModbus(BatteryDriver):
 
     def _check_effect(self,charging):
         """End the remote control of a battery that does not follow it."""
+        # One that was not renewed in time has ended by itself: the battery need not follow it.
+        if self.started_at is not None and monotonic()-self.started_at>=DURATION_S: self.deviation=None
         kind,since=self.deviation or (None,0)
         # A charge that is over needs no effect.
         if kind is None or monotonic()-since<REPEAT_S or kind=='idle' and not charging: return
@@ -528,8 +534,9 @@ class SolaxModbus(BatteryDriver):
     def _former_runs(self):
         """After a restart of Home Assistant: True while a remote control from before may still run.
 
-        One of another control may look the same. So neither is taken over or ended: the own ends by itself after its
-        duration, and what then still runs is of another control, as is a mode this plugin has not sent.
+        One in a mode that this plugin has sent is ended once. Without the modes sent nobody knows whose it is: it is
+        neither taken over nor ended, as the own ends by itself after its duration. What then still runs is of another
+        control, as is a mode this plugin has not sent.
         """
         if self.modes.last is not None: return False
         # Its time counts from here even if the mode cannot be read.
@@ -537,7 +544,12 @@ class SolaxModbus(BatteryDriver):
         mode,former=self._mode(),self.held_settings.values()
         if mode!=OFF:
             if self.limits_held is False or self._over() or former and mode not in former: self._foreign()
-            return True
+            if former and not self.former_ended:
+                self._check_device()
+                self.connection.remote(OFF)
+                self.former_ended=True
+                mode=self._mode()
+        if mode!=OFF: return True
         # One that was started just before the restart may be shown late.
         if self.limits_held is not False and not self._over(): self.modes.expect(former)
         self.modes.add(OFF)
@@ -600,8 +612,9 @@ class SolaxModbus(BatteryDriver):
         if self.modes.shown and ended: self.hold_limits(False)
         elif self.modes.times<=TRIES and now-(self.sent_at or 0)>=REPEAT_S:
             self._check_device()
-            self.modes.add(OFF)
             self.connection.remote(OFF)
+            # One without an acknowledgement does not count.
+            self.modes.add(OFF)
             self.sent_at=now
 
     def _over(self):
@@ -613,8 +626,11 @@ class SolaxModbus(BatteryDriver):
         self._give_back()
 
     def _give_back(self):
-        """End the remote control. Without one nothing is written; one from before a restart ends by itself: False."""
-        if self.order is None and (self.modes.last==OFF or self.limits_held is False): return
+        """End the remote control. Without one nothing is written; False while one from before a restart may still
+        run."""
+        # An end the device has not acknowledged is none.
+        ended=self.modes.last==OFF and self.sent_at is not None
+        if self.order is None and (ended or self.limits_held is False): return
         self.connection.identity()
         self._after_gap()
         if self._former_runs(): return False
