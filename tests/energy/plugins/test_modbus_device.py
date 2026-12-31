@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
-from custom_components.eos_energiezentrale.energy.plugins._transport import modbus_device
+from custom_components.eos_energiezentrale.energy.plugins._transport import modbus_device, modbus_tcp
 from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_device import ModbusDevice, connection_fields
 from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_tcp import ModbusError
 from custom_components.eos_energiezentrale.energy.sdk.failures import PluginParameterError
@@ -82,6 +82,24 @@ def test_registers_are_numbered_as_in_the_makers_document():
         for word in (-1, 65536):
             with pytest.raises(ValueError):
                 device.send(33047, word, 'limit')
+
+
+def test_a_device_that_needs_a_pause_gets_it_between_two_requests_only():
+    with profile() as (device, _):
+        device.client.pause = 1.
+        clock, waits = [100.], []
+
+        def sleep(seconds):
+            waits.append(round(seconds, 3))
+            clock[0] += seconds
+        with patch.object(modbus_tcp, 'monotonic', side_effect=lambda: clock[0]), patch.object(modbus_tcp, 'sleep', sleep):
+            device.inputs(100, 1, 'first')
+            device.inputs(100, 1, 'at once')
+            clock[0] += .7
+            device.send(33047, 200, 'a little later')
+            clock[0] += 5
+            device.inputs(100, 1, 'much later')
+        assert waits == [1, .3, 0]
 
 
 def test_a_block_the_device_does_not_know_is_asked_once_until_it_is_identified_again():

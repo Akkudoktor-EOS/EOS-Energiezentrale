@@ -51,12 +51,15 @@ class ModbusTCP:
     whose Modbus service also serves other clients.
     """
 
-    def __init__(self, host, port, unit, timeout=3, connect_delay=0, confirm_timeout=None, confirm_interval=None):
+    def __init__(self, host, port, unit, timeout=3, connect_delay=0, confirm_timeout=None, confirm_interval=None, pause=0):
         self.host, self.port, self.unit, self.timeout = host, port, unit, timeout
         # Devices that apply a setting late (e.g. a Huawei SDongle) get a longer read-back window.
         self.confirm_timeout, self.confirm_interval = confirm_timeout, confirm_interval
         # Some devices (e.g. Huawei SUN2000) ignore requests sent right after connecting.
         self.connect_delay = connect_delay
+        # Seconds some devices need between an answer and the next request.
+        self.pause = pause
+        self._answered = None
         self.transaction = 0
         self._connection = None
         # Counts opened connections; a new one can mean a restarted device.
@@ -99,6 +102,8 @@ class ModbusTCP:
         self.transaction = (self.transaction + 1) % 65536
         pdu = bytes([function]) + payload
         header = struct.pack(">HHHB", self.transaction, 0, len(pdu) + 1, self.unit)
+        if self.pause and self._answered is not None:
+            sleep(max(0, self._answered + self.pause - monotonic()))
         kept = self._connection is not None
         if not kept:
             self._connection = socket.create_connection((self.host, self.port), timeout=self.timeout)
@@ -133,6 +138,8 @@ class ModbusTCP:
             # The stream position is unknown after a broken response.
             self.close()
             raise
+        finally:
+            self._answered = monotonic()
 
     def _request(self, function, payload):
         response = self._exchange(function, payload)
