@@ -23,7 +23,7 @@ import re
 import ssl
 from time import monotonic
 
-from ._transport.kept_settings import KeptSettings
+from ._transport.kept_settings import LATE_S, KeptSettings
 from ._transport.modbus_tcp import checked_host
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, DeviceReadError, GridChargeUnavailable,
@@ -76,10 +76,19 @@ STEP_W = 100
 EFFECT_MARGIN_W, START_S = 300, 300
 # Near the end of a charge the device takes little power.
 NEAR_SOC = 5
-# A charge without effect is given up and tried again after CHANGE_S, but only this often in a row.
+# A charge has no lower target, so that one below is known to be the user's own.
+LEAST_TARGET = 50
+# A charge without effect is given up and tried again after CHANGE_S, from this often in a row on after LATE_S.
 ATTEMPTS = 3
 # After a block the battery may stay in standby although the house needs power: a short charge ends that.
 STANDBY_S, WAKE_S, STANDBY_SOC, RESERVE_MARGIN = 600, 10, 20, 8
+
+
+class LGReadError(DeviceReadError):
+    """The device answers, but without what was asked for: control pauses as if it could not be reached."""
+
+    def __init__(self,message):
+        super().__init__(message,reason='invalid_response')
 
 
 class LGESSError(HardwareAPIError):
@@ -99,6 +108,12 @@ def encoded(settings):
 
 def decoded(word):
     return word//10000,word//10%1000,word%10
+
+
+def charging(word):
+    """Whether these settings charge up to a target of this plugin."""
+    reserve,level,charge=decoded(word)
+    return reserve==charge==1 and level>=LEAST_TARGET
 
 
 def whole(word):
@@ -138,7 +153,7 @@ class LGConnection:
         raise LGESSError(message,REASONS.get(reason,reason))
 
     def unread(self,stage,address):
-        raise DeviceReadError('The device does not report its battery settings')
+        raise LGReadError('The device does not report its battery settings')
 
     def _exchange(self,method,path,payload,until):
         """One request on a connection of its own: (HTTP status, JSON object)."""
@@ -171,10 +186,12 @@ class LGConnection:
         until=monotonic()+DEADLINE_S
         try: return self.deadline.run(lambda: self._exchange(method,path,payload,until),DEADLINE_S)
         except LGESSError: raise
-        except (OSError,HTTPException,ValueError):
+        except (OSError,HTTPException,ValueError) as error:
             # Control repeats a command without a valid answer, like one that did not reach the device.
             if (method,path)==COMMAND: raise ConnectionError('LG ESS does not confirm a command') from None
-            raise DeviceReadError('LG ESS request failed') from None
+            if isinstance(error,OSError) and not isinstance(error,ssl.SSLError):
+                raise DeviceReadError('LG ESS request failed') from None
+            raise LGReadError('LG ESS gives no valid answer') from None
 
     def _login(self):
         if self.retry_at is not None and monotonic()<self.retry_at:
@@ -185,7 +202,7 @@ class LGConnection:
             raise LGESSError('The device refuses the password','credential_rejected')
         session=answer.get('auth_key')
         if answer.get('status')!='success' or not session:
-            raise DeviceReadError('The device does not open a session')
+            raise LGReadError('The device does not open a session')
         self.session=session
 
     def ask(self,method,path,values=None):
@@ -196,20 +213,20 @@ class LGConnection:
             # An ended session: 405 with {"auth": "auth_key failed"}.
             if status!=405 and 'auth' not in answer: return status,answer
             self.session=None
-        raise DeviceReadError('The device does not keep the session')
+        raise LGReadError('The device does not keep the session')
 
     def home(self):
         """Statistics and directions of the energy flow, and whether the device is stopped or reports a fault."""
         _,answer=self.ask('POST',HOME)
         statistics,directions=answer.get('statistics'),answer.get('direction')
         if not isinstance(statistics,dict) or not isinstance(directions,dict):
-            raise DeviceReadError('LG ESS gives no measurements')
-        if not statistics: raise DeviceReadError('Empty measurements')
-        # The Home 15 has other fields, with numbers in steps of 100 W.
-        if not any(isinstance(statistics.get(key),str) for key in POWERS):
-            raise LGESSError('Expected an LG ESS Home 8 or Home 10','device_unsupported')
+            raise LGReadError('LG ESS gives no measurements')
+        values=[statistics.get(key) for key in (*POWERS,SOC)]
         # A house always draws some power: without any the answer is empty.
-        if not any(number(statistics.get(key)) for key in (*POWERS,SOC)): raise DeviceReadError('Empty measurements')
+        if not any(map(number,values)): raise LGReadError('Empty measurements')
+        # The Home 15 has other fields, with numbers in steps of 100 W.
+        if not any(isinstance(value,str) for value in values[:-1]):
+            raise LGESSError('Expected an LG ESS Home 8 or Home 10','device_unsupported')
         operation,fault=(value if isinstance(value,dict) else {}
                          for value in map(answer.get,('operation','pcs_fault')))
         faulty=(operation.get('status')=='stop' or operation.get('mode')=='0'
@@ -240,7 +257,7 @@ class LGConnection:
     def controllable(self):
         """Whether the device software takes battery settings."""
         version=self.system('version')
-        if not version: raise DeviceReadError('The device does not report its software')
+        if not version: raise LGReadError('The device does not report its software')
         match=FIRMWARE.search(str(version.get('pms_version')).strip())
         return match is not None and int(match[1])>=FIRST_FIRMWARE
 
@@ -253,7 +270,7 @@ class BatterySettings(KeptSettings):
     SETTINGS={0:'battery_settings'}
     RANGES={0:frozenset(encoded((reserve,level,charging)) for reserve in (0,1) for level in range(101)
                         for charging in (0,1))}
-    BLOCKS={0:frozenset(word for word in RANGES[0] if whole(word) or decoded(word)[::2]==(1,1))}
+    BLOCKS={0:frozenset(word for word in RANGES[0] if whole(word) or charging(word))}
     STAGE='battery_settings'
 
     def __init__(self,driver,connection):
@@ -285,14 +302,19 @@ class BatterySettings(KeptSettings):
         """Which of the known settings the device shows, None: none of them."""
         known,word=self._known(),encoded(shown)
         if not known or word in known: return word if known else None
-        # The device may switch charging off by itself once it has reached the target. Whether it charges until then is
-        # seen on the battery.
+        # The device may switch charging off by itself, but only at the target; before that it was somebody else.
         charge=encoded((*shown[:2],1))
-        if charge in known: return charge
+        if charge in known-{self.own()[0]} and self.driver.near(shown[1]): return charge
         # While it takes a command it may show some of the new settings and some of the old ones.
-        if monotonic()-self.settings[0].at<self.SETTLE_S and all(
+        setting=self.settings[0]
+        if not setting.inherited and monotonic()-setting.at<self.SETTLE_S and all(
                 value in values for value,values in zip(shown,zip(*map(decoded,known)))): return self.own()[0]
         return None
+
+    def adopt(self,own,foreign,shown):
+        """Whoever ends a charge of this plugin does not want its target as a reserve: that is given back."""
+        if encoded((*decoded(shown[0])[:2],1)) in self._noted(): return {0:encoded((*decoded(own[0])[:2],0))}
+        return shown
 
     def refused(self,error):
         return not isinstance(error,ConnectionError)
@@ -382,6 +404,8 @@ class LGESS(BatteryDriver):
         self.idle_since=None
         self.rested=False
         self.standby_soc=100
+        # The state of charge the user keeps for a power cut.
+        self.reserve=0
         # Charges without effect in a row, and when the next one may start.
         self.failures=0
         self.charge_after=None
@@ -395,8 +419,7 @@ class LGESS(BatteryDriver):
 
     @property
     def grid_charge_available(self):
-        return (self.grid_charge and self.failures<ATTEMPTS
-                and (self.charge_after is None or monotonic()>=self.charge_after)
+        return (self.grid_charge and (self.charge_after is None or monotonic()>=self.charge_after)
                 and (self.asked==CHARGE or not self._too_soon()))
 
     def nameplate(self):
@@ -429,6 +452,11 @@ class LGESS(BatteryDriver):
         clock=monotonic()
         self.answer,self.asked_at=(*self.connection.home(),now),clock
         self._watch(clock)
+
+    def near(self,target):
+        """Whether the battery is charged up to there or nearly so; also while its state of charge is missing."""
+        soc=self._flow()[0]
+        return soc is None or soc>=target-NEAR_SOC
 
     def _signed(self,key,negative,positive):
         """A power whose direction is given apart; without one, or with both at once, it is no reading."""
@@ -474,7 +502,7 @@ class LGESS(BatteryDriver):
         idle=False
         if self.asked==CHARGE:
             if watts>=STEP_W: self.failures=0
-            else: idle=watts<=-EFFECT_MARGIN_W or (None if soc is None else soc<self.target-NEAR_SOC)
+            else: idle=watts<=-EFFECT_MARGIN_W or (None if soc is None else not self.near(self.target))
         elif self.rested and self.asked==OWN:
             # Charging does not tell whether it can discharge again, and until the device shows the settings it may
             # still be blocked.
@@ -502,7 +530,7 @@ class LGESS(BatteryDriver):
         if self.answer is None or self.asked_at<since: self._measure(datetime.now(timezone.utc))
         if self.answer[2]: raise LGESSError('The device is stopped or reports a fault','device_fault')
         self.check_device()
-        if charges and None in self._flow()[:2]: raise DeviceReadError('The device gives no measurements')
+        if charges and None in self._flow()[:2]: raise LGReadError('The device gives no measurements')
 
     def _too_soon(self):
         return self.settings.loosened_at is not None and monotonic()-self.settings.loosened_at<CHANGE_S
@@ -512,11 +540,12 @@ class LGESS(BatteryDriver):
         def want(own):
             # Left behind, e.g. by another control or under another address; never taken for the user's own.
             word=own[0]
-            if whole(word):
+            if word in self.settings.BLOCKS[0]:
                 self.settings.shown=None  # Asked again as soon as the user has changed them.
                 raise LGESSError('The own settings of the device are not known','own_settings_unknown')
             reserve,level,_=decoded(word)
-            self.standby_soc=max(STANDBY_SOC,reserve*level+RESERVE_MARGIN)
+            self.reserve=reserve*level
+            self.standby_soc=max(STANDBY_SOC,self.reserve+RESERVE_MARGIN)
             return own if settings is None else {0:encoded(settings)}
         charges=asked in (CHARGE,WAKE) and asked!=self.asked
         if asked==OWN and not self.charged: self.settings.watch(False)  # It may discharge.
@@ -537,7 +566,7 @@ class LGESS(BatteryDriver):
 
     def _refuse_charge(self,message):
         """Control holds the charge instead until the next attempt."""
-        self.charge_after=monotonic()+CHANGE_S
+        self.charge_after=monotonic()+(CHANGE_S if self.failures<ATTEMPTS else LATE_S)
         raise GridChargeUnavailable(message)
 
     def _charge(self,command):
@@ -548,7 +577,9 @@ class LGESS(BatteryDriver):
         if self.asked==CHARGE and self._idle(START_S):
             self.failures+=1
             self._refuse_charge('The battery does not follow the charging command')
-        self.target=100 if command.max_soc is None else round(command.max_soc)
+        target=100 if command.max_soc is None else round(command.max_soc)
+        if target<LEAST_TARGET: self._refuse_charge('The highest state of charge is too low for a charge')
+        self.target=target
         try: self._set(CHARGE,(1,self.target,1))
         except LGESSError as error:
             if error.reason!='settings_refused': raise
@@ -584,10 +615,14 @@ class LGESS(BatteryDriver):
         needed=self.maximum[1] if command.net_demand_w is None else min(self.maximum[1],command.net_demand_w)
         limited=self.asked in (HOLD,CHARGE)
         if command.required_discharge_w>0:
-            # A vehicle starts in the belief that the battery supports it, so this does not wait. To refuse it would end
-            # control, and its release does not wait either. The next block waits instead: it costs no more writes.
+            # A vehicle starts in the belief that the battery supports it, so this does not wait. To refuse it would
+            # pause control, whose release does not wait either. The next block waits instead: no more writes.
             self.supports=self.supports or limited
-            return self._regulate_itself()
+            self._regulate_itself()
+            soc=self._flow()[0]
+            if soc is not None and soc<=self.reserve:
+                raise LGESSError('The battery keeps its charge as a reserve','support_unavailable')
+            return
         if discharge>0 and discharge>=needed-STEP_W and not (limited and self._too_soon()):
             return self._regulate_itself()
         if self.supports and self.asked==OWN and self._too_soon(): return self._set(OWN)
