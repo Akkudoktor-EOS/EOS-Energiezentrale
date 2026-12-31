@@ -644,7 +644,7 @@ class SolisModbus(BatteryDriver):
     def _anew(self):
         """Know of no order any more, as after a restart of Home Assistant."""
         self.commands=ShownCommand()
-        self.current=self.deviation=self.seen=None
+        self.current=self.seen=None
         self.charging=False
 
     def _after_gap(self):

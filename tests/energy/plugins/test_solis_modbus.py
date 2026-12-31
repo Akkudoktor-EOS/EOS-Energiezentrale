@@ -591,6 +591,9 @@ def test_an_inverter_that_keeps_another_time_limit_is_not_left_with_an_order(com
         with failure as refused:
             run(driver, advance, command, lag + plugin.RENEW_S + 5)
         assert command is CHARGE or refused.value.reason == 'readback_mismatch'
+        # A charge is not tried again at once.
+        advance(modbus_late.REFUSED_MOST_S)
+        assert driver.grid_charge_available == (command is not CHARGE)
         assert server.dispatch == (0, 0) and server.target == 0
         # Shown at once, the battery has not got any power before.
         assert lag or {mode for mode, _, _ in orders(server)} == {1}
@@ -726,15 +729,22 @@ def test_an_inverter_identified_anew_is_checked_before_anything_is_written(input
         assert not server.writes and server.dispatch == (0, 0) and driver.limits_held is False
 
 
-def test_a_check_without_an_answer_does_not_give_up_the_order_that_runs():
+@pytest.mark.parametrize('answer', [0, 6])
+def test_a_check_without_an_answer_does_not_give_up_the_order_that_runs(answer):
     with controlled(solar=0) as (driver, server, _):
         driver.apply(HOLD, {})
         driver.connection.identified = None
-        server.zeros[4, 34502] = 2
-        with pytest.raises(DeviceReadError) as failure:
+        if answer:
+            server.errors[4, 34502] = answer
+        else:
+            server.zeros[4, 34502] = 2
+        with pytest.raises(ModbusError) as failure:
             driver.apply(HOLD, {})
         assert brief_device_failure(failure.value)
+        server.errors.clear()
         assert sent(server, driver, HOLD) == [] and server.dispatch == (2, 5)
+        driver.release({})
+        assert server.dispatch == (0, 0)
 
 
 def test_a_battery_needs_not_follow_a_command_that_ran_out_in_a_gap():
@@ -789,7 +799,7 @@ def test_a_refused_inverter_does_not_hide_a_remote_dispatch_from_before_a_restar
 
 @pytest.mark.parametrize('grid', [True, False])
 @pytest.mark.parametrize('inputs,required,enough', [
-    ({}, 1500, True), ({33144: 5}, 150, True), ({33144: 5}, 150.5, False), ({33144: 5}, 880, False),
+    ({}, 1500, True), ({}, 1501, False), ({33144: 5}, 150, True), ({33144: 5}, 150.5, False), ({33144: 5}, 880, False),
     # Only charging is allowed, or nothing is said about either.
     ({33144: 0}, 100, False), ({33143: 0, 33144: 0}, 1500, True), ({33144: 5}, 0, True)])
 def test_a_vehicle_only_starts_if_the_battery_can_support_it(grid, inputs, required, enough):
@@ -1288,6 +1298,19 @@ def test_after_a_restart_of_the_inverter_an_order_that_is_refused_once_is_sent_a
         assert server.battery == 0
 
 
+def test_an_order_refused_after_a_restart_shown_late_switches_the_inverter_on_again():
+    with controlled(solar=0, house=2000) as (driver, server, advance):
+        run(driver, advance, HOLD, 90)
+        server.lag = 60
+        server.restart()
+        server.errors[REALTIME] = 4
+        with pytest.raises(ModbusError):
+            driver.apply(REST, {})
+        server.errors.clear()
+        driver.apply(REST, {})
+        assert server.battery == 0
+
+
 def test_something_that_ends_the_control_again_and_again_is_another_control():
     with controlled(solar=0, house=2000) as (driver, server, advance):
         for _ in range(plugin.ENDED_OFTEN):
@@ -1373,6 +1396,27 @@ def test_a_new_order_has_its_time_although_an_older_power_is_shown_for_long():
         run(driver, advance, CHARGE, plugin.OVER_S - 60)
         run(driver, advance, HOLD, modbus_late.LATE_S)
         assert server.battery == 0
+
+
+def test_a_power_shown_for_good_is_noticed_also_after_another_kind_of_order():
+    with controlled(solar=0) as (driver, server, advance):
+        run(driver, advance, BatteryCommand('grid_charge', 1000), 5)
+        server.freeze()
+        run(driver, advance, CHARGE, 295)
+        run(driver, advance, HOLD, 300)
+        with pytest.raises(GridChargeUnavailable):
+            run(driver, advance, CHARGE, 2 * plugin.RENEW_S)
+
+
+def test_another_control_with_the_power_of_an_order_long_ago_is_another_one():
+    with controlled(solar=0) as (driver, server, advance):
+        run(driver, advance, CHARGE, 30)
+        driver.release({})
+        advance(plugin.OVER_S)
+        run(driver, advance, BatteryCommand('grid_charge', 2000), 30)
+        server.drive(2, 4000)
+        advance(plugin.RENEW_S)
+        assert refusal(driver, BatteryCommand('grid_charge', 2000)) == 'forcible_foreign'
 
 
 def test_a_small_reduction_the_inverter_does_not_take_is_noticed():
@@ -1540,6 +1584,7 @@ def test_a_charge_the_inverter_never_takes_is_declined_before_it_is_sent_once_mo
         with pytest.raises(GridChargeUnavailable):
             driver.apply(CHARGE, {})
         assert not server.writes and server.battery == 0 and driver.limits_held is True
+        advance(modbus_late.REFUSED_MOST_S)
         assert not driver.grid_charge_available
         driver.apply(HOLD, {})
         assert server.dispatch == (2, 5)
@@ -1562,7 +1607,8 @@ def test_a_refused_order_is_none_of_the_own_ones(before):
         assert refusal(driver, REST) == 'forcible_foreign' and server.dispatch == (2, 2)
 
 
-@pytest.mark.parametrize('power,follows,ends', [(100, 100, False), (100, 30, True), (300, 80, True), (300, 280, False)])
+@pytest.mark.parametrize('power,follows,ends', [
+    (100, 100, False), (100, 30, True), (150, 90, False), (300, 80, True), (300, 280, False)])
 def test_a_small_charge_is_only_without_effect_if_the_battery_stands_still(power, follows, ends):
     with controlled(solar=0) as (driver, server, advance):
         command = BatteryCommand('grid_charge', power)
