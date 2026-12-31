@@ -16,7 +16,7 @@ wird die Tabelle angepasst.
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
-| SOFAR HYD hybrid inverter / Modbus TCP | `sofar_modbus` | Emulator | Hardwaretest steht aus |
+| SOFAR HYD / Azzurro hybrid inverter / Modbus TCP | `sofar_modbus` | Emulator | Hardwaretest steht aus |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
 | OCPP 1.6J – direct connection | `ocpp` | Emulator | Kein Hardwaretest dokumentiert |
@@ -119,7 +119,7 @@ kein Notstromnachweis.
 - **Victron GX direkt:** Register 826 (`/Ac/ActiveIn/Source`) liefert
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
-- **SOFAR HYD:** Betriebszustand 3 (0x0404) gilt als Notstrombetrieb, jeder andere als Netzbetrieb.
+- **SOFAR HYD, Azzurro:** Betriebszustand 3 (0x0404) gilt als Notstrombetrieb, jeder andere als Netzbetrieb.
 - **Andere Systeme oder explizite Quelle:** Unter **Messwerte des Hauses** kann ein
   optionaler Notstromstatus aus `binary_sensor` oder `sensor` gewählt werden.
   Die Felder für aktiven/inaktiven Zustand legen die Zuordnung fest
@@ -818,7 +818,8 @@ jeweils kurz geprüft. Ein Dauerbetrieb und die anderen Bauarten stehen aus.
 ## SOFAR HYD über Modbus TCP
 
 Das Plugin `sofar_modbus` liest SOFAR-Hybridwechselrichter mit Akku (HYD 5…20K-3PH und
-HYD 3…6K-EP) direkt vom Gerät. Auf Wunsch begrenzt es Laden und Entladen des Akkus und lädt ihn,
+HYD 3…6K-EP) direkt vom Gerät, ebenso die baugleichen Geräte von
+[Azzurro (ZCS)](#azzurro-zcs). Auf Wunsch begrenzt es Laden und Entladen des Akkus und lädt ihn,
 getrennt erlaubt, aus dem Netz. Ab Werk ist beides aus, dann schreibt es keine Register.
 
 **Stand:** Bisher nur mit einem Geräteemulator geprüft, noch an keinem echten Gerät. Die
@@ -829,7 +830,7 @@ Steuerung erst einschalten, wenn die Messwerte mit der Anzeige des Wechselrichte
 - Ein Hybridwechselrichter mit SOFARs Registerkarte „General“. Das Plugin erkennt ihn an der
   Seriennummer und daran, dass er Akkuregister anbietet; sonst liest es keine Messwerte
   (`device_identity`). Ältere Geräte mit anderer Registerkarte (ME3000SP, frühe HYD-ES) und reine
-  PV-Wechselrichter gehen nicht. Baugleiche Geräte von Azzurro/ZCS sollten gehen, geprüft ist das nicht.
+  PV-Wechselrichter gehen nicht.
 - RS485 am COM-Anschluss des Wechselrichters mit einem Gateway, das Modbus TCP spricht (Vorgabe des
   Wechselrichters: 9600 Baud, 8N1). Sticks, die nur Solarman V5 (Port 8899) sprechen, gehen nicht.
   Der LAN-Stick LSE-3 bestätigt Schreibbefehle nach den Angaben freier Projekte nicht der Norm entsprechend; damit
@@ -897,7 +898,7 @@ Das Plugin nutzt den Passiv-Modus von SOFAR (0x1110 = 3). Darin regelt der Wechs
 - **Verspätete Anzeige:** Datenlogger zeigen eine Einstellung manchmal erst später. Es gilt deshalb zunächst, was der
   Wechselrichter bestätigt hat. Zeigt er nach 90 s etwas anderes, sendet das Plugin den Befehl erneut, beim dritten
   Mal innerhalb einer Stunde gibt es auf (`forcible_foreign` oder `readback_mismatch`). Antwortet der Logger nur mit
-  Nullen, fragt es noch einmal nach.
+  0 oder 65535, fragt es noch einmal nach.
 - Lehnt das Gerät eine weitere Grenze ab, bleibt die bisherige und das Plugin versucht es nach 15 Minuten erneut. Eine
   engere Grenze gilt trotzdem sofort. Lehnt es auch die ab, schaltet sich die Steuerung ab.
 - **Schreibzugriffe:** Ob der Wechselrichter diese Einstellungen dauerhaft speichert und wie oft er das verträgt, sagt
@@ -931,10 +932,36 @@ PV-Überschuss lädt der Akku beim Netzladen nicht schneller als der Sollwert; d
 
 Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.
 
+### Azzurro (ZCS)
+
+ZCS verkauft Hybridwechselrichter von SOFAR unter der Marke Azzurro und veröffentlicht für sie dieselbe
+Registerkarte. Alles oben gilt auch für sie; in der Herstellerliste **Azzurro (ZCS)** wählen. **An einem
+Azzurro-Gerät ist das Plugin noch nicht geprüft.**
+
+| Gerät | Seriennummer beginnt mit | Plugin |
+| --- | --- | --- |
+| 3PH HYD5000 bis HYD20000 ZSS | `ZP1`, `ZP2` | lesen und steuern |
+| 1PH HYD3000 bis HYD6000 HP | `ZM2E` | lesen und steuern |
+| 1PH HYD3000 bis HYD6000 ZP1 | nicht bekannt | vermutlich lesen und steuern: Laut Handbuch läuft darauf SOFAR-Firmware |
+| 1PH HYD3000 bis HYD6000 ZSS (ältere Reihe), 3000SP | `ZM1E` und andere | **geht nicht**, andere Registerkarte |
+| 3PH HYD40000 bis HYD60000 ZSR | nicht bekannt | nicht geprüft |
+| Wechselrichter ohne Akku, etwa KTL-V3 | `ZS2E` | geht nicht |
+
+- Das Plugin prüft nicht das Modell, sondern ob die Seriennummer zu SOFAR oder ZCS passt und ob das Gerät
+  Akkuregister anbietet. Dann lässt es auch die Steuerung zu, wenn sie eingeschaltet ist.
+- **Anschluss:** Am besten RS485 mit einem Gateway, Modbus-Adresse 1 bis 63 (Vorgabe 1). Der **Azzurro Hub** spricht
+  Modbus TCP, wenn dort **Modbus Slave TCP** eingeschaltet ist. In der Einrichtung dann Port **55400** eintragen. Er
+  bedient je Port nur eine Verbindung; eine neue trennt die alte. Ob Schreiben über den Hub wirkt, hat noch niemand
+  berichtet. Die Sticks ZSM-WIFI-USB und ZSM-ETH-USB gehen nicht, der LAN-Stick LSE-3 liest nur mit Aussetzern.
+- Wurde das Zeitlimit des Passiv-Modus nie eingestellt, zeigte das Gerät eines Nutzers dafür 65535. Bei der Freigabe
+  schreibt das Plugin dann 0 (aus). Passiv-Werte, die das Gerät nicht nennt, schreibt es nicht zurück.
+- Nach einem Befehl dauert es laut einem Besitzer 20 bis 30 s, bis der Akku die neue Leistung erreicht.
+
 Quellen: SOFAR „Modbus Protocol – General“ (23.11.2020),
 [sofar-modbus](https://github.com/darkrain-nl/sofar-modbus) (Apache 2.0), [evcc](https://github.com/evcc-io/evcc) (MIT),
 [HA-Sofar-Modbus](https://github.com/mimikm/HA-Sofar-Modbus) (MIT) und
-[homeassistant-solax-modbus](https://github.com/wills106/homeassistant-solax-modbus) (Apache 2.0).
+[homeassistant-solax-modbus](https://github.com/wills106/homeassistant-solax-modbus) (Apache 2.0). Für Azzurro
+zusätzlich ZCS „Hybrid Triphase ModBus-RTU“ (V1.00) und „Comunication with ZCS devices“ (Rev. 00, 03.07.2025).
 
 ## SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant
 

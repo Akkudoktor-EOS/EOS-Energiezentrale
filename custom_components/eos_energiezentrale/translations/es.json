@@ -4316,7 +4316,7 @@
         "generic": "Otra batería a través de Home Assistant",
         "huawei_modbus": "Huawei SUN2000/LUNA2000 (Modbus)",
         "sma_modbus": "Batería o inversor híbrido SMA (Modbus)",
-        "sofar_modbus": "Inversor híbrido SOFAR HYD (Modbus)",
+        "sofar_modbus": "Inversor híbrido SOFAR HYD / Azzurro (Modbus)",
         "solarassistant": "Deye, Sunsynk, Sol-Ark – mediante SolarAssistant en Home Assistant",
         "victron_gx": "Victron – mediante la integración «Victron GX»",
         "victron_ha": "Victron – mediante la integración «Victron MQTT» (HACS)",
@@ -4508,6 +4508,7 @@
     },
     "storage_maker": {
       "options": {
+        "azzurro": "Azzurro (ZCS)",
         "deye": "Deye",
         "fronius": "Fronius",
         "huawei": "Huawei",

@@ -43,8 +43,8 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.strict = self.deaf = False
         # Reading alone does not count as communication.
         self.writes_only = False
-        # Seconds until the data logger shows a setting; address -> number of answers that hold zeros only.
-        self.lag, self.zeros = 0, {}
+        # Seconds until the data logger shows a setting; address -> number of answers that hold only the filler.
+        self.lag, self.empty, self.filler = 0, {}, 0
         self.clock, self.shown = 0, []
         # Windows beyond this battery power (W) are refused.
         self.ceiling = 20000
@@ -146,9 +146,9 @@ class Request(socketserver.BaseRequestHandler):
             return request[:5]
         shown = {**server.registers, **server.settings()}
         words = [shown.get(key, 0) for key in range(address, address + count)]
-        if server.zeros.get(address):
-            server.zeros[address] -= 1
-            words = [0] * count
+        if server.empty.get(address):
+            server.empty[address] -= 1
+            words = [server.filler] * count
         return bytes([function, count * 2]) + struct.pack(f'>{count}H', *words)
 
 

@@ -4316,7 +4316,7 @@
         "generic": "Anderer Speicher über Home Assistant",
         "huawei_modbus": "Huawei SUN2000/LUNA2000 (Modbus)",
         "sma_modbus": "SMA-Speicher oder -Hybridwechselrichter (Modbus)",
-        "sofar_modbus": "SOFAR-HYD-Hybridwechselrichter (Modbus)",
+        "sofar_modbus": "SOFAR-HYD-/Azzurro-Hybridwechselrichter (Modbus)",
         "solarassistant": "Deye, Sunsynk, Sol-Ark – über SolarAssistant in Home Assistant",
         "victron_gx": "Victron – über die Integration „Victron GX“",
         "victron_ha": "Victron – über die Integration „Victron MQTT“ (HACS)",
@@ -4508,6 +4508,7 @@
     },
     "storage_maker": {
       "options": {
+        "azzurro": "Azzurro (ZCS)",
         "deye": "Deye",
         "fronius": "Fronius",
         "huawei": "Huawei",

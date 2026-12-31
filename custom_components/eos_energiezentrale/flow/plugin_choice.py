@@ -18,7 +18,9 @@ from .translations import _translations, flow_language
 _LOGGER = logging.getLogger(__name__)
 DEFAULTS = {'battery': 'generic', 'inverter': 'generic', 'wallbox': 'none'}
 # "Von welchem Hersteller ist dein Speicher?": the plugins of each maker, the one talking to the device itself last.
-MAKERS = {'deye': ('solarassistant', 'deye_modbus'), 'fronius': ('fronius', 'fronius_modbus'), 'huawei': ('huawei_modbus',),
+# Azzurro (ZCS) sells inverters of SOFAR under its own name.
+MAKERS = {'azzurro': ('sofar_modbus',), 'deye': ('solarassistant', 'deye_modbus'),
+          'fronius': ('fronius', 'fronius_modbus'), 'huawei': ('huawei_modbus',),
           'sma': ('sma_modbus',), 'sofar': ('sofar_modbus',), 'solaredge': ('solaredge_ha',),
           'victron': ('victron_gx', 'victron_ha', 'victron_modbus'), 'other': ('generic',)}
 
@@ -38,7 +40,9 @@ def makers(registry):
 
 
 def maker_of(plugin):
-    return next((maker for maker, plugins in MAKERS.items() if plugin in plugins), plugin)
+    """The maker of a plugin; of several the one the plugin is named after."""
+    found = [maker for maker, plugins in MAKERS.items() if plugin in plugins]
+    return next((maker for maker in found if plugin.startswith(maker)), found[0] if found else plugin)
 
 
 def found_storages(hass, suggestions, registry):

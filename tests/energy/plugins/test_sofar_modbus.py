@@ -147,6 +147,13 @@ def test_only_hybrid_inverters_of_this_maker_are_accepted(registers):
 
 # Setup
 
+@pytest.mark.parametrize('serial', ['SM2ES104N12345', 'ZP1ES010N12345', 'ZP2ES008N12345', 'ZM2ES106N12345'])
+def test_the_same_devices_of_azzurro_are_read_and_controlled(serial):
+    with controlled(text(0x0445, serial), solar=0) as (driver, server, _):
+        assert driver.read({}, NOW).soc == 50
+        assert sent(server, driver, HOLD) == [GUARD, NO_DISCHARGE, ENTER]
+
+
 def test_the_same_inverter_cannot_be_added_twice():
     rows = [{'id': key, 'name': key, 'kind': 'battery', 'plugin': 'sofar_modbus', 'capacity_wh': 10000,
              'parameters': {'host': host}} for key, host in (('a', 'hybrid.local'), ('b', 'HYBRID.local'))]
@@ -156,8 +163,12 @@ def test_the_same_inverter_cannot_be_added_twice():
 
 @pytest.mark.parametrize('registers,expected', [
     ({}, (20000, 10000, 10000)), ({0x1050: 0}, (None, 10000, 10000)), ({0x06ED: 0}, (20000, None, None)),
-    ({0x06C1: 0}, (20000, None, None)), ({0x060B: 3900}, (None, 10000, 10000))],
-    ids=['known', 'no voltage', 'no rating', 'rating not served', 'two batteries'])
+    ({0x06C1: 0}, (20000, None, None)), ({0x060B: 3900}, (None, 10000, 10000)),
+    ({0x1050: 40000}, (20000, 10000, 10000)), ({0x0604: 520, 0x1050: 5120}, (2560, 10000, 10000)),
+    ({0x0604: 520, 0x1050: 480}, (2400, 10000, 10000)), ({0x1050: 200}, (None, 10000, 10000)),
+    ({0x0604: 0}, (None, 10000, 10000))],
+    ids=['known', 'no voltage', 'no rating', 'rating not served', 'two batteries', 'in 0.01 V',
+         'low voltage in 0.01 V', 'low voltage', 'implausible voltage', 'no battery'])
 def test_the_setup_takes_size_and_power_from_the_device(registers, expected):
     with sofar(registers, solar=0, house=12000) as (driver, server):
         assert driver.nameplate() == BatteryNameplate(*expected, hybrid=True, grid_meter=True)
@@ -340,6 +351,23 @@ def test_the_release_writes_only_what_the_device_did_not_acknowledge_last():
         assert server.writes == [LEAVE]
 
 
+NO_WINDOW = {WINDOW + offset: 0xFFFF for offset in range(6)}
+
+
+@pytest.mark.parametrize('registers,former,after', [
+    ({TIMEOUT: 0xFFFF}, (0, 0, 0, 0, 0), [LEAVE, (WINDOW, 0, 0), (TIMEOUT, 0, 0)]),
+    ({TIMEOUT: 0xFFFF, TIMEOUT + 1: 0xFFFF, **NO_WINDOW}, (0, 0), [LEAVE, (TIMEOUT, 0, 0)]),
+    ({TIMEOUT: 60, TIMEOUT + 1: 1, **NO_WINDOW}, (60, 1), [LEAVE, (TIMEOUT, 60, 1)])],
+    ids=['no timeout', 'nothing', 'no window'])
+def test_a_setting_without_a_figure_is_never_written_back(registers, former, after):
+    with controlled(registers) as (driver, server, _):
+        driver.apply(HOLD, {})
+        assert tuple(driver.held_settings.values()) == (SELF_USE, *former)
+        server.writes.clear()
+        driver.release({})
+        assert server.writes == after and driver.limits_held is False
+
+
 @pytest.mark.parametrize('kept,after', [(True, [LEAVE, (WINDOW, -1000, 1000), (TIMEOUT, 60, 0)]),
                                         (False, [LEAVE, (TIMEOUT, 0, 0)])], ids=['remembered', 'only the mark'])
 def test_after_a_restart_the_former_settings_are_given_back(kept, after):
@@ -484,17 +512,19 @@ def test_a_display_that_never_changes_causes_few_writes():
         assert driver.limits_held is True
 
 
+@pytest.mark.parametrize('filler', [0, 0xFFFF])
 @pytest.mark.parametrize('address', [0x0404, 0x0445, 0x0485, 0x0580, 0x0584, 0x0600, 0x0604, 0x06C0, 0x06ED, MODE,
                                      TIMEOUT, WINDOW])
-def test_a_single_answer_of_zeros_goes_unnoticed(address):
+def test_a_single_empty_answer_goes_unnoticed(address, filler):
     with controlled(solar=2000, house=3000) as (driver, server, advance):
+        server.filler = filler
         expected = driver.read({}, NOW)
         for command in (FREE, HOLD, FREE):
             driver.connection.identified = None
-            server.zeros[address] = 1
+            server.empty[address] = 1
             driver.apply(command, {})
             advance(plugin.SETTLE_S)
-            server.zeros[address] = 1
+            server.empty[address] = 1
             assert sent(server, driver, command) == []
         assert driver.read({}, NOW) == expected and server.registers[MODE] == SELF_USE
 
@@ -502,16 +532,28 @@ def test_a_single_answer_of_zeros_goes_unnoticed(address):
 @pytest.mark.parametrize('address', [0x0445, 0x0600])
 def test_a_device_that_answers_with_zeros_for_a_while_is_asked_again(address):
     with controlled() as (driver, server, _):
-        server.zeros[address] = 4
+        server.empty[address] = 4
         for action in (lambda: driver.read({}, NOW), lambda: driver.apply(HOLD, {})):
             with pytest.raises(DeviceReadError):
                 action()
         assert driver.read({}, NOW).soc == 50 and sent(server, driver, FREE) == []
 
 
+def test_a_mode_without_a_figure_ends_neither_control_nor_the_release():
+    with controlled() as (driver, server, _):
+        driver.apply(HOLD, {})
+        server.filler = 0xFFFF
+        for action in (lambda: driver.apply(HOLD, {}), lambda: driver.release({})):
+            server.empty[MODE] = 2
+            with pytest.raises(DeviceReadError):
+                action()
+        driver.release({})
+        assert server.registers[MODE] == SELF_USE and driver.limits_held is False
+
+
 def test_masks_the_device_gave_no_answer_for_are_asked_again():
     with controlled() as (driver, server, _):
-        server.zeros.update({0x0580: 2, 0x06C0: 2})
+        server.empty.update({0x0580: 2, 0x06C0: 2})
         assert watts(driver.read({}, NOW))['solar'] is None and driver.power_limits({}) is None
         assert watts(driver.read({}, NOW))['solar'] == 3000 and driver.power_limits({}) == (10000, 10000)
 
@@ -623,6 +665,17 @@ def test_a_window_without_effect_is_reported(command, power):
         # Taken over again, the command gets its time again.
         driver.release({})
         driver.apply(command, {})
+
+
+def test_an_outage_does_not_count_against_a_window():
+    with controlled(solar=0, house=3000) as (driver, server, advance):
+        driver.apply(HOLD, {})
+        server.forced = -3000
+        advance(10)
+        advance(plugin.TIMEOUT_S, reads=False)
+        driver.read({}, NOW)
+        driver.apply(HOLD, {})
+        assert server.registers[MODE] == PASSIVE
 
 
 @pytest.mark.parametrize('state,powers', [(2, (-250, -250)), (2, (-3000, 0)), (SELF_CHARGING, (2000, 2000))],

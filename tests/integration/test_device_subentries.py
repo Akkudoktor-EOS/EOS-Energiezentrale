@@ -494,8 +494,8 @@ class Storages(SubentryCase):
     async def test_a_storage_is_chosen_by_its_maker_and_an_inverter_by_plain_names(self):
         form = await self.flow('storage').async_step_user()
         self.assertEqual([(row['value'], row['label']) for row in fields(form, 'maker').config['options']], [
-            ('deye', 'Deye'), ('fronius', 'Fronius'), ('huawei', 'Huawei'), ('sma', 'SMA'),
-            ('sofar', 'SOFAR'), ('solaredge', 'SolarEdge'), ('victron', 'Victron'),
+            ('azzurro', 'Azzurro (ZCS)'), ('deye', 'Deye'), ('fronius', 'Fronius'), ('huawei', 'Huawei'),
+            ('sma', 'SMA'), ('sofar', 'SOFAR'), ('solaredge', 'SolarEdge'), ('victron', 'Victron'),
             ('other', 'Anderer Hersteller (über Home Assistant)')])
         self.assertEqual(form_fields(form)['maker'][0].default(), 'other')
         form = await self.flow('inverter').async_step_user()
@@ -648,8 +648,13 @@ class Storages(SubentryCase):
         with patch('socket.create_connection'), \
                 patch.object(sofar, 'nameplate', return_value=BatteryNameplate(20000, 10000, 10000)):
             flow = self.flow('storage', topology=None)
-            form = await flow.async_step_user({'maker': 'sofar'})
-            self.assertEqual((form['step_id'], self.host_of(form)), ('address', ('192.0.2.20', None)))
+            await flow.async_step_user()
+            form = await flow.async_step_found({'device': 'manual'})
+            # The integration reads Azzurro as well; the plugin is named after SOFAR.
+            self.assertEqual(form_fields(form)['maker'][0].default(), 'sofar')
+            for maker in ('azzurro', 'sofar'):
+                form = await flow.async_step_user({'maker': maker})
+                self.assertEqual((form['step_id'], self.host_of(form)), ('address', ('192.0.2.20', None)))
             form = await flow.async_step_address({'host': '192.0.2.20'})
             # Every HYD is a hybrid inverter: nobody is asked how PV and storage are connected.
             self.assertEqual((form['step_id'], flow.data['topology']), ('basics', 'hybrid'))

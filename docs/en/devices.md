@@ -523,8 +523,9 @@ For **SMA** (hybrid, battery and PV inverters) there is a local connection over 
 discharging and, with separate permission, charge from the grid (checked briefly on a Sunny Tripower Smart Energy).
 [Requirements, measurements and control](../PLUGINS.md#sma-über-modbus-tcp).
 
-For **SOFAR** hybrid inverters (HYD 3PH and EP) there is a local connection through a Modbus TCP gateway. It can optionally limit charging and
-discharging and, with separate permission, charge from the grid (so far only checked with a device emulator).
+For **SOFAR** hybrid inverters (HYD 3PH and EP) and the same devices sold as **Azzurro (ZCS)** there is a local
+connection through a Modbus TCP gateway. It can optionally limit charging and discharging and, with separate
+permission, charge from the grid (so far only checked with a device emulator).
 [Requirements, measurements and control](../PLUGINS.md#sofar-hyd-über-modbus-tcp) (German).
 
 Batteries, inverters and wallboxes are connected through versioned interfaces and local plugins that are detected dynamically. Fronius and NRGkick

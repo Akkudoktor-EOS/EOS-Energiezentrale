@@ -1,10 +1,11 @@
-"""SOFAR HYD hybrid inverters (HYD 5...20K-3PH, HYD 3...6K-EP) over Modbus TCP.
+"""SOFAR HYD hybrid inverters (HYD 5...20K-3PH, HYD 3...6K-EP) over Modbus TCP, also sold as Azzurro by ZCS.
 
 Registers, units and signs follow SOFAR's "Modbus Protocol - General" (23.11.2020). What it leaves open comes from
 projects under free licences: the masks, the rated power and the rule that settings which belong together are only
 taken as one block from https://github.com/darkrain-nl/sofar-modbus (Apache 2.0, the library of Home Assistant's own
 integration); the use of the passive mode from evcc (MIT), https://github.com/mimikm/HA-Sofar-Modbus (MIT) and
-https://github.com/wills106/homeassistant-solax-modbus (Apache 2.0).
+https://github.com/wills106/homeassistant-solax-modbus (Apache 2.0). ZCS publishes the same registers as "Hybrid
+Triphase ModBus-RTU" (V1.00); what its devices do differently comes from reports of their owners.
 
 Control (off by default) uses the passive mode: the inverter itself regulates the grid to 0 W and keeps the battery
 power within the window it is given. Without a limit it stays in self-consumption and nothing is written. The settings
@@ -45,9 +46,11 @@ SIZES = {MODE:1,TIMEOUT:2,WINDOW:6}
 # Names of the values remembered for the release, in the order of the registers.
 HELD = ('operating_mode','timeout_s','timeout_action','grid_power','least_power','greatest_power')
 
-# Serial numbers of SOFAR and of the same devices sold as Azzurro/ZCS start with S or Z.
+# Serial numbers of SOFAR start with S, those of the same devices sold as Azzurro by ZCS with Z.
 SERIAL_NUMBER = re.compile(rb'[SZ][A-Z][0-9]')
 MASK_ITSELF, EVERYTHING = 0xF, 0xFFFFFFFFFFFFFFFF
+# What a data logger answers when it is busy, and the timeout of a device on which none was ever set.
+NO_FIGURE = 0xFFFF
 # Running states: the house runs without the grid; the inverter charges the battery on its own.
 OFF_GRID, SELF_CHARGING = 3, 7
 
@@ -99,9 +102,9 @@ class SofarConnection(ModbusDevice):
         self.pv_inputs=self.batteries=()
 
     def holdings(self,address,count,stage):
-        """A busy data logger answers with zeros now and then: what is 0 throughout is asked for twice."""
+        """A busy data logger answers with 0 or 65535 throughout now and then: that is asked for twice."""
         words=super().holdings(address,count,stage)
-        return words if any(words) else super().holdings(address,count,stage)
+        return super().holdings(address,count,stage) if set(words) in ({0},{NO_FIGURE}) else words
 
     def filled(self,address,count):
         """Registers no hybrid inverter leaves empty: zeros say nothing about the device."""
@@ -189,7 +192,10 @@ class SofarConnection(ModbusDevice):
 
     def setting(self,address):
         """A block of settings as the device shows it."""
-        return self.holdings(address,SIZES[address],SETTINGS[address])
+        words=self.holdings(address,SIZES[address],SETTINGS[address])
+        if address==MODE and words==[NO_FIGURE]: self.unread(SETTINGS[MODE],MODE)
+        # Never set is the same as off.
+        return [0 if word==NO_FIGURE else word for word in words] if address==TIMEOUT else words
 
     def send_setting(self,address,words):
         """Write a block of settings; the device acknowledges it, but may show it late."""
@@ -227,7 +233,7 @@ class SofarModbus(BatteryDriver):
         self.narrow_until=None
         # Since when the battery power does not follow the window, with the last battery power and level;
         # attempts to charge without effect.
-        self.deviation=None
+        self.deviation=self.watched_at=None
         self.seen=(None,None)
         self.failures=0
         self.retry_at=None
@@ -266,9 +272,13 @@ class SofarModbus(BatteryDriver):
         try:
             connection.identity()
             rated=connection.rated()
-            amp_hours,volts=connection.holdings(CAPACITY,2,'nameplate')
+            amp_hours,nominal=connection.holdings(CAPACITY,2,'nameplate')
+            batteries=connection.storage()
+            # In 0.1 V, at ZCS in 0.01 V: the one near the voltage of the battery.
+            volts=next((nominal/scale for scale in (10,100) for battery in batteries
+                        if .6<nominal*10/scale/battery[VOLTAGE]<1.6),0)
             # The settings are those of one battery; for several the sum is not known.
-            size=round(amp_hours*volts/10) if len(connection.storage())==1 else 0
+            size=round(amp_hours*volts) if len(batteries)==1 else 0
             # Exactly 0 W may also be an inverter without a meter: that is not claimed.
             grid=connection.holdings(GRID_POWER,1,'grid')[0]
             return BatteryNameplate(size or None,rated,rated,hybrid=True,
@@ -304,7 +314,10 @@ class SofarModbus(BatteryDriver):
 
     def _watch(self):
         """Note since when the battery power does not follow the window."""
-        (watts,soc),window,kind=self.seen,self._in_force(),None
+        (watts,soc),window,kind,now=self.seen,self._in_force(),None,monotonic()
+        # After an outage this long the passive mode has ended.
+        if self.watched_at is not None and now-self.watched_at>=TIMEOUT_S: self.deviation=None
+        self.watched_at=now
         if watts is not None and window is not None and self.connection.state!=SELF_CHARGING:
             least,greatest=window
             if least>0:
@@ -314,7 +327,7 @@ class SofarModbus(BatteryDriver):
             elif watts<least-EFFECT_MARGIN_W: kind='excess'
             if watts>greatest+EFFECT_MARGIN_W: kind='excess'
         if kind is None: self.deviation=None
-        elif self.deviation is None or self.deviation[0]!=kind: self.deviation=(kind,monotonic())
+        elif self.deviation is None or self.deviation[0]!=kind: self.deviation=(kind,now)
 
     def _deviates(self,kind,seconds):
         """True when the battery power has not followed the window for this long."""
@@ -367,7 +380,10 @@ class SofarModbus(BatteryDriver):
         connection,own=self.connection,{}
         # Unknown whether limits were held: these settings may be ours, so they are not taken for the user's own.
         if self.limits_held is False:
-            own=dict(zip(HELD,(mode,*connection.setting(TIMEOUT),*numbers(connection.setting(WINDOW)))))
+            window=numbers(connection.setting(WINDOW))
+            # Without a figure the window is not written back; outside of the passive mode it has no effect.
+            if any(watts & NO_FIGURE==NO_FIGURE for watts in window): window=()
+            own=dict(zip(HELD,(mode,*connection.setting(TIMEOUT),*window)))
         self.hold_limits(True,own)
 
     def _self_use(self,mode):
