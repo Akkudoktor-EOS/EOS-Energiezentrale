@@ -680,7 +680,7 @@ class StorageFlow(DeviceFlow):
                 if not data.get('id'):
                     data['id'] = slug(name, self.taken_ids((STORAGE, INVERTER)), 'device')
                 errors = page_errors(factory, data['parameters'], shown, self.hidden) or self.duplicate(data) \
-                    or await self.unanswered(data) or await self.refused(data, shown)
+                    or await self.unanswered(data) or await self.refused_by_device(data, shown)
                 if not errors and observe is not None and (not active or user_input.get('control') != 'control'):
                     data['parameters'].update(dict(observe.fixed))
                     errors, result = await self.complete(data, shown)
@@ -756,7 +756,7 @@ class StorageFlow(DeviceFlow):
         self.typed = typed_secrets(self.factory, values, self.typed)
         return values
 
-    async def refused(self, data, shown):
+    async def refused_by_device(self, data, shown):
         """A field error when a device with a password does not accept it or is another model than its plugin reads.
 
         A device that does not answer is not judged."""
@@ -926,13 +926,13 @@ class StorageFlow(DeviceFlow):
             data = {**self.data, 'parameters': {**self.data['parameters'], **submitted}, 'grid_source': grid}
             if self.sequence and control_styles(factory):
                 errors = page_errors(factory, data['parameters'], (*shown, *inverter), self.hidden) \
-                    or self.duplicate(data) or await self.unanswered(data) or await self.refused(data, shown)
+                    or self.duplicate(data) or await self.unanswered(data) or await self.refused_by_device(data, shown)
                 if not errors:
                     self.data = data
                     return await self.async_step_control()
             else:
                 errors, result = self.duplicate(data) or await self.misplaced(data) \
-                    or await self.refused(data, shown), None
+                    or await self.refused_by_device(data, shown), None
                 if not errors:
                     errors, result = await self.complete(data, (*shown, *inverter))
                 if result is not None:
