@@ -326,7 +326,7 @@
       },
       "storage_address": {
         "title": "Batería: dirección",
-        "description": "¿Dónde está la batería en tu red doméstica? Si se ha encontrado un equipo adecuado, la dirección ya está rellenada; si no, escríbela aquí. Después EOS pregunta al equipo su capacidad y su potencia.\n\nSi no se encuentra el equipo o no responde, lo más habitual es que «Modbus TCP» siga desactivado en él.",
+        "description": "¿Dónde está la batería en tu red doméstica? Si se ha encontrado un equipo adecuado, la dirección ya está rellenada; si no, escríbela aquí. Después EOS pregunta al equipo su capacidad y su potencia, si el equipo las indica.\n\nSi no se encuentra el equipo o no responde, lo más habitual es que «Modbus TCP» siga desactivado en él.",
         "data": {
           "host": "Dirección del equipo en tu red doméstica"
         },
@@ -4671,7 +4671,7 @@
         },
         "address": {
           "title": "Batería: dirección",
-          "description": "¿Dónde está la batería en tu red doméstica? Si se ha encontrado un equipo adecuado, la dirección ya está rellenada; si no, escríbela aquí. Después EOS pregunta al equipo su capacidad y su potencia.\n\nSi no se encuentra el equipo o no responde, lo más habitual es que «Modbus TCP» siga desactivado en él.",
+          "description": "¿Dónde está la batería en tu red doméstica? Si se ha encontrado un equipo adecuado, la dirección ya está rellenada; si no, escríbela aquí. Después EOS pregunta al equipo su capacidad y su potencia, si el equipo las indica.\n\nSi no se encuentra el equipo o no responde, lo más habitual es que «Modbus TCP» siga desactivado en él.",
           "data": {
             "host": "Dirección del equipo en tu red doméstica"
           },
