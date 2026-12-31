@@ -140,6 +140,15 @@ def test_backup_power_is_reported_as_the_device_has_said_last():
         assert driver.read({}, NOW).power_supply.mode == 'grid'
 
 
+def test_a_status_that_disappears_is_no_report_of_the_grid():
+    """Not available (3) and switched off (4) are answers of the device; an empty or unknown status is none."""
+    with e3dc() as (driver, server):
+        for second, (status, reported) in enumerate(((2, 0), (0, 0), (9, 0), (3, 3), (4, 4), (0, 4), (2, 6))):
+            server.registers[40084] = status
+            supply = driver.read({}, NOW + timedelta(seconds=second)).power_supply
+            assert (supply.mode, supply.sample) == ('grid', NOW + timedelta(seconds=reported))
+
+
 def test_only_backup_pauses_the_control_not_a_switch_that_is_off():
     with temporary_project_directory() as directory, controlled() as (driver, server, _):
         ha = Mock()
@@ -213,6 +222,20 @@ def test_beyond_a_limit_the_battery_power_is_set_and_kept_alive(solar, house, co
         assert server.battery == expected and plugin.RENEW_S + CYCLE_S < plugin.EXPIRY_S / 2
 
 
+@pytest.mark.parametrize('cycle,longest', [(2.6, 10.4), (5, 10), (7.9, 15.8), (11, 11)])
+def test_the_power_is_renewed_in_time_whatever_the_cycle_of_control(cycle, longest):
+    with controlled(solar=0, house=800) as (driver, server, advance):
+        written = []
+        for number in range(40):
+            advance(cycle)
+            server.writes.clear()
+            driver.apply(HOLD, {})
+            written += [number * cycle] * len(server.writes)
+            assert server.battery == 0
+        assert max(later - sooner for sooner, later in zip(written, written[1:])) == pytest.approx(longest)
+        assert 2 * longest < plugin.EXPIRY_S + cycle
+
+
 def test_the_power_follows_the_need_of_the_house_and_never_feeds_the_grid():
     limit = BatteryCommand('limits', 9000, 1200)
     with controlled(solar=0, house=3000) as (driver, server, advance):
@@ -243,6 +266,25 @@ def test_control_goes_back_to_the_device_once_the_need_stays_within_the_limits()
             server.solar = solar
             advance(CYCLE_S)
             assert sent(server, driver, HOLD) == expected
+
+
+def test_a_limited_charge_from_pv_ends_with_the_sun():
+    limit = BatteryCommand('limits', 1000, 9000)
+    with controlled(grid_charge_supported=False) as (driver, server, advance):
+        driver.apply(limit, {})
+        for solar, expected in ((1450, 950), (1440, 940), (520, 20), (400, -100), (0, -500)):
+            server.solar = solar
+            advance(1)
+            driver.apply(limit, {})
+            # Whatever the change: no more than the sun gives, from the next cycle on.
+            assert server.battery <= max(0, solar - server.house) and server.setpoint == expected
+        # Nobody commands any more.
+        server.solar = 3000
+        advance(1)
+        driver.apply(limit, {})
+        server.solar = 0
+        advance(plugin.EXPIRY_S)
+        assert server.battery == -500
 
 
 def test_limits_as_high_as_the_battery_end_the_control_also_with_more_surplus():
@@ -358,8 +400,9 @@ def test_whatever_happens_the_battery_can_discharge_after_the_release(seed):
             if chance.random() < .3:
                 server.errors[chance.choice([40068, STOP, SETPOINT])] = chance.choice(['lost', 3, 4, 6])
             server.zeros = chance.random() < .1
-            advance(chance.choice([5, 5, 5, 10, 35, 200]))
-            command = chance.choice([FREE, HOLD, CHARGE, BatteryCommand('limits', 9000, 300), None])
+            server.solar = chance.choice([0, 0, 1000, 3000])
+            advance(chance.choice([2.6, 5, 5, 11, 35, 200]))
+            command = chance.choice([FREE, HOLD, CHARGE, BatteryCommand('limits', 1000, 300), None])
             try:
                 driver.apply(command, {}) if command else driver.release({})
             except GridChargeUnavailable:
@@ -369,11 +412,13 @@ def test_whatever_happens_the_battery_can_discharge_after_the_release(seed):
                 # Nothing else controls the battery here, and only an answer of the device is a refusal.
                 assert brief_device_failure(error) or error.reason == 'rejected' and server.errors
                 continue
-            # A block that is acknowledged is in effect, unless the device still shows an earlier battery power.
-            if command is HOLD and not server.delay:
-                assert server.battery >= 0
+            # What is acknowledged is in effect, unless the device still shows an earlier battery power.
+            if not server.delay:
+                assert command is not HOLD or server.battery >= 0
+                assert command is CHARGE or server.battery <= max(0, server.solar - 800) + plugin.TOLERANCE_W
         server.errors.clear()
-        server.zeros = 0
+        server.zeros = server.solar = 0
+        server.balance()
         driver.release({})
         assert server.setpoint is None and server.battery == -800
 
@@ -396,6 +441,20 @@ def test_a_single_answer_of_zeros_is_a_brief_failure_that_changes_nothing(known,
         driver.apply(command, {})
 
 
+@pytest.mark.parametrize('register,words', [(40070, (0, 0x8000)), (40074, (0xFFFF, 0x7FFF)), (40083, (0xFFFF,))],
+                         ids=['battery', 'grid', 'state of charge'])
+@pytest.mark.parametrize('command', [FREE, HOLD, CHARGE, BatteryCommand('limits', 1000, 1000)])
+def test_nothing_is_commanded_on_an_impossible_measurement(command, register, words):
+    with controlled(solar=0, house=800) as (driver, server, _):
+        server.registers.update(enumerate(words, register))
+        with pytest.raises(ModbusError) as failure:
+            driver.apply(command, {})
+        assert brief_device_failure(failure.value) and not server.writes
+        server.registers[40083] = 50
+        server.balance()
+        driver.apply(command, {})
+
+
 def test_a_refused_measurement_before_a_command_is_a_brief_failure():
     with controlled(solar=0, house=800) as (driver, server, _):
         server.errors[40068] = 4
@@ -409,6 +468,35 @@ def test_another_device_at_the_address_ends_the_control():
         with pytest.raises(ModbusError) as failure:
             driver.apply(HOLD, {})
         assert failure.value.reason == 'device_identity' and not brief_device_failure(failure.value)
+        assert not server.writes
+
+
+def test_an_empty_identification_before_the_end_of_a_block_is_a_brief_failure():
+    with controlled(solar=0, house=800) as (driver, server, advance):
+        run(driver, server, advance, HOLD, modbus_device.IDENTITY_RECHECK_S - CYCLE_S)
+        driver.client.close()
+        advance(2 * CYCLE_S)
+        server.writes.clear()
+        server.zeros = 1
+        with pytest.raises(ModbusError) as failure:
+            driver.release({})
+        assert brief_device_failure(failure.value) and not server.writes
+        driver.release({})
+        assert server.writes == ENDED
+
+
+def test_the_release_writes_nothing_to_another_device_at_the_address():
+    with controlled(solar=0, house=800) as (driver, server, advance):
+        run(driver, server, advance, HOLD, modbus_device.IDENTITY_RECHECK_S - CYCLE_S)
+        driver.client.close()
+        advance(2 * CYCLE_S)
+        server.registers[40001] = 0x5375
+        server.writes.clear()
+        with pytest.raises(ModbusError) as failure:
+            driver.release({})
+        assert failure.value.reason == 'device_identity' and not server.writes
+        advance(plugin.LAPSED_S)
+        driver.release({})
         assert not server.writes
 
 
@@ -453,8 +541,50 @@ def test_a_battery_driven_by_something_else_is_not_commanded(solar, house, force
         driver.apply(FREE, {})
 
 
+@pytest.mark.parametrize('before', [None, FREE, HOLD, CHARGE], ids=['start', 'free', 'block', 'charge'])
+def test_no_charge_is_started_while_something_else_charges_the_battery(before):
+    with controlled(solar=0, house=800) as (driver, server, advance):
+        if before:
+            driver.apply(before, {})
+        # Out of touch: an own power has lapsed long ago.
+        advance(600)
+        server.forced = 3000
+        server.balance()
+        server.writes.clear()
+        for _ in range(3):
+            advance(CYCLE_S)
+            with pytest.raises(GridChargeUnavailable):
+                driver.apply(CHARGE, {})
+            driver.apply(HOLD, {})
+        assert not server.writes
+        server.forced = None
+        advance(CYCLE_S)
+        assert sent(server, driver, CHARGE) == power(4000)
+
+
+def test_an_own_charge_that_is_shown_late_does_not_stop_the_next_one():
+    with controlled(solar=0, house=800) as (driver, server, advance):
+        server.delay = 60
+        run(driver, server, advance, CHARGE, 120)
+        run(driver, server, advance, HOLD, 10)
+        driver.release({})
+        run(driver, server, advance, CHARGE, 120)
+
+
+def test_what_was_seen_before_a_long_pause_does_not_count_as_another_control():
+    with controlled(solar=0, house=800) as (driver, server, advance):
+        for _ in range(2):
+            # The battery follows the house a moment late.
+            server.forced = 3000
+            advance(CYCLE_S)
+            driver.apply(FREE, {})
+            driver.release({})
+            advance(3600)
+
+
 @pytest.mark.parametrize('house,command,forced', [
-    (3000, HOLD, -3000), (250, HOLD, -250), (800, HOLD, 400), (3000, BatteryCommand('limits', 9000, 1000), -1400)])
+    (3000, HOLD, -3000), (250, HOLD, -250), (800, HOLD, 400), (3000, BatteryCommand('limits', 9000, 1000), -1400),
+    (3000, BatteryCommand('limits', 9000, 300), -450)])
 def test_a_battery_that_does_not_follow_its_power_is_reported(house, command, forced):
     # Whether 0 W means a battery at rest is only checked here, on the measured power.
     with controlled(solar=0, house=house) as (driver, server, advance):
@@ -470,7 +600,8 @@ def test_a_battery_that_does_not_follow_its_power_is_reported(house, command, fo
         driver.apply(command, {})
 
 
-@pytest.mark.parametrize('command,forced', [(HOLD, -90), (HOLD, 90), (BatteryCommand('limits', 9000, 1000), -1290),
+@pytest.mark.parametrize('command,forced', [(HOLD, -90), (HOLD, 90), (BatteryCommand('limits', 9000, 1000), -1090),
+                                            (BatteryCommand('limits', 9000, 2500), -2740),
                                             (BatteryCommand('limits', 9000, 1000), 0)])
 def test_a_battery_power_near_or_below_its_limit_is_no_failure(command, forced):
     with controlled(solar=0, house=3000) as (driver, server, advance):
@@ -541,20 +672,27 @@ def test_without_consent_to_grid_charging_a_planned_one_is_declined_without_writ
         assert not server.writes
 
 
-@pytest.mark.parametrize('soc,forced,seconds', [(50, 0, plugin.START_S), (50, -800, plugin.EFFECT_S), (96, 0, None)],
-                         ids=['idle', 'discharges', 'nearly full'])
-def test_a_charge_without_effect_is_given_up(soc, forced, seconds):
+@pytest.mark.parametrize('charge,soc,forced,seconds', [
+    (4000, 50, 0, plugin.START_S), (4000, 50, -800, plugin.EFFECT_S), (4000, 96, -200, plugin.EFFECT_S),
+    (200, 50, 0, plugin.START_S), (200, 50, 400, plugin.EFFECT_S), (1500, 50, 4000, plugin.EFFECT_S),
+    (4000, 50, 4350, plugin.EFFECT_S), (4000, 96, 0, None), (100, 50, 60, None), (4000, 50, 1000, None)],
+    ids=['idle', 'discharges', 'discharges nearly full', 'little idle', 'little not lowered', 'not lowered',
+         'a little too much', 'nearly full', 'little', 'less than asked for'])
+def test_a_charge_without_effect_is_given_up(charge, soc, forced, seconds):
+    command = BatteryCommand('grid_charge', charge)
     with controlled({40083: soc}, solar=0, house=800) as (driver, server, advance):
-        driver.apply(CHARGE, {})
+        driver.apply(command, {})
         server.forced = forced
         if seconds is None:
-            run(driver, server, advance, CHARGE, 2 * plugin.START_S)
+            run(driver, server, advance, command, 2 * plugin.START_S)
             return
-        run(driver, server, advance, CHARGE, seconds)
+        run(driver, server, advance, command, seconds)
         advance(CYCLE_S)
         with pytest.raises(GridChargeUnavailable):
-            driver.apply(CHARGE, {})
-        assert server.writes[-1] == ENDED[0] and server.setpoint is None and not driver.grid_charge_available
+            driver.apply(command, {})
+        assert not driver.grid_charge_available
+        # Control holds the charge instead.
+        assert sent(server, driver, HOLD) == power(0)
 
 
 @pytest.mark.parametrize('code,final', [(3, True), (4, True), (6, False)])
@@ -607,21 +745,64 @@ def test_a_refused_change_waits_while_the_power_before_keeps_the_limits(code):
             driver.apply(HOLD, {})
 
 
-@pytest.mark.parametrize('end', [FREE, None], ids=['wider limits', 'charge without effect'])
-def test_where_the_end_is_refused_the_power_lapses_by_itself(end):
+@pytest.mark.parametrize('code', [3, 4, 6])
+@pytest.mark.parametrize('before', [HOLD, CHARGE])
+def test_where_the_end_is_refused_the_power_follows_the_need_instead(before, code):
     with controlled(solar=0, house=800) as (driver, server, advance):
-        driver.apply(HOLD if end else CHARGE, {})
-        server.errors[STOP] = 4
-        if end:
-            run(driver, server, advance, end, 120)
-        else:
-            server.forced = -800
-            run(driver, server, advance, CHARGE, plugin.EFFECT_S)
+        driver.apply(before, {})
+        server.errors[STOP] = code
+        run(driver, server, advance, FREE, plugin.END_S + CYCLE_S)
+        assert server.battery == -800 and server.setpoint == -800
+        server.errors.clear()
+        assert sent(server, driver, FREE) == ENDED
+
+
+@pytest.mark.parametrize('command', [FREE, HOLD, BatteryCommand('limits', 9000, 1000)])
+def test_a_charge_that_cannot_be_ended_is_not_reported_as_ended(command):
+    with controlled(solar=0, house=800) as (driver, server, advance):
+        driver.apply(CHARGE, {})
+        server.errors.update({STOP: 4, SETPOINT: 4})
+        advance(CYCLE_S)
+        with pytest.raises(ModbusError) as failure:
+            driver.apply(command, {})
+        assert failure.value.reason == 'rejected' and server.battery == 4000
+
+
+def test_a_refused_power_is_reported_when_the_one_before_would_feed_the_grid():
+    limit = BatteryCommand('limits', 9000, 1000)
+    with controlled(solar=0, house=3000) as (driver, server, advance):
+        driver.apply(limit, {})
+        server.errors[SETPOINT] = 4
+        for house, refused in ((3000, False), (970, False), (300, True)):
+            server.house = house
             advance(CYCLE_S)
-            with pytest.raises(GridChargeUnavailable):
-                driver.apply(CHARGE, {})
-            advance(plugin.EXPIRY_S)
-        assert server.setpoint is None and server.battery == -800
+            if not refused:
+                driver.apply(limit, {})
+                continue
+            with pytest.raises(ModbusError):
+                driver.apply(limit, {})
+
+
+def test_after_an_end_without_an_answer_nothing_else_is_sent_in_the_same_cycle():
+    with controlled(solar=3000) as (driver, server, _):
+        driver.apply(CHARGE, {})
+        server.errors[STOP] = 'lost'
+        server.writes.clear()
+        with pytest.raises(OSError) as failure:
+            driver.apply(HOLD, {})
+        assert brief_device_failure(failure.value) and {*server.writes} == {*ENDED}
+
+
+def test_a_refused_change_of_a_charge_leaves_it_a_charge():
+    with controlled(solar=0, house=800) as (driver, server, advance):
+        driver.apply(CHARGE, {})
+        server.errors[SETPOINT] = 4
+        with pytest.raises(ModbusError):
+            driver.apply(HOLD, {})
+        server.errors.clear()
+        server.solar = 3000
+        advance(CYCLE_S)
+        assert sent(server, driver, HOLD) == ENDED
 
 
 def test_a_release_the_device_refuses_stays_unconfirmed_until_the_power_has_lapsed():

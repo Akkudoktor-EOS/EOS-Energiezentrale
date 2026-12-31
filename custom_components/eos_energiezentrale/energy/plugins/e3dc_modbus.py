@@ -31,15 +31,18 @@ SETPOINT, STOP = 40197, 40199
 ALLOWED, ALLOWED_COUNT, CAPACITY = 40202, 8, 40208
 # Names of the settings in the write monitor.
 SETTINGS = {SETPOINT:'power_setpoint',STOP:'power_setpoint_active'}
-# Backup status: 1 active, 2 not active. 0 (none), 3 (not available) and 4 (its switch is off) say nothing about the
-# grid; then the last one of these two stays valid, backup operation with the time it was reported at.
-SUPPLIES = {1:'backup',2:'grid'}
+# Backup status: 1 active, 2 not active. 3 (not available) and 4 (its switch is off) say nothing about the grid; then
+# the last one of these two stays valid, backup operation with the time it was reported at. 0 is a device without
+# backup power, or an empty answer once it has reported one: like an unknown value it keeps nothing valid.
+SUPPLIES, SILENT = {1:'backup',2:'grid'}, (3,4)
+# More than any device can move: such a measurement is none.
+MOST_W = 1000000
 ILLEGAL_FUNCTION, REFUSED = 1, (3, 4)
 
 # E3/DC allows ten requests per second.
 PAUSE_S = .1
 # The device drops a battery power after EXPIRY_S; it may have received it a little later than it was sent.
-# Control runs every 5 s, so every second cycle repeats it.
+# Control runs every 3 to 11 s, so it is repeated after 8 to 16 s: once may fail.
 EXPIRY_S, LAPSED_S, RENEW_S = 30, 40, 8
 # Smaller changes of the battery power wait for the next repetition.
 STEP_W = 100
@@ -47,22 +50,27 @@ STEP_W = 100
 # END_MARGIN_W within the limits for END_S.
 TOLERANCE_W = 50
 END_MARGIN_W, END_S = 200, 30
-# The battery power has to follow: at rest within IDLE_W, else within EFFECT_MARGIN_W. The device may show its
+# The battery power has to follow within a tenth, at least IDLE_W and at most EFFECT_MARGIN_W. The device may show its
 # measurements up to a minute late, so all of these times are longer than that.
-IDLE_W, EFFECT_MARGIN_W, EFFECT_S = 100, 300, 120
+IDLE_W, EFFECT_MARGIN_W, EFFECT_S, SHOWN_S = 100, 300, 120, 90
 # A charge from the grid without effect is given up, tried again after a pause, but only this often in a row.
 START_S, RETRY_S, ATTEMPTS = 180, 900, 3
 FULL_SOC = 95
 # Something else drives the battery: it charges from or discharges into the grid by itself for this long.
 # A nearly empty battery may charge from the grid to protect itself. An own charge from before a restart lapses
-# after EXPIRY_S and is shown a minute longer.
-FOREIGN_W, FOREIGN_S, LOW_SOC = 300, 180, 10
+# after EXPIRY_S and is shown a minute longer. Without a look at the battery for GAP_S the time starts anew.
+FOREIGN_W, FOREIGN_S, LOW_SOC, GAP_S = 300, 180, 10, 60
 
 
 def s32(words,address,start):
     """A signed value of a block that begins at register ``start``, low word first."""
     value=words[address-start] | words[address-start+1]<<16
     return value-(1<<32) if value>>31 else value
+
+
+def margin(watts):
+    """How far the battery power may be from the one it was set to."""
+    return min(EFFECT_MARGIN_W,max(IDLE_W,abs(watts)/10))
 
 
 class Flow(NamedTuple):
@@ -84,14 +92,14 @@ class E3dcConnection(ModbusDevice):
 
     def identify(self):
         words=self.optional(self.holdings,IDENTITY,1,'identity')
-        if words==[0]: self.fail('identity',IDENTITY,'Empty identification','invalid_response')
+        if words==[0]: self.unread('identity',IDENTITY)
         if words!=[E3DC]:
             self.fail('identity',IDENTITY,'Expected an E3/DC power station with the protocol E3DC','device_identity')
 
     def flow(self):
         self.identity()
         data=self.holdings(TELEMETRY,TELEMETRY_COUNT,'telemetry')
-        if not any(data): self.fail('telemetry',TELEMETRY,'Empty measurements','invalid_response',TELEMETRY_COUNT)
+        if not any(data): self.unread('telemetry',TELEMETRY,TELEMETRY_COUNT)
         powers=(s32(data,address,TELEMETRY) for address in (PV,BATTERY,HOUSE,GRID,FEEDERS))
         return Flow(*powers,data[LEVEL-TELEMETRY],data[BACKUP-TELEMETRY])
 
@@ -134,16 +142,18 @@ class E3dcModbus(BatteryDriver):
         # Grid charging is declared, so that a planned one holds the charge instead of ending control.
         self.features=BatteryFeatures(self.enabled,self.enabled,self.enabled)
         self.grid_charge=self.enabled and values['grid_charge_supported']
-        # The battery power sent last (charging positive), when, and whether the device has acknowledged it;
-        # None: it regulates itself. ``charging``: the last one was a charge from the grid, no limit.
-        self.setpoint=self.sent_at=None
+        # The battery power that may be in effect (charging positive), when it was sent, and whether the device has
+        # acknowledged it; None: it regulates itself, since ``ended_at`` if this plugin has set one before.
+        # ``charging``: it is a charge from the grid, no limit.
+        self.setpoint=self.sent_at=self.ended_at=None
         self.confirmed=self.charging=False
         # What supplies the house, as far as the device has said it, and when.
         self.supply=self.supply_at=None
         # Since when the need has been within the limits, and since when the battery has not followed.
         self.free_since=None
         self.deviation=None
-        self.foreign_since=None
+        # Since when something else drives it, and when that was looked at last.
+        self.foreign_since=self.watched_at=None
         self.failures=0
         self.retry_at=None
 
@@ -173,11 +183,11 @@ class E3dcModbus(BatteryDriver):
         connection.problems.clear()
         flow=self._flow()
         soc=bounded(flow.soc,0,100)
-        watts=bounded(flow.battery,-1000000,1000000)
-        house,grid=bounded(flow.house,0,1000000),bounded(flow.grid,-1000000,1000000)
+        watts=bounded(flow.battery,-MOST_W,MOST_W)
+        house,grid=bounded(flow.house,0,MOST_W),bounded(flow.grid,-MOST_W,MOST_W)
         # Generation of additional feeders is negative in the device; what they draw at night is no PV power.
         # The sign of its AC power is not documented: that is what the house does not take from the grid.
-        values={'solar':bounded(flow.solar+max(0,-flow.feeders),0,1000000),
+        values={'solar':bounded(flow.solar+max(0,-flow.feeders),0,MOST_W),
                 'inverter_ac':None if None in (house,grid) else house-grid}
         if connection.grid: values.update(grid=grid,house_total=house)
         for key,address in (('solar',PV),('inverter_ac',HOUSE),('grid',GRID),('house_total',HOUSE)):
@@ -187,7 +197,7 @@ class E3dcModbus(BatteryDriver):
             for key in ('battery_charge','battery_discharge'): connection.problem(key,BATTERY,2,reason='out_of_range')
         measurements={key:Measurement(value,now if value is not None else None) for key,value in values.items()}
         stamp=now if watts is not None else None
-        if self.supply=='grid' or flow.backup in SUPPLIES: self.supply_at=now
+        if flow.backup in SUPPLIES or self.supply=='grid' and flow.backup in SILENT: self.supply_at=now
         supply=None if self.supply is None else PowerSupplyReading(self.supply,self.supply_at)
         return BatteryReading(soc,None if watts is None else max(0,watts),None if watts is None else max(0,-watts),
                               now if soc is not None else None,stamp,stamp,measurements,supply)
@@ -210,19 +220,22 @@ class E3dcModbus(BatteryDriver):
 
     def _watch(self,flow):
         """Note since when the battery has not followed the battery power, or something else drives it."""
+        now=monotonic()
+        if self.watched_at is not None and now-self.watched_at>=GAP_S: self.foreign_since=None
+        self.watched_at=now
         kind,target=None,self.setpoint
         if target is not None:
-            margin=EFFECT_MARGIN_W if abs(target)>=EFFECT_MARGIN_W else IDLE_W
-            if not min(0,target)-margin<=flow.battery<=max(0,target)+margin: kind='excess'
-            elif self.charging and flow.battery>=IDLE_W: self.failures=0
+            low,high=min(0,target),max(0,target)
+            if not low-margin(low)<=flow.battery<=high+margin(high): kind='excess'
+            elif self.charging and flow.battery>=min(IDLE_W,target/2): self.failures=0
             # A nearly full battery takes little power; that is no failure.
-            elif self.charging and target>=EFFECT_MARGIN_W and flow.soc<FULL_SOC: kind='idle'
+            elif self.charging and flow.soc<FULL_SOC: kind='idle'
         if kind is None: self.deviation=None
-        elif self.deviation is None or self.deviation[0]!=kind: self.deviation=(kind,monotonic())
+        elif self.deviation is None or self.deviation[0]!=kind: self.deviation=(kind,now)
         # On its own the device never moves energy between battery and grid.
         both=min(flow.battery,flow.grid) if flow.battery>0 else min(-flow.battery,-flow.grid)
         if target is not None or both<FOREIGN_W or flow.soc<LOW_SOC: self.foreign_since=None
-        elif self.foreign_since is None: self.foreign_since=monotonic()
+        elif self.foreign_since is None: self.foreign_since=now
 
     def _deviates(self,kind,seconds):
         """True when the battery power has not followed for this long."""
@@ -230,40 +243,46 @@ class E3dcModbus(BatteryDriver):
 
     def _command(self,watts,*,charging=False):
         """Set the battery power and keep it alive; ``charging`` from the grid or to keep a limit."""
-        if charging!=self.charging: self.charging,self.deviation=charging,None
         now=monotonic()
-        # A charge is lowered at once: the limit of the grid connection may be the reason.
+        # A charge is lowered at once: the limit of the grid connection or less sun may be the reason.
         if self.confirmed and now-self.sent_at<RENEW_S and (watts==self.setpoint or (
                 abs(watts-self.setpoint)<STEP_W and 0 not in (watts,self.setpoint)
-                and not (charging and watts<self.setpoint))): return
+                and not 0<watts<self.setpoint)): return
         connection=self.connection
         if self.setpoint is None and connection.optional(connection.holdings,STOP,1,'remote_control') is None:
             connection.unsupported()
-        before=self.setpoint,self.sent_at
+        before=self.setpoint,self.sent_at,self.charging
+        if charging!=self.charging: self.charging,self.deviation=charging,None
         # From here on the device may follow, even if its answer gets lost.
         self.setpoint,self.sent_at,self.confirmed=watts,now,False
         try: connection.command(watts)
         except ModbusError as error:
             if error.exception_code is None: raise
-            self.setpoint,self.sent_at=before
+            # The one before stays in effect until it lapses.
+            self.setpoint,self.sent_at,self.charging=before
             if error.exception_code in (ILLEGAL_FUNCTION,ILLEGAL_ADDRESS): connection.unsupported()
             raise
         self.confirmed=True
 
     def _end(self):
         """Let the device regulate itself again; a battery power that has lapsed needs no command."""
-        if self.setpoint is not None and monotonic()-self.sent_at<LAPSED_S:
-            # From here on the device may have ended it, even if its answer gets lost.
-            self.confirmed=False
-            self.connection.send(STOP,1,'remote_control')
+        if self.setpoint is not None:
+            if monotonic()-self.sent_at<LAPSED_S:
+                self.connection.identity()
+                # From here on the device may have ended it, even if its answer gets lost.
+                self.confirmed=False
+                self.connection.send(STOP,1,'remote_control')
+            self.ended_at=min(monotonic(),self.sent_at+LAPSED_S)
         self.setpoint=self.sent_at=self.free_since=None
         self.confirmed=False
 
     def _leave(self):
-        """Like ``_end`` while control goes on: where the device refuses that, the battery power lapses by itself."""
+        """Like ``_end`` while control goes on; False where the device refuses that and needs another battery power."""
         try: self._end()
         except ModbusError as error:
             if error.exception_code is None: raise
+            return False
+        return True
 
     def _give_up_charging(self,message):
         """Control holds the charge instead until the next attempt, or until the integration is reloaded."""
@@ -273,16 +292,19 @@ class E3dcModbus(BatteryDriver):
         raise GridChargeUnavailable(message)
 
     def _charge(self,watts):
-        """Charge the battery with ``watts``, from PV first and the rest from the grid."""
+        """Charge the battery with ``watts``, from PV first and the rest from the grid.
+
+        After a refusal control holds the charge in the same cycle, which ends a charge that is still running."""
+        # An own charge that has just ended may still be shown.
+        if self.foreign_since is not None and (self.ended_at is None or monotonic()-self.ended_at>=SHOWN_S):
+            raise GridChargeUnavailable('Something else charges or discharges the battery')
         if self.charging and (self._deviates('idle',START_S) or self._deviates('excess',EFFECT_S)):
-            self._leave()
             self._give_up_charging('The battery does not follow the charging command')
         try:
             allowed=self.connection.allowed()
             self._command(watts if allowed is None else min(watts,allowed[0]),charging=True)
         except ModbusError as error:
             if error.exception_code not in REFUSED: raise
-            self._leave()
             self._give_up_charging('The device refuses the charging power')
 
     def _limit(self,flow,incoming,outgoing,surplus):
@@ -295,12 +317,14 @@ class E3dcModbus(BatteryDriver):
             free=(-outgoing+END_MARGIN_W<=surplus<=incoming-END_MARGIN_W
                   or allowed is not None and incoming>=allowed[0] and outgoing>=allowed[1])
             self.free_since=(self.free_since or now) if free else None
-            if free and (self.charging or now-self.free_since>=END_S): return self._leave()
+            if free and (self.charging or now-self.free_since>=END_S) and self._leave(): return
         before=self.setpoint
         try: self._command(max(-outgoing,min(incoming,round(surplus))))
         except ModbusError as error:
-            # As long as the power before is in effect and keeps the limits as well, the next cycle tries again.
+            # The next cycle tries again as long as the power before is in effect, keeps the limits as well and moves
+            # nothing between battery and grid.
             if (error.exception_code not in REFUSED or before is None or not -outgoing<=before<=incoming
+                    or not min(0,surplus)-TOLERANCE_W<=before<=max(0,surplus)+TOLERANCE_W
                     or now-self.sent_at>=EXPIRY_S): raise
         if self._deviates('excess',EFFECT_S):
             self.connection.fail('power_setpoint',BATTERY,'The battery does not follow its power','readback_mismatch',2)
@@ -314,6 +338,9 @@ class E3dcModbus(BatteryDriver):
             # Refused or answered with zeros, e.g. by a busy device: nothing was sent, the last command stays.
             if error.reason not in ('rejected','invalid_response'): raise
             raise DeviceReadError('The device gives no measurements') from error
+        # One impossible value makes the others doubtful as well; an own battery power lapses if that lasts.
+        if None in (bounded(flow.battery,-MOST_W,MOST_W),bounded(flow.grid,-MOST_W,MOST_W),bounded(flow.soc,0,100)):
+            self.connection.unread('telemetry',TELEMETRY,TELEMETRY_COUNT)
         # Without the grid the device alone supplies the house; control pauses with the next reading.
         if self.supply=='backup': return self._end()
         if self.setpoint is not None and monotonic()-self.sent_at>=LAPSED_S: self._end()
