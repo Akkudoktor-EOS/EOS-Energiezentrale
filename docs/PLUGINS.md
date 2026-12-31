@@ -119,7 +119,8 @@ kein Notstromnachweis.
 - **Victron GX direkt:** Register 826 (`/Ac/ActiveIn/Source`) liefert
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
-- **Growatt SPH:** Betriebszustand 7 oder 8 (Input 1000) gilt als Notstrombetrieb, jeder andere als Netzbetrieb.
+- **Growatt SPH:** Der Betriebszustand (Input 1000) meldet Netzbetrieb (5 und 6) oder Notstrom (7 und 8). Andere
+  Zustände wie Warten oder Störung sagen dazu nichts aus; dann gilt die letzte Meldung weiter.
 - **Andere Systeme oder explizite Quelle:** Unter **Messwerte des Hauses** kann ein
   optionaler Notstromstatus aus `binary_sensor` oder `sensor` gewählt werden.
   Die Felder für aktiven/inaktiven Zustand legen die Zuordnung fest
@@ -604,13 +605,14 @@ Speicher aus der Home-Assistant-Integration `growatt_server` (Cloud) bietet die 
 | Netzleistung | 1021 (Bezug) minus 1029 (Einspeisung) |
 | Hausverbrauch | 1037 |
 | AC-Leistung | Hausverbrauch plus Einspeisung minus Bezug |
-| Betriebszustand | 1000; 7 und 8 gelten als Notstrombetrieb |
+| Betriebszustand | 1000; 5 und 6 gelten als Netzbetrieb, 7 und 8 als Notstrombetrieb |
 
 - Growatt verlangt mindestens 850 ms Pause zwischen zwei Anfragen. Das Plugin hält sie ein und braucht je Abruf nur
   zwei Anfragen; Akku, Netz und Haus stammen aus derselben.
 - Sind Bezug, Einspeisung und Hausverbrauch alle genau 0, geht das Plugin von einem fehlenden Zähler aus. Dann sind
   Netz-, Haus- und AC-Leistung unbekannt und nicht 0 W. Ebenso fehlen Ladestand und Akkuleistung, wenn Ladestand und
   Akkuspannung (1013) beide 0 sind.
+- Meldet das Gerät Laden und Entladen zugleich, je ab 100 W, ist die Richtung unklar und die Akkuleistung fehlt.
 - Das Vorzeichen der AC-Leistung (35 und 36) beim Laden aus dem Netz ist nicht dokumentiert. Das Plugin rechnet sie
   deshalb aus der Hausbilanz.
 
@@ -630,6 +632,8 @@ Growatt kennt für den Eigenverbrauch keine Lade- und Entladegrenze, nur eine fe
 - Eine neue Vorgabe braucht mit den Pausen, die Growatt verlangt, 2 bis 5 Sekunden, die erste nach dem
   Einschalten rund 10.
 - Prozentwerte rundet das Plugin ab: Eine Grenze unter 1 % der größten Leistung heißt Ruhe.
+- Änderungen unter 100 W warten bis zur nächsten Erneuerung (alle 2 Minuten). Eine kleinere Leistung beim Netzladen
+  sendet das Plugin sofort.
 - Lehnt das Gerät eine Leistung ab, gilt die größte, die es bisher angenommen hat, sonst ruht der Akku. Beim
   nächsten Regeltakt versucht das Plugin es erneut, nach jeder weiteren Ablehnung etwas später, höchstens nach 60 s.
   Nimmt das Gerät auch die Ruhe nicht an, schaltet sich die Steuerung ab.
@@ -638,9 +642,11 @@ Growatt kennt für den Eigenverbrauch keine Lade- und Entladegrenze, nur eine fe
   Netzladen 180 s lang nicht (unter 95 % Ladestand, Sollwert ab 300 W), gilt der Versuch als fehlgeschlagen: Die
   Steuerung hält dann den Ladestand und meldet das. Ein neuer Versuch folgt nach 15 Minuten, nach drei Fehlschlägen
   in Folge erst nach dem Neuladen der Integration.
-- Alle 2 Minuten sieht das Plugin nach, ob das Gerät den Befehl noch hat und ob eine andere Steuerung den Akku führt
-  (`forcible_foreign`). Einen verlorenen Befehl sendet es erneut, beim dritten Mal innerhalb einer Stunde gibt es
-  auf. Dasselbe gilt, wenn das Gerät die Dauer nicht übernommen hat und der Befehl kein Ende hätte.
+- Ob eine andere Steuerung den Akku führt, prüft das Plugin vor jeder neuen Vorgabe und sonst alle 2 Minuten. Zeigt
+  das Gerät eine fremde Leistung oder Dauer, schreibt es nichts mehr und meldet `forcible_foreign`. Während eines
+  Befehls geht das erst 6 Minuten nach dem Start der Integration.
+- Alle 2 Minuten sieht das Plugin außerdem nach, ob das Gerät den Befehl noch hat. Einen verlorenen Befehl sendet es
+  erneut, beim dritten Mal innerhalb einer Stunde gibt es auf (`readback_mismatch`). Dasselbe gilt, wenn das Gerät die Dauer nicht übernommen hat und der Befehl kein Ende hätte.
 - Einen eigenen Befehl erkennt es an der Dauer von 6 Minuten, etwa wenn das Gateway eine neue Adresse bekommen hat;
   den übernimmt es, und die Freigabe beendet ihn. Hat inzwischen ein anderes Programm mit längerer Dauer übernommen,
   lässt die Freigabe alles, wie es ist.

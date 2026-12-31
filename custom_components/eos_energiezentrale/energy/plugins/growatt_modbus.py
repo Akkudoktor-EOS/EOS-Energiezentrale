@@ -42,12 +42,15 @@ SETTINGS = {AUTHORITY:'remote_mode',REMOTE:'power_setpoint_active',DURATION:'rat
             GRID_CHARGING:'grid_charging'}
 # Kept in permanent memory; Growatt marks the other three as "Not storage".
 STORED = (GRID_CHARGING,AUTHORITY)
+# Greatest value of each of them.
+GREATEST = {GRID_CHARGING:2,AUTHORITY:1}
 # Input registers. Powers are numbers of 32 bits in 0.1 W, high word first, and never negative.
 PV_POWER = 1
 STATE, DISCHARGE, CHARGE, VOLTAGE, LEVEL, IMPORT, EXPORT, HOUSE = 1000, 1009, 1011, 1013, 1014, 1021, 1029, 1037
 COUNT = HOUSE+2-STATE
-# Working modes in which the house runs without the grid: with PV and battery, with the battery alone.
-OFF_GRID = (7,8)
+# Working modes with the grid and without it, each with PV and battery or with the battery alone. The others, e.g.
+# waiting or a fault, do not tell.
+SUPPLY = {5:'grid',6:'grid',7:'backup',8:'backup'}
 # Growatt asks for at least 850 ms between two requests.
 PAUSE_S = .85
 # No inverter of this series is anywhere near; a greater number is no power.
@@ -97,7 +100,6 @@ def difference(first,second):
 
 class Flow(NamedTuple):
     """One reading in W; charging the battery and import from the grid are positive, None is unknown."""
-    state: int
     soc: int | None
     battery: float | None
     grid: float | None
@@ -116,6 +118,8 @@ class Command(NamedTuple):
 class GrowattConnection(ModbusDevice):
     def __init__(self,values):
         super().__init__(values,pause=PAUSE_S)
+        # What the device last said about the grid.
+        self.supply=None
         self.protocol=None
         self.unanswered=0
 
@@ -136,15 +140,18 @@ class GrowattConnection(ModbusDevice):
         self.identity()
         block=self.inputs(STATE,COUNT,'battery')
         if not any(block): self.unread('battery',STATE,COUNT)
+        self.supply=SUPPLY.get(block[0],self.supply)
         discharge,charge,bought,sold,house=(
             power(block,register-STATE) for register in (DISCHARGE,CHARGE,IMPORT,EXPORT,HOUSE))
         soc,battery=block[LEVEL-STATE],difference(charge,discharge)
+        # Both at once: the direction is not known.
+        if battery is not None and min(charge,discharge)>=IDLE_W: battery=None
         # Without a battery both are 0; an empty one still has a voltage.
         if not soc and not block[VOLTAGE-STATE]: soc=battery=None
         elif soc>100: soc=None
         # A house always takes some power. Nothing at all means that the inverter has no meter.
         grid=difference(bought,sold) if bought or sold or house else None
-        return Flow(block[0],soc,battery,grid,house if grid is not None else None)
+        return Flow(soc,battery,grid,house if grid is not None else None)
 
     def read(self,now):
         self.diagnostics['failure']=None
@@ -236,6 +243,8 @@ class GrowattModbus(BatteryDriver):
         self.active=self.charging=False
         self.setpoint=None
         self.percents=[]
+        # The command the device showed before the first of them.
+        self.before=None
         self.renewed_at=self.ended_at=self.checked_at=None
         # Since when the need has been within the limits, and since when the battery has not followed.
         self.free_since=self.deviation=self.watched_at=None
@@ -283,8 +292,8 @@ class GrowattModbus(BatteryDriver):
         charge=max(0,battery) if battery is not None else None
         discharge=max(0,-battery) if battery is not None else None
         stamp=now if battery is not None else None
-        return BatteryReading(soc,charge,discharge,now if soc is not None else None,stamp,stamp,measurements,
-                              PowerSupplyReading('backup' if flow.state in OFF_GRID else 'grid',now))
+        supply=PowerSupplyReading(self.connection.supply,now) if self.connection.supply else None
+        return BatteryReading(soc,charge,discharge,now if soc is not None else None,stamp,stamp,measurements,supply)
 
     def power_limits(self,states):
         """The device names none, so these are the ones of the user."""
@@ -334,8 +343,11 @@ class GrowattModbus(BatteryDriver):
         elif held and name not in held: self.hold_limits(True,{**held,name:value})
 
     def _present(self,address):
-        """A stored switch; asked for when it is not known."""
-        if self._known(address) is None: self.shown[address]=self.connection.setting(address)
+        """A stored switch; asked for when it is not known, and twice before it is taken for off."""
+        if self._known(address) is None:
+            value=self.connection.setting(address) or self.connection.setting(address)
+            if value>GREATEST[address]: self.connection.unread(SETTINGS[address],address)
+            self.shown[address]=value
         return self._known(address)
 
     def _switch(self,address,value):
@@ -364,10 +376,14 @@ class GrowattModbus(BatteryDriver):
         percent=min(100,floor(100*abs(watts)/rating))*(1 if watts>0 else -1)
         target=percent*rating/100
         if charging!=self.charging: self.charging,self.deviation=charging,None
+        # The import limit may be what asks for a smaller charge: that never waits.
         elif self.renewed_at is not None and now-self.renewed_at<RENEW_S and (target==self.setpoint or (
-                abs(target-self.setpoint)<STEP_W and 0 not in (target,self.setpoint))): return
+                abs(target-self.setpoint)<STEP_W and 0 not in (target,self.setpoint)
+                and not (charging and target<self.setpoint))): return
         complete=self.renewed_at is None or now-self.renewed_at>=RENEW_S
-        if complete and self.renewed_at is not None: self._check_kept()
+        # Whether something else drives the battery must not be known from before.
+        if not self.active: self._check_ready(FRESH_S)
+        elif self.renewed_at is not None: self._check_kept(complete)
         self._switch(AUTHORITY,1)
         # Only a charge may take power from the grid. Without charging the switch has no effect and stays.
         if charging: self._switch(GRID_CHARGING,self._present(GRID_CHARGING) or 1)
@@ -385,7 +401,7 @@ class GrowattModbus(BatteryDriver):
                 self.setpoint,self.renewed_at=before
             raise
         if complete:
-            if self._acknowledged(REMOTE)!=1 and not self.unseen: self.unseen,self.begun_at=True,now
+            if self._acknowledged(REMOTE)!=1: self.unseen,self.begun_at=True,now
             self._set(REMOTE,1)
         self.setpoint,self.renewed_at=target,now if complete else before[1]
 
@@ -399,21 +415,35 @@ class GrowattModbus(BatteryDriver):
             self.seen_at=max([self.seen_at,*[moment for moment,percent in self.percents if percent==shown.percent][:1]])
         return shown
 
-    def _check_kept(self):
+    def _overtaken(self,shown):
+        """Whether the device goes on showing an earlier power; fails when it is that of another control."""
+        now,before=monotonic(),self.before
+        while len(self.percents)>1 and now-self.percents[1][0]>=LOST_S: del self.percents[0]
+        if not shown.remote: return False
+        moments,percents=zip(*self.percents)
+        # When each of them was replaced by the next one; the last one is still in effect.
+        replaced=dict(zip((before.percent,*percents),(*moments,now)))
+        if ((shown.percent not in replaced or shown.minutes>DURATION_MIN and shown.minutes!=before.minutes)
+                # From before a restart: not known.
+                and now-self.started_at>=SETTLE_S):
+            self.connection.fail('power_setpoint',POWER,'The battery is driven by another control','forcible_foreign')
+        return now-replaced.get(shown.percent,now)>=SETTLE_S
+
+    def _check_kept(self,complete):
         """Look whether the device still has the command; give up when it repeatedly has not."""
-        now,shown=monotonic(),self._shown()
-        # The last percentage, and the ones before that the device may still show.
-        while len(self.percents)>1 and now-self.percents[1][0]>=SETTLE_S: del self.percents[0]
-        other=shown.remote and shown.percent not in [percent for _,percent in self.percents]
+        shown=self._shown()
+        overtaken=self._overtaken(shown)
+        # The rest is looked at with each renewal.
+        if not complete: return
+        now=monotonic()
         switches={GRID_CHARGING:shown.grid_charging,AUTHORITY:self.connection.setting(AUTHORITY)}
         lost=[address for address,value in switches.items()
               if self._known(address) not in (None,value) and self._due(address)]
-        late=self.unseen and now-self.begun_at<SETTLE_S
+        late=now-self.begun_at<SETTLE_S
         # With another duration the command would not end on its own in time, or never.
-        if not other and (shown.remote and 0<shown.minutes<=DURATION_MIN or late) and not lost: return
+        if not overtaken and (shown.remote and 0<shown.minutes<=DURATION_MIN or late) and not lost: return
         if not self._may_repeat():
-            self.connection.fail('power_setpoint',POWER,'The device does not keep the command',
-                                 'forcible_foreign' if other else 'readback_mismatch')
+            self.connection.fail('power_setpoint',POWER,'The device does not keep the command','readback_mismatch')
         for address in lost: self._forget(address)
         # Sent again, the command gets its time again.
         self.deviation=None
@@ -435,14 +465,17 @@ class GrowattModbus(BatteryDriver):
     def _own(self,shown):
         """Whether a command the device shows is, or may be, one of this plugin; others last longer."""
         return (shown.minutes==DURATION_MIN or bool(self.limits_held) and shown.minutes<DURATION_MIN
-                or shown.percent in [percent for _,percent in self.percents])
+                or not self.released and shown.percent in [percent for _,percent in self.percents])
 
-    def _check_ready(self):
+    def _check_ready(self,max_age):
         """Without a command: whether the device takes one, and whether something else drives the battery."""
         now,connection=monotonic(),self.connection
-        if self.active or self.checked_at is not None and now-self.checked_at<RENEW_S: return
+        if self.active or self.checked_at is not None and now-self.checked_at<max_age: return
         version=connection.version()
-        shown=connection.command()
+        self.before=shown=connection.command()
+        if self._due(GRID_CHARGING) and shown.grid_charging!=self._known(GRID_CHARGING):
+            # Maybe switched by the user meanwhile.
+            self._forget(GRID_CHARGING)
         if shown.remote:
             # The device may still show the last command, or it did not end it. The switch is not stored, so it is
             # written again now and then.
@@ -461,7 +494,7 @@ class GrowattModbus(BatteryDriver):
         if (shown.periods or connection.setting(PRIORITY)!=LOAD_FIRST
                 or version>=OUTSIDE_SINCE and connection.setting(OUTSIDE)!=LOAD_FIRST):
             connection.fail('operating_mode',PRIORITY,'The inverter does not serve the house first','storage_mode')
-        self.checked_at=now
+        self.checked_at=monotonic()
 
     def _watch(self,flow):
         """Note since when the battery power has not followed the command."""
@@ -537,12 +570,12 @@ class GrowattModbus(BatteryDriver):
         if self.latest is None or monotonic()-self.latest[0]>FRESH_S: self.latest=(monotonic(),connection.flow())
         flow=self.latest[1]
         # Without the grid the device alone supplies the house; control pauses with the next reading.
-        if flow.state in OFF_GRID: return self._end() if self.active else None
+        if connection.supply=='backup': return self._end() if self.active else None
         # In a group of storages the need is this device's share of the common one.
         surplus=difference(flow.battery,flow.grid) if command.net_demand_w is None else -command.net_demand_w
         if flow.battery is None or surplus is None:
             connection.fail('battery',STATE,'No battery power or no grid meter','telemetry_missing',COUNT)
-        self._check_ready()
+        self._check_ready(RENEW_S)
         self._watch(flow)
         if command.mode=='grid_charge' and command.charge_w>=STEP_W:
             return self._charge(command.charge_w)
@@ -582,7 +615,8 @@ class GrowattModbus(BatteryDriver):
 
     def _end_release(self):
         self._forget_command()
-        for known in (self.sent,self.shown,self.percents,self.behind,self.touched): known.clear()
+        # The powers sent stay known: a late display may go on showing them.
+        for known in (self.sent,self.shown,self.behind,self.touched): known.clear()
         self.checked_at=None
         self.returns=0
         self.released=True
