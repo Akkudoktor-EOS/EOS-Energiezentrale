@@ -163,8 +163,6 @@ class SolisConnection(LateDevice):
         self.supply,self.told=None,False
         # Once found these stay: later zeros may be an answer without content.
         self.two_batteries=self.grouped=self.offered=False
-        # Why the battery values are missing, if they are.
-        self.missing=None
 
     def block(self,registers,stage):
         """Input registers by their number."""
@@ -198,9 +196,7 @@ class SolisConnection(LateDevice):
         if not any(data.values()): self.unread('telemetry',*OUTPUT)
         told=SUPPLY.get(data[STATUS])
         if told: self.supply,self.told=told,True
-        battery=self.block(BATTERY,'telemetry')
-        self.missing='telemetry_missing' if any(battery.values()) else 'invalid_response'
-        data|=battery
+        data|=self.block(BATTERY,'telemetry')
         soc=watts=grid=house=None
         # Without a battery the state of charge is 0. The values of one of two batteries would mislead.
         if data[SOC] and not self.two_batteries:
@@ -408,7 +404,7 @@ class SolisModbus(BatteryDriver):
     def _maximum(self,sample):
         """Greatest charging and discharging power at present."""
         if not sample.rated_w and not any(sample.allowed):
-            self.connection.unread('power_limits',AMPS,2,'power_limits_invalid')
+            self.connection.unread('power_limits',AMPS,2)
         # A full battery reports no charging current; both directions are rated alike then.
         return tuple(max(1,floor(min(watts for watts in (sample.rated_w,own or other) if watts)))
                      for own,other in zip(sample.allowed,reversed(sample.allowed)))
@@ -491,7 +487,7 @@ class SolisModbus(BatteryDriver):
         """Limits for charging and discharging, None where there is nothing to limit."""
         most_charge,most_discharge=self._maximum(sample)
         # A vehicle must not start on a support that will not come.
-        support=min(self._possible(sample)[1],command.discharge_w) if command.mode=='limits' else 0
+        support=self._possible(sample)[1] if command.mode=='limits' else 0
         if support<command.required_discharge_w: raise ValueError('The battery cannot support the vehicle')
         charge=floor(min(most_charge,command.charge_w))
         if command.mode=='grid_charge': return charge,None
@@ -512,7 +508,7 @@ class SolisModbus(BatteryDriver):
         if blocked and charge is not None and charge<STEP_W: return Order(STANDBY,0,switches)
         # The own meter is measured together with the battery and never older than that.
         demand=command.net_demand_w if sample.grid is None else sample.grid-sample.watts
-        if demand is None: raise DeviceReadError('The power at the grid connection is not known')
+        if demand is None: self.connection.unread('grid_power',EXPORT)
         most_charge,most_discharge=self._maximum(sample)
         highest,lowest=most_charge if charge is None else charge,-(most_discharge if discharge is None else discharge)
         return Order(BATTERY_POWER,int(max(lowest,min(highest,-demand))),switches)
@@ -526,8 +522,10 @@ class SolisModbus(BatteryDriver):
         connection.identity()
         self._after_gap()
         sample=connection.recent()
-        # Perhaps only for a moment.
-        if sample.soc is None or sample.watts is None: connection.unread('battery_power',SOC,1,connection.missing)
+        # They may be there again soon, unless there are two batteries.
+        if sample.soc is None or sample.watts is None:
+            reason='telemetry_missing' if connection.two_batteries else 'invalid_response'
+            connection.unread('battery_power',SOC,1,reason)
         if charging and self._takes_nothing(sample): raise GridChargeUnavailable('The battery takes nothing now')
         self._check_effect(charging)
         charge,discharge=self._limits(command,sample)
@@ -661,6 +659,8 @@ class SolisModbus(BatteryDriver):
     def _foreign(self):
         """Refuse to command a battery that something else drives; the release does not end that either."""
         self._anew()
+        # Nothing of this plugin is waited for any more.
+        self.started_at=-inf
         self.ended.clear()
         report_end(self,False)
         self.hold_limits(False)
@@ -706,9 +706,9 @@ class SolisModbus(BatteryDriver):
         """After a restart of Home Assistant or a long gap: True while a remote dispatch from before may still run.
 
         One with an order that this plugin has sent is ended once, however long it has been running: something else
-        may have kept it going. Without the orders sent nobody knows whose it is: it is neither taken over nor ended,
-        as the own ends by itself after its time limit. What then still runs is of another control, as is an order
-        this plugin has not sent.
+        may have kept it going. Without the orders sent, e.g. under a new address, nobody knows whose it is: it is
+        neither taken over nor ended, as the own ends by itself after its time limit. What then still runs is of
+        another control, as is an order this plugin has not sent.
         """
         if self.commands.last is not None: return False
         # Its time counts from here even if the state cannot be read.
@@ -716,7 +716,9 @@ class SolisModbus(BatteryDriver):
         state=self.connection.state()
         former=[(value>>16,value & 0xFFFF) for value in self.held_settings.values()]
         if state!=STOPPED:
-            if self.limits_held is False or state==SCHEDULED: self._foreign()
+            if state==SCHEDULED: self._foreign()
+            # Nothing is remembered, but the time limit may be the one of this plugin.
+            if self.limits_held is False and self.connection.time_limit() not in (None,FAILSAFE_MIN): self._foreign()
             if former and state==RUNNING:
                 values=self._values(state)
                 own=any(order.matches(values) for order in self.orders)

@@ -8,6 +8,7 @@ from math import inf
 from time import monotonic
 
 from ...sdk import DeviceReadError, HardwareAPIError, report_plugin_read
+from ...sdk.failures import DEVICE_FAILURE
 from .modbus_device import ILLEGAL_ADDRESS, ModbusDevice
 from .modbus_tcp import ModbusError
 
@@ -38,8 +39,10 @@ class LateDevice(ModbusDevice):
         try: return super()._request(stage,address,count,action,sends)
         except ModbusError as error:
             if error.exception_code in (None,ILLEGAL_ADDRESS,*PASSING): raise
-            # Even a refusal may be a passing failure of the device; only one that lasts ends the control.
-            raise PassingError(str(error),exception_code=error.exception_code,reason=error.reason) from error
+            # Even a refusal may be a passing failure of the device; only one that lasts ends the control. Where it
+            # fails to read a part of its values, control pauses.
+            reason='invalid_response' if error.exception_code==DEVICE_FAILURE and not sends else error.reason
+            raise PassingError(str(error),exception_code=error.exception_code,reason=reason) from error
         except (TimeoutError,ConnectionError): raise
         except OSError as error:
             # E.g. a host name that cannot be resolved while the router restarts.

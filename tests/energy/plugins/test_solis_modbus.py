@@ -161,7 +161,9 @@ def test_the_direction_of_the_battery_has_a_register_of_its_own():
 def test_nothing_is_commanded_while_the_direction_of_the_battery_is_unclear():
     with controlled() as (driver, server, _):
         server.inputs[33135] = 2
-        assert refusal(driver, HOLD) == 'telemetry_missing' and not server.writes
+        with pytest.raises(DeviceReadError) as failure:
+            driver.apply(HOLD, {})
+        assert pauses_control(failure.value) and not server.writes
 
 
 @pytest.mark.parametrize('word,soc,charge', [(0, None, None), (101, None, 2500), (0xFFFF, None, 2500), (1, 1, 2500)])
@@ -192,9 +194,9 @@ def test_a_grid_power_no_house_can_have_drives_no_command(exported):
         assert watts(value)['grid'] is None and watts(value)['house_total'] is None
         assert value.measurements['grid'].sample is None and value.soc == 50
         assert set(driver._source_problems) == {'grid', 'house_total'}
-        with pytest.raises(DeviceReadError):
+        with pytest.raises(DeviceReadError) as failure:
             driver.apply(LITTLE_CHARGE, {})
-        assert not server.writes
+        assert pauses_control(failure.value) and not server.writes
 
 
 @pytest.mark.parametrize('direction', [0, 1])
@@ -205,7 +207,7 @@ def test_a_battery_power_no_battery_can_have_drives_no_command(direction):
         value = driver.read({}, NOW)
         assert (value.soc, value.charge, value.discharge) == (50, None, None)
         assert set(driver._source_problems) == {'battery_charge', 'battery_discharge'}
-        assert refusal(driver, LITTLE_CHARGE) == 'telemetry_missing' and not server.writes
+        assert refusal(driver, LITTLE_CHARGE) == 'invalid_response' and not server.writes
 
 
 def test_without_a_meter_grid_and_house_are_missing():
@@ -648,9 +650,22 @@ def test_a_battery_that_reports_no_state_is_not_commanded():
     with controlled({33139: 0}) as (driver, server, _):
         with pytest.raises(DeviceReadError) as failure:
             driver.apply(HOLD, {})
-        # Only for a moment this is no reason to end the control.
-        assert failure.value.reason == 'telemetry_missing' and brief_device_failure(failure.value)
-        assert not server.writes
+        # It may be there again soon.
+        assert pauses_control(failure.value) and not server.writes
+
+
+@pytest.mark.parametrize('block', [(4, 34502), (4, 34504)])
+def test_values_the_inverter_fails_to_read_only_pause_the_control(block):
+    with controlled() as (driver, server, _):
+        server.errors[block] = 4
+        with pytest.raises(DeviceReadError) as failure:
+            driver.apply(HOLD, {})
+        assert pauses_control(failure.value) and not server.writes
+        # A command that the inverter refuses does not.
+        server.errors = {(16, 44105): 4}
+        with pytest.raises(ModbusError) as failure:
+            driver.apply(HOLD, {})
+        assert not pauses_control(failure.value)
 
 
 @pytest.mark.parametrize('command,mode', [(FREE, 0), (HOLD, 5), (LITTLE_DISCHARGE, 2)])
@@ -661,7 +676,9 @@ def test_a_battery_that_names_no_limits_for_a_while_is_controlled_up_to_the_rate
         assert server.dispatch[1] == mode
         server.inputs.update({33067: 0, 33080: 1})
         driver.connection.sample = None
-        assert refusal(driver, command) == 'power_limits_invalid'
+        with pytest.raises(DeviceReadError) as failure:
+            driver.apply(command, {})
+        assert pauses_control(failure.value)
         # Control asks for this without expecting an error.
         assert driver.grid_charge_available
 
@@ -1018,13 +1035,13 @@ def test_an_end_without_an_acknowledgement_after_a_restart_is_repeated(shown, an
         assert (16, 44100, [0]) in server.writes and server.dispatch == (0, 0)
 
 
-@pytest.mark.parametrize('answer', ['dropped', 4])
-def test_a_charge_shown_late_after_a_restart_is_ended_even_after_a_failed_end_and_a_long_gap(answer):
+@pytest.mark.parametrize('block,answer', [(REALTIME, 'dropped'), (REALTIME, 4), ((4, 34502), 4)])
+def test_a_charge_shown_late_after_a_restart_is_ended_even_after_a_failed_end_and_a_long_gap(block, answer):
     with after_restart(2, CHARGE) as (driver, server, advance):
         driver.client.timeout = .05
         # Something else keeps it going.
         shown, server.inputs[34504], server.left = server.inputs[34504], 0, 0
-        server.errors[REALTIME] = answer
+        server.errors[block] = answer
         with patch.object(server, 'balance'), pytest.raises(ModbusError):
             driver.release({})
         server.inputs[34504] = shown
@@ -1051,14 +1068,44 @@ def test_without_the_orders_sent_a_remote_dispatch_from_before_a_restart_is_left
         assert driver.limits_held if command in (HOLD, CHARGE) else given_back(driver, advance) and server.target == 0
 
 
+@pytest.mark.parametrize('version', [1, 2])
+@pytest.mark.parametrize('sent', [HOLD, CHARGE])
+def test_under_a_new_address_the_own_remote_dispatch_is_left_to_run_out(version, sent):
+    with after_restart(version, sent) as (driver, server, advance):
+        driver.limits_held, driver.held_settings = False, {}
+        before = server.dispatch
+        for _ in range(0, plugin.FAILSAFE_MIN * 60, 5):
+            assert order(driver, REST) and not server.writes and server.dispatch == before
+            advance(5)
+        assert not order(driver, REST) and server.battery == 0 and server.writes
+
+
+def test_an_inverter_that_does_not_tell_its_time_limit_is_waited_for_as_well():
+    with after_restart(2, HOLD) as (driver, server, _):
+        driver.limits_held, driver.held_settings = False, {}
+        server.errors[3, 44100] = 2
+        assert order(driver, REST) and not server.writes
+
+
+def test_what_was_found_to_be_another_control_remains_that():
+    with controlled(solar=0) as (driver, server, advance):
+        run(driver, advance, HOLD, 15)
+        server.drive(2, 3000, minutes=plugin.FAILSAFE_MIN)
+        server.writes.clear()
+        for _ in range(3):
+            assert refusal(driver, REST) == 'forcible_foreign' and not server.writes
+
+
+@pytest.mark.parametrize('held', [True, False])
 @pytest.mark.parametrize('command', [None, HOLD])
-def test_a_remote_dispatch_that_goes_on_after_a_restart_is_another_one_and_never_ended(command):
+def test_a_remote_dispatch_that_goes_on_after_a_restart_is_another_one_and_never_ended(command, held):
     with after_restart(2, CHARGE) as (driver, server, advance):
-        driver.held_settings = {}
-        server.drive(2, 3000, minutes=60)
+        driver.limits_held, driver.held_settings = held, {}
+        server.drive(2, 3000, minutes=60 if held else plugin.FAILSAFE_MIN)
+        server.left = 3600
         for _ in range(0, plugin.OVER_S, 5):
             order(driver, command)
-            assert driver.limits_held is True
+            assert driver.limits_held is held
             advance(5)
         if command is HOLD:
             assert refusal(driver, HOLD) == 'forcible_foreign'

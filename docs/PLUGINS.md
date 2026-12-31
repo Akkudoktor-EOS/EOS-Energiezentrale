@@ -950,6 +950,11 @@ Wert aus dem Datenblatt eintragen. Die Größe des Akkus meldet der Wechselricht
   fremd (`forcible_foreign`). Eine Betriebsart, die das Plugin laut seinem gespeicherten Stand nicht geschickt hat, gilt sofort
   als fremd. Genauso geht das Plugin vor, wenn es das Gerät achteinhalb Minuten lang nicht erreicht hat: Es beendet nur, was zu
   seinen Vorgaben samt Leistung passt.
+- **Vor einer neuen IP-Adresse die Steuerung ausschalten.** Unter der neuen Adresse, oder wenn die Datei `held_limits.json`
+  fehlt, weiß das Plugin nicht mehr, was es geschickt hat. Hat eine laufende Fernsteuerung die Ablaufzeit des Plugins (3 min)
+  oder zeigt das Gerät keine, beendet es sie nicht, sondern wartet wie oben auf das Ende (`former_command`). Mit einer anderen
+  Ablaufzeit gilt sie sofort als fremd. Dann die Fernsteuerung in SolisCloud oder mit dem Programm beenden, das sie gestartet
+  hat, und die Steuerung wieder einschalten.
 - Fassung von Remote Dispatch und Verbund prüft das Plugin vor dem ersten Befehl und immer dann, wenn es das Gerät nach einer
   Unterbrechung neu erkannt hat. Passt etwas nicht mehr, schreibt es nichts; eine laufende Vorgabe endet von selbst.
 - Folgt der Akku nicht, wiederholt das Plugin die Vorgabe und beendet nach 90 s die Fernsteuerung; die Steuerung schaltet sich ab
@@ -965,8 +970,12 @@ Wert aus dem Datenblatt eintragen. Die Größe des Akkus meldet der Wechselricht
   alle sechs Stunden. Lehnt das Gerät den Ladebefehl ab, versucht es das Plugin schon nach 10 s wieder und wartet nach jeder
   weiteren Ablehnung 10 s länger, höchstens 1 Minute.
 - Beendet der Wechselrichter die Fernsteuerung selbst, etwa nach einem Neustart, schaltet das Plugin sie wieder ein.
-- **Pause oder Abschalten:** Antwortet das Gerät nicht oder nur mit Nullen, pausiert die Steuerung und versucht es jede Minute
-  erneut; nach 30 Minuten schaltet sie sich ab. Bei `forcible_foreign`, `battery_not_following` und `readback_mismatch` schaltet
+- **Zwei Geräte als Speichergruppe:** Beide gleich anschließen. Zeigt eines seine Messwerte einige Sekunden später als das
+  andere, kann die Gruppe dauernd zwischen Laden und Entladen schwanken und dabei Strom aus dem Netz holen und einspeisen.
+- **Pause oder Abschalten:** Antwortet das Gerät nicht oder nur mit Nullen, fehlen Akkuwerte oder für eine
+  begrenzte Leistung der Netzwert oder kann das Gerät einzelne Werte nicht lesen (Fehler 4), pausiert die Steuerung und versucht
+  es jede Minute erneut; nach 30 Minuten schaltet sie sich ab. Lehnt das Gerät eine Begrenzung länger als 30 s ab oder hat es
+  zwei Akkus, schaltet sie sich ab. Bei `forcible_foreign`, `battery_not_following` und `readback_mismatch` schaltet
   sie sich ab und muss wieder eingeschaltet werden.
 - **Nur ein Regler:** Läuft schon eine Fernsteuerung, die nicht vom Plugin stammt, oder ist ein Zeitplan von Remote Dispatch
   (`44116` ff.) oder die ältere Fernsteuerung (`43135`) eingeschaltet, lehnt es ab (`forcible_foreign`) und lässt sie laufen; die
