@@ -110,17 +110,20 @@ Startwartezeit und den SoC-Puffer.
 Das Auto startet nur, wenn die eingestellte Entladeleistung der Speicher für die Unterstützung
 reicht. Fehlt etwas, darf es mit **Rest aus dem Netz, höchstens** aus dem Netz kommen. Das hilft vor
 allem bei dreiphasigen Wallboxen ohne Umschaltung (mindestens 4.140 W): Bei 500 W Überschuss und
-3.000 W aus dem Speicher fehlen 640 W. Mit 0 W lädt das Auto dann nicht, ab 640 W lädt es. Der
-Speicher wird zuerst genutzt, das Auto lädt nur mit seiner Mindestleistung, und die Grenze für den
-Netzbezug gilt weiter. Liefert der Speicher weniger als eingestellt, gleicht das Netz auch das bis zu
-diesem Wert aus. An der Speicher-Untergrenze pausiert das Auto wie sonst.
+3.000 W aus dem Speicher fehlen 640 W. Mit 0 W lädt das Auto dann nicht, ab 640 W lädt es.
+Eine Einspeisereserve kommt zum nötigen Wert dazu. Etwas mehr als gerade nötig einstellen, sonst kann
+schon eine Wolke das Laden stoppen. Der Speicher wird zuerst genutzt, das Auto lädt nur mit seiner
+Mindestleistung, und die Grenze für den Netzbezug gilt weiter. Liefern die Speicher weniger als
+eingestellt, gleicht das Netz auch das bis zu diesem Wert aus. Kommt zwei Minuten lang gar nichts aus
+dem Speicher, während Strom aus dem Netz fließt, pausiert das Auto; der nächste Versuch folgt nach
+15 Minuten. An der Speicher-Untergrenze pausiert es wie sonst.
 
-Lehnt der Speicher sie ab, z. B. weil er zu kalt ist, pausiert das Auto und die Steuerung
+Lehnt der Speicher die Unterstützung ab, z. B. weil er zu kalt ist, pausiert das Auto und die Steuerung
 läuft weiter; der nächste Versuch folgt nach 15 Minuten.
 
 Ziel ist eine Netzleistung von 0 W. Mess- und Stellverzögerungen können kurzzeitig
-Netzbezug verursachen. Mehr als 100 W Netzbezug über 10 Sekunden, zuzüglich des erlaubten Rests
-aus dem Netz, stoppt die Unterstützung als Sicherheitsstopp. Fehlende Messwerte, nicht bestätigte
+Netzbezug verursachen. Mehr als 100 W Netzbezug zuzüglich des erlaubten Rests über
+10 Sekunden stoppt die Unterstützung als Sicherheitsstopp. Fehlende Messwerte, nicht bestätigte
 Gerätebefehle oder unzureichende Speicherleistung werden ebenfalls nicht durch
 die PV-Defizitwartezeit überbrückt.
 Ein Speicher ohne bestätigbare Lade- und Entladebegrenzung kann den unterstützten

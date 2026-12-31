@@ -11,7 +11,7 @@ from custom_components.eos_energiezentrale.energy.sdk.contracts import (
     BatteryDriver, BatteryFeatures, BatteryReading, PluginInfo, WallboxFeatures, WallboxReading,
 )
 from custom_components.eos_energiezentrale.energy.control.controller import COMMAND_RETRY_S
-from custom_components.eos_energiezentrale.energy.control.pv_support import PVSupport, REFUSED_WAIT_S
+from custom_components.eos_energiezentrale.energy.control.pv_support import PVSupport, REFUSED_WAIT_S, UNHELPED_S
 from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_tcp import ModbusError
 from custom_components.eos_energiezentrale.energy.control.settings import daily_settings
 from helpers.common import NOW, instruction
@@ -431,8 +431,10 @@ def test_the_grid_may_supply_the_rest_that_the_storage_cannot_deliver(control,re
     for second in (0,20,40,60): sample(control,second,phases=3)
     assert control.app.armed and control.app.pv_support.active is supported
     assert control.box.charge.called is supported
-    # The storage comes first: it is asked for all it can give, never for more.
-    assert max(command.required_discharge_w for command in site.batteries[0][1].commands)==(3000 if supported else 0)
+    # The storage comes first: it may give all it can and must give what the grid may not.
+    commands=[command for command in site.batteries[0][1].commands if command.discharge_w]
+    assert [(command.discharge_w,command.required_discharge_w) for command in commands[-1:]]==(
+        [(3000,max(0,3640-rest))] if supported else [])
     if supported: assert control.box.charge.call_args.args[0]==6  # A larger rest does not raise the current.
 
 
@@ -470,6 +472,66 @@ def test_the_vehicle_does_not_go_on_from_the_grid_alone_at_the_floor_of_the_stor
     control.box.pause.assert_called_once()
     for second in (85,105,125,145): sample(control,second,phases=3,soc=50)
     assert not control.app.pv_support.active
+
+
+@pytest.mark.parametrize('rest,supported',[(0,False),(639,False),(640,True),(2000,True)])
+def test_the_grid_also_supplies_the_rest_when_one_storage_of_a_group_is_empty(control,rest,supported):
+    # Two storages of 3000 W, one at its lower limit: only 3000 W of the 3640 W are there.
+    control.config.daily['battery_pv_grid_w']=rest
+    site=configured(control,3000,3000)
+    values=control.battery.read
+    site.batteries[0][1].reading=lambda:replace(values.return_value,soc=45,discharge=0)
+    loop=lambda now,second:operate(control.app,second=second)
+    for second in (0,20,40,60): sample(control,second,soc=61,phases=3,tick=loop)
+    if supported: sample(control,65,soc=61,phases=3,watts=4140,enabled=True,grid=640,discharge=3000,tick=loop)
+    assert control.app.armed and control.app.pv_support.active is supported
+    if supported:
+        assert [driver.commands[-1].discharge_w for _,driver in site.batteries]==[0,3000]
+        control.box.pause.assert_not_called()
+
+
+def test_a_storage_that_gives_nothing_does_not_leave_the_vehicle_to_the_grid(control):
+    control.config.daily['battery_pv_grid_w']=5000
+    configured(control,3000)
+    for second in (0,20,40,60): sample(control,second,phases=3)
+    control.box.pause.reset_mock()
+    alone=dict(phases=3,watts=4140,enabled=True,grid=3640,discharge=0)
+    for second in range(65,65+UNHELPED_S,20): sample(control,second,**alone)
+    assert control.app.pv_support.active
+    control.box.pause.assert_not_called()
+    sample(control,65+UNHELPED_S,**alone)
+    control.box.pause.assert_called_once()
+    assert control.app.car_pause_reason=='battery_support_ended'
+    # Not tried again at once: the vehicle would start and stop every few minutes.
+    assert control.app.pv_support.refused_until==65+UNHELPED_S+REFUSED_WAIT_S
+
+
+@pytest.mark.parametrize('second_half',[dict(grid=3440,discharge=200),dict(grid=100,discharge=0,watts=600)])
+def test_a_storage_that_helps_or_is_not_needed_keeps_the_vehicle_charging(control,second_half):
+    control.config.daily['battery_pv_grid_w']=5000
+    configured(control,3000)
+    for second in (0,20,40,60): sample(control,second,phases=3)
+    alone=dict(phases=3,watts=4140,enabled=True,grid=3640,discharge=0)
+    for second in range(65,65+UNHELPED_S,20): sample(control,second,**alone)
+    sample(control,60+UNHELPED_S,**{**alone,**second_half})
+    for second in range(65+UNHELPED_S,60+2*UNHELPED_S,20): sample(control,second,**alone)
+    assert control.app.pv_support.active
+
+
+def test_a_charge_from_surplus_does_not_need_a_storage_with_discharge_power(control):
+    # The PV sensor misses a part of the installation: nothing is missing, so nothing has to come from the storage.
+    control.config.options['battery_discharge_w']=0
+    for second in (0,20,40,60): sample(control,second,grid=-2300)
+    sample(control,80,grid=-900,watts=1380,enabled=True)
+    assert control.app.pv_session
+    states=control.states
+    def partly(**values):
+        rows=states(**values); rows['sensor.pv']['state']='1300'; return rows
+    control.states=partly
+    control.box.pause.reset_mock()
+    for second in (100,120,140): sample(control,second,grid=-900,watts=1380,enabled=True)
+    control.box.pause.assert_not_called()
+    assert control.app.pv_session
 
 
 def test_a_storage_without_discharge_power_does_not_start_the_vehicle(control):
@@ -629,7 +691,7 @@ def test_a_lost_connection_during_support_pauses_control_as_before(control):
 def test_new_settings_of_the_user_end_the_wait_after_a_refusal():
     support=PVSupport()
     values=dict(enabled=True,eligible=True,soc=60,floor=20,wait=10,surplus=500,minimum=1380,required=880,capacity=4760,
-                grid=-500,pv_balance=500,running=False)
+                grid=-500,discharge=0,pv_balance=500,running=False)
     for clock in (0,10): support.update(clock=clock,threshold=150,**values)
     assert support.active
     support.refuse(10)

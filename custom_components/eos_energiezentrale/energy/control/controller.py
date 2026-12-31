@@ -2296,7 +2296,7 @@ class Controller:
             soc=live.get('battery_soc'), floor=support_floor,
             wait=daily['battery_pv_wait_s'], clock=clock, surplus=surplus,
             minimum=support_minimum, required=support_minimum-balance if valid else 0,
-            capacity=support_power, grid=live.get('grid'),
+            capacity=support_power, grid=live.get('grid'), discharge=live.get('battery_discharge'),
             threshold=daily['battery_pv_surplus_w'], pv_balance=pv_balance,
             running=box.charging and self.pv_session, grid_rest=daily['battery_pv_grid_w'])
         live['car_battery_support'] = supported

@@ -99,17 +99,19 @@ start after a stop again needs the full waiting time and the SoC buffer.
 The vehicle only starts if the configured discharging power of the batteries is enough for the support. With
 **Rest from the grid, at most** the missing power may come from the grid. This mainly helps three-phase wallboxes
 that cannot switch phases (at least 4,140 W): with a surplus of 500 W and 3,000 W from the battery, 640 W are
-missing. At 0 W the vehicle then does not charge, from 640 W it does. The battery is used first, the vehicle only
-charges at its minimum power, and the grid import limit still applies. If the battery delivers less than
-configured, the grid makes up for that as well, up to this value. At the lower SoC limit the vehicle pauses as
-usual.
+missing. At 0 W the vehicle then does not charge, from 640 W it does; an export reserve adds to the value needed.
+Set a little more than just necessary, otherwise a single cloud can stop the charge. The battery is used first, the
+vehicle only charges at its minimum power, and the grid import limit still applies. If the batteries deliver less
+than configured, the grid makes up for that as well, up to this value. If nothing at all comes from the battery for
+two minutes while power is drawn from the grid, the vehicle pauses; the next attempt follows after 15 minutes. At
+the lower SoC limit it pauses as usual.
 
-If the battery refuses it, e.g. because it is too cold, the vehicle pauses and control keeps running; the next attempt
-follows after 15 minutes.
+If the battery refuses the support, e.g. because it is too cold, the vehicle pauses and control keeps running; the
+next attempt follows after 15 minutes.
 
 The goal is a grid power of 0 W. Delays in measuring and controlling can briefly cause grid import. More than
-100 W of grid import for 10 seconds, plus the allowed rest from the grid, stops the support as a safety stop. Missing measurements, unconfirmed device
-commands or insufficient battery power are likewise not bridged by the PV deficit waiting time. A battery without
+100 W of grid import on top of the allowed rest for 10 seconds stops the support as a safety stop. Missing
+measurements, unconfirmed device commands or insufficient battery power are likewise not bridged by the PV deficit waiting time. A battery without
 charging and discharging limits that can be confirmed cannot allow the supported start. The function also works
 with several vehicles, with common battery limits and a conservative reservation of grid power.
 
