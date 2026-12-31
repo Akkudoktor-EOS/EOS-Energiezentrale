@@ -158,6 +158,22 @@ def test_the_identity_is_checked_once_per_connection_and_kept_for_a_short_interr
         assert device.checks == 2
 
 
+def test_a_device_found_after_an_interruption_is_identified_later_although_it_stays_connected():
+    with profile() as (device, _):
+        device.identity()
+        device.client.close()
+        device.identity()
+        device.inputs(100, 1, 'value')
+        later = device.identified_at + modbus_device.IDENTITY_RECHECK_S
+        with patch.object(modbus_device, 'monotonic', return_value=later - 1):
+            device.identity()
+        assert device.checks == 1
+        with patch.object(modbus_device, 'monotonic', return_value=later):
+            for _ in range(2):
+                device.identity()
+        assert device.checks == 2
+
+
 @pytest.mark.parametrize('changed,parameter', [
     ({'host': 'http://inverter'}, 'host'), ({'host': 'a b'}, 'host'), ({'port': 0}, 'port'), ({'port': 502.5}, 'port'),
     ({'port': 65536}, 'port'), ({'unit_id': 0}, 'unit_id'), ({'unit_id': 248}, 'unit_id')])
