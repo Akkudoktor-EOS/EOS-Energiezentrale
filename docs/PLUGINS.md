@@ -120,8 +120,9 @@ kein Notstromnachweis.
 - **Victron GX direkt:** Register 826 (`/Ac/ActiveIn/Source`) liefert
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
-- **FENECON (FEMS):** Register 417 liefert 1 für Netzbetrieb und 2 für Inselbetrieb. Andere Werte
-  sagen dazu nichts aus; dann gilt die letzte Meldung weiter.
+- **FENECON (FEMS):** Register 417 liefert 1 für Netzbetrieb und 2 für Inselbetrieb. Kommt nach
+  Netzbetrieb kein solcher Wert mehr, wird der Status „unbekannt“: Die Steuerung überbrückt das eine
+  Minute und pausiert dann, bis das FEMS wieder Netzbetrieb meldet. Inselbetrieb gilt bis dahin weiter.
 - **Sungrow direkt über Modbus:** Der Betriebszustand (Register 13000) meldet Netzbetrieb
   (0x0000, 0x0040, 0x8200) oder Notstrom (0x1000, 0x0041). Andere Zustände wie Bereitschaft,
   Warnung, Störung oder externes EMS (auch beim Netzladen des Plugins) sagen dazu nichts aus; dann
@@ -844,7 +845,8 @@ Steuerung erst einschalten, wenn die Messwerte mit der Anzeige des FEMS überein
 - Steuern geht nur bei einem FENECON Home mit genau einem Speicher. Mehrere Speicher, die
   Commercial- und Industrial-Reihe und andere Anlagen mit OpenEMS lehnt das Plugin ab
   (`storage_unsupported`), soweit es sie an ihren Werten erkennt: Nennleistung über 35 kVA,
-  Speicherleistung ungleich der Summe, oder PV und Akku ergeben nicht die AC-Leistung.
+  Speicherleistung ungleich der Summe, oder PV und Akku ergeben nicht die AC-Leistung. Einen zweiten
+  Speicher merkt es sich, auch wenn dieser gerade ruht.
 - In der App für den Schreibzugriff die Zeit bis zum Ablauf einer Vorgabe („Api-Timeout“) auf 60 s
   lassen. 0 schaltet den Ablauf ab; dann bliebe eine Vorgabe bei einem Ausfall stehen.
 - Feste IP-Adresse im lokalen Netz.
@@ -869,7 +871,7 @@ Größe des Speichers.
 | Ladestand | 302 |
 | Akkuleistung | 415 mit umgekehrtem Vorzeichen (FENECON zählt Entladen positiv) |
 | PV-Leistung | 327, einschließlich weiterer PV-Wechselrichter am FEMS |
-| AC-Leistung | 303 (Speicher mit PV am Hybridwechselrichter) plus 331 (weitere PV-Wechselrichter) |
+| AC-Leistung | 303 (Speicher mit PV am Hybridwechselrichter) plus 331 (weitere PV-Wechselrichter). Fehlt 331, obwohl es weitere gibt, fehlt der ganze Wert. |
 | Netzleistung | 315 |
 | Hausverbrauch | 343, vom FEMS berechnet |
 | Netz- oder Inselbetrieb | 417 |
@@ -889,12 +891,17 @@ neu aus.
 | Laden begrenzen | Untergrenze (714) = PV-Leistung minus erlaubte Ladeleistung, nur solange der Akku mehr laden würde |
 | Netzladen | Obergrenze = PV-Leistung minus Ladeleistung, nur mit `grid_charge_supported`. Sonst sperrt die Steuerung stattdessen das Entladen und meldet das. |
 | Volle Leistung in beide Richtungen | Keine Grenze, das Plugin schreibt nichts |
-| Freigabe | Gesetzte Grenzen einmal auf die Nennleistung (keine Wirkung), danach schreibt das Plugin nichts mehr |
+| Freigabe | Gesetzte Grenzen einmal auf die Nennleistung (keine Wirkung), die Obergrenze zuerst |
 
 - **Bei einem Ausfall endet die Steuerung von selbst:** Ohne neue Vorgabe fallen die Grenzen nach
   60 s weg (Vorgabe von FENECON), dann regelt das FEMS allein. Das Plugin erneuert sie alle 15 s und
   sofort bei Änderungen ab 100 W. Soll der Akku mit weniger Leistung aus dem Netz laden, schreibt es
   auch kleinere Änderungen sofort.
+- **Freigabe mit Beleg:** Eine angenommene Freigabe beweist noch nicht, dass die Grenzen weg sind. Das
+  Plugin merkt sie sich deshalb weiter, auch über einen Neustart, bis 65 s nach dem letzten
+  Schreiben. Verhält sich die Anlage dann noch wie mit der alten Grenze, hebt es diese erneut auf.
+  Lädt der Akku trotzdem weiter aus dem Netz, meldet es `settings_unconfirmed`. Lehnt das FEMS die
+  Freigabe ab, verlängert das Plugin die alten Grenzen nicht, und sie enden nach 60 s.
 - **Kommen die Befehle langsamer als alle 5 s**, bleiben die Grenzen so lange auf dem letzten
   PV-Wert stehen. Kommt länger als 60 s keine Vorgabe an, regelt das FEMS bis zur nächsten allein.
 - **Die Ladegrenze hat einen Preis.** Bricht die PV zwischen zwei Regelzyklen ein, zwingt die alte
@@ -902,20 +909,24 @@ neu aus.
   4000 W auf 0 bei 5 s Abstand rund 6 Wh, bei 30 s rund 33 Wh. Fällt Home Assistant genau dann aus,
   dauert es bis zu 60 s. Danach lässt das Plugin mit 200 W Abstand laden, bis der Akku das Entladene
   wiederhat; sonst hält es keinen Abstand, denn der lüde ihn dauerhaft mit 200 W.
+- **Weitere PV-Wechselrichter:** Deren Überschuss lädt den Akku über die AC-Seite. Die Untergrenze
+  liegt dann bei 0 W oder darunter und begrenzt auch dieses Laden.
 - **Kurze Suche nach PV:** Nimmt der Akku nichts mehr auf (voll oder kalt), regelt der Wechselrichter
   PV über der Obergrenze ab, ohne dass man es an den Messwerten sieht. Deshalb lässt das Plugin bei
   gesperrtem Entladen alle 5 Minuten für einen Regelzyklus 300 W mehr zu und hebt die Grenze weiter
   an, solange mehr PV kommt. Nachts entlädt das den Akku im Emulator um rund 5 Wh je Stunde. Speist die
   Anlage ein, liegt die Obergrenze um diese Leistung höher.
 - 710 und 714 lassen sich nur schreiben. Ob sie wirken, prüft das Plugin deshalb an der gemessenen
-  AC-Leistung: Liegt sie 150 s lang mehr als 300 W außerhalb, schaltet es die Steuerung ab
-  (`battery_not_following`).
+  AC-Leistung: Liegt sie 150 s lang mehr als 300 W außerhalb, schreibt es nichts mehr und schaltet
+  die Steuerung ab (`battery_not_following`). Ebenso, wenn der Akku so lange trotz Netzladebefehl
+  entlädt oder mit alter Leistung aus dem Netz weiterlädt, ab 100 W.
 - Das Plugin braucht aktuelle Werte. Zeigte das FEMS im Emulator Änderungen erst nach 8 s, blieb bei
   gesperrtem Entladen und vollem Akku ein Teil der PV zeitweise ungenutzt. Bei 60 s schaltete sich die
   Steuerung manchmal ab (`battery_not_following`).
 - Passen die Werte nicht zusammen, fehlt einer oder lehnt das FEMS eine Anfrage ab, versucht es das
   Plugin mit dem nächsten Befehl erneut und schaltet die Steuerung nach 20 s mit einem Hinweis ab.
-  Meldet der Speicher eine Störung, pausiert sie.
+  Meldet der Speicher eine Störung, pausiert sie. Sagt er gar nichts über seinen Zustand, gibt es
+  ebenfalls keine Befehle. Bei Inselbetrieb schreibt das Plugin nur die Freigabe.
 - **Nur ein Regler:** Eine andere Steuerung kann das Plugin nicht direkt erkennen, nur an ihrer
   Wirkung. evcc, Automationen und andere Schreibzugriffe auf dasselbe FEMS ausschalten. „Netzdienliche
   Beladung“ und Apps für dynamische Stromtarife haben nach einem Nutzerbericht Vorrang vor externen

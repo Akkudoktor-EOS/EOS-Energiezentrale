@@ -21,14 +21,17 @@ from ._transport.modbus_device import ModbusDevice, connection_fields, refused
 from ._transport.modbus_tcp import ModbusError
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, DeviceReadError, GridChargeUnavailable,
-    Measurement, PluginField, PluginInfo, PluginParameterError, PowerSupplyReading, bounded, parameters,
-    plugin_operation,
+    HardwareAPIError, Measurement, PluginField, PluginInfo, PluginParameterError, PowerSupplyReading, bounded,
+    parameters, plugin_operation,
 )
+from ..sdk.diagnostics import report_plugin_read
 
 # Names of the block of totals and of the first storage, 16 registers of text each. The storage and its state
 # are only there with the app for write access.
 TOTALS, STORAGE, STATE, NAME_COUNT = 200, 500, 522, 16
-TOTALS_NAME, STORAGE_NAME, FAULT = '_sum', 'ess0', 3
+TOTALS_NAME, STORAGE_NAME = '_sum', 'ess0'
+# State of the storage: ok, information, warning; a fault. Other values tell nothing.
+HEALTHY, FAULT = (0, 1, 2), 3
 # Totals: state of charge, AC power of the storage (PV of the hybrid inverter included), grid, PV in all, PV of
 # other inverters, PV of the hybrid inverter, house, battery (discharging positive), connection to the grid.
 TELEMETRY, TELEMETRY_COUNT = 302, 116
@@ -41,6 +44,8 @@ CAPACITY, RATED, HIGHEST = 616, 618, 704
 # switch the regulation of the FEMS off.
 UPPER, LOWER = 710, 714
 SETTINGS = {UPPER:'max_ac_power',LOWER:'min_ac_power'}
+# Kept with the mark: what lifts the limits, also after a restart.
+RATED_POWER = 'rated_power'
 
 # Between the Home 30 and the Commercial 50: rated power up to which a storage counts as a FENECON Home.
 HOME_VA = 35000
@@ -50,6 +55,9 @@ MATCH_W, MATCH_SHARE = 300, .1
 DOUBT_S = 20
 # FENECON recommends a new command after half the time limit. The limits share it: each write renews them all.
 EXPIRY_S, RENEW_S = 60, 15
+# The limits cannot be read back. This long after the last write they are over, unless the plant still does what
+# only a limit makes it do: then they are lifted again, this often if a full or empty battery may be the reason.
+OVER_S, REPEATS = 65, 3
 # Smaller changes of a limit wait for the next renewal; a battery with less power than this rests.
 STEP_W = IDLE_W = 100
 # Room below the PV power for a battery that must not charge, while it still has to get back what it gave.
@@ -79,13 +87,14 @@ def f32(words,offset=0):
 
 
 class Plant(NamedTuple):
-    """One look at the plant, in W: battery charging and grid import positive."""
+    """One look at the plant, in W: battery charging and grid import positive; ``fits``: a single FENECON Home."""
     soc: float | None
     ac: float
     battery: float
     grid: float | None
     rated: float
     highest: float
+    fits: bool
 
     @property
     def solar(self):
@@ -94,6 +103,15 @@ class Plant(NamedTuple):
 
 
 class FeneconConnection(ModbusDevice):
+    def __init__(self,values):
+        super().__init__(values)
+        # 'grid' or 'backup' as told last, None as long as the FEMS has told neither; whether it tells it now.
+        self.supply,self.tells=None,False
+        # The power of other PV inverters has been told: without a value it is missing, not 0.
+        self.others=False
+        # Seen for longer than a moment: more than one storage, or no FENECON Home.
+        self.unfit=False
+
     def _filled(self,address,count,stage):
         """A block that is never empty: only zeros are no answer."""
         data=self.holdings(address,count,stage)
@@ -101,15 +119,21 @@ class FeneconConnection(ModbusDevice):
         return data
 
     def identify(self):
+        self.unfit=False
         if text(self._filled(TOTALS,NAME_COUNT,'identity'))!=TOTALS_NAME:
             self.fail('identity',TOTALS,'Expected a FENECON energy management system','device_identity',NAME_COUNT)
 
     def telemetry(self):
         """All totals in one request, so that they belong to the same moment."""
         data=self._filled(TELEMETRY,TELEMETRY_COUNT,'telemetry')
-        return (bounded(data[SOC-TELEMETRY],0,100),data[SUPPLY-TELEMETRY],
-                {register:f32(data,register-TELEMETRY) for register in
-                 (AC_POWER,GRID,SOLAR,OTHER_SOLAR,OWN_SOLAR,HOUSE,BATTERY)})
+        told=SUPPLIES.get(data[SUPPLY-TELEMETRY])
+        self.supply,self.tells=told or self.supply,told is not None
+        watts={register:f32(data,register-TELEMETRY) for register in
+               (AC_POWER,GRID,SOLAR,OTHER_SOLAR,OWN_SOLAR,HOUSE,BATTERY)}
+        self.others=self.others or watts[OTHER_SOLAR] is not None
+        # Without another inverter the FEMS may leave its power out.
+        if not self.others and (watts[SOLAR] or 0)-(watts[OWN_SOLAR] or 0)<IDLE_W: watts[OTHER_SOLAR]=0
+        return bounded(data[SOC-TELEMETRY],0,100),watts
 
     def storage_state(self):
         """State of the storage; None when its block is missing, as without the app for write access."""
@@ -123,17 +147,20 @@ class FeneconConnection(ModbusDevice):
     def ratings(self):
         """AC power, capacity, rated and highest present power of the storage; None where it does not say."""
         data=self._filled(RATINGS,RATINGS_COUNT,'storage_ratings')
-        return tuple(f32(data,register-RATINGS) for register in (RATINGS,CAPACITY,RATED,HIGHEST))
+        own,capacity,rated,highest=(f32(data,register-RATINGS) for register in (RATINGS,CAPACITY,RATED,HIGHEST))
+        return own,capacity,rated if rated and rated>0 else None,highest
 
-    def plant(self):
-        """The values a command needs, and why there must not be one."""
-        soc,_,watts=self.telemetry()
-        own,_,rated,highest=self.ratings()
+    def plant(self,rated):
+        """The values a command needs, and why there must not be one; ``rated``: as told before."""
+        soc,watts=self.telemetry()
+        own,_,told,highest=self.ratings()
+        rated=told or rated
         ac,discharge,solar=watts[AC_POWER],watts[BATTERY],watts[OWN_SOLAR]
-        if None in (ac,discharge,solar,own,highest) or not rated or rated<0: return None,'telemetry_missing'
-        margin=max(MATCH_W,MATCH_SHARE*max(abs(ac),abs(discharge),solar))
-        fits=rated<=HOME_VA and abs(own-ac)<=margin and abs(ac-discharge-solar)<=margin
-        return Plant(soc,ac,-discharge,watts[GRID],rated,highest),None if fits else 'storage_unsupported'
+        margin=max(MATCH_W,MATCH_SHARE*max(abs(value or 0) for value in (ac,discharge,solar)))
+        fits=(rated or 0)<=HOME_VA and (None in (own,ac) or abs(own-ac)<=margin)
+        plant=Plant(soc,ac,None if discharge is None else -discharge,watts[GRID],rated,highest,fits)
+        if fits and None in (own,ac,discharge,solar,rated,highest): return plant,'telemetry_missing'
+        return plant,None if fits and abs(ac-discharge-solar)<=margin else 'storage_unsupported'
 
     def limit(self,register,watts):
         """Send a limit (FC16, two registers); it cannot be read back."""
@@ -172,9 +199,21 @@ class FeneconModbus(BatteryDriver):
         # Grid charging is declared, so that a planned one holds the charge instead of ending control.
         self.features=BatteryFeatures(self.enabled,self.enabled,self.enabled)
         self.grid_charge=self.enabled and values['grid_charge_supported']
-        # Limits that may be in effect (register -> W); None: the FEMS has not confirmed the last value.
-        self.sent={}
-        self.sent_at=self.seen_at=-inf
+        # What is known about the limits, for every way that changes them. Those that may be in effect (register -> W;
+        # None: unknown, the rated power: lifted), those lifted once, when the last write may have reached the FEMS,
+        # when a command was last complete.
+        self.sent,self.lifted={},set()
+        self.wrote_at=self.sent_at=-inf
+        # AC, battery and grid power seen last, and the AC power that a raised or lifted limit has to change.
+        self.look,self.still=(None,)*3,None
+        # When the limits were last lifted once more because of that, and how often.
+        self.tried_at,self.repeats=-inf,0
+        # The limits are to end, from a release until the next command.
+        self.releasing=False
+        # Rated power as told last.
+        self.rated=None
+        # When the last command was worked out.
+        self.seen_at=-inf
         # The battery power the upper limit in effect stands for, charging positive.
         self.least=-inf
         # Since when something has been seen without a break (kind -> time).
@@ -189,8 +228,6 @@ class FeneconModbus(BatteryDriver):
         self.retry_at=-inf
         # Charging power commanded last, 0 while there is no charge.
         self.asked=0
-        # 'grid' or 'backup' as told last, None as long as the FEMS has told neither.
-        self.supply=None
 
     def _written_register(self,address,words):
         self.written(SETTINGS[address],round(f32(words)))
@@ -214,10 +251,10 @@ class FeneconModbus(BatteryDriver):
         connection.diagnostics['failure']=None
         connection.problems.clear()
         connection.identity()
-        soc,supply,watts=connection.telemetry()
-        # Without another inverter the FEMS may leave its power out.
-        ac=None if watts[AC_POWER] is None else watts[AC_POWER]+(watts[OTHER_SOLAR] or 0)
-        values={'solar':(bounded(watts[SOLAR],0,1000000),SOLAR),'inverter_ac':(ac,AC_POWER)}
+        soc,watts=connection.telemetry()
+        ac,other=watts[AC_POWER],watts[OTHER_SOLAR]
+        values={'solar':(bounded(watts[SOLAR],0,1000000),SOLAR),
+                'inverter_ac':(None if None in (ac,other) else ac+other,AC_POWER if ac is None else OTHER_SOLAR)}
         if connection.grid:
             values.update(grid=(watts[GRID],GRID),house_total=(bounded(watts[HOUSE],0,1000000),HOUSE))
         for key,(value,register) in values.items():
@@ -227,20 +264,23 @@ class FeneconModbus(BatteryDriver):
         if discharge is None:
             for key in ('battery_charge','battery_discharge'): connection.problem(key,BATTERY,2)
         stamp=None if discharge is None else now
-        # What was told last goes on to count: a status that disappears would pause the control.
-        self.supply=SUPPLIES.get(supply,self.supply)
+        supply=connection.supply and PowerSupplyReading(connection.supply,now)
+        # Without a value any more nothing tells that the grid is still there: control bridges that for a moment.
+        if connection.supply=='grid' and not connection.tells: supply=PowerSupplyReading('unknown',None)
+        self._look(ac,None if discharge is None else -discharge,watts[GRID])
+        self._confirm(now)
         return BatteryReading(
             soc,None if discharge is None else max(0,-discharge),None if discharge is None else max(0,discharge),
             None if soc is None else now,stamp,stamp,
             {key:Measurement(value,None if value is None else now) for key,(value,_) in values.items()},
-            power_supply=PowerSupplyReading(self.supply,now) if self.supply else None)
+            power_supply=supply)
 
     def nameplate(self):
         """Capacity, whether PV hangs on the same inverter, and whether the FEMS measures the grid."""
         connection=self.connection
         try:
             connection.identity()
-            grid=connection.telemetry()[2][GRID]
+            grid=connection.telemetry()[1][GRID]
             capacity=rated=None
             if connection.storage_state() is not None: _,capacity,rated,_=connection.ratings()
             # The powers of the battery are not among the registers: only the user knows them.
@@ -256,27 +296,91 @@ class FeneconModbus(BatteryDriver):
             return 0
         return now-self.since.setdefault(kind,now)
 
-    def _plant(self,now):
-        """The plant right now; without control over it or with values that do not fit nothing is sent."""
+    def _look(self,ac,battery,grid):
+        self.look=ac,battery,grid
+        if self.still is not None and ac is not None and abs(ac-self.still)>=IDLE_W: self.still=None
+
+    def _kept(self):
+        """Whether the plant still does what only a limit that is gone made it do: None, 'maybe' or 'surely'.
+
+        On its own the FEMS neither charges the battery from the grid nor discharges it into the grid. A battery
+        that rests although power is imported or exported may also be empty or full.
+        """
+        ac,battery,grid=self.look
+        if self.still is None or None in (ac,battery,grid) or abs(grid)<IDLE_W: return None
+        # With PV held back a battery may charge while power is imported, but not from the AC side.
+        charging=battery>=IDLE_W and ac<=-IDLE_W and grid>0
+        return 'surely' if charging or battery<=-IDLE_W and grid<0 else 'maybe'
+
+    def _confirm(self,now):
+        """Clear the mark once the limits are over. Lifting them is acknowledged, but only that proves nothing."""
+        clock=monotonic()
+        if self.limits_held is False: return
+        # Before a restart there may have been a write just now.
+        if self.wrote_at==-inf: self.wrote_at=clock
+        if clock-max(self.wrote_at,self.tried_at)<OVER_S: return
+        # After a pause of the control the next command goes on with them.
+        if not self.releasing and any(self._limited(register) for register in self.sent): return
+        kept=self._kept()
+        if kept=='surely' or kept and self.repeats<REPEATS:
+            self.tried_at,self.repeats=clock,self.repeats+1
+            self._note(self.repeats>REPEATS,now)
+            self.sent=dict.fromkeys(SETTINGS)
+            # The measurements are complete; what fails here is tried again, and noted if that goes on.
+            try: self._lift(self._plant(clock,release=True).rated)
+            except OSError: self.connection.diagnostics['failure']=None
+            return
+        self._note(False,now)
+        self.sent={}
+        self.lifted.clear()
+        self.wrote_at,self.still,self.repeats=-inf,None,0
+        self.hold_limits(False)
+
+    def _note(self,failing,now):
+        """One notice while the limits do not end; it goes when they have."""
+        error=HardwareAPIError('The FEMS keeps to limits that were lifted',
+                               reason='settings_unconfirmed') if failing else None
+        report_plugin_read(self,error=error,group='readback',context={'stage':'readback'} if failing else {},
+                           scope=getattr(self,'diagnostic_scope','plugin/battery')+'/readback',
+                           include_partial=False,failure_code='plugin_operation_failed',now=now,brief=False)
+
+    def _plant(self,now,release=False):
+        """The plant right now. By the same checks for a command and for the release nothing is sent without control
+        over it or to another plant; the release needs no more, so it also works with a fault or without the grid.
+        """
         connection=self.connection
         connection.identity()
         state=self._storage_state(now)
-        if state is None: self._no_write_access(STORAGE)
-        if state==FAULT: connection.fail('storage_state',STATE,'The storage reports a fault','storage_fault')
+        if not release: self._healthy(state,now)
+        known=self.rated or bounded(self.held_settings.get(RATED_POWER),1,HOME_VA)
         # Between the two requests of one look the values may change.
-        plant,doubt=connection.plant()
-        if doubt: plant,doubt=connection.plant()
-        if self._lasts('doubt',doubt is not None,now)>=DOUBT_S:
-            connection.fail('storage_values',AC_POWER,'The values do not fit a FENECON Home',doubt,2)
-        if doubt: raise DeviceReadError('The values of the FEMS do not fit each other')
+        plant,doubt=connection.plant(known)
+        if doubt: plant,doubt=connection.plant(known)
+        if release and plant.fits: doubt=None
+        if self._lasts('doubt',doubt is not None,now)>=DOUBT_S and not plant.fits: connection.unfit=True
+        if connection.unfit or self._lasts('doubt',doubt is not None,now)>=DOUBT_S:
+            connection.fail('storage_values',AC_POWER,'The values do not fit a FENECON Home',
+                            'storage_unsupported' if connection.unfit else doubt,2)
+        if doubt or not plant.rated: raise DeviceReadError('The values of the FEMS do not fit each other')
+        self.rated=plant.rated
+        self._look(plant.ac,plant.battery,plant.grid)
+        if not release and connection.supply=='backup': raise DeviceReadError('The grid has failed')
         return plant
 
     def _storage_state(self,now):
-        """State of the storage; None once its block has been missing for longer than a moment."""
+        """State of the storage; without the app for write access its block is missing for longer than a moment."""
         state=self.connection.storage_state()
-        if self._lasts('missing',state is None,now)<DOUBT_S and state is None:
-            raise DeviceReadError('The FEMS does not show the storage')
+        lasting=self._lasts('missing',state is None,now)>=DOUBT_S
+        if lasting: self._no_write_access(STORAGE)
+        if state is None: raise DeviceReadError('The FEMS does not show the storage')
         return state
+
+    def _healthy(self,state,now):
+        """No command to a storage with a fault, or to one that does not tell its state."""
+        if state==FAULT: self.connection.fail('storage_state',STATE,'The storage reports a fault','storage_fault')
+        if self._lasts('health',state not in HEALTHY,now)>=DOUBT_S:
+            self.connection.fail('storage_state',STATE,'The storage does not tell its state','telemetry_missing')
+        if state not in HEALTHY: raise DeviceReadError('The storage does not tell its state')
 
     def _no_write_access(self,register):
         self.connection.fail('write_access',register,'The app for write access is missing','write_access_missing')
@@ -314,7 +418,7 @@ class FeneconModbus(BatteryDriver):
         If there is some, the inverter delivers more and the next command goes on; if not, the battery gives way
         and the next attempt waits.
         """
-        limit=self.sent.get(UPPER)
+        limit=self.sent.get(UPPER) if self._limited(UPPER) else None
         if limit is None: self.probe_at,self.seen=now+PROBE_PAUSE_S,inf
         if abs(plant.battery-least)>=IDLE_W: return 0
         # While power is exported the house does not need the battery: there is no risk in more room.
@@ -332,11 +436,12 @@ class FeneconModbus(BatteryDriver):
             if command.discharge_w>=self.powers[1]: return None,-inf
             least=-command.discharge_w
             # Without a limit the battery gives what the house needs; with one the rest is imported.
-            wanted=-plant.battery+(max(0,inf if plant.grid is None else plant.grid) if UPPER in self.sent else 0)
+            wanted=-plant.battery+(max(0,inf if plant.grid is None else plant.grid) if self._limited(UPPER) else 0)
             if wanted<=command.discharge_w+STEP_W: return None,-inf
         else: least=0
         room=self._room(plant,least,now) if least>=0 else 0
-        return max(-plant.rated,min(plant.rated,plant.solar-least+room)),least
+        upper=max(-plant.rated,plant.solar-least+room)
+        return upper if upper<plant.rated else None,least
 
     def _lower(self,plant,charge,upper,now):
         """The lowest AC power that keeps the battery from charging with more than ``charge``.
@@ -344,7 +449,7 @@ class FeneconModbus(BatteryDriver):
         None while no limit is needed: when PV fades before the next command, this limit makes the battery
         discharge. So it is only set while the battery takes more, or would without it.
         """
-        held=LOWER in self.sent
+        held=self._limited(LOWER)
         surplus=plant.battery+(max(0,inf if plant.grid is None else -plant.grid) if held else 0)
         if held:
             over=plant.battery-charge if plant.battery>charge else min(0,plant.battery)
@@ -352,49 +457,83 @@ class FeneconModbus(BatteryDriver):
             self.balance+=((RETURN_W if self.balance<0 else 0)+over)/2*min(now-self.seen_at,EXPIRY_S)
         if charge>=self.powers[0] or surplus<=charge+STEP_W: return None
         limit=min(plant.solar-charge-(RETURN_W if self.balance<0 else 0),plant.highest,inf if upper is None else upper)
-        return limit if limit>0 else None
+        # Below 0 W it is the surplus of other PV inverters that may charge the battery, never the grid.
+        return max(limit,min(0,0 if plant.grid is None else plant.ac+plant.grid))
+
+    def _limited(self,register):
+        """True while a limit may be in effect; one that was lifted is none."""
+        if register not in self.sent: return False
+        watts=self.sent[register]
+        return watts is None or watts<self.rated if register==UPPER else watts is None or watts>-self.rated
 
     def _beyond(self,plant):
-        """True when the AC power does not keep to the limits in effect."""
+        """True when the plant does not keep to the last command."""
         upper,lower=self.sent.get(UPPER),self.sent.get(LOWER)
+        # Not stopped by the upper limit: as much from the grid as before.
+        if self._kept()=='surely' and plant.battery>=max(0,self.least)+IDLE_W: return True
+        # A battery may take less than asked for, but it must not discharge.
+        if self.asked: return plant.battery<=-IDLE_W
         return (upper is not None and plant.ac>upper+EFFECT_MARGIN_W
                 or lower is not None and plant.ac<lower-EFFECT_MARGIN_W)
 
     def _send(self,register,watts):
-        # Without an answer the value may be in effect or not.
+        """Write a limit. From here on it may be in effect, even if the answer gets lost."""
+        known,before,first=register in self.sent,self.sent.get(register),self.limits_held is False
+        if self.limits_held is not True: self.hold_limits(True,{RATED_POWER:round(self.rated)})
         self.sent[register]=None
         try: self.connection.limit(register,watts)
-        except ModbusError as error:
-            if error.exception_code not in NO_ACCESS: raise
-            self.sent.pop(register)
-            if not self.sent: self.hold_limits(False)
-            self._no_write_access(register)
+        except OSError as error:
+            if not isinstance(error,ModbusError) or not refused(error):
+                self.wrote_at=monotonic()
+                raise
+            # Nothing has changed: a limit from before is still there, and no write has renewed it.
+            if known: self.sent[register]=before
+            else: del self.sent[register]
+            if first: self.hold_limits(False)
+            if error.exception_code in NO_ACCESS: self._no_write_access(register)
+            raise
+        self.wrote_at=monotonic()
+        # A limit that held the plant where it is and gives way now has to change that.
+        ac,sign=self.look[0],1 if register==UPPER else -1
+        if known and self.still is None and ac is not None and (
+                before is None or (watts-before)*sign>0 and abs(ac-before)<=EFFECT_MARGIN_W): self.still=ac
         self.sent[register]=watts
 
-    def _limit(self,rated,upper=None,lower=None,step=STEP_W):
+    def _lift(self,rated):
+        """Lift the limits that may be in effect, each once; the mark stays until they are gone (``_confirm``).
+
+        Each write renews both. The upper one, which may be a charge, comes first: when the FEMS refuses that, the
+        other one must not go on renewing it.
+        """
+        if self.limits_held is False: return
+        if not self.sent: self.sent=dict.fromkeys(SETTINGS)
+        for register,watts in ((UPPER,rated),(LOWER,-rated)):
+            if self.sent.get(register,watts)!=watts: self._send(register,watts)
+
+    def _limit(self,rated,upper,lower,step):
         """Send both limits, None for none; the lower one never exceeds the upper one, not even in between.
 
         Changes below ``step`` wait for the next renewal.
         """
         now=monotonic()
-        # Before a restart there may have been limits, and each write would keep them alive.
+        # An unknown lower limit, as before a restart, may be above the new upper one.
         if self.limits_held is not False and not self.sent: self.sent=dict.fromkeys(SETTINGS)
+        if self.sent.get(LOWER,0) is None:
+            if self.sent.get(UPPER,0) is None: self._send(UPPER,rated)
+            self._send(LOWER,-rated)
         free={UPPER:rated,LOWER:-rated}
-        wanted={register:free[register] if value is None else value
-                for register,value in ((UPPER,upper),(LOWER,lower)) if value is not None or register in self.sent}
-        unsure=None in self.sent.values()
-        if (not unsure and now-self.sent_at<RENEW_S and wanted.keys()==self.sent.keys()
-                and all(value==self.sent[register] or value!=free[register] and abs(value-self.sent[register])<step
-                        for register,value in wanted.items())): return
-        if self.limits_held is not True: self.hold_limits(True)
-        if unsure: self._send(LOWER,free[LOWER])
-        rising=unsure or wanted.get(UPPER,rated)>=self.sent.get(UPPER,rated)
-        for register in SETTINGS if rising else reversed(SETTINGS):
-            # A limit that is lifted already needs no renewal.
-            if register in wanted and not wanted[register]==self.sent.get(register)==free[register]:
-                self._send(register,wanted[register])
-        for register,value in ((UPPER,upper),(LOWER,lower)):
-            if value is None: self.sent.pop(register,None)
+        wanted={register:free[register] if watts is None else watts
+                for register,watts in ((UPPER,upper),(LOWER,lower)) if watts is not None or register in self.sent}
+        if now-self.sent_at<RENEW_S and all(
+                watts==self.sent.get(register) or watts!=free[register] and self.sent.get(register) is not None
+                and abs(watts-self.sent[register])<step for register,watts in wanted.items()): return
+        for register in SETTINGS if wanted.get(UPPER,rated)>=self.sent.get(LOWER,-rated) else reversed(SETTINGS):
+            if register not in wanted: continue
+            self._send(register,wanted[register])
+            if wanted[register]!=free[register]: self.lifted.discard(register)
+            elif register not in self.lifted: self.lifted.add(register)
+            # Lifted twice, in case the first time had no effect; from then on it needs no renewal.
+            else: del self.sent[register]
         self.sent_at=now
 
     @plugin_operation('apply')
@@ -402,8 +541,9 @@ class FeneconModbus(BatteryDriver):
         charging=command.mode=='grid_charge'
         if charging and not self.grid_charge_available:
             raise GridChargeUnavailable('Charging from the grid is switched off or has no effect')
+        self.releasing=False
         now=monotonic()
-        try: ignored=self._regulate(self._plant(now),command,charging,now)
+        try: self._regulate(self._plant(now),command,charging,now)
         except ModbusError as error:
             if not refused(error): raise
             if charging:
@@ -415,17 +555,16 @@ class FeneconModbus(BatteryDriver):
             raise DeviceReadError('The FEMS refuses a request for the moment') from error
         self.since.pop('refused',None)
         if charging: self.refusals=0
-        if ignored>=EFFECT_S:
-            self.connection.fail('power_limits',AC_POWER,'The AC power stays beyond the limits',
-                                 'battery_not_following',2)
 
     def _regulate(self,plant,command,charging,now):
-        """Set the limits for a command; for how long (s) the AC power has not kept to those before."""
-        if now-self.sent_at>=EXPIRY_S:
-            # The FEMS has regulated alone since: nothing seen now is the effect of a command.
-            self.since.clear()
-            self.least=-inf
-        ignored=self._lasts('ignored',self._beyond(plant),now)
+        """Set the limits for a command, unless the plant has not kept to those before for too long."""
+        if now-self.wrote_at>=EXPIRY_S:
+            # The FEMS has regulated alone since, unless its time limit is longer: nothing seen now is an effect.
+            self.sent={register:None if self._limited(register) else watts for register,watts in self.sent.items()}
+            self._forget_effects()
+        if self._lasts('ignored',self._beyond(plant),now)>=EFFECT_S:
+            self.connection.fail('power_limits',AC_POWER,'The battery does not follow the limits',
+                                 'battery_not_following',2)
         # A battery that has given something takes more again than when it was full.
         if plant.battery<=-IDLE_W: self.most=(inf,-inf)
         wanted=min(command.charge_w,self.powers[0]) if charging else 0
@@ -434,34 +573,26 @@ class FeneconModbus(BatteryDriver):
         upper,least=self._upper(plant,command,charge,now)
         lower=None if charging else self._lower(plant,command.charge_w,upper,now)
         self.seen_at=now
-        if upper is None and lower is None: self._give_back(plant.rated)
+        if upper is None and lower is None:
+            self._lift(plant.rated)
+            self._forget_effects()
+            self.balance=0
         else:
             # The limit of the grid connection may be what asks for less charging.
             self._limit(plant.rated,upper,lower,step=0 if less else STEP_W)
             self.least=least
-        return ignored
 
-    def _give_back(self,rated):
-        """Lift the limits; the FEMS regulates alone again, and nothing more is sent.
-
-        Without ``rated`` nothing can be written, and the limits end on their own.
-        """
-        if rated is not None and self.limits_held is not False: self._limit(rated)
-        self.sent={}
+    def _forget_effects(self):
         self.least=-inf
-        self.since.clear()
-        self.balance=0
-        if self.limits_held is not False: self.hold_limits(False)
+        for kind in ('ignored','short'): self.since.pop(kind,None)
 
     @plugin_operation('release')
     def _release(self,states):
         """Lift the limits at once instead of letting them expire; without a command nothing is written."""
         if self.limits_held is False: return
-        connection=self.connection
-        connection.identity()
-        # The app for write access may have been removed meanwhile.
-        state=self._storage_state(monotonic())
-        self._give_back(None if state is None else connection.ratings()[2] or HOME_VA)
+        self.releasing=True
+        if self.sent and not any(self._limited(register) for register in self.sent): return
+        self._lift(self._plant(monotonic(),release=True).rated)
 
 
 PLUGINS=(FeneconModbus,)

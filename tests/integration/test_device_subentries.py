@@ -722,6 +722,25 @@ class Storages(SubentryCase):
                 self.assertEqual((saved['remote_control'], saved.get('grid_charge_supported', False)),
                                  (style == 'remote', answers.get('grid_charge_supported', False)))
 
+    async def test_the_first_setup_asks_for_the_powers_a_fenecon_storage_is_controlled_with(self):
+        flow = self.flow('storage')
+        flow.quick = True
+        factory = subentry_flows.REGISTRIES['battery']['fenecon_modbus']
+        with patch('socket.create_connection'), \
+                patch.object(factory.plugin_class, 'nameplate', return_value=BatteryNameplate(8800, hybrid=True)):
+            self.assertEqual((await flow.async_step_user({'maker': 'fenecon'}))['step_id'], 'address')
+            form = await flow.async_step_address({'host': 'fems.local'})
+            self.assertEqual(form['step_id'], 'quick')
+            form = await flow.async_step_quick(
+                {'name': 'Keller', 'capacity_kwh': 8.8, 'host': 'fems.local', 'control': 'control'})
+            self.assertEqual((form['step_id'], form['errors']), ('control_remote', {}))
+            result = await flow.async_step_control_remote(
+                {'battery_charge_power': 5000, 'battery_discharge_power': 6000, 'grid_charge_supported': False})
+        self.assertEqual(result['type'], 'create_entry', result.get('errors'))
+        saved = result['data']['parameters']
+        self.assertEqual([saved[key] for key in ('remote_control', 'battery_charge_power', 'battery_discharge_power')],
+                         [True, 5000, 6000])
+
     async def test_a_storage_behind_a_modbus_proxy_is_asked_at_its_port_and_unit(self):
         factory = subentry_flows.REGISTRIES['battery']['sungrow_modbus']
         asked = []
