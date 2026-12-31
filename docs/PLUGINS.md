@@ -121,7 +121,8 @@ kein Notstromnachweis.
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
 - **SOFAR HYD, Azzurro:** Der Betriebszustand (0x0404) meldet Netzbetrieb (2) oder Notstrom (3). Andere Zustände wie
-  Prüfung oder Störung sagen dazu nichts aus; dann gilt die letzte Meldung weiter.
+  Prüfung oder Störung sagen dazu nichts aus; dann gilt eine Netzmeldung weiter. Eine Notstrommeldung wird nach zwei
+  Minuten zu „unbekannt“; die Steuerung bleibt pausiert, bis das Gerät wieder Netzbetrieb meldet.
 - **Sungrow direkt über Modbus:** Der Betriebszustand (Register 13000) meldet Netzbetrieb
   (0x0000, 0x0040, 0x8200) oder Notstrom (0x1000, 0x0041). Andere Zustände wie Bereitschaft,
   Warnung, Störung oder externes EMS (auch beim Netzladen des Plugins) sagen dazu nichts aus; dann
@@ -902,43 +903,56 @@ Das Plugin nutzt den Passiv-Modus von SOFAR (0x1110 = 3). Darin regelt der Wechs
   Gateway eine neue Adresse bekommen hat; den übernimmt es, und die Freigabe beendet ihn.
 - Ob ein anderes Programm den Akku übernommen hat, prüft das Plugin vor jedem Befehl, auch während eines Netzladens:
   Zeigt das Gerät im Passiv-Modus ein fremdes Zeitlimit oder fremde Leistungswerte, schreibt das Plugin nichts mehr
-  und meldet `forcible_foreign`. In den ersten 6 Minuten nach einem Neustart erkennt es nur ein fremdes Zeitlimit.
+  und meldet `forcible_foreign`. In den ersten 6 Minuten nach einem Neustart erkennt es außer einem fremden Zeitlimit
+  nur Leistungswerte, die Bezug oder Einspeisung am Netzanschluss verlangen. Rundet oder kappt das Gerät einen Wert
+  des Plugins, gilt er weiter als eigener.
+- **Störung:** Meldet der Wechselrichter eine Störung (Betriebszustand 4 oder 5), sendet das Plugin keine Befehle; die
+  Steuerung pausiert mit `storage_fault`. Freigeben geht weiterhin.
+- **Anderes Gerät:** Das Plugin merkt sich zu den alten Werten, von welchem Gerät sie sind (Prüfsumme der
+  Seriennummer). Antwortet unter der Adresse inzwischen ein anderes, schreibt die Freigabe dort nichts und bleibt
+  unbestätigt (`device_identity`). Schaltet man die Steuerung mit dem neuen Gerät ein, beginnt das Plugin dort von
+  vorn; am alten Gerät dann bitte Betriebsart und Zeitlimit selbst prüfen.
 - Vor der ersten Änderung merkt sich das Plugin Zeitlimit und Werte des Passiv-Modus über einen Neustart hinweg. Die
   Freigabe stellt zuerst den Eigenverbrauch wieder her und schreibt dann beides zurück. Abgeschlossen ist sie erst,
   wenn das Gerät die alten Werte wieder zeigt; bis dahin bleiben sie gemerkt und die Freigabe gilt als unbestätigt.
   Nimmt das Gerät die Werte des Passiv-Modus außerhalb davon nicht an, bleiben die letzten stehen; sie wirken nur im
   Passiv-Modus. War die Merkdatei nicht lesbar, sind die alten Werte unbekannt: Dann beendet die Freigabe nur den
   Passiv-Modus und schaltet das Zeitlimit aus (SOFARs Werkseinstellung). Hat inzwischen ein anderes Programm den
-  Passiv-Modus mit eigenem Zeitlimit übernommen, lässt die Freigabe alles, wie es ist.
+  Passiv-Modus übernommen, lässt die Freigabe alles, wie es ist. Steht dabei noch das Zeitlimit des Plugins im Gerät,
+  bleibt sie unbestätigt (`forcible_foreign`), bis das andere Programm fertig ist, und gibt es dann zurück.
 - **Bestätigt, aber nicht ausgeführt:** Zeigt das Gerät einen zurückgegebenen Wert nach 6 Minuten nicht, schreibt
   das Plugin ihn erneut, höchstens zweimal. Danach meldet es das nur noch: Vielleicht wurde der Wert inzwischen am
   Gerät geändert. Ein Logger, der Werte verspätet zeigt, kann die Bestätigung um Minuten verzögern. Das Zeitlimit
   gibt das Plugin erst zurück, wenn der Passiv-Modus beendet ist. So endet er notfalls von selbst.
 - **Verspätete Anzeige:** Datenlogger zeigen eine Einstellung manchmal erst später. Es gilt deshalb zunächst, was der
   Wechselrichter bestätigt hat. Zeigt er nach 6 Minuten etwas anderes, sendet das Plugin den Befehl erneut, beim dritten
-  Mal innerhalb einer Stunde gibt es auf (`forcible_foreign` oder `readback_mismatch`). Antwortet der Logger nur mit
-  0 oder 65535, fragt es noch einmal nach.
+  Mal innerhalb einer Stunde gibt es auf (`readback_mismatch`). Antwortet der Logger nur mit 0 oder 65535, fragt es noch
+  einmal nach und glaubt der Antwort nur, wenn das Gerät auch seine Seriennummer nennt.
 - Lehnt das Gerät eine weitere Grenze ab, gilt die weiteste, die es bisher angenommen hat. Mehr versucht das Plugin
   erst wieder, wenn die Grenze den Akku gerade bremst: zuerst mit dem nächsten Befehl, nach jeder weiteren Ablehnung
   etwas später, höchstens nach 60 s. Eine engere Grenze gilt sofort; lehnt das Gerät auch die ab,
   schaltet sich die Steuerung ab.
 - **Schreibzugriffe:** Ob der Wechselrichter diese Einstellungen dauerhaft speichert und wie oft er das verträgt, sagt
   SOFAR nicht; der Schreibmonitor zählt sie mit. Änderungen unter 100 W schreibt das Plugin nicht, Änderungen unter
-  1000 W frühestens 5 Minuten nach der letzten; Sperren und Erlauben gilt sofort, eine kleinere Leistung beim
-  Netzladen auch (in Schritten von 10 W). In einem simulierten Tag mit zwölf Sperrzeiten waren das 26 Schreibzugriffe. **In einer Speichergruppe folgt die Grenze jeder Wolke:** Dort waren es an
-  einem sehr wechselhaften Tag rund 440 bei 60 s Regeltakt und rund 1400 bei 10 s. In einer Gruppe daher einen langen
-  Regeltakt wählen.
+  1000 W frühestens 5 Minuten nach der letzten. Sofort gelten Sperren und Erlauben, jede Änderung beim Netzladen ab
+  100 W (eine kleinere Leistung schon ab 10 W) und mehr Entladung, wenn der Akku schon so viel abgibt, wie er darf. In
+  einem simulierten Tag mit zwölf Sperrzeiten waren das 26 Schreibzugriffe. **In einer Speichergruppe folgt die Grenze
+  jeder Wolke:** Dort waren es an einem sehr wechselhaften Tag rund 480 bei 60 s Regeltakt und rund 1700 bei 10 s. In
+  einer Gruppe daher einen langen Regeltakt wählen.
 - Ob ein Befehl wirkt, prüft das Plugin an der Akkuleistung: Liegt sie 150 s ohne Unterbrechung mehr als 300 W
   außerhalb des Bereichs, sendet es alles noch einmal, höchstens zweimal in einer Stunde. Hilft das nicht, schaltet
   sich die Steuerung ab (`readback_mismatch`).
+- Nach einem Ausfall der Verbindung von gut 5 Minuten hat der Wechselrichter den Passiv-Modus vermutlich beendet. Das
+  Plugin sendet den Befehl dann vollständig neu.
 
 **Netzladen**
 
-Zwei Nutzer berichten, dass ihr Gerät im Passiv-Modus nicht aus dem Netz geladen hat; eine Ursache ist nicht
-bekannt. Lädt der Akku 180 s lang nicht (unter 95 % Ladestand, Sollwert über 300 W) oder lehnt das Gerät den
-Befehl ab, gilt der Versuch als fehlgeschlagen. Danach hält die Steuerung den Ladestand und meldet das. Das Plugin
-versucht es nach 15 Minuten erneut, nach drei Fehlschlägen in Folge erst nach dem Neuladen der Integration. Aus
-PV-Überschuss lädt der Akku beim Netzladen nicht schneller als der Sollwert; der Rest wird eingespeist.
+Zwei Nutzer berichten, dass ihr Gerät im Passiv-Modus nicht aus dem Netz geladen hat; eine Ursache ist nicht bekannt.
+Lädt der Akku 180 s lang nicht (unter 95 % Ladestand, Sollwert über 300 W) oder lehnt das Gerät den Befehl ab, gilt
+der Versuch als fehlgeschlagen; entlädt er stattdessen mit mehr als 300 W, bei jedem Ladestand. Danach hält die
+Steuerung den Ladestand und meldet das. Das Plugin versucht es nach 15 Minuten erneut, nach drei Fehlschlägen in Folge
+erst nach dem Neuladen der Integration. Aus PV-Überschuss lädt der Akku beim Netzladen nicht schneller als der
+Sollwert; der Rest wird eingespeist.
 
 **Ausfall von Home Assistant**
 

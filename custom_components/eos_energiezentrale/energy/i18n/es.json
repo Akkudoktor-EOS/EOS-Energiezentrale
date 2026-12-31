@@ -880,6 +880,8 @@
     "notice.runtime_ess_service_missing": "El Victron GX no ofrece control ESS (servicio hub4) para la consigna de red; se ha desactivado el control. Los inversores/cargadores de la serie RS (p. ej. Multi RS) regulan el ESS en el propio equipo y no se pueden controlar así. Con un MultiPlus o Quattro, comprueba que el ESS esté configurado.",
     "notice.control_resume_limit_not_returnable": "La batería no vuelve a aceptar por ahora su propio límite de carga o descarga, por ejemplo porque está fría, casi llena o casi vacía y admite menos potencia. Para que después no quede un valor incorrecto, EOS no ha cambiado este límite. El control está pausado y vuelve a comprobarlo cada minuto durante un máximo de 30 minutos.",
     "notice.runtime_limit_not_returnable": "La batería no vuelve a aceptar su propio límite de carga o descarga; se ha desactivado el control y este límite no se ha cambiado. Vuelve a tomar el control cuando la batería admita más potencia (ni demasiado fría, ni casi llena o casi vacía) o ajusta en el equipo potencias máximas de carga y descarga más bajas.",
+    "notice.control_resume_storage_fault": "La batería informa de una avería. El control está pausado y vuelve a comprobarlo cada minuto durante un máximo de 30 minutos. Consulta en la app del fabricante qué se notifica.",
+    "notice.runtime_storage_fault": "La batería informa de una avería; se ha desactivado el control. Consulta la app del fabricante, resuelve la avería y vuelve a tomar el control.",
     "action.interface": "Archivos de UI",
     "weather.clear-night": "Noche despejada",
     "weather.cloudy": "Nublado",
