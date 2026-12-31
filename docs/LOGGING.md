@@ -258,7 +258,8 @@ Sie hält den Ladestand (Entladesperre, PV-Laden bleibt möglich), und die Warnu
 wieder angenommen wird oder nicht mehr geplant ist; Beginn und Ende stehen im Log.
 
 Ist ein Gerät während der Steuerung nicht erreichbar (auch Modbus-Ausnahme 10 oder 11
-eines Gateways wie des Victron GX), erscheint statt `runtime`
+eines Gateways wie des Victron GX oder ein ausgelasteter Sungrow WiNet-S, der anhaltend mit Ausnahme 4 oder nur mit Nullen antwortet),
+erscheint statt `runtime`
 die Warnung `control_resume`: Die Steuerung ist pausiert und wird jede Minute
 wieder aufgenommen. Gelingt ein Regelzyklus, wird `control_resume` als behoben
 protokolliert. Nach 30 Minuten ohne Verbindung wird daraus der Fehler `runtime`,
@@ -270,7 +271,8 @@ Genauso pausiert die Steuerung, wenn ein Victron GX keine ESS-Regelung (`hub4`) 
 z. B. mit Multi RS oder kurz nach einem Neustart des GX. `control_resume` erscheint dann
 sofort, mit `details.reason` `ess_service_missing` und eigenem Hinweistext; nach 30 Minuten
 nennt `runtime` denselben Grund. Ebenso mit `limit_not_returnable`, wenn ein
-Sungrow-Wechselrichter seine eigene Lade- oder Entladegrenze zurzeit nicht annimmt, und mit
+Sungrow-Wechselrichter zurzeit weder seine eigene Lade- oder Entladegrenze annimmt noch die
+Leistung, die der Akku gerade zulässt, oder wenn der Akku keine nennt, und mit
 `storage_fault`, wenn ein SOFAR-Wechselrichter eine Störung meldet.
 
 Die Warnung `held_limits` erscheint, wenn sich die Datei `held_limits.json` nicht lesen oder
@@ -514,7 +516,8 @@ Begrenzt ein Plugin den Speicher über Einstellungen, die im Gerät stehen bleib
 seinem Namen davor: `settings_assumed`, wenn die gemerkten eigenen Einstellungen nicht mehr lesbar sind und
 die im Gerät jetzt als die eigenen gelten, obwohl eine Begrenzung von früher darin stehen kann; und
 `device_exchanged`, wenn unter der Adresse ein anderes Gerät antwortet und im alten noch Begrenzungen
-stehen können.
+stehen können. Ändert etwas anderes eine Einstellung, mit der das Plugin gerade begrenzt, wird die Steuerung
+mit `forcible_foreign` abgeschaltet.
 
 Das OCPP-Plugin protokolliert nach jeder Verbindung oder jedem Neustart der Wallbox
 das Ergebnis der automatischen Einrichtung als INFO `OCPP charge point setup`
@@ -618,7 +621,8 @@ The last reported run counts as ongoing even if EOS does not answer the health c
 meanwhile, for at most 15 minutes.
 
 A device that cannot be reached during control (timeout, refused or dropped
-connection, or Modbus gateway exception 10/11) raises the warning `control_resume` instead of `runtime`: control is
+connection, Modbus gateway exception 10/11, or a busy Sungrow WiNet-S that keeps answering with
+exception 4 or only zeros) raises the warning `control_resume` instead of `runtime`: control is
 paused, not stored as switched off, and taken back every minute once readings and
 an EOS plan are valid. After 30 minutes it becomes the `runtime` error and control
 stays off. Refusals and wrong confirmations of a device still switch control off.
@@ -629,8 +633,9 @@ Control pauses in the same way if a Victron GX offers no ESS control (`hub4`), e
 Multi RS or shortly after a restart of the GX. `control_resume` then appears at once, with
 `details.reason` `ess_service_missing` and its own notice text; after 30 minutes `runtime`
 names the same cause. The same happens with `limit_not_returnable` if a Sungrow inverter
-does not accept its own charge or discharge limit at the moment, and with `storage_fault` if a
-SOFAR inverter reports a fault.
+accepts neither its own charge or discharge limit at the moment, and with `storage_fault` if a
+SOFAR inverter reports a fault nor the power the battery
+allows right now, or if the battery reports none.
 
 The warning `held_limits` appears if the file `held_limits.json` cannot be read or stored
 (limits set on the storage, see `VICTRON_MODBUS.md`). Control keeps running.
@@ -877,7 +882,8 @@ available"), `scale_invalid` (scale factor outside -10 to +10) or `out_of_range`
 If a plugin limits the storage by settings that stay in the device, there are two warnings with its name in
 front: `settings_assumed` when the remembered settings of the user cannot be read any more and those in the
 device now count as such, although a limit of before may be left among them; and `device_exchanged` when
-another device answers at the address and the former one may still have limits.
+another device answers at the address and the former one may still have limits. If something else changes a
+setting the plugin is limiting with at the moment, control is switched off with `forcible_foreign`.
 
 After every connection or charger reboot, the OCPP plugin logs the result of its
 automatic setup at INFO as `OCPP charge point setup` (stack level, rate unit, remote
