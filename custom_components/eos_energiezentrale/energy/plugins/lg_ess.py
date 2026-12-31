@@ -25,9 +25,9 @@ from time import monotonic
 
 from ._transport.modbus_tcp import checked_host
 from ..sdk import (
-    BatteryDriver, BatteryFeatures, BatteryReading, DeviceReadError, GridChargeUnavailable, HardwareAPIError,
-    Measurement, PluginField, PluginInfo, PluginParameterError, RequestDeadline, bounded, number, parameters,
-    plugin_operation, report_plugin_read,
+    BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, DeviceReadError, GridChargeUnavailable,
+    HardwareAPIError, Measurement, PluginField, PluginInfo, PluginParameterError, RequestDeadline, bounded, number,
+    parameters, plugin_operation, report_plugin_read,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -73,6 +73,9 @@ REPEATS, LATE_S, UNCONFIRMED_S = 3, 21600, 1200
 UNREAD_S = 1800
 # The settings the device had are given back again this much later after each refusal.
 REFUSED_STEP_S, REFUSED_MOST_S = 10, 60
+# In the setup PV, battery and grid fit the consumption of the house within this much, or this share of PV and battery:
+# conversion takes some of their power.
+FIT_W, FIT_SHARE = 200, .1
 # The entered discharging power counts as reached within this much; also the least power that counts as charging.
 STEP_W = 100
 # The battery has to follow: no discharge while it is blocked, some charge while it is charged from the grid, and no
@@ -211,11 +214,15 @@ class LGConnection:
         if answer.get('status')!='success': raise LGESSError('The device refuses the settings','settings_refused')
         self.on_command(payload)
 
+    def system(self,part):
+        """What the device says about itself, e.g. its ``version`` or its battery (``batt``)."""
+        _,answer=self.ask('POST',SYSTEM)
+        return answer[part] if isinstance(answer.get(part),dict) else {}
+
     def controllable(self):
         """Whether the device software takes battery settings."""
-        _,answer=self.ask('POST',SYSTEM)
-        version=answer.get('version')
-        if not isinstance(version,dict): raise DeviceReadError('The device does not report its software')
+        version=self.system('version')
+        if not version: raise DeviceReadError('The device does not report its software')
         match=FIRMWARE.search(str(version.get('pms_version')).strip())
         return match is not None and int(match[1])>=FIRST_FIRMWARE
 
@@ -226,7 +233,7 @@ class LGESS(BatteryDriver):
     configuration=(
         PluginField('host','Storage host / IP','text'),
         PluginField('port','HTTPS port','number',default=443),
-        PluginField('password','User password (MAC address of the LAN port)','password',required=False,default=''),
+        PluginField('password','User password (MAC address of the LAN port)','password',default=''),
         PluginField('grid_meter_enabled','Provide common grid meter','boolean',default=True),
         PluginField('remote_control','Enable battery control','boolean',default=False),
         PluginField('battery_max_charge_w','Highest charging power, also from the grid (W)','number',required=False),
@@ -291,6 +298,17 @@ class LGESS(BatteryDriver):
         begun=self.state==CHARGE or self.lost is not None and self.lost[0]==CHARGE
         return (self.grid_charge and self.failures<ATTEMPTS and (self.charge_after is None or now>=self.charge_after)
                 and (begun or not self._too_soon(now)))
+
+    def nameplate(self):
+        """Its size, and whether it measures the house connection right now; it does not say its greatest powers."""
+        size=bounded(number(self.connection.system('batt').get('capacity')),1,1000)  # In 0.1 kWh.
+        self._measure(datetime.now(timezone.utc))
+        _,battery,grid=self._flow()
+        solar,house=(bounded(number(self.answer[0].get(key)),0,1000000) for key in (PV,HOUSE))
+        # Exactly 0 W may also be a device without a meter, and one that does not fit the consumption sits elsewhere.
+        metered='grid' in self.measurement_keys and None not in (solar,battery) and bool(grid) and bool(house) \
+            and abs(solar-battery+grid-house)<=max(FIT_W,(solar+abs(battery))*FIT_SHARE)
+        return BatteryNameplate(size and round(size*100),hybrid=True,grid_meter=metered or None)
 
     def power_limits(self,states):
         """The powers the user has entered; the device reports none."""
@@ -528,7 +546,7 @@ class LGESS(BatteryDriver):
             self.hold_limits(bool(held),noted)
             raise
         except OSError:
-            times=self.lost[1] if self.lost is not None and settings==self.sent else 0
+            times=self.lost[1] if self.lost is not None else 0
             self._taken(state,settings)
             self.state,self.lost=None,(state,times+1)
             raise

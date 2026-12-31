@@ -55,7 +55,8 @@ class Device(ThreadingHTTPServer):
         self.context = server_context('first')
         # ``fixed``: a battery power that follows nothing (W, charging positive).
         self.solar, self.house, self.fixed, self.soc = solar, house, battery, soc
-        self.power, self.version = 5000, '10.05.7430'
+        # The size of the battery is given in 0.1 kWh.
+        self.power, self.version, self.size = 5000, '10.05.7430', {'capacity': '64'}
         # In standby after a block, which only a charge ends; whether the device ignores commands.
         self.sleepy = self.asleep = self.deaf = False
         # Settings as (reserve on, its state of charge, charging from the grid); commands received; the state of
@@ -115,6 +116,45 @@ class Device(ThreadingHTTPServer):
             self.tick(0)
         return {'status': 'success'}
 
+    def respond(self, method, path, data):
+        """(HTTP status, body) of a request, None without an answer."""
+        body = json.loads(data)
+        self.requests.append((method, path, dict(body)))
+        sleep(self.delay)
+        status, answer = 200, {}
+        planned = self.answers.get((method, path), self.answers.get(path))
+        if isinstance(planned, list):
+            planned = planned.pop(0) if planned else None
+        if planned == 'lost':
+            return None
+        if planned == 'done':
+            self.command(body)
+            return None
+        if planned is not None:
+            status, answer = planned
+        elif (method, path) == ('PUT', LOGIN):
+            if body == {'password': PASSWORD}:
+                self.logins += 1
+                self.session = f'session-{self.logins}'
+                answer = {'status': 'success', 'auth_key': self.session, 'role': 'user'}
+            else:
+                answer = {'status': 'password mismatched'}
+        elif (method, path) not in (('POST', HOME), ('POST', SETTINGS), ('PUT', SETTINGS), ('POST', SYSTEM)):
+            status = 404
+        elif body.pop('auth_key', None) != self.session:
+            status, answer = 405, {'auth': 'auth_key failed'}
+        elif method == 'PUT':
+            answer = self.command(body)
+        elif path == HOME:
+            answer = self.home()
+        elif path == SETTINGS:
+            reserve, level, charge = self.shown()[0]
+            answer = {'backup_setting': 'on' if reserve else 'off', 'backup_soc': str(level),
+                      'auto_charge': str(charge), 'winter_setting': 'off', 'alg_setting': 'battery_care'}
+        else:
+            answer = {'version': {'pms_version': self.version}, 'pms': {'model': 'D008KE1N211'}, 'batt': self.size}
+        return status, answer if isinstance(answer, bytes) else json.dumps(answer).encode()
+
     def home(self):
         # The powers are never as late as the settings may be.
         battery = self.shown(most=90)[1]
@@ -135,49 +175,43 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def answer(self):
-        server = self.server
-        body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
-        server.requests.append((self.command, self.path, dict(body)))
-        sleep(server.delay)
-        status, answer = 200, {}
-        planned = server.answers.get((self.command, self.path), server.answers.get(self.path))
-        if isinstance(planned, list):
-            planned = planned.pop(0) if planned else None
-        if planned == 'lost':
+        answer = self.server.respond(self.command, self.path, self.rfile.read(int(self.headers['Content-Length'])))
+        if answer is None:
             return
-        if planned == 'done':
-            server.command(body)
-            return
-        if planned is not None:
-            status, answer = planned
-        elif (self.command, self.path) == ('PUT', LOGIN):
-            if body == {'password': PASSWORD}:
-                server.logins += 1
-                server.session = f'session-{server.logins}'
-                answer = {'status': 'success', 'auth_key': server.session, 'role': 'user'}
-            else:
-                answer = {'status': 'password mismatched'}
-        elif (self.command, self.path) not in (('POST', HOME), ('POST', SETTINGS), ('PUT', SETTINGS), ('POST', SYSTEM)):
-            status = 404
-        elif body.pop('auth_key', None) != server.session:
-            status, answer = 405, {'auth': 'auth_key failed'}
-        elif self.command == 'PUT':
-            answer = server.command(body)
-        elif self.path == HOME:
-            answer = server.home()
-        elif self.path == SETTINGS:
-            reserve, level, charge = server.shown()[0]
-            answer = {'backup_setting': 'on' if reserve else 'off', 'backup_soc': str(level),
-                      'auto_charge': str(charge), 'winter_setting': 'off', 'alg_setting': 'battery_care'}
-        else:
-            answer = {'version': {'pms_version': server.version}, 'pms': {'model': 'D008KE1N211'}}
-        data = answer if isinstance(answer, bytes) else json.dumps(answer).encode()
+        status, data = answer
         self.send_response(status)
         self.send_header('Content-Length', str(len(data)))
         self.end_headers()
         self.wfile.write(data)
 
     do_PUT = do_POST = do_GET = answer
+
+
+class Direct:
+    """In place of ``HTTPSConnection``: the device answers without the network, for tests with thousands of requests."""
+
+    def __init__(self, device):
+        self.device, self.sock = device, self
+
+    def connect(self):
+        """Always there."""
+
+    close = connect
+
+    def getpeercert(self, binary_form):
+        return b'certificate'
+
+    def request(self, method, path, body, headers):
+        self.answer = self.device.respond(method, path, body)
+
+    def getresponse(self):
+        if self.answer is None:
+            raise ConnectionResetError
+        self.status = self.answer[0]
+        return self
+
+    def read(self, most):
+        return self.answer[1][:most]
 
 
 @contextmanager

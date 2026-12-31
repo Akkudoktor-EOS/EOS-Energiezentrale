@@ -18,7 +18,7 @@ from custom_components.eos_energiezentrale.energy.sdk.failures import (
 )
 
 from helpers.common import NOW
-from helpers.lg_ess import HOME, LOGIN, PASSWORD, POWERS, SETTINGS, SYSTEM, lg_ess, server_context
+from helpers.lg_ess import Direct, HOME, LOGIN, PASSWORD, POWERS, SETTINGS, SYSTEM, lg_ess, server_context
 
 CYCLE_S = 5
 POWER = 5000
@@ -121,6 +121,38 @@ def test_after_a_failed_answer_the_former_values_are_not_used():
         assert [refused(read, second) for second in (10, 15)] == ['device_api_error'] * 2
         server.answers.clear()
         assert read(20).soc == 50.5 and server.logins == 1
+
+
+# Setup
+
+@pytest.mark.parametrize('size,expected', [
+    ({'capacity': '64'}, 6400), ({'capacity': '129'}, 12900), ({'capacity': '0'}, None), ({'capacity': ''}, None),
+    ({}, None), (None, None)])
+def test_the_setup_takes_the_size_of_the_battery(size, expected):
+    with lg_ess() as (driver, server):
+        server.size = size
+        plate = driver.nameplate()
+        assert (plate.capacity_wh, plate.charge_w, plate.discharge_w, plate.hybrid) == (expected, None, None, True)
+
+
+@pytest.mark.parametrize('plant,statistics,metered', [
+    ({'solar': 9000}, {}, True), ({'solar': 0, 'battery': 0}, {}, True),
+    # Some power is lost in the conversion, and the values are not of the same moment.
+    ({'solar': 0, 'battery': 0}, {'load_power': '350'}, True),
+    ({'solar': 0, 'battery': 0}, {'load_power': '250'}, None),
+    ({'solar': 9000}, {'load_power': '100'}, True), ({'solar': 9000, 'house': 2000}, {'load_power': '800'}, True),
+    ({'solar': 9000, 'house': 2000}, {'load_power': '400'}, None),
+    # Nothing flows, or there is no meter; the meter sits elsewhere; a value is missing.
+    ({}, {}, None), ({'solar': 9000}, {'grid_power': '0'}, None), ({'solar': 0}, {'grid_power': '900'}, None),
+    ({'solar': 0, 'battery': 0}, {'load_power': '0', 'grid_power': '100'}, None),
+    ({'solar': 0, 'battery': 0}, {'load_power': ''}, None),
+    ({'solar': 0, 'battery': 0}, {'pcs_pv_total_power': ''}, None),
+    ({'solar': 0, 'battery': 0}, {'batconv_power': ''}, None), ({'solar': 0, 'battery': 0}, {'grid_power': ''}, None),
+    ({'solar': 9000, 'grid_meter_enabled': False}, {}, None)])
+def test_the_setup_takes_the_device_for_the_grid_meter_only_if_its_measurements_fit(plant, statistics, metered):
+    with lg_ess(**plant) as (driver, server):
+        server.statistics = statistics
+        assert driver.nameplate().grid_meter is metered
 
 
 # Session
@@ -261,7 +293,8 @@ class Rig:
 
 @pytest.fixture
 def rig(tmp_path):
-    with lg_ess(solar=0, house=800) as (driver, server):
+    with lg_ess(solar=0, house=800) as (driver, server), \
+            patch.object(plugin, 'HTTPSConnection', lambda *_, **__: Direct(server)):
         clock = [None]
         with patch.object(plugin, 'monotonic', side_effect=lambda: clock[0].now if clock[0] else 1000.):
             clock[0] = rig = Rig(driver, server, tmp_path)
@@ -455,9 +488,17 @@ def test_a_target_that_keeps_changing_does_not_hide_that_nothing_is_confirmed(ri
     assert unconfirmed(caplog) == 1
 
 
+def test_a_target_that_keeps_changing_and_is_shown_is_no_failure(rig, caplog):
+    rig.server.fixed = POWER
+    for minutes in range(0, 40, 2):
+        rig.run(replace(CHARGE, max_soc=55 + minutes), 120, 60)
+    assert unconfirmed(caplog) == 0
+
+
 @pytest.mark.parametrize('commands,settings,restarted', [
     ([HOLD], OWN, False), ([CHARGE, HOLD], CHARGING, False), ([CHARGE, HOLD], CHARGING, True),
-    ([CHARGE, HOLD], (1, 90, 0), False), ([HOLD, CHARGE], BLOCKED, False), ([HOLD, CHARGE], OWN, False)])
+    ([CHARGE, HOLD], (1, 90, 0), False), ([HOLD, CHARGE], BLOCKED, False), ([HOLD, CHARGE], OWN, False),
+    ([replace(CHARGE, max_soc=70), CHARGE], (1, 70, 1), True)])
 def test_earlier_settings_the_user_sets_after_a_confirmed_command_stay(rig, commands, settings, restarted):
     for command in commands:
         rig.wait(command)
@@ -499,6 +540,19 @@ def test_refusals_count_anew_after_somebody_else_has_set_the_battery(rig, caplog
     rig.server.answers['PUT', SETTINGS] = REFUSED
     rig.run(FREE, 10)
     assert unconfirmed(caplog) == before
+
+
+def test_own_settings_that_are_refused_after_the_release_are_not_sent_in_every_cycle(rig):
+    rig.wait(HOLD)
+    rig.server.deaf = True
+    rig.driver.release({})
+    rig.server.answers['PUT', SETTINGS] = REFUSED
+    before = len(rig.server.requests)
+    for _ in range(200):
+        rig.advance(CYCLE_S)
+        rig.driver.read({}, NOW)
+    assert [path for _, path, _ in rig.server.requests[before:]].count(SETTINGS) < 40
+    assert sum(method == 'PUT' for method, *_ in rig.server.requests[before:]) == 3
 
 
 def test_own_settings_that_are_refused_again_and_again_are_reported_once(rig, caplog):
@@ -903,6 +957,27 @@ def test_a_device_that_never_answers_a_command_is_not_written_to_in_every_cycle(
     assert rig.server.writes[written:] == [BLOCKED]
 
 
+def test_only_a_charge_without_an_answer_is_tried_again_at_once(rig):
+    rig.server.answers['PUT', SETTINGS] = ['done']
+    rig.fails(CHARGE)
+    assert rig.driver.grid_charge_available
+    # Taken now, then ended: the next one waits, also after a block without an answer.
+    rig.run(CHARGE, 60)
+    rig.server.answers['PUT', SETTINGS] = ['done']
+    rig.fails(HOLD)
+    assert not rig.driver.grid_charge_available
+    rig.run(HOLD, 60)
+    assert not rig.driver.grid_charge_available
+
+
+def test_a_charge_without_an_answer_that_somebody_else_has_ended_waits_like_any_other(rig):
+    rig.server.answers['PUT', SETTINGS] = ['done']
+    rig.fails(CHARGE)
+    rig.server.settings = (1, 60, 0)
+    assert rig.fails(CHARGE).reason == 'settings_changed'
+    assert not rig.driver.grid_charge_available
+
+
 def test_a_change_without_an_answer_counts_like_any_other(rig):
     rig.wait(HOLD)
     rig.server.answers['PUT', SETTINGS] = ['done']
@@ -1068,12 +1143,14 @@ def test_after_a_restart_the_release_writes_nothing_to_a_device_of_another_kind(
         assert failure.value.reason == reason and rig.server.writes == [BLOCKED] and rig.driver.limits_held
 
 
+# The second ones are those the device would show while it takes the block.
+@pytest.mark.parametrize('settings', [(1, 60, 1), (1, 30, 0)])
 @pytest.mark.parametrize('command', [CHARGE, FREE, 'release'])
-def test_settings_changed_just_before_a_command_are_not_overwritten(rig, command):
+def test_settings_changed_just_before_a_command_are_not_overwritten(rig, command, settings):
     rig.wait(HOLD)
     rig.run(HOLD, 120, 60)
     written = len(rig.server.writes)
-    rig.server.settings = (1, 60, 1)
+    rig.server.settings = settings
     if command == 'release':
         rig.driver.release({})
     else:
@@ -1090,6 +1167,17 @@ def test_settings_changed_right_after_a_command_are_not_overwritten(rig, command
     else:
         assert rig.fails(command).reason == 'settings_changed'
     assert rig.server.writes == [BLOCKED] and rig.driver.limits_held is False
+
+
+def test_a_charge_the_user_ends_right_after_the_release_does_not_come_back(rig):
+    rig.server.settings = (1, 50, 1)
+    rig.wait(HOLD)
+    rig.driver.release({})
+    rig.server.settings = (1, 50, 0)
+    rig.advance(plugin.SETTLE_S)
+    rig.run(HOLD, 60)
+    rig.driver.release({})
+    assert rig.server.settings == (1, 50, 0)
 
 
 def test_a_charge_the_device_ends_by_itself_is_no_other_control(rig):
@@ -1119,6 +1207,14 @@ def test_settings_the_device_is_still_taking_after_a_lost_answer_are_no_other_co
     rig.wait(command)
     rig.driver.release({})
     assert rig.server.settings == OWN
+
+
+def test_after_somebody_else_has_set_the_battery_their_settings_may_be_shown_late(rig):
+    rig.wait(HOLD)
+    rig.server.late = 120
+    rig.server.settings = (1, 60, 0)
+    assert rig.fails(HOLD, 300).reason == 'settings_changed'
+    assert rig.run(HOLD, 300) == [(5, BLOCKED)]
 
 
 def test_the_notice_ends_when_somebody_else_has_set_the_battery(rig, caplog):
@@ -1307,6 +1403,11 @@ def test_a_charge_does_not_start_without_measurements_of_the_battery_but_a_block
         rig.cycle(CHARGE)
     assert brief_device_failure(failure.value) and rig.server.writes == []
     assert rig.run(HOLD, 5) == [(5, BLOCKED)]
+
+
+def test_a_charge_starts_without_a_measurement_of_the_grid(rig):
+    rig.server.statistics = {'grid_power': ''}
+    assert rig.run(CHARGE, 5) == [(5, CHARGING)]
 
 
 def test_without_the_control_switch_nothing_is_written():

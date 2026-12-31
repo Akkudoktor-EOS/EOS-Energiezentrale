@@ -701,10 +701,13 @@ Angaben der unten genannten Quellen nachbildet.
 | `battery_max_charge_w`, `battery_max_discharge_w` | Größte Lade- und Entladeleistung in W, 500 bis 100000. Das Gerät nennt sie nicht; mit `remote_control` sind sie Pflicht. Es gilt der kleinere Wert aus den Datenblättern von Akku und Wechselrichter. |
 | `grid_charge_supported` | Nur mit `remote_control`: Laden aus dem Netz erlauben, Vorgabe aus. |
 
-Die Einrichtung meldet sich einmal am Gerät an und sagt, wenn es das Passwort ablehnt oder ein anderes
-Modell ist. Die Größe des Akkus trägst du selbst ein. Die Leistungen, die du für die Steuerung einträgst,
-übernimmt sie auch in die Eckdaten des Speichers. **Trage dort danach keine kleineren ein:** EOS gibt dann nie die
-volle Leistung vor, und der Akku bleibt meist gesperrt.
+Die Einrichtung meldet sich am Gerät an und sagt, wenn es das Passwort ablehnt oder ein anderes Modell ist. Die Größe
+des Akkus füllt sie mit der Angabe des Geräts aus; nennt es keine, trägst du sie selbst ein. Hat das Haus noch keine
+Netzquelle, schlägt sie den Speicher dafür vor (die erste Einrichtung mit nur einer Seite übernimmt ihn). Das tut sie
+nur, wenn PV-, Akku- und Netzleistung in diesem Moment zum Hausverbrauch passen und nicht genau 0 W über den
+Netzanschluss fließen: 0 W kann auch heißen, dass kein Zähler angeschlossen ist. Die Leistungen, die du für die
+Steuerung einträgst, übernimmt sie auch in die Eckdaten des Speichers. **Trage dort danach keine kleineren ein:** EOS
+gibt dann nie die volle Leistung vor, und der Akku bleibt meist gesperrt.
 
 **Messwerte** (`POST /v1/user/essinfo/home`)
 

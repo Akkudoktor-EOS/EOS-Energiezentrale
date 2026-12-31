@@ -552,7 +552,7 @@ class StorageFlow(DeviceFlow):
                       'host': str(user_input.get('host') or '').strip()}
             data = {**self.data, 'parameters': values}
             errors = (page_errors(factory, values, shown) or self.refused(values, shown) or self.in_use(values['host'])
-                      or await self.unanswered(data))
+                      or await self.unanswered(data) or await self.refused_by_device(data, shown))
             if not errors:
                 self.data = data
                 await self.ask_nameplate(data)
@@ -806,7 +806,10 @@ class StorageFlow(DeviceFlow):
             except (OSError, ValueError) as error:
                 return REFUSALS.get(getattr(error, 'reason', None), {})
             return {}
-        return await self.hass.async_add_executor_job(ask)
+        errors = await self.hass.async_add_executor_job(ask)
+        if any(field.kind == 'password' and field.key in errors for field in shown):
+            self.typed = None  # A page sent without one does not use it again.
+        return errors
 
     def page_input(self, user_input, shown):
         """The values of a submitted page; a password left empty keeps the one typed before or the stored one."""

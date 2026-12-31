@@ -328,10 +328,12 @@
         "title": "Speicher: Adresse",
         "description": "Wo ist der Speicher in deinem Heimnetz zu finden? Wurde ein passendes Gerät gefunden, ist die Adresse schon eingetragen, sonst trägst du sie hier ein. Danach fragt EOS das Gerät nach Größe und Leistung.\n\nWird das Gerät nicht gefunden oder antwortet es nicht, ist dort meist „Modbus TCP“ noch ausgeschaltet.",
         "data": {
-          "host": "Adresse des Geräts im Heimnetz"
+          "host": "Adresse des Geräts im Heimnetz",
+          "password": "Passwort"
         },
         "data_description": {
-          "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers."
+          "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers.",
+          "password": "Das Passwort für Benutzer des Geräts. Bei LG ESS ist es ab Werk die MAC-Adresse des LAN-Anschlusses; du findest sie im Router beim Gerät."
         },
         "sections": {
           "advanced": {
@@ -4667,10 +4669,12 @@
           "title": "Speicher: Adresse",
           "description": "Wo ist der Speicher in deinem Heimnetz zu finden? Wurde ein passendes Gerät gefunden, ist die Adresse schon eingetragen, sonst trägst du sie hier ein. Danach fragt EOS das Gerät nach Größe und Leistung.\n\nWird das Gerät nicht gefunden oder antwortet es nicht, ist dort meist „Modbus TCP“ noch ausgeschaltet.",
           "data": {
-            "host": "Adresse des Geräts im Heimnetz"
+            "host": "Adresse des Geräts im Heimnetz",
+            "password": "Passwort"
           },
           "data_description": {
-            "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers."
+            "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers.",
+            "password": "Das Passwort für Benutzer des Geräts. Bei LG ESS ist es ab Werk die MAC-Adresse des LAN-Anschlusses; du findest sie im Router beim Gerät."
           },
           "sections": {
             "advanced": {

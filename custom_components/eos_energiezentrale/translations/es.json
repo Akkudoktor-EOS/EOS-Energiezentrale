@@ -328,10 +328,12 @@
         "title": "Batería: dirección",
         "description": "¿Dónde está la batería en tu red doméstica? Si se ha encontrado un equipo adecuado, la dirección ya está rellenada; si no, escríbela aquí. Después EOS pregunta al equipo su capacidad y su potencia.\n\nSi no se encuentra el equipo o no responde, lo más habitual es que «Modbus TCP» siga desactivado en él.",
         "data": {
-          "host": "Dirección del equipo en tu red doméstica"
+          "host": "Dirección del equipo en tu red doméstica",
+          "password": "Contraseña"
         },
         "data_description": {
-          "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante."
+          "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante.",
+          "password": "La contraseña de usuario del equipo. En LG ESS es de fábrica la dirección MAC del puerto LAN; la encuentras en el router junto al equipo."
         },
         "sections": {
           "advanced": {
@@ -4667,10 +4669,12 @@
           "title": "Batería: dirección",
           "description": "¿Dónde está la batería en tu red doméstica? Si se ha encontrado un equipo adecuado, la dirección ya está rellenada; si no, escríbela aquí. Después EOS pregunta al equipo su capacidad y su potencia.\n\nSi no se encuentra el equipo o no responde, lo más habitual es que «Modbus TCP» siga desactivado en él.",
           "data": {
-            "host": "Dirección del equipo en tu red doméstica"
+            "host": "Dirección del equipo en tu red doméstica",
+            "password": "Contraseña"
           },
           "data_description": {
-            "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante."
+            "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante.",
+            "password": "La contraseña de usuario del equipo. En LG ESS es de fábrica la dirección MAC del puerto LAN; la encuentras en el router junto al equipo."
           },
           "sections": {
             "advanced": {

@@ -1,5 +1,6 @@
 """Storages, inverters and vehicles as subentries: forms built from the plugins, checks of the whole
 configuration, the reconfigure menu, and what the energy core reads afterwards."""
+from datetime import datetime, timezone
 import json
 from types import MappingProxyType, SimpleNamespace
 
@@ -671,19 +672,31 @@ class Storages(SubentryCase):
                 flow = self.flow('storage', topology=None)
                 flow.quick = quick
                 form = await flow.async_step_user({'maker': 'lg'})
-                self.assertEqual(flow.data['topology'], 'hybrid')
+                self.assertEqual((form['step_id'], list(form_fields(form))), ('address', ['host', 'password', 'port']))
+                form = await flow.async_step_address(address)
+                self.assertEqual(form['errors'], {'password': 'enter_text'})
+                form = await flow.async_step_address({**address, 'password': 'wrong'})
+                self.assertEqual((form['step_id'], form['errors']), ('address', {'password': 'password_rejected'}))
+                # It is not used again.
+                form = await flow.async_step_address(address)
+                self.assertEqual(form['errors'], {'password': 'enter_text'})
+                # One the device takes stays, whatever else is wrong.
+                server.statistics = dict.fromkeys(POWERS)
+                form = await flow.async_step_address({**address, 'password': PASSWORD})
+                self.assertEqual(form['errors'], {'host': 'device_unsupported'})
+                server.statistics = {}
+                form = await flow.async_step_address(address)
+                self.assertEqual((form['step_id'], flow.data['topology']), ('quick' if quick else 'basics', 'hybrid'))
                 if quick:
                     page, named = flow.async_step_quick, {'name': 'Keller', 'capacity_kwh': 10}
                 else:
                     size = {'capacity_kwh': 10, 'charge_kw': 5, 'discharge_kw': 5}
                     await flow.async_step_basics({'name': 'Keller', **size})
                     page, named = flow.async_step_measurements, {}
-                form = await page({**named, **address})
-                self.assertEqual(form['errors'], {'password': 'enter_text'})
                 form = await page({**named, **address, 'password': 'wrong'})
                 self.assertEqual(form['errors'], {'password': 'password_rejected'})
                 server.statistics = dict.fromkeys(POWERS)
-                form = await page({**named, **address, 'password': PASSWORD})
+                form = await page({**named, **address})
                 self.assertEqual(form['errors'], {'host': 'device_unsupported'})
                 self.assertIsNone(suggested(form_fields(form)['password'][0]))
                 # The password typed before is kept; a device that gives no answer now is not judged.
@@ -698,15 +711,32 @@ class Storages(SubentryCase):
                 self.assertEqual((stored['password'], stored['remote_control']), (PASSWORD, False))
                 self.assertEqual(current_style(flow.factory, stored).key, 'observe')
 
+    async def test_an_lg_storage_measures_the_house_connection_after_the_first_setup(self):
+        self.hass.config_entries.async_update_entry(self.entry, options={**self.entry.options, 'grid_entity': ''})
+        with lg_ess(solar=9000) as (_, server):
+            address = {'host': '127.0.0.1', 'advanced': {'port': server.server_address[1]}}
+            flow = self.flow('storage', topology=None)
+            flow.quick = True
+            await flow.async_step_user({'maker': 'lg'})
+            form = await flow.async_step_address({**address, 'password': PASSWORD})
+            size = next(key for key in form['data_schema'].schema if str(key) == 'capacity_kwh')
+            self.assertEqual((form['step_id'], suggested(size)), ('quick', 6.4))
+            saved = self.saved('storage', await flow.async_step_quick({'name': 'Keller', 'capacity_kwh': 6.4, **address}))
+            self.assertIs(saved.data['grid_source'], True)
+            site = devices.DeviceSite(None, json.loads(self.options()['devices']))
+            measured = site.read({}, datetime.now(timezone.utc)).measurements
+        self.assertEqual({key: measured[key].value for key in ('solar', 'grid', 'house_total')},
+                         {'solar': 9000, 'grid': -3500, 'house_total': 500})
+
     async def test_the_control_of_an_lg_storage_asks_for_its_powers_and_eos_plans_with_them(self):
         powers = {'battery_max_charge_w': 4600, 'battery_max_discharge_w': 4200}
         with lg_ess() as (_, server):
             flow = self.flow('storage', topology=None)
             flow.quick = True
+            address = {'host': '127.0.0.1', 'advanced': {'port': server.server_address[1]}}
             await flow.async_step_user({'maker': 'lg'})
-            form = await flow.async_step_quick({
-                'name': 'Keller', 'capacity_kwh': 10, 'host': '127.0.0.1', 'password': PASSWORD, 'control': 'control',
-                'advanced': {'port': server.server_address[1]}})
+            await flow.async_step_address({**address, 'password': PASSWORD})
+            form = await flow.async_step_quick({'name': 'Keller', 'capacity_kwh': 10, 'control': 'control', **address})
         self.assertEqual((form['step_id'], list(form_fields(form))),
                          ('control_remote', [*powers, 'grid_charge_supported']))
         self.assertEqual([suggested(form_fields(form)[key][0]) for key in powers], [None, None])
@@ -742,8 +772,7 @@ class Storages(SubentryCase):
             self.assertIsNone(suggested(form_fields(await flow.async_step_measurements())['password'][0]))
             form = await flow.async_step_measurements({**address, 'password': 'wrong'})
             self.assertEqual(form['errors'], {'password': 'password_rejected'})
-            flow = self.flow('storage', storage)
-            await flow.async_step_reconfigure()
+            # The stored one, not the refused one.
             with patch.object(flow, 'async_update_and_abort', wraps=flow.async_update_and_abort) as update:
                 result = await flow.async_step_measurements(address)
             self.assertEqual(result['reason'], 'reconfigure_successful')
