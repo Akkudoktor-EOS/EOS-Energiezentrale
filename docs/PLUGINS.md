@@ -14,6 +14,7 @@ wird die Tabelle angepasst.
 | NRGkick Gen2 local JSON API | `nrgkick_local` | ✅ An echter Hardware bestätigt | NRGkick Gen2 im Dauerbetrieb der Entwicklungsanlage, zusammen mit Fronius GEN24 |
 | Huawei SUN2000 with LUNA2000 / Modbus TCP | `huawei_modbus` | 🧪 Im Praxistest | SUN2000 mit LUNA2000 über SDongle; Steuerung stabil, vereinzelte Timeouts des SDongle ([#98](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/98)). Zweite Anlage im Aufbau: SUN2000 10 kWp mit 10-kWh-Akku |
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
+| INVT XD3-6KTL / Modbus TCP gateway | `invt_modbus` | Emulator | Hardwaretest steht aus |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
@@ -115,6 +116,9 @@ kein Notstromnachweis.
   die obige URL direkt am Wechselrichter öffnen und `Head.Status`,
   `Head.Timestamp` und `Body.Data.Site` prüfen. Ein ausgefallener Smart Meter
   verhindert die Erkennung eines gültigen `BackupMode: true` nicht.
+- **INVT direkt:** Der Betriebszustand (Register `0x3806`) meldet 5 für Inselbetrieb und 2 für Netzbetrieb.
+  Bei anderen Werten (Warten, Bypass, Störung) gilt die letzte dieser
+  Meldungen weiter; vor der ersten gibt das Plugin keinen Status aus.
 - **Victron GX direkt:** Register 826 (`/Ac/ActiveIn/Source`) liefert
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
@@ -664,6 +668,105 @@ Steuerung sind Vorzeichen, erzwungene Ladung und deren Dauer sowie die Rückgabe
 am Gerät zu bestätigen.
 
 Quelle: Huawei, „Solar Inverter Modbus Interface Definitions“ (SUN2000).
+
+## INVT über Modbus TCP
+
+Das Plugin `invt_modbus` liest die einphasigen INVT-Hybridwechselrichter der Reihe iMars XD (auch als Komplettgerät „AIO“) lokal über ein
+Gateway an ihrem RS485-Anschluss. Auf Wunsch begrenzt oder sperrt es Laden und Entladen; ab Werk ist das aus, dann schreibt es nichts. Es
+ist nur mit einem lokalen Geräteemulator geprüft, **ein Hardwaretest steht aus**.
+
+Welches Gerät antwortet, erkennt das Plugin an der Bauart (`0x3068` = 1, Hybrid), der Nennleistung (`0x3000`) und der Seriennummer (`0x3001`):
+
+| Gerät | Lesen | Steuern |
+| --- | --- | --- |
+| XD3KTL, XD3K6TL, XD4KTL, XD4K6TL, XD5KTL, XD6KTL (3 bis 6 kW) | ja | ja |
+| Andere INVT-Hybridgeräte von 1 bis 30 kW, die sich gleich melden | ja, ungeprüft | nein |
+| PV-Wechselrichter (z. B. XG) und Inselgeräte | nein | nein |
+
+**Voraussetzungen**
+
+- **Ein Umsetzer von RS485 auf Modbus TCP** (9600 Baud, 8N1) an der COM-Buchse. Der WLAN-Stick des Wechselrichters spricht Solarman V5 auf
+  Port 8899; das kann das Plugin nicht.
+- Kein zweites Programm auf derselben RS485-Leitung.
+- Zum Steuern den Vorrang **Verbrauch** („Load First“) und einen Lithium-Akku. Bei einem anderen Vorrang lehnt das Plugin ab
+  (`storage_mode`).
+- Ein im Wechselrichter eingestelltes **Laden aus dem Netz nach Zeit ausschalten**: Das Plugin ändert es nicht und erkennt es nicht.
+- Für Netz- und Hauswerte ein Zähler oder Stromwandler am Netzanschluss, der am Wechselrichter eingerichtet ist.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Umsetzers. |
+| `port` | Modbus-TCP-Port, Vorgabe 502. |
+| `unit_id` | Modbus-Adresse des Wechselrichters, Vorgabe 1. |
+| `grid_meter_enabled` | Netz- und Hauswerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+| `remote_control` | Steuerung erlauben, Vorgabe aus. |
+
+Die Einrichtung fragt zuerst die Adresse und liest dann die größte Lade- und Entladeleistung vom Gerät. Die Größe des Akkus ist von Hand
+einzutragen. Ebenso die Leistung, wenn der Akku gerade weniger als die Hälfte der Nennleistung erlaubt, etwa weil er kalt, voll oder leer
+ist.
+
+**Messwerte** (Funktionscode 3, Leistungen in 0,1 W)
+
+| Wert | Register |
+| --- | --- |
+| Ladestand | `0x393B`; bei einem Lithium-Akku nur, solange die Verbindung zu ihm steht (`0x394C`) |
+| Akkuleistung | `0x3908`, Laden positiv |
+| PV-Leistung | `0x3B01` plus `0x3B02` |
+| AC-Leistung | `0x381D`, dazu der Notstromausgang `0x3929`, wenn er darin nicht enthalten ist |
+| Netzleistung | `0x3827`, Bezug positiv |
+| Hausverbrauch | AC-Leistung plus Netzleistung |
+| Höchstwerte des Akkus | Akkuspannung `0x390A` mal erlaubter Strom `0x3939` (Laden) und `0x393A` (Entladen), höchstens die Nennleistung |
+
+- **Das Vorzeichen der Netzleistung nennt INVT nicht.** Es ist aus dem Bericht eines Nutzers abgeleitet. Beim Einrichten nachts prüfen:
+  Strombezug muss positiv sein.
+- Widerspricht die Richtung des Akkus (`0x3924`) ab 300 W dem Vorzeichen seiner Leistung, fehlt die Akkuleistung (`sign_conflict`), und
+  das Plugin steuert nicht.
+- INVT nennt nicht, ob die AC-Leistung den Notstromausgang enthält. Das Plugin zählt ihn dazu, wenn PV und Akku sonst deutlich mehr
+  liefern würden, als am Wechselrichter herauskommt.
+- Ist die Akkuspannung 0, fehlen Ladestand und Akkuleistung, statt 0 anzuzeigen.
+
+**Steuerung** (`remote_control`)
+
+| Befehl | Wirkung |
+| --- | --- |
+| Volle Grenzen, Freigabe | Die Grenzen, die vor der Steuerung am Gerät standen |
+| Entladen sperren | Größter Entladestrom `0x3138` auf 0 A; das Laden begrenzt das Plugin dabei nicht |
+| Begrenzte Lade- oder Entladeleistung | Größter Ladestrom `0x3137` und Entladestrom `0x3138`: Leistung geteilt durch Akkuspannung, auf 0,1 A abgerundet |
+| Netzladen | Nicht möglich. Die Steuerung sperrt stattdessen das Entladen und meldet das. |
+
+- **Warum kein Netzladen:** INVT beschreibt weder einen Ladebefehl, der nach einem Ausfall von Home Assistant von selbst endet, noch wie die
+  Zeitfenster des Wechselrichters genau wirken.
+- **Ob 0 A das Entladen wirklich sperrt, ist nicht belegt.** INVT nennt für beide Register nur den Bereich von 0 bis 100 A. Entlädt der Akku
+  trotzdem, bemerkt das Plugin es: Überschreitet er eine Grenze um mehr als 300 W, sendet es sie nach 75 s noch einmal. Nach 150 s meldet
+  es `readback_mismatch`, und die Steuerung endet, wenn das anhält. Nahe am kleinsten Ladestand darf der Wechselrichter den Akku von selbst
+  nachladen.
+- Den Eigenverbrauch regelt der Wechselrichter selbst. Das Plugin schreibt eine Grenze, die nicht 0 und nicht voll ist, erst ab
+  100 W Änderung neu. Hat sich nur die Akkuspannung geändert, wartet es, bis die Leistung um 10 % abweicht. Ob das Gerät die Grenzen
+  dauerhaft speichert, nennt INVT nicht; das Plugin geht davon aus.
+- Eine Grenze ab 85 % dessen, was der Akku gerade kann, gilt als keine Grenze.
+- **Die Grenzen haben keine Ablaufzeit.** Fällt Home Assistant bei gesperrtem Entladen aus, bleibt es gesperrt, bis Home
+  Assistant wieder läuft. Das Plugin merkt sich die früheren Werte über einen Neustart hinweg und schreibt sie bei der Freigabe zurück.
+  Stand eine Grenze vorher auf 0, schreibt es 100 A zurück, den höchsten erlaubten Wert. Ist der Merker nicht lesbar, ändert die Freigabe
+  nichts und meldet `power_limits_invalid`; dann die Grenzen am Gerät prüfen.
+- Zeigt der Wechselrichter eine Grenze zwei Minuten nach dem Schreiben noch nicht, schreibt das Plugin sie bis zu dreimal neu, meldet
+  das dann (`settings_unconfirmed`) und versucht es während der Steuerung nur noch alle sechs Stunden, nach der Freigabe gar nicht mehr.
+  Lassen sich die Grenzen nach der Freigabe 30 Minuten lang nicht lesen, meldet das Plugin auch das als `settings_unconfirmed`.
+- Lehnt der Wechselrichter eine höhere Grenze ab, läuft die Steuerung mit der niedrigeren weiter. Bremst die den Akku, setzt das
+  Plugin so viel, wie er gerade kann, und versucht den abgelehnten Wert bald wieder, nach jeder weiteren Ablehnung später, höchstens
+  nach einer Minute. Sonst versucht es ihn nach fünf Minuten wieder.
+- **Nur ein Regler:** Ist der EMS-Betrieb (`0x314A`) oder sein Sollwert (`0x3140`) an oder ändert etwas anderes die Grenzen, lehnt das
+  Plugin ab (`forcible_foreign`). Ältere Firmware kennt den EMS-Betrieb nicht; dann entfällt diese Prüfung.
+- Geräte über 6 kW und Bleiakkus steuert das Plugin nicht (`control_unsupported`).
+- Einspeisen aus dem Akku und die Einspeisesperre bietet das Plugin nicht an.
+
+**Offen bis zum Test am Gerät:** ob 0 A das Entladen sperrt und PV-Strom dabei weiter lädt, ob der Akku bei gesperrtem Entladen im
+**Notstrombetrieb** trotzdem das Haus versorgt (solange das offen ist, sollte sich niemand darauf verlassen), das Vorzeichen der
+Netzleistung und ob das Gerät die Grenzen dauerhaft speichert.
+
+Quellen: INVT, „RS485 Communication Protocol“ V1.38 vom 16.07.2024 (Register, Einheiten, Vorzeichen der Akkuleistung; nur Zahlen
+übernommen); [ha-solarman](https://github.com/davidrapan/ha-solarman) (MIT) mit dem
+[Bericht eines Nutzers](https://github.com/davidrapan/ha-solarman/issues/197) zu AC- und Netzleistung;
+[invt-modbus-mqtt](https://github.com/andresindlp/invt-modbus-mqtt) (Unlicense) zum Vergleich der Messwerte.
 
 ## SMA über Modbus TCP
 

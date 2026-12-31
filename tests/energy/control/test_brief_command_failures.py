@@ -85,6 +85,7 @@ def test_brief_device_failures():
      'notice.runtime_power_limits_invalid'),
     (ModbusError('ess', exception_code=10, reason='ess_service_missing'), 'ess_service_missing',
      'notice.runtime_ess_service_missing'),
+    (ModbusError('model', reason='control_unsupported'), 'control_unsupported', 'notice.runtime_control_unsupported'),
     (ValueError('other'), None, 'notice.runtime'),
 ])
 def test_a_failed_command_names_its_cause_in_diagnostics_and_notice(error, reason, message):
