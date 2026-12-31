@@ -3,7 +3,7 @@ from contextlib import contextmanager
 import socketserver
 import struct
 from threading import Thread
-from time import monotonic
+from time import monotonic, sleep
 
 from custom_components.eos_energiezentrale.energy.control.drivers import BATTERY_DRIVERS
 
@@ -34,7 +34,7 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.solar, self.house = solar, house
         self.requests, self.writes, self.times = [], [], []
         # Register -> exception code of every request that starts there; 'lost': the answer to a write is lost,
-        # 'dropped': a write never arrives, 'ignored': it is acknowledged without effect.
+        # 'silent': it is not sent, 'dropped': a write never arrives, 'ignored': it is acknowledged without effect.
         self.errors = {}
         # Exception code for a write (register, words), or None.
         self.refuses = lambda register, words: None
@@ -124,8 +124,8 @@ class Request(socketserver.BaseRequestHandler):
         code = server.errors.get(address)
         if unit != 85 or function not in (3, 16):
             code = 1
-        if code in (None, 'lost', 'dropped', 'ignored') and not any(first <= address and address + count - 1 <= last
-                                                         for first, last in BLOCKS):
+        if not isinstance(code, int) and not any(first <= address and address + count - 1 <= last
+                                                 for first, last in BLOCKS):
             code = 2
         if code is None and function == 16:
             code = server.refuses(address, list(struct.unpack(f'>{count}H', request[6:])))
@@ -134,7 +134,9 @@ class Request(socketserver.BaseRequestHandler):
         if function == 16:
             if code not in ('dropped', 'ignored'):
                 server.write(address, list(struct.unpack(f'>{count}H', request[6:])))
-            return None if code in ('lost', 'dropped') else request[:5]
+            if code == 'silent':
+                sleep(.3)
+            return None if code in ('lost', 'silent', 'dropped') else request[:5]
         words = [server.shown(register) for register in range(address, address + count)]
         if server.zeros:
             server.zeros, words = server.zeros - 1, [0] * count

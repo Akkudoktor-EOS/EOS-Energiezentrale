@@ -747,7 +747,7 @@ schreibt sie immer als Ganzes:
 | Andere Grenzen, PV reicht für das Haus | Modus 1 wie oben, mit der Ladegrenze |
 | Andere Grenzen, PV reicht nicht | Modus 2: Das Plugin gibt die Entladeleistung vor und führt sie dem Verbrauch nach |
 | Netzladen | Modus 2 mit der geplanten Leistung, nur mit `grid_charge_supported`. Sonst sperrt die Steuerung stattdessen das Entladen und meldet das. |
-| Freigabe | Fernsteuerung aus, danach schreibt das Plugin nichts mehr |
+| Freigabe | Fernsteuerung aus; steht das Ende fest, schreibt das Plugin nichts mehr |
 
 - **Bei einem Ausfall endet jeder Befehl von selbst:** Er gilt 120 s, das Plugin erneuert ihn alle 30 s.
   Fällt Home Assistant aus, regelt der Speicher danach wieder so, wie es in der App eingestellt ist.
@@ -756,20 +756,24 @@ schreibt sie immer als Ganzes:
   einstellbare **Regelintervall** (5 bis 120 s) gilt nur für die Wallbox und hat auf die 120 s keinen Einfluss.
 - **Einzelne Grenzen kennt das Gerät nicht.** Ist nur eine Richtung begrenzt oder gesperrt (außer
   „Entladen sperren“), führt das Plugin beim Entladen die Akkuleistung in jedem Zyklus nach. Lastsprünge gehen
-  so lange ins oder aus dem Netz, und Änderungen unter 100 W wartet es rund 30 s ab. Aus PV lädt
-  der Speicher dagegen selbst, bis zur Ladegrenze: Geht die Sonne weg, lädt er nicht aus dem Netz weiter.
+  so lange ins oder aus dem Netz. Änderungen unter 100 W wartet es rund 30 s ab, 0 W gibt es immer sofort
+  weiter. Aus PV lädt der Speicher dagegen selbst, bis zur Ladegrenze: Geht die Sonne weg, lädt er nicht aus dem Netz weiter.
   Fehlen dann höchstens 100 W, bleibt es beim Laden aus PV, damit der Modus nicht ständig wechselt. In den **Eckdaten**
   deshalb nie kleinere Lade- und Entladeleistungen eintragen, als das Gerät kann, sonst regelt es
   dauernd so.
 - Das braucht die Netzleistung. Fehlt sie, bleibt der Akku bei 0 W. Fehlt die Akkuleistung, sendet das Plugin nichts.
-- Beim Entladen gibt das Plugin dem Gerät den kleinsten erlaubten Ladestand als Ziel mit.
+- Beim Entladen gibt das Plugin dem Gerät den kleinsten erlaubten Ladestand als Ziel mit, beim Netzladen den größten.
+  Dort hört der Speicher selbst auf, auch wenn Home Assistant ausgefallen ist.
 - Beim Netzladen gibt es weniger Leistung sofort weiter, mehr erst ab 100 W oder nach 30 s.
 - **Einen Netzausfall erkennt das Plugin nicht.** Wer Notstrom nutzt, wählt unter **Messwerte des Hauses**
   eine Entität als Notstromstatus; dann pausiert die Steuerung solange.
 - **Störung:** Meldet das Gerät eine Störung (0x0440 = 4), sendet das Plugin keine Befehle; die Steuerung gibt
   frei und pausiert (`storage_fault`), bis die Störung vorbei ist, höchstens 30 Minuten.
 - **Nur ein Regler:** Läuft am Gerät ein Befehl einer anderen Steuerung, schreibt das Plugin
-  nicht und meldet `forcible_foreign`. Das prüft es vor jedem Befehl und vor der Freigabe. Galt vor einem Neustart von Home
+  nicht und meldet `forcible_foreign`. Das prüft es vor jedem Befehl und vor der Freigabe. Ein Befehl, der noch
+  länger als 120 s läuft, ist immer ein fremder, auch mit derselben Leistung. Antwortet das Gerät auf die Frage nach dem
+  Befehl nur mit Nullen, sendet das Plugin nichts und fragt im nächsten Zyklus wieder; nur einen eigenen Befehl
+  beendet es trotzdem. Galt vor einem Neustart von Home
   Assistant ein Befehl des Plugins, hält es sieben Minuten lang auch einen fremden in Modus 1 oder 2 mit
   höchstens 120 s Laufzeit für den eigenen und ersetzt ihn, außer unter der Adresse antwortet jetzt ein Speicher
   mit anderer Seriennummer. Cloud-Dienste und Stromanbieter nutzen
@@ -780,6 +784,8 @@ schreibt sie immer als Ganzes:
   einer in jedem Regelzyklus, also bis zu rund 33 000. Der Schreibmonitor zählt sie mit und warnt im Log, weil es mehr als 48 sind.
 - Es genügt, dass das Gerät einen Befehl bestätigt. Zeigt es ihn verspätet an, stört das nicht; ob er
   wirkt, prüft das Plugin an der Akkuleistung.
+- Die Freigabe ist erst fertig, wenn das Gerät das Ende anzeigt oder die Laufzeit abgelaufen ist, also nach
+  höchstens zwei Minuten. Solange das Gerät den Befehl noch zeigt, sendet das Plugin das Ende alle 30 s neu.
 - Lehnt das Gerät das Beenden eines Befehls ab, gilt es als nicht ausgeführt, und die Freigabe versucht es weiter,
   bis der Befehl abgelaufen ist.
 
@@ -794,14 +800,16 @@ Akkuleistung mit der Vorgabe:
   ebenso. Zeigt das Gerät fünf Minuten nach einer Änderung noch den Befehl davor, genügen 100 W.
 
 In beiden Fällen schaltet sich die Steuerung mit einer Meldung ab (`power_not_followed`), der Speicher
-regelt wieder selbst. Bis das bemerkt ist, vergehen einige Sekunden.
+regelt wieder selbst. Bis das bemerkt ist, vergehen einige Sekunden. Nimmt das Gerät das Ende nicht an,
+wiederholt das Plugin nur noch das Ende, nie den Befehl.
 
 **Netzladen** (`grid_charge_supported`)
 
 - Vorgegeben ist die Ladeleistung des Akkus, nicht der Netzbezug: PV-Leistung senkt den Bezug.
-- Lehnt das Gerät den Befehl ab oder lädt der Akku 180 s lang nicht (unter 95 % Ladestand; mehr als 100 W
-  Entladen zählt auch darüber), beendet das Plugin den Versuch. Danach hält die Steuerung den Ladestand und meldet das; nach 15 Minuten versucht
-  es das Plugin erneut.
+- Lehnt das Gerät den Befehl ab oder lädt der Akku 180 s lang nicht (weniger als 100 W oder die halbe Vorgabe, unter
+  95 % Ladestand und mehr als einen Prozentpunkt unter dem größten erlaubten; mehr als 100 W
+  Entladen zählt immer), beendet das Plugin den Versuch. Danach hält die Steuerung den Ladestand und meldet das;
+  nach 15 Minuten versucht es das Plugin erneut.
 - Eine in der App eingestellte Grenze für den Netzbezug kann das Laden begrenzen.
 
 Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.

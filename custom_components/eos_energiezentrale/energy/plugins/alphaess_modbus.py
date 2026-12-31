@@ -71,8 +71,8 @@ def s32(words):
 
 
 def signature(block):
-    """What identifies a command in the dispatch block: power and mode."""
-    return block[1],block[2],block[5]
+    """What identifies a command in the dispatch block: its mode and battery power (charging positive)."""
+    return block[5],OFFSET-u32(block,1)
 
 
 class AlphaessConnection(ModbusDevice):
@@ -94,6 +94,11 @@ class AlphaessConnection(ModbusDevice):
         words=super().holdings(*block)
         return words if any(words) else super().holdings(*block)
 
+    def verify(self):
+        """Ask again who answers, before a first command and before one is ended for good."""
+        self.identified=None
+        self.identity()
+
     def identify(self):
         try: words=self.holdings(SERIAL,8,'identity')
         except ModbusError as error:
@@ -106,6 +111,12 @@ class AlphaessConnection(ModbusDevice):
         serial=crc32(repr(words).encode())
         if serial!=self.serial: self.fault=False
         self.serial=serial
+
+    def status(self):
+        """Note whether the storage reports a fault."""
+        # A 0 may be an empty answer.
+        state=self.optional(self.holdings,STATE,1,'measurements')
+        if state is not None and any(state): self.fault=state[0]==FAULT
 
     def battery(self):
         """State of charge, signed battery power (charging positive) and capacity in Wh."""
@@ -151,10 +162,9 @@ class AlphaessConnection(ModbusDevice):
         self.diagnostics['failure']=None
         self.problems.clear()
         self.identity()
+        # First of all: a fault counts even if a measurement fails.
+        self.status()
         soc,watts,_=self.battery()
-        # A 0 may be an empty answer.
-        state=self.optional(self.holdings,STATE,1,'measurements')
-        if state is not None and any(state): self.fault=state[0]==FAULT
         solar=self.solar()
         self.grid_w=self.meter(watts)
         # The sign of the AC power is not documented and its scale differs, so it follows from PV and battery.
@@ -175,12 +185,12 @@ class AlphaessConnection(ModbusDevice):
         return soc,watts,{key:Measurement(value,now if value is not None else None) for key,value in values.items()}
 
     def dispatch(self):
-        """The dispatch block as the device has it."""
+        """The dispatch block as the device has it, or None: zeros only are no answer, an idle one has other values."""
         block=self.optional(self.holdings,DISPATCH,DISPATCH_COUNT,'remote_mode')
         if block is None:
             self.fail('remote_mode',DISPATCH,'The device has no dispatch block','remote_block_unreadable',
                       DISPATCH_COUNT)
-        return block
+        return block if any(block) else None
 
     def order(self,words):
         """Write the dispatch block, always in one request, or only its start.
@@ -223,9 +233,16 @@ class AlphaessModbus(BatteryDriver):
         self.leftover_until=self.marked_until=monotonic()+LEFTOVER_S
         # Nothing of this plugin is in effect: it has ended the last command, or the one from before a restart.
         self.ended=False
-        # The command in effect (mode, battery power in W, charging positive), when it was sent and when it expires.
-        self.command=self.sent_at=None
-        self.expires=0
+        # The command in effect (mode, battery power in W, charging positive), its state of charge to end at, and when
+        # it was sent.
+        self.command=self.target=self.sent_at=None
+        # The last command, also one that was ended since: whether the device has shown it, when it expires and when its
+        # end was sent. When the last one that was acknowledged expires.
+        self.last,self.visible=None,False
+        self.expires=self.ended_at=0
+        self.lapses=inf
+        # The battery did not follow: from then on the command is only ended, until the device takes that.
+        self.failed=False
         # Battery powers that may still be measured although the command has changed, each with its end.
         self.earlier=()
         # Battery power and state of charge last read; how and since when the power does not follow the command.
@@ -275,6 +292,16 @@ class AlphaessModbus(BatteryDriver):
         if self.connection.maximum==(None,None): self.connection.battery()
         return None if None in self.connection.maximum else self.connection.maximum
 
+    def _measure(self):
+        """The state and what a command is judged by, when no reading has just succeeded."""
+        if self.seen[0] is not None: return
+        connection=self.connection
+        connection.status()
+        soc,watts,_=connection.battery()
+        if watts is None: connection.unread('battery',POWER)
+        connection.grid_w=connection.meter(watts)
+        self.seen=(watts,soc)
+
     def _wanted(self,command):
         """Mode and battery power (charging positive) for a command; None: the storage regulates on its own."""
         charge,discharge=(floor(min(value,OFFSET)) for value in (command.charge_w,command.discharge_w))
@@ -297,9 +324,9 @@ class AlphaessModbus(BatteryDriver):
         now,before,self.looked_at=monotonic(),self.looked_at,monotonic()
         if self.command is not None:
             # Without an acknowledgement the command may not be in effect: that time does not count.
-            if self.sent_at is None: self.deviation=kind,since+now-before
-            # A missing value proves nothing: the time goes on.
-            if self.sent_at is None or watts is None: return None
+            if self.sent_at is None:
+                self.deviation=kind,since+now-before
+                return None
             kind,(mode,power)=None,self.command
             # While the block does not show the command, even a small difference may mean that it is not in effect.
             margin=IDLE_W if self.late else EFFECT_MARGIN_W
@@ -312,22 +339,34 @@ class AlphaessModbus(BatteryDriver):
             carried=None if grid is None else abs(grid) if self.connection.sign<=0 else grid if excess>0 else -grid
             if abs(excess)>RUNAWAY_W and (carried is None or carried>=abs(excess)/2): kind='runaway'
             elif not low-margin<=watts<=high+margin: kind='beyond'
-            # A nearly full battery takes little power; that is no failure, but it does not discharge.
-            elif (mode==FIXED and power>EFFECT_MARGIN_W
-                  and (watts<-IDLE_W or watts<IDLE_W and (soc is None or soc<FULL_SOC))): kind='idle'
+            # A battery that is nearly full or as full as it may get takes little power; that is no failure, but it
+            # does not discharge.
+            elif (mode==FIXED and power>0 and (watts<-IDLE_W or watts<min(IDLE_W,power/2)
+                  and (soc is None or soc<min(FULL_SOC,self.target/SOC_STEPS-1)))): kind='idle'
         else: kind=None
         if self.deviation[0]!=kind: self.deviation=(kind,now)
         limit={'runaway':0,'beyond':EFFECT_S,'idle':START_S}.get(kind)
         return kind if kind and now-self.deviation[1]>=limit else None
 
-    def _check_device(self):
+    def _check_device(self,fresh=False):
         """The storage expected; a command given to another one at this address ends there on its own."""
-        self.connection.identity()
+        connection,before=self.connection,self.connection.serial
+        if fresh or self.command is None: connection.verify()
+        else: connection.identity()
+        # What was read belongs to another one.
+        if connection.serial!=before: self.seen=(None,None)
         given=self.held_settings.get('serial') if self.limits_held else None
-        if given not in (None,self.connection.serial):
+        if given not in (None,connection.serial):
             self.ours,self.command,self.ended,self.foreign,self.leftover_until=((None,inf),),None,True,False,0
+            self.expires,self.failed=0,False
             self.hold_limits(False)
-        if self.command is None or monotonic()<self.expires: return
+        now=monotonic()
+        if self.command is None or now<self.expires:
+            # The one before may have ended while the device did not take this one.
+            if now>=self.lapses:
+                self._expect(None,max(now,self.expires))
+                self.lapses=inf
+            return
         # It was not sent again in time and has ended.
         self._expect(None,self.expires)
         self._change(None)
@@ -345,45 +384,63 @@ class AlphaessModbus(BatteryDriver):
         # Without an answer the one before may go on until it ends.
         self._expect(shown,max(monotonic(),self.expires))
         try: self.connection.order(words)
-        except ModbusError as error:
+        except OSError as error:
             if refused(error): self.ours=before
             raise
-        self._expect(shown)
+        # An end may be acknowledged and ignored: then the command goes on as long as without an answer.
+        if shown is not None: self._expect(shown)
 
     def _check_foreign(self):
         """Refuse a battery that something else drives; a command from before a restart is taken over.
 
-        Returns whether the device shows a command."""
+        Returns whether the device shows a command, None without an answer."""
         connection,now=self.connection,monotonic()
         block=connection.dispatch()
-        # Zeros only are no answer; an idle device has other values in the block.
-        if not any(block):
-            if self.foreign: connection.unread('remote_mode',DISPATCH,DISPATCH_COUNT)
-            return False
+        if block is None: return None
         shown=signature(block) if block[0] else None
         known=[index for index,(command,_) in enumerate(self.ours) if command==shown]
         self.late=bool(known) and self.ours[known[-1]][1]<=now
-        self.foreign=shown is not None and (not known or self.late and self.command is None)
+        # No command of this plugin lasts longer, whatever its power.
+        long=shown is not None and u32(block,7)>LEASE_S
+        self.foreign=long or shown is not None and (not known or self.late and self.command is None)
         if self.foreign:
-            if (self.limits_held is False or now>=self.leftover_until or u32(block,7)>LEASE_S
+            if (long or self.limits_held is False or now>=self.leftover_until
                     or block[5] not in (PV_ONLY,FIXED)):
                 connection.fail('remote_mode',DISPATCH,'The battery is driven by another control','forcible_foreign',
                                 DISPATCH_COUNT)
             self.foreign=False
-            if self.command is None: self.command=block[5],OFFSET-u32(block,1)
+            if self.command is None and not self.ended:
+                self.command=self.last=shown
+                self.expires,self.visible=now+LEASE_S,True
         # The device may show them late, but in their order; one from before a restart may look like a later one.
         elif known and now>=self.leftover_until: self.ours=self.ours[known[0]:]
+        # Only what cannot be an earlier command of the same kind is the last one.
+        if shown is not None and shown==self.last and sum(own==shown for own,_ in self.ours)==1: self.visible=True
         return shown is not None
+
+    def _unanswered(self):
+        """Without knowing who drives the battery nothing is sent."""
+        self.connection.unread('remote_mode',DISPATCH,DISPATCH_COUNT)
 
     def _end(self):
         """Back to the storage's own regulation, whatever the device shows of the last command."""
-        shown=self._check_foreign()
-        if self._idle() and (self.ended or not shown): return
+        shown,now=self._check_foreign(),monotonic()
+        # Only a command known to be an own one is ended all the same.
+        if shown is None and (self.foreign or self.command is None): self._unanswered()
+        # The device may show a command that has ended for a while, or have ignored its end.
+        again=self.ended and now<self.expires and now-self.ended_at>=RENEW_S
+        if self._idle() and (not shown or self.ended and not again): return
         # Without an answer it is not known whether the command is still in effect.
         self.sent_at=None
         self._order([0],None)
         self._change(None)
-        self.ended=True
+        self.ended,self.ended_at=True,now
+
+    def _goes_on(self):
+        """True while a command that was ended may still be in effect: until the device shows the end or it expires."""
+        # No command shown proves the end only once the last one was shown: it may be from before.
+        if monotonic()<self.expires and self._check_foreign() is False and self.visible: self.expires=0
+        return monotonic()<self.expires
 
     def _idle(self):
         """True without a command to end; the device may not show yet one from before a restart."""
@@ -391,8 +448,12 @@ class AlphaessModbus(BatteryDriver):
 
     def _change(self,command):
         """Another command, or None; the power up to now and that of the command before may be measured for a while."""
-        if command==self.command and self.sent_at is not None: return
         now=monotonic()
+        if command==self.command:
+            # Without an acknowledgement so far those powers may be measured for longer, but none that came since.
+            if self.sent_at is None:
+                self.earlier=tuple((now+SETTLE_S,power) for until,power in self.earlier if until>now)
+            return
         self.earlier=(*(item for item in self.earlier if item[0]>now),(now+SETTLE_S,self.seen[0] or 0))
         if self.command is not None: self.earlier=(*self.earlier,(now+SETTLE_S,self.command[1]))
         self.command=command
@@ -404,53 +465,60 @@ class AlphaessModbus(BatteryDriver):
         self._end()
         raise GridChargeUnavailable(message)
 
-    def _send(self,mode,power,minimum,lower):
-        """Set mode and battery power; unchanged ones and small changes are only sent again before they expire.
+    def _target(self,mode,power,command):
+        """The state of charge a command ends at, in the steps of the device."""
+        if mode==PV_ONLY: return 0
+        if power>0: return floor((100 if command.max_soc is None else command.max_soc)*SOC_STEPS)
+        # Discharging ends at the lowest allowed one, a pause keeps the present one.
+        return ceil(((command.min_soc if power else self.seen[1]) or 0)*SOC_STEPS)
 
-        ``lower``: even a little less counts."""
-        self._check_foreign()
-        now=monotonic()
-        if (self.command is not None and self.sent_at is not None and now-self.sent_at<RENEW_S
-                and mode==self.command[0] and abs(power-self.command[1])<STEP_W
-                and not (lower and power<self.command[1])): return
-        # Discharging ends at the lowest allowed state of charge, a pause keeps the present one.
-        level=0 if mode==PV_ONLY else 100 if power>0 else minimum or 0 if power<0 else self.seen[1] or 0
-        words=[1,0,OFFSET-power,0,OFFSET,mode,ceil(level*SOC_STEPS),0,LEASE_S]
+    def _send(self,mode,power,command):
+        """Set mode and battery power; unchanged ones and small changes are only sent again before they expire."""
+        shown,now,target=self._check_foreign(),monotonic(),self._target(mode,power,command)
+        if self.command is not None and self.sent_at is not None and now-self.sent_at<RENEW_S:
+            before=self.command[1]
+            # 0 W counts at once, and from the grid even a little less: an import limit may be what asks for it.
+            less=before and not power or command.mode=='grid_charge' and power<before
+            if (mode==self.command[0] and abs(power-before)<STEP_W and not less
+                    and (not power or target==self.target)): return
+        if shown is None: self._unanswered()
+        words=[1,0,OFFSET-power,0,OFFSET,mode,target,0,LEASE_S]
         if self.limits_held is False: self.leftover_until=0
         if not self.limits_held: self.hold_limits(True,{'serial':self.connection.serial})
-        before=self.command,self.sent_at,self.expires,self.earlier,self.marked_until
+        before=self.command,self.last
+        # The end of the same one may have been sent without an answer meanwhile.
+        if self.command!=(mode,power) or self.sent_at is None: self.visible=False
         self._change((mode,power))
-        self.sent_at=None
-        try: self._order(words,signature(words))
-        except ModbusError as error:
-            if refused(error): self.command,self.sent_at,self.expires,self.earlier,self.marked_until=before
+        self.last,self.target,self.sent_at=self.command,target,None
+        try: self._order(words,self.command)
+        except OSError as error:
+            if refused(error): self.command,self.last=before
             # From here on the command may be in effect, even if the answer got lost.
-            else: self.expires=now+LEASE_S
+            else: self.expires=monotonic()+LEASE_S
             raise
-        self.sent_at,self.expires=now,now+LEASE_S
+        self.sent_at,self.expires=now,monotonic()+LEASE_S
+        self.lapses=self.expires
 
     @plugin_operation('apply')
     def _apply(self,command,states):
         if command.mode=='grid_charge' and not self.grid_charge_available:
             raise GridChargeUnavailable('Charging from the grid is switched off or has no effect')
         connection=self.connection
-        self._check_device()
-        if connection.fault: connection.fail('storage_state',STATE,'The storage reports a fault','storage_fault')
-        deviation=self._deviates()
-        if deviation=='idle' and command.mode=='grid_charge':
-            self._give_up_charging('The battery does not follow the charging command')
-        if deviation in ('runaway','beyond'):
+        self._check_device(fresh=self.failed)
+        if not self.failed:
+            self._measure()
+            if connection.fault: connection.fail('storage_state',STATE,'The storage reports a fault','storage_fault')
+            deviation=self._deviates()
+            if deviation=='idle' and command.mode=='grid_charge':
+                self._give_up_charging('The battery does not follow the charging command')
+            self.failed=deviation in ('runaway','beyond')
+        if self.failed:
             self._end()
+            self.failed=False
             connection.fail('remote_mode',POWER,'The battery power is not the commanded one','power_not_followed')
         wanted=self._wanted(command)
         if wanted is None: return self._end()
-        if self.seen[0] is None:
-            # The effect of the command is judged from what the battery did before.
-            soc,watts,_=connection.battery()
-            if watts is None: connection.unread('battery',POWER)
-            self.seen=(watts,soc)
-        # An import limit may be what asks for less from the grid.
-        try: self._send(*wanted,command.min_soc,command.mode=='grid_charge')
+        try: self._send(*wanted,command)
         except ModbusError as error:
             if command.mode!='grid_charge' or not refused(error): raise
             self._give_up_charging('The device refuses the charging command')
@@ -458,14 +526,20 @@ class AlphaessModbus(BatteryDriver):
     @plugin_operation('release')
     def _release(self,states):
         """End the command of this plugin, also one from before a restart of Home Assistant."""
-        if self._idle(): return
-        self._check_device()
-        try: self._end()
+        if self._idle() and monotonic()>=self.expires: return
+        self._check_device(fresh=True)
+        try:
+            self._end()
+            # An acknowledgement alone does not prove the end.
+            if self._goes_on():
+                self.connection.fail('remote_mode',DISPATCH,'The storage does not show the end of the command yet',
+                                     'readback_mismatch',DISPATCH_COUNT)
         except ModbusError as error:
             # Something else has taken over meanwhile: its command is not ended.
             if error.reason!='forcible_foreign': raise
             self._change(None)
             self.ended=True
+        self.failed=False
 
 
 PLUGINS=(AlphaessModbus,)
