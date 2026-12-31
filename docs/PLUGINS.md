@@ -121,7 +121,8 @@ kein Notstromnachweis.
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
 - **Growatt SPH:** Der Betriebszustand (Input 1000) meldet Netzbetrieb (5 und 6) oder Notstrom (7 und 8). Andere
-  Zustände wie Warten oder Störung sagen dazu nichts aus; dann gilt die letzte Meldung weiter.
+  Zustände wie Warten oder Störung sagen dazu nichts aus; dann gilt eine Netzmeldung weiter. Eine Notstrommeldung wird
+  nach zwei Minuten zu „unbekannt“; die Steuerung bleibt pausiert, bis das Gerät wieder Netzbetrieb meldet.
 - **Sungrow direkt über Modbus:** Der Betriebszustand (Register 13000) meldet Netzbetrieb
   (0x0000, 0x0040, 0x8200) oder Notstrom (0x1000, 0x0041). Andere Zustände wie Bereitschaft,
   Warnung, Störung oder externes EMS (auch beim Netzladen des Plugins) sagen dazu nichts aus; dann
@@ -647,17 +648,22 @@ Growatt kennt für den Eigenverbrauch keine Lade- und Entladegrenze, nur eine fe
   Nimmt das Gerät auch die Ruhe nicht an, schaltet sich die Steuerung ab.
 - Ob ein Befehl wirkt, prüft das Plugin an der Akkuleistung. Liegt sie 150 s lang außerhalb der Vorgabe, sendet es
   alles noch einmal, höchstens zweimal in einer Stunde; danach schaltet sich die Steuerung ab. Lädt der Akku beim
-  Netzladen 180 s lang nicht (unter 95 % Ladestand, Sollwert ab 300 W), gilt der Versuch als fehlgeschlagen: Die
-  Steuerung hält dann den Ladestand und meldet das. Ein neuer Versuch folgt nach 15 Minuten, nach drei Fehlschlägen
-  in Folge erst nach dem Neuladen der Integration.
+  Netzladen 180 s lang nicht (unter 95 % Ladestand, Sollwert ab 300 W) oder entlädt er 150 s lang mit mehr als 300 W
+  (bei jedem Ladestand), gilt der Versuch als fehlgeschlagen: Die Steuerung hält dann den Ladestand und meldet das.
+  Ein neuer Versuch folgt nach 15 Minuten, nach drei Fehlschlägen in Folge erst nach dem Neuladen der Integration.
 - Ob eine andere Steuerung den Akku führt, prüft das Plugin vor jeder neuen Vorgabe und sonst alle 2 Minuten. Zeigt
   das Gerät eine fremde Leistung oder Dauer, schreibt es nichts mehr und meldet `forcible_foreign`. Während eines
   Befehls geht das erst 6 Minuten nach dem Start der Integration.
 - Alle 2 Minuten sieht das Plugin außerdem nach, ob das Gerät den Befehl noch hat. Einen verlorenen Befehl sendet es
-  erneut, beim dritten Mal innerhalb einer Stunde gibt es auf (`readback_mismatch`). Dasselbe gilt, wenn das Gerät die Dauer nicht übernommen hat und der Befehl kein Ende hätte.
+  erneut, beim dritten Mal innerhalb einer Stunde gibt es auf (`readback_mismatch`). Dasselbe gilt, wenn das Gerät die
+  Dauer nicht übernommen hat und der Befehl kein Ende hätte. Antwortet das Gateway nur mit Nullen, fragt es noch
+  einmal nach und glaubt der Antwort nur, wenn das Gerät auch die Fassung der Fernsteuerung (30099) nennt.
+- **Störung:** Meldet der Wechselrichter eine Störung (Input 1000 = 3), sendet das Plugin keine Befehle; die Steuerung
+  pausiert mit `storage_fault`. Freigeben geht weiterhin.
 - Einen eigenen Befehl erkennt es an der Dauer von 6 Minuten, etwa wenn das Gateway eine neue Adresse bekommen hat;
-  den übernimmt es, und die Freigabe beendet ihn. Hat inzwischen ein anderes Programm mit längerer Dauer übernommen,
-  lässt die Freigabe alles, wie es ist.
+  den übernimmt es, und die Freigabe beendet ihn. Hat inzwischen ein anderes Programm übernommen, lässt die Freigabe
+  alles, wie es ist. Sind dabei noch Schalter des Plugins verändert, bleibt sie unbestätigt (`forcible_foreign`), bis
+  das andere Programm fertig ist, und gibt sie dann zurück.
 
 **Was das Plugin im Gerät speichert**
 
@@ -682,6 +688,10 @@ nicht vorgesehen.
 - Vor der ersten Änderung merkt sich das Plugin den alten Wert über einen Neustart hinweg und schreibt ihn bei der
   Freigabe zurück. War die Merkdatei nicht lesbar, ist er unbekannt: Dann stellt die Freigabe beide auf Growatts
   Vorgabe „aus“.
+- Dazu merkt es sich, von welchem Gerät die Werte sind (Prüfsumme der Seriennummer). Antwortet unter der Adresse
+  inzwischen ein anderes, schreibt die Freigabe dort nichts und bleibt unbestätigt (`device_identity`). Schaltet man
+  die Steuerung mit dem neuen Gerät ein, beginnt das Plugin dort von vorn; am alten Gerät dann bitte 30100 und 30410
+  selbst prüfen.
 - Die Freigabe gilt erst als bestätigt, wenn das Gerät die alten Werte zeigt. Zeigt es sie nach 6 Minuten nicht,
   schreibt das Plugin sie erneut, höchstens zweimal. Danach meldet es das nur noch: Vielleicht wurde ein Schalter
   inzwischen am Gerät geändert. Ein Gateway, das Werte verspätet zeigt, kann die Bestätigung um Minuten verzögern.

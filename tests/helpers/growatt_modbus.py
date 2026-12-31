@@ -16,13 +16,22 @@ PRIORITY, DEVICE_CODE, VERSION, AUTHORITY = 1044, 30000, 30099, 30100
 REMOTE, DURATION, POWER, GRID, PERIODS, OUTSIDE = 30407, 30408, 30409, 30410, 30411, 30476
 # A request spans no two of these blocks.
 BLOCKS = (range(0, 125), range(1000, 1125))
-REMOTE_BLOCKS = (range(30000, 30100), range(30100, 30150), range(30300, 30500))
+REMOTE_BLOCKS = (range(30000, 30099), range(30099, 30150), range(30300, 30500))
 WRITABLE = (AUTHORITY, REMOTE, DURATION, POWER, GRID)
 
 
+def text(address, value, count):
+    """Holding registers of a text, two characters each."""
+    return {address + number: int.from_bytes(value.ljust(2 * count, '\0')[2 * number:][:2].encode(), 'big')
+            for number in range(count)}
+
+
 def firmware(name):
-    """Holding registers of the firmware, two characters each."""
-    return {9 + number: int.from_bytes(name.ljust(6, '\0')[2 * number:][:2].encode(), 'big') for number in range(3)}
+    return text(9, name, 3)
+
+
+def serial(number):
+    return text(23, number, 5)
 
 
 def words(watts):
@@ -42,7 +51,7 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
 
     def __init__(self, solar, battery, house, name, code, meter, version):
         super().__init__(('127.0.0.1', 0), Request)
-        self.holdings = {**firmware(name), PRIORITY: 0}
+        self.holdings = {**firmware(name), **serial('ABC1234567'), PRIORITY: 0}
         if code is not None:
             self.holdings[DEVICE_CODE] = code
         if version is not None:

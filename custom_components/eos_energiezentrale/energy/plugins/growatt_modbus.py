@@ -15,9 +15,11 @@ fails. Two switches are stored permanently: remote control and charging from the
 needed, at most ``STORED_PER_DAY`` times a day, remembered across a restart and given back by the release. The time
 windows of the device are never written.
 """
+from dataclasses import replace
 from math import floor
 from time import monotonic
 from typing import NamedTuple
+from zlib import crc32
 
 from ._transport.modbus_device import ModbusDevice, connection_fields, refused
 from ._transport.modbus_tcp import ModbusError
@@ -26,8 +28,10 @@ from ..sdk import (
     PluginParameterError, PowerSupplyReading, WriteDurability, parameters, plugin_operation,
 )
 
-# Holding registers: firmware as text; what the battery serves first; device code, only in newer firmware.
+# Holding registers: firmware and serial number as text; what the battery serves first; device code, only in newer
+# firmware.
 FIRMWARE, FIRMWARE_COUNT = 9, 3
+SERIAL, SERIAL_COUNT = 23, 5
 PRIORITY, LOAD_FIRST = 1044, 0
 DEVICE_CODE = 30000
 SPH_FIRMWARE = (b'RAA',b'RA1',b'YA1',b'SPH')
@@ -44,13 +48,17 @@ SETTINGS = {AUTHORITY:'remote_mode',REMOTE:'power_setpoint_active',DURATION:'rat
 STORED = (GRID_CHARGING,AUTHORITY)
 # Greatest value of each of them.
 GREATEST = {GRID_CHARGING:2,AUTHORITY:1}
+# Remembered for the release besides their former values: which device they are from, and whether another control was
+# found to drive it.
+DEVICE, FOREIGN = 'device', 'another_control'
 # Input registers. Powers are numbers of 32 bits in 0.1 W, high word first, and never negative.
 PV_POWER = 1
 STATE, DISCHARGE, CHARGE, VOLTAGE, LEVEL, IMPORT, EXPORT, HOUSE = 1000, 1009, 1011, 1013, 1014, 1021, 1029, 1037
 COUNT = HOUSE+2-STATE
 # Working modes with the grid and without it, each with PV and battery or with the battery alone. The others, e.g.
-# waiting or a fault, do not tell.
+# waiting or a fault, do not tell. No mode at all is not even that.
 SUPPLY = {5:'grid',6:'grid',7:'backup',8:'backup'}
+FAULT, NO_MODE = 3, 0xFFFF
 # Growatt asks for at least 850 ms between two requests.
 PAUSE_S = .85
 # No inverter of this series is anywhere near; a greater number is no power.
@@ -118,8 +126,8 @@ class Command(NamedTuple):
 class GrowattConnection(ModbusDevice):
     def __init__(self,values):
         super().__init__(values,pause=PAUSE_S)
-        # What the device last said about the grid.
-        self.supply=None
+        # The last working mode, what the device last said about the grid and a fingerprint of its serial number.
+        self.state=self.supply=self.device=None
         self.protocol=None
         self.unanswered=0
 
@@ -129,6 +137,13 @@ class GrowattConnection(ModbusDevice):
         if not firmware.startswith(SPH_FIRMWARE) and self._device_code() not in SPH_CODES:
             if not any(words): self.unread('identity',FIRMWARE,FIRMWARE_COUNT)
             self.fail('identity',FIRMWARE,'Expected a Growatt SPH hybrid inverter','device_identity',FIRMWARE_COUNT)
+        # Another device may have another firmware as well.
+        self.state=self.protocol=None
+        try: serial=self.holdings(SERIAL,SERIAL_COUNT,'identity')
+        except ModbusError as error:
+            if not refused(error): raise
+            serial,self.diagnostics['failure']=(),None
+        self.device=crc32(b''.join(word.to_bytes(2,'big') for word in serial)) if any(serial) else None
 
     def _device_code(self):
         """Older firmware refuses the register or does not answer at all."""
@@ -140,7 +155,7 @@ class GrowattConnection(ModbusDevice):
         self.identity()
         block=self.inputs(STATE,COUNT,'battery')
         if not any(block): self.unread('battery',STATE,COUNT)
-        self.supply=SUPPLY.get(block[0],self.supply)
+        self.state=block[0]
         discharge,charge,bought,sold,house=(
             power(block,register-STATE) for register in (DISCHARGE,CHARGE,IMPORT,EXPORT,HOUSE))
         soc,battery=block[LEVEL-STATE],difference(charge,discharge)
@@ -153,10 +168,16 @@ class GrowattConnection(ModbusDevice):
         grid=difference(bought,sold) if bought or sold or house else None
         return Flow(soc,battery,grid,house if grid is not None else None)
 
+    def on_backup(self):
+        """Whether the inverter supplies the house without the grid, as far as it has said so."""
+        told=SUPPLY.get(self.state)
+        return told=='backup' or told is None and self.supply is not None and self.supply.mode=='backup'
+
     def read(self,now):
         self.diagnostics['failure']=None
         self.problems.clear()
         flow=self.flow()
+        self._note_supply(now)
         # The sign of the inverter's own AC power is not documented; the balance of the house has it.
         values={'solar':power(self.inputs(PV_POWER,2,'solar')),'inverter_ac':difference(flow.house,flow.grid)}
         if self.grid: values.update(grid=flow.grid,house_total=flow.house)
@@ -168,6 +189,15 @@ class GrowattConnection(ModbusDevice):
             self.problem('battery_charge',CHARGE,2)
             self.problem('battery_discharge',DISCHARGE,2)
         return flow,{key:Measurement(value,now if value is not None else None) for key,value in values.items()}
+
+    def _note_supply(self,now):
+        """A mode that says nothing about the grid leaves the last report in force; no mode at all does not."""
+        told=SUPPLY.get(self.state)
+        if told: self.supply=PowerSupplyReading(told,now)
+        elif self.supply is None: return
+        elif self.state==NO_MODE: self.supply=PowerSupplyReading('unknown',None)
+        # A report of backup power keeps its time: only a new one may prolong it.
+        elif self.supply.mode=='grid': self.supply=replace(self.supply,sample=now)
 
     def version(self):
         """The version of the remote control; fails when the firmware has none."""
@@ -187,10 +217,24 @@ class GrowattConnection(ModbusDevice):
     def setting(self,address):
         return self.holdings(address,1,SETTINGS.get(address,'remote_control'))[0]
 
+    def authority(self):
+        """The switch for remote control, together with the version: that is never 0, so an answer of zeros is none."""
+        version,value=self.holdings(VERSION,2,SETTINGS[AUTHORITY])
+        if not version: version,value=self.holdings(VERSION,2,SETTINGS[AUTHORITY])
+        if version not in VERSIONS or value>GREATEST[AUTHORITY]: self.unread(SETTINGS[AUTHORITY],AUTHORITY)
+        return value
+
+    def certain(self,address,count):
+        """Registers of the remote control. A gateway may answer with zeros only: they count when asked for again, and
+        only while the version is there."""
+        words=self.holdings(address,count,SETTINGS[address] if count==1 else 'remote_control')
+        if any(words): return words
+        self.authority()
+        return self.holdings(address,count,SETTINGS[address] if count==1 else 'remote_control')
+
     def command(self):
-        """The command as the device shows it. A gateway may answer with zeros only: that is asked for twice."""
-        words=self.holdings(REMOTE,5,'remote_control')
-        if not any(words): words=self.holdings(REMOTE,5,'remote_control')
+        """The command as the device shows it."""
+        words=self.certain(REMOTE,5)
         return Command(*words)._replace(percent=words[2]-65536 if words[2]>32767 else words[2])
 
 
@@ -292,8 +336,8 @@ class GrowattModbus(BatteryDriver):
         charge=max(0,battery) if battery is not None else None
         discharge=max(0,-battery) if battery is not None else None
         stamp=now if battery is not None else None
-        supply=PowerSupplyReading(self.connection.supply,now) if self.connection.supply else None
-        return BatteryReading(soc,charge,discharge,now if soc is not None else None,stamp,stamp,measurements,supply)
+        return BatteryReading(soc,charge,discharge,now if soc is not None else None,stamp,stamp,measurements,
+                              self.connection.supply)
 
     def power_limits(self,states):
         """The device names none, so these are the ones of the user."""
@@ -338,14 +382,29 @@ class GrowattModbus(BatteryDriver):
         name,held=SETTINGS[address],self.held_settings
         self.released,self.returns=False,0
         # Unknown whether something was held: then the value may be ours and is not taken for the user's own.
-        if self.limits_held is None: self.hold_limits(True,{})
-        elif not self.limits_held: self.hold_limits(True,{name:value})
-        elif held and name not in held: self.hold_limits(True,{**held,name:value})
+        if not self.limits_held: self._mark({name:value} if self.limits_held is False else {})
+        elif self._former() and name not in held: self.hold_limits(True,{**held,name:value})
+
+    def _mark(self,settings):
+        """From now on something is held at this device."""
+        device=self.connection.device
+        self.hold_limits(True,settings if device is None else {DEVICE:device,**settings})
+
+    def _former(self):
+        """The remembered values of the stored switches that are there and usable."""
+        held=self.held_settings
+        return {address:held[SETTINGS[address]] for address in STORED
+                if 0<=held.get(SETTINGS[address],-1)<=GREATEST[address]}
+
+    def _same_device(self):
+        """Whether what is held is held at the device that answers at this address today."""
+        known=self.held_settings.get(DEVICE),self.connection.device
+        return None in known or known[0]==known[1]
 
     def _present(self,address):
         """A stored switch; asked for when it is not known, and twice before it is taken for off."""
         if self._known(address) is None:
-            value=self.connection.setting(address) or self.connection.setting(address)
+            value=self._now(address)
             if value>GREATEST[address]: self.connection.unread(SETTINGS[address],address)
             self.shown[address]=value
         return self._known(address)
@@ -417,16 +476,13 @@ class GrowattModbus(BatteryDriver):
 
     def _overtaken(self,shown):
         """Whether the device goes on showing an earlier power; fails when it is that of another control."""
-        now,before=monotonic(),self.before
-        while len(self.percents)>1 and now-self.percents[1][0]>=LOST_S: del self.percents[0]
+        now=monotonic()
+        if self._foreign(shown): self._refuse()
+        self._clear()
         if not shown.remote: return False
         moments,percents=zip(*self.percents)
         # When each of them was replaced by the next one; the last one is still in effect.
-        replaced=dict(zip((before.percent,*percents),(*moments,now)))
-        if ((shown.percent not in replaced or shown.minutes>DURATION_MIN and shown.minutes!=before.minutes)
-                # From before a restart: not known.
-                and now-self.started_at>=SETTLE_S):
-            self.connection.fail('power_setpoint',POWER,'The battery is driven by another control','forcible_foreign')
+        replaced=dict(zip((self.before.percent,*percents),(*moments,now)))
         return now-replaced.get(shown.percent,now)>=SETTLE_S
 
     def _check_kept(self,complete):
@@ -436,7 +492,7 @@ class GrowattModbus(BatteryDriver):
         # The rest is looked at with each renewal.
         if not complete: return
         now=monotonic()
-        switches={GRID_CHARGING:shown.grid_charging,AUTHORITY:self.connection.setting(AUTHORITY)}
+        switches={GRID_CHARGING:shown.grid_charging,AUTHORITY:self.connection.authority()}
         lost=[address for address,value in switches.items()
               if self._known(address) not in (None,value) and self._due(address)]
         late=now-self.begun_at<SETTLE_S
@@ -462,38 +518,66 @@ class GrowattModbus(BatteryDriver):
         self.active=self.charging=False
         self.setpoint=self.renewed_at=self.free_since=self.deviation=None
 
-    def _own(self,shown):
-        """Whether a command the device shows is, or may be, one of this plugin; others last longer."""
-        return (shown.minutes==DURATION_MIN or bool(self.limits_held) and shown.minutes<DURATION_MIN
-                or not self.released and shown.percent in [percent for _,percent in self.percents])
+    def _foreign(self,shown):
+        """Whether the command the device shows is one of another control.
+
+        Commands and the release ask here, so that both treat the same ones as their own."""
+        now,percents,before=monotonic(),self.percents,self.before
+        while len(percents)>1 and now-percents[1][0]>=LOST_S: del percents[0]
+        if not shown.remote: return False
+        # Where another control was found, only the last power of this plugin proves that it has gone.
+        if FOREIGN in self.held_settings:
+            return not percents or (shown.percent,shown.minutes)!=(percents[-1][1],DURATION_MIN)
+        known=shown.percent in [percent for _,percent in percents]
+        if percents and now-self.started_at>=SETTLE_S:
+            # The device may also have gone back to what it showed before the first command.
+            return (not known and shown.percent!=before.percent
+                    or shown.minutes>DURATION_MIN and shown.minutes!=before.minutes)
+        # Nothing is known from before a restart, but others last longer.
+        return not (known or shown.minutes==DURATION_MIN or bool(self.limits_held) and shown.minutes<DURATION_MIN)
+
+    def _refuse(self):
+        """Leave the battery to another control, which stays known until the release is complete."""
+        if self.limits_held and FOREIGN not in self.held_settings:
+            self.hold_limits(True,{**self.held_settings,FOREIGN:1})
+        self.connection.fail('power_setpoint',POWER,'The battery is driven by another control','forcible_foreign')
+
+    def _clear(self):
+        """Another control has ended."""
+        if FOREIGN in self.held_settings:
+            self.hold_limits(True,{key:value for key,value in self.held_settings.items() if key!=FOREIGN})
 
     def _check_ready(self,max_age):
         """Without a command: whether the device takes one, and whether something else drives the battery."""
         now,connection=monotonic(),self.connection
         if self.active or self.checked_at is not None and now-self.checked_at<max_age: return
         version=connection.version()
-        self.before=shown=connection.command()
+        shown=connection.command()
+        own=not self._foreign(shown)
+        self.before=shown
         if self._due(GRID_CHARGING) and shown.grid_charging!=self._known(GRID_CHARGING):
             # Maybe switched by the user meanwhile.
             self._forget(GRID_CHARGING)
         if shown.remote:
             # The device may still show the last command, or it did not end it. The switch is not stored, so it is
             # written again now and then.
-            if self.ended_at is not None and now-self.ended_at<SETTLE_S and self._own(shown):
+            if self.ended_at is not None and now-self.ended_at<SETTLE_S and own:
                 if self._acknowledged(REMOTE)!=0 or now-self.sent[REMOTE][1]>=RENEW_S: self._set(REMOTE,0)
                 return
             # From before a restart, from another address, or its end was not taken: it is replaced or ended.
-            if self._own(shown) and self._may_repeat():
-                if not self.limits_held: self.hold_limits(True,{})
+            if own and self._may_repeat():
+                if not self.limits_held: self._mark({})
                 self.active,self.released=True,False
                 return
             # Without this switch the rest has no effect.
-            if connection.setting(AUTHORITY):
-                connection.fail('power_setpoint_active',REMOTE,'The battery is driven by another control',
-                                'forcible_foreign')
+            if connection.authority():
+                if not own: self._refuse()
+                connection.fail('power_setpoint_active',REMOTE,'The device does not end the command',
+                                'readback_mismatch')
         if (shown.periods or connection.setting(PRIORITY)!=LOAD_FIRST
                 or version>=OUTSIDE_SINCE and connection.setting(OUTSIDE)!=LOAD_FIRST):
             connection.fail('operating_mode',PRIORITY,'The inverter does not serve the house first','storage_mode')
+        self._clear()
         self.checked_at=monotonic()
 
     def _watch(self,flow):
@@ -503,11 +587,12 @@ class GrowattModbus(BatteryDriver):
         if self.watched_at is not None and now-self.watched_at>2*RENEW_S: self.deviation=None
         self.watched_at=now
         if target is not None:
-            margin=max(EFFECT_MARGIN_W,EFFECT_SHARE*abs(target))
-            if not min(0,target)-margin<=flow.battery<=max(0,target)+margin: kind='excess'
+            # The share is that of the direction asked for: the other one is wrong at any power.
+            least,greatest=(max(EFFECT_MARGIN_W,EFFECT_SHARE*max(0,way*target)) for way in (-1,1))
+            if not min(0,target)-least<=flow.battery<=max(0,target)+greatest: kind='excess'
             elif self.charging and flow.battery>=IDLE_W: self.failures=0
             # A nearly full battery takes little power; that is no failure.
-            elif self.charging and target>=EFFECT_MARGIN_W and flow.soc is not None and flow.soc<FULL_SOC: kind='idle'
+            elif self.charging and target>=EFFECT_MARGIN_W and (flow.soc is None or flow.soc<FULL_SOC): kind='idle'
         if self.deviation is None or self.deviation[0]!=kind: self.deviation=(kind,now)
 
     def _deviates(self,kind,seconds):
@@ -569,8 +654,10 @@ class GrowattModbus(BatteryDriver):
         connection.identity()
         if self.latest is None or monotonic()-self.latest[0]>FRESH_S: self.latest=(monotonic(),connection.flow())
         flow=self.latest[1]
+        if connection.state==FAULT: connection.fail('state',STATE,'The inverter reports a fault','storage_fault')
+        if not self._same_device(): self._start_over()
         # Without the grid the device alone supplies the house; control pauses with the next reading.
-        if connection.supply=='backup': return self._end() if self.active else None
+        if connection.on_backup(): return self._end() if self.active else None
         # In a group of storages the need is this device's share of the common one.
         surplus=difference(flow.battery,flow.grid) if command.net_demand_w is None else -command.net_demand_w
         if flow.battery is None or surplus is None:
@@ -582,24 +669,43 @@ class GrowattModbus(BatteryDriver):
         discharge=command.discharge_w if command.mode=='limits' else 0
         self._limit(flow,command.charge_w,discharge,surplus)
 
+    def _start_over(self):
+        """Another inverter took this address: nothing that was sent or remembered is about it."""
+        self._forget_command()
+        for known in (self.sent,self.shown,self.behind,self.touched,self.percents): known.clear()
+        self.ended_at=self.checked_at=None
+        self.hold_limits(False)
+
     # Release
 
     @plugin_operation('release')
     def _release(self,states):
         """End the command and give both stored switches back; without a command of this plugin nothing is written."""
         if self.limits_held is False or self.released: return
-        connection,own=self.connection,self.held_settings
+        connection,own=self.connection,self._former()
         connection.identity()
+        if not self._same_device():
+            connection.fail('identity',SERIAL,'The switches to be given back are those of another inverter',
+                            'device_identity',SERIAL_COUNT)
+        connection.version()
         shown=self._shown()
-        if (shown.remote and not self._own(shown)
-                or self.limits_held is None and not shown.remote and not self.active and not self.sent):
-            # Something else drives the battery by now, or no command of this plugin is in effect.
+        # Unknown former values: Growatt's default is off for both.
+        former={address:own.get(address,0) for address in STORED if not own or SETTINGS[address] in self.held_settings}
+        if self._foreign(shown):
+            # Another control drives the battery and is left alone. Switches of this plugin wait until it has ended.
+            present={GRID_CHARGING:shown.grid_charging,AUTHORITY:connection.authority()}
+            if self.limits_held and any(present[address]!=value for address,value in former.items()):
+                self._refuse()
             return self._end_release()
-        if self._acknowledged(REMOTE)!=0:
+        # The mark cannot be read, and no command of this plugin is in effect.
+        if self.limits_held is None and not shown.remote and not self.active and not self.sent:
+            return self._end_release()
+        # Where another control has just ended, its command is not ended once more.
+        if FOREIGN in self.held_settings and not shown.remote: self._forget_command()
+        elif self._acknowledged(REMOTE)!=0:
             self.active=True
             self._end()
-        # Unknown former values: Growatt's default is off for both. An own 1 for remote control was never changed.
-        former={address:own.get(SETTINGS[address],0) for address in STORED if not own or SETTINGS[address] in own}
+        # An own 1 for remote control was never changed.
         if former.get(AUTHORITY): del former[AUTHORITY]
         pending=[address for address,value in former.items() if self._acknowledged(address)!=value]
         # One write of the day is left for taking over again; the rest of the release waits until it is allowed.
@@ -608,10 +714,14 @@ class GrowattModbus(BatteryDriver):
         # Written since the last release, or maybe shortly before a restart.
         recent=pending if monotonic()-self.started_at<SETTLE_S else self.touched
         for address in pending:
-            if address in recent and connection.setting(address)==former[address]: self.behind.add(address)
+            if address in recent and self._now(address)==former[address]: self.behind.add(address)
             self._set(address,former[address])
         self._await_former({REMOTE:0,**former})
         self._end_release()
+
+    def _now(self,address):
+        """A switch as the device shows it at this moment."""
+        return self.connection.authority() if address==AUTHORITY else self.connection.certain(address,1)[0]
 
     def _end_release(self):
         self._forget_command()
@@ -626,7 +736,7 @@ class GrowattModbus(BatteryDriver):
         """Until the device shows its former switches, they stay remembered and the release is not complete."""
         deadline=monotonic()+CONFIRM_S
         while late:=[address for address,value in former.items()
-                     if self.connection.setting(address)!=value or address in self.behind and not self._due(address)]:
+                     if self._now(address)!=value or address in self.behind and not self._due(address)]:
             if monotonic()<deadline: continue
             # After that it is only reported: the user may have changed the switch meanwhile.
             if self.returns<ATTEMPTS-1 and any(self._due(address) for address in late):
