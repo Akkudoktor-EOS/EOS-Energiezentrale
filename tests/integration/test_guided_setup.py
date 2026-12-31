@@ -1286,9 +1286,12 @@ class OneWallboxTwoCars(GuidedSetup):
         self.assertIn('Weiteres E-Auto von Hand eintragen', options)
         result = await self.step(result, {'devices': [wallbox_car, 'manual_storage', 'manual_vehicle']})
         self.assertEqual(result['step_id'], 'vehicle_quick')
-        # The found wallbox needs nothing else: the first car is added without a page of the wallbox.
+        # The found wallbox needs nothing else: only its current and phases are asked, no sensor tells them.
         result = await self.step(result, {'name': 'Auto 1', 'capacity_kwh': 60, 'wallbox_type': 'generic',
                                           'soc_entity': 'sensor.ladepunkt_garage_fahrzeug_soc'})
+        self.assertEqual((result['step_id'], filled_in(result)),
+                         ('vehicle_charging', {'max_current_a': 16, 'max_phases': '3'}))
+        result = await self.step(result, self.charging)
         result = await self.add_storage(result)
         self.assertEqual(result['step_id'], 'vehicle_quick')
         result = await self.step(result, {'name': 'Auto 2', 'capacity_kwh': 50, 'wallbox_type': 'generic'})
@@ -1298,6 +1301,19 @@ class OneWallboxTwoCars(GuidedSetup):
         self.answer = {'power': 'sensor.ladepunkt_garage_ladeleistung',
                        'plugged': 'binary_sensor.ladepunkt_garage_verbunden', 'max_current_a': 16, 'max_phases': '3'}
         return await self.step(result, {**self.answer, **answer})
+
+    # What the car on the found wallbox charges with.
+    charging = {'max_current_a': 16, 'max_phases': '3'}
+
+    async def test_a_single_phase_car_on_a_found_wallbox_is_planned_with_its_power(self):
+        self.charging = {'max_current_a': 20, 'max_phases': '1'}
+        result = await self.second_car()
+        result = await self.step(result, {**self.answer, 'shared_wallbox': 'skip'})
+        config = await self.finished(await self.prices(result, grid_fee=True), 'single_phase')
+        car = self.cars()['Auto 1']
+        self.assertEqual((car['max_current_a'], car['max_phases']), (20, 1))
+        vehicle = config['devices']['electric_vehicles']['ev1']
+        self.assertEqual(vehicle['profile_adjustment']['max_charge_power_w'], 20 * 230)
 
     def cars(self):
         return {row.title: row.data for row in self.created_entry().subentries.values()

@@ -2960,6 +2960,18 @@
           }
         }
       },
+      "vehicle_charging": {
+        "title": "E-Auto: Ladeleistung",
+        "description": "Die Wallbox ist gefunden. Nur diese beiden Angaben verrät sie nicht; EOS berechnet daraus, wie schnell das Auto lädt.",
+        "data": {
+          "max_current_a": "Größter Ladestrom (A)",
+          "max_phases": "Das Auto lädt"
+        },
+        "data_description": {
+          "max_current_a": "11 kW = 16, 22 kW = 32. Weißt du es nicht: 16.",
+          "max_phases": "Die meisten Autos laden dreiphasig."
+        }
+      },
       "vehicle_wallbox": {
         "title": "E-Auto: Wallbox",
         "description": "Woran lädt das Auto? EOS kann das Laden nur planen, wenn es die Wallbox kennt. Ohne Wallbox wird das Auto nur angezeigt.",
@@ -7546,6 +7558,18 @@
                 "username": "Nur, wenn die Wallbox eine Anmeldung verlangt."
               }
             }
+          }
+        },
+        "charging": {
+          "title": "E-Auto: Ladeleistung",
+          "description": "Die Wallbox ist gefunden. Nur diese beiden Angaben verrät sie nicht; EOS berechnet daraus, wie schnell das Auto lädt.",
+          "data": {
+            "max_current_a": "Größter Ladestrom (A)",
+            "max_phases": "Das Auto lädt"
+          },
+          "data_description": {
+            "max_current_a": "11 kW = 16, 22 kW = 32. Weißt du es nicht: 16.",
+            "max_phases": "Die meisten Autos laden dreiphasig."
           }
         },
         "wallbox": {

@@ -2960,6 +2960,18 @@
           }
         }
       },
+      "vehicle_charging": {
+        "title": "Electric car: charging power",
+        "description": "The wallbox has been found. Only these two details are missing; EOS uses them to work out how fast the car charges.",
+        "data": {
+          "max_current_a": "Maximum charge current (A)",
+          "max_phases": "The car charges"
+        },
+        "data_description": {
+          "max_current_a": "11 kW = 16, 22 kW = 32. If you do not know: 16.",
+          "max_phases": "Most cars charge on three phases."
+        }
+      },
       "vehicle_wallbox": {
         "title": "Electric car: wallbox",
         "description": "Where does the car charge? EOS can only plan the charging if it knows the wallbox. Without a wallbox the car is only shown.",
@@ -7546,6 +7558,18 @@
                 "username": "Only if the wallbox asks for a login."
               }
             }
+          }
+        },
+        "charging": {
+          "title": "Electric car: charging power",
+          "description": "The wallbox has been found. Only these two details are missing; EOS uses them to work out how fast the car charges.",
+          "data": {
+            "max_current_a": "Maximum charge current (A)",
+            "max_phases": "The car charges"
+          },
+          "data_description": {
+            "max_current_a": "11 kW = 16, 22 kW = 32. If you do not know: 16.",
+            "max_phases": "Most cars charge on three phases."
           }
         },
         "wallbox": {

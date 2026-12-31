@@ -2960,6 +2960,18 @@
           }
         }
       },
+      "vehicle_charging": {
+        "title": "Coche eléctrico: potencia de carga",
+        "description": "Se ha encontrado el cargador. Solo faltan estos dos datos, que él no indica; EOS calcula con ellos a qué velocidad carga el coche.",
+        "data": {
+          "max_current_a": "Corriente máxima de carga (A)",
+          "max_phases": "El coche carga"
+        },
+        "data_description": {
+          "max_current_a": "11 kW = 16, 22 kW = 32. Si no lo sabes: 16.",
+          "max_phases": "La mayoría de los coches cargan en trifásica."
+        }
+      },
       "vehicle_wallbox": {
         "title": "Coche eléctrico: cargador",
         "description": "¿Dónde carga el coche? EOS solo puede planificar la carga si conoce el cargador. Sin cargador, el coche solo se muestra.",
@@ -7546,6 +7558,18 @@
                 "username": "Solo si la wallbox pide inicio de sesión."
               }
             }
+          }
+        },
+        "charging": {
+          "title": "Coche eléctrico: potencia de carga",
+          "description": "Se ha encontrado el cargador. Solo faltan estos dos datos, que él no indica; EOS calcula con ellos a qué velocidad carga el coche.",
+          "data": {
+            "max_current_a": "Corriente máxima de carga (A)",
+            "max_phases": "El coche carga"
+          },
+          "data_description": {
+            "max_current_a": "11 kW = 16, 22 kW = 32. Si no lo sabes: 16.",
+            "max_phases": "La mayoría de los coches cargan en trifásica."
           }
         },
         "wallbox": {

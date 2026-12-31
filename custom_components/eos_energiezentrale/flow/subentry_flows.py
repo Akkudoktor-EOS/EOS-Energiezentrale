@@ -1120,7 +1120,7 @@ class InverterFlow(StorageFlow):
 
 class VehicleFlow(DeviceFlow):
     """A vehicle: with its own wallbox it is a charging point, without one it charges at another."""
-    STEPS = ('user', 'found', 'quick', 'basics', 'measurements', 'wallbox', 'control', 'control_unreadable',
+    STEPS = ('user', 'found', 'quick', 'basics', 'measurements', 'wallbox', 'charging', 'control', 'control_unreadable',
              'control_retry', 'control_cancel')
     detected_kind = VEHICLE
     # The wallbox found with the car (``detect.pair``).
@@ -1307,7 +1307,7 @@ class VehicleFlow(DeviceFlow):
     async def wallbox_chosen(self, wallbox):
         """(errors, result) after the wallbox was chosen: saved without one, else its control page.
 
-        In the first setup a found wallbox that needs nothing else is saved without its page."""
+        In the first setup a found wallbox that needs nothing else is only asked for its current and phases."""
         data = dict(self.data)
         if wallbox != data.get('wallbox_type'):
             found = self.wallbox_seed
@@ -1326,8 +1326,9 @@ class VehicleFlow(DeviceFlow):
         self.data = data
         self.data.setdefault('resource', self.new_resource())
         factory = WALLBOX_DRIVERS[wallbox]
-        # A wallbox with an address of its own is asked for it: a default address is no found one.
-        asked = any(field.kind == 'text' for field in factory.configuration)
+        # A wallbox with an address of its own is asked for it: a default address is no found one. The same goes for
+        # a current or phases of its own (switched socket).
+        asked = any(field.kind == 'text' for field in factory.configuration) or any(own_charging(factory))
         if self.quick and not asked and self.wallbox_seed and self.wallbox_seed.plugin == wallbox \
                 and await self.creates_new_resource():
             values = {**self.data['wallbox_parameters'], **await self.wallbox_suggestions(factory, self.data['wallbox_parameters'])}
@@ -1337,8 +1338,22 @@ class VehicleFlow(DeviceFlow):
                 known = None
             if known is not None and not await self.checked(known, 'vehicle_parameters', wallbox):
                 self.data = known
-                return {}, self.save_vehicle()
+                return {}, await self.async_step_charging()
         return {}, await self.async_step_control()
+
+    async def async_step_charging(self, user_input=None):
+        """Current and phases of a found wallbox: EOS plans with their power, and no sensor tells them."""
+        if self.data.get('wallbox_type', 'none') == 'none':
+            return self.async_abort(reason='no_wallbox')
+        errors = {}
+        if user_input is not None:
+            data = {**self.data, **charging_values(user_input, self.data)}
+            errors = await self.checked(data, 'vehicle_parameters', data['wallbox_type'])
+            if not errors:
+                self.data = data
+                return self.save_vehicle()
+        return self.async_show_form(step_id='charging', errors=errors, last_step=False, data_schema=FoldedSchema(
+            charging_fields({**self.data, **(user_input or {})})))
 
     async def wallbox_suggestions(self, factory, values):
         """Entities for the empty fields a wallbox needs to be read; never those it is controlled with."""
@@ -1407,9 +1422,7 @@ class VehicleFlow(DeviceFlow):
                 self.unsent_control = submitted, user_input, rejected
             return await self.unreadable()
         # A wallbox with its own current or phases is not asked twice.
-        own_current = next((field.key for field in factory.configuration
-                            if field.kind == 'number' and field.key in ('current', 'max_current')), None)
-        own_phases = any(field.key == 'phases' and field.kind == 'choice' for field in factory.configuration)
+        own_current, own_phases = own_charging(factory)
         if user_input is not None:
             data = dict(self.data)
             try:
@@ -1445,10 +1458,7 @@ class VehicleFlow(DeviceFlow):
         suggestions = await self.wallbox_suggestions(factory, values) if self.sequence else {}
         fields = plugin_fields(factory, values, None, suggestions, hidden, self.exists if self.sequence else None)
         collapsed = {key: fields.pop(key) for key in list(fields) if str(key) == ADVANCED}
-        if not own_current:
-            fields[vol.Required('max_current_a', default=given.get('max_current_a', 16))] = number(6, 32, 1, 'A')
-        if not own_phases:
-            fields[vol.Required('max_phases', default=str(given.get('max_phases', 3)))] = choice(['1', '3'], 'phases')
+        fields.update(charging_fields(given, not own_current, not own_phases))
         if len(resources) > 1 or external_planning(global_options(self.entry)) and self.eos_existing:
             # Only asked when EOS already has vehicles to take over; a new one is created without a question.
             default = given.get('resource')
@@ -1519,6 +1529,23 @@ class VehicleFlow(DeviceFlow):
             self.hass.config_entries.async_update_subentry(
                 self.entry, single, data={key: value for key, value in single.data.items() if key != 'single'})
         return self.save(self.data, self.data['name'])
+
+
+def own_charging(factory):
+    """(field of the current, whether there is one of the phases) a wallbox plugin asks for itself."""
+    return (next((field.key for field in factory.configuration
+                  if field.kind == 'number' and field.key in ('current', 'max_current')), None),
+            any(field.key == 'phases' and field.kind == 'choice' for field in factory.configuration))
+
+
+def charging_fields(given, current=True, phases=True):
+    """The largest current and the phases a car charges with, as far as the wallbox plugin does not ask them."""
+    return {**({vol.Required('max_current_a', default=given.get('max_current_a', 16)): number(6, 32, 1, 'A')} if current else {}),
+            **({vol.Required('max_phases', default=str(given.get('max_phases', 3))): choice(['1', '3'], 'phases')} if phases else {})}
+
+
+def charging_values(user_input, data):
+    return {key: int(user_input.get(key, data[key])) for key in ('max_current_a', 'max_phases')}
 
 
 def _eos_vehicles(options):
