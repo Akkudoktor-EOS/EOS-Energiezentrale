@@ -1,4 +1,4 @@
-"""Bounded synchronous Modbus TCP transport (FC03/FC16), used in the HA executor."""
+"""Bounded synchronous Modbus TCP transport (FC03/FC04/FC06/FC16), used in the HA executor."""
 import socket
 import struct
 import ipaddress
@@ -145,18 +145,22 @@ class ModbusTCP:
             raise ModbusError("Unexpected Modbus response function", reason="invalid_response")
         return response[1:]
 
-    def read(self, address, count):
+    def read_input(self, address, count):
+        """Read input registers (FC04), where some makers keep their measurements."""
+        return self.read(address, count, function=4)
+
+    def read(self, address, count, *, function=3):
         if not 1 <= count <= 125 or not 0 <= address <= 65536 - count:
             raise ValueError("Invalid Modbus read range")
         payload = struct.pack(">HH", address, count)
         try:
-            response = self._request(3, payload)
+            response = self._request(function, payload)
         except TimeoutError:
             # A busy server (e.g. a Victron GX shared with other clients) sometimes misses
             # one deadline. A read has no effect, so it is sent once more on a new
             # connection; the timed-out one is already closed, so a late answer to it can
             # never be taken for this one. Writes are not repeated.
-            response = self._request(3, payload)
+            response = self._request(function, payload)
         if len(response) != 1 + count * 2 or response[0] != count * 2:
             raise ModbusError("Invalid Modbus register response", reason="invalid_response")
         return list(struct.unpack(">" + "H" * count, response[1:]))
@@ -167,9 +171,19 @@ class ModbusTCP:
             raise ValueError("Invalid Modbus write range")
         data = struct.pack(">" + "H" * len(values), *values)
         expected = struct.pack(">HH", address, len(values))
+        self._command(16, expected + bytes([len(data)]) + data, expected, address, values)
+
+    def send_single(self, address, value):
+        """Write one register with FC06, for devices that refuse FC16 for a single one; not read back."""
+        if not 0 <= address <= 65535 or not 0 <= value <= 65535:
+            raise ValueError("Invalid Modbus write range")
+        payload = struct.pack(">HH", address, value)
+        self._command(6, payload, payload, address, [value])
+
+    def _command(self, function, payload, expected, address, values):
         self._sent = False
         try:
-            response = self._request(16, expected + bytes([len(data)]) + data)
+            response = self._request(function, payload)
         except BaseException as error:
             # A lost answer may follow a write that arrived; a rejected one changed nothing.
             if self._sent and getattr(error, "reason", None) != "rejected":

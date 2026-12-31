@@ -1,0 +1,121 @@
+"""One inverter reached over Modbus TCP: checked address, identity, and the context of failures.
+
+Base of the profiles of single makers, e.g. ``sungrow_modbus``. A profile names its registers as the maker's
+document does; ``ADDRESS_OFFSET`` turns them into the address on the wire. Problems and failures name
+the field, the register and a fixed reason, never a value.
+"""
+import ipaddress
+from time import monotonic
+
+from ...sdk import PluginField, PluginParameterError
+from .modbus_tcp import ModbusError, ModbusTCP, checked_host
+
+TIMEOUT_S = 5
+# A reconnect after a dropped request is very likely the same device; it is identified again only after this time.
+IDENTITY_RECHECK_S = 900
+ILLEGAL_ADDRESS = 2
+
+
+def connection_fields(unit,port=502):
+    """The settings every direct Modbus TCP plugin asks for, with the maker's default address and port."""
+    return (PluginField('host','Inverter host / IP','text'),
+            PluginField('port','Modbus TCP port','number',default=port),
+            PluginField('unit_id','Inverter Modbus address','number',default=unit),
+            PluginField('grid_meter_enabled','Provide common grid meter','boolean',default=True))
+
+
+class ModbusDevice:
+    #: Address on the wire minus the register number of the maker's document.
+    ADDRESS_OFFSET=0
+
+    def __init__(self,values,**options):
+        try: host=checked_host(values['host'])
+        except ValueError as error: raise PluginParameterError('Invalid Modbus host','host') from error
+        for key,maximum in (('port',65535),('unit_id',247)):
+            if values[key]!=int(values[key]) or not 1<=values[key]<=maximum:
+                raise PluginParameterError('Invalid Modbus endpoint',key)
+        self.client=ModbusTCP(host,int(values['port']),int(values['unit_id']),**{'timeout':TIMEOUT_S,**options})
+        self.grid=values['grid_meter_enabled']
+        self.owner=None
+        self.diagnostics={'failure':None}
+        self.problems={}
+        self.identified=None
+        self.identified_at=None
+        # Blocks this device rejected as unknown; they are not requested in every cycle.
+        self.absent=set()
+
+    @property
+    def device_key(self):
+        host=self.client.host.lower()
+        try: host=ipaddress.ip_address(host).compressed
+        except ValueError: pass
+        return f'modbus:{host}:{self.client.port}:{self.client.unit}'
+
+    def _context(self,stage,address,count):
+        context={'stage':stage,'unit':self.client.unit,'address':address,'count':count}
+        if self.owner is not None: self.owner._operation_context=context
+        return context
+
+    def _request(self,stage,address,count,action):
+        context=self._context(stage,address,count)
+        try: return action()
+        except (OSError,ValueError) as error:
+            context['exception_code']=getattr(error,'exception_code',None)
+            self.diagnostics['failure']={**context,'type':type(error).__name__,'reason':getattr(error,'reason',None)}
+            raise
+
+    def inputs(self,address,count,stage):
+        """Input registers (FC04)."""
+        return self._request(stage,address,count,lambda: self.client.read_input(address+self.ADDRESS_OFFSET,count))
+
+    def holdings(self,address,count,stage):
+        """Holding registers (FC03)."""
+        return self._request(stage,address,count,lambda: self.client.read(address+self.ADDRESS_OFFSET,count))
+
+    def send(self,address,value,stage):
+        """Write one holding register (FC06) without reading it back."""
+        self._request(stage,address,1,lambda: self.client.send_single(address+self.ADDRESS_OFFSET,value))
+
+    def write(self,address,words,stage):
+        """Write holding registers (FC16) and read them back."""
+        self._request(stage,address,len(words),lambda: self.client.write(address+self.ADDRESS_OFFSET,words))
+
+    def optional(self,read,address,count,stage):
+        """A block that not every device has, by ``inputs`` or ``holdings``; None when its address is rejected."""
+        if address in self.absent: return None
+        try: return read(address,count,stage)
+        except ModbusError as error:
+            if error.exception_code!=ILLEGAL_ADDRESS: raise
+            self.absent.add(address)
+            self.diagnostics['failure']=None
+            return None
+
+    def fail(self,stage,address,message,reason,count=1):
+        context=self._context(stage,address,count)
+        self.diagnostics['failure']={**context,'type':'ModbusError','reason':reason}
+        raise ModbusError(message,reason=reason)
+
+    def problem(self,key,address,count=1,max_age=120,reason='not_reported'):
+        # Retain rejected field locations, never register contents or values.
+        self.problems[key]={'reason':reason,'max_age_s':max_age,'stage':key,
+                            'unit':self.client.unit,'address':address,'count':count}
+
+    def identity(self):
+        """Verify the device once per connection; a new one may be another device.
+
+        A reconnect within IDENTITY_RECHECK_S of the last check keeps the verified identity.
+        """
+        if self.identified is not None and (self.identified==self.client.opened and self.client.connected
+                                            or monotonic()-self.identified_at<IDENTITY_RECHECK_S):
+            # The connection in use, or the one the next request opens, counts as checked.
+            self.identified=self.client.opened+(0 if self.client.connected else 1)
+            return
+        self.identified=None
+        self.absent.clear()
+        self.identify()
+        self.identified=self.client.opened
+        self.identified_at=monotonic()
+
+    def identify(self):
+        """Ask the device what it is; ``fail`` with 'device_identity' when it does not fit the profile."""
+        raise NotImplementedError
