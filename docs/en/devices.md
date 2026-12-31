@@ -515,6 +515,10 @@ Assistant. Because the inverter stores every written value in flash memory, the 
 5 %), does not repeat unconfirmed values endlessly, and the diagnostics count the writes per setting and day.
 [Connection, settings and limits](../PLUGINS.md#solarassistant-deye-sunsynk-sol-ark-über-home-assistant).
 
+For **Growatt SPH** there is a local connection through a Modbus TCP gateway. It only reads; the battery cannot be controlled through it
+(so far only checked with a device emulator).
+[Requirements, measurements and reasons](../PLUGINS.md#growatt-sph-über-modbus-tcp) (German).
+
 For **Huawei SUN2000 with LUNA2000** there is a local connection through the SDongle over Modbus TCP. Measurements of inverter, battery and Huawei
 grid meter need no additional HA integration; battery control is optional.
 [Requirements, setup and limits](../PLUGINS.md#huawei-sun2000-mit-luna2000-über-modbus-tcp).

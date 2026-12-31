@@ -4314,6 +4314,7 @@
         "fronius": "Fronius GEN24 mit BYD – über die Fronius-Integration in Home Assistant",
         "fronius_modbus": "Fronius GEN24 – direkt am Gerät (Modbus)",
         "generic": "Anderer Speicher über Home Assistant",
+        "growatt_modbus": "Growatt-SPH-Hybridwechselrichter (Modbus, nur anzeigen)",
         "huawei_modbus": "Huawei SUN2000/LUNA2000 (Modbus)",
         "sma_modbus": "SMA-Speicher oder -Hybridwechselrichter (Modbus)",
         "solarassistant": "Deye, Sunsynk, Sol-Ark – über SolarAssistant in Home Assistant",
@@ -4509,6 +4510,7 @@
       "options": {
         "deye": "Deye",
         "fronius": "Fronius",
+        "growatt": "Growatt SPH (nur anzeigen)",
         "huawei": "Huawei",
         "sma": "SMA",
         "victron": "Victron",

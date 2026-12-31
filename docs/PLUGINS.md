@@ -16,6 +16,7 @@ wird die Tabelle angepasst.
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
+| Growatt SPH / read-only Modbus TCP gateway | `growatt_modbus` | Emulator | Liest nur; Hardwaretest steht aus |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
 | OCPP 1.6J – direct connection | `ocpp` | Emulator | Kein Hardwaretest dokumentiert |
@@ -118,6 +119,7 @@ kein Notstromnachweis.
 - **Victron GX direkt:** Register 826 (`/Ac/ActiveIn/Source`) liefert
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
+- **Growatt SPH:** Betriebszustand 7 oder 8 (Input 1000) gilt als Notstrombetrieb, jeder andere als Netzbetrieb.
 - **Andere Systeme oder explizite Quelle:** Unter **Messwerte des Hauses** kann ein
   optionaler Notstromstatus aus `binary_sensor` oder `sensor` gewählt werden.
   Die Felder für aktiven/inaktiven Zustand legen die Zuordnung fest
@@ -543,6 +545,76 @@ SoC-Verhalten, Watchdog und Rückgabe am Gerät zu bestätigen.
 
 Quellen: [Deye-Betriebshandbuch V3.3](https://www.deyeinverter.com/deyeinverter/2026/03/19/BManualSUN-5-12K-SG04LP3-EU20260319en.pdf),
 [Deye-Dreiphasenprotokoll V105.4, insbesondere S. 3–5, 33–38 und 41](https://github.com/user-attachments/files/22990113/MODBUS.RTU.V105.4-20240814.pdf).
+
+## Growatt SPH über Modbus TCP
+
+Das Plugin `growatt_modbus` liest Growatt-Hybridwechselrichter der Baureihe SPH mit Akku direkt vom Gerät:
+SPH 3000–6000TL BL/BL-UP (einphasig) und SPH 4000–10000TL3 BH/BH-UP (dreiphasig). **Es liest nur** und
+schreibt nie ein Register; eine Speichersteuerung bietet die Energiezentrale mit diesem Plugin nicht an.
+
+**Stand:** Bisher nur mit einem Geräteemulator geprüft, noch an keinem echten Gerät. Bitte die Messwerte mit
+der Anzeige des Wechselrichters vergleichen.
+
+**Voraussetzungen**
+
+- Ein SPH. Das Plugin erkennt ihn an der Firmware (Holding 9 bis 11: `RAA`, `RA1`, `YA1` oder `SPH`), sonst am
+  Gerätecode neuerer Firmware (Holding 30000: 3501 bis 3504 oder 3601). Andere Baureihen (MIN, MOD, MID, SPA, SPF,
+  WIT, SPH/SPM 8000–10000 HU) liest es nicht (`device_identity`).
+- RS485 am Wechselrichter (Vorgabe 9600 Baud, 8N1) mit einem Gateway, das Modbus TCP spricht. Growatts Cloud-Sticks
+  bieten in der Regel kein Modbus TCP an.
+- Nur ein Programm am Anschluss. Ein zweites würde die Pause stören, die der Wechselrichter zwischen zwei
+  Anfragen braucht.
+- Ein Growatt-Zähler oder Stromwandler am Netzanschluss. Ohne ihn fehlen Netz-, Haus- und AC-Leistung.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Gateways. |
+| `port` | Modbus-TCP-Port, Vorgabe 502. |
+| `unit_id` | Modbus-Adresse des Wechselrichters, Vorgabe 1. |
+| `grid_meter_enabled` | Netz- und Hauswerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+
+Größe, Lade- und Entladeleistung des Akkus fragt die Einrichtung ab; das Plugin liest sie nicht vom Gerät. Einen
+Speicher aus der Home-Assistant-Integration `growatt_server` (Cloud) bietet die Einrichtung weiterhin als „Speicher über
+Home Assistant“ an. Für die direkte Verbindung in der Herstellerliste **Growatt SPH (nur anzeigen)** wählen.
+
+**Messwerte** (Input-Register)
+
+| Wert | Register |
+| --- | --- |
+| PV-Leistung | 1 und 2 |
+| Akkuleistung | 1011 (Laden) minus 1009 (Entladen) |
+| Ladestand | 1014 |
+| Netzleistung | 1021 (Bezug) minus 1029 (Einspeisung) |
+| Hausverbrauch | 1037 |
+| AC-Leistung | Hausverbrauch plus Einspeisung minus Bezug |
+| Betriebszustand | 1000; 7 und 8 gelten als Notstrombetrieb |
+
+- Growatt verlangt mindestens 850 ms Pause zwischen zwei Anfragen. Das Plugin hält sie ein und braucht je Abruf nur
+  zwei Anfragen; Akku, Netz und Haus stammen aus derselben.
+- Sind Bezug, Einspeisung und Hausverbrauch alle genau 0, geht das Plugin von einem fehlenden Zähler aus. Dann sind Netz-,
+  Haus- und AC-Leistung unbekannt und nicht 0 W. Ebenso fehlen Ladestand und Akkuleistung, wenn Ladestand und
+  Akkuspannung (1013) beide 0 sind.
+- Das Vorzeichen der AC-Leistung (35 und 36) beim Laden aus dem Netz ist nicht dokumentiert. Das Plugin rechnet sie
+  deshalb aus der Hausbilanz.
+
+**Warum das Plugin nicht steuert**
+
+- Growatt beschreibt für den SPH keine Grenze für Laden und Entladen im Eigenverbrauch („Load First“). Die Lade- und
+  Entladerate (Holding 1090 und 1070) gelten nur in den Zeitfenstern „Battery First“ und „Grid First“. Ohne solche Grenzen kann
+  EOS den Speicher nicht führen, etwa das Entladen sperren und zugleich PV-Überschuss laden.
+- Die Zeitfenster haben laut Dokument keinen eigenen Rückfall: Fiele Home Assistant aus, liefen sie täglich weiter.
+- Neuere Firmware kennt einen befristeten Leistungsbefehl (Holding 30407 bis 30409). Er gibt eine feste Leistung vor,
+  keine Grenze; die Register für die größte Lade- und Entladeleistung (30400 bis 30403) sind dort als unbenutzt
+  geführt.
+- Alle Einstellungen, die dieses Dokument nicht ausdrücklich ausnimmt, speichert der Wechselrichter im EEPROM. Von häufigem
+  Schreiben rät Growatt ab.
+
+In einer Speichergruppe gibt es eine Speichersteuerung nur, wenn alle Speicher steuerbar sind. Ein SPH in der Gruppe schaltet
+sie deshalb für die ganze Gruppe ab.
+
+Quellen: Growatt „Inverter Modbus RTU Protocol II“ (V1.24 und V1.39) und „VPP Communication Protocol“ (V2.03),
+[homeassistant-solax-modbus](https://github.com/wills106/homeassistant-solax-modbus) (Apache 2.0),
+[Growatt_ModbusTCP](https://github.com/0xAHA/Growatt_ModbusTCP) (MIT) und [evcc](https://github.com/evcc-io/evcc) (MIT).
 
 ## Huawei SUN2000 mit LUNA2000 über Modbus TCP
 

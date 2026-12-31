@@ -494,7 +494,8 @@ class Storages(SubentryCase):
     async def test_a_storage_is_chosen_by_its_maker_and_an_inverter_by_plain_names(self):
         form = await self.flow('storage').async_step_user()
         self.assertEqual([(row['value'], row['label']) for row in fields(form, 'maker').config['options']], [
-            ('deye', 'Deye'), ('fronius', 'Fronius'), ('huawei', 'Huawei'), ('sma', 'SMA'),
+            ('deye', 'Deye'), ('fronius', 'Fronius'), ('growatt', 'Growatt SPH (nur anzeigen)'),
+            ('huawei', 'Huawei'), ('sma', 'SMA'),
             ('solaredge', 'SolarEdge'), ('victron', 'Victron'), ('other', 'Anderer Hersteller (über Home Assistant)')])
         self.assertEqual(form_fields(form)['maker'][0].default(), 'other')
         form = await self.flow('inverter').async_step_user()
@@ -638,6 +639,16 @@ class Storages(SubentryCase):
                 stored = saved['data']['parameters']
                 self.assertEqual((stored['host'], stored['remote_control'], stored['grid_charge_supported']),
                                  ('sma.local', enabled, grid))
+
+    async def test_a_growatt_storage_is_saved_with_its_measurements_as_nothing_about_it_can_be_controlled(self):
+        with patch('socket.create_connection'):
+            flow = self.flow('storage', topology=None)
+            form = await flow.async_step_user({'maker': 'growatt'})
+            self.assertEqual((form['step_id'], flow.data['plugin'], flow.data['topology']),
+                             ('basics', 'growatt_modbus', 'hybrid'))
+            await flow.async_step_basics({'name': 'Keller', 'capacity_kwh': 10, 'charge_kw': 3, 'discharge_kw': 3})
+            saved = await flow.async_step_measurements({'host': '192.0.2.20', 'inverter_values': {'grid_source': True}})
+        self.assertEqual((saved['type'], saved['data']['parameters']['host']), ('create_entry', '192.0.2.20'))
 
     def sma_entry(self, host, name='SMA'):
         self.device('sma', name, ('sensor', f'{name.lower()}_soc', 'battery', '%'))

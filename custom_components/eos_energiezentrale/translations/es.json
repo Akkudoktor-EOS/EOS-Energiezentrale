@@ -4314,6 +4314,7 @@
         "fronius": "Fronius GEN24 con BYD – mediante la integración Fronius de Home Assistant",
         "fronius_modbus": "Fronius GEN24 – directamente en el equipo (Modbus)",
         "generic": "Otra batería a través de Home Assistant",
+        "growatt_modbus": "Inversor híbrido Growatt SPH (Modbus, solo mostrar)",
         "huawei_modbus": "Huawei SUN2000/LUNA2000 (Modbus)",
         "sma_modbus": "Batería o inversor híbrido SMA (Modbus)",
         "solarassistant": "Deye, Sunsynk, Sol-Ark – mediante SolarAssistant en Home Assistant",
@@ -4509,6 +4510,7 @@
       "options": {
         "deye": "Deye",
         "fronius": "Fronius",
+        "growatt": "Growatt SPH (solo mostrar)",
         "huawei": "Huawei",
         "sma": "SMA",
         "victron": "Victron",
