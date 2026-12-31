@@ -640,14 +640,20 @@ Grenzen von selbst einhält, und schreibt dann nichts.
   Einstellung zurück, auch nicht nach einem Absturz von Home Assistant.
 - 40197 lässt sich nicht zurücklesen. Ob eine Vorgabe wirkt, prüft das Plugin an der Akkuleistung: Liegt sie zwei
   Minuten lang um mehr als ein Zehntel (mindestens 100, höchstens 300 W) über der Vorgabe oder mehr als 100 W in der
-  Gegenrichtung, meldet es `readback_mismatch`. Kleinere Abweichungen fallen nicht auf. Weniger Leistung ist kein
-  Fehler. Ein solcher Akku bekommt keine neue Vorgabe mehr, nur das Beenden bleibt möglich; fürs Netzladen siehe
-  unten. **Dass 0 W den Akku ruhen lässt, ist eine Annahme**, keine der gelesenen Quellen sagt es; diese Prüfung deckt
-  auf, wenn sie nicht stimmt und das Haus mehr als 100 W braucht.
+  Gegenrichtung, meldet es `readback_mismatch`. Weil das Gerät seine Werte verspätet zeigen kann, genügt es, wenn die
+  Leistung zu irgendeiner Vorgabe der letzten 90 s passt. Nach einer geänderten Vorgabe dauert die Meldung deshalb bis
+  zu dreieinhalb Minuten, und bei ständig wechselnden Vorgaben kann eine Abweichung unbemerkt bleiben. Kleinere
+  Abweichungen fallen nicht auf. Weniger Leistung ist kein Fehler. Ein solcher Akku bekommt keine neue Vorgabe mehr,
+  nur das Beenden bleibt möglich. Das gilt, bis er die Grenze wieder einhält oder freigegeben wird, auch wenn die
+  Vorgabe inzwischen verfallen ist; fürs Netzladen siehe unten. **Dass 0 W den Akku ruhen lässt, ist eine Annahme**,
+  keine der gelesenen Quellen sagt es; diese Prüfung deckt auf, wenn sie nicht stimmt und das Haus mehr als 100 W
+  braucht.
 - Kennt das Gerät 40199 nicht oder lehnt es das Schreiben von 40197 ab, meldet das Plugin
   `remote_control_missing` und schreibt nichts weiter. Dann **Nur anzeigen** wählen.
-- **Notstrom:** Meldet das Gerät Notstrombetrieb, beendet das Plugin seine Vorgabe und schreibt keine
-  neue; die Steuerung pausiert, siehe [Notstrombetrieb erkennen](#notstrombetrieb-erkennen).
+- **Notstrom:** Meldet das Gerät Notstrombetrieb, beendet das Plugin seine Vorgabe und schreibt keine neue; die
+  Steuerung pausiert. Fällt der Notstrom erst unmittelbar vor einem Befehl auf, scheitert dieser Befehl, damit kein
+  Auto mit Akku-Unterstützung zu laden beginnt. War es der Befehl für diese Unterstützung, schaltet sich die Steuerung
+  ab, statt zu pausieren. Siehe [Notstrombetrieb erkennen](#notstrombetrieb-erkennen).
 - **Nur ein Regler:** Eine fremde Vorgabe ist nicht lesbar. Das Plugin erkennt sie daran, dass der Akku zwei Minuten
   lang mit mindestens 300 W aus dem Netz lädt oder ins Netz entlädt und das zu keiner Leistung passt, die es selbst
   gerade vorgibt oder in den letzten 90 s vorgegeben hat. Dann lehnt es ab (`forcible_foreign`), auch während einer
@@ -656,12 +662,18 @@ Grenzen von selbst einhält, und schreibt dann nichts.
   nicht; vorher misst es noch einmal. Die eigene Vorgabe verfällt dann von selbst. Folgt der Akku einer anderen
   Steuerung in dieselbe Richtung wie der eigenen Vorgabe und nicht stärker, fällt das nicht auf. Zeitpläne und
   Netzladen am Gerät und andere Steuerungen (evcc, ioBroker) vorher ausschalten.
-- **Netzladen** gibt das Plugin auf, wenn der Akku unter 95 % Ladestand drei Minuten nicht lädt, wenn er
-  zwei Minuten lang entlädt oder stärker lädt als vorgegeben (und das nicht als andere Steuerung gilt) oder wenn
-  das Gerät die Leistung ablehnt.
-  Danach hält die Steuerung den Ladestand und meldet das. Nach 15 Minuten versucht das Plugin es erneut,
-  nach drei vergeblichen Versuchen nacheinander erst wieder nach dem Neuladen der Integration. Meldet der Akku
-  unter 95 % Ladestand, dass er gerade nichts aufnimmt, hält die Steuerung nur den Ladestand, bis er es wieder tut.
+- **Wie lange etwas schon dauert,** zählt das Plugin nur zwischen zwei gelungenen Messungen. Ein Lesefehler verlängert
+  weder den Verdacht auf eine andere Steuerung noch eine Abweichung; nach 60 s ohne Messung beginnt die Zeit neu.
+- **Auto mit Akku-Unterstützung:** Meldet das Gerät eine kleinere mögliche Entladeleistung, als das Auto zusätzlich
+  braucht, etwa bei kaltem Akku, lehnt das Plugin ab, und das Auto beginnt nicht zu laden. Wie bei anderen Speichern
+  schaltet sich die Steuerung danach mit einer Meldung ab und muss von Hand wieder eingeschaltet werden. Nennt das
+  Gerät keine mögliche Leistung (Gerätesoftware vor 2026_04), gilt nur die eingetragene.
+- **Netzladen** gibt das Plugin auf, wenn der Akku unter 95 % Ladestand drei Minuten nicht lädt (auch wenn er
+  dazwischen etwas entlädt), wenn er zwei Minuten lang entlädt oder stärker lädt als vorgegeben (und das nicht als
+  andere Steuerung gilt) oder wenn das Gerät die Leistung ablehnt. Danach hält die Steuerung den Ladestand und meldet
+  das. Nach 15 Minuten versucht das Plugin es erneut, nach drei vergeblichen Versuchen nacheinander erst wieder nach
+  dem Neuladen der Integration. Meldet der Akku unter 95 % Ladestand, dass er gerade nichts aufnimmt, hält die
+  Steuerung nur den Ladestand, bis er es wieder tut.
 - **Schreibzugriffe:** Solange eine Vorgabe läuft, sind es bei gleichmäßigem Verbrauch rund 5.500 bis 11.000
   am Tag, bei schwankendem höchstens einer je Durchlauf; ohne Vorgabe keine. Der Verfall nach 30 s verlangt das
   Wiederholen. Ob E3/DC diese Register im Dauerspeicher ablegt, sagen die freien Quellen nicht. Der
