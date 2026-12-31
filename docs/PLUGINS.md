@@ -744,36 +744,44 @@ schreibt sie immer als Ganzes:
 | Beide Grenzen offen | Fernsteuerung aus, der Speicher regelt selbst |
 | Entladen sperren | Modus 1: Laden nur aus PV bis zur vorgegebenen Leistung, kein Entladen |
 | Laden und Entladen sperren | Modus 2 mit 0 W |
-| Andere Grenzen | Modus 2: Das Plugin gibt die Akkuleistung vor und führt sie dem Verbrauch nach |
+| Andere Grenzen, PV reicht für das Haus | Modus 1 wie oben, mit der Ladegrenze |
+| Andere Grenzen, PV reicht nicht | Modus 2: Das Plugin gibt die Entladeleistung vor und führt sie dem Verbrauch nach |
 | Netzladen | Modus 2 mit der geplanten Leistung, nur mit `grid_charge_supported`. Sonst sperrt die Steuerung stattdessen das Entladen und meldet das. |
 | Freigabe | Fernsteuerung aus, danach schreibt das Plugin nichts mehr |
 
 - **Bei einem Ausfall endet jeder Befehl von selbst:** Er gilt 120 s, das Plugin erneuert ihn alle 30 s.
   Fällt Home Assistant aus, regelt der Speicher danach wieder so, wie es in der App eingestellt ist.
   Es bleibt keine Grenze stehen. Den Ablauf haben Nutzer am SMILE-G3-T10 und SMILE-B3 gemessen.
-- Die Energiezentrale sendet Speicherbefehle alle 5 s. Das einstellbare **Regelintervall** (5 bis
-  120 s) gilt nur für die Wallbox und hat auf die 120 s keinen Einfluss.
+- Die Energiezentrale regelt den Speicher in jedem Zyklus, je nach Anlage etwa alle 3 bis 11 s. Das
+  einstellbare **Regelintervall** (5 bis 120 s) gilt nur für die Wallbox und hat auf die 120 s keinen Einfluss.
 - **Einzelne Grenzen kennt das Gerät nicht.** Ist nur eine Richtung begrenzt oder gesperrt (außer
-  „Entladen sperren“), führt das Plugin die Akkuleistung alle 5 s nach. Lastsprünge gehen so lange ins
-  oder aus dem Netz, und Änderungen unter 100 W wartet es bis zu 30 s ab. In den **Eckdaten**
+  „Entladen sperren“), führt das Plugin beim Entladen die Akkuleistung in jedem Zyklus nach. Lastsprünge gehen
+  so lange ins oder aus dem Netz, und Änderungen unter 100 W wartet es rund 30 s ab. Aus PV lädt
+  der Speicher dagegen selbst, bis zur Ladegrenze: Geht die Sonne weg, lädt er nicht aus dem Netz weiter.
+  Fehlen dann höchstens 100 W, bleibt es beim Laden aus PV, damit der Modus nicht ständig wechselt. In den **Eckdaten**
   deshalb nie kleinere Lade- und Entladeleistungen eintragen, als das Gerät kann, sonst regelt es
   dauernd so.
-- Das Nachführen braucht die Netzleistung. Fehlt sie, bleibt der Akku bei 0 W.
+- Das braucht die Netzleistung. Fehlt sie, bleibt der Akku bei 0 W. Fehlt die Akkuleistung, sendet das Plugin nichts.
 - Beim Entladen gibt das Plugin dem Gerät den kleinsten erlaubten Ladestand als Ziel mit.
 - Beim Netzladen gibt es weniger Leistung sofort weiter, mehr erst ab 100 W oder nach 30 s.
 - **Einen Netzausfall erkennt das Plugin nicht.** Wer Notstrom nutzt, wählt unter **Messwerte des Hauses**
   eine Entität als Notstromstatus; dann pausiert die Steuerung solange.
+- **Störung:** Meldet das Gerät eine Störung (0x0440 = 4), sendet das Plugin keine Befehle; die Steuerung gibt
+  frei und pausiert (`storage_fault`), bis die Störung vorbei ist, höchstens 30 Minuten.
 - **Nur ein Regler:** Läuft am Gerät ein Befehl einer anderen Steuerung, schreibt das Plugin
-  nicht und meldet `forcible_foreign`. Das prüft es vor jedem Befehl. Galt vor einem Neustart von Home
+  nicht und meldet `forcible_foreign`. Das prüft es vor jedem Befehl und vor der Freigabe. Galt vor einem Neustart von Home
   Assistant ein Befehl des Plugins, hält es sieben Minuten lang auch einen fremden in Modus 1 oder 2 mit
-  höchstens 120 s Laufzeit für den eigenen und ersetzt ihn. Cloud-Dienste und Stromanbieter nutzen
+  höchstens 120 s Laufzeit für den eigenen und ersetzt ihn, außer unter der Adresse antwortet jetzt ein Speicher
+  mit anderer Seriennummer. Cloud-Dienste und Stromanbieter nutzen
   dieselbe Fernsteuerung. Sie, evcc und Ladezeitfenster in der App ausschalten und dort Eigenverbrauch
   einstellen.
 - Ob das Gerät die Fernsteuerung im Flash speichert, sagt AlphaESS nicht; nach Angaben in evcc tut es
-  das nicht. Solange ein Befehl gilt, sind es mindestens 2880 Schreibvorgänge am Tag, beim Nachführen
-  bis zu 17 280. Der Schreibmonitor zählt sie mit und warnt im Log, weil es mehr als 48 sind.
+  das nicht. Solange ein Befehl gilt, sind es am Tag rund 2600 bis 2800 Schreibvorgänge, beim Nachführen
+  einer in jedem Regelzyklus, also bis zu rund 33 000. Der Schreibmonitor zählt sie mit und warnt im Log, weil es mehr als 48 sind.
 - Es genügt, dass das Gerät einen Befehl bestätigt. Zeigt es ihn verspätet an, stört das nicht; ob er
   wirkt, prüft das Plugin an der Akkuleistung.
+- Lehnt das Gerät das Beenden eines Befehls ab, gilt es als nicht ausgeführt, und die Freigabe versucht es weiter,
+  bis der Befehl abgelaufen ist.
 
 **Prüfung der Wirkung:** Ein Nutzer berichtet, dass sein SMILE-G3-T10 auf eine Vorgabe von 100 W hin
 kurz mit 4,9 kW lud; die Ursache ist offen. Das Plugin vergleicht deshalb in jedem Regelzyklus die
@@ -783,7 +791,7 @@ Akkuleistung mit der Vorgabe:
   Netz oder geht dorthin: Es beendet den Befehl sofort. Die Leistungen der Befehle davor dürfen noch
   90 s nachlaufen, weil manche Geräte verspätet messen.
 - Mehr als 300 W darüber oder in der falschen Richtung, 90 s ohne Unterbrechung: Es beendet den Befehl
-  ebenso.
+  ebenso. Zeigt das Gerät fünf Minuten nach einer Änderung noch den Befehl davor, genügen 100 W.
 
 In beiden Fällen schaltet sich die Steuerung mit einer Meldung ab (`power_not_followed`), der Speicher
 regelt wieder selbst. Bis das bemerkt ist, vergehen einige Sekunden.
@@ -791,8 +799,8 @@ regelt wieder selbst. Bis das bemerkt ist, vergehen einige Sekunden.
 **Netzladen** (`grid_charge_supported`)
 
 - Vorgegeben ist die Ladeleistung des Akkus, nicht der Netzbezug: PV-Leistung senkt den Bezug.
-- Lehnt das Gerät den Befehl ab oder lädt der Akku 180 s lang nicht (unter 95 % Ladestand), beendet das
-  Plugin den Versuch. Danach hält die Steuerung den Ladestand und meldet das; nach 15 Minuten versucht
+- Lehnt das Gerät den Befehl ab oder lädt der Akku 180 s lang nicht (unter 95 % Ladestand; mehr als 100 W
+  Entladen zählt auch darüber), beendet das Plugin den Versuch. Danach hält die Steuerung den Ladestand und meldet das; nach 15 Minuten versucht
   es das Plugin erneut.
 - Eine in der App eingestellte Grenze für den Netzbezug kann das Laden begrenzen.
 

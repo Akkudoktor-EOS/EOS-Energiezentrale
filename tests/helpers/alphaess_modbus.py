@@ -15,7 +15,7 @@ IDLE = [0, 0, 32000, 0, 32000, 0, 0, 0, 90]
 SERIAL = [int.from_bytes(b'AL7010123456789 '[index:index + 2]) for index in range(0, 16, 2)]
 # A made-up SMILE-G3 with 10 kWh; the blocks a SMILE-B3 has as well.
 REGISTERS = {**{0x0743 + index: word for index, word in enumerate(SERIAL)}, 0x0100: 2670, 0x0102: 500, 0x0119: 100,
-             0x012C: 5000, 0x012D: 5000}
+             0x012C: 5000, 0x012D: 5000, 0x0440: 1}
 BLOCKS = ((0x0010, 0x0036), (0x0090, 0x00B6), (0x0100, 0x0148), (0x0400, 0x0452), (0x0740, 0x074E), (0x0880, 0x0888))
 
 
@@ -34,7 +34,7 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.solar, self.house = solar, house
         self.requests, self.writes, self.times = [], [], []
         # Register -> exception code of every request that starts there; 'lost': the answer to a write is lost,
-        # 'dropped': a write never arrives.
+        # 'dropped': a write never arrives, 'ignored': it is acknowledged without effect.
         self.errors = {}
         # Exception code for a write (register, words), or None.
         self.refuses = lambda register, words: None
@@ -124,7 +124,7 @@ class Request(socketserver.BaseRequestHandler):
         code = server.errors.get(address)
         if unit != 85 or function not in (3, 16):
             code = 1
-        if code in (None, 'lost', 'dropped') and not any(first <= address and address + count - 1 <= last
+        if code in (None, 'lost', 'dropped', 'ignored') and not any(first <= address and address + count - 1 <= last
                                                          for first, last in BLOCKS):
             code = 2
         if code is None and function == 16:
@@ -132,9 +132,9 @@ class Request(socketserver.BaseRequestHandler):
         if isinstance(code, int):
             return bytes([function | 128, code])
         if function == 16:
-            if code != 'dropped':
+            if code not in ('dropped', 'ignored'):
                 server.write(address, list(struct.unpack(f'>{count}H', request[6:])))
-            return None if code else request[:5]
+            return None if code in ('lost', 'dropped') else request[:5]
         words = [server.shown(register) for register in range(address, address + count)]
         if server.zeros:
             server.zeros, words = server.zeros - 1, [0] * count
