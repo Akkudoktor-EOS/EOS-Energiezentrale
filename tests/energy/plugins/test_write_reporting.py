@@ -27,6 +27,7 @@ from helpers.fronius_modbus import inverter
 from helpers.huawei_modbus import huawei
 from helpers.sma_modbus import sma
 from helpers.solarassistant import Rig
+from helpers.solis_modbus import solis
 from helpers.victron_modbus import command, gx
 
 
@@ -107,7 +108,9 @@ def test_entity_drivers_report_their_setting_names_and_send_the_same_commands():
     (inverter, [BatteryCommand('limits', 1000, 500), BatteryCommand('grid_charge', 800)]),
     (lambda: sma(remote_control=True, grid_charge_supported=True),
      [BatteryCommand('limits', 1000, 500), BatteryCommand('grid_charge', 800)]),
-], ids=['deye_modbus', 'huawei_modbus', 'victron_modbus', 'fronius_modbus', 'sma_modbus'])
+    (lambda: solis(remote_control=True, grid_charge_supported=True),
+     [BatteryCommand('block_discharge', 9000), BatteryCommand('grid_charge', 800)]),
+], ids=['deye_modbus', 'huawei_modbus', 'victron_modbus', 'fronius_modbus', 'sma_modbus', 'solis_modbus'])
 def test_modbus_drivers_report_every_register_write_and_send_the_same_with_a_listener(site, commands):
     def run(listener):
         with site() as opened:

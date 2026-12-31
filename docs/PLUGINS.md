@@ -15,6 +15,7 @@ wird die Tabelle angepasst.
 | Huawei SUN2000 with LUNA2000 / Modbus TCP | `huawei_modbus` | 🧪 Im Praxistest | SUN2000 mit LUNA2000 über SDongle; Steuerung stabil, vereinzelte Timeouts des SDongle ([#98](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/98)). Zweite Anlage im Aufbau: SUN2000 10 kWp mit 10-kWh-Akku |
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
+| Solis Hybrid (S5/S6-EH, RHI) / Modbus TCP | `solis_modbus` | Emulator | Hardwaretest steht aus |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
@@ -812,6 +813,111 @@ Steuerung stammen aus Projekten wie evcc und Nutzerberichten, nicht aus einer SM
 Implementierung ist mit einem lokalen Geräteemulator geprüft. An einem Sunny Tripower Smart
 Energy (STP10.0-3SE-40) wurden Messwerte, Entladesperre, Entladegrenze, Netzladen und Freigabe
 jeweils kurz geprüft. Ein Dauerbetrieb und die anderen Bauarten stehen aus.
+
+## Solis Hybrid über Modbus TCP
+
+Das Plugin `solis_modbus` liest Hybridwechselrichter von Solis lokal: S5 und S6 einphasig (S5-EH, S6-EH) sowie RHI und
+S6 dreiphasig. Auf Wunsch steuert es den Akku über die Fernsteuerung „Remote Dispatch“ des Wechselrichters; ab Werk ist das
+aus, dann schreibt es nichts. Es ist nur mit einem lokalen Geräteemulator geprüft, **ein Hardwaretest steht aus**.
+
+Welches Gerät antwortet, erkennt das Plugin am Gerätetyp (`35000`):
+
+| Gerätetyp | Lesen | Steuern |
+| --- | --- | --- |
+| `0x2030`, `0x2031`: S5 einphasig, auch AC-gekoppelt | ja | mit Remote Dispatch |
+| `0x2060`: RHI dreiphasig, Hochvolt | ja | mit Remote Dispatch |
+| `0x2070`, `0x2071`, `0x2171`, `0x2172`: S6 dreiphasig bis 20 kW | ja | mit Remote Dispatch |
+| `0x2090`, `0x2091`, `0x2190`: S6 einphasig, auch AC-gekoppelt | ja | mit Remote Dispatch |
+| `0x2073`, `0x2074`, `0x2173`, `0x2273`: S6 dreiphasig für Gewerbe; `0x2080`, `0x2181`, `0x2183`: Geräte für Amerika | ja | nein |
+| Inselgeräte, Wechselrichter ohne Akku, ältere Firmware ohne Gerätetyp | nein (`device_identity`) | nein |
+
+**Voraussetzungen**
+
+- Modbus TCP über die LAN-Buchse, einen Datenlogger, der das kann, oder einen Umsetzer von RS485 auf Modbus TCP
+  (9600 Baud, 8N1). Solis nennt als Datenlogger den S2-WL-ST ab Firmware `100101B4`.
+- **Nur eine Verbindung:** Der Wechselrichter nimmt laut Solis nur eine Modbus-TCP-Verbindung an. Andere Integrationen und Programme, die ihn
+  über Modbus TCP abfragen, vorher ausschalten.
+- Feste IP-Adresse im lokalen Netz.
+- Für Netz- und Hauswerte ein Zähler am Netzanschluss, der am Wechselrichter eingerichtet ist. Misst er stattdessen den Hausverbrauch, sind
+  Netz- und Hauswert falsch; das erkennt das Plugin nicht.
+- Zum Steuern muss der Wechselrichter Remote Dispatch anbieten (`34502` = `0xAA55`). Das hängt von der Firmware ab. Fehlt es, bleibt
+  das Lesen möglich; ob es dafür eine neuere Firmware gibt, weiß der Solis-Support.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Wechselrichters, Datenloggers oder Umsetzers. |
+| `port` | Modbus-TCP-Port, Vorgabe 502. |
+| `unit_id` | Modbus-Adresse des Wechselrichters, Vorgabe 1. |
+| `grid_meter_enabled` | Netz- und Hauswerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+| `remote_control` | Steuerung erlauben, Vorgabe aus. |
+| `grid_charge_supported` | Nur mit `remote_control`: Laden aus dem Netz erlauben, Vorgabe aus. |
+
+Die Einrichtung fragt zuerst die Adresse und liest dann die größte Lade- und Entladeleistung vom Gerät. Die Größe des
+Akkus meldet der Wechselrichter nicht; sie ist von Hand einzutragen.
+
+**Messwerte** (Funktionscode 4, oberes Wort zuerst)
+
+| Wert | Register |
+| --- | --- |
+| Ladestand | `33139`, 1 bis 100 %; 0 heißt kein Akku |
+| Akkuleistung | Betrag aus `33149`, Richtung aus `33135` (0 lädt, 1 entlädt) |
+| PV-Leistung | `33057` |
+| AC-Leistung | `33079`, Abgabe positiv |
+| Netzleistung | `33263`, Einspeisung positiv; das Plugin dreht das Vorzeichen um |
+| Hausverbrauch | `33147` plus Notstromausgang `33148` |
+| Höchstwerte des Akkus | Akkuspannung `33133` mal erlaubter Strom `33143` (Laden) und `33144` (Entladen), höchstens die Nennleistung `33067` |
+
+- Meldet der Zähler weder Leistung noch Spannung (`33251`), fehlen Netz- und Hauswert, statt 0 W anzuzeigen.
+- Hat der Wechselrichter **zwei Akkus** an getrennten Anschlüssen, fehlen Ladestand und Akkuleistung, und das Plugin steuert nicht. PV,
+  Netz und AC liest es weiter.
+- Notstrombetrieb erkennt das Plugin nicht.
+- Solis verlangt mehr als 0,3 s Abstand zwischen zwei Anfragen und mehr als 0,7 s vor einem Befehl. Ein Regelzyklus braucht drei Anfragen;
+  mit einem neuen Befehl dauert er einige Sekunden.
+
+**Steuerung** (`remote_control`)
+
+| Befehl | Wirkung |
+| --- | --- |
+| Volle Grenzen, Freigabe | Fernsteuerung aus: Der Wechselrichter arbeitet in der Betriebsart, die am Gerät eingestellt ist |
+| Entladen sperren | Ab Fassung 2 von Remote Dispatch (`34503`): Eigenverbrauch mit Entladesperre und ohne Netzladen. Mit Fassung 1: Das Plugin führt die Ladeleistung dem PV-Überschuss nach |
+| Laden und Entladen gesperrt | Der Akku ruht |
+| Begrenzte Lade- oder Entladeleistung | Das Plugin gibt die Akkuleistung vor und führt sie in jedem Regelzyklus dem Bedarf des Hauses nach |
+| Netzladen | Nur mit `grid_charge_supported`: geplante Ladeleistung, Netzladen erlaubt. Sonst sperrt die Steuerung stattdessen das Entladen und meldet das. |
+
+- Das Plugin schreibt nur `44100` bis `44104` (Fernsteuerung ein und aus, Ablaufzeit) und `44105` bis `44115` (Vorgabe). Die Einstellungen
+  am Gerät ändert es nicht. Laut Solis gehen diese Werte beim Ausschalten verloren, werden also nicht dauerhaft gespeichert.
+- Solis-Geräte bestätigen auch Schreibbefehle ohne Wirkung. Das Plugin liest deshalb jede Vorgabe zurück.
+- Zwischen zwei Vorgaben weicht der Akku bei begrenzten Leistungen vom Bedarf des Hauses ab, wenn sich der Verbrauch schnell ändert: Dann
+  fließt kurz Strom aus dem Netz oder ins Netz. Das Plugin schreibt eine neue Vorgabe ab 100 W Änderung. Ohne gültigen Netzwert sendet
+  es keine.
+- Eine Grenze ab 85 % dessen, was der Akku gerade kann, gilt als keine Grenze. Wer in den **Eckdaten** eine deutlich
+  kleinere Leistung einträgt, als das Gerät hat, hält es dauernd in der Fernsteuerung.
+- Das Plugin stellt eine Ablaufzeit von 3 min ein und erneuert die Vorgabe mindestens jede Minute. Speicherbefehle kommen in jedem
+  Regelzyklus, unabhängig vom einstellbaren Regelintervall der Wallbox (5 bis 120 s). Selbst wenn nur alle 120 s ein Befehl
+  käme, liefe die Fernsteuerung nicht ab.
+- **Fällt Home Assistant aus**, beendet der Wechselrichter die Fernsteuerung laut Solis nach dieser Zeit selbst und arbeitet wieder mit
+  seinen eigenen Einstellungen.
+- Folgt der Akku nicht, beendet das Plugin die Fernsteuerung und die Steuerung meldet es (`battery_not_following`): nach 30 s
+  in die falsche Richtung oder nach 60 s mit mehr als 300 W (bei großen Vorgaben 10 %) über der Vorgabe. Weniger Leistung als
+  erlaubt ist kein Fehler.
+- **Einheit der Vorgabe:** Das Solis-Protokoll nennt 10 W, die Entwicklerseite von Solis W. Das Plugin rechnet mit 10 W. Steigt die
+  Leistung nach einem Befehl auf mehr als das Dreifache der Vorgabe (und mindestens 300 W darüber), beendet es die Fernsteuerung mit
+  der zweiten Messung, also nach etwa 10 s.
+- Lädt der Akku beim Netzladen 180 s lang mit weniger als einem Fünftel der Vorgabe (unter 95 % Ladestand), hält die Steuerung den
+  Ladestand. Nach 15 Minuten versucht es das Plugin erneut.
+- **Nur ein Regler:** Läuft schon eine Fernsteuerung, die nicht vom Plugin stammt, oder ist ein Zeitplan von Remote Dispatch (`44116` ff.) oder die ältere
+  Fernsteuerung (`43135`) eingeschaltet, lehnt es ab (`forcible_foreign`) und lässt sie laufen. Andere Steuerungen (SolisCloud, evcc, eine
+  zweite HA-Integration) ausschalten.
+- Einen Verbund parallel geschalteter Wechselrichter (`43391`) steuert das Plugin nicht, ebenso Geräte, die nur die ältere Fernsteuerung haben.
+- Einspeisen aus dem Akku und die Einspeisesperre bietet das Plugin nicht an.
+
+**Offen bis zum Test am Gerät:** Einheit und Vorzeichen der Vorgabe, ob der Akku bei gesperrtem Entladen weiter aus PV lädt, das Verhalten nach
+dem Ablauf, ob der kleinste Ladestand aus den Geräteeinstellungen auch in der Fernsteuerung gilt und ob Datenlogger alle Register weitergeben.
+Solis warnt davor, Steuerregister ohne Erlaubnis des Herstellers zu schreiben.
+
+Quellen: Solis, „Communication Protocol for Energy Storage Inverters“ Ver3.5 (Register, Vorzeichen, Modi) und die Entwicklerseite „Modbus & Direct Control“
+(Datenlogger); [solis_modbus](https://github.com/Pho3niX90/solis_modbus) (MIT), homeassistant-solax-modbus (Apache-2.0) und evcc (MIT) zum
+Abgleich, die ersten beiden auch für die Stromgrenzen `33143` und `33144`.
 
 ## SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant
 

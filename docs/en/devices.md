@@ -523,6 +523,11 @@ For **SMA** (hybrid, battery and PV inverters) there is a local connection over 
 discharging and, with separate permission, charge from the grid (checked briefly on a Sunny Tripower Smart Energy).
 [Requirements, measurements and control](../PLUGINS.md#sma-über-modbus-tcp).
 
+For **Solis** hybrid inverters (S5-EH, S6-EH, RHI) there is a local connection over Modbus TCP. Where the firmware offers "Remote Dispatch", it can
+optionally limit charging and discharging and, with separate permission, charge from the grid. So far it has only been checked with an emulator,
+not on a real device.
+[Requirements, measurements and control](../PLUGINS.md#solis-hybrid-über-modbus-tcp).
+
 Batteries, inverters and wallboxes are connected through versioned interfaces and local plugins that are detected dynamically. Fronius and NRGkick
 are plugins of their own; in addition there is **Generic Home Assistant** for both device types. Plugin name, capabilities (e.g. phase switching)
 and configuration fields come from the plugin.
