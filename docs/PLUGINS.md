@@ -117,9 +117,11 @@ kein Notstromnachweis.
   die obige URL direkt am Wechselrichter öffnen und `Head.Status`,
   `Head.Timestamp` und `Body.Data.Site` prüfen. Ein ausgefallener Smart Meter
   verhindert die Erkennung eines gültigen `BackupMode: true` nicht.
-- **KSTAR direkt:** Der Betriebszustand (Register `3046`) meldet 3 für Inselbetrieb und 2, 4 oder 6 für
-  Netzbetrieb. Bei anderen Werten (Bereitschaft, Störung) gilt die letzte dieser
-  Meldungen weiter; vor der ersten gibt das Plugin keinen Status aus.
+- **KSTAR direkt:** Der Betriebszustand (Register `3046`) meldet 3 für Inselbetrieb und 2, 4 oder 6 für Netzbetrieb.
+  In Bereitschaft (1) und beim Laden aus PV (5) gilt eine Meldung Netzbetrieb weiter, weil der Inselbetrieb einen
+  eigenen Zustand hat. Alle anderen Zustände (Störung, Prüfbetrieb, Aktualisierung, erzwungenes Laden) sagen nichts
+  über das Netz: Dann zählt die letzte Meldung noch zwei Minuten, danach ist der Status unbekannt. Vor der ersten
+  Meldung gibt das Plugin keinen Status aus.
 - **Victron GX direkt:** Register 826 (`/Ac/ActiveIn/Source`) liefert
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
@@ -714,7 +716,8 @@ Für PV-Wechselrichter von KSTAR (KSG, BluE-G) ist das Plugin nicht gedacht. Ob 
 
 Die Einrichtung fragt zuerst die Adresse und liest dann die größte Lade- und Entladeleistung vom Gerät. Die Größe des Akkus meldet es für
 Lithium-Akkus nicht; sie ist von Hand einzutragen. Ebenso die Leistung, wenn der Akku gerade weniger als die Hälfte der Nennleistung
-erlaubt, etwa weil er kalt, voll oder leer ist.
+erlaubt, etwa weil er kalt, voll oder leer ist. Einen Netzzähler schlägt sie nur vor, wenn er gerade mindestens 300 W misst und der
+Hausverbrauch, den der Wechselrichter meldet, dazu passt.
 
 **Messwerte** (Funktionscode 4; dreiphasig ist es jeweils die Summe der Phasen)
 
@@ -751,9 +754,9 @@ erlaubt, etwa weil er kalt, voll oder leer ist.
 - Den Eigenverbrauch regelt der Wechselrichter selbst. Das Plugin schreibt eine Grenze, die nicht 0 und nicht voll ist, erst ab
   5 % der Nennleistung Änderung neu. Ob das Gerät die Grenzen dauerhaft speichert, nennt KSTAR nicht; das Plugin geht davon aus.
 - Eine Grenze ab 85 % dessen, was der Akku gerade kann, gilt als keine Grenze.
-- **Die Grenzen haben keine Ablaufzeit.** Fällt Home Assistant bei gesperrtem Entladen aus, bleibt es gesperrt, bis Home
-  Assistant wieder läuft. Das Plugin merkt sich die früheren Werte über einen Neustart hinweg und schreibt sie bei der Freigabe zurück.
-  Stand eine Grenze vorher auf 0, schreibt es 100 % zurück. Ist der Merker nicht lesbar, ändert die Freigabe nichts und meldet
+- **Die Grenzen haben keine Ablaufzeit.** Fällt Home Assistant bei gesperrtem Entladen aus, bleibt es gesperrt, bis Home Assistant wieder
+  läuft. Das Plugin merkt sich die früheren Werte über einen Neustart hinweg und schreibt sie bei der Freigabe zurück. Stand eine Grenze
+  vorher auf 0 oder fehlt ihr gemerkter Wert, schreibt es 100 % zurück. Ist der Merker nicht lesbar, ändert die Freigabe nichts und meldet
   `power_limits_invalid`; dann die Grenzen am Gerät prüfen.
 - Zeigt der Wechselrichter eine Grenze zwei Minuten nach dem Schreiben noch nicht, schreibt das Plugin sie bis zu dreimal neu, meldet
   das dann (`settings_unconfirmed`) und versucht es während der Steuerung nur noch alle sechs Stunden, nach der Freigabe gar nicht mehr.
@@ -763,8 +766,12 @@ erlaubt, etwa weil er kalt, voll oder leer ist.
 - Überschreitet der Akku eine Grenze um mehr als 300 W, sendet das Plugin sie nach 75 s noch einmal. Nach 150 s meldet es
   `readback_mismatch`, und die Steuerung endet, wenn das anhält. Nahe am kleinsten Ladestand darf der Wechselrichter den Akku von selbst
   nachladen.
-- **Nur ein Regler:** Ist die Fernsteuerung (`3270`) oder das erzwungene Laden und Entladen (`3086`) an oder ändert etwas anderes
-  die Grenzen, lehnt das Plugin ab (`forcible_foreign`).
+- **Nur ein Regler:** Ist die Fernsteuerung (`3270`) oder das erzwungene Laden und Entladen (`3086`) an oder ändert etwas anderes die
+  Grenzen, lehnt das Plugin ab (`forcible_foreign`). Eine Grenze, die etwas anderes geändert hat, lässt auch die Freigabe so stehen.
+- **Bei einer Störung, während einer Aktualisierung und im Prüfbetrieb des Wechselrichters (`3046` = 7, 8 oder 11 bis 13) nimmt das Plugin
+  keine neuen Befehle an.** Die Freigabe schreibt es trotzdem.
+- Auch Freigabe und Wiederholungen schreiben nur, solange unter der Adresse ein Gerät antwortet, das das Plugin steuern darf. Sonst bleibt
+  der Fehler sichtbar, und die Grenzen am Gerät sind von Hand zu prüfen.
 - Parallel geschaltete Wechselrichter (`3274`) steuert das Plugin nicht (`remote_control_unsupported`), ebenso Modelle, die es laut Tabelle
   nur liest, und Bleiakkus (`control_unsupported`).
 - Einspeisen aus dem Akku und die Einspeisesperre bietet das Plugin nicht an.

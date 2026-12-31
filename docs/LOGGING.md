@@ -508,8 +508,10 @@ oder `out_of_range` (unplausibler skalierter Wert), dazu Stufe `mppt`, Unit-ID u
 Registeradresse.
 
 Beim KSTAR-Plugin `kstar_modbus` heißt `sign_conflict`, dass die Richtung des Akkus oder der Hausverbrauch, den der
-Wechselrichter meldet, nicht zum Vorzeichen der Leistung passt. `settings_unconfirmed` heißt, dass er eine Grenze bestätigt
-hat, aber auch nach drei Wiederholungen einen früheren Wert zeigt.
+Wechselrichter meldet, nicht zum Vorzeichen der Leistung passt. `settings_unconfirmed` heißt, dass er eine Grenze
+bestätigt hat, aber auch nach drei Wiederholungen einen früheren Wert zeigt. Das Plugin meldet es auch, wenn der
+Wechselrichter nach der Freigabe eine Wiederholung ablehnt oder unter der Adresse kein steuerbares Gerät mehr
+antwortet.
 
 Das OCPP-Plugin protokolliert nach jeder Verbindung oder jedem Neustart der Wallbox
 das Ergebnis der automatischen Einrichtung als INFO `OCPP charge point setup`
@@ -871,7 +873,8 @@ available"), `scale_invalid` (scale factor outside -10 to +10) or `out_of_range`
 
 For the KSTAR plugin `kstar_modbus`, `sign_conflict` means that the direction of the battery or the house consumption
 reported by the inverter does not match the sign of the power. `settings_unconfirmed` means that it has acknowledged a
-limit but still shows a former value after three repetitions.
+limit but still shows a former value after three repetitions. It is also reported when the inverter refuses a
+repetition after the release or when no device that can be controlled answers at the address any more.
 
 After every connection or charger reboot, the OCPP plugin logs the result of its
 automatic setup at INFO as `OCPP charge point setup` (stack level, rate unit, remote
