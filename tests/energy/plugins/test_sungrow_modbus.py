@@ -514,6 +514,22 @@ def test_another_control_right_after_a_charge_is_left_alone(mode):
         assert failure.value.reason == 'forcible_foreign' and not server.writes
 
 
+@pytest.mark.parametrize('mode', [2, 4])
+def test_another_control_is_noticed_at_once_while_the_former_mode_is_awaited(mode):
+    with controlled(solar=0) as (driver, server, advance):
+        driver.apply(CHARGE, {})
+        driver.apply(FREE, {})
+        server.holdings[13050] = 3
+        advance(5)
+        driver.apply(FREE, {})
+        server.holdings[13050] = mode
+        advance(5)
+        server.writes.clear()
+        with pytest.raises(ModbusError) as failure:
+            driver.apply(FREE, {})
+        assert failure.value.reason == 'forcible_foreign' and not server.writes
+
+
 def test_another_control_is_noticed_while_limits_are_in_effect():
     with controlled() as (driver, server, advance):
         driver.apply(HOLD, {})
