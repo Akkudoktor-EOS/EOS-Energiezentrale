@@ -120,9 +120,11 @@ kein Notstromnachweis.
 - **Victron GX direkt:** Register 826 (`/Ac/ActiveIn/Source`) liefert
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
-- **M-TEC, Solinteg, Wattsonic, Sunways direkt:** Der Gerätestatus (Register 10105) meldet 5 für Inselbetrieb
-  und 2 für Netzbetrieb. Bei anderen Werten (Warten, Prüfen, Störung) gilt die letzte dieser
-  Meldungen weiter; vor der ersten gibt das Plugin keinen Status aus.
+- **M-TEC, Solinteg, Wattsonic, Sunways direkt:** Der Gerätestatus (Register 10105) meldet 5 für Inselbetrieb und 2
+  für Netzbetrieb. Im Zustand Warten gilt eine Meldung Netzbetrieb weiter, weil der Inselbetrieb einen eigenen Zustand
+  hat. Alle anderen Zustände (Prüfen, Störung, Aktualisierung) sagen nichts über das Netz: Dann zählt die letzte
+  Meldung noch zwei Minuten, danach ist der Status unbekannt. Vor der ersten Meldung gibt das Plugin keinen Status
+  aus.
 - **Sungrow direkt über Modbus:** Der Betriebszustand (Register 13000) meldet Netzbetrieb
   (0x0000, 0x0040, 0x8200) oder Notstrom (0x1000, 0x0041). Andere Zustände wie Bereitschaft,
   Warnung, Störung oder externes EMS (auch beim Netzladen des Plugins) sagen dazu nichts aus; dann
@@ -864,9 +866,10 @@ Welches Gerät antwortet, erkennt das Plugin am Modellcode (`10008`):
 | `remote_control` | Steuerung erlauben, Vorgabe aus. |
 | `grid_charge_supported` | Nur mit `remote_control`: Laden aus dem Netz erlauben, Vorgabe aus. |
 
-Die Einrichtung fragt zuerst die Adresse und liest dann die Größe des Akkus und die größte Lade- und Entladeleistung vom Gerät.
-Meldet das Gerät die Größe nicht (ältere Firmware), ist sie von Hand einzutragen. Ebenso die Leistung, wenn der Akku gerade
-weniger als die Hälfte dessen erlaubt, was der Wechselrichter kann, etwa weil er kalt, voll oder leer ist.
+Die Einrichtung fragt zuerst die Adresse und liest dann die Größe des Akkus und die größte Lade- und Entladeleistung vom Gerät. Meldet das
+Gerät die Größe nicht (ältere Firmware), ist sie von Hand einzutragen. Ebenso die Leistung, wenn der Akku gerade weniger als die Hälfte
+dessen erlaubt, was der Wechselrichter kann, etwa weil er kalt, voll oder leer ist. Einen Netzzähler schlägt sie nur vor, wenn er gerade
+Leistung misst und der Hausverbrauch damit nicht negativ wird.
 
 **Messwerte** (Funktionscode 3, oberes Wort zuerst)
 
@@ -899,9 +902,9 @@ weniger als die Hälfte dessen erlaubt, was der Wechselrichter kann, etwa weil e
 - Den Eigenverbrauch regelt der Wechselrichter selbst. Das Plugin schreibt eine Grenze nur ab 100 W Änderung und dann neu, wenn
   die Leistung durch eine andere Akkuspannung um mehr als 10 % abweicht.
 - Eine Grenze ab 85 % dessen, was der Akku gerade kann, gilt als keine Grenze.
-- **Die Grenzen haben keine Ablaufzeit.** Fällt Home Assistant bei gesperrtem Entladen aus, bleibt es gesperrt, bis Home
-  Assistant wieder läuft. Das Plugin merkt sich die früheren Werte über einen Neustart hinweg und schreibt sie bei der Freigabe zurück.
-  Stand eine Grenze vorher auf 0, schreibt es die Werkseinstellung (200 A) zurück.
+- **Die Grenzen haben keine Ablaufzeit.** Fällt Home Assistant bei gesperrtem Entladen aus, bleibt es gesperrt, bis Home Assistant wieder
+  läuft. Das Plugin merkt sich die früheren Werte über einen Neustart hinweg und schreibt sie bei der Freigabe zurück. Stand eine Grenze
+  vorher auf 0 oder fehlt ihr gemerkter Wert, schreibt es die Werkseinstellung (200 A) zurück.
 - Der Wechselrichter darf neue Werte bis zu sechs Minuten verspätet zeigen. Zeigt er danach noch einen früheren, schreibt das
   Plugin bis zu dreimal neu, meldet das dann (`settings_unconfirmed`) und versucht es während der Steuerung nur noch alle sechs
   Stunden, nach der Freigabe gar nicht mehr. Endet so die Betriebsart „EMS“ nach einer Netzladung nicht, lehnt es weitere Befehle ab
@@ -921,14 +924,21 @@ weniger als die Hälfte dessen erlaubt, was der Wechselrichter kann, etwa weil e
   Neustart von Home Assistant zählt es neu) und hält danach den Ladestand. Die Grenzen ändern die Betriebsart nicht.
 - Nach einer Netzladung stellt das Plugin die Betriebsart **General** und die früheren Werte von `50208` bis `50210` wieder her.
   Der Leistungswert `50207` bleibt 0; er wirkt nur in der Betriebsart „EMS“.
-- Bleibt der Akku 180 s fast ohne Leistung, obwohl er unter 95 % Ladestand aus dem Netz laden soll, oder lädt er 150 s deutlich zu
-  stark, beendet das Plugin die Ladung und hält den Ladestand. Nach 15 Minuten versucht es das erneut. Nach dem
-  dritten Fehlschlag nacheinander lädt es erst wieder aus dem Netz, wenn die Integration neu geladen wurde.
+- Bleibt der Akku 180 s fast ohne Leistung, obwohl er unter 95 % Ladestand aus dem Netz laden soll, entlädt er sich stattdessen so lange
+  oder lädt er 150 s deutlich zu stark, beendet das Plugin die Ladung und hält den Ladestand. Nach 15 Minuten versucht es das erneut. Nach
+  dem dritten Fehlschlag nacheinander lädt es erst wieder aus dem Netz, wenn die Integration neu geladen wurde.
+- Lädt der Akku nach dem Ende einer Netzladung länger aus dem Netz weiter, sendet das Plugin die Betriebsart nach 75 s noch einmal und
+  meldet nach 150 s `readback_mismatch`.
 - Überschreitet der Akku eine Grenze um mehr als 300 W, sendet das Plugin sie nach 75 s noch einmal. Nach 150 s meldet es
   `readback_mismatch`, und die Steuerung endet, wenn das anhält.
 - Nahe am kleinsten Ladestand lädt der Wechselrichter den Akku von selbst nach, auch aus dem Netz. Das Plugin hält das nicht auf.
-- **Nur ein Regler:** Ändert etwas anderes die Grenzen oder die Betriebsart, während das Plugin steuert, lehnt es ab
-  (`forcible_foreign`). Andere Steuerungen (App, evcc, eine zweite HA-Integration) ausschalten.
+- **Nur ein Regler:** Ändert etwas anderes die Grenzen oder die Betriebsart, während das Plugin steuert, lehnt es ab (`forcible_foreign`).
+  Andere Steuerungen (App, evcc, eine zweite HA-Integration) ausschalten. Eine Grenze, die etwas anderes geändert hat, lässt auch die
+  Freigabe so stehen.
+- **Bei einer Störung und während einer Aktualisierung des Wechselrichters (`10105` = 3 oder 4) nimmt das Plugin keine neuen Befehle an.**
+  Die Freigabe schreibt es trotzdem.
+- Auch Freigabe und Wiederholungen schreiben nur, solange unter der Adresse ein Gerät antwortet, das das Plugin steuern darf. Sonst bleibt
+  der Fehler sichtbar, und die Grenzen am Gerät sind von Hand zu prüfen.
 - Parallel geschaltete Wechselrichter (`50010`) steuert das Plugin nicht (`remote_control_unsupported`), ebenso die Baureihen,
   die es laut Tabelle nur liest (`control_unsupported`).
 - Einspeisen aus dem Akku und die Einspeisesperre bietet das Plugin nicht an.
