@@ -1531,6 +1531,69 @@ def test_the_heartbeat_a_start_sets_by_itself_is_no_proof():
         assert not driver.grid_charge_available
 
 
+@pytest.mark.parametrize('lost', [13051, 13080])
+def test_an_answer_lost_at_last_does_not_excuse_a_heartbeat_seen_not_to_count_down(lost):
+    with controlled(solar=0) as (driver, server, advance):
+        server.heartbeat = 'stuck'
+        driver.apply(CHARGE, {})
+        advance(60)
+        driver.apply(CHARGE, {})
+        advance(60)
+        server.refused[lost] = 6
+        with pytest.raises(ModbusError):
+            driver.apply(CHARGE, {})
+        server.refused.clear()
+        advance(60)
+        with pytest.raises(GridChargeUnavailable):
+            driver.apply(CHARGE, {})
+        assert server.holdings[13050] == 0
+        # It would go on without end if Home Assistant failed during another attempt.
+        advance(plugin.RETRY_S)
+        assert not driver.grid_charge_available
+
+
+@pytest.mark.parametrize('ended', [False, True])
+def test_a_heartbeat_not_counted_down_before_is_not_held_against_lost_answers(ended):
+    with controlled(solar=0) as (driver, server, advance):
+        server.heartbeat = 'stuck'
+        driver.apply(CHARGE, {})
+        advance(45)
+        driver.apply(CHARGE, {})
+        server.heartbeat = True
+        advance(10)
+        # Either the charge ends, or the heartbeat is seen to fall.
+        driver.apply(FREE if ended else CHARGE, {})
+        assert driver.unproven == 0
+        server.refused[13080] = 'landed'
+        driver.renewed_at = None
+        with pytest.raises(GridChargeUnavailable):
+            for _ in range(plugin.UNPROVEN_S // 5 + 1):
+                advance(5, reads=False)
+                try:
+                    driver.apply(CHARGE, {})
+                except ModbusError:
+                    pass
+        server.refused.clear()
+        advance(plugin.RETRY_S)
+        assert driver.grid_charge_available
+
+
+def test_a_lower_heartbeat_after_a_renewal_with_a_lost_answer_is_no_proof():
+    with controlled(solar=0) as (driver, server, advance):
+        server.heartbeat = 'stuck'
+        driver.apply(CHARGE, {})
+        advance(45)
+        # The device takes the renewal, but shows a lower fixed value from then on.
+        server.heartbeat = 30
+        server.refused[13080] = 'landed'
+        with pytest.raises(ModbusError):
+            driver.apply(CHARGE, {})
+        server.refused.clear()
+        advance(5)
+        driver.apply(CHARGE, {})
+        assert driver.unproven == 50
+
+
 def test_the_time_without_a_proof_does_not_depend_on_how_often_it_is_looked_for():
     with controlled(solar=0) as (driver, server, advance):
         server.heartbeat = 'stuck'

@@ -934,9 +934,9 @@ Grenzen:
 **Netzladen** (`grid_charge_supported`)
 
 - Das Plugin gibt erst die Grenzen frei, setzt dann die Ladeleistung (13052), den Ladebefehl
-  (13051 = 0xAA) und die Betriebsart „Externes EMS“ (13050 = 3). Dazu sendet es alle 15 s ein
-  Lebenszeichen (13080 = 60). Eine kleinere Ladeleistung sendet es sofort, eine größere erst ab
-  100 W Unterschied.
+  (13051 = 0xAA) und die Betriebsart „Externes EMS“ (13050 = 3). Dazu sendet es ein Lebenszeichen
+  (13080 = 60) und erneuert es im ersten Regelzyklus nach 15 s. Eine kleinere Ladeleistung sendet
+  es sofort, eine größere erst ab 100 W Unterschied.
 - **Bei einem Ausfall endet das Laden von selbst:** Ohne Lebenszeichen geht der Wechselrichter
   nach 60 s zurück in den Eigenverbrauch (von Nutzern gemessen). Startet Home Assistant vorher neu,
   beendet das Plugin das Laden selbst.

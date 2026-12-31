@@ -272,13 +272,14 @@ class SungrowModbus(BatteryDriver):
         self.repeats=0
         self.returned=False
         # Power of a charge from the grid that may be in effect; when its heartbeat was sent, None unless the whole
-        # start was acknowledged; the heartbeat last shown (0: none to compare with), when it was last looked at and
-        # for how many seconds it was not seen to fall; until when the device may still show the mode of a charge
-        # that has ended.
+        # start was acknowledged; the heartbeat last shown (0: none to compare with), when it was last looked at, for
+        # how many seconds it was not seen to fall and whether a fall would have been seen in that time; until when the
+        # device may still show the mode of a charge that has ended.
         # True: the device refuses more power than the battery takes.
         self.charging=None
         self.renewed_at=self.settle_until=None
         self.shown=self.looked_at=self.unproven=0
+        self.stuck=False
         self.capped=False
         # True: the device has counted a heartbeat of this plugin down, maybe before a restart.
         self.counts=None
@@ -480,6 +481,8 @@ class SungrowModbus(BatteryDriver):
 
     def _beat(self):
         """Send the heartbeat; False when the device does not count it down, i.e. is not in External EMS."""
+        # The device may take it even if the answer gets lost, and show another value than before from then on.
+        self.shown=0
         try: self.connection.send(HEARTBEAT,HEARTBEAT_S,'heartbeat')
         except ModbusError as error:
             if not refused(error): raise
@@ -496,14 +499,15 @@ class SungrowModbus(BatteryDriver):
         """Look for the proof that the device would end the charge on its own: the heartbeat falls.
 
         All the time counts in which it was not seen to, also while there is nothing to compare it with. Only a gap
-        counts no longer than the heartbeat lasts: then the charge is over. True if a fall would have been seen.
+        counts no longer than the heartbeat lasts: then the charge is over.
         """
         before,now=self.shown,monotonic()
-        if 0<left<before: self.unproven=0
+        if 0<left<before: self.unproven,self.stuck=0,False
         # At 0 it may have run out; before that it is an empty answer, which proves nothing.
-        elif left or not expired: self.unproven+=min(now-self.looked_at,HEARTBEAT_S)
-        self.shown,self.looked_at=left or before,now
-        return before>0
+        elif left or not expired:
+            self.unproven+=min(now-self.looked_at,HEARTBEAT_S)
+            self.stuck=self.stuck or before>0
+        self.shown,self.looked_at=left,now
 
     def _give_up_charging(self,message):
         """Control holds the charge instead until the next attempt, or until the integration is reloaded."""
@@ -523,11 +527,11 @@ class SungrowModbus(BatteryDriver):
             self.connection.fail('operating_mode',EMS_MODE,'The battery is driven by another control',
                                  'forcible_foreign')
         expired=age is None or age>=HEARTBEAT_S
-        compared=self._prove(left,expired)
+        self._prove(left,expired)
         if self.unproven>=UNPROVEN_S:
             # Not tried again: it would go on charging if Home Assistant failed during the attempt. Lost answers are
             # no fault of the heartbeat, but then nothing tells that the charge would end.
-            if compared: self.grid_charge=False
+            if self.stuck: self.grid_charge=False
             self._stop_charging()
             self._give_up_charging('The device would not end a charge on its own')
         if expired: return False
@@ -605,7 +609,7 @@ class SungrowModbus(BatteryDriver):
         # That of a charge from before a restart is not prolonged: something else may keep the mode.
         if self.charging is not None: self.settle_until=monotonic()+SETTLE_S
         self.charging=self.renewed_at=None
-        self.unproven=0
+        self.unproven,self.stuck=0,False
 
     def _set_limit(self,address,word):
         """Write one limit; without an acknowledgement it is unknown and written again by the next command."""

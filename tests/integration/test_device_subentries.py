@@ -14,6 +14,7 @@ from custom_components.eos_energiezentrale.const import DOMAIN
 from custom_components.eos_energiezentrale.energy.control.settings import Configuration
 from custom_components.eos_energiezentrale.energy.sdk import BatteryNameplate
 from custom_components.eos_energiezentrale.flow import subentry_flows
+from custom_components.eos_energiezentrale.flow.config_logging import configuration_failure
 from custom_components.eos_energiezentrale.flow.device_pages import MODES
 from custom_components.eos_energiezentrale.flow.subentry_flows import ApplianceFlow, InverterFlow, StorageFlow, VehicleFlow
 from custom_components.eos_energiezentrale.flow.validation import validate_options
@@ -971,6 +972,16 @@ class Storages(SubentryCase):
             texts = json.loads((ROOT / f'custom_components/eos_energiezentrale/translations/{language}.json').read_text(
                 encoding='utf-8'))['config_subentries']['storage']['error']
             self.assertIn(word, texts['device_unreachable'])
+
+    async def test_an_address_the_plugin_takes_does_not_end_the_failure_of_another_device(self):
+        logger = 'custom_components.eos_energiezentrale.flow.config_logging'
+        with self.assertLogs(logger, level='INFO'):
+            configuration_failure(self.hass, 'device_parameters', ValueError('other device'), 'sma_modbus')
+        with patch('socket.create_connection', side_effect=OSError('refused')), self.assertNoLogs(logger, level='INFO'):
+            flow = self.flow('storage', topology=None)
+            await flow.async_step_user({'maker': 'sungrow'})
+            form = await flow.async_step_address({'host': 'proxy.local'})
+            self.assertEqual((form['step_id'], form['errors']), ('address', {'host': 'device_unreachable'}))
 
     async def test_a_second_device_gets_its_own_id_and_two_grid_meters_are_refused(self):
         self.add('storage', {'id': 'main', 'name': 'Main', 'kind': 'battery', 'plugin': 'fronius_modbus', 'grid_source': True,

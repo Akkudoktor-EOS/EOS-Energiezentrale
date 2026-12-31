@@ -560,9 +560,9 @@ class StorageFlow(DeviceFlow):
             configured(self.factory, values)
         except (ValueError, TypeError, KeyError) as error:
             if getattr(error, 'parameter', None) in {field.key for field in shown}:
-                configuration_failure(self, 'device_parameters', error, self.factory.info.identifier)
+                configuration_failure(self, 'device_address', error, self.factory.info.identifier)
                 return plugin_field_errors(self.factory, values, error, shown)
-        configuration_success(self, 'device_parameters')
+        configuration_success(self, 'device_address')
         return {}
 
     async def ask_nameplate(self):
