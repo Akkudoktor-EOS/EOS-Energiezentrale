@@ -547,12 +547,14 @@ auf Eigenverbrauch, oder er **ruht** mit 0 W.
   Entladen kurz entladen.
 - **Solarbank mit eigenen PV-Eingängen:** Die 0 W gelten laut Anker für den Netzanschluss des Geräts. Der PV-Strom
   dieser Eingänge lädt beim Ruhen den Akku, statt das Haus zu versorgen, auch wenn EOS das Laden begrenzt.
-- **In Gruppen** mit anderen Speichern folgt der Speicher seinem eigenen Zähler und damit dem ganzen Haus, nicht seinem
-  Anteil. Braucht das Haus Strom, regelt er deshalb nur selbst, wenn er mit voller Leistung entladen darf, sonst ruht
-  er. Das gilt auch bei einem einzelnen Speicher, wenn das Laden gesperrt und das Entladen begrenzt ist.
-- **Akku hilft beim Autoladen:** Verlangt die Steuerung bei PV-Überschuss eine Entladung und sperrt zugleich das Laden,
-  kann ein Anker-Speicher das nicht. Der Befehl wird abgelehnt (`not_acknowledged`), und die Wallbox pausiert. Dann
-  „Entladung während laufender PV-Autoladung freigeben“ ausschalten.
+- **In Gruppen** mit anderen Speichern folgt der Speicher seinem Zähler und damit dem ganzen Haus. Seinen Anteil kann er
+  nicht einhalten, und den Gesamtbedarf kennt er nicht. Er regelt deshalb selbst, sobald er laden oder entladen darf,
+  und ruht nur bei einer Sperre. Eine Teilgrenze beim Entladen wirkt in der Gruppe also nicht.
+- **Akku hilft beim Autoladen:** Der Speicher regelt dabei selbst und gleicht aus, was der PV fehlt. Sein eigenes
+  Laden lässt sich nicht zugleich sperren: Bleibt kurz Überschuss, etwa bis das Auto anläuft, lädt er damit. Verlangt
+  die Steuerung mehr als die eingetragene Entladeleistung, lehnt das Plugin den Befehl ab (`not_acknowledged`).
+- **Störung am Gerät** (10000 = 4): Der Speicher bekommt keinen Befehl, und die Steuerung pausiert, bis das Gerät wieder
+  Netzbetrieb meldet. Dann macht sie von selbst weiter.
 - **Freigabe:** Das Plugin setzt die Leistung auf 0 W und wählt den Eigenverbrauch. Beim X1 endet dabei ein in
   der App gewählter Modus; er muss dort neu gewählt werden.
 - **Bestätigung:** Zeigt der Speicher den Befehl nach 6 Minuten nicht an, schreibt das Plugin ihn noch bis zu dreimal
@@ -576,9 +578,11 @@ auf Eigenverbrauch, oder er **ruht** mit 0 W.
   einem Neustart, ist unklar, wer den Speicher steuert. Die Freigabe schreibt dann nichts und scheitert
   sichtbar (`power_limits_invalid`). Steht der Speicher auf Steuerung von außen, schaltet sich die Steuerung mit dem
   nächsten Befehl ab. Abhilfe: in der App
-  den Eigenverbrauch wählen; damit ist auch die Freigabe erledigt. Bekannte Grenze: Zeigt der Speicher das Ruhen in
-  diesem Moment noch nicht an, hält ihn das Plugin für frei, und er ruht weiter. Auch dann hilft der Eigenverbrauch in
-  der App.
+  den Eigenverbrauch wählen. Erledigt ist die Freigabe, wenn der Speicher ihn 6 Minuten lang zeigt: So lange kann er
+  ein Ruhen von vorher verspätet anzeigen. Taucht es auf, meldet das Plugin `settings_unconfirmed`.
+- **Neue IP-Adresse:** Ändert sich die Adresse, während der Speicher ruht, kennt das Plugin das Ruhen an der neuen
+  Adresse nicht. Es schreibt nichts, und die Steuerung schaltet sich ab (`forcible_foreign`). Abhilfe: in der App den
+  Eigenverbrauch wählen und die Steuerung wieder übernehmen. Am besten dem Speicher eine feste Adresse geben.
 
 **Bei einem Ausfall von Home Assistant**
 

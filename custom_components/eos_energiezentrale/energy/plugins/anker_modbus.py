@@ -20,7 +20,7 @@ from time import monotonic
 from zlib import crc32
 
 from ._transport.kept_settings import DEVICE, KeptSettings
-from ._transport.modbus_device import ModbusDevice, connection_fields, refused, supply_alone
+from ._transport.modbus_device import ModbusDevice, ModbusReadError, connection_fields, refused, supply_alone
 from ._transport.modbus_tcp import ModbusError
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, GridChargeUnavailable, Measurement, PluginField,
@@ -59,6 +59,8 @@ LOWEST_W, HIGHEST_W = 100, 15000
 STEP_W = 100
 # A resting storage regulates itself again only from this surplus or demand on, so that it does not swing around 0 W.
 MARGIN_W = 200
+# The same for its share of the demand in a group.
+SHARE_W = 50
 # Whether the work mode wears out memory is not known: a rest is ended at most this often as long as the discharge is
 # limited. It starts at once.
 CHANGE_S = 600
@@ -202,6 +204,9 @@ class AnkerSettings(KeptSettings):
         super().__init__(driver,connection)
         # Whether the mode of the last write may have reached the storage.
         self.sent=False
+        # Without usable remembered values: whether the release waits for the storage to show that it regulates itself,
+        # and since when it does.
+        self.looking,self.free_since=False,None
 
     def own(self):
         """Without the storage they belong to, remembered values may be those of another plugin at this address."""
@@ -249,12 +254,30 @@ class AnkerSettings(KeptSettings):
         return self.connection.device
 
     def give_back(self):
-        """Without usable remembered values nothing is written, but self-consumption leaves nothing to be given back."""
+        """Without usable remembered values nothing is written, but self-consumption leaves nothing to be given back.
+
+        A rest from before may be shown late, so the mark only ends when the storage has shown nothing else for that
+        long; ``confirm`` goes on looking."""
         if self.driver.limits_held is not False and None in self.own().values():
-            since=monotonic()
+            self.looking,since=True,monotonic()
             self.device(since)
-            if self.read(since)[WORK_MODE]==SELF_CONSUMPTION: self.driver.hold_limits(False)
+            if self.read(since)[WORK_MODE]==SELF_CONSUMPTION:
+                if self.free_since is None: self.free_since=since
+                if since-self.free_since<self.SETTLE_S: return
+                self._note(False,self.connection.now)
+                self.driver.hold_limits(False)
+            self.free_since=None
         super().give_back()
+
+    def confirm(self,now):
+        if not self.looking or self.driver.limits_held is False or None not in self.own().values():
+            return super().confirm(now)
+        failure=self.connection.diagnostics['failure']
+        try: self.give_back()
+        except OSError as error:
+            self.connection.diagnostics['failure']=failure
+            # The rest has turned up: the user has to end it.
+            if getattr(error,'reason',None)=='power_limits_invalid': self._note(True,now)
 
     def leave(self):
         """Once another control drives the storage, nothing of this plugin is left in it to be given back."""
@@ -299,6 +322,9 @@ class AnkerModbus(BatteryDriver):
         # When a rest was ended last, until when its end waits after a refusal, and how often in a row it was refused.
         self.ended_at=None
         self.refusals=(0,0)
+        # How many commands in a row were a rest, whether the storage was read since the last one, whether it belongs to
+        # a group, and whether the present command has told that and ends a rest nobody has asked for.
+        self.rests,self.fresh,self.grouped,self.joined=0,True,False,False
 
     def _written_register(self,address,words):
         self.written(SETTINGS.get(address,f'register_{address}'),
@@ -312,7 +338,7 @@ class AnkerModbus(BatteryDriver):
         self.client.close()
 
     def _read(self,states,now):
-        connection=self.connection
+        connection,self.fresh=self.connection,True
         try:
             values=connection.read(now)
             soc,battery=values.pop('battery_soc'),values.pop('battery')
@@ -359,50 +385,77 @@ class AnkerModbus(BatteryDriver):
 
     # Commands
 
+    def _passing(self,command):
+        """Whether the command is only the rest a group sends before every new direction.
+
+        The share of each storage follows without a reading in between, which tells that there is a group. Carried out
+        every time, all of them would rest whenever the house changes between surplus and demand."""
+        rest=not command.charge_w and not command.discharge_w
+        rests,self.rests=self.rests,self.rests+1 if rest else 0
+        told=rests>0 and not self.fresh
+        self.fresh=False
+        # The first rest of all was carried out before that was known.
+        self.joined=told and not self.grouped
+        self.grouped=self.grouped or told
+        # Without any demand of the house nothing flows anyway.
+        return rest and self.grouped and (not rests or command.net_demand_w==0 and not self.resting)
+
+    def _counted_on(self,command):
+        """Whether the storage is to cover the house or a vehicle, and only has to regulate itself for that.
+
+        The vehicle may not draw its power yet; until then the storage may go on charging from the surplus. In a group
+        the storage follows the meter of the whole house, of which the command names only its share."""
+        return 0<command.required_discharge_w<=self.most[1] or (
+            self.grouped and command.mode!='block_discharge' and command.discharge_w>0)
+
     def _fits(self,command):
         """True when the storage stays within the limits of the command if it is left to regulate itself."""
+        if self._counted_on(command): return True
         charge,discharge=command.charge_w,0 if command.mode=='block_discharge' else command.discharge_w
         need=command.net_demand_w
-        margin=MARGIN_W if self.resting else 0
+        margin=MARGIN_W if self.resting and not self.joined else 0
         for limit,most,flow in ((charge,self.most[0],None if need is None else -need),(discharge,self.most[1],need)):
             # A block holds whatever is known of the demand.
             if not limit: fits=flow is not None and flow<-margin
-            elif limit>=most-STEP_W: fits=True
-            # Without a charge the demand may be only the share of this storage in a group, but it follows the meter of
-            # the whole house.
-            elif flow is None or not charge: fits=False
+            # In a group the limit is only the share of this storage in a surplus that it follows as a whole.
+            elif self.grouped or limit>=most-STEP_W: fits=True
+            elif flow is None: fits=False
             else: fits=flow<=limit+STEP_W
             if not fits: return False
         return True
 
     def _may_wait(self,command):
         """Whether a rest may go on for a while: not when the control or, without the grid, the house counts on it."""
-        return not self.connection.on_backup() and not command.required_discharge_w and (
-            command.mode=='block_discharge' or command.discharge_w<self.most[1]-STEP_W)
+        # Nor for its share in a group, unless that is so small that it may be gone again with the next command.
+        if self.connection.on_backup() or self.joined or self._counted_on(command) and not (
+                not command.required_discharge_w and 0<(command.net_demand_w or 0)<SHARE_W): return False
+        return command.mode=='block_discharge' or command.discharge_w<self.most[1]-STEP_W
 
     def _regulates_itself(self,command):
         """Whether the storage is to regulate itself; else it rests."""
         # Without the grid the storage alone supplies the house; control pauses with the next reading.
-        if self.connection.on_backup() or self._fits(command):
-            now=monotonic()
-            return not (self.resting and self._may_wait(command) and (
-                now<self.refusals[0] or self.ended_at is not None and now-self.ended_at<CHANGE_S))
-        if command.required_discharge_w:
-            self.connection.fail(SETTINGS[WORK_MODE],WORK_MODE,'The storage cannot discharge within the limits',
-                                 'not_acknowledged')
-        return False
+        if not self.connection.on_backup():
+            if command.required_discharge_w>self.most[1]:
+                self.connection.fail(SETTINGS[WORK_MODE],WORK_MODE,'The storage cannot discharge that much',
+                                     'not_acknowledged')
+            if not self._fits(command): return False
+        now=monotonic()
+        return not (self.resting and self._may_wait(command) and (
+            now<self.refusals[0] or self.ended_at is not None and now-self.ended_at<CHANGE_S))
 
     def _check(self,since):
         """Fail while the storage must not get a command."""
         connection=self.connection
         connection.confirm(since)
         if connection.state==FAULT:
-            connection.fail('telemetry',PLANT,'The storage reports a fault','telemetry_missing')
+            # It may soon pass: control only pauses.
+            connection.fail('telemetry',PLANT,'The storage reports a fault','invalid_response',error=ModbusReadError)
         if connection.state not in (*SUPPLY,STANDBY): connection.unread('telemetry',PLANT)
 
     @plugin_operation('apply')
     def _apply(self,command,states):
         if command.mode=='grid_charge': raise GridChargeUnavailable('Charging from the grid is not offered')
+        if self._passing(command): return
         rested,ends=self.resting,False
 
         def wanted(own):
@@ -431,7 +484,7 @@ class AnkerModbus(BatteryDriver):
     @plugin_operation('release')
     def _release(self,states):
         """Back to the mode of the user; without a command of this plugin nothing is written."""
-        rested=self.resting
+        rested,self.rests=self.resting,0
         self.limits.give_back()
         if rested: self.ended_at=monotonic()
         self.limits.leave()
