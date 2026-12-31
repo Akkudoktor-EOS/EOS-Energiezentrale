@@ -44,13 +44,15 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.late, self.clock, self.blocks = 0, 0, [(float('-inf'), self.dispatch)]
         # A battery power that ignores the command (W, charging positive).
         self.forced = None
+        # Whether the time of a command runs.
+        self.counts = True
         # -1: the device counts export as positive.
         self.grid_sign = 1
         self.balance()
 
     def tick(self, seconds):
         self.clock += seconds
-        if self.registers[START]:
+        if self.registers[START] and self.counts:
             left = self.registers[START + 8] - int(seconds)
             self.command([1, *self.dispatch[1:8], left] if left > 0 else IDLE)
         self.balance()

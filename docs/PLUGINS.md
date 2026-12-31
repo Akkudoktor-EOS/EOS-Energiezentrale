@@ -762,6 +762,14 @@ schreibt sie immer als Ganzes:
   deshalb nie kleinere Lade- und Entladeleistungen eintragen, als das Gerät kann, sonst regelt es
   dauernd so.
 - Das braucht die Netzleistung. Fehlt sie, bleibt der Akku bei 0 W. Fehlt die Akkuleistung, sendet das Plugin nichts.
+- **Auto mit Unterstützung aus dem Akku:** Reicht die freigegebene Entladeleistung für den Verbrauch, regelt der
+  Speicher selbst. Er ist schneller als der Regelzyklus, das Auto lädt ohne Unterbrechung weiter.
+- **Mehrere Geräte als Speichergruppe:** Die Gruppe teilt in jedem Zyklus auf, was das Haus gerade braucht oder
+  übrig hat. Dieser Anteil ist keine Grenze: Jeder Speicher regelt selbst. Einen Befehl bekommt er, wenn der Plan
+  weniger Entladung erlaubt, als das Haus braucht, wenn er das Entladen sperrt oder wenn der Akku leer ist. Liegt er
+  30 s lang mehr als 300 W neben seinem Anteil, etwa weil er keinen eigenen Netzzähler hat, gibt das Plugin ihm den
+  Anteil 15 Minuten lang vor. Fehlen bei einem Gerät Ladestand oder Akkuleistung, schaltet sich die Steuerung der
+  Gruppe ab, ebenso, wenn die Akkus gerade weniger hergeben, als ein Auto braucht.
 - Beim Entladen gibt das Plugin dem Gerät den kleinsten erlaubten Ladestand als Ziel mit, beim Netzladen den größten.
   Dort hört der Speicher selbst auf, auch wenn Home Assistant ausgefallen ist.
 - Beim Netzladen gibt es weniger Leistung sofort weiter, mehr erst ab 100 W oder nach 30 s.
@@ -769,16 +777,23 @@ schreibt sie immer als Ganzes:
   eine Entität als Notstromstatus; dann pausiert die Steuerung solange.
 - **Störung:** Meldet das Gerät eine Störung (0x0440 = 4), sendet das Plugin keine Befehle; die Steuerung gibt
   frei und pausiert (`storage_fault`), bis die Störung vorbei ist, höchstens 30 Minuten.
-- **Nur ein Regler:** Läuft am Gerät ein Befehl einer anderen Steuerung, schreibt das Plugin
-  nicht und meldet `forcible_foreign`. Das prüft es vor jedem Befehl und vor der Freigabe. Ein Befehl, der noch
-  länger als 120 s läuft, ist immer ein fremder, auch mit derselben Leistung. Antwortet das Gerät auf die Frage nach dem
-  Befehl nur mit Nullen, sendet das Plugin nichts und fragt im nächsten Zyklus wieder; nur einen eigenen Befehl
-  beendet es trotzdem. Galt vor einem Neustart von Home
-  Assistant ein Befehl des Plugins, hält es sieben Minuten lang auch einen fremden in Modus 1 oder 2 mit
-  höchstens 120 s Laufzeit für den eigenen und ersetzt ihn, außer unter der Adresse antwortet jetzt ein Speicher
-  mit anderer Seriennummer. Cloud-Dienste und Stromanbieter nutzen
-  dieselbe Fernsteuerung. Sie, evcc und Ladezeitfenster in der App ausschalten und dort Eigenverbrauch
-  einstellen.
+- **Nur ein Regler:** Läuft am Gerät ein Befehl einer anderen Steuerung, schreibt das Plugin nicht, und die Steuerung
+  schaltet sich ab (`forcible_foreign`). Das prüft das Plugin vor jedem Befehl und vor der Freigabe. Ein Befehl mit
+  Modus und Leistung des eigenen gilt als eigener, auch wenn etwas anderes seine Laufzeit verlängert hat: Das Plugin
+  erneuert oder beendet ihn. Fremd ist derselbe Befehl erst, wenn das Gerät das Ende des eigenen gezeigt oder vor
+  mehr als fünf Minuten bestätigt hat.
+- Antwortet das Gerät auf die Frage nach dem Befehl nur mit Nullen, sendet das Plugin nichts und fragt im nächsten
+  Zyklus wieder; nur einen eigenen Befehl beendet es trotzdem. Nach 20 s mit lauter Nullen gilt das als „kein Befehl“.
+- **Neustart:** Galt vor einem Neustart von Home Assistant ein Befehl des Plugins, sendet es danach das Ende, auch wenn
+  das Gerät keinen mehr anzeigt. Erst wenn das Gerät das bestätigt hat, gilt er als beendet, egal wie lange das dauert.
+  Bestätigt das Gerät es, ohne es auszuführen, und zeigt es den Befehl nicht an, läuft er bis zu 120 s weiter.
+  Sieben Minuten lang ab dem ersten Kontakt hält das Plugin dann auch einen fremden Befehl in Modus 1 oder 2 für den
+  eigenen und ersetzt ihn, außer unter der Adresse antwortet jetzt ein Speicher mit anderer Seriennummer.
+- **Neue IP-Adresse oder verlorene `held_limits.json`:** Einen noch laufenden eigenen Befehl hält das Plugin dann für
+  einen fremden (`forcible_foreign`) und schreibt nichts. Nach höchstens 120 s ist er abgelaufen; danach die Steuerung
+  wieder übernehmen.
+- Cloud-Dienste und Stromanbieter nutzen dieselbe Fernsteuerung. Sie, evcc und Ladezeitfenster in der App ausschalten
+  und dort Eigenverbrauch einstellen.
 - Ob das Gerät die Fernsteuerung im Flash speichert, sagt AlphaESS nicht; nach Angaben in evcc tut es
   das nicht. Solange ein Befehl gilt, sind es am Tag rund 2600 bis 2800 Schreibvorgänge, beim Nachführen
   einer in jedem Regelzyklus, also bis zu rund 33 000. Der Schreibmonitor zählt sie mit und warnt im Log, weil es mehr als 48 sind.
@@ -788,6 +803,9 @@ schreibt sie immer als Ganzes:
   höchstens zwei Minuten. Solange das Gerät den Befehl noch zeigt, sendet das Plugin das Ende alle 30 s neu.
 - Lehnt das Gerät das Beenden eines Befehls ab, gilt es als nicht ausgeführt, und die Freigabe versucht es weiter,
   bis der Befehl abgelaufen ist.
+- Lehnt es eine Grenze ab, schaltet sich die Steuerung ab (`rejected`). Ausnahme: Der Akku kann laut Gerät (0x012C,
+  0x012D) gerade ohnehin nicht mehr, als die Grenze erlaubt, etwa weil er leer oder kalt ist. Dann regelt der Speicher
+  selbst, und der nächste Zyklus sendet die Grenze erneut.
 
 **Prüfung der Wirkung:** Ein Nutzer berichtet, dass sein SMILE-G3-T10 auf eine Vorgabe von 100 W hin
 kurz mit 4,9 kW lud; die Ursache ist offen. Das Plugin vergleicht deshalb in jedem Regelzyklus die
@@ -809,7 +827,9 @@ wiederholt das Plugin nur noch das Ende, nie den Befehl.
 - Lehnt das Gerät den Befehl ab oder lädt der Akku 180 s lang nicht (weniger als 100 W oder die halbe Vorgabe, unter
   95 % Ladestand und mehr als einen Prozentpunkt unter dem größten erlaubten; mehr als 100 W
   Entladen zählt immer), beendet das Plugin den Versuch. Danach hält die Steuerung den Ladestand und meldet das;
-  nach 15 Minuten versucht es das Plugin erneut.
+  nach 15 Minuten versucht es das Plugin erneut, nach drei Fehlversuchen hintereinander nur noch alle 6 Stunden.
+- Nimmt der Akku gerade nichts an (0x012C = 0 W, etwa bei Kälte), beginnt kein Netzladen. Die Steuerung hält so lange
+  den Ladestand; als Fehlversuch zählt das nicht.
 - Eine in der App eingestellte Grenze für den Netzbezug kann das Laden begrenzen.
 
 Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.

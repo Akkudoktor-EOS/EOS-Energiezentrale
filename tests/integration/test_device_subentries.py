@@ -12,6 +12,7 @@ from custom_components.eos_energiezentrale.bridge.configuration import ENTRY_VER
 from custom_components.eos_energiezentrale.config_flow import ConfigFlow
 from custom_components.eos_energiezentrale.const import DOMAIN
 from custom_components.eos_energiezentrale.energy.control import devices
+from custom_components.eos_energiezentrale.energy.control.devices import DeviceSite
 from custom_components.eos_energiezentrale.energy.control.plugin_registry import PluginFactory
 from custom_components.eos_energiezentrale.energy.control.settings import Configuration
 from custom_components.eos_energiezentrale.energy.sdk import (
@@ -22,7 +23,8 @@ from custom_components.eos_energiezentrale.flow.config_logging import configurat
 from custom_components.eos_energiezentrale.flow.device_pages import MODES
 from custom_components.eos_energiezentrale.flow.subentry_flows import ApplianceFlow, InverterFlow, StorageFlow, VehicleFlow
 from custom_components.eos_energiezentrale.flow.validation import validate_options
-from helpers.common import ROOT
+from helpers.alphaess_modbus import alphaess
+from helpers.common import NOW, ROOT
 from helpers.forms import browser_missing, browser_start, browser_view, form_fields, suggested
 from helpers.homeassistant import HomeAssistantCase
 from helpers.plugins import generic_wallbox
@@ -1005,6 +1007,31 @@ class Storages(SubentryCase):
             form = await flow.async_step_address({'host': 'inverter.local'})
         self.assertEqual((form['step_id'], flow.data['topology']), ('basics', 'hybrid'))
         self.assertEqual((flow.data['capacity_wh'], flow.data['charge_w'], flow.data['discharge_w']), (12000, 8000, 7000))
+
+    async def test_the_first_setup_of_an_alphaess_ends_with_the_powers_of_grid_and_house(self):
+        self.hass.config_entries.async_update_entry(self.entry, options={**self.entry.options, 'grid_entity': ''})
+        for control in ('observe', 'control'):
+            with self.subTest(control=control), alphaess(solar=3000, house=9000) as (_, server):
+                flow = self.flow('storage', topology=None)
+                flow.quick = True
+                await flow.async_step_user({'maker': 'alphaess'})
+                address = {'port': server.server_address[1], 'unit_id': 85}
+                form = await flow.async_step_address({'host': '127.0.0.1', 'advanced': address})
+                self.assertEqual((form['step_id'], form['errors'], flow.data['topology']), ('quick', {}, 'hybrid'))
+                result = await flow.async_step_quick({'name': 'Keller', 'capacity_kwh': 10, 'host': '127.0.0.1',
+                                                      'control': control, 'advanced': address})
+                if control == 'control':
+                    result = await flow.async_step_control_remote({'grid_charge_supported': False})
+                self.assertEqual(result['type'], 'create_entry', result.get('errors'))
+                self.assertIs(result['data']['parameters']['remote_control'], control == 'control')
+                site = DeviceSite(None, json.loads(flow.candidate(result['data'])['devices']))
+                try:
+                    values = site.read({}, NOW).measurements
+                finally:
+                    site.close()
+                self.assertEqual({key: item.value for key, item in values.items()},
+                                 {'solar': 3000, 'inverter_ac': 8000, 'grid': 1000, 'house_total': 9000})
+                self.assertFalse(server.writes)
 
     async def test_an_alphaess_storage_is_controlled_and_charged_from_the_grid_only_when_chosen(self):
         factory = subentry_flows.REGISTRIES['battery']['alphaess_modbus']
