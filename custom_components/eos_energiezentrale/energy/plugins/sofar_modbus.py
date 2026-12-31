@@ -67,6 +67,8 @@ EMPTY = {0},{NO_FIGURE}
 SUPPLY = {2:'grid',3:'backup'}
 WAITING, SELF_CHARGING = 0, 7
 FAULTS = 4, 5
+# Control takes no older report about the grid.
+SUPPLY_MAX_AGE_S = 120
 # No inverter of this series is anywhere near; a greater number is no power.
 MOST_W = 100000
 
@@ -91,9 +93,10 @@ STEP_W, MINOR_W, MINOR_S = 100, 1000, 300
 # How fast the inverter follows is not documented. Beyond the window for this long, a command has no effect.
 EFFECT_S = 150
 EFFECT_MARGIN_W = 300
-# A charge from the grid without effect is given up, tried again after a pause, but only ATTEMPTS times in a row.
+# A charge from the grid without effect is given up and tried again after a pause; after ATTEMPTS failures in a row only
+# every LATE_S. An empty battery in standby may take none for hours.
 START_S = 180
-RETRY_S = 900
+RETRY_S, LATE_S = 900, 6*3600
 IDLE_W = 100
 FULL_SOC = 95
 
@@ -135,7 +138,7 @@ def numbers(words):
 def forced(words):
     """Whether a window makes the battery or the grid take or give power, whatever the house needs."""
     grid,least,greatest=numbers(words)
-    return abs(grid)>STEP_W or least>STEP_W or greatest<-STEP_W
+    return abs(grid)>STEP_W or least>0 or greatest<0
 
 
 def made_of(shown,window):
@@ -158,8 +161,8 @@ class SofarConnection(ModbusDevice):
         self.state=self.supply=self.rated_w=self.device=None
         self.pv_inputs=self.batteries=()
         self.battery_mask=0
-        # When measurements were read last, by the clock of control.
-        self.now=None
+        # When measurements were read last, by the clock of control, and the device they are from.
+        self.now=self.read_from=None
 
     def holdings(self,address,count,stage):
         """A busy data logger answers with 0 or 65535 throughout now and then: that is asked for twice."""
@@ -180,15 +183,13 @@ class SofarConnection(ModbusDevice):
         return words
 
     def filled(self,address,count):
-        """Registers no hybrid inverter leaves empty: zeros say nothing about the device."""
+        """Registers no hybrid inverter leaves empty: without content they say nothing about the device."""
         words=self.holdings(address,count,'identity')
-        if not any(words): self.unread('identity',address,count)
+        if set(words) in EMPTY: self.unread('identity',address,count)
         return words
 
     def serial(self):
-        words=self.filled(SERIAL,SERIAL_COUNT)
-        if set(words)=={NO_FIGURE}: self.unread('identity',SERIAL,SERIAL_COUNT)
-        return b''.join(word.to_bytes(2,'big') for word in words)
+        return b''.join(word.to_bytes(2,'big') for word in self.filled(SERIAL,SERIAL_COUNT))
 
     def mask(self,block,read=None):
         """Which registers of a block exist; None when the device does not say."""
@@ -225,8 +226,11 @@ class SofarConnection(ModbusDevice):
         if told: self.supply=PowerSupplyReading(told,now)
         elif self.state==NO_FIGURE: self.supply=PowerSupplyReading('unknown',None)
         # Any other report keeps its time: backup power until a new one, and the grid where the state may hide its loss.
+        # Once that is too old, only a state that says so tells of the grid again.
         elif self.state in (WAITING,SELF_CHARGING) and self.supply is not None and self.supply.mode=='grid':
-            self.supply=replace(self.supply,sample=now)
+            sample=self.supply.sample
+            if sample is not None and (now-sample).total_seconds()<SUPPLY_MAX_AGE_S:
+                self.supply=replace(self.supply,sample=now)
 
     def on_backup(self):
         """Whether the inverter supplies the house without the grid, as far as it has said so."""
@@ -302,12 +306,15 @@ class SofarConnection(ModbusDevice):
         if soc is None: self.problem('battery_soc',BATTERY_FIRST+LEVEL)
         if watts is None:
             for key in ('battery_charge','battery_discharge'): self.problem(key,BATTERY_FIRST+POWER)
+        self.read_from=self.device
         return soc,watts,{key:Measurement(value,now if value is not None else None) for key,value in values.items()}
 
     def setting(self,address):
         """A block of settings as the device shows it."""
         words=self.certain(address,SIZES[address],SETTINGS[address])
-        if address==MODE and words==[NO_FIGURE]: self.unread(SETTINGS[MODE],MODE)
+        # Nobody knows then whether something drives the battery, or what would start with the passive mode.
+        if address==MODE and words==[NO_FIGURE] or address==WINDOW and NO_FIGURE in words[1::2]:
+            self.unread(SETTINGS[address],address,SIZES[address])
         # Never set is the same as off.
         return [0 if word==NO_FIGURE else word for word in words] if address==TIMEOUT else words
 
@@ -360,12 +367,17 @@ class SofarModbus(BatteryDriver):
         # Changes the device has not shown yet: register -> [(when, words)]. Those of the mode from before the start are
         # not known (None).
         self.steps={MODE:[(self.started_at,None)],TIMEOUT:[]}
-        # Windows sent: when, the registers, and how the device shows them. A late display goes on showing them.
+        # Whether the device may carry out a passive mode of this plugin: from before it is sent until its end is shown.
+        self.begun=False
+        # Windows sent: when, the registers, and how the device shows them. A late display goes on showing them. The one
+        # found before the first command was not sent: it has no registers here.
         self.windows=[]
         # Whether the last window acknowledged in the passive mode, where every firmware takes it, forces no power.
         self.calm=False
         # The widest window the device has taken; how often it refused a wider one since, and when to ask again.
         self.taken,self.refused,self.ask_at=None,0,0
+        # When the device refused to take a former setting back.
+        self.declined={}
         # Since when the battery power does not follow the window.
         self.deviation=None
 
@@ -413,8 +425,9 @@ class SofarModbus(BatteryDriver):
             size=round(amp_hours*volts) if len(batteries)==1 else 0
             # Exactly 0 W, or just its own output, may also be an inverter without a meter: that is not claimed.
             flow=connection.holdings(AC_POWER,FLOW_COUNT,'grid')
-            own,grid=signed(flow[0]),flow[GRID_POWER-AC_POWER]
-            metered=grid not in (0,NO_FIGURE) and abs(signed(grid))!=abs(own)
+            own,grid=(power(abs(signed(word))) for word in (flow[0],flow[GRID_POWER-AC_POWER]))
+            # Without either of them there would be no consumption of the house.
+            metered=flow[GRID_POWER-AC_POWER]!=NO_FIGURE and grid and own is not None and grid!=own
             return BatteryNameplate(size or None,rated,rated,hybrid=True,grid_meter=metered or None)
         finally: self.client.close()
 
@@ -459,6 +472,7 @@ class SofarModbus(BatteryDriver):
         # One at a time and in their order: what is shown may be from an earlier change to the same value.
         if steps and (shown==steps[0][1] or address==TIMEOUT and steps[0][1]==OWN_TIMEOUT and self._own_timeout(shown)):
             del steps[0]
+        if address==MODE and shown==[SELF_USE] and not steps: self.begun=False
         if (address==TIMEOUT and self._acknowledged(TIMEOUT)==OWN_TIMEOUT and self._nearly(shown)
                 and SHOWN not in self.held_settings):
             # From now on, also after a restart, this tells it from the timeout of another control.
@@ -520,7 +534,7 @@ class SofarModbus(BatteryDriver):
         if shown==wanted: return False
         replaced=None
         for when,window,made in reversed(self.windows):
-            if shown==made!=window and made_of(shown,wanted): return False
+            if window is not None and shown==made!=window and made_of(shown,wanted): return False
             if shown in (window,made):
                 replaced=when if replaced is None else replaced
                 break
@@ -550,8 +564,10 @@ class SofarModbus(BatteryDriver):
         if mode!=PASSIVE: return 'storage_mode'
         timeout=self._shown(TIMEOUT)
         # None or the former one: the device did not take or keep that of this plugin.
-        if self._own_timeout(timeout) or bool(self.limits_held) and timeout in ([0,0],self._former_timeout()):
+        if self._own_timeout(timeout) or bool(self.limits_held) and self._without_own(timeout):
             if self._own_window(): return None
+        # Something else may also have changed the timeout of a passive mode of this plugin.
+        elif self._sent_window(): return None
         # Without the settings from before, this may be the former timeout.
         elif self.limits_held and self._held(FORMER_TIMEOUT) is None: return 'storage_mode'
         return 'forcible_foreign'
@@ -606,11 +622,13 @@ class SofarModbus(BatteryDriver):
         return shown==OWN_TIMEOUT or (shown==[rounded,PREVIOUS_MODE] if rounded is not None
                                       else bool(self.limits_held) and self._nearly(shown))
 
+    def _without_own(self,timeout):
+        """Whether this is none, whatever would follow it, or the one from before the first command."""
+        return not timeout[0] or timeout==self._former_timeout()
+
     def _own_window(self):
         """Whether the window of a passive mode may be one of this plugin."""
         now,shown=monotonic(),self.connection.setting(WINDOW)
-        # In the passive mode there is one: an empty answer, not the window of another control.
-        if set(shown)=={NO_FIGURE}: self.connection.unread(SETTINGS[WINDOW],WINDOW,SIZES[WINDOW])
         while len(self.windows)>1 and now-self.windows[1][0]>=LOST_S: del self.windows[0]
         # The device may also have gone back to its former one or to its default.
         others=[[0]*SIZES[WINDOW],self._former_window()]
@@ -620,6 +638,16 @@ class SofarModbus(BatteryDriver):
         if FOREIGN in self.held_settings: return shown in sent[-2:]
         # From before a restart: not known, but this plugin never asks for a power at the grid.
         return shown in others+sent or shown[:2]==[0,0] and (not self.windows or now-self.started_at<SETTLE_S)
+
+    def _sent_window(self):
+        """Whether the passive mode has a window this plugin has sent, and that the device may still have."""
+        shown,replaced=self.connection.setting(WINDOW),monotonic()
+        self._note_window(shown)
+        if not self.begun or FOREIGN in self.held_settings: return False
+        for when,window,made in reversed(self.windows):
+            if window is not None and shown in (window,made): return monotonic()-replaced<SETTLE_S
+            replaced=when
+        return False
 
     def _note_window(self,shown):
         """Keep how the device shows a window: a device may round or cut it, and show that late."""
@@ -633,14 +661,16 @@ class SofarModbus(BatteryDriver):
                 item[2]=shown
                 return
 
-    def _remember(self,mode):
-        """Keep the settings of the device before the first write, for the release."""
+    def _remember(self,mode,entering=False):
+        """Keep the settings of the device before the first write, for the release. Before the passive mode the device
+        has to say in any case which window it has."""
         self.returns=0
-        connection=self.connection
-        if self.limits_held and self.windows: return
+        connection,known=self.connection,self.limits_held and bool(self.windows)
+        if known and not entering: return
         words=connection.setting(WINDOW)
+        if known: return
         # A late display goes on showing it.
-        self.windows.append([monotonic(),words,words])
+        self.windows.append([monotonic(),None,words])
         if self.limits_held: return
         own={DEVICE:connection.device}
         self.released=False
@@ -650,10 +680,8 @@ class SofarModbus(BatteryDriver):
         # settings may be ours, so they are not taken for the user's own.
         if self.limits_held is False and mode==SELF_USE:
             window,timeout=numbers(words),connection.setting(TIMEOUT)
-            # Without a figure the window is not written back; outside of the passive mode it has no effect. One that
-            # forces a power is not either: some firmware would start with it the next time.
-            if not forced(words) and not any(watts & NO_FIGURE==NO_FIGURE for watts in window):
-                own.update(zip(FORMER_WINDOW,window))
+            # One that forces a power is not written back: some firmware would start with it the next time.
+            if not forced(words): own.update(zip(FORMER_WINDOW,window))
             # One of this plugin is not the user's, wherever it is left from.
             own.update(zip(FORMER_TIMEOUT,[0,0] if timeout==OWN_TIMEOUT else timeout))
         self.hold_limits(True,own)
@@ -661,20 +689,27 @@ class SofarModbus(BatteryDriver):
     def _switch(self,mode,shown):
         """Change the mode; ``shown`` is what the device showed before."""
         if self._acknowledged(MODE)==[mode]: return
+        earlier=any(words is not None for _,words in self.steps[MODE])
+        if mode==PASSIVE: self.begun=True
         self._set(MODE,[mode])
-        # A display that follows at once is not late.
-        if shown!=mode and self.connection.setting(MODE)==[mode]: self.steps[MODE].clear()
+        # A display that follows at once is not late, unless it may be about an earlier change.
+        if not earlier and shown!=mode and self.connection.setting(MODE)==[mode]: self.steps[MODE].clear()
 
     def _guard(self,entering):
         """Give the passive mode its timeout; returns whether the device shows it."""
-        shown=self._shown(TIMEOUT)
-        # Shown before, or for long enough not shown: the device has lost it.
-        if entering and not self.steps[TIMEOUT] and not self._own_timeout(shown): self.sent.pop(TIMEOUT,None)
-        deadline=monotonic()+CONFIRM_S if self._acknowledged(TIMEOUT)!=OWN_TIMEOUT else 0
-        self._set(TIMEOUT,OWN_TIMEOUT)
-        while not self._own_timeout(self._shown(TIMEOUT)) or self.steps[TIMEOUT]:
+        shown,deadline=self._shown(TIMEOUT),0
+        # Shown before, or for long enough not shown: the device has lost it. In the passive mode it is not sent over
+        # and over.
+        if not self.steps[TIMEOUT] and not self._own_timeout(shown) and TIMEOUT in self.sent and (
+                entering or self._may_repeat()): del self.sent[TIMEOUT]
+        if self._acknowledged(TIMEOUT)!=OWN_TIMEOUT:
+            deadline=monotonic()+CONFIRM_S
+            self._set(TIMEOUT,OWN_TIMEOUT)
+            shown=self._shown(TIMEOUT)
+        while not self._own_timeout(shown) or self.steps[TIMEOUT]:
             if monotonic()>=deadline: return False
             sleep(CONFIRM_STEP_S)
+            shown=self._shown(TIMEOUT)
         return True
 
     def _enter(self,mode,refusal=None):
@@ -699,8 +734,12 @@ class SofarModbus(BatteryDriver):
         """End the passive mode; ``mode`` is what the device shows."""
         if self._acknowledged(MODE)==[SELF_USE]: return
         window=self._acknowledged(WINDOW)
-        if window is None and mode==PASSIVE: window=self.connection.setting(WINDOW)
-        if window is not None and forced(window):
+        try:
+            if window is None and mode==PASSIVE: window=self.connection.setting(WINDOW)
+            calm=window is None or not forced(window)
+        # Only the release comes here without the device saying which one it has.
+        except ModbusReadError: calm=False
+        if not calm:
             # Outside of the passive mode some firmware would keep it, and start with it the next time.
             try: self._set(WINDOW,[0]*SIZES[WINDOW])
             # Ending the passive mode matters more.
@@ -720,6 +759,11 @@ class SofarModbus(BatteryDriver):
         # After a refusal more is only asked for while the battery needs it, and not every time.
         if self.refused and least<=0 and (monotonic()<self.ask_at or not self._held_back(present,wish)):
             wish=within(self.taken,wish)
+        if present is None: self._remember(mode,entering=True)
+        # Without its timeout a charge would go on for as long as nobody ends it, also one that runs already. Control
+        # holds the charge meanwhile.
+        if least>0 and not self._guard(present is None):
+            raise GridChargeUnavailable('The device does not show the timeout that ends a charge')
         if present is not None:
             # What decides about the import never waits: a charge from the grid, and more discharging while the battery
             # gives all it may. Control counts on it as soon as the command returns.
@@ -729,10 +773,7 @@ class SofarModbus(BatteryDriver):
             # The import limit may be what asks for a smaller charge.
             if not 0<least<present[0] and all(old==new or old and new and abs(new-old)<step
                                               for old,new in zip(present,wish)): return self._watch()
-        self._remember(mode)
-        if not self._guard(present is None) and least>0:
-            # Without it a charge would go on for as long as nobody ends it. Control holds the charge meanwhile.
-            raise GridChargeUnavailable('The device does not show the timeout that ends a charge')
+        if least<=0: self._guard(present is None)
         try: self._offer(wish,present)
         except ModbusError as error:
             if not refused(error) or present is not None: raise
@@ -768,6 +809,9 @@ class SofarModbus(BatteryDriver):
         charging,failure=wish[0]>0,None
         known=[] if charging else [within(window,wish) for window in (self.taken,present)
                                    if window is not None and window[0]<=0]
+        # A full battery takes nothing, an empty or cold one gives nothing: the device may refuse all that allows it.
+        # Outside of the passive mode a refusal may be about every window.
+        if not charging and self._acknowledged(MODE)==[PASSIVE]: known+=[(wish[0],0),(0,wish[1]),(0,0)]
         for window in dict.fromkeys((wish,*known)):
             try: self._set(WINDOW,[0,0,*split(window[0]),*split(window[1])])
             except ModbusError as error:
@@ -794,11 +838,10 @@ class SofarModbus(BatteryDriver):
             except ModbusError as error:
                 if not refused(error): raise
                 message='The device refuses the charging command'
-        # Control holds the charge instead until the next attempt, or until the integration is reloaded. That a battery
-        # does not take little power says nothing about more.
+        # Control holds the charge instead until the next attempt. That a battery does not take little power says
+        # nothing about more.
         if watts>EFFECT_MARGIN_W: self.failures+=1
-        self.retry_at=monotonic()+RETRY_S
-        if self.failures>=ATTEMPTS: self.grid_charge=False
+        self.retry_at=monotonic()+(LATE_S if self.failures>=ATTEMPTS else RETRY_S)
         raise GridChargeUnavailable(message)
 
     @plugin_operation('apply')
@@ -808,12 +851,15 @@ class SofarModbus(BatteryDriver):
             raise GridChargeUnavailable('Charging from the grid is switched off or has no effect')
         connection=self.connection
         connection.confirm()
+        if connection.state==NO_FIGURE: connection.unread('state',STATE)
         if connection.state in FAULTS:
             connection.fail('state',STATE,'The inverter reports a fault','storage_fault')
         if not self._same_device():
             # Another inverter took this address: nothing that was sent or remembered is about it.
             self._begin()
             self.hold_limits(False)
+        # The command follows from the measurements: those of another inverter do not count.
+        if connection.read_from!=connection.device: connection.unread('identity',SERIAL,SERIAL_COUNT)
         self._expire()
         mode,rated=self._operating_mode(),connection.rated()
         # Without the grid the inverter alone supplies the house; control pauses with the next reading.
@@ -841,7 +887,11 @@ class SofarModbus(BatteryDriver):
             connection.fail('identity',SERIAL,'The settings to be given back are those of another inverter',
                             'device_identity',SERIAL_COUNT)
         mode=self._shown(MODE)[0]
-        reason=self._driven(mode) if mode==PASSIVE else None
+        try: reason=self._driven(mode) if mode==PASSIVE else None
+        except ModbusReadError:
+            # The device does not say which window it has: its timeout tells a passive mode of this plugin as well.
+            if FOREIGN in self.held_settings or not self._own_timeout(self._shown(TIMEOUT)): raise
+            reason=None
         if reason is not None:
             # Another control drives the battery and is left alone. Settings of this plugin wait until it has ended.
             if reason=='storage_mode' or self._own_timeout(self._shown(TIMEOUT)): self._refuse(reason)
@@ -857,21 +907,37 @@ class SofarModbus(BatteryDriver):
         self._await_former(MODE)
         window=self._former_window()
         if window is not None and (not foreign or self._own_window()):
-            try: self._set(WINDOW,window)
-            except ModbusError as error:
-                # Firmware that takes it only in the passive mode; outside of it the window has no effect.
-                if not refused(error): raise
-                connection.diagnostics['failure']=None
+            # Some firmware takes it only in the passive mode; outside of it the window has no effect.
+            if not self._give_back(WINDOW,window): connection.diagnostics['failure']=None
         timeout=self._shown(TIMEOUT)
-        if self._own_timeout(timeout) or timeout in ([0,0],self._former_timeout()):
-            self._set(TIMEOUT,self._former_timeout())
-        # Any other timeout was set by someone else meanwhile: it stays.
-        else: self.sent.pop(TIMEOUT,None)
+        own=self._own_timeout(timeout)
+        # Any other timeout was set by someone else meanwhile: it stays. After a refusal that is so for none as well.
+        if not own and (self.declined.get(TIMEOUT) and not self.steps[TIMEOUT] or not self._without_own(timeout)):
+            self.sent.pop(TIMEOUT,None)
+        elif not self._give_back(TIMEOUT,self._former_timeout()):
+            connection.fail(SETTINGS[TIMEOUT],TIMEOUT,'The device does not take its former timeout back','rejected',
+                            SIZES[TIMEOUT])
         self._await_former(WINDOW,TIMEOUT)
         self._end_release()
 
+    def _give_back(self,address,words):
+        """Write a former setting; False while the device refuses it. It is offered ATTEMPTS times within LOST_S."""
+        now=monotonic()
+        known=self.declined[address]=[moment for moment in self.declined.get(address,()) if now-moment<LOST_S]
+        if len(known)>=ATTEMPTS: return False
+        try: self._set(address,words)
+        except ModbusError as error:
+            if not refused(error): raise
+            known.append(now)
+            return False
+        return True
+
     def _end_release(self):
         self.sent.clear()
+        self.declined.clear()
+        # The next takeover starts without knowing any window.
+        self.windows.clear()
+        self.calm=False
         self.released=True
         if self.limits_held: self.hold_limits(False)
 

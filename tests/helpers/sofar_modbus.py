@@ -50,6 +50,10 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.clock, self.shown = 0, []
         # Windows beyond this battery power (W) are refused.
         self.ceiling = 20000
+        # Directions a full or an empty battery takes no power in: every window that allows it is refused.
+        self.declines = ()
+        # Register -> value the data logger goes on showing, whatever is written.
+        self.stuck = {}
         # Most power the battery takes; a power that ignores the window (W, charging positive).
         self.takes, self.forced = 10000, None
         self.quiet = 0
@@ -104,7 +108,8 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         outside = address == WINDOW and self.registers[MODE] != PASSIVE
         if least > greatest or self.strict and outside:
             return 1
-        if max(-least, greatest) > self.ceiling:
+        if (max(-least, greatest) > self.ceiling or greatest > 0 and 'charge' in self.declines
+                or least < 0 and 'discharge' in self.declines):
             return 3
         self.writes.append((address, *(words if address != WINDOW else (least, greatest))))
         if self.ignored.get(address):
@@ -148,7 +153,7 @@ class Request(socketserver.BaseRequestHandler):
             return bytes([function | 128, code])
         if function == 16:
             return request[:5]
-        shown = {**server.registers, **server.settings()}
+        shown = {**server.registers, **server.settings(), **server.stuck}
         words = [shown.get(key, 0) for key in range(address, address + count)]
         if server.empty.get(address):
             server.empty[address] -= 1
