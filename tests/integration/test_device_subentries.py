@@ -494,7 +494,7 @@ class Storages(SubentryCase):
     async def test_a_storage_is_chosen_by_its_maker_and_an_inverter_by_plain_names(self):
         form = await self.flow('storage').async_step_user()
         self.assertEqual([(row['value'], row['label']) for row in fields(form, 'maker').config['options']], [
-            ('deye', 'Deye'), ('fronius', 'Fronius'), ('huawei', 'Huawei'), ('sma', 'SMA'),
+            ('deye', 'Deye'), ('fronius', 'Fronius'), ('huawei', 'Huawei'), ('kaco', 'KACO'), ('sma', 'SMA'),
             ('solaredge', 'SolarEdge'), ('victron', 'Victron'), ('other', 'Anderer Hersteller (über Home Assistant)')])
         self.assertEqual(form_fields(form)['maker'][0].default(), 'other')
         form = await self.flow('inverter').async_step_user()
@@ -669,6 +669,27 @@ class Storages(SubentryCase):
         # Another maker is never given the address of the SMA.
         _, form = await self.through_basics('storage', 'huawei_modbus')
         self.assertEqual(self.host_of(form), (None, None))
+
+    async def test_the_control_of_a_kaco_storage_asks_for_its_powers_and_eos_plans_with_them(self):
+        powers = {'battery_charge_power': 9600, 'battery_discharge_power': 9400}
+        page = {'name': 'Keller', 'capacity_kwh': 10, 'host': '192.0.2.10'}
+        with patch('socket.create_connection'):
+            flow = self.flow('storage')
+            flow.quick = True
+            await flow.async_step_user({'maker': 'kaco'})
+            form = await flow.async_step_quick({**page, 'control': 'control'})
+            self.assertEqual((form['step_id'], list(form_fields(form))), ('control_remote', list(powers)))
+            form = await flow.async_step_control_remote({**powers, 'battery_charge_power': None})
+            self.assertEqual(form['errors'], {'battery_charge_power': 'enter_number'})
+            created = (await flow.async_step_control_remote(powers))['data']
+            self.assertEqual((created['charge_w'], created['discharge_w']), (9600, 9400))
+            self.assertEqual(created['parameters'], {**created['parameters'], 'remote_control': True, **powers})
+            # Only shown, no power is asked.
+            flow = self.flow('storage')
+            flow.quick = True
+            await flow.async_step_user({'maker': 'kaco'})
+            result = await flow.async_step_quick({**page, 'host': '192.0.2.11', 'control': 'observe'})
+        self.assertEqual((result['type'], result['data']['parameters']['remote_control']), ('create_entry', False))
 
     async def test_every_storage_that_says_its_key_data_is_asked_for_its_address_first(self):
         huawei = subentry_flows.REGISTRIES['battery']['huawei_modbus']

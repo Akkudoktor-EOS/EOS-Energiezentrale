@@ -250,7 +250,9 @@ wiederholt; `runtime` nennt die Ursache unter `details.reason` mit eigenem Hinwe
 `storage_mode` (Huawei: nicht „Eigenverbrauch maximieren“), `remote_block_unreadable`
 (Deye: Register 1100 liefert `0xFFFF`), `forcible_foreign` (fremde
 erzwungene Ladung/Entladung), `telemetry_missing` (kein gültiger Akkuzustand),
-`device_identity` (anderes Gerät am Anschluss) oder `power_limits_invalid`. Lehnt der
+`device_identity` (anderes Gerät am Anschluss), `soc_limits_invalid` (KACO: Ladestandsgrenzen
+ohne Spielraum, oder die eigenen Werte sind nicht mehr bekannt), `two_batteries` (KACO: zwei Akkus
+am Wechselrichter) oder `power_limits_invalid`. Lehnt der
 Speicher ein von EOS geplantes Netzladen ab, weil „Laden aus dem Netz“ im Wechselrichter
 ausgeschaltet ist (`reason` `grid_charge_disabled`), läuft die Steuerung dagegen weiter:
 Sie hält den Ladestand (Entladesperre, PV-Laden bleibt möglich), und die Warnung
@@ -488,6 +490,10 @@ meldet „nicht verfügbar“), `scale_invalid` (Skalierungsfaktor außerhalb �
 oder `out_of_range` (unplausibler skalierter Wert), dazu Stufe `mppt`, Unit-ID und
 Registeradresse.
 
+Das Plugin `kaco_modbus` warnt einmal bis zum Neuladen der Integration mit
+`kaco_modbus blocks_above_limit`, wenn es Laden oder Entladen für 30 Minuten sperrt, weil der Akku
+sonst eine Teilgrenze überschreiten würde.
+
 Das OCPP-Plugin protokolliert nach jeder Verbindung oder jedem Neustart der Wallbox
 das Ergebnis der automatischen Einrichtung als INFO `OCPP charge point setup`
 (Profilebene, Einheit, Remote Trigger und geänderte Konfigurationsschlüssel) und warnt,
@@ -700,7 +706,9 @@ If the state of a storage forbids a command, nothing is written and nothing is r
 (Huawei: not "Maximise self-consumption"), `remote_block_unreadable` (Deye: register 1100
 reads `0xFFFF`), `forcible_foreign` (a forced charge/discharge
 from elsewhere), `telemetry_missing` (no valid battery state), `device_identity` (another
-device at the connection) or `power_limits_invalid`. If the storage refuses a grid charge
+device at the connection), `soc_limits_invalid` (KACO: limits of the state of charge that leave no
+range, or the user's own values are no longer known), `two_batteries` (KACO: two batteries at the
+inverter) or `power_limits_invalid`. If the storage refuses a grid charge
 planned by EOS because "Charge from grid" is off in the inverter (`reason`
 `grid_charge_disabled`), control keeps running instead: it holds the state of charge (no
 discharge, PV charging stays possible), and the warning `battery_grid_charge` (ID
@@ -827,6 +835,10 @@ If the `fronius_modbus` plugin lacks an MPPT power, `plugin_measurements_incompl
 names the cause per measurement: `not_implemented` (register reports "not
 available"), `scale_invalid` (scale factor outside -10 to +10) or `out_of_range`
 (implausible scaled value), with stage `mppt`, unit ID and register address.
+
+The plugin `kaco_modbus` warns once until the integration is reloaded with
+`kaco_modbus blocks_above_limit` when it blocks charging or discharging for 30 minutes because the
+battery would otherwise exceed a partial limit.
 
 After every connection or charger reboot, the OCPP plugin logs the result of its
 automatic setup at INFO as `OCPP charge point setup` (stack level, rate unit, remote

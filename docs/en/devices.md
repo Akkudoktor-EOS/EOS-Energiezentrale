@@ -523,6 +523,10 @@ For **SMA** (hybrid, battery and PV inverters) there is a local connection over 
 discharging and, with separate permission, charge from the grid (checked briefly on a Sunny Tripower Smart Energy).
 [Requirements, measurements and control](../PLUGINS.md#sma-über-modbus-tcp).
 
+For the **KACO blueplanet hybrid NH3** there is a local connection over Modbus TCP through its AI dongle or WLAN stick. It can optionally block
+charging and discharging (so far only checked with a device emulator).
+[Requirements, measurements and control](../PLUGINS.md#kaco-blueplanet-hybrid-nh3-über-modbus-tcp) (German).
+
 Batteries, inverters and wallboxes are connected through versioned interfaces and local plugins that are detected dynamically. Fronius and NRGkick
 are plugins of their own; in addition there is **Generic Home Assistant** for both device types. Plugin name, capabilities (e.g. phase switching)
 and configuration fields come from the plugin.

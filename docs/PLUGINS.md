@@ -16,6 +16,7 @@ wird die Tabelle angepasst.
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
+| KACO blueplanet hybrid NH3 / Modbus TCP | `kaco_modbus` | Emulator | Hardwaretest steht aus |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
 | OCPP 1.6J – direct connection | `ocpp` | Emulator | Kein Hardwaretest dokumentiert |
@@ -812,6 +813,97 @@ Steuerung stammen aus Projekten wie evcc und Nutzerberichten, nicht aus einer SM
 Implementierung ist mit einem lokalen Geräteemulator geprüft. An einem Sunny Tripower Smart
 Energy (STP10.0-3SE-40) wurden Messwerte, Entladesperre, Entladegrenze, Netzladen und Freigabe
 jeweils kurz geprüft. Ein Dauerbetrieb und die anderen Bauarten stehen aus.
+
+## KACO blueplanet hybrid NH3 über Modbus TCP
+
+Das Plugin `kaco_modbus` liest den Hybridwechselrichter blueplanet hybrid NH3 (6.0 bis 12.0, M2 und M3)
+mit seinem Akku lokal über den AI-Dongle oder WLAN-Stick. Auf Wunsch sperrt es das Laden oder das
+Entladen. Ab Werk ist die Steuerung aus, dann schreibt es nichts.
+
+**Stand:** Bisher nur mit einem Geräteemulator geprüft, noch an keinem echten Gerät. Die Steuerung
+erst einschalten, wenn Ladestand und Leistungen mit der Anzeige des Geräts übereinstimmen.
+
+| Gerät | Messwerte | Steuerung |
+| --- | --- | --- |
+| blueplanet hybrid NH3 mit einem Akku | ja | ja |
+| blueplanet hybrid NH3 mit zwei Akkus | ja | nein (`two_batteries`): Die Ladestandsgrenzen gelten für beide zugleich |
+| blueplanet hybrid 10.0 TL3, blueplanet gridsave, PV-Wechselrichter wie NX3 und TL3 | nein | nein: andere Schnittstelle, das Plugin lehnt sie ab (`device_identity`) |
+
+**Voraussetzungen**
+
+1. AI-Dongle oder WLAN-Stick mit fester IP-Adresse im lokalen Netz; Port 502 muss erreichbar sein.
+2. Aktuelle Firmware des Sticks. Mit einer alten kann die Netzleistung fehlen.
+3. Nur zum Steuern: Betriebsart **Eigenverbrauch** und keine Zeitpläne in der App des Herstellers. Das
+   Plugin stellt die Betriebsart nie um.
+4. Nur zum Steuern: **ein einziger Regler**. evcc und andere Steuerungen dürfen denselben Akku nicht
+   steuern.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Dongles oder Sticks. |
+| `port`, `unit_id` | Modbus-TCP-Port (Vorgabe 502) und Geräteadresse (Vorgabe 3). |
+| `grid_meter_enabled` | Netzwerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+| `remote_control` | Steuerung erlauben, Vorgabe aus. |
+| `battery_charge_power`, `battery_discharge_power` | Höchste Lade- und Entladeleistung in W, nötig mit Steuerung. Das Gerät nennt sie nicht. Es gilt der kleinere Wert aus den Datenblättern von Akku und Wechselrichter. |
+
+**Messwerte**
+
+| Wert | Register (Adresse auf der Leitung) |
+| --- | --- |
+| Ladestand, Akkuleistung | 1621, 1618 (zweiter Akku 1754, 1751), Funktion 4 |
+| PV-Leistung | 1600, Funktion 4 |
+| AC-Leistung des Wechselrichters | 1370, Funktion 4 |
+| Netzleistung | 6433, Funktion 3 |
+| Hausverbrauch | AC-Leistung + Netzleistung |
+
+- Die AC-Leistung ist nur durch ein Dokument des Elektronik-Herstellers belegt. Den Hausverbrauch bitte
+  mit der App vergleichen.
+- Mit zwei Akkus ist der Ladestand der Mittelwert beider und die Leistung ihre Summe.
+
+**Steuerung** (`remote_control`)
+
+Der Wechselrichter kennt keine Leistungsgrenzen. Das Plugin ändert deshalb nur seine beiden
+Ladestandsgrenzen; die Eigenverbrauchsregelung bleibt beim Gerät.
+
+| Befehl | Wirkung |
+| --- | --- |
+| Volle Leistung | Das Gerät regelt selbst innerhalb der eigenen Grenzen. |
+| Entladen sperren | Untere Grenze (1154) auf den aktuellen Ladestand; PV-Laden bleibt möglich |
+| Laden sperren | Obere Grenze (1153) auf den aktuellen Ladestand |
+| Ruhen | beide Grenzen |
+| Teilgrenze | Der Akku regelt frei, solange er die Grenze einhält. Überschreitet er sie um mehr als 300 W, sperrt das Plugin diese Richtung für 30 Minuten. Die Warnung `blocks_above_limit` im Log weist einmal darauf hin. |
+| Netzladen | Wird nicht angeboten: Die Steuerung sperrt stattdessen das Entladen und meldet das. |
+| Freigabe | Beide Grenzen wieder auf die eigenen Werte |
+
+- **Bei einem Ausfall bleiben die Grenzen stehen**, eine Zeitbegrenzung des Geräts ist nicht bekannt. Mit
+  gesperrtem Entladen lädt der Akku weiter aus PV, entlädt aber nicht. Das Plugin merkt sich deshalb die
+  eigenen Grenzen, bevor es sie ändert, und stellt sie nach einem Neustart wieder ein. Vor dem Entfernen
+  der Energiezentrale die Steuerung ausschalten und prüfen, dass beide Grenzen am Gerät wieder stimmen.
+- **Eigene Grenzen nur bei ausgeschalteter Steuerung ändern.** Eine Änderung, während das Plugin sperrt,
+  kann es mit der Freigabe überschreiben.
+- Die Grenzen sind Einstellungen des Geräts. Das Plugin schreibt sie deshalb nur, wenn sich der Befehl
+  ändert; bei einer Teilgrenze sind das je Richtung in der Regel höchstens zwei Schreibvorgänge in
+  30 Minuten. Eine Sperre zieht es erst nach, wenn sich der Ladestand um 2 % von der Grenze entfernt hat
+  und der Akku in die gesperrte Richtung arbeitet.
+- Zeigt das Gerät nach fünf Minuten noch einen früheren Wert, schreibt das Plugin den aktuellen erneut,
+  höchstens dreimal. Danach meldet es `settings_unconfirmed`. Solange es sperrt, versucht es das alle
+  6 Stunden wieder, nach dem Zurückstellen nicht mehr. Dieselbe Meldung kommt, wenn sich die Grenzen nach
+  dem Zurückstellen 30 Minuten lang nicht lesen lassen.
+- Ob eine Sperre wirkt, prüft das Plugin an der Akkuleistung. Fließen trotz Sperre mehr als 300 W, sendet
+  es nach 75 s erneut und meldet nach 150 s `readback_mismatch`.
+- Lassen die Grenzen im Gerät keinen Spielraum (untere nicht kleiner als obere), oder sind die gemerkten
+  Werte nicht lesbar, steuert das Plugin nicht und meldet `soc_limits_invalid`. Steht das Gerät auf
+  Vorgabe von außen, meldet es `forcible_foreign`, in einer anderen Betriebsart `storage_mode`.
+- Beim Ruhen können beide Grenzen gleich sein. Wie sich das Gerät genau dann verhält, ist nicht belegt.
+- Spitzenkappung und Speichergruppen arbeiten mit wechselnden Teilgrenzen. Sie sind mit diesem Gerät nur
+  eingeschränkt sinnvoll, weil eine Richtung dann oft gesperrt ist.
+
+Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.
+
+Quellen: AISWEI (Hersteller der Elektronik), Registerbeschreibung `MB001_ASW GEN-Modbus-en` V2.1.7, und
+KACO, SunSpec-Tabelle für den hybrid NH3 vom 17.03.2025 (nur Adressen und Werte);
+[evcc](https://github.com/evcc-io/evcc) (MIT) und die Messungen von Nutzern dort im Pull Request 37500.
+Alle Messungen am NH3 stammen von einem einzelnen Gerät.
 
 ## SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant
 

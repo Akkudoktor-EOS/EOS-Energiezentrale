@@ -44,9 +44,9 @@ from .config_logging import configuration_failure, configuration_success
 from .device_pages import (
     APPLIANCE_DEFAULTS, CAR_PLATFORMS, CONTROL_NEEDS, HINTS, HOST_PLATFORMS, HYBRID, HYBRID_KEYS, INVERTER_SECTION, MAPPED, MODES,
     PLUGIN_PLATFORMS, PLUGIN_TOPOLOGY, SEPARATE, STYLE_KEYS, TOPOLOGIES, TOPOLOGY_ANSWERS, WALLBOX_CONTROLS, Hint,
-    affinity, appliance_hint, best_entity, candidates, control_styles, current_style, entity_values, inverter_fields,
-    on_device, page_fields, power_layout, same_device, sibling, style_fields, suggest_fields, suggest_mode_map,
-    uses_mapping,
+    affinity, appliance_hint, asked_powers, best_entity, candidates, control_styles, current_style, entity_values,
+    inverter_fields, on_device, page_fields, power_layout, same_device, sibling, style_fields, suggest_fields,
+    suggest_mode_map, uses_mapping,
 )
 from .energy_prefs import async_suggestions
 from .menus import show_menu
@@ -669,7 +669,8 @@ class StorageFlow(DeviceFlow):
                     self.data = data
                     self.sequence = True
                     if any(field.kind == 'entity'
-                           for style in active for field in style_fields(factory, style)) or len(active) > 1:
+                           for style in active for field in style_fields(factory, style)) or len(active) > 1 \
+                            or active and asked_powers(factory):
                         return await self.control_pages(active)
                     # Nothing to ask: the device is controlled as its plugin does, with the control switch off.
                     data['parameters'].update(dict(active[0].fixed) if active else {})
@@ -947,6 +948,9 @@ class StorageFlow(DeviceFlow):
         if user_input is not None:
             submitted = plugin_input(factory, user_input, shown)
             data = {**self.data, 'parameters': {**self.data['parameters'], **dict(style.fixed), **submitted}}
+            # EOS plans with the powers entered for the control, no longer with the ones derived from the size.
+            data.update({key: round(submitted[field]) for key, field in asked_powers(factory).items()
+                         if submitted.get(field)})
             if uses_mapping(factory, style):
                 errors = page_errors(factory, data['parameters'], shown)
                 if not errors:

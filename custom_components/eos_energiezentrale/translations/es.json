@@ -432,7 +432,9 @@
           "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
-          "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+          "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+          "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+          "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
         },
         "data_description": {
           "grid_source": "Actívalo solo si este equipo lee el contador de la acometida.",
@@ -511,7 +513,9 @@
           "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
           "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+          "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+          "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
         },
         "sections": {
           "advanced": {
@@ -598,7 +602,9 @@
               "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
-              "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+              "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+              "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+              "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -681,7 +687,9 @@
               "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
               "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+              "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+              "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
             }
           },
           "inverter_values": {
@@ -798,7 +806,9 @@
           "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
-          "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+          "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+          "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+          "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -876,7 +886,9 @@
           "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
           "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+          "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+          "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
         },
         "sections": {
           "advanced": {
@@ -963,7 +975,9 @@
               "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
-              "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+              "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+              "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+              "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -1046,7 +1060,9 @@
               "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
               "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+              "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+              "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
             }
           }
         }
@@ -1130,7 +1146,9 @@
           "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
-          "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+          "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+          "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+          "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -1208,7 +1226,9 @@
           "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
           "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+          "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+          "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
         },
         "sections": {
           "advanced": {
@@ -1295,7 +1315,9 @@
               "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
-              "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+              "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+              "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+              "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -1378,7 +1400,9 @@
               "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
               "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+              "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+              "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
             }
           }
         }
@@ -1462,7 +1486,9 @@
           "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
-          "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+          "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+          "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+          "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -1540,7 +1566,9 @@
           "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
           "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+          "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+          "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
         },
         "sections": {
           "advanced": {
@@ -1627,7 +1655,9 @@
               "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
-              "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+              "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+              "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+              "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -1710,7 +1740,9 @@
               "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
               "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+              "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+              "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
             }
           }
         }
@@ -1794,7 +1826,9 @@
           "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
-          "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+          "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+          "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+          "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -1872,7 +1906,9 @@
           "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
           "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+          "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+          "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
         },
         "sections": {
           "advanced": {
@@ -1959,7 +1995,9 @@
               "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
-              "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+              "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+              "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+              "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -2042,7 +2080,9 @@
               "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
               "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+              "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+              "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
             }
           }
         }
@@ -2126,7 +2166,9 @@
           "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
-          "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+          "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+          "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+          "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -2204,7 +2246,9 @@
           "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
           "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+          "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+          "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
         },
         "sections": {
           "advanced": {
@@ -2291,7 +2335,9 @@
               "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
-              "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+              "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+              "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+              "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -2374,7 +2420,9 @@
               "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
               "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+              "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+              "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
             }
           }
         }
@@ -2504,7 +2552,9 @@
           "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
-          "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+          "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+          "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+          "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
         },
         "data_description": {
           "capacity_kwh": "P. ej. 10. Toma el tamaño útil si se indican ambos.",
@@ -2584,7 +2634,9 @@
           "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
           "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+          "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+          "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
         },
         "sections": {
           "advanced": {
@@ -2671,7 +2723,9 @@
               "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
-              "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+              "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+              "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+              "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -2754,7 +2808,9 @@
               "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
               "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+              "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+              "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
             }
           }
         }
@@ -4320,7 +4376,8 @@
         "victron_gx": "Victron – mediante la integración «Victron GX»",
         "victron_ha": "Victron – mediante la integración «Victron MQTT» (HACS)",
         "victron_modbus": "Victron – directamente en el equipo GX (Modbus)",
-        "solaredge_ha": "SolarEdge – mediante la integración «SolarEdge Modbus» de Home Assistant"
+        "solaredge_ha": "SolarEdge – mediante la integración «SolarEdge Modbus» de Home Assistant",
+        "kaco_modbus": "KACO blueplanet hybrid NH3 – directamente en el equipo (Modbus)"
       }
     },
     "plugin_choice_inverter": {
@@ -4513,7 +4570,8 @@
         "sma": "SMA",
         "victron": "Victron",
         "other": "Otro fabricante (a través de Home Assistant)",
-        "solaredge": "SolarEdge"
+        "solaredge": "SolarEdge",
+        "kaco": "KACO"
       }
     },
     "storage_control": {
@@ -4732,7 +4790,9 @@
             "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
-            "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+            "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+            "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+            "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
           },
           "data_description": {
             "grid_source": "Actívalo solo si este equipo lee el contador de la acometida.",
@@ -4811,7 +4871,9 @@
             "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
             "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+            "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+            "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
           },
           "sections": {
             "advanced": {
@@ -4898,7 +4960,9 @@
                 "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
-                "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+                "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+                "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+                "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -4981,7 +5045,9 @@
                 "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
                 "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+                "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+                "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
               }
             },
             "inverter_values": {
@@ -5098,7 +5164,9 @@
             "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
-            "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+            "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+            "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+            "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -5176,7 +5244,9 @@
             "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
             "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+            "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+            "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
           },
           "sections": {
             "advanced": {
@@ -5263,7 +5333,9 @@
                 "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
-                "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+                "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+                "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+                "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -5346,7 +5418,9 @@
                 "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
                 "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+                "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+                "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
               }
             }
           }
@@ -5430,7 +5504,9 @@
             "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
-            "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+            "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+            "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+            "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -5508,7 +5584,9 @@
             "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
             "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+            "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+            "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
           },
           "sections": {
             "advanced": {
@@ -5595,7 +5673,9 @@
                 "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
-                "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+                "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+                "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+                "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -5678,7 +5758,9 @@
                 "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
                 "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+                "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+                "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
               }
             }
           }
@@ -5762,7 +5844,9 @@
             "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
-            "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+            "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+            "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+            "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -5840,7 +5924,9 @@
             "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
             "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+            "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+            "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
           },
           "sections": {
             "advanced": {
@@ -5927,7 +6013,9 @@
                 "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
-                "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+                "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+                "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+                "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -6010,7 +6098,9 @@
                 "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
                 "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+                "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+                "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
               }
             }
           }
@@ -6094,7 +6184,9 @@
             "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
-            "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+            "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+            "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+            "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -6172,7 +6264,9 @@
             "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
             "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+            "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+            "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
           },
           "sections": {
             "advanced": {
@@ -6259,7 +6353,9 @@
                 "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
-                "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+                "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+                "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+                "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -6342,7 +6438,9 @@
                 "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
                 "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+                "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+                "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
               }
             }
           }
@@ -6426,7 +6524,9 @@
             "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
-            "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+            "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+            "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+            "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -6504,7 +6604,9 @@
             "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
             "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+            "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+            "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
           },
           "sections": {
             "advanced": {
@@ -6591,7 +6693,9 @@
                 "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
-                "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+                "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+                "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+                "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -6674,7 +6778,9 @@
                 "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
                 "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+                "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+                "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
               }
             }
           }
@@ -6804,7 +6910,9 @@
             "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
-            "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+            "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+            "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+            "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
           },
           "data_description": {
             "capacity_kwh": "P. ej. 10. Toma el tamaño útil si se indican ambos.",
@@ -6884,7 +6992,9 @@
             "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
             "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+            "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+            "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
           },
           "sections": {
             "advanced": {
@@ -6971,7 +7081,9 @@
                 "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
-                "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+                "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+                "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+                "battery_discharge_power": "Potencia máxima de descarga de la batería (W)"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -7054,7 +7166,9 @@
                 "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
                 "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+                "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+                "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor."
               }
             }
           }
