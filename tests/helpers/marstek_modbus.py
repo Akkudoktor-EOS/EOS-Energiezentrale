@@ -14,9 +14,14 @@ SETTINGS = {42000: REMOTE_OFF, 42010: 0, 42020: 0, 43000: 1, 44002: 2500, 44003:
 WRITABLE = frozenset(SETTINGS)
 
 
-def text(value):
-    data = value.encode().ljust(20, b'\0')
-    return {31000 + index: int.from_bytes(data[2 * index:2 * index + 2], 'big') for index in range(10)}
+def text(value, register=31000, count=10):
+    data = value.encode().ljust(2 * count, b'\0')
+    return {register + index: int.from_bytes(data[2 * index:2 * index + 2], 'big') for index in range(count)}
+
+
+def mac(model, value='00005E005301'):
+    """The Bluetooth address, a different one for every storage."""
+    return text(value, 30402 if model == 'venus_e' else 30304, 6)
 
 
 class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
@@ -33,7 +38,7 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.model, self.pv = model, model in ('venus_d', 'venus_a')
         self.settings = {**SETTINGS, **(dict.fromkeys((44002, 44003), 1200) if model == 'venus_a' else {}), **settings}
         self.surplus, self.solar, self.soc = surplus, solar, soc
-        self.registers = text(NAMES[model])
+        self.registers = {**text(NAMES[model]), **mac(model)}
         self.requests, self.writes = [], []
         # Register -> exception code or 'lost' for every request of it, or only for writes ('landed': carried out
         # without an answer, 'ignored': answered, but not carried out).
@@ -47,6 +52,8 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.charged_since = None
         # First register of a request -> number of reads that are answered with zeros.
         self.stale = {}
+        # Whether command and power are refused without the remote control.
+        self.locked = False
 
     def tick(self, seconds):
         self.now += seconds
@@ -86,7 +93,8 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         """The exception code of a refused write; 'lost' when its answer gets lost."""
         code = self.refused.get(register)
         code = code.get(value) if isinstance(code, dict) else code
-        if code is None and register not in WRITABLE:
+        if code is None and (register not in WRITABLE
+                             or self.locked and register in (42010, 42020) and self.settings[42000] != REMOTE_ON):
             code = 2
         if code not in (None, 'landed', 'ignored'):
             return code

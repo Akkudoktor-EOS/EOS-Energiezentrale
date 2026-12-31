@@ -1,7 +1,9 @@
 """Marstek Venus storages: measurements, limits and grid charging over a local Modbus TCP emulator."""
 from contextlib import contextmanager, nullcontext
+import socket
 from types import SimpleNamespace
 from unittest.mock import patch
+from zlib import crc32
 
 import pytest
 
@@ -15,15 +17,17 @@ from custom_components.eos_energiezentrale.energy.sdk.failures import (
 )
 
 from helpers.common import NOW
-from helpers.marstek_modbus import REMOTE_OFF, REMOTE_ON, marstek, restarted, text
+from helpers.marstek_modbus import REMOTE_OFF, REMOTE_ON, mac, marstek, restarted, text
 
 LIMITS = (44002, 44003)
 FREE, REST = BatteryCommand('limits', 2500, 2500), BatteryCommand('limits')
 HOLD = BatteryCommand('block_discharge', 2500, 0)
 CHARGE = BatteryCommand('grid_charge', 1500)
-OWN = {'max_charge_power': 2500, 'max_discharge_power': 2500}
+# What is remembered: the user's limits and which storage has them.
+OWN = {'max_charge_power': 2500, 'max_discharge_power': 2500, 'device': crc32(b'00005E005301')}
 STARTED = [(42000, REMOTE_ON), (42020, 1500), (42010, 1)]
 STOPPED = [(42010, 0), (43000, 1), (42000, REMOTE_OFF)]
+PLATE = {**text('VNSD-0'), **mac('venus_d')}
 CONTROL = {'remote_control': True, 'grid_charge_supported': True, 'battery_max_charge_w': 2500,
            'battery_max_discharge_w': 2500}
 
@@ -367,7 +371,7 @@ def test_a_release_that_cannot_be_confirmed_for_half_an_hour_is_reported():
         rig.wait(30)
         assert [notice['details']['reason'] for notice in rig.driver.telemetry_status] == ['settings_unconfirmed']
         rig.server.errors.clear()
-        rig.wait(30)
+        rig.wait(60)
         assert not rig.driver.telemetry_status and rig.driver.limits_held is False
 
 
@@ -644,6 +648,472 @@ def test_a_charge_from_before_a_restart_is_ended_whatever_its_power():
         assert rig.release()[:3] == STOPPED
 
 
+# Which storage, and what it does, right before something is written
+
+def test_the_limits_of_the_storage_are_read_again_right_before_the_first_one_is_written():
+    with controlled(surplus=-2000) as rig:
+        rig.send(FREE)
+        # Chosen in the app since they were read.
+        rig.server.set(44003, 800)
+        assert not rig.send(BatteryCommand('limits', 2500, 1500)) and rig.driver.limits_held is False
+        assert rig.send(HOLD) == [(44003, 0)] and rig.driver.held_settings['max_discharge_power'] == 800
+        rig.release()
+        assert rig.limits() == (2500, 800)
+
+
+@pytest.mark.parametrize('register,value,reason', [(43000, 2, 'storage_mode'), (42000, REMOTE_ON, 'forcible_foreign')])
+def test_what_drives_the_storage_is_asked_right_before_the_first_limit(register, value, reason):
+    with controlled() as rig:
+        rig.send(FREE)
+        rig.server.set(register, value)
+        with pytest.raises(ModbusError) as failure:
+            for _ in range(plugin.DOUBTS):
+                try:
+                    rig.send(HOLD)
+                except DeviceReadError:
+                    pass
+        assert failure.value.reason == reason and not rig.server.writes and rig.driver.limits_held is False
+
+
+def test_a_limit_is_only_written_after_a_complete_answer():
+    with controlled(settings={44003: 800}) as rig:
+        rig.send(FREE)
+        rig.server.stale[44002] = 1
+        with pytest.raises(DeviceReadError):
+            rig.send(HOLD)
+        assert not rig.server.writes and rig.send(HOLD) == [(44003, 0)]
+
+
+@pytest.mark.parametrize('model', ['venus_e3', 'venus_e', 'venus_d'])
+def test_another_storage_under_the_same_address_gets_no_release(model):
+    with controlled(model, battery_max_charge_w=2000, battery_max_discharge_w=2000) as rig:
+        rig.send(HOLD)
+        rig.server.registers.update(mac(model, '00005E005302'))
+        rig.restart()
+        for _ in range(2):
+            with pytest.raises(ModbusError) as failure:
+                rig.release()
+            assert failure.value.reason == 'device_identity' and rig.driver.limits_held and not rig.server.writes
+        rig.server.registers.update(mac(model))
+        assert (44003, 2000) in rig.release()
+
+
+def test_another_storage_does_not_confirm_a_release():
+    with controlled() as rig:
+        rig.send(HOLD)
+        rig.release()
+        rig.server.registers.update(mac('venus_e3', '00005E005302'))
+        rig.wait(plugin.UNREAD_S + plugin.SETTLE_S)
+        assert rig.driver.limits_held and rig.driver.held_settings == OWN
+        # It is not asked with every reading.
+        rig.server.requests.clear()
+        rig.wait(600, step=10)
+        assert 5 <= rig.server.requests.count((3, 31000, 10)) <= 12
+        assert [notice['details']['reason'] for notice in rig.driver.telemetry_status] == ['settings_unconfirmed']
+        rig.server.registers.update(mac('venus_e3'))
+        rig.wait(120)
+        assert rig.driver.limits_held is False and not rig.driver.telemetry_status
+
+
+@pytest.mark.parametrize('seen', [False, True])
+def test_a_storage_that_replaces_another_one_is_controlled_from_the_start(seen):
+    with controlled() as rig:
+        rig.send(HOLD)
+        rig.server.registers.update(mac('venus_e3', '00005E005302'))
+        rig.server.set(44003, 800)
+        if seen:
+            rig.driver.connection.identified = None
+            # The former limit of the other storage is not that of this one, nor is what was sent to it.
+            assert rig.driver.power_limits({}) == (2500, 800) and rig.send(HOLD) == [(44003, 0)]
+        rig.send(REST)
+        assert rig.driver.held_settings == {**OWN, 'max_discharge_power': 800, 'device': crc32(b'00005E005302')}
+        rig.release()
+        assert rig.limits() == (2500, 800)
+
+
+@pytest.mark.parametrize('others,own', [(2500, 800), (2500, 300), (800, 2500)])
+def test_the_limits_of_another_storage_are_not_marked_as_those_to_be_given_back(others, own):
+    with controlled(settings={44003: others}) as rig:
+        rig.send(HOLD)
+        rig.server.registers.update(mac('venus_e3', '00005E005302'))
+        rig.server.set(44003, own)
+        rig.restart()
+        assert rig.driver.power_limits({}) == (2500, own)
+        assert rig.driver.held_settings == {**OWN, 'max_discharge_power': others}
+
+
+def test_a_charge_at_another_storage_is_not_ended():
+    with controlled(soc=30) as rig:
+        rig.send(CHARGE)
+        rig.server.registers.update(mac('venus_e3', '00005E005302'))
+        with pytest.raises(ModbusError) as failure:
+            rig.send(HOLD)
+        assert failure.value.reason == 'device_identity' and not rig.server.writes
+
+
+def test_what_another_storage_has_shown_says_nothing_about_this_one():
+    with controlled(settings={44002: 0, 44003: 0}) as rig:
+        for _ in range(2):
+            with pytest.raises(DeviceReadError):
+                rig.send(FREE)
+        rig.server.registers.update(mac('venus_e3', '00005E005302'))
+        rig.server.set(44002, 2500)
+        rig.server.set(44003, 2500)
+        # An empty answer before and one after it has told which one it is.
+        rig.server.stale[44002] = 2
+        with pytest.raises(DeviceReadError):
+            rig.send(FREE)
+        assert not rig.server.writes and rig.send(HOLD) == [(44003, 0)]
+    with controlled() as rig:
+        rig.send(HOLD)
+        rig.server.registers.update(mac('venus_e3', '00005E005302'))
+        # This one shows nothing for the remote control.
+        rig.server.set(42000, 0)
+        rig.server.set(44003, 2500)
+        assert rig.send(REST) == [(44002, 0), (44003, 0)]
+
+
+def test_a_storage_that_does_not_tell_which_one_it_is_stays_the_one_that_is_marked():
+    with controlled() as rig:
+        rig.send(BatteryCommand('limits', 2500, 1000))
+        rig.server.stale[30304] = 1
+        rig.server.set(44002, 800)
+        rig.driver.connection.identified = None
+        assert rig.driver.power_limits({}) == (800, 2500)
+        assert rig.driver.held_settings == {**OWN, 'max_charge_power': 800}
+
+
+@pytest.mark.parametrize('answer', [{'errors': {30304: 'lost'}}, {'errors': {30304: 2}}, {'stale': {30304: 10**6}}])
+def test_a_storage_that_never_tells_which_one_it_is_is_controlled_nevertheless(answer):
+    with controlled() as rig:
+        for key, value in answer.items():
+            getattr(rig.server, key).update(value)
+        rig.driver.client.timeout = .05
+        rig.send(HOLD)
+        assert 'device' not in rig.driver.held_settings
+        rig.release()
+        rig.wait(300)
+        assert rig.limits() == (2500, 2500) and rig.driver.limits_held is False
+
+
+def test_a_storage_that_does_not_tell_right_now_which_one_it_is_is_not_released_yet():
+    with controlled() as rig:
+        rig.send(HOLD)
+        rig.server.stale[30304] = 1
+        with pytest.raises(DeviceReadError):
+            rig.release()
+        assert not rig.server.writes and rig.driver.held_settings == OWN
+        # Asked with the next request, and again right before the limit is written.
+        rig.server.stale[30304] = 2
+        with pytest.raises(DeviceReadError):
+            rig.send(REST)
+        assert not rig.server.writes and rig.release() == [(44003, 2500)]
+
+
+def test_a_block_left_behind_is_only_lifted_when_nothing_else_drives_the_storage():
+    with controlled() as rig:
+        rig.send(FREE)
+        rig.server.set(44003, 0)
+        rig.server.set(42000, REMOTE_ON)
+        # The limits are read again, the remote control was seen just before.
+        rig.driver.connection.shown = None
+        with pytest.raises(ModbusError) as failure:
+            rig.send(FREE)
+        assert failure.value.reason == 'forcible_foreign' and not rig.server.writes
+
+
+def test_a_limit_that_cannot_be_raised_yet_asks_nothing():
+    with controlled(surplus=-2000) as rig:
+        rig.send(HOLD)
+        rig.send(BatteryCommand('limits', 2500, 1000))
+        rig.server.requests.clear()
+        assert not rig.send(BatteryCommand('limits', 2500, 2000))
+        assert (3, 31000, 10) not in rig.server.requests
+
+
+def test_after_a_restart_a_block_is_not_lifted_before_it_is_set_again():
+    with controlled(surplus=-2000) as rig:
+        rig.send(HOLD)
+        rig.restart()
+        assert [value for register, value in rig.send(HOLD) if register == 44003] == [0]
+
+
+def test_only_a_limit_without_effect_is_written_again():
+    with controlled(surplus=-2000) as rig:
+        rig.send(BatteryCommand('limits', 1000, 0))
+        rig.send(HOLD)
+        rig.server.writes.clear()
+        rig.server.forced = 900
+        for _ in range(4):
+            rig.wait(30)
+        assert rig.send(HOLD) == [(44003, 0)]
+
+
+def test_a_limit_that_is_refused_the_second_time_stays_one_of_this_plugin():
+    with controlled(surplus=-2000) as rig:
+        some = BatteryCommand('limits', 2500, 1000)
+        rig.send(some)
+        rig.server.forced = 1500
+        rig.wait(120)
+        rig.server.refused[44003] = 4
+        with pytest.raises(ModbusError):
+            rig.send(some)
+        rig.server.refused.clear()
+        rig.release()
+        assert rig.limits() == (2500, 2500)
+
+
+def test_a_limit_found_after_a_restart_may_be_one_of_this_plugin():
+    with controlled(settings={44003: 800}) as rig:
+        rig.send(HOLD)
+        rig.server.set(44003, 1000)
+        rig.restart()
+        assert (44003, 800) in rig.release()
+
+
+# Values of the user
+
+def test_an_earlier_limit_of_this_plugin_is_the_users_once_a_newer_one_was_shown():
+    with controlled(surplus=-2000) as rig:
+        rig.send(BatteryCommand('limits', 2500, 1000))
+        rig.wait(plugin.SETTLE_S + 60)
+        rig.send(BatteryCommand('limits', 2500, 500))
+        rig.wait(plugin.SETTLE_S + 60)
+        rig.server.set(44003, 1000)
+        rig.wait(plugin.SETTINGS_MAX_AGE_S)
+        assert rig.driver.power_limits({}) == (2500, 1000)
+        rig.release()
+        rig.wait(300)
+        assert rig.limits() == (2500, 1000)
+
+
+def test_a_higher_limit_the_user_has_chosen_meanwhile_stays():
+    with controlled(settings={44003: 800}) as rig:
+        rig.send(HOLD)
+        rig.wait(plugin.SETTLE_S + 60)
+        rig.server.set(44003, 2500)
+        assert not rig.release()
+        rig.wait(300)
+        assert not rig.server.writes and rig.driver.limits_held is False and rig.limits() == (2500, 2500)
+
+
+def test_a_higher_limit_that_is_only_shown_late_does_not_keep_the_one_of_this_plugin():
+    with controlled(settings={44003: 800}) as rig:
+        rig.send(HOLD)
+        rig.wait(plugin.SETTLE_S + 60)
+        rig.server.lag = 60
+        rig.server.set(44003, 2500)
+        rig.wait(30)
+        rig.send(BatteryCommand('limits', 2500, 500))
+        rig.wait(30)
+        assert rig.server.shown(44003) == 2500 and not rig.release()
+        rig.wait(plugin.SETTLE_S + 30)
+        assert rig.limits() == (2500, 800)
+
+
+# Commands are only repeated by commands
+
+@pytest.mark.parametrize('model', ['venus_e3', 'venus_d'])
+def test_a_reading_repeats_no_command_while_control_is_on(model):
+    with controlled(model, soc=30, battery_max_charge_w=2000, battery_max_discharge_w=2000) as rig:
+        rig.send(CHARGE)
+        rig.server.refused.update({42000: {REMOTE_OFF: 'ignored'}, 42010: {0: 'ignored'}})
+        rig.send(HOLD)
+        rig.server.refused.clear()
+        rig.server.writes.clear()
+        rig.wait(300)
+        assert not rig.server.writes and rig.server.ac == -1500
+        assert rig.send(HOLD) == STOPPED
+        rig.server.refused[44003] = 'ignored'
+        rig.wait(plugin.RAISE_S)
+        rig.send(BatteryCommand('limits', 2000, 2000))
+        rig.server.refused.clear()
+        rig.server.writes.clear()
+        rig.wait(300)
+        assert not rig.server.writes and rig.server.settings[44003] == 0
+        assert (44003, 2000) in rig.send(BatteryCommand('limits', 2000, 2000))
+        rig.wait(300, BatteryCommand('limits', 2000, 2000))
+        assert rig.driver.limits_held is False
+
+
+def test_a_release_ends_what_the_last_command_has_left():
+    with controlled('venus_d', battery_max_charge_w=2000, battery_max_discharge_w=2000) as rig:
+        rig.send(HOLD)
+        rig.server.refused[44003] = 'ignored'
+        rig.send(BatteryCommand('limits', 2000, 2000))
+        rig.server.refused.clear()
+        # Noticed by the reading; then control ends before its next command.
+        rig.wait(plugin.SETTLE_S)
+        rig.release()
+        rig.wait(plugin.SETTLE_S * 2)
+        assert rig.limits() == (2000, 2000) and rig.driver.limits_held is False
+
+
+# Starting and ending a charge
+
+@pytest.mark.parametrize('refused', [False, True])
+def test_an_old_command_does_not_take_effect_with_the_remote_control(refused):
+    with controlled(soc=30, settings={42010: 2}) as rig:
+        # Maybe it can only be changed under remote control.
+        if refused:
+            rig.server.locked = True
+        assert rig.send(CHARGE) == [(42010, 0)] * (not refused) + STARTED[:1] + [(42010, 0)] * refused + STARTED[1:]
+
+
+def test_a_command_that_cannot_be_cleared_does_not_start_the_remote_control():
+    with controlled(soc=30, settings={42010: 2}) as rig:
+        rig.server.refused[42010] = 'lost'
+        with pytest.raises(ModbusError):
+            rig.send(CHARGE)
+        assert rig.server.settings[42000] == REMOTE_OFF
+
+
+def test_a_charge_only_starts_once_no_higher_power_from_before_is_shown():
+    less = BatteryCommand('grid_charge', 700)
+    with controlled(soc=30) as rig:
+        rig.server.lag = 45
+        rig.send(CHARGE)
+        rig.wait(120, CHARGE)
+        rig.send(HOLD)
+        rig.wait(300, HOLD)
+        assert rig.send(less) == STARTED[:1] + [(42020, 700)] and rig.server.ac == 0
+        rig.wait(30, less, step=10)
+        # Neither is written again meanwhile.
+        assert len(rig.server.writes) == 2 and rig.server.ac == 0
+        # An empty answer does not show it either; the power is asked for before the start as well.
+        rig.server.stale[42020] = 2
+        rig.wait(10, less, step=10)
+        assert rig.server.ac == 0
+        rig.wait(10, less, step=10)
+        assert rig.server.writes[2:] == STARTED[2:] and rig.server.ac == -700
+
+
+def test_a_mode_chosen_in_the_app_during_a_charge_stays():
+    for end in (lambda rig: rig.send(HOLD), lambda rig: rig.send(CHARGE), lambda rig: rig.release()):
+        with controlled(soc=30) as rig:
+            rig.send(CHARGE)
+            rig.wait(300, CHARGE)
+            for register, value in (42000, REMOTE_OFF), (42010, 0), (43000, 2):
+                rig.server.set(register, value)
+            rig.server.writes.clear()
+            try:
+                end(rig)
+            except ModbusError as error:
+                assert error.reason == 'forcible_foreign'
+            rig.release()
+            rig.wait(300)
+            assert not rig.server.writes and rig.server.settings[43000] == 2 and rig.driver.limits_held is False
+
+
+def test_the_mode_for_trading_stays_also_while_the_remote_control_is_on():
+    for end in (lambda rig: rig.send(HOLD), lambda rig: rig.release()):
+        with controlled(soc=30) as rig:
+            rig.send(CHARGE)
+            rig.server.set(43000, 2)
+            rig.server.writes.clear()
+            end(rig)
+            assert rig.server.writes[:2] == [(42010, 0), (42000, REMOTE_OFF)] and rig.server.settings[43000] == 2
+
+
+def test_a_storage_that_is_in_manual_mode_after_a_charge_returns_to_self_consumption():
+    with controlled(soc=30) as rig:
+        rig.send(CHARGE)
+        for register, value in (42000, REMOTE_OFF), (42010, 0), (43000, 0):
+            rig.server.set(register, value)
+        assert rig.send(HOLD)[:3] == STOPPED and rig.server.settings[43000] == 1
+
+
+@pytest.mark.parametrize('watts,taken', [(100, 60), (1500, 400)])
+def test_a_battery_that_takes_a_part_of_the_power_follows_the_command(watts, taken):
+    command = BatteryCommand('grid_charge', watts)
+    with controlled(soc=30) as rig:
+        rig.server.forced = -taken
+        rig.send(command)
+        rig.wait(600, command)
+
+
+def test_a_charge_that_starts_again_is_judged_anew():
+    with controlled(soc=30) as rig:
+        rig.send(CHARGE)
+        rig.server.forced = 0
+        rig.wait(plugin.START_S - 30, CHARGE)
+        rig.send(HOLD)
+        rig.send(CHARGE)
+        rig.wait(120, CHARGE)
+        with pytest.raises(GridChargeUnavailable):
+            rig.wait(plugin.START_S, CHARGE)
+
+
+def test_an_answer_to_the_start_that_was_lost_only_sends_the_start_again():
+    with controlled(soc=30) as rig:
+        rig.server.refused[42010] = 'landed'
+        with pytest.raises(ModbusError):
+            rig.send(CHARGE)
+        rig.server.refused.clear()
+        assert rig.send(CHARGE) == STARTED
+
+
+@contextmanager
+def waiting(**options):
+    """A charge with 700 W that has not started: the storage still shows 1500 W from before."""
+    with controlled(soc=30, **options) as rig:
+        rig.send(CHARGE)
+        rig.wait(120, CHARGE)
+        rig.send(HOLD)
+        rig.wait(300, HOLD)
+        rig.server.refused[42020] = 'ignored'
+        assert rig.send(BatteryCommand('grid_charge', 700)) == STARTED[:1] + [(42020, 700)]
+        yield rig
+
+
+def test_a_start_that_waits_follows_another_power():
+    with waiting() as rig:
+        rig.server.refused[42020] = 'lost'
+        with pytest.raises(ModbusError):
+            rig.send(BatteryCommand('grid_charge', 600))
+        rig.server.refused.clear()
+        assert (42020, 600) in rig.send(BatteryCommand('grid_charge', 600)) and rig.server.ac == -600
+
+
+def test_a_start_that_waits_follows_a_lower_power_at_once():
+    with waiting() as rig:
+        rig.server.refused.clear()
+        assert (42020, 500) in rig.send(BatteryCommand('grid_charge', 500)) and rig.server.ac == -500
+
+
+def test_a_start_that_was_ended_waits_as_long_the_next_time():
+    with waiting() as rig:
+        rig.send(HOLD)
+        rig.wait(300, HOLD)
+        rig.send(BatteryCommand('grid_charge', 700))
+        assert rig.server.ac == 0 and rig.driver.grid_charge_available
+
+
+def test_a_charge_that_has_waited_starts_again_as_a_whole():
+    less = BatteryCommand('grid_charge', 700)
+    with waiting() as rig:
+        rig.server.refused.clear()
+        rig.server.set(42020, 700)
+        rig.wait(30, less)
+        assert rig.server.ac == -700
+        # Ended by the storage itself.
+        rig.server.set(42010, 0)
+        rig.server.set(42000, REMOTE_OFF)
+        rig.wait(60, less)
+        assert rig.server.ac == -700
+
+
+def test_a_write_that_was_sent_twice_counts_twice():
+    with controlled() as rig:
+        rig.send(BatteryCommand('limits', 2500, 1000))
+        # The storage has closed the connection meanwhile.
+        rig.driver.client._connection.shutdown(socket.SHUT_RDWR)
+        rig.driver._set_limit(44003, 500)
+        assert rig.server.settings[44003] == 500 and len(rig.driver.writes[44003]) == 3
+        rig.driver._set_limit(44003, 0)
+        assert len(rig.driver.writes[44003]) == 4
+
+
 def test_a_mark_without_its_values_is_known_once_no_charge_is_shown():
     with controlled() as rig:
         rig.driver.limits_held = True
@@ -825,13 +1295,13 @@ def test_a_block_without_effect_is_noticed_with_a_small_power_as_well(model, pow
         assert not reported or failure.value.reason == 'readback_mismatch'
 
 
-@pytest.mark.parametrize('impossible', [{'forced': 20000}, {'registers': {**text('VNSD-0'), 30038: 0xFFFF}}])
+@pytest.mark.parametrize('impossible', [{'forced': 20000}, {'registers': {**PLATE, 30038: 0xFFFF}}])
 def test_a_value_that_is_missing_once_does_not_hide_a_limit_without_effect(impossible):
     with controlled('venus_d', battery_max_charge_w=2000, battery_max_discharge_w=2000) as rig:
         rig.send(REST)
         with pytest.raises(ModbusError) as failure:
             for turn in range(plugin.EFFECT_S // 15 + 2):
-                rig.server.forced, rig.server.registers = 900, text('VNSD-0')
+                rig.server.forced, rig.server.registers = 900, PLATE
                 if turn % 3 == 2:
                     vars(rig.server).update(impossible)
                 rig.wait(15, REST, step=15)
@@ -1013,7 +1483,7 @@ def test_a_battery_that_discharges_during_a_charge_is_a_failure_also_when_it_is_
 @pytest.mark.parametrize('missing,seconds', [
     ({'forced': 20000}, 600), ({'soc': 101, 'forced': 0}, 600),
     # Without the PV power it is known nevertheless that nothing is charged from the grid.
-    ({'registers': {**text('VNSD-0'), 30038: 0xFFFF}, 'forced': 0}, plugin.START_S - 30)])
+    ({'registers': {**PLATE, 30038: 0xFFFF}, 'forced': 0}, plugin.START_S - 30)])
 def test_missing_values_say_nothing_about_a_charge(missing, seconds):
     with controlled('venus_d', soc=30, battery_max_charge_w=2000, battery_max_discharge_w=2000) as rig:
         rig.send(CHARGE)
@@ -1029,11 +1499,22 @@ def test_missing_values_say_nothing_about_a_charge(missing, seconds):
                 rig.wait(30, CHARGE)
 
 
-def test_a_small_charging_power_is_not_judged():
+@pytest.mark.parametrize('watts', [100, 200, 300])
+def test_a_battery_that_does_not_take_a_small_power_is_noticed_but_says_nothing_about_more(watts):
+    little = BatteryCommand('grid_charge', watts)
     with controlled(soc=30) as rig:
-        rig.server.forced = 0
-        rig.send(BatteryCommand('grid_charge', 200))
-        rig.wait(600, BatteryCommand('grid_charge', 200))
+        rig.server.forced = -watts
+        rig.send(little)
+        rig.wait(600, little)
+        for _ in range(plugin.ATTEMPTS + 1):
+            rig.server.forced = 0
+            with pytest.raises(GridChargeUnavailable):
+                rig.wait(600, little)
+            assert not rig.driver.grid_charge_available
+            rig.wait(plugin.RETRY_S)
+        rig.server.forced = None
+        rig.send(CHARGE)
+        assert rig.server.ac == -1500
 
 
 def test_a_full_battery_that_takes_no_power_is_no_failure():
@@ -1188,10 +1669,16 @@ def test_the_power_of_a_charge_before_a_restart_is_not_taken_for_another_control
         rig.restart()
         rig.server.refused[42020] = 'ignored'
         rig.send(less)
-        rig.wait(plugin.SETTLE_S + 30, less)
-        assert rig.server.ac == -1500
+        rig.wait(60, less)
+        # The higher power from before must not take effect with the new charge.
+        assert rig.server.ac == 0 and rig.server.settings[42010] == 0
+        assert rig.server.writes[-1] == (42020, 700)
+        with pytest.raises(GridChargeUnavailable):
+            rig.wait(plugin.SETTLE_S, less)
+        assert rig.server.writes[-3:] == STOPPED
         rig.server.refused.clear()
-        rig.wait(plugin.SETTLE_S + 30, less)
+        rig.wait(plugin.RETRY_S)
+        rig.send(less)
         assert rig.server.ac == -700
 
 
@@ -1262,8 +1749,15 @@ def test_a_charging_power_acknowledged_without_effect_is_sent_again_a_few_times(
         with pytest.raises(GridChargeUnavailable):
             rig.wait((plugin.REPEATS + 1) * (plugin.SETTLE_S + 30), less)
         assert rig.server.writes[1:] == [(42020, 700)] * (plugin.REPEATS + 1) + STOPPED
-        # The next attempt has as many of its own.
+        # The next attempt has as many of its own, also when the storage still does not take over any.
         rig.wait(plugin.RETRY_S)
+        rig.send(BatteryCommand('grid_charge', 2500))
+        rig.wait(2 * (plugin.SETTLE_S + 30), BatteryCommand('grid_charge', 2500))
+        rig.send(HOLD)
+        rig.wait(plugin.RETRY_S)
+        rig.server.refused.clear()
+        rig.send(CHARGE)
+        rig.server.refused[42020] = 'ignored'
         rig.send(less)
         rig.wait(2 * (plugin.SETTLE_S + 30), less)
         assert rig.server.writes.count((42020, 700)) == 3
