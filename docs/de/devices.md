@@ -604,6 +604,11 @@ per Modbus TCP. Messwerte von Wechselrichter, Akku und Huawei-Netzzähler brauch
 keine zusätzliche HA-Integration; die Akkusteuerung ist optional.
 [Voraussetzungen, Einrichtung und Grenzen](../PLUGINS.md#huawei-sun2000-mit-luna2000-über-modbus-tcp).
 
+Für **AlphaESS**-Speicher (SMILE-G3, SMILE-T10-HV, SMILE-B3) gibt es eine lokale Anbindung per
+Modbus TCP. Sie kann optional Laden und Entladen begrenzen und, getrennt erlaubt, aus dem Netz
+laden (bisher nur mit einem Geräteemulator geprüft).
+[Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#alphaess-smile-über-modbus-tcp).
+
 Für **SMA** (Hybrid-, Batterie- und PV-Wechselrichter) gibt es eine lokale Anbindung per
 Modbus TCP. Beim Speicher kann sie optional Laden und Entladen begrenzen und, getrennt
 erlaubt, aus dem Netz laden (kurz an einem Sunny Tripower Smart Energy geprüft).

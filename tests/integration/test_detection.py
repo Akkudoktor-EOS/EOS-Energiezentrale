@@ -535,6 +535,14 @@ def test_a_tesla_that_is_a_house_battery_or_a_charger_is_no_car():
     assert [row.name for row in found[STORAGE]] == ['Tesla Powerwall 2 (Speicher)']
 
 
+def test_an_alphaess_storage_is_offered_with_its_plugin_but_not_as_a_sure_match():
+    # Home Assistant reads the cloud, which knows more models than the plugin does.
+    devices = [DeviceRecord('smile', 'SMILE-G3-T10', 'AlphaESS', 'SMILE-G3-T10')]
+    entities = [EntityRecord('sensor.smile_battery_soc', 'smile', 'alphaess', 'battery', '%', 'Battery SOC')]
+    (storage,) = detect(devices, entities, registries=PLUGINS)[STORAGE]
+    assert (storage.plugin, storage.values) == ('alphaess_modbus', {}) and storage.confidence != HIGH
+
+
 def test_an_sma_storage_is_offered_with_its_plugin_but_not_as_a_sure_match():
     # Home Assistant reads the web interface of the inverter; the plugin needs Modbus TCP, which may be off.
     devices = [DeviceRecord('sma', 'Sunny Tripower', 'SMA', 'STP10.0-3SE-40')]

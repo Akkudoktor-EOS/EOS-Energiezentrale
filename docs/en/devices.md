@@ -519,6 +519,10 @@ For **Huawei SUN2000 with LUNA2000** there is a local connection through the SDo
 grid meter need no additional HA integration; battery control is optional.
 [Requirements, setup and limits](../PLUGINS.md#huawei-sun2000-mit-luna2000-über-modbus-tcp).
 
+For **AlphaESS** storages (SMILE-G3, SMILE-T10-HV, SMILE-B3) there is a local connection over Modbus TCP. It can optionally limit charging and
+discharging and, with separate permission, charge from the grid (so far only checked with a device emulator).
+[Requirements, measurements and control](../PLUGINS.md#alphaess-smile-über-modbus-tcp) (German).
+
 For **SMA** (hybrid, battery and PV inverters) there is a local connection over Modbus TCP. For the battery it can optionally limit charging and
 discharging and, with separate permission, charge from the grid (checked briefly on a Sunny Tripower Smart Energy).
 [Requirements, measurements and control](../PLUGINS.md#sma-über-modbus-tcp).

@@ -69,6 +69,8 @@ INTEGRATIONS = {
                                     keys=(('soc', 'state_of_energy'), ('battery_power', 'dc_power'))),
     # Reads the inverter's own web interface; the plugin needs Modbus TCP, which is off by default.
     'sma': Integration(STORAGE, 'sma_modbus', True, sure=False),
+    # Reads the maker's cloud, which knows more models than the plugin does.
+    'alphaess': Integration(STORAGE, 'alphaess_modbus', sure=False),
     'solarman': Integration(STORAGE, None, True),
     'growatt_server': Integration(STORAGE, None, True),
     'goodwe': Integration(STORAGE, None, True),

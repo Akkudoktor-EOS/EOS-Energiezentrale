@@ -17,9 +17,11 @@ REASONS = frozenset({'unknown_fields', 'invalid_type', 'out_of_range', 'battery_
 # Fixed causes of a failed Modbus request (_modbus_tcp.ModbusError.reason).
 TRANSPORT_REASONS = frozenset({'rejected', 'not_acknowledged', 'readback_mismatch', 'invalid_response', 'connection_closed'})
 # Fixed causes of a device state that forbids a command, found before anything is written
-# (ModbusError.reason of a plugin's precondition check). Retrying at once does not help.
+# (ModbusError.reason of a plugin's precondition check), or of a storage whose power is far from its
+# command (``power_not_followed``). Retrying at once does not help.
 DEVICE_STATE_REASONS = frozenset({'device_identity', 'telemetry_missing', 'storage_mode', 'forcible_foreign',
-                                  'power_limits_invalid', 'remote_block_unreadable', 'ess_service_missing'})
+                                  'power_limits_invalid', 'remote_block_unreadable', 'ess_service_missing',
+                                  'power_not_followed'})
 # Those that can end on their own, e.g. a service of the device that starts late: control
 # pauses with the cause as its notice and checks again, as for an unreachable device.
 AWAITED_REASONS = frozenset({'ess_service_missing'})

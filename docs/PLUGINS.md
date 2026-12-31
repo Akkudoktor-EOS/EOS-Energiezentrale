@@ -15,6 +15,7 @@ wird die Tabelle angepasst.
 | Huawei SUN2000 with LUNA2000 / Modbus TCP | `huawei_modbus` | 🧪 Im Praxistest | SUN2000 mit LUNA2000 über SDongle; Steuerung stabil, vereinzelte Timeouts des SDongle ([#98](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/98)). Zweite Anlage im Aufbau: SUN2000 10 kWp mit 10-kWh-Akku |
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
+| AlphaESS storage / Modbus TCP | `alphaess_modbus` | Emulator | Hardwaretest steht aus |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
@@ -664,6 +665,126 @@ Steuerung sind Vorzeichen, erzwungene Ladung und deren Dauer sowie die Rückgabe
 am Gerät zu bestätigen.
 
 Quelle: Huawei, „Solar Inverter Modbus Interface Definitions“ (SUN2000).
+
+## AlphaESS SMILE über Modbus TCP
+
+Das Plugin `alphaess_modbus` liest AlphaESS-Speicher der Baureihe SMILE direkt vom Gerät. Auf
+Wunsch begrenzt es Laden und Entladen des Akkus und lädt ihn, getrennt erlaubt, aus dem Netz. Ab
+Werk ist beides aus, dann schreibt es keine Register.
+
+**Stand:** Bisher nur mit einem Geräteemulator geprüft, noch an keinem echten Gerät. Die
+Steuerung erst einschalten, wenn die Messwerte mit der AlphaESS-App übereinstimmen.
+
+| Baureihe | Lesen | Steuern |
+| --- | --- | --- |
+| SMILE-G3, SMILE-T10-HV, SMILE-B3 und B3-PLUS | ja | ja, mit `remote_control` |
+| SMILE5, SMILE-Hi5, SMILE-Hi10, SMILE-i3 | ja, wenn sie die aktuelle Registerliste haben | **nicht einschalten:** AlphaESS führt sie nicht unter den Geräten mit Fernsteuerung |
+| Geräte mit der Registerliste von 2020 (V1.17), Gewerbespeicher (Storion) | nein | nein |
+
+Das Gerät meldet seine Baureihe nicht, das Plugin kann die Tabelle deshalb nicht selbst prüfen. Es
+erkennt ein passendes Gerät nur an der Seriennummer (Register 0x0743, beginnt mit `AL`). Alles andere
+lehnt es ab (`device_identity`), auch Geräte mit der alten Registerliste und umbenannte Geräte mit
+anderer Seriennummer.
+
+**Voraussetzungen**
+
+- Das Gerät hängt per LAN im lokalen Netz und hat eine feste IP-Adresse. Bei älteren SMILE5 geht
+  das nach Angaben anderer Hersteller nur, wenn die Seriennummer mit `AL701` beginnt.
+- Kein zweites Programm auf Modbus TCP: Ein Nutzer berichtet, dass sein Gerät nur eine Verbindung annahm.
+- Ein RS485-Umsetzer ist nicht vorgesehen; AlphaESS verlangt dort längere Pausen, als das Plugin einhält.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Speichers. |
+| `port` | Modbus-TCP-Port, Vorgabe 502. |
+| `unit_id` | Modbus-Adresse des Geräts, Vorgabe 85. |
+| `grid_meter_enabled` | Netz- und Hauswerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+| `remote_control` | Steuerung erlauben, Vorgabe aus. |
+| `grid_charge_supported` | Nur mit `remote_control`: Laden aus dem Netz erlauben, Vorgabe aus. |
+
+Die Einrichtung fragt zuerst die Adresse und liest dann Größe und größte Lade- und Entladeleistung
+vom Gerät. Das Gerät nennt nur, was der Akku gerade zulässt: Ist er kalt, fast voll oder fast leer,
+können die Leistungen zu klein sein. Dann die Werte aus dem Datenblatt eintragen.
+
+**Messwerte**
+
+| Wert | Register |
+| --- | --- |
+| PV-Leistung | 0x041F bis 0x0434 (sechs Stränge) plus 0x00A1 (PV-Zähler am Speicher) |
+| AC-Leistung | berechnet: PV-Leistung minus Laden plus Entladen, ohne Wandlerverluste |
+| Netzleistung | 0x0021 |
+| Ladestand | 0x0102 |
+| Akkuleistung | 0x0126 mit umgekehrtem Vorzeichen (AlphaESS zählt Entladen positiv) |
+| Höchstwerte des Akkus | 0x012C (Laden), 0x012D (Entladen) |
+
+- Der Hausverbrauch ist AC-Leistung plus Netzbezug; bis −200 W gilt die Summe als 0 W.
+- Für die AC-Leistung gibt es ein eigenes Register (0x040C). AlphaESS nennt sein Vorzeichen aber
+  nicht, deshalb nutzt das Plugin es nicht.
+- Auch bei der Netzleistung nennt AlphaESS das Vorzeichen nicht; positiv als Bezug stammt aus evcc.
+  Das Plugin prüft es an Sprüngen der Akkuleistung nach. Passt es fünfmal öfter nicht als doch,
+  fehlen Netz- und Hauswert, statt falsch zu sein. Dann den Netzsensor des Hauses unter
+  **Messwerte des Hauses** eintragen und den Fall bitte melden.
+- Zählt ein PV-Zähler am Speicher die Erzeugung negativ, fehlt die PV-Leistung aus demselben Grund.
+
+**Steuerung** (`remote_control`)
+
+Das Plugin nutzt nur die Fernsteuerung des Geräts („Power Dispatch“, Register 0x0880 bis 0x0888) und
+schreibt sie immer als Ganzes:
+
+| Befehl | Wirkung |
+| --- | --- |
+| Beide Grenzen offen | Fernsteuerung aus, der Speicher regelt selbst |
+| Entladen sperren | Modus 1: Laden nur aus PV bis zur vorgegebenen Leistung, kein Entladen |
+| Laden und Entladen sperren | Modus 2 mit 0 W |
+| Andere Grenzen | Modus 2: Das Plugin gibt die Akkuleistung vor und führt sie dem Verbrauch nach |
+| Netzladen | Modus 2 mit der geplanten Leistung, nur mit `grid_charge_supported`. Sonst sperrt die Steuerung stattdessen das Entladen und meldet das. |
+| Freigabe | Fernsteuerung aus, danach schreibt das Plugin nichts mehr |
+
+- **Bei einem Ausfall endet jeder Befehl von selbst:** Er gilt 120 s, das Plugin erneuert ihn alle 30 s.
+  Fällt Home Assistant aus, regelt der Speicher danach wieder so, wie es in der App eingestellt ist.
+  Es bleibt keine Grenze stehen. Den Ablauf haben Nutzer am SMILE-G3-T10 und SMILE-B3 gemessen.
+- Die Energiezentrale sendet Speicherbefehle alle 5 s. Das einstellbare **Regelintervall** (5 bis
+  120 s) gilt nur für die Wallbox und hat auf die 120 s keinen Einfluss.
+- **Einzelne Grenzen kennt das Gerät nicht.** Ist nur eine Richtung begrenzt oder gesperrt (außer
+  „Entladen sperren“), führt das Plugin die Akkuleistung alle 5 s nach. Lastsprünge gehen so lange ins
+  oder aus dem Netz, und Änderungen unter 100 W wartet es bis zu 30 s ab. In den **Eckdaten**
+  deshalb nie kleinere Lade- und Entladeleistungen eintragen, als das Gerät kann, sonst regelt es
+  dauernd so.
+- Das Nachführen braucht die Netzleistung. Fehlt sie, bleibt der Akku bei 0 W.
+- Beim Entladen gibt das Plugin dem Gerät den kleinsten erlaubten Ladestand als Ziel mit.
+- **Nur ein Regler:** Läuft am Gerät schon ein Befehl einer anderen Steuerung, schreibt das Plugin
+  nicht und meldet `forcible_foreign`. Cloud-Dienste und Stromanbieter nutzen dieselbe Fernsteuerung.
+  Sie, evcc und Ladezeitfenster in der App ausschalten und dort Eigenverbrauch einstellen.
+- Ob das Gerät die Fernsteuerung im Flash speichert, sagt AlphaESS nicht; nach Angaben in evcc tut es
+  das nicht. Der Schreibmonitor zählt sie mit und warnt im Log, weil sie öfter als 48 Mal am Tag
+  geschrieben wird.
+
+**Prüfung der Wirkung:** Ein Nutzer berichtet, dass sein SMILE-G3-T10 auf eine Vorgabe von 100 W hin
+kurz mit 4,9 kW lud; die Ursache ist offen. Das Plugin vergleicht deshalb in jedem Regelzyklus die
+Akkuleistung mit der Vorgabe:
+
+- Mehr als 1000 W darüber oder in der falschen Richtung, und mindestens die Hälfte davon kommt aus dem
+  Netz oder geht dorthin: Es beendet den Befehl sofort. Die Leistung von vor einem neuen Befehl darf
+  noch 60 s nachlaufen.
+- Mehr als 300 W darüber oder in der falschen Richtung, 90 s ohne Unterbrechung: Es beendet den Befehl
+  ebenso.
+
+In beiden Fällen schaltet sich die Steuerung mit einer Meldung ab (`power_not_followed`), der Speicher
+regelt wieder selbst. Bis das bemerkt ist, vergehen einige Sekunden.
+
+**Netzladen** (`grid_charge_supported`)
+
+- Vorgegeben ist die Ladeleistung des Akkus, nicht der Netzbezug: PV-Leistung senkt den Bezug.
+- Lädt der Akku 180 s lang nicht (unter 95 % Ladestand), beendet das Plugin den Versuch. Danach hält
+  die Steuerung den Ladestand und meldet das; nach 15 Minuten versucht es das Plugin erneut.
+- Eine in der App eingestellte Grenze für den Netzbezug kann das Laden begrenzen.
+
+Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.
+
+Quellen: Register und Fernsteuerung stammen aus AlphaESS' „Household Register parameter list“ (2024),
+„Modbus_RTU/TCP Protocol“ und „Modbus/Server API Guide“ V1.0, die Vorzeichen und die Schreibweise der
+Befehle aus der Vorlage `alpha-ess-smile` von [evcc](https://github.com/evcc-io/evcc) (MIT) und den
+Messungen ihrer Nutzer. Eine Zusage von AlphaESS zum Verhalten der Steuerung liegt nicht vor.
 
 ## SMA über Modbus TCP
 
