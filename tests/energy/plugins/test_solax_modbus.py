@@ -690,6 +690,18 @@ def test_a_refused_password_is_reported_and_not_tried_again(solar):
         assert [write for write in server.writes if write[0] == 6] == [(6, 0, [4321])] and server.mode == 0
 
 
+def test_a_lock_shown_late_after_the_last_password_does_not_end_the_control():
+    with controlled(unlock_password=str(PASSWORD), solar=0, house=2000) as (driver, server, advance):
+        server.lag = 300
+        server.swallowed = 2
+        run(driver, advance, HOLD, 60)
+        assert asked(server, 6, 0) == 3
+        shown = server.shown
+        with patch.object(server, 'shown', lambda address: 0 if address == 0x54 else shown(address)):
+            run(driver, advance, HOLD, 200)
+        assert asked(server, 6, 0) == 3 and server.mode == 7
+
+
 def test_a_lock_shown_late_is_no_restart_of_the_device():
     with controlled(LOCKED, unlock_password=str(PASSWORD), solar=0, house=2000) as (driver, server, advance):
         shown = server.shown
@@ -781,8 +793,9 @@ def test_a_password_that_is_not_accepted_is_tried_three_times_and_then_only_much
         for second in range(0, plugin.RETRY_S, 5):
             with pytest.raises((ModbusError, ConnectionError)) as failure:
                 driver.apply(HOLD, {})
-            assert asked(server, 6, 0) == times * min(3, second // plugin.RENEW_S + 1)
-            assert (getattr(failure.value, 'reason', None) == 'remote_control_locked') == (second > 2 * plugin.RENEW_S)
+            # Soon once more, as the device may only be starting.
+            assert asked(server, 6, 0) == times * sum(second >= sent for sent in (0, 15, 75))
+            assert (getattr(failure.value, 'reason', None) == 'remote_control_locked') == (second > 75)
             advance(5)
         with pytest.raises((ModbusError, ConnectionError)):
             driver.apply(HOLD, {})

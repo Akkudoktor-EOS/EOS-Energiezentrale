@@ -606,10 +606,13 @@ class SolaxModbus(BatteryDriver):
         self.passwords=[sent for sent in self.passwords if now-sent<RETRY_S]
         left=self.connection.password is not None and len(self.passwords)<TRIES
         if locked:
+            last,refused_at=max(self.passwords,default=-inf),self.password_refused_at
             if not left or since<RETRY_S:
+                if now-last<LATE_S and last!=refused_at: return
                 self.connection.fail('lock_state',LOCK,'The device is locked','remote_control_locked')
             # Perhaps it was only starting.
-            if now-self.password_refused_at<RENEW_S: self.connection.unread('lock_state',LOCK)
+            if now-refused_at<(REPEAT_S if len(self.passwords)==1 else RENEW_S):
+                self.connection.unread('lock_state',LOCK)
         if not left: return
         self.passwords.append(now)
         try: self.connection.unlock()

@@ -896,10 +896,11 @@ Ein gesperrtes Gerät (`0x0054` = 0) nimmt keine Befehle an. Ist `unlock_passwor
 ersten Befehl; laut SolaX-Dokument sind das vier Ziffern. Zeigt sich das Gerät fünfeinhalb Minuten danach noch gesperrt,
 schaltet sich die Steuerung ab (`remote_control_locked`). Dann stimmt wohl das Passwort nicht. Damit das Gerät den Zugang nicht
 sperrt, versucht es das Plugin mit dem Passwort höchstens dreimal in 15 Minuten, bis das Gerät einen Befehl annimmt. Lehnt das
-Gerät es ausdrücklich ab, liegt zwischen den Versuchen mindestens eine Minute. Bricht bei einem Versuch die Verbindung ab, schickt
-das Plugin das Passwort dabei sofort noch einmal.
-Nach einem Neustart des Wechselrichters ist das Gerät wieder gesperrt, zeigt das aber manchmal verspätet. Deshalb schickt das
-Plugin das Passwort auch dann noch einmal, wenn es einen Befehl außer der Reihe wiederholt.
+Gerät es ausdrücklich ab, folgt der zweite Versuch nach 15 s und der dritte nach einer weiteren Minute. Bricht bei einem Versuch
+die Verbindung ab, schickt das Plugin das Passwort dabei sofort noch einmal.
+Nach einem Neustart des Wechselrichters ist das Gerät wieder gesperrt, zeigt das aber manchmal verspätet; bis dahin kann ein
+Befehl ohne Wirkung bleiben. Deshalb schickt das Plugin das Passwort auch dann noch einmal, wenn es einen Befehl außer der Reihe
+wiederholt.
 Das Passwort steht in keinem Log, in keiner Diagnose und in keinem Formular; die Seite **Schreibbefehle** zeigt nur, dass
 entsperrt wurde.
 
@@ -943,7 +944,8 @@ entsperrt wurde.
   wartet wie oben auf das Ende (`former_command`). Jeder andere Modus gilt sofort als fremd, auch „Eigenverbrauch ohne Netzladen“
   (Modus 6), in dem ein Gerät nach dem Ablauf stehen kann. Dann die Fernsteuerung mit dem Programm beenden, das sie gestartet
   hat, und die Steuerung wieder einschalten. Bleibt Modus 6 stehen, hilft vermutlich ein Neustart des Wechselrichters; am Gerät
-  ist das noch nicht geprüft.
+  ist das noch nicht geprüft. Zeigt das
+  Gerät seine Werte verspätet, kann in dieser Lage auch ein eigener früherer Befehl als fremd gelten.
 - Firmware und Verbund prüft das Plugin vor dem ersten Befehl und immer dann, wenn es das Gerät nach einer Unterbrechung neu
   erkannt hat. Passt etwas nicht mehr, schreibt es nichts; ein laufender Befehl endet von selbst.
 - Ob das Gerät einen Modus angenommen hat, liest das Plugin zurück (`0x0100`). Zeigt das Gerät ihn verspätet, sendet es den Befehl
