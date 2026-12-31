@@ -1,4 +1,5 @@
 """Hager flow: measurements over a local emulator of the energy manager; nothing is ever written."""
+from contextlib import contextmanager
 from datetime import timedelta
 from unittest.mock import Mock
 
@@ -37,12 +38,21 @@ def test_a_reading_has_the_signs_of_the_energiezentrale():
         assert {request[:2] for request in server.requests} == {(0, 3)}
 
 
-def test_without_the_grid_meter_grid_and_house_are_left_to_others():
+@pytest.mark.parametrize('house', [words(600), None])
+def test_without_the_grid_meter_grid_and_house_are_left_to_others(house):
     with hager(grid_meter_enabled=False) as (driver, server):
-        server.values[HOUSE] = [0x8000, 0]
-        assert powers(driver.read({}, NOW)) == {'solar': 3000}
-        assert not driver.provides_site_consumption and driver.connection.problems == {}
-        assert GRID not in {request[2] for request in server.requests}
+        assert powers(driver.read({}, NOW)) == {'solar': 3000} and not driver.provides_site_consumption
+        assert not {GRID, HOUSE} & {request[2] for request in server.requests}
+        # Only an empty battery at night needs the house, to tell it from an empty answer.
+        server.values.update({SOC: [0], BATTERY: words(0), PV: words(0), HOUSE: house})
+        assert driver.read({}, NOW).soc == 0
+        server.values[HOUSE] = words(0)
+        driver.connection.absent.clear()
+        with pytest.raises(DeviceReadError):
+            driver.read({}, NOW)
+        for values in {SOC: [40]}, {SOC: [0], BATTERY: words(-90)}:
+            server.values.update(values)
+            driver.read({}, NOW)
 
 
 @pytest.mark.parametrize('register, value, missing', [
@@ -57,27 +67,32 @@ def test_an_implausible_value_is_missing_and_says_where(register, value, missing
                   **powers(reading)}
         assert {key for key, number in values.items() if number is None} == missing
         assert set(driver.connection.problems) == missing
-        assert {problem['address'] for problem in driver.connection.problems.values()} == {register}
+        assert {(problem['address'], problem['max_age_s']) for problem in driver.connection.problems.values()} == {
+            (register, 45 if register in (PV, GRID) else 120)}
         server.values[register] = usual
         driver.read({}, NOW)
         assert driver.connection.problems == {}
 
 
-@pytest.mark.parametrize('registers', [(0,), (SOC, BATTERY, PV, HOUSE)])
-def test_an_answer_of_only_zeros_is_a_brief_failure(registers):
+@pytest.mark.parametrize('values', [
+    {0: [0] * 32}, {SOC: [0], **dict.fromkeys((BATTERY, PV, GRID, HOUSE), [0, 0])},
+    {SOC: [0], **dict.fromkeys((BATTERY, PV, GRID), [0, 0]), HOUSE: words(-1)}])
+def test_an_answer_of_only_zeros_is_a_brief_failure(values):
     with hager() as (driver, server):
         before = dict(server.values)
-        server.values.update({register: [0] * len(server.values[register]) for register in registers})
+        server.values.update(values)
         with pytest.raises(DeviceReadError):
             driver.read({}, NOW)
         server.values = before
         assert driver.read({}, NOW).soc == 55
 
 
-def test_an_empty_battery_at_night_is_a_reading():
+@pytest.mark.parametrize('house, value', [(words(300), 300), (words(-1), None)])
+def test_an_empty_battery_at_night_is_a_reading(house, value):
     with hager() as (driver, server):
-        server.values.update({SOC: [0], BATTERY: words(0), PV: words(0)})
-        assert driver.read({}, NOW).soc == 0
+        server.values.update({SOC: [0], BATTERY: words(0), PV: words(0), HOUSE: house, GRID: words(300)})
+        reading = driver.read({}, NOW)
+        assert (reading.soc, powers(reading)) == (0, {'solar': 0, 'grid': 300, 'house_total': value})
 
 
 @pytest.mark.parametrize('names', [{'model': 'XEM800'}, {'maker': 'E3/DC'}])
@@ -87,9 +102,11 @@ def test_other_devices_are_not_taken_for_a_hager_flow(names):
     assert caught.value.reason == 'device_identity'
 
 
-def test_the_last_word_about_the_grid_stands_and_only_backup_pauses_the_control():
+@contextmanager
+def controlled():
+    """``look`` after some seconds: whether the control pauses, and the state of the grid it knows."""
     with temporary_project_directory() as directory, hager() as (driver, server):
-        ha = Mock()
+        ha, clock = Mock(), [0]
         config = Configuration({**DEFAULTS, 'wallbox_type': 'none'}, ha, directory)
         # A reading passes the site and its checks on the way to control.
         config.battery = site = DeviceSite(None, [{
@@ -99,23 +116,68 @@ def test_the_last_word_about_the_grid_stands_and_only_backup_pauses_the_control(
         app = Controller(ha, config)
         app.external_eos_polling = True
         app.sync_battery_limits = Mock()
-        seen = []
-        # One look a minute: grid operation lasts, backup without a new word becomes unknown and goes on pausing.
-        for minute, state in enumerate((0, 2, 0, 3, 4, 1, 4, 0, 3, 2, 9)):
-            now = NOW + timedelta(minutes=minute)
-            server.values[BACKUP] = [state]
+
+        def look(seconds=5):
+            clock[0] += seconds
+            now = NOW + timedelta(seconds=clock[0])
             ha.states.return_value = ControllerCase.states(when=now)
-            app.tick(now, minute*60)
-            seen.append((app.backup_paused, supply_view(app.power_supply, now)['state']))
-        assert seen == [(False, 'unsupported'), *[(False, 'grid')]*4, *[(True, 'backup')]*2, *[(True, 'unknown')]*2,
-                        *[(False, 'grid')]*2]
+            app.tick(now, clock[0])
+            return app.backup_paused, supply_view(app.power_supply, now)['state']
+        yield look, server
 
 
-def test_a_backup_state_that_is_refused_later_leaves_the_last_one():
+def test_control_pauses_until_the_device_reports_grid_operation_again():
+    with controlled() as (look, server):
+        seen = []
+        for state in 0, 3, 2, 1, 0, 3, 2, 4, 3, 2:
+            server.values[BACKUP] = [state]
+            seen.append(look(60))
+        assert seen == [
+            *[(False, 'unsupported')]*2, (False, 'grid'), *[(True, 'backup')]*2, (True, 'unknown'), (False, 'grid'),
+            *[(True, 'unknown')]*2, (False, 'grid')]
+
+
+@pytest.mark.parametrize('state', [0, 3, 9])
+def test_a_state_without_a_word_about_the_grid_bridges_two_minutes_and_ends_no_pause(state):
+    with controlled() as (look, server):
+        look()
+        server.values[BACKUP] = [state]
+        assert [look(seconds) for seconds in (60, 55, 5, 60)] == [*[(False, 'grid')]*2, *[(True, 'unknown')]*2]
+        server.values[BACKUP] = [2]
+        assert look() == (False, 'grid')
+
+
+@pytest.mark.parametrize('state, seen', [(1, (True, 'backup')), (4, (True, 'unknown')), (2, (False, 'grid'))])
+def test_the_state_of_the_grid_arrives_although_a_measurement_fails(state, seen):
+    with controlled() as (look, server):
+        look()
+        server.values[BACKUP], server.errors[SOC] = [state], 4
+        assert look() == seen
+
+
+def test_a_measurement_that_fails_is_reported_as_such_during_backup_as_well():
+    with hager() as (driver, server):
+        server.values[BACKUP], server.errors[SOC] = [0], 4
+        with pytest.raises(ModbusError):
+            driver.read({}, NOW)
+        server.values[BACKUP] = [1]
+        for seconds in 5, 60:
+            assert driver.read({}, NOW+timedelta(seconds=seconds)).power_supply.mode == 'backup'
+        assert [(row['code'], row['details']['address']) for row in driver.telemetry_status] == [
+            ('plugin_read_failed', SOC)]
+
+
+@pytest.mark.parametrize('code', [2, 3])
+def test_a_backup_state_that_is_refused_later_gets_no_new_time_and_is_asked_again(code):
     with hager() as (driver, server):
         driver.read({}, NOW)
-        server.errors[BACKUP] = 2
-        assert [driver.read({}, NOW).power_supply.mode for _ in range(2)] == ['grid']*2
+        server.errors[BACKUP] = code
+        later = NOW+timedelta(seconds=60)
+        for _ in range(2):
+            supply = driver.read({}, later).power_supply
+            assert (supply.mode, supply.sample) == ('grid', NOW)
+        server.errors.clear()
+        assert driver.read({}, later).power_supply.sample == later
 
 
 @pytest.mark.parametrize('code', [1, 2, 3])
@@ -128,9 +190,10 @@ def test_a_device_without_the_backup_register_is_asked_once(code):
         assert [request[2] for request in server.requests].count(BACKUP) == 1
 
 
-def test_a_busy_device_is_asked_for_the_backup_state_again():
+@pytest.mark.parametrize('code', [4, 6])
+def test_a_device_with_a_failure_is_asked_for_the_backup_state_again(code):
     with hager() as (driver, server):
-        server.errors[BACKUP] = 6
+        server.errors[BACKUP] = code
         with pytest.raises(ModbusError):
             driver.read({}, NOW)
         server.errors.clear()

@@ -7,12 +7,11 @@ that limits or charges the battery, so the storage cannot be controlled.
 
 If Home Assistant fails, nothing happens to the device.
 """
-from dataclasses import replace
-
-from ._transport.modbus_device import ModbusDevice, connection_fields, refused
+from ._transport.modbus_device import ModbusDevice, connection_fields
 from ._transport.modbus_tcp import ModbusError
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryReading, Measurement, PluginInfo, PowerSupplyReading, bounded, parameters,
+    partial_read_failure,
 )
 
 # The energy manager has this address; the others belong to its wallboxes, storages, meters and relays.
@@ -23,9 +22,13 @@ IDENTITY, IDENTITY_COUNT = 0, 32
 GRID, PV, BATTERY, HOUSE = 4102, 4126, 4138, 4151
 SOC, BACKUP = 4146, 514
 HIGHEST_POWER_W = 1000000
-# Backup power: active, not active. The others tell nothing about the grid: 0 not possible, 3 not available,
-# 4 switching over.
-SUPPLY = {1:'backup',2:'grid'}
+# How old these measurements may get in control, in s; the others 120.
+MAX_AGE_S = {'grid':45,'solar':45}
+# Backup power: active, not active, switching over. The others, 0 not possible and 3 not available, tell nothing about
+# the grid and do not rule out backup operation, so they never renew the last report.
+SUPPLY = {1:'backup',2:'grid',4:'unknown'}
+# Exception codes of a register the device does not have: function, address or number of registers not supported.
+UNSUPPORTED = (1,2,3)
 
 
 class HagerConnection(ModbusDevice):
@@ -47,25 +50,37 @@ class HagerConnection(ModbusDevice):
         high,low=self.holdings(address,2,key)
         value=high<<16 | low
         value=bounded(value-(1<<32) if value>>31 else value,least,HIGHEST_POWER_W)
-        if value is None: self.problem(key,address,2,reason='out_of_range')
+        if value is None: self.problem(key,address,2,MAX_AGE_S.get(key,120),'out_of_range')
         return value
 
     def report_supply(self,now):
-        """Grid or backup operation; None as long as the device has never said it.
-
-        The last word about the grid stands: a state that vanishes would pause the whole control. Backup keeps the time
-        it was last reported and so becomes unknown, which goes on pausing.
-        """
-        try: words=self.optional(self.holdings,BACKUP,1,'backup')
+        """Note grid or backup operation; without a report the last one keeps its time and so becomes unknown."""
+        if BACKUP in self.absent: return
+        try: told=SUPPLY.get(self.holdings(BACKUP,1,'backup')[0])
         except ModbusError as error:
-            if not refused(error): raise
-            # Known only from the maker's table: a device without it keeps its measurements.
-            self.absent.add(BACKUP)
-            self.diagnostics['failure']=words=None
-        told=SUPPLY.get(words[0]) if words is not None else None
+            if error.exception_code not in UNSUPPORTED: raise
+            # Known only from the maker's table: a device without it keeps its measurements. One that has reported it
+            # before has it.
+            if self.supply is None: self.absent.add(BACKUP)
+            self.diagnostics['failure']=told=None
         if told: self.supply=PowerSupplyReading(told,now)
-        elif self.supply is not None and self.supply.mode=='grid': self.supply=replace(self.supply,sample=now)
-        return self.supply
+
+    def measure(self,now):
+        soc=bounded(self.holdings(SOC,1,'battery_soc')[0],0,100)
+        if soc is None: self.problem('battery_soc',SOC,reason='out_of_range')
+        battery=self.power('battery_charge',BATTERY)
+        if battery is None: self.problems['battery_discharge']=self.problems['battery_charge']
+        values={'solar':self.power('solar',PV,0)}
+        if self.grid: values.update(house_total=self.power('house_total',HOUSE,0),grid=self.power('grid',GRID))
+        if not (soc or battery or any(values.values())):
+            # A house always uses some power: without it as well the answers are empty.
+            house=None if self.grid else self.optional(self.holdings,HOUSE,2,'house_total')
+            if self.grid or house is not None and not any(house): self.unread('battery',BATTERY,2)
+        stamp=now if battery is not None else None
+        charge,discharge=(None,None) if battery is None else (max(0,battery),max(0,-battery))
+        measurements={key:Measurement(value,now if value is not None else None) for key,value in values.items()}
+        return BatteryReading(soc,charge,discharge,now if soc is not None else None,stamp,stamp,measurements,
+                              power_supply=self.supply)
 
 
 class HagerModbus(BatteryDriver):
@@ -96,21 +111,14 @@ class HagerModbus(BatteryDriver):
         connection.diagnostics['failure']=None
         connection.problems.clear()
         connection.identity()
-        soc=bounded(connection.holdings(SOC,1,'battery_soc')[0],0,100)
-        if soc is None: connection.problem('battery_soc',SOC,reason='out_of_range')
-        battery=connection.power('battery_charge',BATTERY)
-        if battery is None: connection.problems['battery_discharge']=connection.problems['battery_charge']
-        values={'solar':connection.power('solar',PV,0),'house_total':connection.power('house_total',HOUSE,0)}
-        if not soc and not battery and not any(values.values()): connection.unread('battery',BATTERY,2)
-        if connection.grid: values['grid']=connection.power('grid',GRID)
-        else:
-            del values['house_total']
-            connection.problems.pop('house_total',None)
-        stamp=now if battery is not None else None
-        charge,discharge=(None,None) if battery is None else (max(0,battery),max(0,-battery))
-        measurements={key:Measurement(value,now if value is not None else None) for key,value in values.items()}
-        return BatteryReading(soc,charge,discharge,now if soc is not None else None,stamp,stamp,measurements,
-                              power_supply=connection.report_supply(now))
+        connection.report_supply(now)
+        try: return connection.measure(now)
+        except OSError as error:
+            supply=connection.supply
+            # Control bridges a failed reading with the last one: a report that pauses it must arrive all the same.
+            if supply is None or supply.mode=='grid': raise
+            partial_read_failure(self,error,'battery')
+            return BatteryReading(None,None,None,power_supply=supply)
 
     def _apply(self,command,states):
         """Never reached: the features offer no command."""

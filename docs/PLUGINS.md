@@ -862,10 +862,11 @@ E3/DC passt hier nicht.
 | Notstrombetrieb | 514 |
 
 - Kapazität und höchste Leistungen nennt das Gerät nicht; bitte in der Einrichtung eintragen.
-- Den Notstrombetrieb kennt bisher nur Hagers Tabelle: 1 heißt aktiv, 2 nicht aktiv. Die übrigen Werte
-  sagen nichts über das Netz, dann gilt die letzte Meldung weiter. Ein gemeldeter Notstrombetrieb wird
-  ohne neue Meldung nach zwei Minuten als „unbekannt“ geführt; die Pause bleibt bestehen. Meldet das Gerät
-  ihn nicht, bleiben die anderen Messwerte davon unberührt.
+- Den Notstrombetrieb kennt bisher nur Hagers Tabelle: 1 heißt aktiv, 2 nicht aktiv, 4 Umschalten. Bei 1
+  und 4 pausiert die Steuerung sofort und macht erst nach einer 2 weiter, siehe
+  [Notstrombetrieb erkennen](#notstrombetrieb-erkennen). Die übrigen Werte (0 nicht möglich, 3 nicht
+  verfügbar) sagen nichts über das Netz: Die letzte Meldung gilt dann noch zwei Minuten, danach pausiert
+  die Steuerung. Meldet das Gerät von Anfang an nichts davon, bleiben Messwerte und Steuerung unberührt.
 - Ob das Gerät bei mehreren Speichern die Summe zeigt, ist nicht belegt.
 - Wallboxen, Zähler und Wärmepumpen am Energiemanager liest das Plugin nicht.
 
