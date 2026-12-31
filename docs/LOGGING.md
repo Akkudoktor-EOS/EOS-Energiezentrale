@@ -513,7 +513,8 @@ Begrenzt ein Plugin den Speicher über Einstellungen, die im Gerät stehen bleib
 seinem Namen davor: `settings_assumed`, wenn die gemerkten eigenen Einstellungen nicht mehr lesbar sind und
 die im Gerät jetzt als die eigenen gelten, obwohl eine Begrenzung von früher darin stehen kann; und
 `device_exchanged`, wenn unter der Adresse ein anderes Gerät antwortet und im alten noch Begrenzungen
-stehen können.
+stehen können. Ändert etwas anderes eine Einstellung, mit der das Plugin gerade begrenzt, wird die Steuerung
+mit `forcible_foreign` abgeschaltet.
 
 Das OCPP-Plugin protokolliert nach jeder Verbindung oder jedem Neustart der Wallbox
 das Ergebnis der automatischen Einrichtung als INFO `OCPP charge point setup`
@@ -875,7 +876,8 @@ available"), `scale_invalid` (scale factor outside -10 to +10) or `out_of_range`
 If a plugin limits the storage by settings that stay in the device, there are two warnings with its name in
 front: `settings_assumed` when the remembered settings of the user cannot be read any more and those in the
 device now count as such, although a limit of before may be left among them; and `device_exchanged` when
-another device answers at the address and the former one may still have limits.
+another device answers at the address and the former one may still have limits. If something else changes a
+setting the plugin is limiting with at the moment, control is switched off with `forcible_foreign`.
 
 After every connection or charger reboot, the OCPP plugin logs the result of its
 automatic setup at INFO as `OCPP charge point setup` (stack level, rate unit, remote
