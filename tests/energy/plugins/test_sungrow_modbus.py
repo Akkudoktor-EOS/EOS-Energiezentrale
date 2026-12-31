@@ -1589,9 +1589,51 @@ def test_a_lower_heartbeat_after_a_renewal_with_a_lost_answer_is_no_proof():
         with pytest.raises(ModbusError):
             driver.apply(CHARGE, {})
         server.refused.clear()
-        advance(5)
+        for pause in (5, 45):
+            advance(pause)
+            driver.apply(CHARGE, {})
+        advance(40)
+        assert server.battery == 4000
+        with pytest.raises(GridChargeUnavailable):
+            driver.apply(CHARGE, {})
+        assert server.holdings[13050] == 0
+        advance(plugin.RETRY_S)
+        assert not driver.grid_charge_available
+
+
+def test_a_heartbeat_seen_to_fall_across_an_empty_answer_is_a_proof():
+    with controlled(solar=0) as (driver, server, advance):
+        server.heartbeat = 'stuck'
+        for _ in range(3):
+            driver.apply(CHARGE, {})
+            advance(45 if server.now < 90 else 10)
+        # The device counts from the third heartbeat on. The first answer after it is empty, the next one is the last
+        # that can still prove it.
+        server.heartbeat = True
+        server.holdings[13080] = 0
         driver.apply(CHARGE, {})
-        assert driver.unproven == 50
+        server.holdings[13080] = 50
+        advance(35)
+        driver.apply(CHARGE, {})
+        assert driver.grid_charge_available and server.battery == 4000
+
+
+@pytest.mark.parametrize('answer', [6, 'lost'])
+def test_a_renewal_that_did_not_reach_the_device_is_repeated_before_the_charge_ends(answer):
+    with controlled(solar=0) as (driver, server, advance):
+        driver.apply(CHARGE, {})
+        server.writes.clear()
+        advance(20)
+        server.refused[13080] = answer
+        with pytest.raises(ModbusError):
+            driver.apply(CHARGE, {})
+        server.refused.clear()
+        for _ in range(3):
+            advance(20)
+            assert server.battery == 4000
+            driver.apply(CHARGE, {})
+        # The charge never had to be started again.
+        assert {register for register, _ in server.writes} == {13080}
 
 
 def test_the_time_without_a_proof_does_not_depend_on_how_often_it_is_looked_for():
