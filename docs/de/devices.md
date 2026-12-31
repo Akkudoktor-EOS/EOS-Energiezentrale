@@ -609,6 +609,11 @@ Modbus TCP. Beim Speicher kann sie optional Laden und Entladen begrenzen und, ge
 erlaubt, aus dem Netz laden (kurz an einem Sunny Tripower Smart Energy geprüft).
 [Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#sma-über-modbus-tcp).
 
+Für Hybridwechselrichter von **GoodWe** gibt es eine lokale Anbindung per Modbus TCP. Bei den Reihen ET und
+EH kann sie optional den Akku steuern und, getrennt erlaubt, aus dem Netz laden (bisher nur mit einem
+Geräteemulator geprüft). Vor dem Einschalten lesen, was der Wechselrichter ohne Befehle tut:
+[Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#goodwe-et-und-eh-über-modbus-tcp).
+
 Speicher-/Wechselrichter und Wallboxen werden über versionierte Interfaces und lokale,
 dynamisch erkannte Plugins angebunden. Fronius und NRGkick sind eigene Plugins;
 zusätzlich gibt es für beide Gerätearten **Generic Home Assistant**. Plugin-Name,

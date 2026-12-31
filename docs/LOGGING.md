@@ -250,7 +250,10 @@ wiederholt; `runtime` nennt die Ursache unter `details.reason` mit eigenem Hinwe
 `storage_mode` (Huawei: nicht „Eigenverbrauch maximieren“), `remote_block_unreadable`
 (Deye: Register 1100 liefert `0xFFFF`), `forcible_foreign` (fremde
 erzwungene Ladung/Entladung), `telemetry_missing` (kein gültiger Akkuzustand),
-`device_identity` (anderes Gerät am Anschluss) oder `power_limits_invalid`. Lehnt der
+`device_identity` (anderes Gerät am Anschluss), `control_unsupported` (GoodWe: Baureihe oder
+zweiter Akku, nur lesbar), `fallback_unsafe` (GoodWe: Der Wechselrichter würde sich ohne Befehle
+abschalten), `inverter_stopped` (GoodWe: Er steht oder stand auf „Stopp“) oder
+`power_limits_invalid`. Lehnt der
 Speicher ein von EOS geplantes Netzladen ab, weil „Laden aus dem Netz“ im Wechselrichter
 ausgeschaltet ist (`reason` `grid_charge_disabled`), läuft die Steuerung dagegen weiter:
 Sie hält den Ladestand (Entladesperre, PV-Laden bleibt möglich), und die Warnung
@@ -488,6 +491,14 @@ meldet „nicht verfügbar“), `scale_invalid` (Skalierungsfaktor außerhalb �
 oder `out_of_range` (unplausibler skalierter Wert), dazu Stufe `mppt`, Unit-ID und
 Registeradresse.
 
+Beim GoodWe-Plugin `goodwe_modbus` heißt `sign_conflict`, dass die Richtung einer Leistung anderen
+Angaben des Wechselrichters widerspricht, und `second_battery`, dass zwei Akkus angeschlossen sind.
+Die Warnung `goodwe_modbus inverter_stopped` oder `goodwe_modbus fallback_unsafe` erscheint, wenn der
+Wechselrichter nach der Freigabe abschaltet oder das ohne Befehle täte. Das Plugin hält ihn dann mit
+einem Befehl alle 10 s in Betrieb. Dieselbe Ursache steht als `plugin_operation_failed` mit Stufe
+`after_release` in den Diagnosen. `settings_unconfirmed` mit dieser Stufe heißt, dass der
+Wechselrichter den Eigenverbrauch auch nach drei Wiederholungen nicht anzeigt.
+
 Das OCPP-Plugin protokolliert nach jeder Verbindung oder jedem Neustart der Wallbox
 das Ergebnis der automatischen Einrichtung als INFO `OCPP charge point setup`
 (Profilebene, Einheit, Remote Trigger und geänderte Konfigurationsschlüssel) und warnt,
@@ -700,7 +711,9 @@ If the state of a storage forbids a command, nothing is written and nothing is r
 (Huawei: not "Maximise self-consumption"), `remote_block_unreadable` (Deye: register 1100
 reads `0xFFFF`), `forcible_foreign` (a forced charge/discharge
 from elsewhere), `telemetry_missing` (no valid battery state), `device_identity` (another
-device at the connection) or `power_limits_invalid`. If the storage refuses a grid charge
+device at the connection), `control_unsupported` (GoodWe: series or second battery, can only be
+read), `fallback_unsafe` (GoodWe: without commands the inverter would shut down),
+`inverter_stopped` (GoodWe: it is or was set to "stopped") or `power_limits_invalid`. If the storage refuses a grid charge
 planned by EOS because "Charge from grid" is off in the inverter (`reason`
 `grid_charge_disabled`), control keeps running instead: it holds the state of charge (no
 discharge, PV charging stays possible), and the warning `battery_grid_charge` (ID
@@ -827,6 +840,14 @@ If the `fronius_modbus` plugin lacks an MPPT power, `plugin_measurements_incompl
 names the cause per measurement: `not_implemented` (register reports "not
 available"), `scale_invalid` (scale factor outside -10 to +10) or `out_of_range`
 (implausible scaled value), with stage `mppt`, unit ID and register address.
+
+For the GoodWe plugin `goodwe_modbus`, `sign_conflict` means that the direction of a power
+contradicts other values of the inverter, and `second_battery` that two batteries are connected.
+The warning `goodwe_modbus inverter_stopped` or `goodwe_modbus fallback_unsafe` appears if the
+inverter shuts down after the release or would do so without commands. The plugin then keeps it
+running with a command every 10 s. The same cause is listed as `plugin_operation_failed` with stage
+`after_release` in the diagnostics. `settings_unconfirmed` with this stage means that the inverter does
+not show self-use even after three repetitions.
 
 After every connection or charger reboot, the OCPP plugin logs the result of its
 automatic setup at INFO as `OCPP charge point setup` (stack level, rate unit, remote

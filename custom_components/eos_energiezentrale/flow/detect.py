@@ -71,7 +71,8 @@ INTEGRATIONS = {
     'sma': Integration(STORAGE, 'sma_modbus', True, sure=False),
     'solarman': Integration(STORAGE, None, True),
     'growatt_server': Integration(STORAGE, None, True),
-    'goodwe': Integration(STORAGE, None, True),
+    # Usually reads the inverter over UDP; the plugin needs Modbus TCP, which may be switched off.
+    'goodwe': Integration(STORAGE, 'goodwe_modbus', True, sure=False),
     'sungrow': Integration(STORAGE),
     'deye': Integration(STORAGE),
     # Battery packs: one BMS per pack behind the storage

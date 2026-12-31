@@ -85,6 +85,9 @@ def test_brief_device_failures():
      'notice.runtime_power_limits_invalid'),
     (ModbusError('ess', exception_code=10, reason='ess_service_missing'), 'ess_service_missing',
      'notice.runtime_ess_service_missing'),
+    (ModbusError('identity', reason='control_unsupported'), 'control_unsupported', 'notice.runtime_control_unsupported'),
+    (ModbusError('fallback', reason='fallback_unsafe'), 'fallback_unsafe', 'notice.runtime_fallback_unsafe'),
+    (ModbusError('mode', reason='inverter_stopped'), 'inverter_stopped', 'notice.runtime_inverter_stopped'),
     (ValueError('other'), None, 'notice.runtime'),
 ])
 def test_a_failed_command_names_its_cause_in_diagnostics_and_notice(error, reason, message):
