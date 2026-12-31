@@ -1291,7 +1291,10 @@ sobald das Haus mehr braucht. Bleibt das Feld leer, rechnet EOS mit der halben G
 - Bei der 10 hybrid ist nicht belegt, ob `Pac_total_W` auch PV-Leistung enthält. Passt die Richtung ab
   300 W nicht zu dem, was das Gerät über Laden und Entladen meldet, oder meldet es weder das eine noch das
   andere, fehlt die Akkuleistung (`sign_conflict`).
-- Wiederholt das Gerät 60 s lang denselben Zeitstempel, zählt die Antwort nicht mehr.
+- Wiederholt das Gerät eine Antwort mit demselben Zeitstempel, gelten die Werte als so alt wie beim ersten
+  Mal; nach 60 s zählt die Antwort nicht mehr.
+- Die Einrichtung schlägt die sonnenBatterie als gemeinsamen Netzzähler vor, wenn am Netzanschluss gerade
+  Leistung fließt und Netz-, PV-, Akku- und Hausleistung auf 300 W zusammenpassen.
 
 **Steuerung** (`remote_control`)
 
@@ -1300,14 +1303,18 @@ sobald das Haus mehr braucht. Bleibt das Feld leer, rechnet EOS mit der halben G
 | Volle Leistung | Das Gerät regelt selbst, das Plugin schreibt nichts. |
 | Entladen sperren | Notstromreserve (`EM_USOC`) auf 100 %; PV-Laden bleibt möglich |
 | Ruhen | Sollwert 0 W, spätestens im ersten Regelzyklus nach 8 s wiederholt |
-| Teilgrenze | Der Akku regelt frei, solange er die Grenze einhält. Würde er sie überschreiten, ruht er, mindestens 60 s lang. Die Warnung `rests_above_limit` im Log weist einmal darauf hin. |
+| Teilgrenze | Der Akku regelt frei, solange er die Grenze einhält. Würde er sie überschreiten oder überschreitet er sie, etwa beim Auffüllen seiner Reserve, ruht er, mindestens 60 s lang. Die Warnung `rests_above_limit` im Log weist einmal darauf hin. |
 | Netzladen | Nur mit `grid_charge_supported`: Sollwert der Ladeleistung, ebenso wiederholt. Sonst sperrt die Steuerung stattdessen das Entladen und meldet das. |
 | Freigabe | Eigene Notstromreserve wieder einstellen, danach schreibt das Plugin nichts mehr |
 
 - **Bei einem Ausfall** endet ein Sollwert nach 30 s von selbst. Die volle Notstromreserve bleibt dagegen
   stehen: Der Akku lädt aus PV, entlädt aber nicht. Das Plugin merkt sich deshalb den eigenen Wert, bevor
-  es ihn ändert, und stellt ihn nach einem Neustart wieder ein. Vor dem Entfernen der Energiezentrale
+  es ihn ändert, und stellt ihn nach einem Neustart mit dem ersten Befehl oder der Freigabe wieder ein, außer
+  das Entladen bleibt gesperrt. Vor dem Entfernen der Energiezentrale
   die Steuerung ausschalten und prüfen, dass die Reserve am Gerät wieder stimmt.
+- **Bekannte Grenze:** Stellt jemand das Gerät während eines Netzladens auf „Manuell“ und startet Home
+  Assistant danach neu, weiß das Plugin nichts mehr von diesem Laden. Der Akku kann dann weiterladen, bis
+  jemand das am Gerät beendet.
 - Vor dem ersten Ändern der Reserve sendet das Plugin einen Sollwert von 0 W. Lehnt das Gerät ihn ab
   (virtuelles Kraftwerk), bleibt die Reserve, wie sie ist. Nach diesem Sollwert ruht der Akku bis zu 30 s.
 - Die Reserve ist eine gespeicherte Einstellung. Nach dem Zurückstellen füllt das Plugin sie deshalb
@@ -1315,28 +1322,43 @@ sobald das Haus mehr braucht. Bleibt das Feld leer, rechnet EOS mit der halben G
 - Eine eigene Reserve von 1 bis 4 % nimmt das Gerät nicht an; das Plugin stellt dann 5 % ein.
 - Zeigt das Gerät nach fünf Minuten noch die vorige Reserve, schreibt das Plugin die aktuelle erneut,
   höchstens dreimal. Danach meldet es `settings_unconfirmed`. Solange es das Entladen sperrt, versucht es
-  das alle 6 Stunden wieder, nach dem Zurückstellen nicht mehr. Dieselbe Meldung kommt, wenn sich die
+  das alle 6 Stunden wieder, nach dem Zurückstellen nicht mehr. Zeigt das Gerät die volle Reserve eine
+  Stunde nach dem letzten Schreiben noch, beginnt die Zählung neu. Dieselbe Meldung kommt, wenn sich die
   Reserve nach dem Zurückstellen 30 Minuten lang nicht prüfen lässt.
 - Steht die Reserve schon auf 100 %, ohne dass das Plugin es war, steuert es nicht und meldet
   `backup_reserve_full`. Ändert jemand die Reserve, während das Plugin das Entladen sperrt, gilt der neue
   Wert, und die Steuerung endet mit `forcible_foreign`. Auch die Freigabe überschreibt ihn nicht, ebenso
   wenig nach einem Neustart.
+- **Austausch des Geräts:** Die Schnittstelle nennt keine Seriennummer, das Plugin erkennt einen Austausch
+  unter derselben Adresse deshalb nicht. Die Reserve des neuen Geräts gilt dann als die eigene, außer sie
+  steht auf 100 %: Dann stellt die Freigabe dort den Wert des alten ein. Vor einem Austausch bitte die
+  Steuerung ausschalten.
 - Meldet das Gerät eine Störung (`latestdata`: Zustand der Batterie, des Wechselrichters oder des Geräts),
-  gibt das Plugin keine neuen Befehle; die Steuerung pausiert mit `storage_fault`. Die eigene Reserve
-  stellt es trotzdem zurück.
+  gibt das Plugin keine neuen Befehle; die Steuerung pausiert mit `storage_fault`. Das gilt, bis das Gerät
+  denselben Teil ohne Störung meldet. Nennt ein Gerät, das diese Zustände schon gemeldet hat, fünf Minuten
+  lang keinen mehr, gibt das Plugin ebenfalls keine neuen Befehle (`invalid_response`). Die eigene Reserve
+  stellt es trotzdem zurück. Scheitert diese Abfrage direkt nach einem Neustart, erfährt es eine Störung
+  erst bei der nächsten, bis zu 60 s später.
+- Meldet das Gerät erst unmittelbar vor einem Befehl Notstrom, sendet das Plugin den Befehl nicht. Die
+  Freigabe ist auch dann möglich.
 - Lässt sich ein Netzladen nicht beenden, gelten der nächste Befehl und die Freigabe als fehlgeschlagen,
-  bis das Gerät das Ende bestätigt oder der Sollwert abgelaufen ist (35 s).
-- Füllt das Gerät die Reserve 60 s lang aus dem Netz auf, stellt das Plugin sie zurück und sperrt das
-  Entladen nur noch mit Sollwerten (`reserve_refills` im Log).
+  bis das Gerät das Ende bestätigt oder der Sollwert abgelaufen ist (35 s). Wechselt es dabei in die
+  Betriebsart „Manuell“, gilt der Sollwert unbegrenzt, und das Plugin sendet keinen anderen. Die Freigabe
+  schlägt dann mit `automatic_mode_off` fehl, bis der Akku 35 s lang nicht mehr lädt: Bitte die
+  Betriebsart am Gerät zurückstellen.
+- Füllt das Gerät die Reserve 60 s lang mit mindestens 300 W aus dem Netz auf, auch neben PV, stellt das
+  Plugin sie zurück und sperrt das Entladen nur noch mit Sollwerten (`reserve_refills` im Log).
 - Ob ein Befehl wirkt, prüft das Plugin an der Akkuleistung. Entlädt der Akku trotz Sperre mit mehr als
-  300 W, sendet es nach 60 s erneut und meldet nach 120 s `readback_mismatch`. Dasselbe meldet es, wenn
-  der Akku 120 s lang mehr als 10 % und 100 W über dem Sollwert lädt oder trotz Ruhen mit 300 W.
-- Lädt der Akku beim Netzladen 60 s lang nicht, beendet das Plugin den Versuch. Ab 98 % Ladestand gilt
-  das nur, wenn er dabei entlädt.
-  Danach hält die Steuerung den Ladestand und meldet das. Das Plugin versucht es nach 15 Minuten erneut,
-  nach drei Fehlschlägen in Folge erst nach dem Neuladen der Integration.
+  300 W, sendet es nach 75 s erneut und meldet nach 150 s `readback_mismatch`. Dann füllt es die Reserve
+  nicht mehr, sondern stellt nur noch die eigene wieder ein. Dasselbe meldet es, wenn der Akku 120 s lang
+  mehr als 10 % und 100 W über dem Sollwert lädt oder trotz Ruhen mit mindestens 300 W lädt oder entlädt.
+- Lädt der Akku beim Netzladen 60 s lang nicht, etwa weil er zu kalt ist, beendet das Plugin den Versuch.
+  Ab 98 % Ladestand gilt das nur, wenn er dabei entlädt. Danach hält die Steuerung den Ladestand und
+  meldet das. Das Plugin versucht es nach 15 Minuten erneut, nach drei Fehlschlägen in Folge erst nach
+  sechs Stunden.
 - **Eigene PV-Eingänge** erkennt das Plugin erst bei Tageslicht (ab 300 W PV-Leistung) an der
-  PV-Spannung. Eine 10 hybrid, die nachts eingerichtet wird, kann bis dahin Befehle bekommen.
+  PV-Spannung. Eine 10 hybrid, die nachts eingerichtet wird, kann bis dahin Befehle bekommen. Ihre eigene
+  Reserve stellt die Freigabe danach trotzdem wieder ein.
 - Spitzenkappung und Speichergruppen arbeiten mit wechselnden Teilgrenzen. Sie sind mit diesem Gerät nur
   eingeschränkt sinnvoll, weil es dann oft ruht.
 

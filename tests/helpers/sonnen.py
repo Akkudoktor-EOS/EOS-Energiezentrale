@@ -34,7 +34,8 @@ class Sonnen(ThreadingHTTPServer):
         self.charges = self.obeys = True
         # Seconds until a written reserve is shown, and the former ones shown until then (end, value).
         self.lag, self.shown = 0, []
-        # Path (without /api/v2/) -> 'broken', 'zeros', 'lost' (executed, no answer),
+        # Path (without /api/v2/) -> 'broken', 'zeros', 'lost' (executed, no answer), 'failed' (executed, HTTP 500),
+        # 'differs' (another reserve in the answer),
         # 'silent' (no answer until ``awake``) or an HTTP status.
         self.faults, self.awake = {}, Event()
         # Written reserves that are acknowledged and nevertheless not carried out.
@@ -130,14 +131,15 @@ class Handler(BaseHTTPRequestHandler):
             site.writes.append(('reserve', value))
             if value not in site.ignored:
                 site.write_reserve(value)
-            answer = 200, {'EM_USOC': str(value)}
+            answer = 200, {'EM_USOC': '33' if fault == 'differs' else str(value)}
         elif path == 'configurations':
             answer = 200, {'DE_Software': '1.40.5', 'EM_OperatingMode': str(site.mode),
                            'EM_USOC': str(site.shown_reserve()), 'IC_InverterMaxPower_w': str(site.rated)}
         elif path == 'latestdata':
             answer = 200, {'SetPoint_W': -site.battery, 'ic_status': site.states}
         elif path == 'inverter':
-            answer = 200, {'udc': 359.31, 'upv': site.strings, 'upv1': site.strings, 'upv2': 0}
+            volts = {} if site.strings is None else {'upv': site.strings, 'upv1': site.strings, 'upv2': 0}
+            answer = 200, {'udc': 359.31, **volts}
         elif path == 'status':
             answer = 200, site.status()
             if fault == 'zeros':
@@ -148,6 +150,8 @@ class Handler(BaseHTTPRequestHandler):
         if fault == 'lost':
             self.close_connection = True
             return None
+        if fault == 'failed':
+            return self.reply(500, {'error': 'made-up'})
         return self.reply(*answer)
 
     do_GET = do_POST = do_PUT = handle_request

@@ -22,10 +22,11 @@ from custom_components.eos_energiezentrale.flow.config_logging import configurat
 from custom_components.eos_energiezentrale.flow.device_pages import MODES
 from custom_components.eos_energiezentrale.flow.subentry_flows import ApplianceFlow, InverterFlow, StorageFlow, VehicleFlow
 from custom_components.eos_energiezentrale.flow.validation import validate_options
-from helpers.common import ROOT
+from helpers.common import NOW, ROOT
 from helpers.forms import browser_missing, browser_start, browser_view, form_fields, suggested
 from helpers.homeassistant import HomeAssistantCase
 from helpers.plugins import generic_wallbox
+from helpers.sonnen import sonnen
 
 FLOWS = {'storage': StorageFlow, 'inverter': InverterFlow, 'vehicle': VehicleFlow, 'appliance': ApplianceFlow}
 EOS_CONFIG = 'custom_components.eos_energiezentrale.energy.sdk.http.request'
@@ -739,13 +740,19 @@ class Storages(SubentryCase):
             stored = storage.data['parameters']
             self.assertEqual((stored['api_token'], stored['grid_charge_supported']), (kept, charge))
 
-    async def test_a_sonnenbatterie_that_is_only_shown_needs_no_token(self):
-        flow = self.flow('storage')
-        flow.quick = True
-        await flow.async_step_user({'plugin': 'sonnen_http_v2'})
-        with patch('socket.create_connection'):
-            saved = await flow.async_step_quick({'name': 'Keller', 'capacity_kwh': 10, 'host': '192.0.2.30'})
-        self.assertFalse(saved['data']['parameters']['remote_control'])
+    async def test_a_sonnenbatterie_that_is_only_shown_needs_no_token_and_gives_grid_and_house_power(self):
+        self.hass.config_entries.async_update_entry(self.entry, options={**self.entry.options, 'grid_entity': ''})
+        with sonnen(house=6000) as (_, server):
+            flow = self.flow('storage')
+            flow.quick = True
+            await flow.async_step_user({'maker': 'sonnen'})
+            form = await flow.async_step_address({'host': '127.0.0.1', 'advanced': {'port': server.server_port}})
+            self.assertEqual(form['step_id'], 'quick')
+            saved = await flow.async_step_quick({'name': 'Keller', 'capacity_kwh': 10, 'host': '127.0.0.1'})
+            self.assertFalse(saved['data']['parameters']['remote_control'])
+            self.saved('storage', saved)
+            reading = Configuration(self.options(), Mock(), self.directory).battery.read({}, NOW)
+        self.assertEqual([reading.measurements[key].value for key in ('grid', 'house_total')], [1400, 6000])
 
     def asking_storage(self, control=('password', 'battery_max_charge_w', 'battery_max_discharge_w'), required=True,
                        fields=(), nameplate=None):
