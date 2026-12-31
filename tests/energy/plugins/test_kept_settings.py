@@ -1,5 +1,5 @@
 """Limits that stay in a storage as settings: confirmation, repetition and return, against a made-up device."""
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import replace
 from functools import partial
 from types import SimpleNamespace
@@ -8,7 +8,7 @@ from unittest.mock import patch
 import pytest
 
 from custom_components.eos_energiezentrale.energy.plugins._transport import kept_settings
-from custom_components.eos_energiezentrale.energy.plugins._transport.kept_settings import KeptSettings
+from custom_components.eos_energiezentrale.energy.plugins._transport.kept_settings import REPEATS, KeptSettings
 from custom_components.eos_energiezentrale.energy.sdk import BatteryDriver, PluginInfo
 
 from helpers.common import NOW
@@ -38,13 +38,19 @@ class Limits(KeptSettings):
         self.number = None
 
     def read(self, since):
-        return self.connection.read()
+        if not self.connection.keeps:
+            return self.connection.read()
+        # Like a plugin that uses the same answer for its own checks.
+        if self.connection.cached is None or self.connection.cached[0] < since:
+            self.connection.cached = self.connection.now, self.connection.read()
+        return self.connection.cached[1]
 
     def device(self, since):
         if self.connection.serial == 'read only':
             self.connection.fail('identity', 0, '', 'read_only_device')
         if self.number is None or self.number[0] < since:
             self.number = self.connection.now, self.connection.serial
+            self.connection.asked.append('device')
         return self.number[1]
 
     def write(self, words):
@@ -58,6 +64,7 @@ class Limits(KeptSettings):
 
     def prove(self, since):
         self.connection.proofs += 1
+        self.connection.asked.append('prove')
 
     @property
     def notes(self):
@@ -70,11 +77,15 @@ class Device:
     def __init__(self):
         self.now, self.values, self.writes, self.reads, self.proofs = 1000, dict(OWN), [], 0, 0
         self.diagnostics, self.ignored, self.shown, self.failure = {}, set(), {}, {}
-        self.blocked, self.serial = False, None
+        self.blocked, self.serial, self.keeps, self.cached = False, None, False, None
+        # What was asked before a write, in this order.
+        self.asked = []
 
     def read(self):
         self.reads += 1
+        self.asked.append('read')
         if 'read' in self.failure:
+            self.diagnostics['failure'] = 'settings'
             raise ConnectionError
         return {**self.values, **self.shown}
 
@@ -84,13 +95,19 @@ class Device:
         if failure is not Refused:
             self.values.update({key: word for key, word in words.items() if (key, word) not in self.ignored})
         if failure:
+            self.diagnostics['failure'] = 'settings'
             raise failure
 
     def fail(self, stage, address, message, reason):
+        self.diagnostics['failure'] = 'settings'
         raise Failure(message, stage, address, reason)
 
     def unread(self, stage, address):
         self.fail(stage, address, '', 'invalid_response')
+
+
+def in_order(settings, own):
+    return own[LOW] < own[HIGH]
 
 
 class Failure(OSError):
@@ -159,6 +176,44 @@ def test_settings_that_need_no_write_are_read_as_rarely_as_the_plugin_says():
     with patch.object(Limits, 'MAX_AGE_S', SETTLE), limits() as (settings, device, run):
         run(2*SETTLE, {})
         assert device.reads == 2
+
+
+def test_settings_that_are_only_compared_are_not_read_with_every_measurement():
+    with limits() as (settings, device, run):
+        run(2*SETTLE, BLOCK)
+        device.reads = 0
+        run(10*MINUTE)
+        assert 8 <= device.reads <= 10
+
+
+def test_a_limit_that_vanishes_again_and_again_is_not_written_every_time():
+    with limits() as (settings, device, run):
+        for _ in range(3*REPEATS):
+            run(2*SETTLE, SLOW)
+            device.values = dict(OWN)
+        assert len(device.writes) == 1+REPEATS
+
+
+def test_a_limit_without_an_answer_that_is_shown_after_the_return_is_not_the_users():
+    with limits() as (settings, device, run):
+        device.failure = {RATE: ConnectionResetError}
+        with pytest.raises(ConnectionResetError):
+            limit(settings, SLOW)
+        device.failure = {}
+        settings.give_back()
+        device.shown = {RATE: 70}
+        run(2*MINUTE)
+        assert settings.driver.held_settings['rate'] == 50
+
+
+def test_after_a_restart_the_mark_ends_with_the_own_settings_although_their_return_was_refused():
+    with limits() as (settings, device, run):
+        run(MINUTE, SLOW)
+        settings, device.values, device.failure = restarted(settings), dict(OWN), {LOW: Refused, RATE: Refused}
+        with pytest.raises(Refused):
+            settings.give_back()
+        run(SETTLE+MINUTE, settings=settings)
+        assert settings.driver.limits_held is False
 
 
 def test_a_limit_is_repeated_only_by_a_command_a_few_times_and_then_rarely():
@@ -244,8 +299,9 @@ def test_a_repeated_return_goes_on_after_a_setting_that_fails():
         device.ignored = set(OWN.items())
         settings.give_back()
         device.failure = {LOW: ConnectionResetError}
+        device.diagnostics['failure'] = 'solar'
         run(SETTLE)
-        assert device.writes[2:] == [*back, *back]
+        assert device.writes[2:] == [*back, *back] and device.diagnostics['failure'] == 'solar'
 
 
 def test_a_refused_setting_holds_up_no_other_one():
@@ -385,6 +441,157 @@ def test_an_exchanged_device_ends_the_mark_and_is_taken_over_like_a_new_one(capl
         logged = [record.getMessage() for record in caplog.records if record.levelname == 'WARNING'
                   and 'device_exchanged' in record.getMessage()]
         assert len(logged) == 1 and '12345' not in logged[0] and '67890' not in logged[0]
+
+
+def test_a_return_is_not_repeated_to_a_device_exchanged_since_its_number_was_read():
+    with limits() as (settings, device, run):
+        device.serial = 1
+        run(MINUTE, BLOCK)
+        device.ignored = {(LOW, 10), (HIGH, 20)}
+        settings.give_back()
+        device.failure = {'read': True}
+        run(SETTLE+10)
+        # The other one has the same limits, but they are those of its user.
+        device.failure, device.serial = {}, 2
+        device.writes.clear()
+        run(SETTLE)
+        assert not device.writes and settings.driver.limits_held is True
+
+
+@pytest.mark.parametrize('call', ['command', 'release'])
+def test_another_device_is_noticed_although_the_remembered_settings_are_incomplete(caplog, call):
+    with limits() as (settings, device, run):
+        device.serial = 1
+        run(MINUTE, SLOW)
+        settings.driver.held_settings = {'low': 10, 'device': 1}
+        settings, device.serial, device.values = restarted(settings), 2, dict(OWN)
+        device.writes.clear()
+        start = device.now
+        while not device.writes and device.now < start+4*SETTLE:
+            device.now += 10
+            with suppress(Failure):
+                limit(settings, SLOW) if call == 'command' else settings.give_back()
+        if call == 'command':
+            assert device.now-start >= SETTLE and settings.driver.held_settings == {
+                'low': 10, 'high': 20, 'rate': 50, 'device': 2}
+        else:
+            assert not device.writes and settings.driver.limits_held is False
+        assert device.proofs == 1+(call == 'command') and 'settings_assumed' not in caplog.text
+
+
+def test_settings_are_not_taken_for_the_users_after_a_look_at_the_device_before_it():
+    with limits() as (settings, device, run):
+        device.serial = 1
+        run(MINUTE, SLOW)
+        settings.driver.held_settings = {'low': 10, 'device': 1}
+        settings.device(device.now)
+        device.now, device.serial, device.values = device.now+10, 2, dict(OWN)
+        with pytest.raises(Failure) as caught:
+            limit(settings, SLOW)
+        assert caught.value.reason == 'device_identity' and len(device.writes) == 1
+
+
+@pytest.mark.parametrize('carried_out', [False, True])
+@pytest.mark.parametrize('call', ['command', 'release'])
+def test_a_value_without_an_answer_is_sent_a_few_times_and_then_the_device_decides(call, carried_out):
+    with limits() as (settings, device, run):
+        if call == 'release':
+            run(MINUTE, SLOW)
+        device.failure = {RATE: ConnectionResetError}
+        device.ignored = set() if carried_out else {(RATE, 50), (RATE, 70)}
+        device.writes.clear()
+        cause = None
+        for _ in range(0, 2*3600, 10):
+            device.now += 10
+            settings.confirm(NOW)
+            try:
+                limit(settings, SLOW) if call == 'command' else settings.give_back()
+                cause = None
+            except ConnectionResetError as error:
+                cause = error
+        # Without an effect a few more series, each after the device had time to show it.
+        assert len(device.writes) == (REPEATS if carried_out else REPEATS*(1+REPEATS))
+        assert (cause is None) is carried_out
+        assert settings.notes == ([] if carried_out else ['settings_unconfirmed'])
+        assert settings.driver.limits_held is (call == 'command' or not carried_out)
+
+
+def test_a_setting_missing_in_an_answer_confirms_nothing():
+    with limits() as (settings, device, run):
+        run(MINUTE, SLOW)
+        device.ignored = {(RATE, 50)}
+        settings.give_back()
+        device.read = lambda: {LOW: 10, HIGH: 20}
+        run(2*SETTLE)
+        assert settings.driver.limits_held is True and device.values[RATE] == 70
+        with pytest.raises(Failure) as caught:
+            limit(settings, {})
+        assert caught.value.reason == 'invalid_response'
+
+
+@pytest.mark.parametrize('keeps', [False, True])
+def test_a_value_the_user_has_set_since_an_earlier_look_is_the_own_one(keeps):
+    with limits() as (settings, device, run):
+        device.keeps = keeps
+        settings.read(device.now)
+        device.now += 30
+        device.values[RATE] = 40
+        limit(settings, SLOW)
+        assert settings.driver.held_settings['rate'] == 40
+
+
+def test_what_a_check_has_read_for_the_same_command_is_not_asked_again():
+    with limits() as (settings, device, run):
+        device.keeps = True
+        run(MINUTE, {})
+        device.reads = 0
+
+        def check(since):
+            settings.read(since)
+            device.now += 1
+        settings.command(check, lambda own: {**own, **SLOW})
+        assert device.reads == 1 and device.writes == [SLOW]
+
+
+def test_a_value_that_arrives_with_a_later_try_has_its_own_time_to_be_shown():
+    with limits() as (settings, device, run):
+        run(MINUTE, SLOW)
+        device.failure, device.ignored = {RATE: ConnectionResetError}, {(RATE, 50)}
+        for wait in 140, 140:
+            with pytest.raises(ConnectionResetError):
+                settings.give_back()
+            run(wait)
+        device.failure, device.ignored, device.shown = {}, set(), {RATE: 70}
+        settings.give_back()
+        run(SETTLE-10)
+        assert len(device.writes) == 4
+        device.shown = {}
+        run(20)
+        assert settings.driver.limits_held is False
+
+
+def test_the_deadline_of_a_value_without_an_answer_begins_with_the_first_try():
+    with limits() as (settings, device, run):
+        run(MINUTE, SLOW)
+        device.failure = {RATE: ConnectionResetError}
+        for wait in 200, SETTLE-190:
+            with pytest.raises(ConnectionResetError):
+                settings.give_back()
+            run(wait)
+        assert settings.driver.limits_held is False
+
+
+def test_a_limit_the_battery_passes_is_sent_once_more_although_earlier_tries_had_no_answer():
+    with limits() as (settings, device, run):
+        device.failure = {RATE: ConnectionResetError}
+        for _ in range(REPEATS-1):
+            with pytest.raises(ConnectionResetError):
+                limit(settings, SLOW)
+        device.failure = {}
+        limit(settings, SLOW)
+        settings.watch(True)
+        run(80, SLOW)
+        assert len(device.writes) == REPEATS+1
 
 
 def test_a_device_that_must_not_be_written_to_is_not_taken_over():
@@ -583,7 +790,7 @@ def test_a_write_without_an_answer_may_have_been_carried_out(waited):
         with pytest.raises(ConnectionError):
             limit(settings, BLOCK)
         run(waited)
-        assert settings.limit(LOW) is None and not settings.returned()
+        assert settings.limit(LOW) == (80 if waited else None) and not settings.returned()
         device.failure, device.values[LOW] = {}, 40
         run(70)
         with pytest.raises(Failure) as failure:
@@ -655,6 +862,80 @@ def test_a_block_left_behind_does_not_become_the_users_own_setting():
         assert settings.driver.held_settings['rate'] == 40 and device.writes == [BLOCK]
 
 
+@pytest.mark.parametrize('held', [False, True])
+def test_a_limit_is_decided_after_the_device_has_been_asked_everything(held):
+    with limits() as (settings, device, run):
+        run(MINUTE, BLOCK if held else {})
+        device.now += 5
+        device.asked.clear()
+
+        def want(own):
+            device.asked.append('want')
+            return {**own, RATE: 70}
+        settings.command(lambda since: device.asked.append('check'), want)
+        assert device.asked == ['check', 'want', 'check', *(
+            ['device', 'read'] if held else ['read', 'prove', 'device']), 'want'] and RATE in device.writes[-1]
+
+
+@patch.object(Limits, 'valid', in_order)
+@pytest.mark.parametrize('own', [{'low': 20, 'high': 20, 'rate': 50}, {'low': 30, 'high': 20, 'rate': 50}])
+def test_remembered_settings_that_cannot_be_true_together_are_not_given_back(own):
+    with limits() as (settings, device, run):
+        run(MINUTE, SLOW)
+        settings.driver.held_settings = own
+        settings = restarted(settings)
+        with pytest.raises(Failure) as caught:
+            settings.give_back()
+        assert caught.value.reason == 'battery_settings_invalid' and len(device.writes) == 1
+        assert settings.driver.limits_held is True
+        run(MINUTE, {RATE: 90}, settings=settings)
+        assert settings.driver.held_settings == {'low': 10, 'high': 20, 'rate': 70}
+
+
+@patch.object(Limits, 'valid', in_order)
+@pytest.mark.parametrize('call', ['command', 'release'])
+def test_a_change_of_the_user_that_does_not_fit_the_remembered_settings_is_reported_and_nothing_written(call):
+    with limits() as (settings, device, run):
+        run(2*SETTLE, {LOW: 70})
+        device.values[HIGH] = 5
+        device.writes.clear()
+        device.now += MINUTE
+        with pytest.raises(Failure) as caught:
+            limit(settings, BLOCK) if call == 'command' else settings.give_back()
+        assert caught.value.reason == 'battery_settings_invalid' and not device.writes
+        # What the device shows does not fit either: it is not taken for the user's.
+        settings = restarted(settings)
+        with pytest.raises(Failure) as caught:
+            limit(settings, {})
+        assert caught.value.reason == 'battery_settings_invalid' and settings.driver.limits_held is True
+        device.values = {**OWN, HIGH: 40}
+        run(MINUTE, BLOCK, settings=settings)
+        assert settings.driver.held_settings == {'low': 10, 'high': 40, 'rate': 50}
+
+
+@patch.object(Limits, 'valid', in_order)
+def test_a_return_that_does_not_fit_a_change_of_the_user_any_more_is_not_repeated_but_reported():
+    with limits() as (settings, device, run):
+        run(2*SETTLE, {LOW: 80})
+        device.ignored = {(LOW, 10)}
+        settings.give_back()
+        device.values[HIGH] = 5
+        device.writes.clear()
+        run(8*SETTLE)
+        assert not device.writes and settings.notes == ['settings_unconfirmed'] and settings.driver.limits_held is True
+
+
+@patch.object(Limits, 'valid', in_order)
+def test_settings_of_the_user_that_do_not_fit_together_are_not_limited():
+    with limits() as (settings, device, run):
+        device.values[HIGH] = 5
+        with pytest.raises(Failure) as caught:
+            run(10, SLOW)
+        assert caught.value.reason == 'battery_settings_invalid' and not device.writes
+        settings.give_back()
+        assert settings.driver.limits_held is False
+
+
 def test_a_limit_the_device_could_not_show_is_not_written():
     with limits() as (settings, device, run):
         with pytest.raises(Failure) as failure:
@@ -671,9 +952,10 @@ def test_settings_that_cannot_be_read_are_reported_after_half_an_hour(returned, 
         if returned:
             settings.give_back()
         vars(device).update(failure)
-        device.diagnostics['failure'] = 'made up'
+        # That of the measurements, which this one does not replace.
+        device.diagnostics['failure'] = 'solar'
         run(1700)
-        assert settings.notes == [] and device.diagnostics['failure'] is None
+        assert settings.notes == [] and device.diagnostics['failure'] == 'solar'
         run(200)
         assert settings.notes == ['settings_unconfirmed'] and settings.driver.limits_held
         device.failure, device.shown = {}, {}
