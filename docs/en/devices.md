@@ -528,6 +528,10 @@ discharging and limit charging; for that it needs a user of the web interface wi
 emulator).
 [Requirements, measurements and control](../PLUGINS.md#ingeteam-ingecon-sun-storage-1play-über-modbus-tcp) (German).
 
+For **Sungrow** hybrid inverters (SH, MG) there is a local connection over Modbus TCP. It can optionally limit charging and discharging and, with
+separate permission, charge from the grid (so far only checked with a device emulator).
+[Requirements, measurements and control](../PLUGINS.md#sungrow-hybridwechselrichter-über-modbus-tcp) (German).
+
 Batteries, inverters and wallboxes are connected through versioned interfaces and local plugins that are detected dynamically. Fronius and NRGkick
 are plugins of their own; in addition there is **Generic Home Assistant** for both device types. Plugin name, capabilities (e.g. phase switching)
 and configuration fields come from the plugin.

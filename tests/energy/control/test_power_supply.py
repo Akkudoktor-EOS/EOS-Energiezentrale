@@ -101,7 +101,7 @@ def test_configured_status_supports_inversion_and_unavailable_is_not_grid_operat
     assert configured_supply(options, states, NOW).mode == 'grid'
     for value in ('unavailable', 'unknown', 'unexpected', None):
         states[options['backup_mode_entity']]['state'] = value
-        assert configured_supply(options, states, NOW).mode == 'unknown'
+        assert configured_supply(options, states, NOW) == PowerSupplyReading('unknown', None)
 
 
 @pytest.mark.parametrize('changes', [
@@ -194,7 +194,8 @@ def test_fronius_modbus_keeps_power_readings_when_solar_api_fails(caplog):
 def test_victron_explicit_island_source_is_separate_from_generator_and_missing_data(source, expected):
     with gx(control_enabled=False) as (driver, server, _):
         server.registers[826] = source
-        assert driver.read({}, NOW).power_supply.mode == expected
+        # A source that proves neither is no report: it is bridged like a failed read.
+        assert driver.read({}, NOW).power_supply == PowerSupplyReading(expected, NOW if expected != 'unknown' else None)
         assert not server.writes
 
 
@@ -205,6 +206,30 @@ def test_storage_groups_require_agreement_or_an_explicit_common_grid_source():
     assert aggregate_supply([(False,backup),(False,grid)]).mode == 'unknown'
     assert aggregate_supply([(False,backup),(False,None)]).mode == 'unknown'
     assert aggregate_supply([(True,grid),(False,backup)]).mode == 'grid'
+
+
+def test_a_storage_that_reports_no_status_does_not_contradict_the_grid_the_others_confirm():
+    mute = BatteryReading(50, 0, 1000)
+    grid, unsure = (replace(mute, power_supply=PowerSupplyReading(mode, NOW)) for mode in ('grid', 'unknown'))
+    assert aggregate_supply([(False,grid),(False,mute)]) == PowerSupplyReading('grid', NOW)
+    assert aggregate_supply([(False,grid),(True,mute)]).mode == 'grid'
+    assert aggregate_supply([(False,grid),(False,unsure),(False,mute)]).mode == 'unknown'
+    assert aggregate_supply([(False,replace(mute, power_supply=PowerSupplyReading('grid', None))),(False,mute)]).mode == 'unknown'
+    assert aggregate_supply([(False,mute),(False,mute)]) is None
+    # One that failed to answer is no storage without a status.
+    assert aggregate_supply([(False,grid),(False,None)]) == PowerSupplyReading('unknown', None)
+    assert aggregate_supply([(False,grid),(True,None)]) == PowerSupplyReading('unknown', None)
+
+
+def test_backup_reported_by_one_storage_of_a_group_is_no_failed_read():
+    later = NOW + timedelta(seconds=5)
+    mute = BatteryReading(50, 0, 1000)
+    grid, backup, failed = (replace(mute, power_supply=PowerSupplyReading(mode, stamp)) for mode, stamp in (
+        ('grid', NOW), ('backup', later), ('unknown', None)))
+    for others in ([mute], [grid], [mute, failed], [None]):
+        readings = [(False,backup), *((False,row) for row in others)]
+        # With the time of the report: a failed read, bridged for a while, has none.
+        assert aggregate_supply(readings) == PowerSupplyReading('unknown', later)
 
 
 def test_controller_exposes_backup_even_when_control_is_off_and_never_falls_back_from_explicit_source():

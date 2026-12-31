@@ -614,6 +614,11 @@ Für den **Ingeteam INGECON SUN STORAGE 1Play** gibt es eine lokale Anbindung pe
 Benutzer der Weboberfläche mit Installateur-Rechten (bisher nur mit einem Geräteemulator geprüft).
 [Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#ingeteam-ingecon-sun-storage-1play-über-modbus-tcp).
 
+Für **Sungrow**-Hybridwechselrichter (SH, MG) gibt es eine lokale Anbindung per Modbus TCP. Sie
+kann optional Laden und Entladen begrenzen und, getrennt erlaubt, aus dem Netz laden (bisher
+nur mit einem Geräteemulator geprüft).
+[Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#sungrow-hybridwechselrichter-über-modbus-tcp).
+
 Speicher-/Wechselrichter und Wallboxen werden über versionierte Interfaces und lokale,
 dynamisch erkannte Plugins angebunden. Fronius und NRGkick sind eigene Plugins;
 zusätzlich gibt es für beide Gerätearten **Generic Home Assistant**. Plugin-Name,
