@@ -231,7 +231,7 @@ class SolarMaxModbus(BatteryDriver):
             self.connection.fail(SETTINGS[LIFE_SIGN],LIFE_SIGN,'The storage is driven by another control',
                                  'forcible_foreign')
 
-    def _rest(self,life):
+    def _rest(self,power,life):
         """Keep the battery at 0 W, or go on doing so with the next life sign."""
         connection,now=self.connection,monotonic()
         # After a longer break it is no wonder that the life sign is gone.
@@ -239,18 +239,20 @@ class SolarMaxModbus(BatteryDriver):
         if self.lapses>=LAPSES:
             connection.fail(SETTINGS[LIFE_SIGN],LIFE_SIGN,'The storage does not go on resting','readback_mismatch')
         if not self.limits_held: self.hold_limits(True,{})
-        if not life:
-            # Whatever was read: a life sign puts the power that is set into effect, so set 0 before.
+        if not life and (not self.resting or any(power)):
+            # A life sign puts the power that is set into effect, so set 0 before, also when 0 was read: that may be an
+            # empty answer. During a rest it is still set, and a late life sign no reason to write it again.
             for address in (SETPOINT,SETPOINT+1): connection.write(address,[0],SETTINGS[address])
         self.sent=LIFE[(life or self.sent)==LIFE[0]]
         connection.write(LIFE_SIGN,[self.sent],SETTINGS[LIFE_SIGN])
         self.resting,self.sent_at,self.refused_at=True,now,None
 
-    def _regulate_itself(self,life,command):
+    def _regulate_itself(self,power,life,command):
         now=monotonic()
         # The control counts on a discharge it allows in full, so only the other commands wait.
         waits=command.mode=='block_discharge' or command.discharge_w<self.most[1]-STEP_W
-        if waits and self.resting and self.ended_at is not None and now-self.ended_at<CHANGE_S: return self._rest(life)
+        if waits and self.resting and self.ended_at is not None and now-self.ended_at<CHANGE_S:
+            return self._rest(power,life)
         self._end(life)
         if self.resting: self.ended_at=now
         self.resting=False
@@ -297,10 +299,10 @@ class SolarMaxModbus(BatteryDriver):
         # Without anything to write an empty answer does no harm.
         power,life=connection.settings(not fits or self.limits_held is not False)
         self._check_foreign(power,life)
+        if fits: return self._regulate_itself(power,life,command)
         if self.moving_since is not None and monotonic()-self.moving_since>=EFFECT_S:
             connection.fail(SETTINGS[SETPOINT],SETPOINT,'The battery does not rest','readback_mismatch',2)
-        if fits: self._regulate_itself(life,command)
-        else: self._rest(life)
+        self._rest(power,life)
 
     @plugin_operation('release')
     def _release(self,states):

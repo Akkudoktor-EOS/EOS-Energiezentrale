@@ -492,6 +492,25 @@ def test_a_storage_that_waits_too_briefly_for_the_next_life_sign_is_reported(cyc
             assert rig.send(HOLD)
 
 
+def test_a_life_sign_that_came_too_late_does_not_write_the_power_again():
+    with controlled(need=600, patience=10) as rig:
+        rig.send(HOLD)
+        for seconds in [5, 5, 11] * 20:
+            rig.wait(1, HOLD, step=seconds)
+        assert rig.server.battery == 0 and [value for _, value in rig.server.writes[:2]] == [0, 0]
+        assert {register for register, _ in rig.server.writes[2:]} == {LIFE_SIGN}
+        # Unless something else has set one in the meantime.
+        rig.server.tick(11)
+        rig.server.set(SETPOINT + 1, 700)
+        assert rig.send(HOLD)[:2] == FIRST[:2]
+        # That also counts for a rest that only goes on because it may not end yet.
+        rig.wait(5, HOLD)
+        assert rig.send(needing(-1000)) == FREED and rig.send(needing(500))[:2] == FIRST[:2]
+        rig.server.tick(11)
+        rig.server.set(SETPOINT + 1, 700)
+        assert rig.send(needing(-1000))[:2] == FIRST[:2]
+
+
 def test_a_rest_that_was_ended_on_purpose_does_not_count_against_the_storage():
     with controlled() as rig:
         for _ in range(20):
@@ -526,6 +545,14 @@ def test_a_battery_that_does_not_rest_is_reported(power, reported):
         rig.release()
         rig.wait(600)
         assert rig.send(HOLD)
+
+
+def test_the_end_of_a_rest_does_not_fail_because_the_battery_does_not_rest():
+    with controlled(need=600) as rig:
+        rig.send(HOLD)
+        rig.server.forced = 1000
+        rig.wait(plugin.EFFECT_S + 60)
+        assert rig.send(FREE) == FREED
 
 
 def test_a_value_that_is_missing_once_does_not_hide_a_battery_that_does_not_rest():
