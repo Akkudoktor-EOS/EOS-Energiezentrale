@@ -3,11 +3,13 @@
 The EnergyManager lists all devices it knows at ``/rest/kiwigrid/wizard/devices``. A MyReserve with a LAN port or a
 Power Gateway answers at port 8080 with its own values. Both send JSON over HTTP and ask for no password. SOLARWATT has
 published neither interface; paths, fields and signs are those of evcc (MIT), https://github.com/evcc-io/evcc,
-solarwatt-energymanager-py (MIT), https://github.com/Mas2112/solarwatt-energymanager-py, and ha-solarwatt-pdg (MIT),
-https://github.com/gregor-autischer/ha-solarwatt-pdg.
+solarwatt-energymanager-py (MIT) with the answers of five managers,
+https://github.com/Mas2112/solarwatt-energymanager-py, and ha-solarwatt-pdg (MIT),
+https://github.com/gregor-autischer/ha-solarwatt-pdg. A battery that only has the class of a MyReserve:
+https://community.home-assistant.io/t/restful-sensor-parse-incoming-data-array/630664.
 
 No local command is known for these storages, so they cannot be controlled. The Vision three is a renamed FoxESS H3
-Smart and belongs to that plugin. The Manager flex and the Manager rail have another interface.
+Smart and is not read here. The Manager flex and the Manager rail have another interface.
 
 If Home Assistant fails, nothing happens to the device.
 """
@@ -15,15 +17,14 @@ from http.client import HTTPException
 import ipaddress
 import json
 from math import inf
-from operator import sub
 from time import monotonic
 from urllib.error import HTTPError
 from urllib.request import ProxyHandler, Request, build_opener
 
 from ._transport.modbus_tcp import checked_host
 from ..sdk import (
-    BatteryDriver, BatteryFeatures, BatteryReading, DeviceReadError, HardwareAPIError, Measurement, NoRedirect,
-    PluginField, PluginInfo, PluginParameterError, RequestDeadline, bounded, number, parameters,
+    BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, DeviceReadError, HardwareAPIError, Measurement,
+    NoRedirect, PluginField, PluginInfo, PluginParameterError, RequestDeadline, bounded, number, parameters,
 )
 from ..sdk.issues import TRANSIENT_HTTP_STATUSES
 from ..sdk.measurements import SOURCES
@@ -32,12 +33,13 @@ from ..sdk.measurements import SOURCES
 TIMEOUT_S, DEADLINE_S, MAX_ANSWER = 8, 10, 4*1024*1024
 # The device is asked no more often; within that time the last reading or failure stands.
 PAUSE_S = 10
-# Plausible values. Small negative PV powers are noise of the measurement.
+# Plausible values. Small negative PV powers are noise of the measurement; a house power that is reported as well
+# differs by no more from the others.
 MAX_W, NOISE_W = 100000, 100
 RANGES = {'battery_soc': (0, 100), 'battery': (-MAX_W, MAX_W), 'solar': (-NOISE_W, MAX_W), 'grid': (-MAX_W, MAX_W)}
-# Devices of the EnergyManager: the whole site, and the converter of a battery.
-SITE = 'com.kiwigrid.devices.location.Location'
-CONVERTER = 'com.kiwigrid.devices.batteryconverter.BatteryConverter'
+# Classes of the EnergyManager's devices: the whole site, and a battery, which usually has both.
+SITE = ('com.kiwigrid.devices.location.Location',)
+BATTERY = 'com.kiwigrid.devices.batteryconverter.BatteryConverter', 'com.kiwigrid.devices.solarwatt.MyReserve'
 
 
 class SolarwattError(HardwareAPIError):
@@ -64,6 +66,11 @@ def combined(function, *parts):
     return None if None in parts else function(*parts)
 
 
+def difference(plus, minus):
+    """A power out of one value for each direction; infinite, and so implausible, when one of them cannot be right."""
+    return inf if None in (bounded(plus, 0, MAX_W), bounded(minus, 0, MAX_W)) else plus-minus
+
+
 class SolarwattHTTP(BatteryDriver):
     """What both devices have in common; ``values`` reads the answer of the one device."""
     path = ''
@@ -87,7 +94,8 @@ class SolarwattHTTP(BatteryDriver):
         self.device_key = f'solarwatt:{host}:{int(port)}'
         self.measured = ('solar', *(('grid',) if values['grid_meter_enabled'] else ()))
         self.measurement_keys = (*BatteryDriver.measurement_keys, *self.measured)
-        self.opener = build_opener(ProxyHandler({}), NoRedirect())
+        # Made by the first request: it loads certificates, which must not hold up Home Assistant.
+        self.opener = None
         self.deadline = RequestDeadline('eos-solarwatt-request')
         self.known = False
         self.ask_at = -inf
@@ -95,7 +103,9 @@ class SolarwattHTTP(BatteryDriver):
         self._source_problems = {}
 
     def values(self, answer):
-        """The values of ``RANGES`` in an answer, None for a missing one; or None for the answer of another device."""
+        """The values of ``RANGES`` in an answer, None for a missing one, and the house power if it is reported.
+
+        None for the answer of another device."""
         raise NotImplementedError
 
     def _ask(self):
@@ -103,6 +113,7 @@ class SolarwattHTTP(BatteryDriver):
         request = Request(self.url, headers={'Accept': 'application/json'})
 
         def exchange():
+            self.opener = self.opener or build_opener(ProxyHandler({}), NoRedirect())
             with self.opener.open(request, timeout=TIMEOUT_S) as response:
                 return response.read(MAX_ANSWER+1)
         try:
@@ -119,6 +130,16 @@ class SolarwattHTTP(BatteryDriver):
         except ValueError:
             return None
 
+    def nameplate(self):
+        """Whether the device measures the grid; size and powers of the battery it does not tell."""
+        sent, power = self._plausible()
+        grid, house = power['grid'], sent.get('house')
+        # Exactly 0 W may also be a device without a meter, and a house power that is reported has to match.
+        matches = house is None or combined(
+            lambda solar, battery: abs(solar+grid-battery-house) <= NOISE_W, power['solar'], power['battery'])
+        measured = 'grid' in self.measured and grid and matches
+        return BatteryNameplate(hybrid=True, grid_meter=True if measured else None)
+
     def _read(self, states, now):
         clock = monotonic()
         if clock >= self.ask_at:
@@ -132,18 +153,23 @@ class SolarwattHTTP(BatteryDriver):
             raise self.failure.with_traceback(None)
         return self.last
 
-    def _reading(self, now):
-        self._source_problems = {}
+    def _plausible(self):
+        """The values the device has sent, and those of them that can be right."""
         sent = self.values(self._ask())
         if sent is None:
             if self.known:
                 raise SolarwattReadError('Unexpected answer of the SOLARWATT device', 'invalid_response')
             raise SolarwattError(f'Expected a {self.info.name}', 'device_identity')
         self.known = True
-        plausible = {key: bounded(value, *RANGES[key]) for key, value in sent.items()}
+        plausible = {key: bounded(sent[key], *limits) for key, limits in RANGES.items()}
         # Nothing but zeros is the answer of a device without its measurements.
         if not any(plausible.values()):
             raise SolarwattReadError('Empty answer of the SOLARWATT device', 'invalid_response')
+        return sent, plausible
+
+    def _reading(self, now):
+        self._source_problems = {}
+        sent, plausible = self._plausible()
         for key in ('battery_soc', 'battery', *self.measured):
             if plausible[key] is None:
                 for source in ('battery_charge', 'battery_discharge') if key == 'battery' else (key,):
@@ -182,20 +208,26 @@ class SolarwattManager(SolarwattHTTP):
         if not isinstance(items, list):
             return None
 
-        def tags(kind):
-            """The values of all devices of a kind."""
-            return [section(item, 'tagValues') for item in items if isinstance(item, dict) and any(
-                isinstance(model, dict) and model.get('deviceClass') == kind
-                for model in item.get('deviceModel') or ())]
+        def tags(classes):
+            """The values of every device with one of these classes."""
+            found = []
+            for item in items:
+                models = item.get('deviceModel') if isinstance(item, dict) else None
+                if not isinstance(models, (list, type(None))):
+                    raise SolarwattReadError('Unexpected answer of the SOLARWATT device', 'invalid_response')
+                if any(isinstance(model, dict) and model.get('deviceClass') in classes for model in models or ()):
+                    found.append(section(item, 'tagValues'))
+            return found
 
         def value(device, tag):
             return number(section(device, tag).get('value'))
         site = next(iter(tags(SITE)), {})
-        levels = [bounded(value(device, 'StateOfCharge'), 0, 100) for device in tags(CONVERTER)]
+        levels = [bounded(value(device, 'StateOfCharge'), 0, 100) for device in tags(BATTERY)]
         return {'battery_soc': sum(levels)/len(levels) if levels and None not in levels else None,
-                'battery': combined(sub, value(site, 'PowerBuffered'), value(site, 'PowerReleased')),
+                'battery': combined(difference, value(site, 'PowerBuffered'), value(site, 'PowerReleased')),
                 'solar': value(site, 'PowerProduced'),
-                'grid': combined(sub, value(site, 'PowerIn'), value(site, 'PowerOut'))}
+                'grid': combined(difference, value(site, 'PowerIn'), value(site, 'PowerOut')),
+                'house': value(site, 'PowerConsumed')}
 
 
 class SolarwattGateway(SolarwattHTTP):
@@ -213,7 +245,9 @@ class SolarwattGateway(SolarwattHTTP):
         return {'battery_soc': number(state.get('SoC')) if present else None,
                 # The device counts the discharge as positive.
                 'battery': combined(lambda volt, ampere: -volt*ampere, volts, amperes) if present else None,
-                'solar': combined(lambda volt, ampere: volt*ampere, pv_volts, pv_amperes),
+                # Two values below zero are no power.
+                'solar': combined(lambda volt, ampere: inf if max(volt, ampere) < 0 else volt*ampere,
+                                  pv_volts, pv_amperes),
                 'grid': grid}
 
 

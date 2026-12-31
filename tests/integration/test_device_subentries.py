@@ -22,10 +22,11 @@ from custom_components.eos_energiezentrale.flow.config_logging import configurat
 from custom_components.eos_energiezentrale.flow.device_pages import MODES
 from custom_components.eos_energiezentrale.flow.subentry_flows import ApplianceFlow, InverterFlow, StorageFlow, VehicleFlow
 from custom_components.eos_energiezentrale.flow.validation import validate_options
-from helpers.common import ROOT
+from helpers.common import NOW, ROOT
 from helpers.forms import browser_missing, browser_start, browser_view, form_fields, suggested
 from helpers.homeassistant import HomeAssistantCase
 from helpers.plugins import generic_wallbox
+from helpers.solarwatt import solarwatt
 
 FLOWS = {'storage': StorageFlow, 'inverter': InverterFlow, 'vehicle': VehicleFlow, 'appliance': ApplianceFlow}
 EOS_CONFIG = 'custom_components.eos_energiezentrale.energy.sdk.http.request'
@@ -706,20 +707,27 @@ class Storages(SubentryCase):
         self.assertEqual(self.host_of(form), (None, None))
 
     async def test_a_solarwatt_device_is_asked_at_its_own_port_and_the_error_names_both(self):
-        for maker, plugin, port in (('solarwatt', 'solarwatt_manager', 80),
-                                    ('solarwatt_myreserve', 'solarwatt_gateway', 8080)):
-            page = {'name': maker, 'capacity_kwh': 10, 'host': '192.0.2.30'}
+        for maker, plugin, port, measured in (('solarwatt', 'solarwatt_manager', 80, (-400, 3000)),
+                                              ('solarwatt_myreserve', 'solarwatt_gateway', 8080, (2725, 1877))):
+            self.hass.config_entries.async_update_entry(self.entry, options={**self.entry.options, 'grid_entity': ''})
             flow = self.flow('storage')
             flow.quick = True
             form = await flow.async_step_user({'maker': maker})
-            self.assertNotIn('control', form_fields(form))
             with patch('socket.create_connection', side_effect=ConnectionRefusedError) as connect:
-                form = await flow.async_step_quick(page)
+                form = await flow.async_step_address({'host': '192.0.2.30'})
             self.assertEqual(connect.call_args.args[0], ('192.0.2.30', port))
-            self.assertEqual(form['errors'], {'host': 'solarwatt_unanswered'})
-            with patch('socket.create_connection'):
-                saved = await flow.async_step_quick(page)
-            self.assertEqual((saved['type'], saved['data']['plugin']), ('create_entry', plugin))
+            self.assertEqual((form['step_id'], form['errors']), ('address', {'host': 'solarwatt_unanswered'}))
+            with solarwatt(plugin) as (_, server):
+                form = await flow.async_step_address(
+                    {'host': '127.0.0.1', 'advanced': {'port': server.server_address[1]}})
+                self.assertEqual(form['step_id'], 'quick')
+                self.assertNotIn('control', form_fields(form))
+                saved = await flow.async_step_quick({'name': maker, 'capacity_kwh': 10, 'host': '127.0.0.1'})
+                self.assertEqual(saved['data']['plugin'], plugin)
+                subentry = self.saved('storage', saved)
+                reading = Configuration(self.options(), Mock(), self.directory).battery.read({}, NOW)
+            self.assertEqual((reading.measurements['grid'].value, reading.measurements['solar'].value), measured)
+            self.hass.config_entries.async_remove_subentry(self.entry, subentry.subentry_id)
         for language in ('de', 'en', 'es'):
             texts = json.loads((ROOT / f'custom_components/eos_energiezentrale/translations/{language}.json').read_text(
                 encoding='utf-8'))

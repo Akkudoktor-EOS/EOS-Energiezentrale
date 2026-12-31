@@ -3201,7 +3201,7 @@
       "capacity_missing": "Bitte die Größe in kWh eintragen. Sie steht im Datenblatt oder in der App des Herstellers.",
       "inverter_has_storage": "Dieser Wechselrichter hat einen Akku. Lege ihn stattdessen über „Speicher hinzufügen“ an, sonst plant EOS den Akku nicht ein. Willst du nur die PV-Werte, sende die Seite noch einmal ab.",
       "device_unreachable": "Unter dieser Adresse antwortet das Gerät nicht. Stimmt die Adresse, und ist Modbus TCP am Gerät eingeschaltet? Ist es nur gerade aus, sende die Seite noch einmal ab.",
-      "solarwatt_unanswered": "Unter dieser Adresse antwortet kein Gerät von SOLARWATT. Stimmen die Adresse und unter „Erweitert“ der Port? Der EnergyManager antwortet am Port 80, ein MyReserve mit LAN-Anschluss oder Power Gateway an 8080. Ein Vision three gehört zu FoxESS; Manager flex und Manager rail lassen sich hier nicht anbinden. Ist das Gerät nur gerade aus, die Seite noch einmal absenden.",
+      "solarwatt_unanswered": "Unter dieser Adresse antwortet kein Gerät von SOLARWATT. Stimmen die Adresse und unter „Erweitert“ der Port? Der EnergyManager antwortet am Port 80, ein MyReserve mit LAN-Anschluss oder Power Gateway an 8080. Ein Vision three ist ein umbenannter FoxESS H3 Smart und wird hiermit nicht gelesen; Manager flex und Manager rail lassen sich hier nicht anbinden. Ist das Gerät nur gerade aus, die Seite noch einmal absenden.",
       "st_needed": "Bitte den Normaltarif (ST) eintragen. Er steht im Preisblatt deines Netzbetreibers.",
       "state_values_needed": "Mit Betriebszustand sind beide Zustandslisten nötig, ohne bleiben beide leer.",
       "program_required": "Bitte ein Programm wählen.",
@@ -7138,7 +7138,7 @@
         "other_page_invalid": "Dafür fehlt noch ein Wert auf einer anderen Seite (Messwerte oder Steuerung). Bitte dort ergänzen.",
         "capacity_missing": "Bitte die Größe in kWh eintragen. Sie steht im Datenblatt oder in der App des Herstellers.",
         "device_unreachable": "Unter dieser Adresse antwortet das Gerät nicht. Stimmt die Adresse, und ist Modbus TCP am Gerät eingeschaltet? Ist es nur gerade aus, sende die Seite noch einmal ab.",
-        "solarwatt_unanswered": "Unter dieser Adresse antwortet kein Gerät von SOLARWATT. Stimmen die Adresse und unter „Erweitert“ der Port? Der EnergyManager antwortet am Port 80, ein MyReserve mit LAN-Anschluss oder Power Gateway an 8080. Ein Vision three gehört zu FoxESS; Manager flex und Manager rail lassen sich hier nicht anbinden. Ist das Gerät nur gerade aus, die Seite noch einmal absenden.",
+        "solarwatt_unanswered": "Unter dieser Adresse antwortet kein Gerät von SOLARWATT. Stimmen die Adresse und unter „Erweitert“ der Port? Der EnergyManager antwortet am Port 80, ein MyReserve mit LAN-Anschluss oder Power Gateway an 8080. Ein Vision three ist ein umbenannter FoxESS H3 Smart und wird hiermit nicht gelesen; Manager flex und Manager rail lassen sich hier nicht anbinden. Ist das Gerät nur gerade aus, die Seite noch einmal absenden.",
         "address_in_use": "Dieses Gerät ist schon eingerichtet. Sind es wirklich zwei Geräte unter dieser Adresse, sende die Seite noch einmal ab und gib ihnen später verschiedene Ports oder Modbus-Adressen.",
         "address_duplicate": "Ein anderes Gerät ist schon mit dieser Adresse, diesem Port und dieser Modbus-Adresse eingerichtet. Ändere eine der Angaben.",
         "device_configured": "Das gefundene Gerät ist schon eingerichtet. Du findest es auf der Integrationsseite. Willst du ein weiteres hinzufügen, trage seine Adresse ein."

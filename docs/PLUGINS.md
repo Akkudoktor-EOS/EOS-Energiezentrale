@@ -835,7 +835,7 @@ Ein lokaler Befehl zum Steuern ist für diese Speicher nicht bekannt.
 | --- | --- |
 | EnergyManager und EnergyManager pro mit ihren Speichern | `solarwatt_manager`, Port 80 |
 | MyReserve mit LAN-Anschluss oder Power Gateway | `solarwatt_gateway`, Port 8080 |
-| Inverter Vision three | ist ein umbenannter FoxESS H3 Smart: Hersteller **FoxESS** wählen |
+| Inverter Vision three | nein: Er ist ein umbenannter FoxESS H3 Smart und wird mit diesen Plugins nicht gelesen |
 | Inverter Vision one | nein: Die Berichte über seine Register widersprechen sich |
 | Manager flex und Manager rail | nein: Sie haben eine andere Schnittstelle, die sich laut evcc ohne Ankündigung ändert |
 | E.ON Aura (umbenannter MyReserve) | nein, das Plugin lehnt ihn ab: andere Schnittstelle |
@@ -847,7 +847,7 @@ EnergyManager hat, nimmt diesen, denn er kennt die ganze Anlage.
 | --- | --- |
 | `host` | Lokale IP / Hostname des Geräts. |
 | `port` | HTTP-Port, Vorgabe 80 beim EnergyManager und 8080 am MyReserve. |
-| `grid_meter_enabled` | Netzleistung bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+| `grid_meter_enabled` | Netzleistung bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. Die erste Einrichtung wählt das Gerät dafür aus, wenn es gerade eine Netzleistung ungleich 0 W meldet und das Haus noch keine Netzquelle hat; der Verbrauch, den ein EnergyManager meldet, muss dazu passen. |
 
 **Messwerte**
 
@@ -859,6 +859,8 @@ EnergyManager hat, nimmt diesen, denn er kennt die ganze Anlage.
 | Netzleistung | `PowerIn` − `PowerOut` | `PGrid` |
 
 - Den Hausverbrauch rechnet die Energiezentrale aus PV-, Netz- und Akkuleistung.
+- Der EnergyManager nennt je Richtung einen eigenen Wert. Ist einer davon negativ oder über 100 kW, bleibt
+  die Netz- oder Akkuleistung unbekannt.
 - **EnergyManager:** Die PV-Leistung ist die aller Anlagen, die er kennt. Diese Wechselrichter in der
   Energiezentrale nicht zusätzlich anlegen, sonst zählt PV doppelt.
 - **MyReserve:** Er kennt nur die PV-Module, die an ihm selbst hängen. Weitere Wechselrichter zusätzlich
@@ -873,7 +875,9 @@ EnergyManager hat, nimmt diesen, denn er kennt die ganze Anlage.
 
 Quellen: [evcc](https://github.com/evcc-io/evcc),
 [solarwatt-energymanager-py](https://github.com/Mas2112/solarwatt-energymanager-py) und
-[ha-solarwatt-pdg](https://github.com/gregor-autischer/ha-solarwatt-pdg) (alle MIT), nur Feldnamen und Verhalten.
+[ha-solarwatt-pdg](https://github.com/gregor-autischer/ha-solarwatt-pdg) (alle MIT) und die
+[Antwort eines EnergyManagers im Forum von Home Assistant](https://community.home-assistant.io/t/restful-sensor-parse-incoming-data-array/630664),
+nur Feldnamen und Verhalten.
 
 ## Sungrow-Hybridwechselrichter über Modbus TCP
 

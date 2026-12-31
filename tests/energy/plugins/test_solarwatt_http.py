@@ -8,12 +8,14 @@ import pytest
 from custom_components.eos_energiezentrale.energy.control.devices import DeviceSite
 from custom_components.eos_energiezentrale.energy.control.drivers import BATTERY_DRIVERS
 from custom_components.eos_energiezentrale.energy.plugins import solarwatt_http as plugin
-from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryCommand, UnsupportedFeature
+from custom_components.eos_energiezentrale.energy.sdk.contracts import (
+    BatteryCommand, BatteryNameplate, UnsupportedFeature,
+)
 from custom_components.eos_energiezentrale.energy.sdk.failures import DeviceReadError, PluginParameterError
 from custom_components.eos_energiezentrale.energy.sdk.issues import failure_details, transient_failure
 
 from helpers.common import NOW
-from helpers.solarwatt import ANSWERS, GATEWAY, MANAGER, listed, single, solarwatt
+from helpers.solarwatt import ANSWERS, GATEWAY, MANAGER, MYRESERVE, item, listed, single, solarwatt
 
 BOTH = pytest.mark.parametrize('device', [MANAGER, GATEWAY])
 
@@ -70,11 +72,18 @@ SOC, BATTERY, SOLAR, GRID = {'battery_soc'}, {'battery_charge', 'battery_dischar
     (MANAGER, listed(PowerBuffered=200000), BATTERY, 'out_of_range'),
     (MANAGER, listed(PowerProduced=-300), SOLAR, 'out_of_range'),
     (MANAGER, listed(PowerOut=None), GRID, 'not_reported'),
+    # Each direction has a value of its own, which is never negative.
+    (MANAGER, listed(PowerIn=-3000, PowerOut=0), GRID, 'out_of_range'),
+    (MANAGER, listed(PowerIn=3000, PowerOut=-400), GRID, 'out_of_range'),
+    (MANAGER, listed(PowerIn=150000, PowerOut=149000), GRID, 'out_of_range'),
+    (MANAGER, listed(PowerBuffered=-2000), BATTERY, 'out_of_range'),
+    (MANAGER, listed(PowerReleased=-2000), BATTERY, 'out_of_range'),
     (GATEWAY, single(None), SOC, 'not_reported'), (GATEWAY, single(120), SOC, 'out_of_range'),
     (GATEWAY, single(VBat=0), SOC | BATTERY, 'not_reported'),
     (GATEWAY, single(VBat=None), SOC | BATTERY, 'not_reported'),
     (GATEWAY, single(IBat=None), BATTERY, 'not_reported'), (GATEWAY, single(IBat=5000), BATTERY, 'out_of_range'),
-    (GATEWAY, single(IPV=None), SOLAR, 'not_reported'), (GATEWAY, single(PGrid='?'), GRID, 'not_reported'),
+    (GATEWAY, single(VPV=-400, IPV=-4), SOLAR, 'out_of_range'), (GATEWAY, single(IPV=None), SOLAR, 'not_reported'),
+    (GATEWAY, single(PGrid='?'), GRID, 'not_reported'),
 ])
 def test_a_value_the_device_does_not_have_is_missing_and_says_why(device, answer, missing, reason):
     with clocked(device) as (driver, server, read):
@@ -91,6 +100,26 @@ def test_a_value_the_device_does_not_have_is_missing_and_says_why(device, answer
         server.content = whole
         read()
         assert driver._source_problems == {}
+
+
+@pytest.mark.parametrize('kinds', [[MYRESERVE], [MYRESERVE[:1]], [MYRESERVE[1:]], [MYRESERVE[:1], MYRESERVE[1:]]])
+def test_a_battery_is_known_by_either_of_its_classes_and_counts_once(kinds):
+    with clocked(MANAGER) as (_, server, read):
+        server.content['result']['items'][2:] = [
+            item(*MYRESERVE, StateOfCharge=40), *(item(*kind, StateOfCharge=70) for kind in kinds)]
+        assert read().soc == (55 if len(kinds) == 1 else 60)
+
+
+@pytest.mark.parametrize('models', [1, True, 'com.kiwigrid', {'deviceClass': 'made-up'}])
+def test_a_list_with_an_unreadable_device_is_a_failed_reading(models):
+    with clocked(MANAGER) as (_, server, read):
+        server.content['result']['items'].append({'deviceModel': models})
+        for seconds in plugin.PAUSE_S, 1:
+            with pytest.raises(DeviceReadError) as caught:
+                read(seconds)
+            assert caught.value.reason == 'invalid_response'
+        server.content['result']['items'][-1] = {'deviceModel': [1, None]}
+        assert read().soc == 55
 
 
 def test_an_energy_manager_without_a_battery_reports_no_state_of_charge():
@@ -119,8 +148,8 @@ def test_an_answer_without_measurements_is_no_reading(device, empty):
         assert read().soc == 55
 
 
-FOREIGN = [404, '<html></html>', '[]', '5', '{}', '{"result": {"items": 5}}', '{"FData": {"PGrid": 1}, "SData": []}',
-           '{"FData": 5, "SData": {"SoC": 5}}']
+FOREIGN = [302, 404, '<html></html>', '[]', '5', '{}', '{"result": {"items": 5}}',
+           '{"FData": {"PGrid": 1}, "SData": []}', '{"FData": 5, "SData": {"SoC": 5}}']
 
 
 @BOTH
@@ -193,6 +222,31 @@ def test_the_device_is_asked_only_every_few_seconds():
         read()
         server.content = single(90)
         assert (read(plugin.PAUSE_S-1).soc, read(1).soc, server.requests) == (55, 90, 2)
+
+
+@pytest.mark.parametrize('device, answer, options, measures', [
+    (MANAGER, listed(), {}, True), (GATEWAY, single(), {}, True),
+    (MANAGER, listed(), {'grid_meter_enabled': False}, None), (GATEWAY, single(), {'grid_meter_enabled': False}, None),
+    # No power at the grid connection, an impossible one, a consumption that does not match or cannot be compared.
+    (MANAGER, listed(PowerOut=0, PowerConsumed=1000), {}, None), (GATEWAY, single(PGrid=0), {}, None),
+    (GATEWAY, single(PGrid=200000), {}, None),
+    (MANAGER, listed(PowerConsumed=750), {}, None), (MANAGER, listed(PowerConsumed=450), {}, None),
+    (MANAGER, listed(PowerProduced=None), {}, None),
+    # An older manager rounds, or does not tell the consumption.
+    (MANAGER, listed(PowerConsumed=608), {}, True), (MANAGER, listed(PowerConsumed=None), {}, True)])
+def test_the_setup_learns_whether_the_device_measures_the_grid(device, answer, options, measures):
+    with solarwatt(device, **options) as (driver, server):
+        server.content = answer
+        assert driver.nameplate() == BatteryNameplate(hybrid=True, grid_meter=measures)
+
+
+@BOTH
+def test_the_certificates_are_loaded_by_the_first_request(device):
+    with patch.object(plugin, 'build_opener', wraps=plugin.build_opener) as built, clocked(device) as (_, _, read):
+        built.assert_not_called()
+        read()
+        read()
+        built.assert_called_once()
 
 
 def test_pv_of_other_devices_adds_to_that_of_a_myreserve():

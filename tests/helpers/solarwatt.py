@@ -11,18 +11,23 @@ PATHS = {MANAGER: '/rest/kiwigrid/wizard/devices', GATEWAY: '/'}
 CLASS = 'com.kiwigrid.devices.'
 
 
-def item(kind, **tags):
+def item(*kinds, **tags):
     """A device in the list of an EnergyManager; it has a more general class as well."""
-    return {'guid': 'urn:made-up', 'deviceModel': [{'deviceClass': CLASS + 'Device'}, {'deviceClass': CLASS + kind}],
+    return {'guid': 'urn:made-up', 'deviceModel': [{'deviceClass': CLASS + kind} for kind in ('Device', *kinds)],
             'tagValues': {name: {'tagName': name, 'value': value} for name, value in tags.items()}}
+
+
+# The classes of a battery in the published answers.
+MYRESERVE = 'batteryconverter.BatteryConverter', 'solarwatt.MyReserve'
 
 
 def listed(*levels, **changes):
     """The answer of an EnergyManager: 3000 W PV charge the battery with 2000 W, 400 W are exported."""
-    site = {'PowerIn': 0, 'PowerOut': 400, 'PowerProduced': 3000, 'PowerBuffered': 2000, 'PowerReleased': 0, **changes}
+    site = {'PowerIn': 0, 'PowerOut': 400, 'PowerProduced': 3000, 'PowerBuffered': 2000, 'PowerReleased': 0,
+            'PowerConsumed': 600, **changes}
     return {'result': {'items': [
         item('energymanager.EnergyManager', IdName='made-up'), item('location.Location', **site),
-        *(item('batteryconverter.BatteryConverter', StateOfCharge=level) for level in levels or (55,))]}}
+        *(item(*MYRESERVE, StateOfCharge=level) for level in levels or (55,))]}}
 
 
 def single(soc=55, **changes):
@@ -59,7 +64,9 @@ class Handler(BaseHTTPRequestHandler):
         if server.fault == 'lost':
             return
         status, body = 200, json.dumps(server.content)
-        if self.path != server.path:
+        if self.path == '/elsewhere':
+            pass  # Where a redirection leads: the client must not follow it.
+        elif self.path != server.path:
             status = 404
         elif isinstance(server.fault, int):
             status = server.fault
@@ -69,6 +76,8 @@ class Handler(BaseHTTPRequestHandler):
         # A Power Gateway says so although it sends JSON.
         self.send_header('Content-Type', 'text/html')
         self.send_header('Content-Length', str(len(body)))
+        if 300 <= status < 400:
+            self.send_header('Location', '/elsewhere')
         self.end_headers()
         self.wfile.write(body.encode())
 

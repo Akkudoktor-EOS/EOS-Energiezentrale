@@ -524,8 +524,8 @@ discharging and, with separate permission, charge from the grid (checked briefly
 [Requirements, measurements and control](../PLUGINS.md#sma-über-modbus-tcp).
 
 For **SOLARWATT MyReserve** there is a local connection without the cloud, through the EnergyManager or directly at the battery (LAN port or Power
-Gateway). It only reads, because no local command to control it is known (so far only checked with a device emulator). An Inverter Vision three runs as
-**FoxESS**. [Requirements and measurements](../PLUGINS.md#solarwatt-myreserve-über-die-lokale-weboberfläche) (German).
+Gateway). It only reads, because no local command to control it is known (so far only checked with a device emulator). An Inverter Vision three is a
+renamed FoxESS H3 Smart and is not read by this connection. [Requirements and measurements](../PLUGINS.md#solarwatt-myreserve-über-die-lokale-weboberfläche) (German).
 
 For **Sungrow** hybrid inverters (SH, MG) there is a local connection over Modbus TCP. It can optionally limit charging and discharging and, with
 separate permission, charge from the grid (so far only checked with a device emulator).
