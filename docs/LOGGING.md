@@ -271,8 +271,8 @@ Freigabe bestätigt ist oder die wieder aufgenommene Steuerung das Gerät erneut
 Genauso pausiert die Steuerung, wenn ein Victron GX keine ESS-Regelung (`hub4`) anbietet,
 z. B. mit Multi RS oder kurz nach einem Neustart des GX. `control_resume` erscheint dann
 sofort, mit `details.reason` `ess_service_missing` und eigenem Hinweistext; nach 30 Minuten
-nennt `runtime` denselben Grund. Ebenso mit `storage_not_ready`, wenn ein VARTA-Speicher startet, eine Ebenso mit `limit_not_returnable`, wenn ein
-Störung meldet, im Service oder im Inselbetrieb ist.
+nennt `runtime` denselben Grund. Ebenso mit `storage_not_ready`, wenn ein VARTA-Speicher startet, eine
+Störung meldet, im Service oder im Inselbetrieb ist, und mit `limit_not_returnable`, wenn ein
 Sungrow-Wechselrichter seine eigene Lade- oder Entladegrenze zurzeit nicht annimmt.
 
 Die Warnung `held_limits` erscheint, wenn sich die Datei `held_limits.json` nicht lesen oder
@@ -620,9 +620,9 @@ every cycle. It ends once a release is confirmed or resumed control commands the
 Control pauses in the same way if a Victron GX offers no ESS control (`hub4`), e.g. with a
 Multi RS or shortly after a restart of the GX. `control_resume` then appears at once, with
 `details.reason` `ess_service_missing` and its own notice text; after 30 minutes `runtime`
-names the same cause. The same happens with `storage_not_ready` if a VARTA storage is starting, reports a The same happens with `limit_not_returnable` if a Sungrow inverter
-fault, is being serviced or supplies the house without the grid.
-does not accept its own charge or discharge limit at the moment.
+names the same cause. The same happens with `storage_not_ready` if a VARTA storage is starting, reports a
+fault, is being serviced or supplies the house without the grid, and with `limit_not_returnable` if a
+Sungrow inverter does not accept its own charge or discharge limit at the moment.
 
 The warning `held_limits` appears if the file `held_limits.json` cannot be read or stored
 (limits set on the storage, see `VICTRON_MODBUS.md`). Control keeps running.

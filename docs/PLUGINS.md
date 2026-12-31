@@ -120,6 +120,8 @@ kein Notstromnachweis.
 - **VARTA:** Register 1065 liefert 7 für Inselbetrieb. Einen Zustand für Netzbetrieb nennt VARTA nicht.
   Das Plugin meldet deshalb erst nach einem Inselbetrieb wieder Netzbetrieb, sobald der Speicher normal
   arbeitet (1 bis 4). Start, Störung und Service sagen dazu nichts aus; dann gilt die letzte Meldung weiter.
+  Liefert das Register danach gar keinen dieser Zustände, wird der Status „unbekannt“, und die Steuerung
+  pausiert nach einer Minute.
 - **Victron GX direkt:** Register 826 (`/Ac/ActiveIn/Source`) liefert
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
@@ -1292,8 +1294,8 @@ Wechselrichter, ihre Leistung kommt von dort.
 
 VARTA erlaubt höchstens eine Anfrage je Sekunde, Nutzer berichten unter 1,5 s von Fehlern. Das Plugin
 hält deshalb 1,5 s Abstand. Ein Regelzyklus braucht im Normalfall eine Anfrage, beim Erneuern einer
-Grenze zwei und beim Ändern beider Grenzen drei. Direkt nach einer Störung und beim Prüfen der
-Restzeit (siehe unten) können es mehr sein.
+Grenze zwei und beim Ändern beider Grenzen drei. Bei der Freigabe, direkt nach einer Störung und beim
+Prüfen der Restzeit (siehe unten) können es mehr sein.
 
 **Steuerung** (`remote_control`)
 
@@ -1306,8 +1308,18 @@ Der Speicher regelt weiter selbst auf Eigenverbrauch, das Plugin setzt nur Grenz
 | Laden begrenzen | 1075 = erlaubte Ladeleistung |
 | Netzladen | Geht mit diesen Registern nicht. Die Steuerung sperrt stattdessen das Entladen und meldet das. |
 | Volle Leistung in beide Richtungen | Keine Grenze, das Plugin schreibt nichts |
-| Freigabe | Gesetzte Grenzen einmal auf die eingetragene höchste Leistung, danach schreibt das Plugin nichts mehr |
+| Freigabe | Gesetzte Grenzen einmal auf die eingetragene höchste Leistung |
 
+- **Es zählt, was der Speicher anzeigt:** Er bestätigt eine Vorgabe, bevor er sie ausführt. Das Plugin
+  liest deshalb beide Grenzen in jedem Regelzyklus zurück. Eine Grenze, die er nicht anzeigt, schreibt es
+  nach 15 s erneut; nach rund 90 s meldet es einen Fehler (`readback_mismatch`). Sinkt eine
+  Grenze, während die andere steigt, folgt die höhere erst, wenn der Speicher die niedrigere anzeigt.
+  Braucht ein Fahrzeug Leistung aus dem Akku, gilt sie erst als erlaubt, wenn der Speicher das anzeigt.
+- **Freigabe mit Beleg:** Das Plugin merkt sich die Grenzen, auch über einen Neustart, bis der Speicher
+  zeigt, dass sie weg sind. Weil er Werte verspätet anzeigen kann, gilt das frühestens 65 s nach dem
+  Aufheben. Zeigt er sie dann noch, hebt es sie erneut auf, nach drei Versuchen mit einem Hinweis
+  (`settings_unconfirmed`). Lehnt er die Freigabe ab, enden sie nach 120 s von selbst. Nach einem Neustart
+  hebt die erste Freigabe die Grenzen auch dann auf, wenn der Speicher keine anzeigt.
 - **Kleine Grenzen werden zu 0:** Der Speicher nimmt nur 0 oder mindestens 500 W an. Eine Grenze
   zwischen 1 und 499 W setzt das Plugin auf 0. Der Speicher ruht dann in dieser Richtung, statt mehr zu
   leisten als erlaubt.
@@ -1319,16 +1331,23 @@ Der Speicher regelt weiter selbst auf Eigenverbrauch, das Plugin setzt nur Grenz
 - **Schreibzugriffe:** im Emulator rund 1900 am Tag je Grenze, solange sie gilt und sich kaum ändert.
   Änderten sich beide Grenzen in jedem Regelzyklus um 100 W und mehr, wären es zusammen rund 32000.
   Ob der Speicher sie dauerhaft speichert, sagt VARTA nicht. Die Seite **Schreibbefehle** zählt mit.
-- **Wirkung:** Liegt die Akkuleistung 180 s lang mehr als 300 W über einer Grenze, schaltet das Plugin die
-  Steuerung ab (`battery_not_following`).
+- **Wirkung:** Liegt die Akkuleistung gut 3 Minuten lang mehr als 300 W über einer Grenze, schaltet das
+  Plugin die Steuerung ab (`battery_not_following`).
 - **Fremde Steuerung:** Zeigt der Speicher mehrmals eine Grenze, die nicht von diesem Plugin stammt,
-  schaltet es die Steuerung ab (`forcible_foreign`). In den ersten gut 3 Minuten nach einem Neustart prüft
-  es das noch nicht, weil dann eigene Vorgaben von vorher ablaufen.
+  schaltet es die Steuerung ab (`forcible_foreign`). Diese Grenze überschreibt es auch bei der Freigabe
+  nicht. In den ersten gut 3 Minuten nach einem Neustart prüft es das noch nicht, weil dann eigene
+  Vorgaben von vorher ablaufen.
 - Startet der Speicher, meldet er eine Störung, ist er im Service oder im Inselbetrieb, pausiert die
-  Steuerung (`storage_not_ready`).
+  Steuerung (`storage_not_ready`). Nur eine Freigabe schreibt das Plugin auch dann.
+- Fehlt die Akkuleistung oder nennt der Speicher einen unbekannten Zustand, sperrt das Plugin höchstens
+  noch Laden oder Entladen. Alles andere schreibt es nicht und schaltet die Steuerung nach 20 s ab
+  (`telemetry_missing`). Solange der Speicher seine Größe nicht nennt, schreibt es gar nichts.
 - Lehnt der Speicher eine niedrigere Grenze oder das Lesen ab, versucht es das Plugin mit dem nächsten
-  Befehl erneut und schaltet die Steuerung nach 20 s ab. Lehnt er eine höhere Grenze ab, bleibt die
-  niedrigere in Kraft, und das Plugin versucht es mit jedem Befehl erneut.
+  Befehl erneut und schaltet die Steuerung nach 20 s ab. Bei einer Grenze gilt das nur, wenn die
+  Akkuleistung fehlt oder mehr als 300 W darüber liegt: Ein voller Speicher zum Beispiel lädt ohnehin
+  nicht. Die andere Grenze schreibt das Plugin trotzdem. Lehnt er eine höhere Grenze ab, bleibt die
+  niedrigere in Kraft, und das Plugin versucht es mit jedem Befehl erneut. Braucht ein Fahrzeug die
+  höhere, startet dessen Laden nicht.
 
 Netzladen, Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.
 
