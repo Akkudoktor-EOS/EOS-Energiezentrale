@@ -73,6 +73,8 @@ INTEGRATIONS = {
     'growatt_server': Integration(STORAGE, None, True),
     'goodwe': Integration(STORAGE, None, True),
     'sungrow': Integration(STORAGE),
+    # The plugin also needs Modbus TCP, which this integration uses as well, and a battery.
+    'sigen': Integration(STORAGE, 'sigenergy_modbus', sure=False),
     'deye': Integration(STORAGE),
     # Battery packs: one BMS per pack behind the storage
     'bms_ble': Integration(PACK, seen=True),

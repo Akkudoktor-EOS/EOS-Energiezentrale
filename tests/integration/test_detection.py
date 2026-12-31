@@ -547,6 +547,13 @@ def test_an_sma_storage_is_offered_with_its_plugin_but_not_as_a_sure_match():
     assert detect(devices, pv, registries=PLUGINS)[STORAGE] == []
 
 
+def test_a_sigenergy_storage_is_offered_with_its_plugin_but_not_as_a_sure_match():
+    devices = [DeviceRecord('plant', 'Sigen Plant', 'Sigenergy', 'Energy Storage System')]
+    entities = [EntityRecord('sensor.sigen_plant_battery_level', 'plant', 'sigen', 'battery', '%', 'Battery level')]
+    (storage,) = detect(devices, entities, registries=PLUGINS)[STORAGE]
+    assert (storage.plugin, storage.values) == ('sigenergy_modbus', {}) and storage.confidence != HIGH
+
+
 def test_a_phone_and_a_wallbox_next_to_a_teslamate_car_stay_what_they_are():
     devices, entities = teslamate_package()
     other_devices, other_entities = house()

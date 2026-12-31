@@ -15,6 +15,7 @@ wird die Tabelle angepasst.
 | Huawei SUN2000 with LUNA2000 / Modbus TCP | `huawei_modbus` | 🧪 Im Praxistest | SUN2000 mit LUNA2000 über SDongle; Steuerung stabil, vereinzelte Timeouts des SDongle ([#98](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/98)). Zweite Anlage im Aufbau: SUN2000 10 kWp mit 10-kWh-Akku |
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
+| Sigenergy plant / Modbus TCP | `sigenergy_modbus` | Emulator | Hardwaretest steht aus |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
@@ -664,6 +665,127 @@ Steuerung sind Vorzeichen, erzwungene Ladung und deren Dauer sowie die Rückgabe
 am Gerät zu bestätigen.
 
 Quelle: Huawei, „Solar Inverter Modbus Interface Definitions“ (SUN2000).
+
+## Sigenergy über Modbus TCP
+
+Das Plugin `sigenergy_modbus` liest Sigenergy-Anlagen mit Akku (SigenStor, Sigen Hybrid) direkt
+vom Gerät. Auf Wunsch begrenzt es Laden und Entladen des Akkus und lädt ihn, getrennt erlaubt,
+aus dem Netz. Ab Werk ist beides aus, dann schreibt es keine Register.
+
+**Stand:** Bisher nur mit einem Geräteemulator geprüft, noch an keinem echten Gerät. Die
+Steuerung erst einschalten, wenn die Messwerte mit der App mySigen übereinstimmen.
+
+**Voraussetzungen**
+
+- Eine Anlage mit Akku. Das Plugin erkennt sie an der Nennkapazität (30083); ohne Akku liest es
+  keine Messwerte (`device_identity`).
+- Modbus TCP einschalten: in mySigen unter Einstellungen → Systemeinstellungen → „Modbus TCP
+  Server“. Fehlt der Punkt, muss der Installateur ihn freigeben.
+- Feste IP-Adresse im lokalen Netz.
+- Für Netz- und Hauswerte ein Leistungssensor am Netzanschluss oder das Gateway.
+- **Zum Steuern eine Firmware, die Register 40162 kennt** (Protokoll V2.10 von November 2026).
+  Mit älterer hängt es vom Stand ab, ob die Grenzen wirken. Das Plugin liest dann nur; ein
+  Steuerbefehl endet mit `limits_unsupported`, ohne etwas zu schreiben.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname eines Geräts der Anlage. |
+| `port` | Modbus-TCP-Port, Vorgabe 502. |
+| `unit_id` | Modbus-Adresse, Vorgabe 247. Das ist die ganze Anlage, auch mit mehreren Wechselrichtern; einzelne Geräte beantworten die Anfragen des Plugins nicht. |
+| `grid_meter_enabled` | Netz- und Hauswerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+| `remote_control` | Steuerung erlauben, Vorgabe aus. |
+| `grid_charge_supported` | Nur mit `remote_control`: Laden aus dem Netz erlauben, Vorgabe aus. |
+
+Die Einrichtung fragt zuerst die Adresse und liest dann Nennkapazität und Nennleistung des Akkus
+vom Gerät. Die nutzbare Kapazität nennt Sigenergy nicht.
+
+**Messwerte** (Registernummer = Adresse auf der Leitung)
+
+| Wert | Register |
+| --- | --- |
+| PV-Leistung | 30035 |
+| AC-Leistung | 30031, positiv beim Abgeben |
+| Netzleistung | 30005, positiv beim Bezug; nur mit verbundenem Sensor (30004 = 1) |
+| Ladestand | 30014 |
+| Akkuleistung | 30037, positiv beim Laden |
+| Notstrombetrieb | 30009 (0 = am Netz, 1 und 2 = Inselbetrieb); bei anderen Werten gilt die letzte Meldung weiter |
+
+- Das Vorzeichen der AC-Leistung steht nicht ausdrücklich im Protokoll. Es ergibt sich aus den
+  Grenzwerten daneben und einem Feldwert. Vor dem Steuern prüfen, ob der Hausverbrauch stimmt.
+- Ein PV-Wechselrichter eines anderen Herstellers ist in PV- und Hausleistung nicht sicher
+  enthalten. Ihn als eigenen Wechselrichter anlegen oder einen Haussensor verwenden.
+
+**Steuerung** (`remote_control`)
+
+Die Anlage regelt weiter selbst in ihrer Betriebsart, auch in der AI- oder der zeitabhängigen
+Betriebsart. Das Plugin setzt ihr dafür nur Grenzen:
+
+| Befehl | Wirkung |
+| --- | --- |
+| Grenzen | Größte Ladeleistung (40032) und Entladeleistung (40034), nie über den vorher wirksamen Werten; dazu „Grenzen in jeder Betriebsart“ (40162 = 1) |
+| Volle Leistung | Solange noch nichts begrenzt ist, schreibt das Plugin nichts |
+| Entladen sperren | Entladeleistung 0 W, Laden bleibt möglich |
+| Netzladen | Nur mit `grid_charge_supported`, siehe unten. Sonst sperrt die Steuerung stattdessen das Entladen und meldet das. |
+| Freigabe | Die vorher eingestellten Werte. Das Plugin merkt sie sich, bis das Gerät sie nach sechs Minuten wieder anzeigt. |
+
+- **Bestätigt heißt nicht ausgeführt:** Sechs Minuten nach dem Schreiben vergleicht das Plugin die
+  Grenzen mit der Anzeige des Geräts; über einen Datenlogger kann sie so lange nachhängen. Zeigt es
+  noch einen älteren Wert, schreibt das Plugin bis zu dreimal neu und meldet dann
+  `settings_unconfirmed`. Solange die Steuerung läuft, versucht es das alle 6 Stunden wieder. Nach
+  der Freigabe schreibt es nicht mehr, denn der Nutzer kann den Wert inzwischen selbst geändert haben.
+  Dieselbe Meldung kommt, wenn die Grenzen 30 Minuten lang nicht lesbar sind.
+- Lehnt das Gerät eine höhere Grenze ab, setzt das Plugin wenigstens die Leistung, die der Akku
+  gerade zulässt (30047 und 30049). Bremst die Grenze den Akku dann nicht, folgt der Rest nach
+  5 Minuten, sonst mit dem nächsten Befehl und nach jeder weiteren Ablehnung 10 s später, höchstens
+  nach 60 s.
+- Geschrieben wird nur bei Änderungen ab 100 W und beim Wechsel auf 0 W oder die volle Leistung.
+  Ob das Gerät die Werte dauerhaft speichert und wie oft das geht, sagt Sigenergy nicht; der
+  Schreibmonitor zählt sie mit. In einer Speichergruppe folgen die Grenzen dem Hausverbrauch: Eine
+  Simulation mit zwei Anlagen ergab rund 240 Schreibvorgänge je Gerät und Tag.
+- **Nichts läuft im Gerät von selbst ab.** Fällt Home Assistant aus, während das Entladen
+  gesperrt ist, entlädt der Akku nicht, bis die Steuerung zurückkommt oder die Grenze am Gerät
+  geändert wird. Die ursprünglichen Werte merkt sich das Plugin über einen Neustart hinweg.
+- **Notstrom:** Ob eine Entladegrenze von 0 W auch den Notstrombetrieb sperrt, ist offen. Meldet
+  die Anlage Notstrombetrieb, nimmt das Plugin seine Grenzen zurück. Das setzt voraus, dass Home
+  Assistant und das Netzwerk dann noch laufen. Bis das am Gerät geprüft ist, die Steuerung nicht
+  nutzen, wenn das Haus auf den Notstrom angewiesen ist.
+- **Lastspitzen:** Mit gesperrtem Entladen gleicht der Akku keine Lastspitzen aus, der Strom kommt
+  ganz aus dem Netz. Das Plugin hebt die Sperre im selben Zyklus auf, in dem die Steuerung
+  Entladen erlaubt.
+- Eine vorgefundene Grenze unter 100 W hält das Plugin für den Rest einer anderen Steuerung. Wirkt
+  sie, hebt der erste Befehl mit voller Leistung sie auf. Bei der Freigabe stellt das Plugin dann die
+  Nennleistung ein, ebenso bei „nicht gesetzt“.
+- Ob eine Grenze wirkt, prüft das Plugin an der Akkuleistung: Liegt sie länger mehr als 300 W
+  darüber, sendet es die Grenzen nach 60 s noch einmal und meldet nach 150 s `readback_mismatch`.
+- **Nur ein Regler:** Ist die Fernsteuerung (Remote EMS) schon durch etwas anderes aktiv, schreibt
+  das Plugin nicht und meldet `forcible_foreign`; bei Volleinspeisung und eigenen Betriebsarten
+  `storage_mode`. Vor und während eines Netzladens prüft es das bei jedem Befehl. evcc, andere Integrationen und Fernsteuerung durch Stromanbieter ausschalten.
+- Die Ladestandsgrenzen (40046 bis 40048) schreibt das Plugin nie. Eine angehobene untere Grenze
+  hat bei einem Nutzer im Netzausfall den Notstrom verhindert.
+
+**Netzladen** (`grid_charge_supported`)
+
+- Das Plugin setzt die Ladeleistung (40032), die Betriebsart „Laden, PV zuerst“ (40031 = 4) und
+  schaltet dann die Fernsteuerung ein (40029 = 1).
+- **Bei einem Ausfall lädt der Akku weiter aus dem Netz, bis zur oberen Ladestandsgrenze der
+  Anlage (30085).** Sigenergy bietet dafür kein Zeitlimit. Nach einem Neustart von Home Assistant
+  beendet das Plugin zuerst den eigenen Rest.
+- Nur in der Betriebsart Eigenverbrauch: Nach dem Laden kehrt die Anlage immer in den
+  Eigenverbrauch zurück, nie in die AI- oder die zeitabhängige Betriebsart. Ist eine davon
+  eingestellt, lädt das Plugin nicht (`grid_charge_mode`); die Grenzen wirken trotzdem.
+- Lädt der Akku unterhalb seiner oberen Ladestandsgrenze 180 s lang nicht oder deutlich stärker
+  als vorgegeben, oder lehnt das Gerät einen Schritt ab, beendet das Plugin den Versuch als
+  Fehlschlag. Danach hält die Steuerung den Ladestand und meldet das. Das Plugin versucht es
+  nach 15 Minuten erneut, nach drei Fehlschlägen in Folge erst nach dem Neuladen der Integration.
+- Eine kleinere Ladeleistung sendet das Plugin sofort, eine größere erst ab 100 W Unterschied.
+- Unter 100 W geplanter Ladeleistung sperrt es nur das Entladen.
+
+Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.
+
+Quellen: Register, Einheiten und Grenzen stammen aus dem „Sigenergy Modbus Protocol“ V2.10 des
+Herstellers. Wie die Grenzen wirken, zeigen Messungen in
+[Sigenergy-Local-Modbus](https://github.com/TypQxQ/Sigenergy-Local-Modbus) (MIT), das Netzladen auch
+[ha-sigenergy-automations](https://github.com/wattmatters/ha-sigenergy-automations) (MIT).
 
 ## SMA über Modbus TCP
 

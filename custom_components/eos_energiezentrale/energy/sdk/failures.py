@@ -9,7 +9,7 @@ REASONS = frozenset({'unknown_fields', 'invalid_type', 'out_of_range', 'battery_
     'setup_unsupported', 'setup_preview_expired', 'setup_conflict', 'setup_control_active',
     'setup_save_failed', 'setup_plan_pending', 'provider_missing', 'price_unavailable',
     'ocpp_not_connected', 'ocpp_command_rejected', 'ocpp_command_timeout', 'ocpp_start_unconfirmed',
-    'ocpp_unsafe_state', 'ocpp_listener_failed', 'invalid_layout', 'grid_charge_disabled',
+    'ocpp_unsafe_state', 'ocpp_listener_failed', 'invalid_layout', 'grid_charge_disabled', 'grid_charge_mode',
     'invalid_appliance', 'invalid_entity', 'entity_unavailable', 'entity_required', 'entity_in_use', 'window_too_short', 'appliance_running',
     'appliance_missing', 'too_many_appliances', 'appliances_unsupported', 'appliances_unreadable',
     'program_required', 'program_missing', 'release_missing', 'appliance_not_ready', 'power_on_unanswered',
@@ -19,10 +19,11 @@ TRANSPORT_REASONS = frozenset({'rejected', 'not_acknowledged', 'readback_mismatc
 # Fixed causes of a device state that forbids a command, found before anything is written
 # (ModbusError.reason of a plugin's precondition check). Retrying at once does not help.
 DEVICE_STATE_REASONS = frozenset({'device_identity', 'telemetry_missing', 'storage_mode', 'forcible_foreign',
-                                  'power_limits_invalid', 'remote_block_unreadable', 'ess_service_missing'})
-# Those that can end on their own, e.g. a service of the device that starts late: control
+                                  'power_limits_invalid', 'remote_block_unreadable', 'ess_service_missing',
+                                  'limits_unsupported', 'backup_operation'})
+# Those that can end on their own, e.g. a service of the device that starts late or a power cut: control
 # pauses with the cause as its notice and checks again, as for an unreachable device.
-AWAITED_REASONS = frozenset({'ess_service_missing'})
+AWAITED_REASONS = frozenset({'ess_service_missing', 'backup_operation'})
 FIELDS = frozenset({'target_soc', 'pv_target_soc', 'reserve_w', 'regulation_interval_s',
     'battery_min_soc', 'battery_max_soc', 'battery_pv_min_soc', 'battery_pv_wait_s', 'battery_pv_surplus_w',
     'pv', 'fast', 'battery_pv_support', 'battery_pv_start', 'phase_auto', 'fixed_phases', 'schedule', 'departure',
@@ -69,10 +70,11 @@ class GridChargeUnavailable(HardwareAPIError):
 
     Raised by a battery plugin for a 'grid_charge' command before any write. Control keeps
     running: it holds the storage charge instead (no discharge) and shows a warning.
+    ``reason`` 'grid_charge_mode': the charge would end the operating mode the user has chosen.
     """
 
-    def __init__(self, message='Charging from the grid is disabled in the device'):
-        super().__init__(message, reason='grid_charge_disabled')
+    def __init__(self, message='Charging from the grid is disabled in the device', *, reason='grid_charge_disabled'):
+        super().__init__(message, reason=reason)
 
 
 class DeviceReadError(HardwareAPIError):

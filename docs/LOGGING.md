@@ -250,9 +250,11 @@ wiederholt; `runtime` nennt die Ursache unter `details.reason` mit eigenem Hinwe
 `storage_mode` (Huawei: nicht „Eigenverbrauch maximieren“), `remote_block_unreadable`
 (Deye: Register 1100 liefert `0xFFFF`), `forcible_foreign` (fremde
 erzwungene Ladung/Entladung), `telemetry_missing` (kein gültiger Akkuzustand),
-`device_identity` (anderes Gerät am Anschluss) oder `power_limits_invalid`. Lehnt der
+`device_identity` (anderes Gerät am Anschluss), `power_limits_invalid` oder
+`limits_unsupported` (Sigenergy: Die Firmware kennt Register 40162 nicht). Lehnt der
 Speicher ein von EOS geplantes Netzladen ab, weil „Laden aus dem Netz“ im Wechselrichter
-ausgeschaltet ist (`reason` `grid_charge_disabled`), läuft die Steuerung dagegen weiter:
+ausgeschaltet ist (`reason` `grid_charge_disabled`) oder weil das Laden die Betriebsart des
+Nutzers beenden würde (Sigenergy, `grid_charge_mode`), läuft die Steuerung dagegen weiter:
 Sie hält den Ladestand (Entladesperre, PV-Laden bleibt möglich), und die Warnung
 `battery_grid_charge` (Kennung `system/battery_grid_charge`) bleibt sichtbar, bis Netzladen
 wieder angenommen wird oder nicht mehr geplant ist; Beginn und Ende stehen im Log.
@@ -269,7 +271,8 @@ Freigabe bestätigt ist oder die wieder aufgenommene Steuerung das Gerät erneut
 Genauso pausiert die Steuerung, wenn ein Victron GX keine ESS-Regelung (`hub4`) anbietet,
 z. B. mit Multi RS oder kurz nach einem Neustart des GX. `control_resume` erscheint dann
 sofort, mit `details.reason` `ess_service_missing` und eigenem Hinweistext; nach 30 Minuten
-nennt `runtime` denselben Grund.
+nennt `runtime` denselben Grund. Ebenso mit `backup_operation`, wenn eine Sigenergy-Anlage
+Notstrombetrieb meldet, die eingestellte Notstrom-Entität aber nicht.
 
 Die Warnung `held_limits` erscheint, wenn sich die Datei `held_limits.json` nicht lesen oder
 speichern lässt (gesetzte Speichergrenzen, siehe `VICTRON_MODBUS.md`). Die Steuerung läuft weiter.
@@ -600,7 +603,8 @@ every cycle. It ends once a release is confirmed or resumed control commands the
 Control pauses in the same way if a Victron GX offers no ESS control (`hub4`), e.g. with a
 Multi RS or shortly after a restart of the GX. `control_resume` then appears at once, with
 `details.reason` `ess_service_missing` and its own notice text; after 30 minutes `runtime`
-names the same cause.
+names the same cause. The same happens with `backup_operation` if a Sigenergy plant reports
+backup operation but the configured backup power entity does not.
 
 The warning `held_limits` appears if the file `held_limits.json` cannot be read or stored
 (limits set on the storage, see `VICTRON_MODBUS.md`). Control keeps running.
@@ -700,9 +704,11 @@ If the state of a storage forbids a command, nothing is written and nothing is r
 (Huawei: not "Maximise self-consumption"), `remote_block_unreadable` (Deye: register 1100
 reads `0xFFFF`), `forcible_foreign` (a forced charge/discharge
 from elsewhere), `telemetry_missing` (no valid battery state), `device_identity` (another
-device at the connection) or `power_limits_invalid`. If the storage refuses a grid charge
+device at the connection), `power_limits_invalid` or `limits_unsupported` (Sigenergy: the
+firmware does not know register 40162). If the storage refuses a grid charge
 planned by EOS because "Charge from grid" is off in the inverter (`reason`
-`grid_charge_disabled`), control keeps running instead: it holds the state of charge (no
+`grid_charge_disabled`) or because charging would end the operating mode of the user
+(Sigenergy, `grid_charge_mode`), control keeps running instead: it holds the state of charge (no
 discharge, PV charging stays possible), and the warning `battery_grid_charge` (ID
 `system/battery_grid_charge`) stays visible until a grid charge is accepted again or no
 longer planned; its start and end are logged.
