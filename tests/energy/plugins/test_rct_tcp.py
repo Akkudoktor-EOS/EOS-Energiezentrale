@@ -1,4 +1,5 @@
 """The protocol of RCT Power: frames as in the maker's document, and a connection that other clients share."""
+import socket
 from unittest.mock import patch
 
 import pytest
@@ -66,6 +67,28 @@ def test_an_answer_from_before_the_question_does_not_count():
         for _ in range(100):
             if driver.client._connection.recv(1, rct_tcp.socket.MSG_PEEK):
                 break
+        assert ask(driver, plugin.SOC) == .5
+
+
+@pytest.mark.parametrize('cut', [1, 2, 5, len(ANSWER) - 1])
+def test_an_answer_that_began_before_the_question_does_not_count(cut):
+    with rct() as (driver, server):
+        assert ask(driver, plugin.SOC) == .5
+        server.connections[0].sendall(ANSWER[:cut])
+        while not driver.client._connection.recv(1, rct_tcp.socket.MSG_PEEK):
+            pass
+        server.noise = ANSWER[cut:]
+        assert ask(driver, plugin.SOC) == .5
+
+
+def test_a_connection_that_never_comes_to_rest_does_not_hold_up_control():
+    with rct() as (driver, server):
+        assert ask(driver, plugin.SOC) == .5
+        with patch.object(driver.client, '_receive', return_value=[]) as received:
+            with pytest.raises(RctError) as failure:
+                ask(driver, plugin.SOC)
+        # Once more on a new connection, then the next cycle tries again.
+        assert failure.value.reason == 'connection_closed' and received.call_count <= 4 * rct_tcp.DRAINS
         assert ask(driver, plugin.SOC) == .5
 
 
@@ -149,3 +172,10 @@ def test_a_swallowed_write_is_sent_again_but_only_a_few_times(swallowed):
                 driver.client.write(item.identifier, item.kind, 7.3)
             assert failure.value.reason == 'readback_mismatch'
         assert len(server.writes) == tries and reported == [(item.identifier, 7.3)] * tries
+
+
+def test_a_real_timeout_ends_the_wait_for_an_answer():
+    with socket.create_server(('127.0.0.1', 0)) as listener:
+        client = RctTCP('127.0.0.1', listener.getsockname()[1], timeout=.05)
+        assert client.read(plugin.SOC.identifier, FLOAT) is None
+        client.close()

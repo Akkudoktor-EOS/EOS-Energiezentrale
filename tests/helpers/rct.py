@@ -1,7 +1,8 @@
 """Shared test helpers (rct); no tests are defined here."""
 from contextlib import contextmanager
 import socketserver
-from threading import Thread
+from threading import Event, Thread
+from time import monotonic
 from unittest.mock import patch
 
 from custom_components.eos_energiezentrale.energy.control.drivers import BATTERY_DRIVERS
@@ -40,6 +41,8 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.requests, self.writes, self.connections = [], [], []
         # Object -> number of writes without effect, of answers with zero, of requests without an answer.
         self.swallow, self.empty, self.silent = {}, {}, {}
+        # The last request stays without an answer.
+        self.unanswered = Event()
         # The connection breaks after a write of this object, which the device took.
         self.lost = None
         # The connection breaks once before the answer to a request for this object.
@@ -123,6 +126,8 @@ class Request(socketserver.BaseRequestHandler):
                         return
                     if (answer := self.answer(item)) is not None:
                         self.request.sendall(server.noise + frame(RESPONSE, identifier, answer))
+                    else:
+                        server.unanswered.set()
 
     def answer(self, item):
         server = self.server
@@ -139,13 +144,36 @@ class Request(socketserver.BaseRequestHandler):
 
 
 @contextmanager
+def instant_timeouts(server):
+    """A request the emulator leaves unanswered runs into its timeout at once; no slow machine causes one."""
+    receive, skipped = rct_tcp.RctTCP._receive, [0]
+
+    def wait(client, seconds):
+        if not seconds:
+            server.unanswered.clear()
+            return receive(client, 0)
+        for _ in range(3000):
+            frames = receive(client, .01)
+            if frames is not None:
+                return frames
+            if server.unanswered.is_set():
+                skipped[0] += seconds
+                return None
+        raise AssertionError('The emulator does not answer')
+
+    with patch.object(rct_tcp.RctTCP, '_receive', wait), \
+            patch.object(rct_tcp, 'monotonic', lambda: monotonic() + skipped[0]):
+        yield
+
+
+@contextmanager
 def rct(values=None, *, solar=3000, house=500, family='DC', **options):
     """An inverter and its driver, without the pause after a write; values None are not answered."""
-    with Device(values, solar, house, family) as server, patch.object(rct_tcp, 'WRITE_PAUSE_S', 0):
+    with Device(values, solar, house, family) as server, patch.object(rct_tcp, 'WRITE_PAUSE_S', 0), \
+            instant_timeouts(server):
         thread = Thread(target=server.serve_forever, kwargs={'poll_interval': .01}, daemon=True)
         thread.start()
         driver = BATTERY_DRIVERS['rct'](None, {'host': '127.0.0.1', 'port': server.server_address[1], **options})
-        driver.client.timeout = .3
         try:
             yield driver, server
         finally:

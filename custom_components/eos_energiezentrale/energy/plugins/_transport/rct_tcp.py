@@ -26,6 +26,8 @@ UPDATE_S = 900
 # The device swallows some of several commands in quick succession: one at a time, each read back.
 WRITE_PAUSE_S = .5
 WRITE_ATTEMPTS = 3
+# What has arrived before a request is thrown away, but at most this many times: other clients may keep on asking.
+DRAINS = 50
 
 
 class RctError(OSError):
@@ -153,8 +155,13 @@ class RctTCP:
             try:
                 connection = self._open()
                 # Answers to other clients since the last request may show values that are long outdated.
-                while self._receive(0) is not None:
-                    pass
+                for _ in range(DRAINS):
+                    if self._receive(0) is None:
+                        break
+                else:
+                    raise RctError('The connection does not come to rest', reason='connection_closed')
+                # Also the first part of one whose rest is still to come.
+                self._frames = Frames()
                 connection.settimeout(CONNECT_S)
                 return connection.sendall(data)
             except (ConnectionError, RctError):

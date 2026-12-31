@@ -726,7 +726,7 @@ Leistung des Akkus muss der Nutzer eintragen.
 | AC-Leistung | `1AC87AA0` − `91617C58`, positiv beim Abgeben |
 | Ladestand | `959930BF` |
 | Akkuleistung | `400F015B`, am Gerät positiv beim Entladen; das Plugin dreht das Vorzeichen |
-| Notstrombetrieb | `3623D82A` (Bit 0) oder Zustand `5F33284E` = 11; am Netz bei Zustand 9 und 13. Andere Zustände, etwa Bereitschaft, sagen dazu nichts, dann gilt die letzte Meldung weiter |
+| Notstrombetrieb | `3623D82A` (Bit 0) oder Zustand `5F33284E` = 11; am Netz bei Zustand 9 und 13. In Bereitschaft (0, 2 und 6) gilt die letzte Meldung weiter, solange sie keine zwei Minuten alt ist: Für den Inselbetrieb hat das Gerät einen eigenen Zustand. Prüfungen und Übergänge sagen nichts, dann veraltet sie |
 
 Ein Erzeuger am S0-Eingang steckt im Hausverbrauch, nicht in der PV-Leistung. Er lässt sich als
 eigener Wechselrichter anlegen.
@@ -771,17 +771,22 @@ Lade- und Entladestrom des Akkus:
   früheren Wert, schreibt es sie neu und meldet beim vierten Mal in Folge
   `settings_unconfirmed`. Nach der Freigabe schreibt es höchstens dreimal neu, denn der Nutzer kann
   den Wert inzwischen selbst geändert haben. Dieselbe Meldung kommt, wenn die Grenzen 30 Minuten
-  lang nicht lesbar sind.
+  lang nicht lesbar sind oder die Freigabe so lange offen bleibt, etwa weil eine andere Steuerung läuft.
 - Verschluckt das Gerät eine höhere Grenze, versucht es das Plugin nach einer Minute erneut. Bremst
   die alte Grenze den Akku, versucht es das schon mit dem nächsten Befehl und nach jedem weiteren
   Fehlschlag 10 s später, höchstens nach 60 s.
-- **Fehlermeldung am Gerät:** Vor jeder Änderung liest das Plugin die vier Fehlerfelder (`37F9D5CA`,
-  `234B4736`, `3B7FCD47`, `7F813D73`). Ist eines gesetzt, sendet es keinen neuen Befehl, sondern meldet
-  `storage_fault`, bis das Gerät ausdrücklich keinen Fehler mehr nennt. Die Freigabe geht trotzdem. Ob
+- **Eine Prüfung vor jeder Änderung,** für alle Befehle gleich: Niemand sonst steuert den Akku, Ladestand
+  und Akkuleistung sind frisch gelesen, das Haus ist am Netz und keines der vier Fehlerfelder (`37F9D5CA`,
+  `234B4736`, `3B7FCD47`, `7F813D73`) ist gesetzt. Sonst meldet das Plugin `storage_fault`, bis das Gerät
+  zweimal ausdrücklich keinen Fehler mehr nennt. Erst danach merkt es sich die vorherigen Werte und
+  schreibt. Eigene Grenzen senken, ein eigenes Laden beenden und freigeben geht auch bei einem Fehler. Ob
   ein Gerät dort auch harmlose Hinweise dauerhaft anzeigt, ist nicht bekannt.
+- **Freigabe:** Das Plugin liest vorher die Seriennummer und gibt die gemerkten Werte nur demselben Gerät
+  zurück. Scheitert ein Teil, stellt es die übrigen trotzdem ein.
 - **Nur ein Regler:** Steht die Betriebsart schon auf „Extern“, schreibt das Plugin nicht und
   meldet `forcible_foreign`. Auch die Freigabe wartet dann: Erst wenn die andere Steuerung endet, stellt
-  das Plugin die vorherigen Werte ein. evcc darf denselben Speicher nur lesen, nicht steuern.
+  das Plugin die vorherigen Werte ein. Übernimmt sie mitten in einem Netzladen, bleibt die Erlaubnis zum
+  Netzbezug so stehen, wie sie ist. evcc darf denselben Speicher nur lesen, nicht steuern.
 - Lässt sich die Datei mit den gemerkten Werten nicht lesen, während die Betriebsart auf „Extern“ steht
   oder ein Strom gesenkt ist, gibt das Plugin nichts zurück und meldet `power_limits_invalid`: Es könnten
   auch Werte des Nutzers sein. Bei „Extern“ sendet es auch keine Befehle. Dann die Betriebsart in der
@@ -794,7 +799,13 @@ Lade- und Entladestrom des Akkus:
 
 - Das Plugin setzt die Akkuleistung (`BD008E29`), erlaubt Netzbezug (`36A9E9A6` = 1) und schaltet
   zuletzt die Betriebsart auf „Extern“ (`F168B748` = 2). Am Ende stellt es Betriebsart und
-  Netzbezug auf die vorherigen Werte zurück, nie auf „Extern“.
+  Netzbezug auf die vorherigen Werte zurück, nie auf „Extern“. Wählt der Nutzer während des Ladens oder
+  danach eine andere Betriebsart, bleibt diese.
+- Eine kleinere Stromgrenze des Nutzers gilt auch hier.
+- Die Akkuleistung endet immer auf 0,25 W, zum Beispiel 3999,75 W. Daran erkennt das Plugin nach einem
+  Neustart von Home Assistant sein eigenes Laden; jedes andere lässt es laufen und meldet `forcible_foreign`.
+- Endet das Laden, während die Verbindung getrennt war, startet das Plugin es nicht einfach wieder. Es gilt
+  als Fehlschlag, auch nach einem Neustart des Wechselrichters.
 - **Bei einem Ausfall lädt der Akku weiter aus dem Netz, bis er voll ist, und bleibt danach in
   Ruhe.** Nach einem Neustart von Home Assistant beendet das Plugin zuerst den eigenen Rest. Ein
   Neustart des Wechselrichters beendet das Laden ebenfalls.
@@ -806,8 +817,7 @@ Lade- und Entladestrom des Akkus:
 - Danach hält die Steuerung den Ladestand und meldet das. Das Plugin versucht es nach 15 Minuten
   erneut, nach drei Fehlschlägen in Folge erst nach dem Neuladen der Integration.
 - Entlädt der Akku trotz Ladebefehl, gilt das auch nahe der oberen Ladestandsgrenze als Fehlschlag.
-- Eine kleinere Ladeleistung sendet das Plugin sofort, eine größere erst ab 100 W Unterschied. Vor dem
-  Start und vor jeder Erhöhung liest es den Zustand neu; gelingt das nicht, erhöht es nicht.
+- Eine kleinere Ladeleistung sendet das Plugin sofort, eine größere erst ab 100 W Unterschied.
 - Unter 100 W geplanter Ladeleistung sperrt es nur das Entladen.
 
 Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.
