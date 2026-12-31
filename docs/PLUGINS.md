@@ -645,54 +645,63 @@ Grenzen von selbst einhält, und schreibt dann nichts.
   Einstellung zurück, auch nicht nach einem Absturz von Home Assistant.
 - 40197 lässt sich nicht zurücklesen. Ob eine Vorgabe wirkt, prüft das Plugin an der Akkuleistung: Liegt sie zwei
   Minuten lang um mehr als ein Zehntel (mindestens 100, höchstens 300 W) über der Vorgabe oder mehr als 100 W in der
-  Gegenrichtung, meldet es `readback_mismatch`. Weil das Gerät seine Werte verspätet zeigen kann, genügt es, wenn die
-  Leistung zu irgendeiner Vorgabe der letzten 90 s passt. Nach einer geänderten Vorgabe dauert die Meldung deshalb bis
-  zu dreieinhalb Minuten, und bei ständig wechselnden Vorgaben kann eine Abweichung unbemerkt bleiben. Kleinere
-  Abweichungen fallen nicht auf. Weniger Leistung ist kein Fehler. Ein solcher Akku bekommt keine neue Vorgabe mehr,
-  nur das Beenden bleibt möglich. Das gilt, bis er die Grenze wieder einhält oder freigegeben wird, auch wenn die
-  Vorgabe inzwischen verfallen ist; fürs Netzladen siehe unten. **Dass 0 W den Akku ruhen lässt, ist eine Annahme**,
-  keine der gelesenen Quellen sagt es; diese Prüfung deckt auf, wenn sie nicht stimmt und das Haus mehr als 100 W
-  braucht.
-- Kennt das Gerät 40199 nicht oder lehnt es das Schreiben von 40197 ab, meldet das Plugin
-  `remote_control_missing` und schreibt nichts weiter. Dann **Nur anzeigen** wählen.
+  Gegenrichtung, schaltet sich die Steuerung ab (`readback_mismatch`). Weil das Gerät seine Werte verspätet zeigen
+  kann, genügt es, wenn die Leistung zu irgendeiner Vorgabe der letzten 90 s passt. Nach einer geänderten Vorgabe
+  dauert das deshalb bis zu dreieinhalb Minuten, und bei ständig wechselnden Vorgaben kann eine Abweichung unbemerkt
+  bleiben. Kleinere Abweichungen fallen nicht auf. Weniger Leistung ist kein Fehler. Ein solcher Akku bekommt keine
+  neue Vorgabe mehr, nur das Beenden bleibt möglich. Das gilt, bis er die Grenze wieder einhält oder freigegeben wird,
+  auch wenn die Vorgabe inzwischen verfallen ist; fürs Netzladen siehe unten. **Dass 0 W den Akku ruhen lässt, ist
+  eine Annahme**, keine der gelesenen Quellen sagt es; diese Prüfung deckt auf, wenn sie nicht stimmt und das Haus
+  mehr als 100 W braucht.
+- Kennt das Gerät 40199 nicht oder nimmt es das Schreiben von 40197 grundsätzlich nicht an (Modbus-Fehler 1 oder 2),
+  schaltet sich die Steuerung ab (`remote_control_missing`), und das Plugin schreibt nichts weiter. Dann **Nur
+  anzeigen** wählen. 40197 belegt zwei Register, die das Plugin in einer Anfrage schreibt (Funktionscode 16). **Nimmt
+  ein Gerät nur einzelne Register an (Funktionscode 06), geht die Steuerung nicht:** Zwischen zwei Anfragen könnte kurz
+  eine falsche Leistung gelten.
 - **Notstrom:** Meldet das Gerät Notstrombetrieb, beendet das Plugin seine Vorgabe und schreibt keine neue; die
   Steuerung pausiert. Fällt der Notstrom erst unmittelbar vor einem Befehl auf, scheitert dieser Befehl, damit kein
-  Auto mit Akku-Unterstützung zu laden beginnt. War es der Befehl für diese Unterstützung, schaltet sich die Steuerung
-  ab, statt zu pausieren. Siehe [Notstrombetrieb erkennen](#notstrombetrieb-erkennen).
+  Auto mit Akku-Unterstützung zu laden beginnt. Siehe [Notstrombetrieb erkennen](#notstrombetrieb-erkennen).
 - **Nur ein Regler:** Eine fremde Vorgabe ist nicht lesbar. Das Plugin erkennt sie daran, dass der Akku zwei Minuten
   lang mit mindestens 300 W aus dem Netz lädt oder ins Netz entlädt und das zu keiner Leistung passt, die es selbst
-  gerade vorgibt oder in den letzten 90 s vorgegeben hat. Dann lehnt es ab (`forcible_foreign`), auch während einer
-  eigenen Vorgabe. Unter 10 % Ladestand gilt das nicht, weil sich ein leerer Akku selbst schützen darf. Sobald es nach
-  einer anderen Steuerung aussieht, beginnt das Plugin kein Netzladen. Eine erkannte beendet es auch bei der Freigabe
-  nicht; vorher misst es noch einmal. Die eigene Vorgabe verfällt dann von selbst. Folgt der Akku einer anderen
-  Steuerung in dieselbe Richtung wie der eigenen Vorgabe und nicht stärker, fällt das nicht auf. Zeitpläne und
-  Netzladen am Gerät und andere Steuerungen (evcc, ioBroker) vorher ausschalten.
+  gerade vorgibt oder in den letzten 90 s vorgegeben hat. Dann schaltet sich die Steuerung ab (`forcible_foreign`),
+  auch während einer eigenen Vorgabe. Unter 10 % Ladestand gilt das nicht, weil sich ein leerer Akku selbst schützen
+  darf. Sobald es nach einer anderen Steuerung aussieht, beginnt das Plugin kein Netzladen. Eine erkannte beendet es
+  auch bei der Freigabe nicht; vorher misst es noch einmal. Die eigene Vorgabe verfällt dann von selbst. Folgt der
+  Akku einer anderen Steuerung in dieselbe Richtung wie der eigenen Vorgabe und nicht stärker, fällt das nicht auf.
+  Zeitpläne und Netzladen am Gerät und andere Steuerungen (evcc, ioBroker) vorher ausschalten.
+- **Lädt das Gerät selbst aus dem Netz,** etwa nach einem dynamischen Tarif, gilt das ebenfalls als andere Steuerung:
+  Lässt EOS den Akku gerade frei, schaltet sich die Steuerung nach zwei Minuten ab. Während einer Sperre lädt das Gerät
+  dagegen nicht, solange es der Vorgabe von EOS folgt; geprüft ist dieser Vorrang nur am Emulator.
 - **Wie lange etwas schon dauert,** zählt das Plugin nur zwischen zwei gelungenen Messungen. Ein Lesefehler verlängert
   weder den Verdacht auf eine andere Steuerung noch eine Abweichung; nach 60 s ohne Messung beginnt die Zeit neu.
 - **Auto mit Akku-Unterstützung:** Meldet das Gerät eine kleinere mögliche Entladeleistung, als das Auto zusätzlich
-  braucht, etwa bei kaltem Akku, lehnt das Plugin ab, und das Auto beginnt nicht zu laden. Wie bei anderen Speichern
-  schaltet sich die Steuerung danach mit einer Meldung ab und muss von Hand wieder eingeschaltet werden. Nennt das
-  Gerät keine mögliche Leistung (Gerätesoftware vor 2026_04), gilt nur die eingetragene.
+  braucht, etwa bei kaltem Akku, lehnt das Plugin ab: Das Auto lädt nicht, und die Steuerung pausiert für etwa eine
+  Minute (`support_unavailable`). In dieser Zeit regelt das Gerät selbst. Solange das Auto es weiter versucht,
+  wiederholt sich das alle zwei Minuten; dann den speichergestützten PV-Ladestart ausschalten. Nennt das Gerät keine
+  mögliche Leistung (Gerätesoftware vor 2026_04), gilt nur die eingetragene.
 - **Netzladen** gibt das Plugin auf, wenn der Akku unter 95 % Ladestand drei Minuten nicht lädt (auch wenn er
   dazwischen etwas entlädt), wenn er zwei Minuten lang entlädt oder stärker lädt als vorgegeben (und das nicht als
   andere Steuerung gilt) oder wenn das Gerät die Leistung ablehnt. Danach hält die Steuerung den Ladestand und meldet
-  das. Nach 15 Minuten versucht das Plugin es erneut, nach drei vergeblichen Versuchen nacheinander erst wieder nach
-  dem Neuladen der Integration. Meldet der Akku unter 95 % Ladestand, dass er gerade nichts aufnimmt, hält die
-  Steuerung nur den Ladestand, bis er es wieder tut.
+  das; lehnt das Gerät auch die Vorgabe dafür ab, pausiert sie (siehe unten). Nach 15 Minuten versucht das Plugin es
+  erneut, ab dem dritten vergeblichen Versuch nacheinander alle sechs Stunden. Meldet der Akku unter 95 % Ladestand,
+  dass er gerade nichts aufnimmt, hält die Steuerung nur den Ladestand, bis er es wieder tut.
 - **Schreibzugriffe:** Solange eine Vorgabe läuft, sind es bei gleichmäßigem Verbrauch rund 5.500 bis 11.000
   am Tag, bei schwankendem höchstens einer je Durchlauf; ohne Vorgabe keine. Der Verfall nach 30 s verlangt das
   Wiederholen. Ob E3/DC diese Register im Dauerspeicher ablegt, sagen die freien Quellen nicht. Der
   Schreibmonitor zählt sie deshalb mit und warnt im Log, wenn es mehr als 48 am Tag sind.
-- Zeigt das Gerät seine Messwerte bis zu einer Minute verspätet, arbeitet die Steuerung weiter; Haus und Netz gleichen
-  den Unterschied so lange aus. In den ersten 90 s nach dem Ende einer Vorgabe und nach einem Neustart entscheidet
-  deshalb neben der gezeigten Akkuleistung auch der Bedarf des Hauses, ob eine Grenze eingehalten ist. Lehnt das Gerät
-  das Lesen ab, antwortet es nur mit Nullen oder meldet es einen unmöglichen Wert für Ladestand, Akku- oder
-  Netzleistung oder für die mögliche Leistung, gilt das als kurzer Lesefehler; dann ändert das Plugin keine Vorgabe,
-  beendet sie bei der Freigabe aber trotzdem. Das gilt auch, wenn ein Gerät seine mögliche Leistung plötzlich nicht
-  mehr nennt.
+- Zeigt das Gerät seine Messwerte bis zu einer Minute verspätet, arbeitet die Steuerung des Akkus weiter; das Netz
+  gleicht den Unterschied so lange aus. **Beginnt dabei ein Auto mit Unterstützung aus dem Akku zu laden, kann sich
+  die Steuerung zurzeit abschalten,** im Test schon ab 5 s Verspätung. In den ersten 90 s nach dem Ende einer Vorgabe
+  und nach einem Neustart entscheidet darum neben der gezeigten Akkuleistung auch der Bedarf des Hauses, ob eine
+  Grenze eingehalten ist. Lehnt das Gerät das Lesen ab, antwortet es nur mit Nullen oder meldet es einen unmöglichen
+  Wert für Ladestand, Akku- oder Netzleistung oder für die mögliche Leistung, gilt das als kurzer Lesefehler; dann
+  ändert das Plugin keine Vorgabe, beendet sie bei der Freigabe aber trotzdem. Das gilt auch, wenn ein Gerät seine
+  mögliche Leistung plötzlich nicht mehr nennt. Hält es länger als 30 s an, pausiert die Steuerung und beginnt von
+  selbst wieder; nach 30 Minuten schaltet sie sich ab.
 - Lehnt das Gerät eine neue Grenze ab, versucht es das Plugin bis zu 30 s lang erneut, wenn die vorige Vorgabe
-  sie noch einhält und dabei weder aus dem Netz lädt noch ins Netz entlädt. Sonst meldet es den Fehler sofort,
-  auch wenn die Antwort auf die vorige Vorgabe ausblieb.
+  sie noch einhält und dabei weder aus dem Netz lädt noch ins Netz entlädt. Sonst pausiert die Steuerung sofort
+  (`command_refused`), auch wenn die Antwort auf die vorige Vorgabe ausblieb, und prüft bis zu 30 Minuten lang jede
+  Minute erneut. So lange regelt das Gerät selbst; danach schaltet sie sich ab.
 - Das Beenden bestätigt das Gerät nur mit der Antwort auf das Schreiben. Was 40199 danach beim Lesen liefert, ist
   nicht dokumentiert; wirkt das Beenden nicht, endet die Vorgabe spätestens 30 s nach dem letzten Schreiben.
 - Lehnt das Gerät das Beenden einer Vorgabe ab, folgt das Plugin mit ihr dem Bedarf des Hauses und versucht das

@@ -15,7 +15,7 @@ from math import floor
 from time import monotonic
 from typing import NamedTuple
 
-from ._transport.modbus_device import ILLEGAL_ADDRESS, ModbusDevice, connection_fields, refused
+from ._transport.modbus_device import ILLEGAL_ADDRESS, ModbusDevice, ModbusReadError, connection_fields, refused
 from ._transport.modbus_tcp import ModbusError
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, DeviceReadError, GridChargeUnavailable,
@@ -54,8 +54,9 @@ END_MARGIN_W, END_S = 200, 30
 # The battery power has to follow within a tenth, at least IDLE_W and at most EFFECT_MARGIN_W. The device may show its
 # measurements up to a minute late: what fits any own power of the last SHOWN_S is right, and all times are longer.
 IDLE_W, EFFECT_MARGIN_W, EFFECT_S, SHOWN_S = 100, 300, 120, 90
-# A charge from the grid without effect is given up, tried again after a pause, but only this often in a row.
-START_S, RETRY_S, ATTEMPTS = 180, 900, 3
+# A charge from the grid without effect is given up and tried again after RETRY_S, from this often in a row on after
+# LATE_S.
+START_S, RETRY_S, ATTEMPTS, LATE_S = 180, 900, 3, 6*3600
 FULL_SOC = 95
 # Something else drives the battery: for EFFECT_S it charges from or discharges into the grid with this much, and that
 # fits none of the own powers it may still be shown with. That is longer than an own charge from before a restart lasts
@@ -204,11 +205,13 @@ class E3dcModbus(BatteryDriver):
         self.client.close()
 
     def _ask(self,read,*args):
-        """Read before a command; refused or empty, e.g. by a busy device, it is a brief failure: nothing was sent."""
+        """Read before a command; if the answer is a refusal or empty, e.g. by a busy device, nothing was sent.
+
+        Control waits then, and pauses if that lasts."""
         try: return read(*args)
         except ModbusError as error:
             if error.reason not in ('rejected','invalid_response'): raise
-            raise DeviceReadError('The device gives no measurements') from error
+            raise ModbusReadError('The device gives no measurements',reason='invalid_response') from error
 
     def _flow(self,now=None):
         flow=self.connection.flow()
@@ -376,10 +379,9 @@ class E3dcModbus(BatteryDriver):
         return True
 
     def _give_up_charging(self,message):
-        """Control holds the charge instead until the next attempt, or until the integration is reloaded."""
+        """Control holds the charge instead until the next attempt."""
         self.failures+=1
-        self.retry_at=monotonic()+RETRY_S
-        if self.failures>=ATTEMPTS: self.grid_charge=False
+        self.retry_at=monotonic()+(RETRY_S if self.failures<ATTEMPTS else LATE_S)
         raise GridChargeUnavailable(message)
 
     def _charge(self,watts,flow):
@@ -427,9 +429,11 @@ class E3dcModbus(BatteryDriver):
         except ModbusError as error:
             # The next cycle tries again as long as the power before is certainly in effect, keeps the limits as well
             # and moves nothing between battery and grid.
-            if (error.exception_code not in REFUSED or not self.confirmed or not -outgoing<=self.setpoint<=incoming
+            if error.exception_code not in REFUSED: raise
+            if (not self.confirmed or not -outgoing<=self.setpoint<=incoming
                     or not min(0,surplus)-TOLERANCE_W<=self.setpoint<=max(0,surplus)+TOLERANCE_W
-                    or monotonic()-self.sent_at>=EXPIRY_S): raise
+                    or monotonic()-self.sent_at>=EXPIRY_S):
+                self.connection.fail(SETTINGS[SETPOINT],SETPOINT,'The device refuses the power','command_refused',2)
 
     @plugin_operation('apply')
     def _apply(self,command,states):
@@ -440,8 +444,8 @@ class E3dcModbus(BatteryDriver):
         if self.supply=='backup':
             # Without the grid the device alone supplies the house. Control pauses with the next reading; until then
             # nothing may count on this command.
-            self._end()
-            raise DeviceReadError('The device runs without the grid')
+            self._leave()
+            raise ModbusReadError('The device runs without the grid',reason='invalid_response')
         if self._foreign():
             self.connection.fail('telemetry',BATTERY,'The battery is driven by another control','forcible_foreign',2)
         charge=floor(command.charge_w)
@@ -450,7 +454,8 @@ class E3dcModbus(BatteryDriver):
         if command.required_discharge_w>0:
             allowed=self._ask(self.connection.allowed)
             if allowed is not None and allowed[1]<command.required_discharge_w:
-                raise ValueError('E3/DC discharge support unavailable')
+                self.connection.fail('battery_limits',ALLOWED+2,'The battery gives less than a vehicle needs',
+                                     'support_unavailable',2)
         # In a group of storages the need is this device's share of the common one. If it is what this device has
         # reported itself, its measurement of right now is the better one.
         need=command.net_demand_w
