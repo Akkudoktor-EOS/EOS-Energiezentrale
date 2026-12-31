@@ -1,6 +1,7 @@
 """Sungrow hybrid inverters: register profile, limits and grid charging over a local Modbus TCP emulator."""
 from contextlib import contextmanager
 from datetime import timedelta
+from itertools import count
 from unittest.mock import Mock, patch
 
 import pytest
@@ -179,7 +180,9 @@ def test_the_supply_told_last_counts_while_a_state_does_not_tell():
         assert driver.read({}, NOW).power_supply.mode == 'grid' and asked(server, 5000) == 2
 
 
-def test_only_backup_pauses_the_control_not_standby_or_a_charge_of_the_plugin():
+@contextmanager
+def regulated():
+    """The control with this driver, which is not armed: a cycle with the given state, and whether it is paused."""
     with temporary_project_directory() as directory, controlled() as (driver, server, _):
         ha = Mock()
         config = Configuration({**DEFAULTS, 'wallbox_type': 'none'}, ha, directory)
@@ -188,13 +191,40 @@ def test_only_backup_pauses_the_control_not_standby_or_a_charge_of_the_plugin():
         app.external_eos_polling = True
         app.sync_battery_limits = Mock()
         ha.states.return_value = ControllerCase.states(when=NOW)
-        paused = []
-        for clock, state in enumerate((0x0008, 0x0040, 0x4000, 0x0800, 0x0008, 0x9100, 0x1000, 0x0100, 0x0040), 1):
+        clock = count(1)
+
+        def paused(state):
             server.state = state
             server.balance()
-            app.tick(NOW, clock)
-            paused.append(app.backup_paused)
-        assert paused == [False] * 6 + [True, True, False]
+            app.tick(NOW, next(clock))
+            return app.backup_paused
+        yield paused, driver, server
+
+
+def test_only_backup_pauses_the_control_not_standby_or_a_charge_of_the_plugin():
+    with regulated() as (paused, _, _):
+        states = (0x0008, 0x0040, 0x4000, 0x0800, 0x0008, 0x9100, 0x1000, 0x0100, 0x0040)
+        assert [paused(state) for state in states] == [False] * 6 + [True, True, False]
+
+
+def test_backup_pauses_the_control_although_a_measurement_fails():
+    with regulated() as (paused, driver, server):
+        assert not paused(0x0040)
+        # The PV power is read after the state.
+        server.errors[5017] = 4
+        assert paused(0x1000)
+        assert [(row['code'], row['details']['address']) for row in driver.telemetry_status] == [
+            ('plugin_read_failed', 5017)]
+        del server.errors[5017]
+        assert not paused(0x0040)
+        # On the grid a reading that fails is bridged as before.
+        server.errors[5017] = 4
+        assert not paused(0x0040)
+        # A state that does not tell is no new report: the reading fails like any other.
+        server.state = 0x0100
+        server.balance()
+        with pytest.raises(ModbusError):
+            driver.read({}, NOW + timedelta(seconds=5))
 
 
 def test_an_inverter_without_a_battery_reports_none():
@@ -1589,9 +1619,51 @@ def test_a_lower_heartbeat_after_a_renewal_with_a_lost_answer_is_no_proof():
         with pytest.raises(ModbusError):
             driver.apply(CHARGE, {})
         server.refused.clear()
-        advance(5)
+        for pause in (5, 45):
+            advance(pause)
+            driver.apply(CHARGE, {})
+        advance(40)
+        assert server.battery == 4000
+        with pytest.raises(GridChargeUnavailable):
+            driver.apply(CHARGE, {})
+        assert server.holdings[13050] == 0
+        advance(plugin.RETRY_S)
+        assert not driver.grid_charge_available
+
+
+def test_a_heartbeat_seen_to_fall_across_an_empty_answer_is_a_proof():
+    with controlled(solar=0) as (driver, server, advance):
+        server.heartbeat = 'stuck'
+        for _ in range(3):
+            driver.apply(CHARGE, {})
+            advance(45 if server.now < 90 else 10)
+        # The device counts from the third heartbeat on. The first answer after it is empty, the next one is the last
+        # that can still prove it.
+        server.heartbeat = True
+        server.holdings[13080] = 0
         driver.apply(CHARGE, {})
-        assert driver.unproven == 50
+        server.holdings[13080] = 50
+        advance(35)
+        driver.apply(CHARGE, {})
+        assert driver.grid_charge_available and server.battery == 4000
+
+
+@pytest.mark.parametrize('answer', [6, 'lost'])
+def test_a_renewal_that_did_not_reach_the_device_is_repeated_before_the_charge_ends(answer):
+    with controlled(solar=0) as (driver, server, advance):
+        driver.apply(CHARGE, {})
+        server.writes.clear()
+        advance(20)
+        server.refused[13080] = answer
+        with pytest.raises(ModbusError):
+            driver.apply(CHARGE, {})
+        server.refused.clear()
+        for _ in range(3):
+            advance(20)
+            assert server.battery == 4000
+            driver.apply(CHARGE, {})
+        # The charge never had to be started again.
+        assert {register for register, _ in server.writes} == {13080}
 
 
 def test_the_time_without_a_proof_does_not_depend_on_how_often_it_is_looked_for():

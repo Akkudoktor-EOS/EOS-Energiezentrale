@@ -14,7 +14,7 @@ from dataclasses import replace
 from math import floor
 from time import monotonic, sleep
 
-from ._transport.modbus_device import ModbusDevice, connection_fields, refused
+from ._transport.modbus_device import ModbusDevice, connection_fields, refused, supply_alone
 from ._transport.modbus_tcp import ModbusError, register_value
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, GridChargeUnavailable, HardwareAPIError,
@@ -307,9 +307,11 @@ class SungrowModbus(BatteryDriver):
         self.client.close()
 
     def _read(self,states,now):
-        soc,watts,measurements=self.connection.read(now)
-        self._watch(watts,soc)
-        self._confirm(now)
+        try:
+            soc,watts,measurements=self.connection.read(now)
+            self._watch(watts,soc)
+            self._confirm(now)
+        except OSError as error: return supply_alone(self,error,self.connection.supply,now)
         charge=max(0,watts) if watts is not None else None
         discharge=max(0,-watts) if watts is not None else None
         stamp=now if watts is not None else None
@@ -507,7 +509,7 @@ class SungrowModbus(BatteryDriver):
         elif left or not expired:
             self.unproven+=min(now-self.looked_at,HEARTBEAT_S)
             self.stuck=self.stuck or before>0
-        self.shown,self.looked_at=left,now
+        self.shown,self.looked_at=left or before,now
 
     def _give_up_charging(self,message):
         """Control holds the charge instead until the next attempt, or until the integration is reloaded."""
@@ -540,7 +542,7 @@ class SungrowModbus(BatteryDriver):
         # The import limit may be what asks for less.
         if watts<self.charging or watts-self.charging>=STEP_W: self._set_charging_power(watts)
         # At 0 the charge may have been ended in the app.
-        if age<(PROOF_S if self.unproven and left else RENEW_S): return True
+        if age<(PROOF_S if self.stuck and left else RENEW_S): return True
         # Otherwise the inverter has returned to self-consumption meanwhile.
         if not self._beat(): return False
         self.renewed_at=now
