@@ -258,7 +258,8 @@ Sie hält den Ladestand (Entladesperre, PV-Laden bleibt möglich), und die Warnu
 wieder angenommen wird oder nicht mehr geplant ist; Beginn und Ende stehen im Log.
 
 Ist ein Gerät während der Steuerung nicht erreichbar (auch Modbus-Ausnahme 10 oder 11
-eines Gateways wie des Victron GX), erscheint statt `runtime`
+eines Gateways wie des Victron GX oder ein Gerätename wie `wechselrichter.local`, den das
+Netzwerk gerade nicht findet), erscheint statt `runtime`
 die Warnung `control_resume`: Die Steuerung ist pausiert und wird jede Minute
 wieder aufgenommen. Gelingt ein Regelzyklus, wird `control_resume` als behoben
 protokolliert. Nach 30 Minuten ohne Verbindung wird daraus der Fehler `runtime`,

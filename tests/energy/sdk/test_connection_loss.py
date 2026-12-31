@@ -21,6 +21,11 @@ def test_timeouts_refused_and_dropped_connections_are_connection_losses():
     for error in (TimeoutError(), socket.timeout(), ConnectionRefusedError(), ConnectionResetError(),
                   OSError(errno.EHOSTUNREACH, 'unreachable'), ModbusError('closed', reason='connection_closed'),
                   URLError(TimeoutError()), wrapped(HardwareAPIError('go-e'), TimeoutError()),
+                  # The router restarts: the name of a device cannot be resolved, or this machine has no address.
+                  socket.gaierror(socket.EAI_NONAME, 'not known'), socket.gaierror(socket.EAI_AGAIN, 'try again'),
+                  URLError(socket.gaierror(socket.EAI_NONAME, 'not known')),
+                  wrapped(HardwareAPIError('go-e'), socket.gaierror(socket.EAI_NONAME, 'not known')),
+                  OSError(errno.EADDRNOTAVAIL, 'no address'),
                   # A Victron GX that cannot reach the device behind the unit ID (Issue #33).
                   ModbusError('gateway', exception_code=10, reason='rejected'),
                   ModbusError('gateway', exception_code=11, reason='rejected')):
