@@ -8,9 +8,11 @@ from unittest.mock import patch
 import pytest
 
 from custom_components.eos_energiezentrale.energy.plugins._transport import modbus_device, modbus_tcp
-from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_device import ModbusDevice, connection_fields
+from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_device import (
+    ModbusDevice, ModbusReadError, connection_fields, refused,
+)
 from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_tcp import ModbusError
-from custom_components.eos_energiezentrale.energy.sdk.failures import PluginParameterError
+from custom_components.eos_energiezentrale.energy.sdk.failures import PluginParameterError, brief_device_failure
 
 from helpers.fronius_modbus import receive
 
@@ -126,6 +128,21 @@ def test_other_failures_of_an_optional_block_are_raised_with_their_place():
         assert device.absent == set()
 
 
+def test_an_answer_without_content_is_a_brief_failure_with_its_place():
+    with profile() as (device, _):
+        with pytest.raises(ModbusReadError) as failure:
+            device.unread('limits', 100, 2)
+        assert failure.value.reason == 'invalid_response' and brief_device_failure(failure.value)
+        assert device.diagnostics['failure'] == {'stage': 'limits', 'unit': 1, 'address': 100, 'count': 2,
+                                                 'type': 'ModbusReadError', 'reason': 'invalid_response'}
+
+
+@pytest.mark.parametrize('code,final', [(None, False), (2, True), (4, True), (5, False), (6, False), (10, False),
+                                        (11, False)])
+def test_only_a_final_refusal_counts_as_one(code, final):
+    assert refused(ModbusError('refused', exception_code=code, reason='rejected')) is final
+
+
 def test_the_identity_is_checked_once_per_connection_and_kept_for_a_short_interruption():
     with profile() as (device, _):
         for _ in range(3):
@@ -138,6 +155,22 @@ def test_the_identity_is_checked_once_per_connection_and_kept_for_a_short_interr
         device.client.close()
         with patch.object(modbus_device, 'monotonic', return_value=device.identified_at + modbus_device.IDENTITY_RECHECK_S):
             device.identity()
+        assert device.checks == 2
+
+
+def test_a_device_found_after_an_interruption_is_identified_later_although_it_stays_connected():
+    with profile() as (device, _):
+        device.identity()
+        device.client.close()
+        device.identity()
+        device.inputs(100, 1, 'value')
+        later = device.identified_at + modbus_device.IDENTITY_RECHECK_S
+        with patch.object(modbus_device, 'monotonic', return_value=later - 1):
+            device.identity()
+        assert device.checks == 1
+        with patch.object(modbus_device, 'monotonic', return_value=later):
+            for _ in range(2):
+                device.identity()
         assert device.checks == 2
 
 
