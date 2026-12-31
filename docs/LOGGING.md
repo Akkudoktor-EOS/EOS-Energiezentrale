@@ -258,7 +258,8 @@ Sie hält den Ladestand (Entladesperre, PV-Laden bleibt möglich), und die Warnu
 wieder angenommen wird oder nicht mehr geplant ist; Beginn und Ende stehen im Log.
 
 Ist ein Gerät während der Steuerung nicht erreichbar (auch Modbus-Ausnahme 10 oder 11
-eines Gateways wie des Victron GX), erscheint statt `runtime`
+eines Gateways wie des Victron GX oder ein Gerätename wie `wechselrichter.local`, den das
+Netzwerk gerade nicht findet), erscheint statt `runtime`
 die Warnung `control_resume`: Die Steuerung ist pausiert und wird jede Minute
 wieder aufgenommen. Gelingt ein Regelzyklus, wird `control_resume` als behoben
 protokolliert. Nach 30 Minuten ohne Verbindung wird daraus der Fehler `runtime`,
@@ -606,7 +607,8 @@ The last reported run counts as ongoing even if EOS does not answer the health c
 meanwhile, for at most 15 minutes.
 
 A device that cannot be reached during control (timeout, refused or dropped
-connection, or Modbus gateway exception 10/11) raises the warning `control_resume` instead of `runtime`: control is
+connection, Modbus gateway exception 10/11, or a device name such as `inverter.local` that the
+network does not find at the moment) raises the warning `control_resume` instead of `runtime`: control is
 paused, not stored as switched off, and taken back every minute once readings and
 an EOS plan are valid. After 30 minutes it becomes the `runtime` error and control
 stays off. Refusals and wrong confirmations of a device still switch control off.
