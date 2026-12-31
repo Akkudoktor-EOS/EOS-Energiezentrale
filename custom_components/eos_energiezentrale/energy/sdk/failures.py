@@ -1,5 +1,6 @@
 """Structured failure reasons; never expose user values or raw responses."""
 import errno
+import socket
 
 REASONS = frozenset({'unknown_fields', 'invalid_type', 'out_of_range', 'battery_bounds',
     'invalid_schedule', 'invalid_departure', 'invalid_departure_time', 'invalid_weekdays',
@@ -86,7 +87,8 @@ class DeviceReadError(HardwareAPIError):
 
 # Network errors of an unreachable device or service (connect, route, reset).
 _NETWORK_ERRNOS = frozenset(getattr(errno, name) for name in (
-    'ENETUNREACH', 'EHOSTUNREACH', 'ENETDOWN', 'EHOSTDOWN', 'ECONNREFUSED', 'ECONNRESET', 'ECONNABORTED', 'ETIMEDOUT')
+    'ENETUNREACH', 'EHOSTUNREACH', 'ENETDOWN', 'EHOSTDOWN', 'EADDRNOTAVAIL', 'ECONNREFUSED', 'ECONNRESET',
+    'ECONNABORTED', 'ETIMEDOUT')
     if hasattr(errno, name))
 
 
@@ -131,7 +133,7 @@ def pauses_control(error):
 
 def connection_lost(error):
     """True when a device or service could not be reached: timeout, refused or dropped
-    connection, or a Modbus gateway that cannot reach its target device.
+    connection, a host name that is not resolved, or a Modbus gateway that cannot reach its target device.
 
     A device that answered with a refusal or a wrong confirmation (other Modbus
     exceptions, readback mismatch, invalid response) or whose state forbids the command
@@ -147,7 +149,7 @@ def connection_lost(error):
             return True
         if isinstance(reason, str) and reason in TRANSPORT_REASONS | DEVICE_STATE_REASONS:
             return False
-        if isinstance(error, (TimeoutError, ConnectionError)):
+        if isinstance(error, (TimeoutError, ConnectionError, socket.gaierror)):
             return True
         if isinstance(error, OSError) and error.errno in _NETWORK_ERRNOS:
             return True
