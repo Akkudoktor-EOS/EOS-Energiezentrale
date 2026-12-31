@@ -14,7 +14,7 @@ from dataclasses import replace
 from math import floor
 from time import monotonic, sleep
 
-from ._transport.modbus_device import ModbusDevice, connection_fields, refused
+from ._transport.modbus_device import ModbusDevice, connection_fields, refused, supply_alone
 from ._transport.modbus_tcp import ModbusError, register_value
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, GridChargeUnavailable, HardwareAPIError,
@@ -307,9 +307,11 @@ class SungrowModbus(BatteryDriver):
         self.client.close()
 
     def _read(self,states,now):
-        soc,watts,measurements=self.connection.read(now)
-        self._watch(watts,soc)
-        self._confirm(now)
+        try:
+            soc,watts,measurements=self.connection.read(now)
+            self._watch(watts,soc)
+            self._confirm(now)
+        except OSError as error: return supply_alone(self,error,self.connection.supply,now)
         charge=max(0,watts) if watts is not None else None
         discharge=max(0,-watts) if watts is not None else None
         stamp=now if watts is not None else None
