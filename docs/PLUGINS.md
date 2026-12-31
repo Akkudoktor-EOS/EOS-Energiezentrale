@@ -123,7 +123,10 @@ kein Notstromnachweis.
   (0x0000, 0x0040, 0x8200) oder Notstrom (0x1000, 0x0041). Andere Zustände wie Bereitschaft,
   Warnung, Störung oder externes EMS (auch beim Netzladen des Plugins) sagen dazu nichts aus; dann
   gilt eine Netzmeldung weiter. Eine Notstrommeldung wird nach zwei Minuten zu „unbekannt“; die
-  Steuerung bleibt pausiert, bis das Gerät wieder Netzbetrieb meldet.
+  Steuerung bleibt pausiert, bis das Gerät wieder Netzbetrieb meldet. Läuft der Wechselrichter
+  gedrosselt (0x0080, 0x8100; ein SH-T meldet das auch im Dauerbetrieb), sagt der Zustand allein
+  nichts über das Netz. Dann gilt Netzbetrieb als bestätigt, wenn am Netzzähler mindestens 100 W
+  fließen und sich der Wert seit der letzten Abfrage geändert hat.
 - **Andere Systeme oder explizite Quelle:** Unter **Messwerte des Hauses** kann ein
   optionaler Notstromstatus aus `binary_sensor` oder `sensor` gewählt werden.
   Die Felder für aktiven/inaktiven Zustand legen die Zuordnung fest
@@ -837,7 +840,8 @@ Steuerung erst einschalten, wenn die Leistungen mit der Anzeige der Sungrow-App
   einem reinen PV-Wechselrichter (SG) liest es keine Messwerte (`device_identity`).
 - Modbus TCP über den LAN-Anschluss des Wechselrichters oder den WiNet-S-Stick. Am Stick muss
   Modbus TCP je nach Firmware erst eingeschaltet werden, und nach Nutzerberichten zeigt er
-  geänderte Werte verspätet.
+  geänderte Werte verspätet. Fragen mehrere Programme denselben Stick ab, lehnt er Anfragen ab und
+  zu mit Fehler 4 ab. Das Plugin wiederholt sie bis zu zweimal.
 - Feste IP-Adresse im lokalen Netz.
 - Mehrere Wechselrichter im Verbund (Master/Slave) sind nicht berücksichtigt.
 
@@ -914,12 +918,19 @@ Grenzen:
 - Findet das Plugin beim Steuern eine Grenze unter 100 W vor, hält es sie für den Rest einer anderen
   Steuerung und stellt bei der Freigabe die Nennleistung des Wechselrichters ein.
 - Vor der ersten Änderung schreibt es jeder Grenze einmal ihren eigenen Wert. Lehnt das Gerät ihn
-  ab, etwa bei kaltem Akku, ließe sich die Grenze später nicht zurückstellen. Dann bleibt sie
+  ab, ließe sich die Grenze später nicht zurückstellen. Das kommt bei kaltem Akku vor und bei Geräten,
+  deren Werkseinstellung über dem liegt, was der Akku zulässt (von Nutzern am SH15T berichtet: 30 kW
+  Laden und 15 kW Entladen). Dann stellt das Plugin die Leistung ein, die der Akku gerade zulässt, und
+  merkt sich den ursprünglichen Wert. Nach der Freigabe bleibt die Ersatzgrenze stehen; das bremst den
+  Akku nicht, solange er nicht mehr zulässt. Lässt er mindestens 100 W mehr zu, stellt das Plugin sie
+  nach und am Ende den ursprünglichen Wert, auch bei ausgeschalteter Steuerung, solange die Integration
+  läuft. Wer die Grenze in der App ändert, behält seinen Wert.
+- Nimmt das Gerät auch diese Leistung nicht an oder nennt der Akku keine kleinere, bleibt die Grenze
   unverändert, und die Steuerung pausiert (`limit_not_returnable`). Lehnt es später eine höhere
   Grenze ab, stellt das Plugin stattdessen die Leistung ein, die der Akku gerade zulässt, und
   versucht es alle fünf Minuten erneut; ist auch diese Leistung unbekannt oder abgelehnt, schon mit
-  dem nächsten Befehl und danach immer seltener, bis zu jeder Minute. Die Steuerung läuft weiter. Wird Home Assistant in dieser
-  Lage beendet, bleibt die kleinere Grenze bis zum nächsten Start stehen.
+  dem nächsten Befehl und danach immer seltener, bis zu jeder Minute. Die Steuerung läuft weiter.
+  Wird Home Assistant in dieser Lage beendet, bleibt die kleinere Grenze bis zum nächsten Start stehen.
 - Ob eine Grenze wirkt, prüft das Plugin an der Akkuleistung: Liegt sie länger mehr als 300 W
   darüber, sendet es die Grenze nach 75 s noch einmal und meldet nach 150 s `readback_mismatch`.
 - **Nur ein Regler:** Ist am Gerät schon ein erzwungenes Laden oder Entladen, ein externer
@@ -943,10 +954,14 @@ Grenzen:
 - Zählt ein Gerät das Lebenszeichen nicht herunter, würde ein Laden nicht von selbst enden. Sieht
   das Plugin den Wert nicht fallen, erneuert es ihn erst nach 45 s. Fällt er zusammen 135 s lang
   nicht, beendet es das Laden und bietet Netzladen erst nach dem Neuladen der Integration wieder an.
+- Zeigt ein WiNet-S das Lebenszeichen nicht sofort, lädt das Plugin weiter und wartet bis zu 255 s
+  darauf, es fallen zu sehen. Bleibt es dabei, endet das Laden, und der nächste Versuch folgt nach
+  15 Minuten; nach dreimal in Folge bietet es Netzladen erst nach dem Neuladen wieder an.
 - Ein Versuch ist fehlgeschlagen, wenn das Gerät das Lebenszeichen oder das Laden nicht annimmt oder
   der Akku 180 s lang nicht lädt (unter 95 % Ladestand). Danach hält die Steuerung den Ladestand und
   meldet das. Das Plugin versucht es nach 15 Minuten erneut, nach drei Fehlschlägen in Folge erst
-  nach dem Neuladen der Integration.
+  nach dem Neuladen der Integration. Eine Ablehnung mit Fehler 4 zählt dabei nicht mit, weil ein
+  beschäftigter WiNet-S sie auch zufällig meldet.
 - Lehnt das Gerät die Ladeleistung ab, etwa bei kaltem Akku, lädt das Plugin mit der Leistung, die
   der Akku gerade zulässt.
 - Unter 100 W geplanter Ladeleistung startet es kein Netzladen: Es sperrt das Entladen und begrenzt
