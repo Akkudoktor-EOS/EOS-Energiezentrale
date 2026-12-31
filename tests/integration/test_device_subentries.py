@@ -4,7 +4,7 @@ import json
 from types import MappingProxyType, SimpleNamespace
 
 import probatio as vol
-from unittest.mock import AsyncMock, Mock, call, patch
+from unittest.mock import AsyncMock, MagicMock, Mock, call, patch
 
 from homeassistant.config_entries import ConfigSubentry
 
@@ -23,7 +23,7 @@ from custom_components.eos_energiezentrale.flow.device_pages import MODES
 from custom_components.eos_energiezentrale.flow.subentry_flows import ApplianceFlow, InverterFlow, StorageFlow, VehicleFlow
 from custom_components.eos_energiezentrale.flow.validation import validate_options
 from helpers.common import ROOT
-from helpers.forms import browser_start, browser_view, form_fields, suggested
+from helpers.forms import browser_missing, browser_start, browser_view, form_fields, suggested
 from helpers.homeassistant import HomeAssistantCase
 from helpers.plugins import generic_wallbox
 
@@ -730,22 +730,24 @@ class Storages(SubentryCase):
         _, form = await self.through_basics('storage', 'huawei_modbus')
         self.assertEqual(self.host_of(form), (None, None))
 
-    def asking_storage(self, control=('password', 'battery_max_charge_w', 'battery_max_discharge_w'), required=True):
+    def asking_storage(self, control=('password', 'battery_max_charge_w', 'battery_max_discharge_w'), required=True,
+                       fields=(), nameplate=None):
         """A storage plugin that wants a password of eight characters and the greatest powers of the device."""
         class Asking(BatteryDriver):
             info = PluginInfo('asking', 'Asking storage', 'battery')
             configuration = (PluginField('host', 'Address', 'text'), PluginField('password', 'Password', 'password', required, ''),
                              PluginField('remote_control', 'Control the storage', 'boolean', default=False),
                              *(PluginField(key, 'Greatest power (W)', 'number', default=None)
-                               for key in ('battery_max_charge_w', 'battery_max_discharge_w') if key in control))
+                               for key in ('battery_max_charge_w', 'battery_max_discharge_w') if key in control), *fields)
             ids = dict.fromkeys(('soc', 'charge_power', 'discharge_power', 'mode'), '')
             features = BatteryFeatures(True, False, False)
+            measurement_keys = (*BatteryDriver.measurement_keys, 'grid', 'house_total')
 
             def __init__(self, ha, params):
                 values = parameters(self.configuration, params)
                 if len(values['password']) < 8:
                     raise PluginParameterError('Password too short', 'password')
-                self.device_key = values['host']
+                self.device_key, self.password = values['host'], values['password']
 
             def _read(self, states, now):
                 raise ConnectionError
@@ -756,6 +758,8 @@ class Storages(SubentryCase):
             def _release(self, states):
                 raise NotImplementedError
 
+        if nameplate is not None:
+            Asking.nameplate = nameplate
         for started in (
                 patch.dict(devices.REGISTRIES, {'battery': {**devices.REGISTRIES['battery'], 'asking': PluginFactory(Asking)}}),
                 patch.dict(device_pages.CONTROL_STYLES, {'asking': (
@@ -763,6 +767,12 @@ class Storages(SubentryCase):
                 patch.object(device_pages, 'CONTROL_KEYS', device_pages.CONTROL_KEYS - {'password'} | set(control))):
             started.start()
             self.addCleanup(started.stop)
+
+    @staticmethod
+    def demanded(form):
+        """Fields the browser wants filled in before it sends the page as it is shown."""
+        fields = browser_view(form)
+        return browser_missing(fields, browser_start(fields))
 
     def stored_storage(self, **changes):
         return self.add('storage', {
@@ -792,6 +802,7 @@ class Storages(SubentryCase):
                         typed = ''
                     self.assertNotIn('made-up', repr([(key.default, key.description) for key in form['data_schema'].schema
                                                       if str(key) == 'password']))
+                    self.assertNotIn('password', self.demanded(form))
                     result = await ask({**page, **({'password': typed} if typed else {})})
                     self.assertEqual(result.get('reason'), 'reconfigure_successful', result.get('errors'))
                     row = self.entry.subentries[row.subentry_id]
@@ -834,6 +845,103 @@ class Storages(SubentryCase):
             saved = await flow.async_step_control_remote({'battery_max_charge_w': 3000, 'battery_max_discharge_w': 4000})
         self.assertEqual(saved['data']['parameters']['password'], 'made-up-1')
 
+    async def test_a_storage_that_answers_only_with_a_password_is_asked_for_it_with_its_address(self):
+        asked = Mock(return_value=BatteryNameplate(12000, 8000, 7000, grid_meter=True))
+        self.asking_storage((), nameplate=asked)
+        self.hass.config_entries.async_update_entry(self.entry, options={**self.entry.options, 'grid_entity': ''})
+        with patch('socket.create_connection'):
+            flow = self.flow('storage')
+            flow.quick = True
+            form = await flow.async_step_user({'plugin': 'asking'})
+            self.assertEqual((form['step_id'], list(form_fields(form))), ('address', ['host', 'password']))
+            self.assertEqual(self.demanded(form), ['host', 'password'])
+            for password in '', 'short':
+                form = await flow.async_step_address({'host': '192.0.2.10', 'password': password})
+                self.assertEqual((form['step_id'], list(form['errors'])), ('address', ['password']))
+            asked.assert_not_called()
+            # Refused for the address, then sent again: the form does not show the password, but it is not lost.
+            with patch('socket.create_connection', side_effect=OSError('off')):
+                form = await flow.async_step_address({'host': '192.0.2.11', 'password': 'made-up-1'})
+            self.assertEqual(form['errors'], {'host': 'device_unreachable'})
+            form = await flow.async_step_address({'host': '192.0.2.10'})
+            size = next(key for key in form['data_schema'].schema if str(key) == 'capacity_kwh')
+            self.assertEqual((form['step_id'], suggested(size)), ('quick', 12))
+            # Left empty on the next page it stays: the browser demands it no more, and the device is not asked again.
+            self.assertEqual((self.demanded(form), 'password' in form_fields(form)), ([], True))
+            saved = await flow.async_step_quick({'name': 'Keller', 'capacity_kwh': 12, 'host': '192.0.2.10'})
+        self.assertEqual((saved['data']['grid_source'], saved['data']['parameters']['password']), (True, 'made-up-1'))
+        asked.assert_called_once()
+
+    async def test_what_a_storage_says_stands_for_its_address_and_password_only(self):
+        self.hass.config_entries.async_update_entry(self.entry, options={**self.entry.options, 'grid_entity': ''})
+        first = {'host': '192.0.2.10', 'password': 'made-up-1'}
+        # (address page, one page, devices that measure the house, switched off, taken as grid meter, times asked)
+        for case, before, after, meters, off, expected, times in (
+                ('the same', first, {'host': '192.0.2.10'}, {'192.0.2.10'}, (), True, 1),
+                ('wrong password at first', first, {'host': '192.0.2.10', 'password': 'made-up-2'}, {'made-up-2'}, (), True, 2),
+                ('another address', first, {'host': '192.0.2.11'}, {'192.0.2.11'}, (), True, 2),
+                ('another one without', first, {'host': '192.0.2.11'}, {'192.0.2.10'}, (), False, 2),
+                ('another one that is off', first, {'host': '192.0.2.11'}, {'192.0.2.10'}, {'192.0.2.11'}, False, 1),
+                ('switched on meanwhile', first, {'host': '192.0.2.10'}, {'192.0.2.10'}, {'192.0.2.10'}, True, 1)):
+            asked = []
+
+            def nameplate(driver):
+                asked.append(driver.device_key)
+                if not meters & {driver.device_key, driver.password}:
+                    raise OSError('refused')
+                return BatteryNameplate(grid_meter=True)
+
+            def connect(address, *args, **options):
+                if address[0] in off:
+                    raise OSError('off')
+                return MagicMock()
+            with self.subTest(case), patch('socket.create_connection', side_effect=connect):
+                self.asking_storage((), nameplate=nameplate)
+                flow = self.flow('storage')
+                flow.quick = True
+                form = await flow.async_step_user({'plugin': 'asking'})
+                for _ in range(2):  # One that is off is taken when it is sent again.
+                    form = await flow.async_step_address(before) if form['step_id'] == 'address' else form
+                for _ in range(2):
+                    form = await flow.async_step_quick({'name': 'Keller', 'capacity_kwh': 10, **after}) \
+                        if form['type'] == 'form' else form
+                self.assertEqual((form['data']['grid_source'], len(asked)), (expected, times))
+
+    async def test_a_password_the_storage_answers_without_is_not_asked_with_its_address(self):
+        self.asking_storage(('password',), required=False, nameplate=Mock())
+        form = await self.flow('storage').async_step_user({'plugin': 'asking'})
+        self.assertEqual((form['step_id'], list(form_fields(form))), ('address', ['host']))
+
+    async def test_a_storage_that_needs_more_than_its_address_says_at_the_end_whether_it_measures_the_house(self):
+        direction = PluginField('battery_power_sign', 'Direction', 'choice', choices=('charging_positive', 'discharging_positive'))
+        page = {'name': 'Keller', 'capacity_kwh': 10, 'host': '192.0.2.10', 'control': 'control',
+                'battery_power_sign': 'charging_positive'}
+        for case, meter, house, reachable, expected in (
+                ('measures', True, '', True, True), ('does not say', None, '', True, False),
+                ('known already', True, 'sensor.grid', True, False), ('switched off', True, '', False, False)):
+            with self.subTest(case):
+                asked = Mock(return_value=BatteryNameplate(grid_meter=meter))
+                self.asking_storage(('battery_max_charge_w', 'battery_max_discharge_w'), fields=(direction,), nameplate=asked)
+                self.hass.config_entries.async_update_entry(self.entry, options={**self.entry.options, 'grid_entity': house})
+                with patch('socket.create_connection', side_effect=None if reachable else OSError('off')):
+                    flow = self.flow('storage')
+                    flow.quick = True
+                    form = await flow.async_step_user({'plugin': 'asking'})
+                    for _ in range(1 if reachable else 2):
+                        form = await flow.async_step_address({'host': '192.0.2.10', 'password': 'made-up-1'})
+                    self.assertEqual((form['step_id'], asked.call_count), ('quick', 0))
+                    form = await flow.async_step_quick(page)
+                    # A page that is refused after the device was asked, sent again: it is asked no second time.
+                    with patch.object(flow, 'checked', AsyncMock(return_value={'base': 'invalid_plugin'})):
+                        await flow.async_step_control_remote({'battery_max_charge_w': 3000, 'battery_max_discharge_w': 4000})
+                    saved = await flow.async_step_control_remote({'battery_max_charge_w': 3000, 'battery_max_discharge_w': 4000})
+                self.assertEqual(saved['data']['grid_source'], expected)
+                self.assertEqual(asked.call_count, int(reachable and not house))
+        # With the pages of a single device the user has the choice there.
+        flow.quick, flow.nameplate_of, flow.unreachable = False, None, None
+        saved = await flow.async_step_control_remote({'battery_max_charge_w': 3000, 'battery_max_discharge_w': 4000})
+        self.assertIs(saved['data']['grid_source'], False)
+
     def test_only_powers_without_a_default_are_those_eos_plans_with(self):
         solaredge = subentry_flows.REGISTRIES['battery']['solaredge_ha']
         self.assertEqual(device_pages.asked_powers(solaredge), {})
@@ -851,6 +959,14 @@ class Storages(SubentryCase):
                 self.assertEqual((row.data['charge_w'], row.data['discharge_w']), planned)
                 self.assertEqual(row.data['parameters']['battery_max_discharge_w'], 9000)
                 self.hass.config_entries.async_remove_subentry(self.entry, row.subentry_id)
+        # Limited to just what would be estimated from its size: saved without a change it stays.
+        row = self.stored_storage(charge_w=4000, discharge_w=4000, capacity_wh=8000)
+        flow = self.flow('storage', row)
+        await flow.async_step_reconfigure()
+        await flow.async_step_control_remote({'battery_max_charge_w': 5000, 'battery_max_discharge_w': 9000})
+        row = self.entry.subentries[row.subentry_id]
+        self.assertEqual((row.data['charge_w'], row.data['discharge_w']), (4000, 9000))
+        self.hass.config_entries.async_remove_subentry(self.entry, row.subentry_id)
         # A storage only shown so far that EOS must not discharge.
         row = self.stored_storage(discharge_w=0, capacity_wh=10000, parameters={
             'host': '192.0.2.10', 'password': 'made-up-1', 'remote_control': False,
