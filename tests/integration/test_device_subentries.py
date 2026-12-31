@@ -688,7 +688,7 @@ class Storages(SubentryCase):
         factory = subentry_flows.REGISTRIES['battery']['alphaess_modbus']
         for style, grid_charge in (('observe', False), ('remote', False), ('remote', True)):
             with self.subTest(style=style, grid_charge=grid_charge), patch('socket.create_connection'), \
-                    patch.object(factory.plugin_class, 'nameplate', return_value=BatteryNameplate(10000, 5000, 5000)):
+                    patch.object(factory.plugin_class, 'nameplate', return_value=BatteryNameplate(10000, None, None)):
                 flow = self.flow('storage', topology=None)
                 form = await flow.async_step_user({'maker': 'alphaess'})
                 self.assertEqual((form['step_id'], flow.data['plugin']), ('address', 'alphaess_modbus'))

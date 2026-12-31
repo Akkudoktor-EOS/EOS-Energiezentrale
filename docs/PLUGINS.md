@@ -702,9 +702,9 @@ anderer Seriennummer.
 | `remote_control` | Steuerung erlauben, Vorgabe aus. |
 | `grid_charge_supported` | Nur mit `remote_control`: Laden aus dem Netz erlauben, Vorgabe aus. |
 
-Die Einrichtung fragt zuerst die Adresse und liest dann Größe und größte Lade- und Entladeleistung
-vom Gerät. Das Gerät nennt nur, was der Akku gerade zulässt: Ist er kalt, fast voll oder fast leer,
-können die Leistungen zu klein sein. Dann die Werte aus dem Datenblatt eintragen.
+Die Einrichtung fragt zuerst die Adresse und liest dann die Größe des Akkus vom Gerät. Die größte Lade-
+und Entladeleistung bitte aus dem Datenblatt eintragen, bei Akku **und** Wechselrichter gilt der kleinere
+Wert: Das Gerät nennt nur, was der Akku gerade zulässt, bei Kälte oder vollem Akku also zu wenig.
 
 **Messwerte**
 
@@ -752,20 +752,28 @@ schreibt sie immer als Ganzes:
   dauernd so.
 - Das Nachführen braucht die Netzleistung. Fehlt sie, bleibt der Akku bei 0 W.
 - Beim Entladen gibt das Plugin dem Gerät den kleinsten erlaubten Ladestand als Ziel mit.
-- **Nur ein Regler:** Läuft am Gerät schon ein Befehl einer anderen Steuerung, schreibt das Plugin
-  nicht und meldet `forcible_foreign`. Cloud-Dienste und Stromanbieter nutzen dieselbe Fernsteuerung.
-  Sie, evcc und Ladezeitfenster in der App ausschalten und dort Eigenverbrauch einstellen.
+- Beim Netzladen gibt es weniger Leistung sofort weiter, mehr erst ab 100 W oder nach 30 s.
+- **Einen Netzausfall erkennt das Plugin nicht.** Wer Notstrom nutzt, wählt unter **Messwerte des Hauses**
+  eine Entität als Notstromstatus; dann pausiert die Steuerung solange.
+- **Nur ein Regler:** Läuft am Gerät ein Befehl einer anderen Steuerung, schreibt das Plugin
+  nicht und meldet `forcible_foreign`. Das prüft es vor jedem Befehl. Galt vor einem Neustart von Home
+  Assistant ein Befehl des Plugins, hält es sieben Minuten lang auch einen fremden in Modus 1 oder 2 mit
+  höchstens 120 s Laufzeit für den eigenen und ersetzt ihn. Cloud-Dienste und Stromanbieter nutzen
+  dieselbe Fernsteuerung. Sie, evcc und Ladezeitfenster in der App ausschalten und dort Eigenverbrauch
+  einstellen.
 - Ob das Gerät die Fernsteuerung im Flash speichert, sagt AlphaESS nicht; nach Angaben in evcc tut es
-  das nicht. Der Schreibmonitor zählt sie mit und warnt im Log, weil sie öfter als 48 Mal am Tag
-  geschrieben wird.
+  das nicht. Solange ein Befehl gilt, sind es mindestens 2880 Schreibvorgänge am Tag, beim Nachführen
+  bis zu 17 280. Der Schreibmonitor zählt sie mit und warnt im Log, weil es mehr als 48 sind.
+- Es genügt, dass das Gerät einen Befehl bestätigt. Zeigt es ihn verspätet an, stört das nicht; ob er
+  wirkt, prüft das Plugin an der Akkuleistung.
 
 **Prüfung der Wirkung:** Ein Nutzer berichtet, dass sein SMILE-G3-T10 auf eine Vorgabe von 100 W hin
 kurz mit 4,9 kW lud; die Ursache ist offen. Das Plugin vergleicht deshalb in jedem Regelzyklus die
 Akkuleistung mit der Vorgabe:
 
 - Mehr als 1000 W darüber oder in der falschen Richtung, und mindestens die Hälfte davon kommt aus dem
-  Netz oder geht dorthin: Es beendet den Befehl sofort. Die Leistung von vor einem neuen Befehl darf
-  noch 60 s nachlaufen.
+  Netz oder geht dorthin: Es beendet den Befehl sofort. Die Leistungen der Befehle davor dürfen noch
+  90 s nachlaufen, weil manche Geräte verspätet messen.
 - Mehr als 300 W darüber oder in der falschen Richtung, 90 s ohne Unterbrechung: Es beendet den Befehl
   ebenso.
 
@@ -775,8 +783,9 @@ regelt wieder selbst. Bis das bemerkt ist, vergehen einige Sekunden.
 **Netzladen** (`grid_charge_supported`)
 
 - Vorgegeben ist die Ladeleistung des Akkus, nicht der Netzbezug: PV-Leistung senkt den Bezug.
-- Lädt der Akku 180 s lang nicht (unter 95 % Ladestand), beendet das Plugin den Versuch. Danach hält
-  die Steuerung den Ladestand und meldet das; nach 15 Minuten versucht es das Plugin erneut.
+- Lehnt das Gerät den Befehl ab oder lädt der Akku 180 s lang nicht (unter 95 % Ladestand), beendet das
+  Plugin den Versuch. Danach hält die Steuerung den Ladestand und meldet das; nach 15 Minuten versucht
+  es das Plugin erneut.
 - Eine in der App eingestellte Grenze für den Netzbezug kann das Laden begrenzen.
 
 Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.

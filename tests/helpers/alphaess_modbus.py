@@ -36,13 +36,20 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         # Register -> exception code of every request that starts there; 'lost': the answer to a write is lost,
         # 'dropped': a write never arrives.
         self.errors = {}
-        # A battery power that ignores the command (W, charging positive), and one that adds to it.
+        # Exception code for a write (register, words), or None.
+        self.refuses = lambda register, words: None
+        # So many next reads are answered with zeros.
+        self.zeros = 0
+        # Seconds the device shows its dispatch block late; every one with the time it was set.
+        self.late, self.clock, self.blocks = 0, 0, [(float('-inf'), self.dispatch)]
+        # A battery power that ignores the command (W, charging positive).
         self.forced = None
         # -1: the device counts export as positive.
         self.grid_sign = 1
         self.balance()
 
     def tick(self, seconds):
+        self.clock += seconds
         if self.registers[START]:
             left = self.registers[START + 8] - int(seconds)
             self.command([1, *self.dispatch[1:8], left] if left > 0 else IDLE)
@@ -54,6 +61,13 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
 
     def command(self, words):
         self.registers.update(zip(DISPATCH, words))
+        self.blocks.append((self.clock, self.dispatch))
+
+    def shown(self, register):
+        if not self.late or register not in DISPATCH:
+            return self.registers.get(register, 0)
+        block = next(block for time, block in reversed(self.blocks) if time <= self.clock - self.late)
+        return block[register - START]
 
     def set(self, register, value):
         self.registers.update({register: value >> 16 & 0xFFFF, register + 1: value & 0xFFFF})
@@ -84,6 +98,7 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         elif register != START and not self.registers[START]:
             return
         self.registers.update(zip(range(register, register + len(words)), words))
+        self.command(self.dispatch)
         self.balance()
 
 
@@ -112,14 +127,27 @@ class Request(socketserver.BaseRequestHandler):
         if code in (None, 'lost', 'dropped') and not any(first <= address and address + count - 1 <= last
                                                          for first, last in BLOCKS):
             code = 2
+        if code is None and function == 16:
+            code = server.refuses(address, list(struct.unpack(f'>{count}H', request[6:])))
         if isinstance(code, int):
             return bytes([function | 128, code])
         if function == 16:
             if code != 'dropped':
                 server.write(address, list(struct.unpack(f'>{count}H', request[6:])))
             return None if code else request[:5]
-        return bytes([3, count * 2]) + struct.pack(
-            f'>{count}H', *(server.registers.get(register, 0) for register in range(address, address + count)))
+        words = [server.shown(register) for register in range(address, address + count)]
+        if server.zeros:
+            server.zeros, words = server.zeros - 1, [0] * count
+        return bytes([3, count * 2]) + struct.pack(f'>{count}H', *words)
+
+
+def driver_for(server, pause=0, **options):
+    """A driver for this device; another one stands for a restart of Home Assistant."""
+    address = {'host': '127.0.0.1', 'port': server.server_address[1]}
+    driver = BATTERY_DRIVERS['alphaess_modbus'](None, {**address, **options})
+    if pause is not None:
+        driver.client.pause = pause
+    return driver
 
 
 @contextmanager
@@ -127,10 +155,7 @@ def alphaess(registers=None, *, solar=3000, house=500, pause=0, **options):
     with Device(registers or {}, solar, house) as server:
         thread = Thread(target=server.serve_forever, kwargs={'poll_interval': .01}, daemon=True)
         thread.start()
-        address = {'host': '127.0.0.1', 'port': server.server_address[1]}
-        driver = BATTERY_DRIVERS['alphaess_modbus'](None, {**address, **options})
-        if pause is not None:
-            driver.client.pause = pause
+        driver = driver_for(server, pause, **options)
         try:
             yield driver, server
         finally:
