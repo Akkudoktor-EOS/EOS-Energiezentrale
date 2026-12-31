@@ -90,6 +90,10 @@ REFUSED_STEP_S, REFUSED_MOST_S = 10, 60
 # Changes of the window below STEP_W are not worth a write. In a group of storages the limits follow every cloud, so a
 # change below MINOR_W waits until the last one is MINOR_S old. Allowing and blocking a direction never waits.
 STEP_W, MINOR_W, MINOR_S = 100, 1000, 300
+# In such a group what every storage leaves out adds up: while the grid gives this much, more discharging never waits.
+IMPORT_W = 50
+# Exception of a device that failed to do what was asked.
+DEVICE_FAILURE = 4
 # How fast the inverter follows is not documented. Beyond the window for this long, a command has no effect.
 EFFECT_S = 150
 EFFECT_MARGIN_W = 300
@@ -163,6 +167,17 @@ class SofarConnection(ModbusDevice):
         self.battery_mask=0
         # When measurements were read last, by the clock of control, and the device they are from.
         self.now=self.read_from=None
+        # The import from the grid measured last, by the own meter.
+        self.imported=None
+
+    def _request(self,stage,address,count,action,sends=False):
+        """A device that fails to answer a reading has not refused anything: control pauses instead of ending."""
+        try: return super()._request(stage,address,count,action,sends)
+        except ModbusError as error:
+            if sends or error.exception_code!=DEVICE_FAILURE: raise
+            failure=ModbusReadError(str(error),exception_code=DEVICE_FAILURE,reason='not_acknowledged')
+            failure._plugin_failure_context=error._plugin_failure_context
+            raise failure from error
 
     def holdings(self,address,count,stage):
         """A busy data logger answers with 0 or 65535 throughout now and then: that is asked for twice."""
@@ -290,12 +305,13 @@ class SofarConnection(ModbusDevice):
         flow=self.measured(AC_POWER,FLOW_COUNT,'power_flow')
         # The document contradicts itself about the sign of the AC power, so only its amount is used.
         ac=power(abs(signed(flow[0])))
+        self.imported=power(-signed(flow[GRID_POWER-AC_POWER]))
         # Without PV or without the power of a battery its direction is not known.
         if solar is None or batteries and watts is None: ac=None
         elif ac is not None and solar<(watts or 0): ac=-ac
         values={'solar':solar,'inverter_ac':ac}
         if self.grid:
-            grid=power(-signed(flow[GRID_POWER-AC_POWER]))
+            grid=self.imported
             house=house_consumption(ac,grid)
             values.update(grid=grid,house_total=house)
             if house is None: self.problem('house_total',AC_POWER,FLOW_COUNT,
@@ -320,7 +336,7 @@ class SofarConnection(ModbusDevice):
 
     def send_setting(self,address,words):
         """Write a block of settings; the device acknowledges it, but may show it late."""
-        self._request(SETTINGS[address],address,len(words),lambda: self.client.send(address,words))
+        self._request(SETTINGS[address],address,len(words),lambda: self.client.send(address,words),True)
 
 
 class SofarModbus(BatteryDriver):
@@ -347,6 +363,8 @@ class SofarModbus(BatteryDriver):
         # Grid charging is declared, so that a planned one holds the charge instead of ending control.
         self.features=BatteryFeatures(self.enabled,self.enabled,self.enabled)
         self.grid_charge=self.enabled and values['grid_charge_supported']
+        # Whether the commands share the need of a group of storages.
+        self.shared=False
         # How often a release has written something again; whether nothing is left to be released.
         self.returns=0
         self.released=False
@@ -680,10 +698,11 @@ class SofarModbus(BatteryDriver):
         # settings may be ours, so they are not taken for the user's own.
         if self.limits_held is False and mode==SELF_USE:
             window,timeout=numbers(words),connection.setting(TIMEOUT)
+            # With the timeout of this plugin, e.g. as the device has a new address since, neither is the user's.
+            left=timeout==OWN_TIMEOUT
             # One that forces a power is not written back: some firmware would start with it the next time.
-            if not forced(words): own.update(zip(FORMER_WINDOW,window))
-            # One of this plugin is not the user's, wherever it is left from.
-            own.update(zip(FORMER_TIMEOUT,[0,0] if timeout==OWN_TIMEOUT else timeout))
+            if not left and not forced(words): own.update(zip(FORMER_WINDOW,window))
+            own.update(zip(FORMER_TIMEOUT,[0,0] if left else timeout))
         self.hold_limits(True,own)
 
     def _switch(self,mode,shown):
@@ -767,9 +786,10 @@ class SofarModbus(BatteryDriver):
         if present is not None:
             # What decides about the import never waits: a charge from the grid, and more discharging while the battery
             # gives all it may. Control counts on it as soon as the command returns.
-            waits=(least<=0>=present[0] and monotonic()-self.sent[WINDOW][1]<MINOR_S
-                   and not (wish[0]<present[0] and self._at_limit(present)))
-            step=MINOR_W if waits else STEP_W
+            more=wish[0]<present[0] and self._at_limit(present)
+            waits=least<=0>=present[0] and monotonic()-self.sent[WINDOW][1]<MINOR_S and not more
+            step=MINOR_W if waits else 10 if more and self.shared and (
+                self.connection.imported or 0)>=IMPORT_W else STEP_W
             # The import limit may be what asks for a smaller charge.
             if not 0<least<present[0] and all(old==new or old and new and abs(new-old)<step
                                               for old,new in zip(present,wish)): return self._watch()
@@ -846,7 +866,7 @@ class SofarModbus(BatteryDriver):
 
     @plugin_operation('apply')
     def _apply(self,command,states):
-        charging=command.mode=='grid_charge'
+        charging,self.shared=command.mode=='grid_charge',command.net_demand_w is not None
         if charging and not self.grid_charge_available:
             raise GridChargeUnavailable('Charging from the grid is switched off or has no effect')
         connection=self.connection
@@ -859,7 +879,7 @@ class SofarModbus(BatteryDriver):
             self._begin()
             self.hold_limits(False)
         # The command follows from the measurements: those of another inverter do not count.
-        if connection.read_from!=connection.device: connection.unread('identity',SERIAL,SERIAL_COUNT)
+        if connection.read_from not in (None,connection.device): connection.unread('identity',SERIAL,SERIAL_COUNT)
         self._expire()
         mode,rated=self._operating_mode(),connection.rated()
         # Without the grid the inverter alone supplies the house; control pauses with the next reading.

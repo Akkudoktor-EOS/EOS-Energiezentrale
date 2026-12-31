@@ -2,11 +2,13 @@
 from contextlib import contextmanager
 from datetime import timedelta
 from random import Random
+from threading import Thread
 from unittest.mock import Mock, patch
 
 import pytest
 
 from custom_components.eos_energiezentrale.const import DEFAULTS
+from custom_components.eos_energiezentrale.energy.control import controller
 from custom_components.eos_energiezentrale.energy.control.controller import Controller
 from custom_components.eos_energiezentrale.energy.control.devices import DeviceSite, DuplicateDevice
 from custom_components.eos_energiezentrale.energy.control.drivers import BATTERY_DRIVERS
@@ -21,10 +23,10 @@ from custom_components.eos_energiezentrale.energy.sdk.failures import (
     DeviceReadError, GridChargeUnavailable, brief_device_failure, pauses_control,
 )
 
-from helpers.common import NOW, temporary_project_directory
-from helpers.controller import ControllerCase
+from helpers.common import NOW, instruction, temporary_project_directory
+from helpers.controller import ControllerCase, operate, state
 from helpers.sofar_modbus import (
-    MODE, OFF_GRID, PASSIVE, SELF_CHARGING, SELF_USE, TIME_OF_USE, TIMEOUT, WINDOW, sofar, text,
+    MODE, OFF_GRID, PASSIVE, SELF_CHARGING, SELF_USE, TIME_OF_USE, TIMEOUT, WINDOW, Device, sofar, text,
 )
 
 FREE, HOLD = BatteryCommand('limits', 10000, 10000), BatteryCommand('block_discharge', 10000, 0)
@@ -1143,6 +1145,19 @@ def test_a_passive_mode_left_under_another_address_is_ended_by_the_release(comma
         assert server.battery == -1000 and server.registers[TIMEOUT] == 0 and driver.limits_held is False
 
 
+def test_a_window_left_under_another_address_does_not_become_one_of_the_user():
+    with controlled(OWN, solar=0, house=1000) as (driver, server, advance):
+        driver.apply(BatteryCommand('limits', 0, 3000), {})
+        # The device gets a new address only after its passive mode has ended on its own.
+        advance(plugin.TIMEOUT_S, reads=False)
+        again = restarted(driver, server, limits_held=False, held_settings={})
+        again.apply(HOLD, {})
+        assert former(again) == {'timeout_s': 0, 'timeout_action': 0}
+        released(again, advance, 60)
+        assert server.battery == -1000 and server.registers[TIMEOUT] == 0
+        again.close()
+
+
 @pytest.mark.parametrize('held', [True, None])
 def test_a_release_that_is_complete_needs_no_device(held):
     with controlled() as (driver, server, _):
@@ -1753,10 +1768,18 @@ def test_an_inverter_exchanged_without_a_command_is_read_first_as_well():
         assert server.battery == 0
 
 
+def test_a_command_before_the_first_reading_is_carried_out():
+    with sofar(remote_control=True, solar=0, house=3000) as (driver, server):
+        # Nothing was measured at another inverter, so nothing speaks against it.
+        driver.apply(HOLD, {})
+        assert server.battery == 0
+        driver.release({})
+        assert server.battery == -3000 and driver.limits_held is False
+
+
 def test_a_grid_report_from_before_the_first_reading_has_no_time():
     with sofar(remote_control=True) as (driver, server):
-        # No command either: nothing has been measured yet.
-        assert refusal(driver, HOLD) == 'invalid_response' and not server.writes
+        driver.apply(HOLD, {})
         server.registers[0x0404] = 0
         assert driver.read({}, NOW).power_supply == PowerSupplyReading('unknown', None)
         server.registers[0x0404] = 2
@@ -2622,3 +2645,162 @@ def test_closing_the_driver_closes_its_connection():
         assert driver.client._connection is not None
         driver.close()
         assert driver.client._connection is None
+
+
+# Two of them as a group, under the whole control
+
+class Member(Device):
+    """One of two inverters behind the same grid connection; ``others`` is what the other one gives to the house."""
+    others = 0
+
+    def balance(self):
+        house, self.house = self.house, self.house - self.others
+        super().balance()
+        self.house = house
+
+
+class Site:
+    """A house with two storages, one plan for both, one grid connection and, on request, a vehicle."""
+
+    def __init__(self, solar, house, *, order=('SELF_CONSUMPTION', 1.), cycle=20):
+        self.solar, self.house, self.order, self.cycle, self.second = solar, house, order, cycle, 0
+
+    @contextmanager
+    def running(self):
+        clock = self.clock = [1000.]
+        servers = self.servers = [Member({}, sun, self.house) for sun in self.solar]
+        for server in servers:
+            Thread(target=server.serve_forever, kwargs={'poll_interval': .01}, daemon=True).start()
+        case = ControllerCase()
+        case.setUp()
+        case.config.battery = DeviceSite(None, [{
+            'id': str(number), 'name': f'Storage {number}', 'kind': 'battery', 'plugin': 'sofar_modbus',
+            'capacity_wh': 10000, 'charge_w': 5000, 'discharge_w': 5000, 'grid_source': number == 0,
+            'parameters': {'host': '127.0.0.1', 'port': server.server_address[1], 'remote_control': True,
+                           'grid_charge_supported': True}} for number, server in enumerate(servers)])
+        case.config.options.update(wallbox_type='none', heat_entity='', battery_charge_w=10000,
+                                   battery_discharge_w=10000, regulation_interval_s=self.cycle)
+        self.app = Controller(case.ha, case.config)
+        self.app.remember_control = Mock()
+        case.ha.states.side_effect = lambda: self.states(case)
+        case.eos.plan.side_effect = lambda *_: {'generated_at': self.time().isoformat(), 'instructions': [
+            instruction(NOW - timedelta(minutes=5), *self.order)]}
+        try:
+            with patch.object(controller, 'datetime') as time, \
+                    patch.object(plugin, 'monotonic', side_effect=lambda: clock[0]), \
+                    patch.object(plugin, 'sleep', side_effect=self.wait), \
+                    patch.object(modbus_device, 'monotonic', side_effect=lambda: clock[0]):
+                time.now.side_effect = self.time
+                self.app.set_armed(True, persist=False)
+                yield self
+        finally:
+            case.config.battery.close()
+            case.doCleanups()
+            for server in servers:
+                server.shutdown()
+                server.server_close()
+
+    def time(self, *_):
+        return NOW + timedelta(seconds=self.second)
+
+    def wait(self, seconds):
+        self.clock[0] += seconds
+        for server in self.servers:
+            server.tick(seconds)
+        self.settle()
+
+    def settle(self):
+        """Every inverter follows what it measures, one after the other."""
+        for _ in range(4):
+            for server, other in zip(self.servers, self.servers[::-1]):
+                server.house, server.others = self.house, other.solar - other.battery
+                server.balance()
+        self.battery = [server.battery for server in self.servers]
+        self.grid = self.house + sum(self.battery) - sum(server.solar for server in self.servers)
+
+    def states(self, case):
+        self.settle()
+        now, solar = self.time(), sum(server.solar for server in self.servers)
+        return {**case.states(when=now), 'sensor.pv': state(solar, when=now),
+                'sensor.grid': state(self.grid, when=now), 'sensor.house': state(self.house, when=now)}
+
+    def run(self, seconds):
+        for _ in range(seconds // self.cycle):
+            operate(self.app, second=self.second)
+            self.wait(self.cycle)
+            self.second += self.cycle
+
+
+@pytest.mark.parametrize('solar,house', [
+    ((0, 0), 250), ((0, 0), 1000), ((0, 0), 5000), ((1100, 0), 300), ((3000, 0), 1000), ((0, 3000), 1000),
+    ((3000, 3000), 1000), ((2000, 0), 3500)])
+def test_a_group_leaves_no_more_to_the_grid_than_without_control(solar, house):
+    with Site(solar, house).running() as site:
+        site.run(360)
+        # The resolution of the device is 10 W.
+        assert site.app.armed and abs(site.grid) <= 20, (site.battery, site.app.errors)
+
+
+def test_a_group_covers_a_small_rise_of_the_need_at_once():
+    with Site((0, 0), 1000).running() as site:
+        site.run(360)
+        # Too little for a single storage to be worth a write, but all of it would come from the grid.
+        site.house += 90
+        site.run(40)
+        assert abs(site.grid) <= 20
+        writes = sum(len(server.writes) for server in site.servers)
+        # Less than that waits.
+        site.house += 30
+        site.run(60)
+        assert sum(len(server.writes) for server in site.servers) == writes
+
+
+@pytest.mark.parametrize('address', [MODE, TIMEOUT, WINDOW, 0x0404, 0x0604])
+def test_a_reading_the_device_fails_to_answer_pauses_control(address):
+    with controlled(solar=0, house=1000) as (driver, server, advance):
+        driver.apply(HOLD, {})
+        server.writes.clear()
+        server.errors[address] = 4
+        with pytest.raises(DeviceReadError) as failure:
+            advance(20)
+            driver.apply(HOLD, {})
+        assert pauses_control(failure.value) and not server.writes
+        server.errors.clear()
+        advance(20)
+        driver.apply(HOLD, {})
+        assert server.battery == 0
+
+
+def test_a_write_the_device_fails_to_carry_out_is_a_refusal():
+    with controlled(solar=0, house=1000) as (driver, server, _):
+        server.refused = dict.fromkeys((MODE, TIMEOUT, WINDOW), 4)
+        with pytest.raises(ModbusError) as failure:
+            driver.apply(HOLD, {})
+        assert not pauses_control(failure.value)
+
+
+def test_only_a_share_that_is_too_small_is_followed_in_small_steps():
+    with controlled(solar=0, house=590) as (driver, server, advance):
+        def writes(watts, demand):
+            advance(10)
+            server.writes.clear()
+            driver.apply(BatteryCommand('limits', 0, watts, net_demand_w=demand), {})
+            return len(server.writes)
+        writes(500, 500)
+        # The grid gives 90 W.
+        assert [writes(470, 470), writes(530, None), writes(530, 530)] == [0, 0, 1]
+        # Also when the last write is long ago.
+        for _ in range(4):
+            advance(100)
+        assert writes(500, 500) == 0
+
+
+def test_without_a_grid_power_a_small_share_waits():
+    with controlled(solar=0, house=590) as (driver, server, advance):
+        server.stuck = {0x0488: 0x8000}
+        advance(10)
+        driver.apply(BatteryCommand('limits', 0, 500, net_demand_w=500), {})
+        advance(10)
+        server.writes.clear()
+        driver.apply(BatteryCommand('limits', 0, 530, net_demand_w=530), {})
+        assert not server.writes

@@ -856,7 +856,8 @@ Steuerung erst einschalten, wenn die Messwerte mit der Anzeige des Wechselrichte
   zugleich bedient. Die Home-Assistant-Integration `sofar`, evcc oder ein anderes Programm am selben
   Anschluss vorher ausschalten.
 - Ein Netzzähler oder Stromwandler, den der Wechselrichter kennt. Ohne ihn fehlen Netz- und Hauswerte,
-  und er kann nicht auf Eigenverbrauch regeln.
+  und er kann nicht auf Eigenverbrauch regeln. In einer Speichergruppe braucht jeder Wechselrichter seinen eigenen
+  Zähler am gemeinsamen Netzanschluss, sonst trägt sein Akku nichts bei.
 - Laufen mehrere Wechselrichter im Verbund, den Hauptwechselrichter (Master) eintragen. Das Plugin prüft
   das nicht und sieht nur die Werte dieses einen Geräts.
 
@@ -922,7 +923,13 @@ Das Plugin nutzt den Passiv-Modus von SOFAR (0x1110 = 3). Darin regelt der Wechs
   Plugin nichts, und die Steuerung schaltet sich ab (`storage_mode`). Dasselbe gilt, wenn er schon im Passiv-Modus
   steht, denn dann steuert ihn ein anderes Programm (`forcible_foreign`). Einen eigenen Passiv-Modus erkennt es am
   Zeitlimit von 310 s, etwa wenn das Gateway eine neue Adresse bekommen hat; den übernimmt es, und die Freigabe
-  beendet ihn.
+  beendet ihn. Auch wenn der Passiv-Modus schon abgelaufen ist, merkt es sich Werte, die neben diesem Zeitlimit stehen,
+  nicht als die des Nutzers.
+- **Neue Adresse oder verlorene Merkdatei während eines Befehls:** Bleibt die Steuerung danach ausgeschaltet, beendet
+  niemand den Befehl, solange das Gerät noch gelesen wird. Dann die Steuerung einmal ein- und wieder ausschalten oder am
+  Gerät Eigenverbrauch wählen. Rundet das Gerät das Zeitlimit (etwa auf 300 s), hält das Plugin den Befehl in diesem
+  Fall für fremd: Es ändert nichts, und die Steuerung schaltet sich ab (`forcible_foreign`), bis am Gerät wieder
+  Eigenverbrauch gewählt ist.
 - Ob ein anderes Programm den Akku übernommen hat, prüft das Plugin vor jedem Befehl, auch während eines Netzladens:
   Zeigt das Gerät im Passiv-Modus fremde Leistungswerte, schreibt das Plugin nichts mehr, und die Steuerung schaltet
   sich ab (`forcible_foreign`). In den ersten 6 Minuten nach einem Neustart erkennt es außer einem fremden Zeitlimit
@@ -972,8 +979,14 @@ Das Plugin nutzt den Passiv-Modus von SOFAR (0x1110 = 3). Darin regelt der Wechs
   1000 W frühestens 5 Minuten nach der letzten. Sofort gelten Sperren und Erlauben, jede Änderung beim Netzladen ab
   100 W (eine kleinere Leistung schon ab 10 W) und mehr Entladung, wenn der Akku schon so viel abgibt, wie er darf. In
   einem simulierten Tag mit zwölf Sperrzeiten waren das 26 Schreibzugriffe. **In einer Speichergruppe folgt die Grenze
-  jeder Wolke:** Dort waren es an einem sehr wechselhaften Tag rund 480 bei 60 s Regeltakt und rund 1700 bei 10 s. In
-  einer Gruppe daher einen langen Regeltakt wählen.
+  jeder Wolke:** Dort waren es an simulierten, sehr wechselhaften Tagen 480 bis 750 bei 60 s Regeltakt und 960 bis 1700
+  bei 10 s.
+- **In einer Speichergruppe** bekommt jeder Speicher seinen Anteil am gemeinsamen Bedarf. Deckt der Akku ihn schon voll
+  und fließen trotzdem 50 W oder mehr aus dem Netz, schreibt das Plugin mehr Entladung schon ab 10 W. Schwankt der
+  Bedarf schneller als der Regeltakt, ist die Gruppe schlechter als Geräte, die sich ohne Steuerung selbst abstimmen:
+  An einem simulierten Tag, an dem Verbrauch und Sonne alle 45 s sprangen, flossen bei 60 s Takt 3,9 kWh aus dem Netz
+  und 3,4 kWh hinein, bei 10 s Takt 0,7 und 2,3 kWh, ohne Steuerung fast nichts. Ein kurzer Takt spart also Energie,
+  ein langer Schreibzugriffe. Auch eine Autoladung mit Unterstützung aus dem Akku kann dann unterbrochen werden.
 - Ob ein Befehl wirkt, prüft das Plugin an der Akkuleistung: Liegt sie 150 s ohne Unterbrechung mehr als 300 W
   außerhalb des Bereichs, sendet es alles noch einmal, höchstens zweimal in einer Stunde. Hilft das nicht, schaltet
   sich die Steuerung ab (`readback_mismatch`).
