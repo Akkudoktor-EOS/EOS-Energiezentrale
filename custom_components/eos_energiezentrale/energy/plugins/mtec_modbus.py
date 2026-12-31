@@ -15,16 +15,17 @@ when Home Assistant is back. The mode is stored for good, so it is changed only 
 """
 from collections import deque
 from dataclasses import replace
-from math import floor
+from functools import partial
+from math import floor, inf
 from time import monotonic, sleep
 from typing import NamedTuple
 from zlib import crc32
 
 from ._transport.kept_settings import DEVICE, REPEATS, KeptSettings
-from ._transport.modbus_device import ModbusDevice, connection_fields, refused, supply_alone
+from ._transport.modbus_device import ModbusDevice, ModbusReadError, connection_fields, refused, supply_alone
 from ._transport.modbus_tcp import ModbusError
 from ..sdk import (
-    BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, DeviceReadError, GridChargeUnavailable,
+    BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, GridChargeUnavailable,
     Measurement, PluginField, PluginInfo, PowerSupplyReading, bounded, house_consumption, parameters, plugin_operation,
 )
 
@@ -73,6 +74,9 @@ STEP_W, DRIFT_SHARE = 100, .1
 # What the battery can take changes with its voltage. A limit just below that is none: it is not set above the first
 # share, and one that is set is lifted above the second.
 FULL_SHARES = (.85, .95)
+# In a group of storages the share of a surplus changes all the time. Its limit gets this much more room, at least in W
+# and as a share, so that it neither cuts off PV nor is written anew each time.
+ROOM_W, ROOM_SHARE = 200, .2
 # The battery may exceed a limit by this much before that counts, and a charge by this share in addition.
 EFFECT_MARGIN_W, EXCESS_SHARE = 300, .1
 # Close to its lowest state of charge the inverter charges the battery on its own, whatever the limits say.
@@ -81,6 +85,7 @@ RESERVE_SOC = 10
 # each of which writes the stored mode twice.
 RETRY_S = 900
 ATTEMPTS = 3
+RARELY_S = 6*3600
 STARTS_PER_DAY = 5
 DAY_S = 86400
 IDLE_W = 100
@@ -91,6 +96,8 @@ SIGN_W = 300
 VOLTS = (30, 1000)
 # Above the codes of all models: a number of a device that is made of its serial number.
 NUMBERED = 1<<32
+# Beside the settings of the user: a charge has begun, and the device may still show its settings.
+CHARGED = 'charge'
 # A battery that allows less than this share of what the inverter can do is probably cold, full or empty at the moment.
 LIKELY_SHARE = .5
 
@@ -109,6 +116,20 @@ def s16(word):
     return word-(word>>15<<16)
 
 
+def wanted_limits(command):
+    """The charging and discharging power a command allows (W), and whether the former is a share of a surplus.
+
+    In a group of storages both follow the present need of the house. What covers all that this storage has to deliver
+    is no limit then. For charging the need is told for the whole group, so that such a share cannot be told apart.
+    """
+    charge,discharge=command.charge_w,0 if command.mode in ('block_discharge','grid_charge') else command.discharge_w
+    need=command.net_demand_w
+    if need is None: return charge,discharge,False
+    if 0<need<=discharge+1: discharge=inf
+    if 0<-need<=charge+1: charge=inf
+    return charge,discharge,need<0
+
+
 class Sample(NamedTuple):
     """Measurements of one moment; battery power with charging positive, grid power with import positive."""
     taken: float
@@ -120,6 +141,11 @@ class Sample(NamedTuple):
     allowed: tuple
     values: dict
     backup: int
+
+    @property
+    def takes_none(self):
+        """True when the battery allows no current for charging at present, but one for discharging."""
+        return not self.allowed[0] and self.allowed[1]>0
 
 
 class MtecConnection(ModbusDevice):
@@ -134,12 +160,13 @@ class MtecConnection(ModbusDevice):
         # What the working state said last on the supply, and whether that was in the last answer.
         self.supply=None
         self.told=False
-        self.settings,self.filled={},set()
+        # First registers of the blocks that have been answered, and of those that had content.
+        self.settings,self.answered,self.filled={},set(),set()
 
     def identify(self):
-        self.model=None
         self.settings.clear()
         self.filled={PLANT[0],LIMITS_BLOCK[0],MODE,MODEL}
+        # After an empty answer it is still the former one.
         self.code=self.block((MODEL,1),'identity')[MODEL]
         self.model=MODELS.get(self.code)
         if self.model is None and self.code>>8 not in READ_ONLY:
@@ -147,13 +174,15 @@ class MtecConnection(ModbusDevice):
                       'device_identity')
         # Asked for every time: without it the release may have to wait.
         self.absent.discard(SERIAL[0])
-        words=self.optional(self.holdings,*SERIAL,'identity') or ()
-        self.serial=b''.join(word.to_bytes(2,'big') for word in words).strip(b'\0 ')
-        if self.device not in (None,(self.code,self.serial)):
+        words=self.optional(self.holdings,*SERIAL,'identity')
+        # None when it is refused; empty may also be an empty answer.
+        self.serial=None if words is None else b''.join(word.to_bytes(2,'big') for word in words).strip(b'\0 ')
+        code,serial=self.device or (None,None)
+        if code not in (None,self.code) or serial and self.serial and serial!=self.serial:
             # Another inverter: what the former one lacked or said does not count.
             self.absent.clear()
             self.sample=self.supply=None
-        self.device=(self.code,self.serial)
+        self.device=(self.code,self.serial or serial)
 
     def identified_since(self,since):
         """Ask at ``since`` or later who it is: a network module may have been moved to another inverter."""
@@ -165,10 +194,22 @@ class MtecConnection(ModbusDevice):
     def block(self,registers,stage):
         """Registers by their number; zeros only, where there was content before, are an empty answer."""
         first,count=registers
-        words=self.holdings(first,count,stage)
+        words=self.ask(self.holdings,first,count,stage)
         if any(words): self.filled.add(first)
         elif first in self.filled: self.unread(stage,first,count)
         return dict(zip(range(first,first+count),words))
+
+    def ask(self,read,first,count,stage):
+        """Registers every device has; one that refuses them now, e.g. without its battery, may answer again."""
+        try: words=read(first,count,stage)
+        except ModbusError as error:
+            if getattr(error,'exception_code',None) is None or first not in self.answered: raise
+            raise ModbusReadError(str(error),reason='invalid_response') from error
+        self.answered.add(first)
+        return words
+
+    def optional(self,read,address,count,stage):
+        return self.ask(partial(super().optional,read),address,count,stage)
 
     def setting(self,address,stage,since):
         """A setting that this plugin does not change, read at ``since`` or later."""
@@ -199,7 +240,7 @@ class MtecConnection(ModbusDevice):
         self.told=state in (ON_GRID,OFF_GRID) or state==WAITING and self.supply=='grid'
         plant,output=self.block(PLANT,'telemetry'),self.block(OUTPUT,'telemetry')
         battery=self.block(BATTERY,'telemetry')
-        faults=self.holdings(FAULTS,2,'faults')[1]
+        faults=self.ask(self.holdings,FAULTS,2,'faults')[1]
         soc=watts=None
         # Without a battery its voltage is 0.
         volts=output[VOLTAGE]/10
@@ -245,6 +286,12 @@ class MtecConnection(ModbusDevice):
         """The measurements of this cycle, but read at ``since`` or later."""
         if self.sample is None or self.sample.taken<max(since,monotonic()-SAMPLE_MAX_AGE_S): self.read()
         return self.sample
+
+    def check_ready(self,sample):
+        """Fail while the battery must not be commanded. That may pass, so control pauses as for a missing answer."""
+        if not sample.ready:
+            self.sample=None
+            self.fail('telemetry',STATE,'The battery is not ready','invalid_response',error=ModbusReadError)
 
     def lowest_soc(self):
         return self.setting(MIN_SOC,'lowest_soc',monotonic()-SETTINGS_MAX_AGE_S)/10
@@ -312,6 +359,24 @@ class MtecSettings(KeptSettings):
         known=self.settings.get(address)
         return self.own()[address] if known is None or known.sent is None else known.sent
 
+    def mark_charge(self,words):
+        """Remember across a restart that a charge has begun, before its first setting is sent.
+
+        Only then the device can show one of this plugin. It is forgotten once the device shows the user's settings.
+        """
+        if CHARGED not in self.driver.held_settings and any(
+                word!=self.own()[address] for address,word in words.items() if address not in LIMITS):
+            self.driver.hold_limits(True,{**self.driver.held_settings,CHARGED:1})
+
+    def confirm(self,now):
+        super().confirm(now)
+        held=self.driver.held_settings
+        if CHARGED in held and self.settings and all(
+                known.sent==self.own()[address] and not known.maybe and not known.inherited
+                for address,known in self.settings.items() if address not in LIMITS):
+            self.driver.hold_limits(True,{name:value for name,value in held.items() if name!=CHARGED})
+            super().confirm(now)
+
     def write(self,words):
         charge=words.get(MODE)==BATTERY_CONTROL
         if charge:
@@ -321,6 +386,7 @@ class MtecSettings(KeptSettings):
         if first==SETPOINT and not self.chargeable: return
         # Those in between have been left out because they are set already.
         values=[words.get(address,self.settings[address].sent) for address in range(first,last+1)]
+        self.mark_charge(words)
         try: self.connection.command(first,values)
         except ModbusError as error:
             # An answer that gets lost may have cost two writes.
@@ -342,10 +408,13 @@ class MtecSettings(KeptSettings):
     def possible(self,address,word,own):
         rated=self.connection.model[0]//10
         if address in LIMITS: return word<=own[address]
+        if CHARGED not in self.driver.held_settings: return False
         around=self.around(rated)
-        # A charge sets all four at once. Without its mode a setpoint has no effect, whoever it is from.
+        # The power is not remembered, so any charge counts. Once this one is ended, the device can only show all of it
+        # late, and a setpoint without the mode has no effect, whoever it is from.
         if address==SETPOINT:
-            return -word & 0xFFFF<=rated and (self.shown[MODE]!=BATTERY_CONTROL
+            return -word & 0xFFFF<=rated and (self.settings[address].sent!=own[address]
+                                              or self.shown[MODE]!=BATTERY_CONTROL
                                               or all(self.shown[key]==value for key,value in around.items()))
         return word=={MODE:BATTERY_CONTROL,**around}[address]
 
@@ -360,12 +429,14 @@ class MtecSettings(KeptSettings):
         serial,known=self.connection.serial,self.driver.held_settings.get(DEVICE)
         # What was noted decides which of them counts; a serial number that is missing now tells nothing.
         if not serial if known is None else known<NUMBERED: return self.connection.code
-        return NUMBERED | crc32(serial) if serial else None
+        if not serial: self.connection.unread('identity',*SERIAL)
+        return NUMBERED | crc32(serial)
 
     def adopt(self,own,foreign,shown):
         own={**own,**foreign}
-        if shown[MODE]==BATTERY_CONTROL and foreign.keys() & set(self.CHARGE):
-            # Another control uses the same mode: it keeps all of it.
+        if shown[MODE]==BATTERY_CONTROL and SETPOINT in foreign:
+            # Another control uses the mode with its own power: it keeps all of it. With any other setting changed the
+            # charge is still that of this plugin.
             for address in (MODE,*self.CHARGE):
                 own[address]=shown[address]
                 self.settings[address]=replace(self.settings[address],sent=shown[address],maybe=frozenset())
@@ -498,7 +569,8 @@ class MtecModbus(BatteryDriver):
     def _maximum(self,own):
         """Largest charging and discharging power at present (W)."""
         sample,(rated,amps)=self.connection.recent(),self.connection.model
-        if not sample.volts: raise DeviceReadError('The battery reports no voltage')
+        # Without a voltage the battery does not count as ready.
+        if not sample.volts: self.connection.check_ready(sample)
         return {address:floor(min(rated,sample.volts*min(own[address]/10,amps,allowed or amps)))
                 for address,allowed in zip(LIMITS,sample.allowed)}
 
@@ -526,9 +598,8 @@ class MtecModbus(BatteryDriver):
             follows=not excess and watts>=min(IDLE_W,charging/2)
             if follows: self.failures=0
             # A nearly full battery takes little power, a cold one none; that is no failure, but discharging it is.
-            takes,gives=sample.allowed
             return self.limits.watch(excess or not follows and (
-                watts<=-IDLE_W or (sample.soc or 0)<FULL_SOC and bool(takes or not gives)))
+                watts<=-IDLE_W or (sample.soc or 0)<FULL_SOC and not sample.takes_none))
         def beyond(address,watts):
             limit=self.limits.limit(address)
             return limit is not None and watts>limit*sample.volts/10+EFFECT_MARGIN_W
@@ -549,13 +620,18 @@ class MtecModbus(BatteryDriver):
 
         def wanted(own):
             # Before a write the measurements are read again as well: by now the grid may have failed.
-            if not self.connection.recent(asked).ready: raise DeviceReadError('The battery is not ready')
+            self.connection.check_ready(self.connection.recent(asked))
             self._check_own(own)
             return want(own)
         self.limits.command(check,wanted)
 
     def _check_own(self,own):
         """Refuse to command an inverter that something else controls, or that does not regulate on its own."""
+        around=self.limits.around(self.connection.model[0]//10)
+        if own[MODE]==BATTERY_CONTROL and all(own[key]==word for key,word in around.items()):
+            # Not the user's, e.g. when nothing is remembered after a new address: a charge of this plugin looks so.
+            self.connection.fail('operating_mode',MODE,'The mode for a charge is set, but the former one is unknown',
+                                 'battery_limits_invalid')
         if own[MODE]!=GENERAL:
             self.connection.fail('operating_mode',MODE,'The inverter does not regulate self-consumption',
                                  'forcible_foreign' if own[MODE]==BATTERY_CONTROL else 'storage_mode')
@@ -567,10 +643,9 @@ class MtecModbus(BatteryDriver):
     # Charging from the grid
 
     def _give_up_charging(self,message):
-        """Control holds the charge instead until the next attempt, or until the integration is reloaded."""
+        """Control holds the charge instead until the next attempt."""
         self.failures+=1
-        self.retry_at=monotonic()+RETRY_S
-        if self.failures>=ATTEMPTS: self.grid_charge=False
+        self.retry_at=monotonic()+(RETRY_S if self.failures<ATTEMPTS else RARELY_S)
         self._end_charge()
         raise GridChargeUnavailable(message)
 
@@ -643,11 +718,14 @@ class MtecModbus(BatteryDriver):
 
     # Limits
 
-    def _word(self,address,own,watts,most):
+    def _word(self,address,own,watts,most,shared=False):
         """The limit for ``watts``, in 0.1 A; ``most``: what can flow at present anyway."""
-        before=self.limits.limit(address)
+        before,volts=self.limits.limit(address),self.connection.recent().volts
+        if shared and watts:
+            room=max(ROOM_W,watts*ROOM_SHARE)
+            if before and watts<=before*volts/10<=watts+2*room: return before
+            watts+=room
         if watts>=most*FULL_SHARES[before is not None]: return own[address]
-        volts=self.connection.recent().volts
         word=min(own[address],floor(watts*10/volts))
         limit,meant=self.meant.get(address,(None,0))
         if before and word and before==limit:
@@ -673,19 +751,20 @@ class MtecModbus(BatteryDriver):
         if connection.model is None: connection.check_controllable(monotonic()-SETTINGS_MAX_AGE_S)
         sample=connection.recent()
         if not sample.ready:
-            connection.sample=None
             self._lower(floor(command.charge_w) if charging else 0)
-            raise DeviceReadError('The battery is not ready')
+            connection.check_ready(sample)
         connection.lowest_soc()
         if charging and min(self._maximum(self.limits.users())[MAX_CHARGE],command.charge_w)>=STEP_W:
+            if self.limits.limit(MODE)!=BATTERY_CONTROL and sample.takes_none:
+                raise GridChargeUnavailable('The battery takes nothing at the moment, e.g. in the cold')
             return self._charge(command)
-        allowed={MAX_CHARGE:command.charge_w,
-                 MAX_DISCHARGE:0 if command.mode in ('block_discharge','grid_charge') else command.discharge_w}
+        charge,discharge,shared=wanted_limits(command)
 
         def wanted(own):
             most=self._maximum(own)
             # With the former settings of a charge: this may be its end.
-            return {**own,**{address:self._word(address,own,watts,most[address]) for address,watts in allowed.items()}}
+            return {**own,MAX_CHARGE:self._word(MAX_CHARGE,own,charge,most[MAX_CHARGE],shared),
+                    MAX_DISCHARGE:self._word(MAX_DISCHARGE,own,discharge,most[MAX_DISCHARGE])}
         if self.charging is not None: self.limits.watch(False)
         self._command(wanted)
         # In the mode for a charge the battery stands still.
