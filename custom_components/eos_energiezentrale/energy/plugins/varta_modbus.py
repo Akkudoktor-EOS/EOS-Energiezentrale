@@ -10,7 +10,7 @@ self-consumption by itself, within the limits; nothing makes it charge from the 
 of 120 s (1073). When it ends, the storage drops the limits on its own, also when Home Assistant fails.
 
 VARTA allows one request per second, owners report trouble below 1.5 s. So there is one request per cycle, plus one
-when a limit is due for renewal and at most two when both change.
+when a limit is due for renewal and at most two when both change; at times up to three more check the countdown.
 """
 from datetime import timedelta
 from math import inf
@@ -37,7 +37,9 @@ COUNTS = (14, 11, 7)
 # A pulse neo has an exponent (base ten) for some values, a pulse only the power available at present.
 EXPONENT, AVAILABLE = 1000, 1083
 SETTINGS = {DISCHARGE:'max_discharge_power',CHARGE:'max_charge_power'}
-NOT_READY, SUPPLIES = (0, 5, 6, 7), {**dict.fromkeys((1, 2, 3, 4),'grid'),7:'backup'}
+# No state is named after operation with the grid: ready, charging, discharging and standby only tell that
+# islanding is over.
+NOT_READY, ISLANDING, RUNNING = (0, 5, 6, 7), 7, (1, 2, 3, 4)
 # The largest home storage has less than 20 kWh; storages for businesses, with other limits, begin above.
 HOME_WH = 30000
 
@@ -50,9 +52,10 @@ EXPIRY_S, RENEW_S = 120, 40
 SHORT_S, SHORT_PAUSE_S = 60, 15
 # So long after a write its countdown may still be shown, by a storage that shows its values late.
 SETTLE_S = 190
-# The countdown of a limit must have been seen running, i.e. below its first value, within this time. While the
-# limits change with every command it may always show the first value.
-TIMER_S = 150
+# Only a countdown that has been seen to fall proves that the storage would drop the limits. Each write starts it
+# anew, so commands at regular intervals may always find the same value: after PROOF_S they look again themselves,
+# at first once, then up to MORE_LOOKS times. Without a proof for TIMER_S and as many commands control ends.
+PROOF_S, TIMER_S, MORE_LOOKS = 75, 150, 3
 # Looks with a limit of somebody else, in this time.
 FOREIGN_LOOKS, FOREIGN_S = 3, 300
 # Values that make no sense and refused limits are not acted on; after this long they end control.
@@ -178,10 +181,13 @@ class VartaModbus(BatteryDriver):
         self.sent,self.sent_at={},{}
         # What the storage may show because of this plugin (register -> {W or FREE: until when}), and its own values.
         self.ours,self.idle={},{}
-        self.watched=self.started_at=None
-        # When a limit was changed last, when the storage may have taken the last value of all, and when a countdown
-        # was last seen running.
-        self.changed_at=self.wrote_at=self.counted_at=-inf
+        self.started_at=None
+        # When the storage may have taken the last value of all, and when its countdown was last seen to fall (at
+        # first: when the limits began); the countdown shown last, and the commands that looked again since.
+        self.wrote_at=self.fell_at=-inf
+        self.shown=self.looks=0
+        # 'grid' or 'backup' as told last, None as long as the storage has told neither.
+        self.supply=None
         # Times of looks with a limit of somebody else.
         self.foreign=[]
         # Since when something has been seen without a break (kind -> time).
@@ -228,11 +234,13 @@ class VartaModbus(BatteryDriver):
             measurements['grid']=Measurement(look.grid,None if look.grid is None else taken)
             if look.grid is None: connection.problem('grid',GRID)
         stamp=None if look.power is None else taken
-        mode=SUPPLIES.get(look.state,'unknown')
+        if look.state==ISLANDING: self.supply='backup'
+        # What was told last goes on to count: a status that disappears would pause the control.
+        elif look.state in RUNNING and self.supply: self.supply='grid'
         return BatteryReading(
             look.soc,None if look.power is None else max(0,look.power),
             None if look.power is None else max(0,-look.power),None if look.soc is None else taken,stamp,stamp,
-            measurements,power_supply=PowerSupplyReading(mode,None if mode=='unknown' else taken))
+            measurements,power_supply=PowerSupplyReading(self.supply,taken) if self.supply else None)
 
     def nameplate(self):
         """Installed capacity and whether the storage measures the grid; the PV has an inverter of its own."""
@@ -260,7 +268,7 @@ class VartaModbus(BatteryDriver):
         self.ours[register]={**{value:min(last,until) for value,last in values.items()},FREE:until,key:inf}
 
     def _free(self,register,watts):
-        """True when a value shown limits nothing, as far as that is known."""
+        """True when a value shown limits nothing, or when that is not known."""
         return watts>=self.highest.get(register,inf) or watts==self.idle.get(register,watts)
 
     def _ours(self,register,watts,now):
@@ -271,7 +279,8 @@ class VartaModbus(BatteryDriver):
     def _kept(self,register,look,now):
         """True when the storage shows a limit of this plugin that was lifted, maybe only late."""
         watts=look.limits.get(register,inf)
-        return not self._free(register,watts) and self.ours.get(register,{}).get(watts,-inf)>=now
+        return (watts<self.highest.get(register,inf) and watts!=self.idle.get(register)
+                and self.ours.get(register,{}).get(watts,-inf)>=now)
 
     def _running(self,now):
         """True while the countdown of the last write may still run."""
@@ -283,8 +292,13 @@ class VartaModbus(BatteryDriver):
         if self.started_at is None: self.started_at=now
         # A renewal of one limit may keep the value of the other in effect as well, also a highest power.
         if now-self.wrote_at>=SETTLE_S: self.ours.clear()
-        if look.countdown==0: self.idle=look.limits
-        if 0<(look.countdown or 0)<EXPIRY_S: self.counted_at=now
+        if look.countdown==0:
+            # A block, or a limit of this plugin, is not the storage's own value: it is only shown for longer.
+            left=any(not watts or self._kept(register,look,now) for register,watts in look.limits.items())
+            self.idle={} if left else look.limits
+        if look.countdown is not None:
+            if look.countdown<self.shown: self.fell_at,self.looks=now,0
+            self.shown=look.countdown
         # A countdown needs a write: without one of ours, or with a value that is not ours, somebody else controls.
         self.foreign=[at for at in self.foreign if now-at<FOREIGN_S]
         if look.countdown and now-self.started_at>=SETTLE_S:
@@ -316,7 +330,7 @@ class VartaModbus(BatteryDriver):
         if self.sent and not look.countdown and not self._running(now):
             for register in list(self.sent): self._forget(register)
             self.hold_limits(False)
-        if self.sent and now-max(self.changed_at,self.counted_at)>=TIMER_S:
+        if self.sent and now-self.fell_at>=TIMER_S and self.looks>=MORE_LOOKS:
             connection.fail('countdown',COUNTDOWN,'The countdown of the limits does not run','limits_unsupported')
         if self._lasts('beyond','beyond' in self.since,now)>=EFFECT_S:
             connection.fail('power_limits',POWER,'The battery power stays beyond the limits','battery_not_following')
@@ -326,7 +340,6 @@ class VartaModbus(BatteryDriver):
         held=self.limits_held
         if held is not True: self.hold_limits(True)
         before=self.sent.get(register,'none')
-        if before!=watts: self.changed_at=monotonic()
         # Without an answer the value may be in effect or not.
         self.sent[register]=None
         expected=self.ours.get(register,{})
@@ -370,6 +383,7 @@ class VartaModbus(BatteryDriver):
     def _limit(self,wanted,look):
         """Set the limits (register -> W, None for none), the lower ones first."""
         now=monotonic()
+        if not self.sent and not self._running(now): self.fell_at,self.looks=now,0
         self._adopt()
         higher,renewals,written=[],[],False
         for register,watts in wanted.items():
@@ -402,7 +416,11 @@ class VartaModbus(BatteryDriver):
         allowed={DISCHARGE:0 if command.mode=='block_discharge' else command.discharge_w,CHARGE:command.charge_w}
         wanted={register:None if watts>=self.highest[register] else int(watts) if watts>=LEAST_W else 0
                 for register,watts in allowed.items()}
-        try: self._limit(wanted,self._ready(now))
+        try:
+            self._limit(wanted,self._ready(now))
+            if now-self.fell_at>=PROOF_S:
+                self.looks+=1
+                for _ in range(min(self.looks,MORE_LOOKS)): self._watch(self.connection.telemetry())
         except ModbusError as error:
             # Refused for the moment: asked and sent again with the next command.
             if not refused(error): raise

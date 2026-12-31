@@ -25,8 +25,8 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.solar, self.house, self.soc, self.state = 0, 1500, 50, 1
         self.takes, self.gives, self.capacity, self.firmware, self.version = 4000, 4000, 650, 'F21000612', 13
         # element (also one), pulse, neo, flex or link; whether the firmware knows the limits, how many registers
-        # it returns from 1065 on at once, and whether the countdown runs.
-        self.model, self.limited, self.block, self.counts = 'element', True, 14, True
+        # it returns from 1065 on at once, whether the countdown runs, and its first value.
+        self.model, self.limited, self.block, self.counts, self.first = 'element', True, 14, True, 120
         # Seconds until a write takes effect and until a change is shown; a battery power that ignores the limits.
         self.lag, self.arriving, self.delay, self.shown, self.forced = 0, [], 0, [], None
         self.__dict__.update(state)
@@ -41,7 +41,7 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         # Whether each limit ends on its own, 120 s after it was written last.
         self.apart, self.ends = state.get('apart', False), [0, 0]
         # How many of the next writes are confirmed without being carried out.
-        self.ignored = 0
+        self.ignored = state.get('ignored', 0)
         self.charged = self.discharged = 0
         self.balance()
 
@@ -62,7 +62,7 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
     def write(self, register, word):
         """Take a limit; anything between 0 and 500 W changes nothing."""
         watts = (65536 - word) % 65536 if register == 1074 else word
-        self.countdown, self.ends[register - 1074] = 120, self.time + 120
+        self.countdown, self.ends[register - 1074] = self.first, self.time + 120
         if not 0 < watts < 500:
             self.raw[register - 1074], self.limits[register - 1074] = word, watts
 

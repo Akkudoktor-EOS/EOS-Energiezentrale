@@ -116,8 +116,9 @@ kein Notstromnachweis.
   die obige URL direkt am Wechselrichter öffnen und `Head.Status`,
   `Head.Timestamp` und `Body.Data.Site` prüfen. Ein ausgefallener Smart Meter
   verhindert die Erkennung eines gültigen `BackupMode: true` nicht.
-- **VARTA:** Register 1065 liefert 7 für Inselbetrieb und 1 bis 4 für Netzbetrieb. Start, Störung und
-  Service gelten als unbekannt.
+- **VARTA:** Register 1065 liefert 7 für Inselbetrieb. Einen Zustand für Netzbetrieb nennt VARTA nicht.
+  Das Plugin meldet deshalb erst nach einem Inselbetrieb wieder Netzbetrieb, sobald der Speicher normal
+  arbeitet (1 bis 4). Start, Störung und Service sagen dazu nichts aus; dann gilt die letzte Meldung weiter.
 - **Victron GX direkt:** Register 826 (`/Ac/ActiveIn/Source`) liefert
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
@@ -1144,7 +1145,8 @@ Wechselrichter, ihre Leistung kommt von dort.
 
 VARTA erlaubt höchstens eine Anfrage je Sekunde, Nutzer berichten unter 1,5 s von Fehlern. Das Plugin
 hält deshalb 1,5 s Abstand. Ein Regelzyklus braucht im Normalfall eine Anfrage, beim Erneuern einer
-Grenze zwei und beim Ändern beider Grenzen drei. Direkt nach einer Störung können es mehr sein.
+Grenze zwei und beim Ändern beider Grenzen drei. Direkt nach einer Störung und beim Prüfen der
+Restzeit (siehe unten) können es mehr sein.
 
 **Steuerung** (`remote_control`)
 
@@ -1164,7 +1166,9 @@ Der Speicher regelt weiter selbst auf Eigenverbrauch, das Plugin setzt nur Grenz
   leisten als erlaubt.
 - **Bei einem Ausfall endet die Steuerung von selbst:** Jede Vorgabe gilt 120 s. Kommt keine neue, hebt
   der Speicher die Grenzen selbst auf. Das Plugin erneuert jede Grenze etwa alle 40 s. Es prüft, ob die
-  Restzeit wirklich herunterzählt, und schaltet die Steuerung sonst ab (`limits_unsupported`).
+  Restzeit wirklich sinkt: Sieht es das 150 s lang nicht, schaltet es die Steuerung ab
+  (`limits_unsupported`). Jede Vorgabe setzt die Restzeit zurück. Fehlt der Nachweis 75 s lang, liest das
+  Plugin deshalb nach jedem Befehl bis zu dreimal zusätzlich.
 - **Schreibzugriffe:** im Emulator rund 1900 am Tag je Grenze, solange sie gilt und sich kaum ändert.
   Änderten sich beide Grenzen in jedem Regelzyklus um 100 W und mehr, wären es zusammen rund 32000.
   Ob der Speicher sie dauerhaft speichert, sagt VARTA nicht. Die Seite **Schreibbefehle** zählt mit.
