@@ -26,6 +26,7 @@ class Limits(KeptSettings):
     SETTINGS = {LOW: 'low', HIGH: 'high', RATE: 'rate'}
     RANGES = {LOW: range(1, 101), HIGH: range(1, 101), RATE: range(101)}
     GROUPS = (LOW, HIGH), (RATE,)
+    BLOCKS = {LOW: (80,), RATE: (0,)}
     STAGE = 'battery_settings'
 
     def __init__(self, device, held=False, settings=None):
@@ -33,6 +34,7 @@ class Limits(KeptSettings):
                                  limits_held=held, held_settings=settings or {}, held_listener=None)
         driver.hold_limits = lambda *mark: BatteryDriver.hold_limits(driver, *mark)
         super().__init__(driver, device)
+        self.number = None
 
     def read(self, since):
         return self.connection.read()
@@ -40,7 +42,9 @@ class Limits(KeptSettings):
     def device(self, since):
         if self.connection.serial == 'read only':
             self.connection.fail('identity', 0, '', 'read_only_device')
-        return self.connection.serial
+        if self.number is None or self.number[0] < since:
+            self.number = self.connection.now, self.connection.serial
+        return self.number[1]
 
     def write(self, words):
         self.connection.write(words)
@@ -306,9 +310,10 @@ def test_another_device_gets_neither_a_limit_nor_the_settings_of_this_one():
         device.ignored = {(LOW, 10)}
         settings.give_back()
         device.ignored = set()
-        for device.serial in 2, None, 'read only':
-            cause = 'read_only_device' if device.serial == 'read only' else 'device_identity'
-            run(3*SETTLE)
+        # A number that is missing or changes tells nothing, however long.
+        for device.serial, cause, seconds in ((2, 'device_identity', SETTLE), (None, 'device_identity', 1800),
+                                              (3, 'device_identity', SETTLE), ('read only', 'read_only_device', 1800)):
+            run(seconds)
             after = restarted(settings)
             for call in partial(limit, settings, SLOW), partial(limit, after, SLOW), after.give_back:
                 with pytest.raises(Failure) as failure:
@@ -319,6 +324,36 @@ def test_another_device_gets_neither_a_limit_nor_the_settings_of_this_one():
         device.serial = 1
         run(2*SETTLE)
         assert device.values == OWN and settings.driver.limits_held is False
+
+
+@pytest.mark.parametrize('call', ['read', 'command', 'release'])
+def test_an_exchanged_device_ends_the_mark_and_is_taken_over_like_a_new_one(caplog, call):
+    with limits() as (settings, device, run):
+        device.serial = 12345
+        run(MINUTE, BLOCK)
+        device.values[LOW] = 95
+        run(70)
+        former, new = device.values, {LOW: 30, HIGH: 40, RATE: 60}
+        # With the former one in between it was not exchanged yet.
+        for device.values, device.serial, seconds in (new, 67890, SETTLE), (former, 12345, 70), (new, 67890, 0):
+            run(seconds)
+        for seconds in 10, 280:
+            run(seconds)
+            with pytest.raises(Failure):
+                settings.give_back()
+        # Late enough now, but the last number was read before that.
+        run(50)
+        assert settings.driver.limits_held and len(device.writes) == 1 and not caplog.records
+        device.now += 40
+        {'read': lambda: run(10), 'release': settings.give_back, 'command': lambda: limit(settings, {})}[call]()
+        assert settings.driver.limits_held is False and len(device.writes) == 1
+        limit(settings, BLOCK)
+        assert settings.driver.held_settings == {'low': 30, 'high': 40, 'rate': 60, 'device': 67890}
+        assert device.proofs == 2
+        run(2*SETTLE, BLOCK)
+        logged = [record.getMessage() for record in caplog.records if record.levelname == 'WARNING'
+                  and 'device_exchanged' in record.getMessage()]
+        assert len(logged) == 1 and '12345' not in logged[0] and '67890' not in logged[0]
 
 
 def test_a_device_that_must_not_be_written_to_is_not_taken_over():
@@ -352,6 +387,30 @@ def test_a_setting_changed_before_the_limit_but_shown_after_it_is_what_the_relea
         device.shown = {}
         run(2*SETTLE, settings=settings)
         assert device.values == {**OWN, LOW: 95} and settings.driver.limits_held is False
+
+
+def test_a_setting_changed_soon_after_the_return_ends_the_mark():
+    with limits() as (settings, device, run):
+        run(2*SETTLE, BLOCK)
+        settings.give_back()
+        device.now += 5
+        device.values[LOW] = 60
+        run(SETTLE+MINUTE)
+        assert settings.driver.limits_held is False and settings.notes == [] and len(device.writes) == 2
+
+
+@pytest.mark.parametrize('carried_out', [False, True])
+def test_a_return_without_an_answer_ends_the_mark_once_the_device_has_shown_it(carried_out):
+    with limits() as (settings, device, run):
+        run(2*SETTLE, BLOCK)
+        device.failure = {LOW: ConnectionError}
+        device.ignored = set() if carried_out else {(LOW, 10), (HIGH, 20)}
+        with pytest.raises(ConnectionError):
+            settings.give_back()
+        run(SETTLE-10)
+        assert settings.driver.limits_held and not settings.returned()
+        run(20)
+        assert settings.driver.limits_held is not carried_out and len(device.writes) == 2
 
 
 @pytest.mark.parametrize('waited', [10, 3*SETTLE+30])
@@ -458,14 +517,16 @@ def test_after_a_restart_only_unconfirmed_settings_may_show_any_limit_of_before(
         assert failure.value.reason == 'forcible_foreign' and device.values == {**OWN, RATE: 60}
 
 
-def test_a_write_without_an_answer_may_have_been_carried_out():
+@pytest.mark.parametrize('waited', [0, 2*SETTLE])
+def test_a_write_without_an_answer_may_have_been_carried_out(waited):
     with limits() as (settings, device, run):
         device.failure = {LOW: ConnectionError}
         with pytest.raises(ConnectionError):
             limit(settings, BLOCK)
+        run(waited)
         assert settings.limit(LOW) is None and not settings.returned()
         device.failure, device.values[LOW] = {}, 40
-        run(10)
+        run(70)
         with pytest.raises(Failure) as failure:
             limit(settings, BLOCK)
         assert failure.value.reason == 'forcible_foreign' and settings.driver.held_settings['low'] == 40
@@ -498,13 +559,41 @@ def test_a_value_used_before_is_the_users_once_a_later_one_was_confirmed():
 @pytest.mark.parametrize('held, kept', [
     (None, {}), (True, {}), (True, {'low': 10, 'high': 20}), (True, {'low': -1, 'high': 20, 'rate': 50}),
     (True, {'low': 10, 'high': 101, 'rate': 50})])
-def test_a_mark_without_usable_settings_makes_none_the_users_own(held, kept):
+def test_without_usable_remembered_settings_those_in_the_device_count_from_the_next_command(caplog, held, kept):
     with limits(held=held, settings=kept) as (settings, device, run):
-        for call in (lambda: limit(settings, BLOCK)), settings.give_back:
+        device.serial = 7
+        for _ in range(2):
             with pytest.raises(Failure) as failure:
-                call()
-            assert failure.value.reason == 'battery_settings_invalid'
-        assert not device.writes and settings.driver.limits_held is held and not settings.returned()
+                settings.give_back()
+            assert failure.value.reason == 'battery_settings_invalid' and not settings.returned()
+        device.blocked = True
+        with pytest.raises(Refused):
+            limit(settings, BLOCK)
+        assert not device.writes and settings.driver.limits_held is held and settings.driver.held_settings == kept
+        device.blocked = False
+        run(MINUTE, {})
+        assert settings.driver.limits_held is False and not device.writes
+        run(10, BLOCK)
+        assert settings.driver.held_settings == {'low': 10, 'high': 20, 'rate': 50, 'device': 7}
+        settings.give_back()
+        run(SETTLE+10)
+        assert device.values == OWN and settings.driver.limits_held is False
+        assert ['settings_assumed' in record.getMessage() for record in caplog.records] == [True]
+
+
+def test_a_block_left_behind_does_not_become_the_users_own_setting():
+    with limits(held=None) as (settings, device, run):
+        device.values[RATE] = 0
+        for _ in range(2):
+            with pytest.raises(Failure) as failure:
+                limit(settings, {})
+            assert (failure.value.stage, failure.value.address) == ('rate', RATE)
+            assert failure.value.reason == 'battery_settings_invalid' and settings.driver.limits_held is None
+        # Corrected by the user a moment ago.
+        device.now += 10
+        device.values[RATE] = 40
+        limit(settings, BLOCK)
+        assert settings.driver.held_settings['rate'] == 40 and device.writes == [BLOCK]
 
 
 def test_a_limit_the_device_could_not_show_is_not_written():

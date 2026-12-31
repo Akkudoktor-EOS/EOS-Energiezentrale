@@ -1988,7 +1988,9 @@ Zeitlimit, übernimmt `KeptSettings` (`energy/plugins/_transport/kept_settings.p
 Wiederholen und Zurückstellen, für jede Einstellung einzeln. Das Plugin leitet eine Klasse ab, nennt
 Register und mögliche Werte und liefert `read`, `write`, `refused` und `possible`; `device` erkennt auf
 Wunsch ein ausgetauschtes Gerät. Der Treiber ruft `confirm` bei jeder Messung, `command` für einen Befehl
-und `give_back` für die Freigabe auf.
+und `give_back` für die Freigabe auf. Sind die gemerkten Werte nicht brauchbar, schreibt die Freigabe nichts
+und scheitert; der nächste Befehl nimmt die Werte im Gerät als die des Nutzers. Ausgenommen sind Werte in
+`BLOCKS`, die den Speicher sperren: Dann muss der Nutzer sie zuerst am Gerät ändern.
 
 Ein Plugin mit eigenem Transport kann den Probebetrieb trotzdem anbieten, wenn es `shadow_capable = True`
 setzt (Klassenattribut von `WallboxDriver`). Es übergibt dann **jeden** Schreibzugriff zuerst an
@@ -2156,6 +2158,9 @@ und Wechselrichterleistung abgeleitete Messung nicht als Standortsumme verwendet
 Speicher können `nameplate(self)` implementieren und ein `BatteryNameplate` liefern (Größe, größte
 Lade- und Entladeleistung, Hybrid, misst den Netzanschluss; `None`, wo das Gerät nichts sagt). Die
 Einrichtung fragt es einmal, nachdem die Adresse feststeht, nur lesend, und schlägt die Werte vor.
+Ein Passwortfeld mit `required=True` steht mit auf der Adressseite. Braucht das Plugin weitere Pflichtangaben,
+z. B. eine Zählrichtung, fragt die geführte Einrichtung erst beim Speichern und übernimmt dann nur noch,
+ob das Gerät den Netzanschluss misst.
 
 Speicher können `power_limits(self, states)` implementieren und aktuelle
 Hardwaregrenzen als Tupel `(max_charge_w, max_discharge_w)` melden. `None` verwendet
