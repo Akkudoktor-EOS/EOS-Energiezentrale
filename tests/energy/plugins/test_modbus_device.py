@@ -162,6 +162,10 @@ def test_only_a_final_refusal_counts_as_one(code, final):
     assert refused(ModbusError('refused', exception_code=code, reason='rejected')) is final
 
 
+def test_a_lost_connection_is_no_refusal():
+    assert not refused(TimeoutError()) and not refused(ModbusError('lost', reason='timeout'))
+
+
 def test_the_identity_is_checked_once_per_connection_and_kept_for_a_short_interruption():
     with profile() as (device, _):
         for _ in range(3):
