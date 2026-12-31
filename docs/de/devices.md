@@ -614,6 +614,11 @@ den Akku optional ruhen lassen, wenn EOS das Laden oder Entladen begrenzt. Dafü
 „Connectivity+“ freigeschaltet haben; Lesen geht ohne (bisher nur mit einem Emulator geprüft).
 [Voraussetzungen, Steuerung und Verhalten bei einem Ausfall](../PLUGINS.md#solarmax-maxstorage-über-modbus-tcp).
 
+Für **Sungrow**-Hybridwechselrichter (SH, MG) gibt es eine lokale Anbindung per Modbus TCP. Sie
+kann optional Laden und Entladen begrenzen und, getrennt erlaubt, aus dem Netz laden (bisher
+nur mit einem Geräteemulator geprüft).
+[Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#sungrow-hybridwechselrichter-über-modbus-tcp).
+
 Speicher-/Wechselrichter und Wallboxen werden über versionierte Interfaces und lokale,
 dynamisch erkannte Plugins angebunden. Fronius und NRGkick sind eigene Plugins;
 zusätzlich gibt es für beide Gerätearten **Generic Home Assistant**. Plugin-Name,

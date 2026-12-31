@@ -275,6 +275,66 @@ erfassten Werte.
 </details>
 
 <details>
+<summary><strong>Netzmonitor (Alpha)</strong></summary>
+
+Tippe in der Übersicht auf **Netz** und klappe im Bericht **Netz & Einspeisung** den
+**Netzmonitor** auf. Du findest ihn auch unter **Netz & Tarif**. Er zeigt Messwerte
+an und hat keinen Einfluss auf die EOS-Optimierung oder die Gerätesteuerung.
+
+**Spannungssensoren.** Prüfe die automatische Zuordnung oder wähle ein bis drei Sensoren
+am Netzanschluss (je Phase gegen Neutralleiter in V). Mit **Verlauf anzeigen** merkt
+sich dieser Browser die Auswahl. Der Verlauf nutzt die 5-Minuten-Statistik des
+Home-Assistant-Recorders der letzten sieben Tage bis zur letzten abgeschlossenen
+Viertelstunde. Prüfe bei Lücken, ob die Sensoren aktiviert sind und Statistikdaten liefern.
+
+**Netzzustand.** Der Spannungsindex vergleicht das Mittel jeder Viertelstunde mit den
+ersten sechs Tagen. −2 und −1 zeigen ungewöhnlich niedrige, +1 und +2 ungewöhnlich hohe
+Spannung. Bei 0 liegt die Spannung im üblichen Bereich am Anschluss.
+Die Grenzen sind die Perzentile 1, 5, 95 und 99. Der Index braucht mindestens 461 von
+576 Referenzwerten und mindestens 0,2 V Abstand zwischen dem 5. und 95. Perzentil.
+Andernfalls bleibt er leer. Die Netzfrequenz in Hz hat darauf keinen Einfluss.
+Die angezeigten Grenzen beziehen sich auf 230 V und 50 Hz. Die Linien für EN 50160 dienen nur zur Orientierung.
+
+- Mit drei Phasen und Netzleistung (W oder kW) schätzt der Monitor bei deutlichen
+  Lastwechseln, wie stark dein eigener Bezug oder deine Einspeisung die Spannung
+  verändert. Bestätigen spätere Messungen die Korrektur, siehst du die gemessene
+  Spannung gestrichelt und die bereinigte durchgezogen. Sonst zählt der Messwert.
+  Unter **Rechenweg** findest du die Berechnung und die Grenzen.
+- Unter **Ereignisse** siehst du die Änderungen zwischen benachbarten 5-Minuten-Werten.
+  Der Vergleich braucht alle drei Phasen und die Netzleistung. Standardmäßig
+  müssen sich die Spannungen gleichgerichtet um je mindestens 1 V und im Mittel um
+  mindestens 2 V ändern, die Netzleistung zusammen um höchstens 200 W. Auch bei Index
+  0 kann die Spannung springen. Ein Treffer belegt weder eine Trafoumschaltung noch
+  eine Überlastung. Kurze Wechsel können im Mittel verschwinden.
+  Unter **Index & KIT · Home Assistant · 5 min** siehst du die Indexstufen vor,
+  während und nach den Treffern. Der Zeitstempel gehört zum zweiten Messintervall.
+  Ein Wechsel kann im Fünfminutenraster mehrere Treffer erzeugen. Unter **Vorher**
+  zählt eine Folgeviertelstunde mit mindestens einem Treffer einmal. Der Vergleich
+  berücksichtigt nur Folgeviertelstunden mit drei prüfbaren Übergängen. So siehst
+  du auch, wie oft eine auffällige Indexstufe ohne erkannten Sprung bleibt.
+- Unter **Wissenschaftliche Analyse** vergleichst du zeitgleiche Viertelstunden,
+  wiederkehrende Muster (Fourier) und gemeinsame Spannungsänderungen der Phasen (PCA).
+  Die Indexzeile nutzt nur bereinigte Werte. PV-Leistung und Bezugspreis kommen aus
+  den dafür eingerichteten Sensoren. Beim Preis zählt der letzte aufgezeichnete Zustand
+  vor Intervallende, höchstens eine Stunde alt. Fehlende Werte bleiben offen.
+  Korrelationen belegen keine Ursache.
+
+**Trafostufen? · 1 min** liest auf Anfrage das Minutenarchiv eines Shelly Pro 3EM.
+Die konfigurierte Netzleistung muss die Gesamtwirkleistung dieses Zählers sein.
+Aktiviere seine Spannungssensoren A, B und C in Home Assistant. Alle vier Sensoren
+müssen Werte liefern. Die Zuordnung über die Shelly-Integration ist unabhängig von
+Sprache und Entitätsnamen. Erforderlich ist lokaler HTTP-Lesezugriff über eine
+private IPv4-Adresse auf Port 80 ohne Anmeldung. Ist das nicht möglich,
+bleibt der 5-Minuten-Verlauf verfügbar. Der erste Wochenabruf kann einige Minuten dauern.
+
+Das separate Messbeispiel unter **Index & KIT** stammt von
+[Marvin Dorn et al., KIT, 2026](https://doi.org/10.5281/zenodo.22826984), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Die Grafik zeigt ausgewählte Kanäle einer Minute als Sekundenmittel aus 100-ms-Werten,
+jeweils relativ zum Median der ersten zehn Sekunden. Bei 400 V zählt das Phasenmittel.
+
+</details>
+
+<details>
 <summary><strong>Gesamtbilanz: Durchschnittspreis und Grundgebühr</strong></summary>
 
 Die Gesamtbilanz schlüsselt Netzbezug, direkten PV-Verbrauch und Speicherstrom

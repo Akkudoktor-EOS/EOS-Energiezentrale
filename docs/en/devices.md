@@ -527,6 +527,10 @@ For **SolarMax MAX.STORAGE** (also AMPERE.Storage) there is a local connection o
 limits charging or discharging. For that, SolarMax must have unlocked "Connectivity+" on the device; reading works without it (only checked with
 an emulator so far). [Requirements, control and what happens in an outage](../PLUGINS.md#solarmax-maxstorage-über-modbus-tcp).
 
+For **Sungrow** hybrid inverters (SH, MG) there is a local connection over Modbus TCP. It can optionally limit charging and discharging and, with
+separate permission, charge from the grid (so far only checked with a device emulator).
+[Requirements, measurements and control](../PLUGINS.md#sungrow-hybridwechselrichter-über-modbus-tcp) (German).
+
 Batteries, inverters and wallboxes are connected through versioned interfaces and local plugins that are detected dynamically. Fronius and NRGkick
 are plugins of their own; in addition there is **Generic Home Assistant** for both device types. Plugin name, capabilities (e.g. phase switching)
 and configuration fields come from the plugin.
