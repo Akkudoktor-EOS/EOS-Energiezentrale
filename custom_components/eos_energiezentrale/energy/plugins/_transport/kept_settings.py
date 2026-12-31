@@ -221,13 +221,14 @@ class KeptSettings:
                      or word != own[address] and address in late and self._again(address, clock)}
             if not words:
                 break
+        # Not a limit more for a battery that does not follow them; what is left is the release.
+        if self._passed(EFFECT_S):
+            self._fail(next(iter(self.SETTINGS)), 'The battery passes the limit', 'readback_mismatch')
         for address, word in words.items():
             if word not in self.RANGES[address]:
                 self._fail(address, 'The device would not show this limit', 'limit_not_returnable')
         self._send(words, own, clock, limiting=True)
         self.repeated = self.repeated or repeat
-        if self._passed(EFFECT_S):
-            self._fail(next(iter(self.SETTINGS)), 'The battery passes the limit', 'readback_mismatch')
 
     def give_back(self):
         """Write the user's settings, if any are changed.

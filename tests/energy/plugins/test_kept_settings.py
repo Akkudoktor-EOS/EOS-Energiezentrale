@@ -974,6 +974,21 @@ def test_short_failures_to_read_the_settings_do_not_add_up():
             run(2*MINUTE)
 
 
+@pytest.mark.parametrize('foreign, cause', [(None, 'readback_mismatch'), (90, 'forcible_foreign')])
+def test_a_device_that_does_not_follow_its_limits_gets_no_other_ones_but_its_own_settings_back(foreign, cause):
+    with limits() as (settings, device, run):
+        run(10, BLOCK)
+        settings.watch(True)
+        run(kept_settings.EFFECT_S+1)
+        if foreign is not None:
+            device.values[LOW] = foreign
+        with pytest.raises(Failure) as failure:
+            limit(settings, SLOW)
+        assert failure.value.reason == cause and device.writes == [BLOCK]
+        settings.give_back()
+        assert device.values == {**OWN, LOW: foreign or OWN[LOW]}
+
+
 def test_a_limit_the_battery_passes_is_sent_once_more_and_then_reported():
     with limits() as (settings, device, run):
         def passes(beyond, cycles):
