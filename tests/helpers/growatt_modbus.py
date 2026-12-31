@@ -66,8 +66,12 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         # Register -> number of writes that are acknowledged without effect.
         self.ignored = {}
         # Seconds until settings are shown, measurements after a minute at most; register -> number of answers that
-        # hold zeros only.
-        self.lag, self.zeros, self.history = 0, {}, []
+        # hold only the filler.
+        self.lag, self.zeros, self.filler, self.history = 0, {}, 0, []
+        # Register -> value a gateway goes on showing, whatever is written.
+        self.stuck = {}
+        # Directions a full or an empty battery takes no power in: every such power is refused.
+        self.declines = ()
         # Battery power at 100 %; what it takes at most; a power that ignores every command.
         self.rated, self.takes, self.forced = (5000, 5000), 100000, None
         self.minutes = self.until = None
@@ -125,13 +129,15 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.history.append((self.clock, dict(self.holdings), dict(self.inputs)))
         late = [[row for row in self.history if self.clock - row[0] >= lag] or self.history[:1]
                 for lag in (self.lag, min(self.lag, 60))]
-        return late[0][-1][1], late[1][-1][2]
+        return {**late[0][-1][1], **self.stuck}, late[1][-1][2]
 
     def write(self, address, value):
         self.shown()
         code = self.refused.get(address)
         if code is not None and code != 'lost':
             return code
+        if address == POWER and value and ('discharge' if value > 32767 else 'charge') in self.declines:
+            return 3
         self.writes.append((address, value - 65536 if value > 32767 else value))
         if self.ignored.get(address):
             self.ignored[address] -= 1
@@ -174,7 +180,7 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
             return 2
         if self.zeros.get(address):
             self.zeros[address] -= 1
-            return [0] * count
+            return [self.filler] * count
         holdings, inputs = self.shown()
         return [(inputs if function == 4 else holdings).get(key, 0) for key in wanted]
 
@@ -223,5 +229,5 @@ def growatt(solar=3000, battery=2000, house=500, *, name='RA1.0', code=None, met
 def controlled(solar=0, house=1000, **options):
     """A plant that follows its commands, with control and grid charging switched on."""
     return growatt(solar, None, house, **{
-        'version': 203, 'remote_control': True, 'max_charge_power_w': 5000, 'max_discharge_power_w': 5000,
+        'version': 203, 'remote_control': True, 'battery_max_charge_w': 5000, 'battery_max_discharge_w': 5000,
         'grid_charge_supported': True, **options})

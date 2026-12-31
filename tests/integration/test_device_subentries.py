@@ -675,14 +675,14 @@ class Storages(SubentryCase):
                 form = await flow.async_step_address({'host': '192.0.2.20'})
             self.assertEqual((form['step_id'], flow.data['topology'], flow.data['grid_source']),
                              ('basics', 'hybrid', False))
-            await flow.async_step_basics({'name': 'Keller', 'capacity_kwh': 10, 'charge_kw': 3, 'discharge_kw': 3})
+            await flow.async_step_basics({'name': 'Keller', 'capacity_kwh': 10, 'charge_kw': 2, 'discharge_kw': 3})
             result = await flow.async_step_measurements(
                 {'host': '192.0.2.20', 'inverter_values': {'grid_source': True}})
             self.assertEqual(list(result['menu_options']), ['control_observe', 'control_remote'])
             observed = await flow.async_step_control_observe()
             self.assertIs(observed['data']['parameters']['remote_control'], False)
             await flow.async_step_control_remote()
-            powers = {'max_charge_power_w': 3000, 'max_discharge_power_w': 3300}
+            powers = {'battery_max_charge_w': 3000, 'battery_max_discharge_w': 3300}
             for missing in powers:
                 given = {key: value for key, value in powers.items() if key != missing}
                 form = await flow.async_step_control_remote({**given, 'grid_charge_supported': False})
@@ -691,10 +691,12 @@ class Storages(SubentryCase):
         stored = saved['data']['parameters']
         self.assertEqual((saved['type'], stored['remote_control']), ('create_entry', True))
         self.assertEqual({key: stored[key] for key in powers}, powers)
+        # What the user has entered for the planning is a limit of his own and stays.
+        self.assertEqual((saved['data']['charge_w'], saved['data']['discharge_w']), (2000, 3000))
 
     async def test_the_first_setup_of_a_growatt_ends_with_the_powers_of_grid_and_house(self):
         self.hass.config_entries.async_update_entry(self.entry, options={**self.entry.options, 'grid_entity': ''})
-        powers = {'max_charge_power_w': 3000, 'max_discharge_power_w': 3300}
+        powers = {'battery_max_charge_w': 3000, 'battery_max_discharge_w': 3300}
         for control in ('observe', 'control'):
             with self.subTest(control=control), growatt(3000, 2000, 500, version=203) as (_, server):
                 flow = self.flow('storage', topology=None)
@@ -715,6 +717,9 @@ class Storages(SubentryCase):
                     result = await flow.async_step_control_remote({**powers, 'grid_charge_supported': False})
                 self.assertEqual(result['type'], 'create_entry', result.get('errors'))
                 self.assertIs(result['data']['parameters']['remote_control'], control == 'control')
+                # EOS plans with the powers entered for the control instead of an estimate from the size.
+                self.assertEqual((result['data']['charge_w'], result['data']['discharge_w']),
+                                 (3000, 3300) if control == 'control' else (5000, 5000))
                 site = DeviceSite(None, json.loads(flow.candidate(result['data'])['devices']))
                 server.tick(1)
                 try:
