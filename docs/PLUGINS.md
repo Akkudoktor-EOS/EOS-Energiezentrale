@@ -484,8 +484,12 @@ schreibt es nichts.
 - **In der App den Betriebsmodus Eigenverbrauch wählen.** Bei Zeitplan, dynamischem Tarif oder KI-Modus schaltet sich
   die Steuerung ab (`storage_mode`).
 - **Andere Steuerungen ausschalten,** auch evcc und Automationen. Die Integration „Anker SOLIX Official“ schaltet
-  den Speicher beim Verbinden selbst auf Steuerung von außen; das Plugin meldet dann `forcible_foreign`. Diese
-  Integration entfernen und in der App wieder den Eigenverbrauch wählen.
+  den Speicher beim Verbinden selbst auf Steuerung von außen; das Plugin meldet dann `forcible_foreign`. Vor dem
+  Entfernen dort 0 W einstellen, danach in der App wieder den Eigenverbrauch wählen.
+- **Keine alte Leistung stehen lassen:** Steht an einer Solarbank noch eine Leistung einer früheren Steuerung, lässt
+  das Plugin sie nicht ruhen und meldet `forcible_foreign`. Der Moduswechsel würde diese Leistung sofort wirksam machen,
+  und vorher auf 0 W setzen lässt sie sich im Eigenverbrauch nicht. Abhilfe: mit der früheren Steuerung 0 W einstellen.
+  Der X1 nimmt die 0 W vorher an.
 
 **Einstellungen**
 
@@ -514,7 +518,7 @@ Die Einrichtung fragt zuerst nach der Adresse und füllt die Größe des Akkus a
   Bereitschaft (3) und Störung (4) sagen nichts über das Netz. Bereitschaft hält einen gemeldeten Netzbetrieb aktuell,
   solange das Gerät ihn zuletzt vor weniger als 120 s bestätigt hat; eine Störung tut das nie. Danach pausiert die
   Steuerung, bis das Gerät wieder Netzbetrieb meldet. Bei jedem anderen Wert, den Anker nicht beschreibt, gilt der
-  Netzstatus als unbekannt.
+  Netzstatus als unbekannt, und der Speicher bekommt keinen Befehl.
 - Eine Solarbank mit Firmware 1.0.3.13 meldet laut Anker Laden und Entladen falsch.
 
 **Steuerung** (`remote_control`)
@@ -538,7 +542,12 @@ auf Eigenverbrauch, oder er **ruht** mit 0 W.
   Entladen kurz entladen.
 - **Solarbank mit eigenen PV-Eingängen:** Die 0 W gelten laut Anker für den Netzanschluss des Geräts. Der PV-Strom
   dieser Eingänge lädt beim Ruhen den Akku, statt das Haus zu versorgen, auch wenn EOS das Laden begrenzt.
-- **In Gruppen** mit anderen Speichern kann der Speicher seinen Anteil nicht genau einhalten; er ruht oder regelt selbst.
+- **In Gruppen** mit anderen Speichern folgt der Speicher seinem eigenen Zähler und damit dem ganzen Haus, nicht seinem
+  Anteil. Braucht das Haus Strom, regelt er deshalb nur selbst, wenn er mit voller Leistung entladen darf, sonst ruht
+  er. Das gilt auch bei einem einzelnen Speicher, wenn das Laden gesperrt und das Entladen begrenzt ist.
+- **Akku hilft beim Autoladen:** Verlangt die Steuerung bei PV-Überschuss eine Entladung und sperrt zugleich das Laden,
+  kann ein Anker-Speicher das nicht. Der Befehl wird abgelehnt (`not_acknowledged`), und die Wallbox pausiert. Dann
+  „Entladung während laufender PV-Autoladung freigeben“ ausschalten.
 - **Freigabe:** Das Plugin setzt die Leistung auf 0 W und wählt den Eigenverbrauch. Beim X1 endet dabei ein in
   der App gewählter Modus; er muss dort neu gewählt werden.
 - **Bestätigung:** Zeigt der Speicher den Befehl nach 6 Minuten nicht an, schreibt das Plugin ihn noch bis zu dreimal
@@ -553,14 +562,15 @@ auf Eigenverbrauch, oder er **ruht** mit 0 W.
 - **Notstrom:** Ohne Netz ruht der Speicher nie; ein laufendes Ruhen endet mit dem nächsten Befehl.
 - **Anderer Speicher unter derselben Adresse:** Das Plugin merkt sich beim Ruhen eine Prüfsumme der Seriennummer und
   liest die Nummer vor jedem Befehl und jeder Freigabe neu. Antwortet ein anderer Speicher, bekommt er die Freigabe nicht
-  (`device_identity`); eine neue Steuerung beginnt bei ihm von vorn. Der ausgetauschte Speicher ruht eventuell noch:
-  Dann in der App den Eigenverbrauch wählen.
+  (`device_identity`). Bleibt es 6 Minuten bei dem anderen, gilt der Speicher als ausgetauscht, und die Steuerung beginnt
+  von vorn; im Protokoll steht `device_exchanged`. Der ausgetauschte Speicher ruht eventuell noch: Dann in der App den
+  Eigenverbrauch wählen.
 - **Nur ein Regler:** Setzt etwas anderes eine Leistung oder wählt die App einen anderen Modus, schaltet sich die
   Steuerung ab und lässt die fremde Einstellung stehen, auch bei der Freigabe. Geprüft wird das vor jedem Befehl.
-- **Gemerkter Wert verloren:** Vor dem Ruhen merkt sich das Plugin die bisher eingestellte Leistung, denn der Speicher
-  zeigt sie danach noch eine Weile an. Fehlt sie nach einem Neustart und steht eine Leistung im Speicher, ist unklar, von
-  wem sie ist. Dann schreibt das Plugin nichts und meldet `not_acknowledged`, bis der Speicher 0 W oder einen anderen
-  Modus zeigt. Abhilfe: in der App den Eigenverbrauch wählen.
+- **Gemerkte Werte verloren:** Beim Ruhen merkt sich das Plugin den Betriebsmodus und die Prüfsumme. Fehlt das nach
+  einem Neustart, ist unklar, wer den Speicher steuert. Die Freigabe schreibt dann nichts und meldet
+  `power_limits_invalid`, ebenso jeder Befehl, solange der Speicher auf Steuerung von außen steht. Abhilfe: in der App
+  den Eigenverbrauch wählen; damit ist auch die Freigabe erledigt.
 
 **Bei einem Ausfall von Home Assistant**
 

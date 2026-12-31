@@ -95,8 +95,8 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         """The exception code of a refused write; 'lost' when its answer gets lost."""
         code = self.refused.get(register)
         code = code.get(value) if isinstance(code, dict) else code
-        if code is None and (register not in self.settings
-                             or register == POWER and self.settings[MODE] != 3 and not self.x1):
+        if code in (None, 'landed', 'ignored') and (
+                register not in self.settings or register == POWER and self.settings[MODE] != 3 and not self.x1):
             code = 2
         if code not in (None, 'landed', 'ignored'):
             return code
