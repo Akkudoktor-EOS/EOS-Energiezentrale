@@ -834,7 +834,8 @@ von Solinteg; dieselben Register haben laut evcc auch Wattsonic Li-HV GEN3 und S
 den Akku; ab Werk ist das aus, dann schreibt es nichts. Es ist nur mit einem lokalen Geräteemulator geprüft, **ein Hardwaretest
 steht aus**.
 
-Welches Gerät antwortet, erkennt das Plugin am Modellcode (`10008`):
+Welches Gerät antwortet, erkennt das Plugin am Modellcode (`10008`). Zwei Geräte unterscheidet es an der Seriennummer (`10000`); nennt das
+Gerät keine, nur am Modellcode:
 
 | Modellcode | Lesen | Steuern |
 | --- | --- | --- |
@@ -869,7 +870,8 @@ Welches Gerät antwortet, erkennt das Plugin am Modellcode (`10008`):
 Die Einrichtung fragt zuerst die Adresse und liest dann die Größe des Akkus und die größte Lade- und Entladeleistung vom Gerät. Meldet das
 Gerät die Größe nicht (ältere Firmware), ist sie von Hand einzutragen. Ebenso die Leistung, wenn der Akku gerade weniger als die Hälfte
 dessen erlaubt, was der Wechselrichter kann, etwa weil er kalt, voll oder leer ist. Einen Netzzähler schlägt sie nur vor, wenn er gerade
-Leistung misst und der Hausverbrauch damit nicht negativ wird.
+Leistung misst, der Hausverbrauch damit nicht negativ wird und der Hausverbrauch, den der Wechselrichter selbst meldet (`31306`), das
+Vorzeichen bestätigt. Diese letzte Prüfung entfällt, wenn das Gerät den Wert nicht kennt.
 
 **Messwerte** (Funktionscode 3, oberes Wort zuerst)
 
@@ -886,6 +888,10 @@ Leistung misst und der Hausverbrauch damit nicht negativ wird.
 
 - Widerspricht die Richtung des Akkus (`30256`) ab 300 W dem Vorzeichen der Leistung, fehlt die Akkuleistung (`sign_conflict`), und das
   Plugin steuert nicht.
+- Ist die Akkuspannung 0 oder unmöglich (unter 30 V oder über 1000 V), fehlen Ladestand und Akkuleistung, statt 0 anzuzeigen, und das Plugin
+  steuert nicht.
+- Erlaubt der Akku in einer Richtung gerade 0 A, etwa weil er voll oder leer ist, bekommt er dafür in einer Speichergruppe keinen Anteil.
+  Seine Grenzen rechnet das Plugin trotzdem mit dem Strom des Modells, weil sich das jederzeit ändern kann.
 - Meldet der Wechselrichter den Zähler oder den Akku als ausgefallen (`18000`), fehlen dessen Werte, statt 0 anzuzeigen.
 - Ob die AC-Leistung den Notstromausgang (`30230`) enthält, beschreibt der Hersteller nicht. Fehlt gegenüber PV und Akku ungefähr
   so viel Leistung, wie dort fließt, zählt das Plugin sie dazu. Das ist eine Annahme.
@@ -903,42 +909,67 @@ Leistung misst und der Hausverbrauch damit nicht negativ wird.
   die Leistung durch eine andere Akkuspannung um mehr als 10 % abweicht.
 - Eine Grenze ab 85 % dessen, was der Akku gerade kann, gilt als keine Grenze.
 - **Die Grenzen haben keine Ablaufzeit.** Fällt Home Assistant bei gesperrtem Entladen aus, bleibt es gesperrt, bis Home Assistant wieder
-  läuft. Das Plugin merkt sich die früheren Werte über einen Neustart hinweg und schreibt sie bei der Freigabe zurück. Stand eine Grenze
-  vorher auf 0 oder fehlt ihr gemerkter Wert, schreibt es die Werkseinstellung (200 A) zurück.
-- Der Wechselrichter darf neue Werte bis zu sechs Minuten verspätet zeigen. Zeigt er danach noch einen früheren, schreibt das
-  Plugin bis zu dreimal neu, meldet das dann (`settings_unconfirmed`) und versucht es während der Steuerung nur noch alle sechs
-  Stunden, nach der Freigabe gar nicht mehr. Endet so die Betriebsart „EMS“ nach einer Netzladung nicht, lehnt es weitere Befehle ab
-  (`readback_mismatch`). Während einer Netzladung zählt die gemessene Akkuleistung: Stimmt sie, schreibt das Plugin die Betriebsart
-  nicht neu, auch wenn das Gerät sie nicht zeigt. Lassen sich die Einstellungen nach der Freigabe 30 Minuten lang nicht lesen,
+  läuft. Das Plugin merkt sich die früheren Werte über einen Neustart hinweg und schreibt sie bei der Freigabe zurück. Waren Grenzen
+  gesetzt, schreibt es nach einem Neustart alle Einstellungen einmal, auch die Betriebsart und auch, wenn das Gerät sie schon zeigt.
+- Steht der größte Lade- oder Entladestrom am Gerät schon vor der Steuerung auf 0, ändert das Plugin nichts, lehnt jeden Befehl ab und
+  meldet `battery_limits_invalid`. Dann beide Ströme (`52601`, `52603`) in der App des Wechselrichters oder durch den Installateur auf die
+  gewünschten Werte stellen.
+- Sind die gemerkten Werte nicht lesbar oder unmöglich, schreibt die Freigabe nichts und scheitert mit `battery_limits_invalid`. Der nächste
+  Befehl nimmt die Werte im Gerät als die des Nutzers und schreibt eine Warnung ins Protokoll (`settings_assumed`). Darunter kann eine
+  Grenze sein, die das Plugin selbst gesetzt hatte; dann den gewünschten Wert am Gerät einstellen. Steht dort noch die Betriebsart „EMS“
+  oder eine Grenze von 0, scheitert auch der Befehl mit `battery_limits_invalid`, bis am Gerät **General** und die gewünschten Ströme
+  eingestellt sind.
+- Zeigt der Wechselrichter eine Einstellung sechs Minuten nach dem Schreiben noch nicht, schreibt das Plugin sie bis zu dreimal neu und
+  meldet das dann (`settings_unconfirmed`). Während der Steuerung schreibt es erst mit dem nächsten Befehl neu, nach denselben Prüfungen wie
+  sonst, und später noch alle sechs Stunden. Nach der Freigabe bleibt es bei den drei Versuchen. Endet so die Betriebsart „EMS“ nach einer
+  Netzladung nicht, lehnt es weitere Befehle ab (`readback_mismatch`). Lassen sich geänderte Einstellungen 30 Minuten lang nicht lesen,
   meldet das Plugin auch das als `settings_unconfirmed`.
-- Lehnt der Wechselrichter eine höhere Grenze ab, läuft die Steuerung mit der niedrigeren weiter. Bremst die den Akku, setzt das
-  Plugin so viel, wie er gerade kann, und versucht den abgelehnten Wert bald wieder, nach jeder weiteren Ablehnung später, höchstens
-  nach einer Minute. Sonst versucht es ihn nach fünf Minuten wieder.
+- Lehnt der Wechselrichter eine Grenze ab, scheitert der Befehl mit `rejected`; einen Ersatzwert schreibt das Plugin nicht. Ein Befehl endet
+  mit der ersten Einstellung, die scheitert. Er schreibt zuerst die Grenze für das Entladen, danach die übrigen Werte; am Ende einer
+  Netzladung kommt davor die Betriebsart. Die Freigabe schreibt die übrigen trotzdem. Lehnt der Wechselrichter dabei einen früheren Wert ab,
+  bleibt die Rückgabe offen: Die Steuerung meldet das und versucht es weiter.
+- Bleibt die Antwort auf einen Wert aus, versucht das Plugin es höchstens dreimal nacheinander, je Versuch mit bis zu zwei Anfragen. Dann
+  entscheidet, was der Wechselrichter nach sechs Minuten zeigt.
+- Eine Grenze und eine Freigabe gelten, sobald der Wechselrichter sie bestätigt hat. Danach vergleicht das Plugin weiter, ob er die Werte
+  auch zeigt, und bei einer Grenze, ob der Akku sie einhält. Bis ein Fehler auffällt, können andere Speicher oder eine Wallbox schon ihre
+  Befehle bekommen haben. Wird der Speicher gleich nach der Freigabe entfernt, entfällt der Vergleich.
+- **Bevor ein Befehl etwas schreibt**, liest das Plugin Messwerte und Zustand, Modell, Seriennummer, Parallelbetrieb, Betriebsart, die Werte
+  für das Netzladen und die Grenzen neu. Was es davon in der letzten Minute gelesen hat, entscheidet nur, ob es überhaupt etwas zu schreiben
+  gibt.
 - **Auch das Netzladen hat keine Ablaufzeit.** Fällt Home Assistant dabei aus, lädt der Akku mit der eingestellten Leistung weiter, bis er
   voll ist. Läuft Home Assistant wieder, beendet das Plugin die Ladung, wenn sie nicht mehr geplant ist. Wer das nicht will,
   lässt `grid_charge_supported` aus.
-- Das Plugin beendet nur eine Ladung, die es selbst begonnen hat; den Beginn merkt es sich über einen Neustart hinweg. Ist dieser
-  Merker nicht lesbar, ändert die Freigabe nichts und meldet `power_limits_invalid`. Dann die Betriebsart am Gerät prüfen.
+- Das Plugin beendet nur eine Ladung, die es selbst begonnen hat; den Beginn merkt es sich über einen Neustart hinweg.
 - Beim Netzladen bestimmt der Befehl die Leistung am Akku. PV-Strom darüber hinaus dürfte dann eingespeist werden; gemessen ist das nicht.
-- Die Betriebsart speichert das Gerät dauerhaft. Das Plugin startet deshalb höchstens fünf Netzladungen in 24 Stunden (nach einem
-  Neustart von Home Assistant zählt es neu) und hält danach den Ladestand. Die Grenzen ändern die Betriebsart nicht.
-- Nach einer Netzladung stellt das Plugin die Betriebsart **General** und die früheren Werte von `50208` bis `50210` wieder her.
-  Der Leistungswert `50207` bleibt 0; er wirkt nur in der Betriebsart „EMS“.
-- Bleibt der Akku 180 s fast ohne Leistung, obwohl er unter 95 % Ladestand aus dem Netz laden soll, entlädt er sich stattdessen so lange
-  oder lädt er 150 s deutlich zu stark, beendet das Plugin die Ladung und hält den Ladestand. Nach 15 Minuten versucht es das erneut. Nach
-  dem dritten Fehlschlag nacheinander lädt es erst wieder aus dem Netz, wenn die Integration neu geladen wurde.
+- Die Betriebsart speichert das Gerät dauerhaft. Das Plugin startet deshalb höchstens fünf Netzladungen in 24 Stunden (nach einem Neustart
+  von Home Assistant zählt es neu) und hält danach den Ladestand. Jede Wiederholung der Betriebsart „EMS“ zählt mit, eine verlorene Antwort
+  ebenso. Die Grenzen ändern die Betriebsart nicht.
+- Nach einer Netzladung stellt das Plugin die Betriebsart **General** und die früheren Werte von `50208` bis `50210` wieder her. Der
+  Leistungswert `50207` wirkt nur in der Betriebsart „EMS“. Steht dort vor einer Netzladung noch eine Leistung, setzt das Plugin sie zuerst
+  auf 0 und schreibt sie nicht zurück.
+- Bleibt der Akku 150 s fast ohne Leistung, obwohl er unter 95 % Ladestand aus dem Netz laden soll, entlädt er sich stattdessen so lange
+  oder lädt er so lange deutlich zu stark, beendet das Plugin die Ladung und hält den Ladestand. Ebenso, wenn der Wechselrichter einen Wert
+  für die Ladung ablehnt. Nach 15 Minuten versucht es das erneut. Nach dem dritten Fehlschlag nacheinander lädt es erst wieder aus dem Netz,
+  wenn die Integration neu geladen wurde. Nimmt der Akku gerade keine Ladung an, etwa weil er kalt ist (Ladestrom 0 A bei erlaubter
+  Entladung), ist das kein Fehlschlag: Die Netzladung bleibt eingeschaltet.
 - Lädt der Akku nach dem Ende einer Netzladung länger aus dem Netz weiter, sendet das Plugin die Betriebsart nach 75 s noch einmal und
   meldet nach 150 s `readback_mismatch`.
 - Überschreitet der Akku eine Grenze um mehr als 300 W, sendet das Plugin sie nach 75 s noch einmal. Nach 150 s meldet es
-  `readback_mismatch`, und die Steuerung endet, wenn das anhält.
+  `readback_mismatch` und setzt keine neuen Grenzen mehr. Hält das an, endet die Steuerung.
 - Nahe am kleinsten Ladestand lädt der Wechselrichter den Akku von selbst nach, auch aus dem Netz. Das Plugin hält das nicht auf.
 - **Nur ein Regler:** Ändert etwas anderes die Grenzen oder die Betriebsart, während das Plugin steuert, lehnt es ab (`forcible_foreign`).
   Andere Steuerungen (App, evcc, eine zweite HA-Integration) ausschalten. Eine Grenze, die etwas anderes geändert hat, lässt auch die
-  Freigabe so stehen.
-- **Bei einer Störung und während einer Aktualisierung des Wechselrichters (`10105` = 3 oder 4) nimmt das Plugin keine neuen Befehle an.**
-  Die Freigabe schreibt es trotzdem.
-- Auch Freigabe und Wiederholungen schreiben nur, solange unter der Adresse ein Gerät antwortet, das das Plugin steuern darf. Sonst bleibt
-  der Fehler sichtbar, und die Grenzen am Gerät sind von Hand zu prüfen.
+  Freigabe so stehen. Direkt nach einem Neustart von Home Assistant erkennt das Plugin eine fremde Grenze nur, wenn sie über dem gemerkten
+  früheren Wert liegt.
+- **Bei einer Störung, während einer Aktualisierung und im Notstrombetrieb des Wechselrichters (`10105` = 3, 4 oder 5) nimmt das Plugin
+  keine neuen Befehle an.** Die Freigabe schreibt es trotzdem.
+- Antwortet unter der Adresse ein anderer Wechselrichter, während Grenzen gesetzt sind, schreibt das Plugin nichts und meldet
+  `device_identity`, auch bei der Freigabe. Es erkennt ihn an der Seriennummer, bei einem Gerät ohne Seriennummer nur an einem anderen
+  Modellcode. Meldet er sich zweimal im Abstand von mindestens sechs Minuten, gilt das Gerät als ausgetauscht: Das Plugin vergisst die
+  gemerkten Werte, schreibt eine Warnung ins Protokoll (`device_exchanged`) und beginnt mit dem neuen Gerät. Im früheren können Grenzen
+  stehen geblieben sein. Nennt das Gerät seine Seriennummer nur vorübergehend nicht, wartet das Plugin ebenso und vergisst nichts.
+- Darf das Plugin das antwortende Gerät nicht steuern, schreibt es ebenfalls nichts, auch bei der Freigabe. Sind gerade Grenzen gesetzt,
+  bleibt der Fehler sichtbar, und sie sind am Gerät von Hand zu prüfen.
 - Parallel geschaltete Wechselrichter (`50010`) steuert das Plugin nicht (`remote_control_unsupported`), ebenso die Baureihen,
   die es laut Tabelle nur liest (`control_unsupported`).
 - Einspeisen aus dem Akku und die Einspeisesperre bietet das Plugin nicht an.

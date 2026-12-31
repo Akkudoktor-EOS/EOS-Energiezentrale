@@ -251,7 +251,8 @@ wiederholt; `runtime` nennt die Ursache unter `details.reason` mit eigenem Hinwe
 (Deye: Register 1100 liefert `0xFFFF`), `forcible_foreign` (fremde
 erzwungene Ladung/Entladung), `telemetry_missing` (kein gültiger Akkuzustand),
 `device_identity` (anderes Gerät am Anschluss), `control_unsupported` (M-TEC: Baureihe nur lesbar),
-`remote_control_unsupported` (M-TEC: parallel geschaltete Wechselrichter) oder
+`remote_control_unsupported` (M-TEC: parallel geschaltete Wechselrichter), `battery_limits_invalid`
+(M-TEC: Lade- oder Entladestrom am Gerät auf 0, oder die gemerkten Einstellungen sind nicht lesbar) oder
 `power_limits_invalid`. Lehnt der
 Speicher ein von EOS geplantes Netzladen ab, weil „Laden aus dem Netz“ im Wechselrichter
 ausgeschaltet ist (`reason` `grid_charge_disabled`), läuft die Steuerung dagegen weiter:
@@ -513,10 +514,9 @@ Registeradresse.
 
 Beim M-TEC-Plugin `mtec_modbus` heißt `sign_conflict`, dass die Richtung des Akkus, die der Wechselrichter meldet,
 nicht zum Vorzeichen seiner Leistung passt; das Plugin steuert dann nicht. `settings_unconfirmed` heißt, dass der
-Wechselrichter eine Einstellung bestätigt hat, aber auch nach drei Wiederholungen einen früheren Wert zeigt, oder dass
-sich die Einstellungen nach der Freigabe 30 Minuten lang nicht lesen ließen. Das Plugin meldet es auch, wenn der
-Wechselrichter nach der Freigabe eine Wiederholung ablehnt oder unter der Adresse kein steuerbares Gerät mehr
-antwortet.
+Wechselrichter auch nach drei Wiederholungen einen früheren Wert einer Einstellung zeigt, oder dass sich geänderte
+Einstellungen 30 Minuten lang nicht prüfen ließen, etwa weil sie nicht lesbar sind oder unter der Adresse kein
+steuerbares Gerät mehr antwortet.
 
 Begrenzt ein Plugin den Speicher über Einstellungen, die im Gerät stehen bleiben, gibt es zwei Warnungen mit
 seinem Namen davor: `settings_assumed`, wenn die gemerkten eigenen Einstellungen nicht mehr lesbar sind und
@@ -738,7 +738,9 @@ If the state of a storage forbids a command, nothing is written and nothing is r
 reads `0xFFFF`), `forcible_foreign` (a forced charge/discharge
 from elsewhere), `telemetry_missing` (no valid battery state), `device_identity` (another
 device at the connection), `control_unsupported` (M-TEC: series can only be read),
-`remote_control_unsupported` (M-TEC: inverters in parallel) or `power_limits_invalid`. If the storage refuses a grid charge
+`remote_control_unsupported` (M-TEC: inverters in parallel), `battery_limits_invalid` (M-TEC: charge or
+discharge current set to 0 at the device, or the remembered settings cannot be read) or
+`power_limits_invalid`. If the storage refuses a grid charge
 planned by EOS because "Charge from grid" is off in the inverter (`reason`
 `grid_charge_disabled`), control keeps running instead: it holds the state of charge (no
 discharge, PV charging stays possible), and the warning `battery_grid_charge` (ID
@@ -884,9 +886,9 @@ available"), `scale_invalid` (scale factor outside -10 to +10) or `out_of_range`
 
 For the M-TEC plugin `mtec_modbus`, `sign_conflict` means that the direction of the battery reported by the inverter
 does not match the sign of its power; the plugin does not control it then. `settings_unconfirmed` means that the
-inverter has acknowledged a setting but still shows a former value after three repetitions, or that the settings could
-not be read for 30 minutes after the release. It is also reported when the inverter refuses a repetition after the
-release or when no device that can be controlled answers at the address any more.
+inverter still shows a former value of a setting after three repetitions, or that changed settings could not be checked
+for 30 minutes, for example because they cannot be read or no device that can be controlled answers at the address any
+more.
 
 If a plugin limits the storage by settings that stay in the device, there are two warnings with its name in
 front: `settings_assumed` when the remembered settings of the user cannot be read any more and those in the

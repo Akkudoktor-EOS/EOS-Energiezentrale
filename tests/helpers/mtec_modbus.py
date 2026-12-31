@@ -13,9 +13,11 @@ GENERAL, BATTERY_CONTROL = 0x0101, 0x0303
 REGISTERS = {10008: 0x1E04, 10100: 0x1A0C, 10105: 2, 11009: 2300, 18001: 0, 30254: 4000, 32008: 10240, 33000: 5000,
              33002: 2, 33021: 200, 33023: 200, 50000: GENERAL, 50010: 0, 50207: 0, 50208: 800, 50209: 0x10000 - 800,
              50210: 1, 52503: 100, 52600: 4500, 52601: 2000, 52602: 3500, 52603: 2000}
+SERIAL = b'MHT10K0000000001'
+REGISTERS.update(enumerate(struct.unpack('>8H', SERIAL), 10000))
 # What the device answers for; anything else is refused with exception 2.
-BLOCKS = ((10000, 10105), (11000, 11070), (18000, 18001), (30200, 30259), (32000, 32008), (33000, 33023),
-          (50000, 50014), (50200, 50211), (52500, 52506), (52600, 52603))
+BLOCKS = ((10000, 10105), (11000, 11070), (18000, 18001), (30200, 30259), (31300, 31307), (32000, 32008),
+          (33000, 33023), (50000, 50014), (50200, 50211), (52500, 52506), (52600, 52603))
 WRITABLE = (50000, 50207, 50208, 50209, 50210, 52601, 52603)
 
 
@@ -89,6 +91,7 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.set(11028, self.solar)
         self.set(11016, self.solar - power - self.backup)
         self.set(11000, self.solar - power - self.house)
+        self.set(31306, self.house - self.backup)
 
     def shown(self, register):
         """A register as the device shows it."""
