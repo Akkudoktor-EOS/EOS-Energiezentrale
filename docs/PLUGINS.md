@@ -1987,11 +1987,15 @@ offene Rückgabe nach dem Start nach. Derzeit nutzen das `victron_modbus` und
 Zeitlimit, übernimmt `KeptSettings` (`energy/plugins/_transport/kept_settings.py`) das Merken, Bestätigen,
 Wiederholen und Zurückstellen, für jede Einstellung einzeln. Das Plugin leitet eine Klasse ab, nennt
 Register und mögliche Werte und liefert `read`, `write`, `refused` und `possible`; `device` erkennt auf
-Wunsch ein ausgetauschtes Gerät. Der Treiber ruft `confirm` bei jeder Messung, `command` für einen Befehl
-und `give_back` für die Freigabe auf. Ein Befehl endet mit der ersten Anfrage, die scheitert; die Rückgabe macht
-mit den übrigen Einstellungen weiter. Sind die gemerkten Werte nicht brauchbar, schreibt die Freigabe nichts
-und scheitert; der nächste Befehl nimmt die Werte im Gerät als die des Nutzers. Ausgenommen sind Werte in
-`BLOCKS`, die den Speicher sperren: Dann muss der Nutzer sie zuerst am Gerät ändern.
+Wunsch ein ausgetauschtes Gerät, `valid` Werte, die einzeln möglich sind, aber nicht zusammen passen. Der
+Treiber ruft `confirm` bei jeder Messung, auch einer gescheiterten, `command` für einen Befehl und `give_back`
+für die Freigabe auf. Vor jedem Schreiben werden Gerät und Einstellungen neu gelesen; die Funktion, die `command`
+die Grenzen nennt, läuft danach und rechnet mit der Messung, die dann gilt. Ein Befehl endet mit der ersten
+Anfrage, die scheitert; die Rückgabe macht mit den übrigen Einstellungen weiter. Ein Wert ohne Antwort wird
+höchstens dreimal hintereinander gesendet, dann entscheidet nach `SETTLE_S`, was das Gerät zeigt. Sind die
+gemerkten Werte nicht brauchbar, schreibt die Freigabe nichts und scheitert; der nächste Befehl nimmt die Werte
+im Gerät als die des Nutzers. Ausgenommen sind Werte in `BLOCKS`, die den Speicher sperren: Dann muss der Nutzer
+sie zuerst am Gerät ändern.
 
 Ein Plugin mit eigenem Transport kann den Probebetrieb trotzdem anbieten, wenn es `shadow_capable = True`
 setzt (Klassenattribut von `WallboxDriver`). Es übergibt dann **jeden** Schreibzugriff zuerst an
