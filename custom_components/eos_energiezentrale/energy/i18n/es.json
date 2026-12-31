@@ -883,6 +883,8 @@
     "notice.runtime_battery_not_following": "La batería no sigue las órdenes: carga o descarga más de lo pedido o en la dirección equivocada; se ha desactivado el control. Finaliza otros controles (app, horario, otra integración), revisa las mediciones de la batería y vuelve a tomar el control.",
     "notice.control_resume_limit_not_returnable": "La batería no vuelve a aceptar por ahora su propio límite de carga o descarga, por ejemplo porque está fría, casi llena o casi vacía y admite menos potencia. Para que después no quede un valor incorrecto, EOS no ha cambiado este límite. El control está pausado y vuelve a comprobarlo cada minuto durante un máximo de 30 minutos.",
     "notice.runtime_limit_not_returnable": "La batería no vuelve a aceptar su propio límite de carga o descarga; se ha desactivado el control y este límite no se ha cambiado. Vuelve a tomar el control cuando la batería admita más potencia (ni demasiado fría, ni casi llena o casi vacía) o ajusta en el equipo potencias máximas de carga y descarga más bajas.",
+    "notice.control_resume_former_command": "En la batería puede seguir activa una orden anterior, p. ej. tras reiniciar Home Assistant. Termina por sí sola en pocos minutos. Hasta entonces el control está en pausa; lo comprueba cada minuto y después se reanuda por sí solo.",
+    "notice.runtime_former_command": "En la batería puede seguir activa una orden anterior; se ha desactivado el control. Espera unos minutos y vuelve a tomar el control. Si el aviso permanece, revisa si otro control gestiona la batería.",
     "action.interface": "Archivos de UI",
     "weather.clear-night": "Noche despejada",
     "weather.cloudy": "Nublado",
