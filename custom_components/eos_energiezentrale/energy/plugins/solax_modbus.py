@@ -528,7 +528,7 @@ class SolaxModbus(BatteryDriver):
         What still runs then is of another control, also if the device has never shown the end."""
         if self._over():
             self.modes=ShownCommand()
-            self.order=self.deviation=None
+            self.order=None
             self.charging=False
 
     def _former_runs(self):

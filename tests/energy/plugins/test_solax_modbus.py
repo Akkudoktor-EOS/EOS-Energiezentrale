@@ -624,7 +624,7 @@ def test_a_refused_device_does_not_hide_a_remote_control_from_before_a_restart()
 
 @pytest.mark.parametrize('grid', [True, False])
 @pytest.mark.parametrize('inputs,required,enough', [
-    ({}, 1500, True), ({0x25: 5}, 150, True), ({0x25: 5}, 150.5, False), ({0x25: 5}, 880, False),
+    ({}, 1500, True), ({}, 1501, False), ({0x25: 5}, 150, True), ({0x25: 5}, 150.5, False), ({0x25: 5}, 880, False),
     # Only charging is allowed, or nothing is said about either.
     ({0x25: 0}, 100, False), ({0x24: 0, 0x25: 0}, 1500, True), ({0x09: IDLE}, 100, False), ({0x25: 5}, 0, True)])
 def test_a_vehicle_only_starts_if_the_battery_can_support_it(grid, inputs, required, enough):
@@ -1274,6 +1274,7 @@ def test_a_charge_the_device_never_takes_is_declined_before_it_is_sent_once_more
         with pytest.raises(GridChargeUnavailable):
             driver.apply(CHARGE, {})
         assert not server.writes and server.battery == 0 and driver.limits_held is True
+        advance(modbus_late.REFUSED_MOST_S)
         assert not driver.grid_charge_available
         driver.apply(HOLD, {})
         assert server.mode == 7
