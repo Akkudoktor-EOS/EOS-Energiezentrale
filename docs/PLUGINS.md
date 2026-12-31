@@ -894,7 +894,7 @@ aus dem Datenblatt eintragen.
 
 Ein gesperrtes Gerät (`0x0054` = 0) nimmt keine Befehle an. Ist `unlock_password` eingetragen, schickt es das Plugin vor dem
 ersten Befehl; laut SolaX-Dokument sind das vier Ziffern. Zeigt sich das Gerät fünfeinhalb Minuten danach noch gesperrt,
-meldet das Plugin das. Dann stimmt wohl das Passwort nicht: Es schickt es erst wieder, wenn die Integration neu geladen wird.
+schaltet sich die Steuerung ab (`remote_control_locked`). Dann stimmt wohl das Passwort nicht: Es schickt es erst wieder, wenn die Integration neu geladen wird.
 Nach einem Neustart des Wechselrichters ist das Gerät wieder gesperrt, zeigt das aber manchmal verspätet. Deshalb schickt das
 Plugin das Passwort auch dann noch einmal, wenn es einen Befehl außer der Reihe wiederholt.
 Das Passwort steht in keinem Log, in keiner Diagnose und in keinem Formular; die Seite **Schreibbefehle** zeigt nur, dass
@@ -924,41 +924,48 @@ entsperrt wurde.
 - Das Plugin gibt jeder Vorgabe eine Dauer von 180 s mit und erneuert sie alle 60 s. Speicherbefehle kommen in jedem
   Regelzyklus, unabhängig vom einstellbaren Regelintervall der Wallbox (5 bis 120 s). Selbst wenn nur alle 120 s ein Befehl
   käme, liefe sie nicht ab.
-- **Fällt Home Assistant aus**, beendet das Gerät die Fernsteuerung laut SolaX nach dieser Dauer selbst. Laut Nutzerberichten steht es
-  danach zum Teil in „Eigenverbrauch ohne Netzladen“ statt in der eingestellten Betriebsart. Beim nächsten Start beendet das Plugin diesen Rest.
-- **Nach einem Absturz oder Neustart von Home Assistant** kann noch ein eigener Befehl laufen. Zeigt das Gerät einen Modus, den das
-  Plugin laut seinem gespeicherten Stand geschickt hat, beendet es ihn einmal und übernimmt dann wieder. Hat inzwischen eine andere
-  Steuerung denselben Modus gestartet, trifft das auch sie; unterscheiden lässt sich das nicht. Zeigt das Gerät danach weiter eine
-  Fernsteuerung, etwa verspätet, oder ist der gespeicherte Stand nicht lesbar, schreibt das Plugin nichts und wartet auf das Ende,
-  höchstens achteinhalb Minuten. So lange pausiert die Steuerung mit einem Hinweis (`former_command`); sie prüft jede Minute, ob
-  sie wieder übernehmen kann. Läuft die Fernsteuerung danach noch, gilt sie als fremd (`forcible_foreign`). Ein Modus, den das
-  Plugin laut seinem gespeicherten Stand nicht geschickt hat, gilt sofort als fremd, ebenso jede Fernsteuerung, die noch läuft,
-  nachdem das Plugin das Gerät achteinhalb Minuten lang nicht erreicht hat.
+- **Fällt Home Assistant aus**, beendet das Gerät die Fernsteuerung laut SolaX nach dieser Dauer selbst. Laut Nutzerberichten
+  steht es danach zum Teil in „Eigenverbrauch ohne Netzladen“ statt in der eingestellten Betriebsart. Beim nächsten Start beendet
+  das Plugin diesen Rest.
+- **Nach einem Absturz oder Neustart von Home Assistant** kann noch ein eigener Befehl laufen. Zeigt das Gerät einen Modus, den
+  das Plugin laut seinem gespeicherten Stand geschickt hat, beendet es ihn einmal und übernimmt dann wieder. Hat inzwischen eine
+  andere Steuerung denselben Modus gestartet, trifft das auch sie; unterscheiden lässt sich das nicht. Zeigt das Gerät danach
+  weiter eine Fernsteuerung, etwa verspätet, oder ist der gespeicherte Stand nicht lesbar, schreibt das Plugin nichts und wartet
+  auf das Ende, höchstens achteinhalb Minuten. So lange pausiert die Steuerung mit einem Hinweis (`former_command`); sie prüft
+  jede Minute, ob sie wieder übernehmen kann. Läuft die Fernsteuerung danach noch, gilt sie als fremd (`forcible_foreign`). Ein
+  Modus, den das Plugin laut seinem gespeicherten Stand nicht geschickt hat, gilt sofort als fremd. Genauso geht das Plugin vor,
+  wenn es das Gerät achteinhalb Minuten lang nicht erreicht hat: Es beendet nur, was zu seinen Modi passt.
 - Firmware und Verbund prüft das Plugin vor dem ersten Befehl und immer dann, wenn es das Gerät nach einer Unterbrechung neu
   erkannt hat. Passt etwas nicht mehr, schreibt es nichts; ein laufender Befehl endet von selbst.
-- Ob das Gerät einen Modus angenommen hat, liest das Plugin zurück (`0x0100`). Zeigt das Gerät ihn verspätet, sendet es den
-  Befehl alle 15 s erneut; erst nach fünfeinhalb Minuten gilt er als nicht angenommen (`readback_mismatch`), dann sendet es ihn
-  nicht mehr. Vor jedem neuen Befehl liest es ihn ebenfalls: Ein Modus, den es nicht geschickt hat, gilt als fremd. Das fällt
-  spätestens nach etwa einer Minute auf. Einen Modus, den es in den letzten fünfeinhalb Minuten selbst geschickt hat, hält es für eine
-  verspätete Anzeige; startet eine andere Steuerung in dieser Zeit denselben, kann das unbemerkt bleiben.
-- Folgt der Akku nicht, wiederholt das Plugin den Befehl nach 15 s. Weicht die gemessene Leistung 90 s lang um mehr als
-  300 W (bei großen Vorgaben 10 %) nach oben oder in die falsche Richtung ab und zeigt das Gerät den Befehl an, beendet das
-  Plugin die Fernsteuerung und die Steuerung meldet es (`battery_not_following`). Weniger Leistung als erlaubt ist kein Fehler.
-- Lädt der Akku beim Netzladen 180 s lang nicht (unter 95 % Ladestand) oder nimmt das Gerät den Modus nicht an, sperrt die
-  Steuerung stattdessen das Entladen; nach 15 Minuten versucht es das Plugin erneut. Lehnt das Gerät den Ladebefehl ab,
-  versucht es das Plugin schon nach 10 s wieder und wartet nach jeder weiteren Ablehnung 10 s länger, höchstens 1 Minute.
+- Ob das Gerät einen Modus angenommen hat, liest das Plugin zurück (`0x0100`). Zeigt das Gerät ihn verspätet, sendet es den Befehl
+  alle 15 s erneut; erst nach fünfeinhalb Minuten gilt er als nicht angenommen (`readback_mismatch`), dann sendet es ihn nicht
+  mehr, und die Steuerung schaltet sich ab. Vor jedem neuen Befehl liest es ihn ebenfalls: Ein Modus, den es nicht geschickt hat,
+  gilt als fremd. Das fällt spätestens nach etwa einer Minute auf. Einen Modus, den es in den letzten fünfeinhalb Minuten selbst
+  geschickt hat, hält es für eine verspätete Anzeige; startet eine andere Steuerung in dieser Zeit denselben, kann das unbemerkt
+  bleiben.
+- Folgt der Akku nicht, wiederholt das Plugin den Befehl nach 15 s. Weicht die gemessene Leistung 90 s lang um mehr als 300 W (bei
+  großen Vorgaben 10 %) nach oben oder in die falsche Richtung ab und zeigt das Gerät den Befehl an, beendet das Plugin die
+  Fernsteuerung und die Steuerung schaltet sich ab (`battery_not_following`). Weniger Leistung als erlaubt ist kein Fehler.
+- Nimmt der Akku gerade gar nichts an, etwa bei Kälte (größter Ladestrom 0 A, unter 95 % Ladestand), beginnt das Plugin kein
+  Netzladen; es lädt, sobald er wieder etwas annimmt. Lädt der Akku beim Netzladen 180 s lang nicht (unter 95 % Ladestand) oder
+  nimmt das Gerät den Modus nicht an, sperrt die Steuerung stattdessen das Entladen; nach 15 Minuten versucht es das Plugin
+  erneut, nach drei Fehlversuchen in Folge nur noch alle sechs Stunden. Lehnt das Gerät den Ladebefehl ab, versucht es das Plugin
+  schon nach 10 s wieder und wartet nach jeder weiteren Ablehnung 10 s länger, höchstens 1 Minute.
 - Bei der Freigabe schickt das Plugin nach eigenen Befehlen das Ende immer, auch wenn das Gerät schon „aus“ zeigt, und so lange
-  erneut, bis das Gerät es bestätigt. Zeigt das Gerät es trotzdem nicht an, wiederholt es das Ende höchstens dreimal im Abstand von 15 s und schreibt dann nichts mehr: Vielleicht
-  hat inzwischen jemand anderes eine Fernsteuerung gestartet. EOS merkt sich, dass die eigene noch laufen kann, bis das
-  Gerät das Ende anzeigt. Ist das achteinhalb Minuten nach dem letzten Befehl nicht so oder lässt sich der Modus nicht lesen,
-  erscheint eine Meldung (`settings_unconfirmed`); nach einem Neustart zählt die Zeit ab der ersten Prüfung. Die Meldung
-  verschwindet, sobald das Gerät das Ende anzeigt. Zeigt es nach dieser Zeit noch eine Fernsteuerung, gilt sie beim nächsten
-  Befehl als fremd (`forcible_foreign`).
+  erneut, bis das Gerät es bestätigt. Zeigt das Gerät es trotzdem nicht an, wiederholt es das Ende höchstens dreimal im Abstand
+  von 15 s und schreibt dann nichts mehr: Vielleicht hat inzwischen jemand anderes eine Fernsteuerung gestartet. EOS merkt sich,
+  dass die eigene noch laufen kann, bis das Gerät das Ende anzeigt. Ist das achteinhalb Minuten nach dem letzten Befehl nicht so
+  oder lässt sich der Modus nicht lesen, erscheint eine Meldung (`settings_unconfirmed`); nach einem Neustart zählt die Zeit ab
+  der ersten Prüfung. Die Meldung verschwindet, sobald das Gerät das Ende anzeigt. Zeigt es nach dieser Zeit noch eine
+  Fernsteuerung, gilt sie beim nächsten Befehl als fremd (`forcible_foreign`).
 - Bei leerem Akku ohne PV schläft das Gerät (Betriebszustand 9) und nimmt laut Nutzerberichten keine Befehle an. Das Plugin wartet
   dann, bis es wieder wach ist. Geplantes Netzladen kann in dieser Zeit ausfallen; die Steuerung meldet das.
+- **Pause oder Abschalten:** Antwortet das Gerät nicht oder nur mit Nullen, pausiert die Steuerung und versucht es jede Minute
+  erneut; nach 30 Minuten schaltet sie sich ab. Bei `forcible_foreign`, `battery_not_following`, `readback_mismatch` und
+  `remote_control_locked` schaltet sie sich ab und muss wieder eingeschaltet werden.
 - **Nur ein Regler:** Steht das Gerät schon in einer Fernsteuerung, die nicht vom Plugin stammt, lehnt es ab
-  (`forcible_foreign`) und lässt sie laufen. Das prüft es vor jedem Befehl und bei der Freigabe.
-  Dasselbe meldet es, wenn seine Fernsteuerung viermal in 10 Minuten von außen beendet wird. Andere Steuerungen (SolaX-Cloud,
+  (`forcible_foreign`) und lässt sie laufen; die Steuerung schaltet sich ab. Das prüft es vor jedem Befehl und bei der Freigabe.
+  Dasselbe gilt, wenn seine Fernsteuerung viermal in 10 Minuten von außen beendet wird. Andere Steuerungen (SolaX-Cloud,
   evcc, eine zweite HA-Integration) ausschalten.
 - Einspeisen aus dem Akku und die Einspeisesperre bietet das Plugin nicht an.
 

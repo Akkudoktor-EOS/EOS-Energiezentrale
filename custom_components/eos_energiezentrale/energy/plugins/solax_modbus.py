@@ -90,6 +90,8 @@ IDLE_W = 100
 FULL_SOC = 95
 # A charge from the grid that failed is tried again after this time, one the device has refused sooner.
 RETRY_S = 900
+# After this many failures in a row it is only tried a few times a day: a battery may be empty and in standby.
+ATTEMPTS, SELDOM_S = 3, 6*3600
 
 
 def s16(word):
@@ -135,7 +137,8 @@ class SolaxConnection(LateDevice):
         self.controllable=False
         self.meter_checked=None
         kind=self.certain(self.holdings,TYPE,1,'identity')[0]
-        if not kind: self.unread('identity',TYPE,1,'device_identity')
+        # A device that was known before has only given an answer without content.
+        if not kind: self.unread('identity',TYPE,1,'invalid_response' if self.model else 'device_identity')
         self.model=MODELS.get(kind)
         if self.model is None: self.fail('identity',TYPE,'Expected a SolaX X1- or X3-Hybrid G4','device_identity')
         self.rated_w=self.certain(self.holdings,RATED,1,'rated_power')[0]
@@ -213,11 +216,11 @@ class SolaxConnection(LateDevice):
         """Send the whole block of the remote control: ``watts`` is the battery power, charging positive."""
         power=-watts & 0xFFFFFFFF
         words=[mode,1,0,0,0,0,DURATION_S if mode else 0,0,0,0,0,0,0,power & 0xFFFF,power>>16]
-        self._request('remote_mode',REMOTE,len(words),lambda: self.client.send(REMOTE,words))
+        self._request('remote_mode',REMOTE,len(words),lambda: self.client.send(REMOTE,words),True)
 
     def unlock(self):
         """Send the password that opens the device for the remote control until it is restarted."""
-        self._request('unlock',UNLOCK,1,lambda: self.client.send_single(UNLOCK,self.password))
+        self._request('unlock',UNLOCK,1,lambda: self.client.send_single(UNLOCK,self.password),True)
 
 
 class SolaxModbus(BatteryDriver):
@@ -276,8 +279,8 @@ class SolaxModbus(BatteryDriver):
         # be tried again.
         self.deviation=self.retry_at=None
         self.repeated=False
-        # Refusals of a charge one after the other.
-        self.refusals=0
+        # Refusals of a charge, and charges without effect, one after the other.
+        self.refusals=self.failures=0
 
     def _written_register(self,address,words):
         # The password is a secret: only that it was sent is reported.
@@ -291,7 +294,13 @@ class SolaxModbus(BatteryDriver):
 
     @property
     def grid_charge_available(self):
-        return self.grid_charge and (self.retry_at is None or monotonic()>=self.retry_at)
+        return (self.grid_charge and (self.retry_at is None or monotonic()>=self.retry_at)
+                and not self._takes_nothing(self.connection.sample))
+
+    def _takes_nothing(self,sample):
+        """Whether the battery cannot be charged at the moment, e.g. in the cold. That is no failed attempt: it is
+        charged as soon as it takes something. A nearly full one is no failure."""
+        return sample is not None and not self._possible(sample)[0] and (sample.soc or 0)<FULL_SOC
 
     def close(self):
         self.client.close()
@@ -363,9 +372,10 @@ class SolaxModbus(BatteryDriver):
             margin=max(EFFECT_MARGIN_W,abs(target)*EFFECT_SHARE)
             highest=inf if mode==PV_CHARGE else max(0,target)
             if not min(0,target)-margin<=watts<=highest+margin: kind='excess'
-            # A nearly full battery takes little power; that is no failure.
-            elif self.charging and watts<min(IDLE_W,target/2) and sample.soc is not None and sample.soc<FULL_SOC:
-                kind='idle'
+            elif self.charging and watts<min(IDLE_W,target/2):
+                # A nearly full battery takes little power; that is no failure.
+                if sample.soc is not None and sample.soc<FULL_SOC: kind='idle'
+            elif self.charging: self.failures=0
         if self.deviation is None or self.deviation[0]!=kind: self.deviation,self.repeated=(kind,monotonic()),False
 
     def _check_effect(self,charging):
@@ -383,12 +393,16 @@ class SolaxModbus(BatteryDriver):
         if self._compare()!='shown': return
         # What was sent before is ended first, so that nothing is in effect when the charge is declined.
         self._end()
-        if kind=='idle': self._decline_charge('The battery does not follow the charging command',RETRY_S)
+        if kind=='idle': self._decline_charge('The battery does not follow the charging command')
         self.connection.fail('battery_power',POWER,'The battery does not follow the commands','battery_not_following')
 
-    def _decline_charge(self,message,seconds=None):
-        """Control holds the charge instead until the next attempt, by default soon and then less and less often."""
-        if seconds is None:
+    def _decline_charge(self,message,failed=True):
+        """Control holds the charge instead until the next attempt: soon after a refusal, later after one that
+        failed, and less and less often."""
+        if failed:
+            self.failures+=1
+            seconds=RETRY_S if self.failures<ATTEMPTS else SELDOM_S
+        else:
             self.refusals+=1
             seconds=min(REFUSED_MOST_S,self.refusals*REFUSED_STEP_S)
         self.retry_at=monotonic()+seconds
@@ -430,6 +444,7 @@ class SolaxModbus(BatteryDriver):
         if sample.locked and self.order is not None and self._compare()=='ended':
             self.unlocked_at=None
             self._ended()
+        if charging and self._takes_nothing(sample): raise GridChargeUnavailable('The battery takes nothing now')
         self._check_effect(charging)
         mode,watts=self._target(command,sample)
         if mode==OFF:
@@ -470,7 +485,7 @@ class SolaxModbus(BatteryDriver):
             if refused(error):
                 # The one before is still in effect.
                 self.order,self.sent_at,self.started_at,self.charging,self.modes=before
-                if charging: self._decline_charge('The device refuses the charging command')
+                if charging: self._decline_charge('The device refuses the charging command',False)
             raise
         self.sent_at=now
         if charging: self.refusals=0
@@ -479,7 +494,7 @@ class SolaxModbus(BatteryDriver):
     def _not_taken(self,charging):
         """A mode the device has not taken for so long is not sent any more: it might still take it when refused
         here."""
-        if charging: self._decline_charge('The device does not take the charging command',RETRY_S)
+        if charging: self._decline_charge('The device does not take the charging command')
         self.connection.fail('remote_mode',REMOTE_MODE,'The device does not take the mode','readback_mismatch')
 
     def _changes(self,mode,watts,charging):
@@ -524,31 +539,34 @@ class SolaxModbus(BatteryDriver):
         self.connection.fail('remote_mode',REMOTE_MODE,'A former remote control may still run','former_command')
 
     def _after_gap(self):
-        """After a time in which the own command has run out and can no longer be shown, start as after a restart.
-        What still runs then is of another control, also if the device has never shown the end."""
-        if self._over():
+        """After a time in which the own command has run out and can no longer be shown, start as after a restart."""
+        if self._over() and self.modes.last is not None:
+            # After an end that the device has acknowledged, what still runs is of another control.
+            self.former_ended=self.modes.last==OFF and self.sent_at is not None
             self.modes=ShownCommand()
             self.order=None
             self.charging=False
 
     def _former_runs(self):
-        """After a restart of Home Assistant: True while a remote control from before may still run.
+        """After a restart of Home Assistant or a long gap: True while a remote control from before may still run.
 
-        One in a mode that this plugin has sent is ended once. Without the modes sent nobody knows whose it is: it is
-        neither taken over nor ended, as the own ends by itself after its duration. What then still runs is of another
-        control, as is a mode this plugin has not sent.
+        One in a mode that this plugin has sent is ended once, however long it has been running: something else may
+        have kept it going. Without the modes sent nobody knows whose it is: it is neither taken over nor ended, as
+        the own ends by itself after its duration. What then still runs is of another control, as is a mode this
+        plugin has not sent.
         """
         if self.modes.last is not None: return False
         # Its time counts from here even if the mode cannot be read.
         if self.started_at is None: self.started_at=monotonic()
         mode,former=self._mode(),self.held_settings.values()
         if mode!=OFF:
-            if self.limits_held is False or self._over() or former and mode not in former: self._foreign()
+            if self.limits_held is False or former and mode not in former: self._foreign()
             if former and not self.former_ended:
                 self._check_device()
                 self.connection.remote(OFF)
-                self.former_ended=True
+                self.former_ended,self.started_at=True,monotonic()
                 mode=self._mode()
+            elif self._over(): self._foreign()
         if mode!=OFF: return True
         # One that was started just before the restart may be shown late.
         if self.limits_held is not False and not self._over(): self.modes.expect(former)
