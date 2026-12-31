@@ -7,11 +7,10 @@ that limits or charges the battery, so the storage cannot be controlled.
 
 If Home Assistant fails, nothing happens to the device.
 """
-from ._transport.modbus_device import ModbusDevice, connection_fields
+from ._transport.modbus_device import ModbusDevice, connection_fields, supply_alone
 from ._transport.modbus_tcp import ModbusError
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryReading, Measurement, PluginInfo, PowerSupplyReading, bounded, parameters,
-    partial_read_failure,
 )
 
 # The energy manager has this address; the others belong to its wallboxes, storages, meters and relays.
@@ -113,12 +112,7 @@ class HagerModbus(BatteryDriver):
         connection.identity()
         connection.report_supply(now)
         try: return connection.measure(now)
-        except OSError as error:
-            supply=connection.supply
-            # Control bridges a failed reading with the last one: a report that pauses it must arrive all the same.
-            if supply is None or supply.mode=='grid': raise
-            partial_read_failure(self,error,'battery')
-            return BatteryReading(None,None,None,power_supply=supply)
+        except OSError as error: return supply_alone(self,error,connection.supply,now)
 
     def _apply(self,command,states):
         """Never reached: the features offer no command."""
