@@ -16,6 +16,7 @@ wird die Tabelle angepasst.
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
+| FENECON FEMS / Modbus TCP | `fenecon_modbus` | Emulator | Hardwaretest steht aus |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
 | OCPP 1.6J – direct connection | `ocpp` | Emulator | Kein Hardwaretest dokumentiert |
@@ -118,6 +119,8 @@ kein Notstromnachweis.
 - **Victron GX direkt:** Register 826 (`/Ac/ActiveIn/Source`) liefert
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
+- **FENECON (FEMS):** Register 417 liefert 1 für Netzbetrieb und 2 für Inselbetrieb. Andere Werte
+  gelten als unbekannt.
 - **Andere Systeme oder explizite Quelle:** Unter **Messwerte des Hauses** kann ein
   optionaler Notstromstatus aus `binary_sensor` oder `sensor` gewählt werden.
   Die Felder für aktiven/inaktiven Zustand legen die Zuordnung fest
@@ -812,6 +815,123 @@ Steuerung stammen aus Projekten wie evcc und Nutzerberichten, nicht aus einer SM
 Implementierung ist mit einem lokalen Geräteemulator geprüft. An einem Sunny Tripower Smart
 Energy (STP10.0-3SE-40) wurden Messwerte, Entladesperre, Entladegrenze, Netzladen und Freigabe
 jeweils kurz geprüft. Ein Dauerbetrieb und die anderen Bauarten stehen aus.
+
+## FENECON Home über das FEMS (Modbus TCP)
+
+Das Plugin `fenecon_modbus` spricht mit dem Energiemanagement von FENECON (FEMS), nicht mit dem
+Wechselrichter. Es liest Ladestand, Akku-, PV-, AC- und Netzleistung und den Hausverbrauch. Auf
+Wunsch begrenzt es Laden und Entladen des Akkus und lädt ihn, getrennt erlaubt, aus dem Netz. Ab
+Werk ist beides aus, dann schreibt es keine Register.
+
+**Stand:** Bisher nur mit einem Geräteemulator geprüft, noch an keinem echten Gerät. Die
+Steuerung erst einschalten, wenn die Messwerte mit der Anzeige des FEMS übereinstimmen.
+
+**Voraussetzungen**
+
+- **Zum Lesen** genügt die FEMS-App „Modbus/TCP lesend“, die nach Angabe von FENECON ab Werk
+  dabei ist.
+- **Zum Steuern** braucht es die FEMS-App für den Schreibzugriff, eingerichtet als „Modbus/TCP
+  schreibend“. **Sie kostet Geld**, den Preis nennt FENECON oder der Installateur. Ohne sie schreibt
+  das Plugin nichts und meldet `write_access_missing`.
+- Steuern geht nur bei einem FENECON Home mit genau einem Speicher. Mehrere Speicher, die
+  Commercial- und Industrial-Reihe und andere Anlagen mit OpenEMS lehnt das Plugin ab
+  (`storage_unsupported`), soweit es sie an ihren Werten erkennt: Nennleistung über 35 kVA,
+  Speicherleistung ungleich der Summe, oder PV und Akku ergeben nicht die AC-Leistung.
+- In der App für den Schreibzugriff die Zeit bis zum Ablauf einer Vorgabe („Api-Timeout“) auf 60 s
+  lassen. 0 schaltet den Ablauf ab; dann bliebe eine Vorgabe bei einem Ausfall stehen.
+- Feste IP-Adresse im lokalen Netz.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des FEMS. Liest die Home-Assistant-Integration `openems` es schon, schlägt die Einrichtung deren Adresse vor. |
+| `port` | Modbus-TCP-Port, Vorgabe 502. |
+| `unit_id` | Modbus-Adresse, Vorgabe 1. |
+| `grid_meter_enabled` | Netz- und Hauswerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+| `remote_control` | Steuerung erlauben, Vorgabe aus. |
+| `battery_charge_power`, `battery_discharge_power` | Höchste Lade- und Entladeleistung des Akkus in W, aus den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt. Das FEMS nennt sie nicht. Mit `remote_control` Pflicht, ohne Vorgabe. |
+| `grid_charge_supported` | Nur mit `remote_control`: Laden aus dem Netz erlauben, Vorgabe aus. |
+
+Die Einrichtung fragt zuerst die Adresse. Mit der App für den Schreibzugriff liest sie danach die
+Größe des Speichers.
+
+**Messwerte** (Summen des FEMS, alle aus einer Anfrage)
+
+| Wert | Register |
+| --- | --- |
+| Ladestand | 302 |
+| Akkuleistung | 415 mit umgekehrtem Vorzeichen (FENECON zählt Entladen positiv) |
+| PV-Leistung | 327, einschließlich weiterer PV-Wechselrichter am FEMS |
+| AC-Leistung | 303 (Speicher mit PV am Hybridwechselrichter) plus 331 (weitere PV-Wechselrichter) |
+| Netzleistung | 315 |
+| Hausverbrauch | 343, vom FEMS berechnet |
+| Netz- oder Inselbetrieb | 417 |
+
+**Steuerung** (`remote_control`)
+
+Das FEMS regelt weiter selbst auf Eigenverbrauch, das Plugin setzt ihm dafür nur Grenzen. Diese
+Grenzen gelten für die **AC-Leistung, also PV plus Akku**, nicht für den Akku allein. Ein festes 0 W
+wäre deshalb keine Entladesperre: Die ganze PV ginge in den Akku und das Haus kaufte aus dem Netz.
+Das Plugin rechnet die Grenzen darum in jedem Regelzyklus (alle 5 s) aus der gemessenen PV-Leistung
+neu aus.
+
+| Befehl | Wirkung |
+| --- | --- |
+| Entladen sperren | Obergrenze (710) = PV-Leistung. Das Haus bekommt die PV, Überschuss lädt den Akku weiter. |
+| Entladen begrenzen | Obergrenze = PV-Leistung plus erlaubte Entladeleistung, nur solange das Haus mehr vom Akku braucht |
+| Laden begrenzen | Untergrenze (714) = PV-Leistung minus erlaubte Ladeleistung, nur solange der Akku mehr laden würde |
+| Netzladen | Obergrenze = PV-Leistung minus Ladeleistung, nur mit `grid_charge_supported`. Sonst sperrt die Steuerung stattdessen das Entladen und meldet das. |
+| Volle Leistung in beide Richtungen | Keine Grenze, das Plugin schreibt nichts |
+| Freigabe | Gesetzte Grenzen einmal auf die Nennleistung (keine Wirkung), danach schreibt das Plugin nichts mehr |
+
+- **Bei einem Ausfall endet die Steuerung von selbst:** Ohne neue Vorgabe fallen die Grenzen nach
+  60 s weg (Vorgabe von FENECON), dann regelt das FEMS allein. Das Plugin erneuert sie alle 15 s und
+  sofort bei Änderungen ab 100 W.
+- **Kommen die Befehle langsamer als alle 5 s**, bleiben die Grenzen so lange auf dem letzten
+  PV-Wert stehen. Kommt länger als 60 s keine Vorgabe an, regelt das FEMS bis zur nächsten allein.
+- **Die Ladegrenze hat einen Preis.** Bricht die PV zwischen zwei Regelzyklen ein, zwingt die alte
+  Untergrenze den Akku kurz zum Entladen, notfalls ins Netz. Im Emulator kostete ein Einbruch von
+  4000 W auf 0 bei 5 s Abstand rund 6 Wh, bei 30 s rund 33 Wh. Fällt Home Assistant genau dann aus,
+  dauert es bis zu 60 s. Danach lässt das Plugin mit 200 W Abstand laden, bis der Akku das Entladene
+  wiederhat; sonst hält es keinen Abstand, denn der lüde ihn dauerhaft mit 200 W.
+- **Kurze Suche nach PV:** Nimmt der Akku nichts mehr auf (voll oder kalt), regelt der Wechselrichter
+  PV über der Obergrenze ab, ohne dass man es an den Messwerten sieht. Deshalb lässt das Plugin bei
+  gesperrtem Entladen alle 5 Minuten für einen Regelzyklus 300 W mehr zu und hebt die Grenze weiter
+  an, solange mehr PV kommt. Nachts entlädt das den Akku im Emulator um rund 5 Wh je Stunde. Speist die
+  Anlage ein, liegt die Obergrenze um diese Leistung höher.
+- 710 und 714 lassen sich nur schreiben. Ob sie wirken, prüft das Plugin deshalb an der gemessenen
+  AC-Leistung: Liegt sie 150 s lang mehr als 300 W außerhalb, schaltet es die Steuerung ab
+  (`battery_not_following`).
+- Das Plugin braucht aktuelle Werte. Zeigte das FEMS im Emulator Änderungen erst nach 8 s, blieb bei
+  gesperrtem Entladen und vollem Akku ein Teil der PV zeitweise ungenutzt. Bei 60 s schaltete sich die
+  Steuerung manchmal ab (`battery_not_following`).
+- Passen die Werte nicht zusammen, fehlt einer oder lehnt das FEMS eine Anfrage ab, versucht es das
+  Plugin mit dem nächsten Befehl erneut und schaltet die Steuerung nach 20 s mit einem Hinweis ab.
+  Meldet der Speicher eine Störung, pausiert sie.
+- **Nur ein Regler:** Eine andere Steuerung kann das Plugin nicht direkt erkennen, nur an ihrer
+  Wirkung. evcc, Automationen und andere Schreibzugriffe auf dasselbe FEMS ausschalten. „Netzdienliche
+  Beladung“ und Apps für dynamische Stromtarife haben nach einem Nutzerbericht Vorrang vor externen
+  Vorgaben; auch sie ausschalten.
+
+**Netzladen** (`grid_charge_supported`)
+
+- Der Akku lädt mindestens mit der geplanten Leistung, zuerst aus PV, der Rest kommt aus dem Netz.
+  Bleibt nach Abzug des Hauses mehr PV übrig, nimmt er auch diese.
+- Nimmt der Akku 30 s lang weniger auf, etwa weil er fast voll ist, verlangt das Plugin für 15 Minuten
+  nur noch diese Leistung. Sonst würde PV abgeregelt.
+- Lädt er 120 s lang gar nicht (unter 95 % Ladestand), hält die Steuerung den Ladestand und
+  meldet das. Das Plugin versucht es nach 15 Minuten erneut, nach drei Fehlschlägen in Folge erst
+  nach dem Neuladen der Integration.
+- Lehnt das FEMS den Ladebefehl ab, hält die Steuerung ebenfalls den Ladestand. Das Plugin versucht es
+  nach 10 s erneut, dann in wachsenden Abständen bis 60 s.
+
+Entladen ins Netz, eine Einspeisesperre und einen festen Sollwert (706) bietet das Plugin nicht an.
+
+Quellen: FENECON, FEMS-App
+[Modbus/TCP schreibend](https://docs.fenecon.de/de/fems/fems-app/interfaces/App_ModbusTCP_write_access.html) und
+[Modbus/TCP lesend](https://docs.fenecon.de/de/fems/fems-app/interfaces/App_ModbusTCP_read_access.html);
+[evcc](https://github.com/evcc-io/evcc) (MIT) schreibt ebenfalls Register 710. Dass die Grenze der
+PV-Leistung folgen muss, ergibt sich aus der Beschreibung von FENECON und Berichten von Nutzern;
+gemessen ist diese Rechnung mit 710 und 714 noch nicht.
 
 ## SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant
 

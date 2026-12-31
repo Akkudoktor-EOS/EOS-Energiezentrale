@@ -494,7 +494,7 @@ class Storages(SubentryCase):
     async def test_a_storage_is_chosen_by_its_maker_and_an_inverter_by_plain_names(self):
         form = await self.flow('storage').async_step_user()
         self.assertEqual([(row['value'], row['label']) for row in fields(form, 'maker').config['options']], [
-            ('deye', 'Deye'), ('fronius', 'Fronius'), ('huawei', 'Huawei'), ('sma', 'SMA'),
+            ('deye', 'Deye'), ('fenecon', 'FENECON'), ('fronius', 'Fronius'), ('huawei', 'Huawei'), ('sma', 'SMA'),
             ('solaredge', 'SolarEdge'), ('victron', 'Victron'), ('other', 'Anderer Hersteller (über Home Assistant)')])
         self.assertEqual(form_fields(form)['maker'][0].default(), 'other')
         form = await self.flow('inverter').async_step_user()
@@ -683,6 +683,43 @@ class Storages(SubentryCase):
             form = await flow.async_step_address({'host': 'inverter.local'})
         self.assertEqual((form['step_id'], flow.data['topology']), ('basics', 'hybrid'))
         self.assertEqual((flow.data['capacity_wh'], flow.data['charge_w'], flow.data['discharge_w']), (12000, 8000, 7000))
+
+    async def test_the_address_of_a_fenecon_comes_from_the_integration_that_reads_it(self):
+        self.device('openems', 'FEMS', ('sensor', 'fems_soc', 'battery', '%'))
+        entry = self.hass.config_entries.async_entries('openems')[-1]
+        self.hass.config_entries.async_update_entry(entry, data={'host': '192.0.2.20'})
+        form = await self.flow('storage').async_step_user({'plugin': 'fenecon_modbus'})
+        self.assertEqual((form['step_id'], self.host_of(form)), ('address', ('192.0.2.20', None)))
+
+    async def test_a_fenecon_storage_is_controlled_and_charged_from_the_grid_only_when_chosen(self):
+        factory = subentry_flows.REGISTRIES['battery']['fenecon_modbus']
+        for style, answers in (('observe', {}), ('remote', {'grid_charge_supported': False}),
+                               ('remote', {'grid_charge_supported': True})):
+            with self.subTest(style=style, **answers), patch('socket.create_connection'), \
+                    patch.object(factory.plugin_class, 'nameplate', return_value=BatteryNameplate(8800, hybrid=True)):
+                flow = self.flow('storage', topology=None)
+                form = await flow.async_step_user({'maker': 'fenecon'})
+                self.assertEqual((form['step_id'], flow.data['plugin']), ('address', 'fenecon_modbus'))
+                form = await flow.async_step_address({'host': 'fems.local'})
+                self.assertEqual((form['step_id'], flow.data['topology'], flow.data['capacity_wh']),
+                                 ('basics', 'hybrid', 8800))
+                await flow.async_step_basics({'name': 'Keller', 'capacity_kwh': 8.8, 'charge_kw': 5, 'discharge_kw': 5})
+                menu = await flow.async_step_measurements(
+                    {'host': 'fems.local', 'inverter_values': {'grid_source': True}})
+                self.assertEqual(list(menu['menu_options']), ['control_observe', 'control_remote'])
+                result = await getattr(flow, f'async_step_control_{style}')(None if style == 'remote' else {})
+                if style == 'remote':
+                    self.assertEqual(list(form_fields(result)), [
+                        'battery_charge_power', 'battery_discharge_power', 'grid_charge_supported'])
+                    # The FEMS does not tell the powers of the battery: control needs them from the user.
+                    result = await flow.async_step_control_remote({**answers, 'battery_charge_power': 5000})
+                    self.assertEqual(result['errors'], {'battery_discharge_power': 'enter_number'})
+                    result = await flow.async_step_control_remote(
+                        {**answers, 'battery_charge_power': 5000, 'battery_discharge_power': 5000})
+                self.assertEqual(result['type'], 'create_entry', result.get('errors'))
+                saved = result['data']['parameters']
+                self.assertEqual((saved['remote_control'], saved.get('grid_charge_supported', False)),
+                                 (style == 'remote', answers.get('grid_charge_supported', False)))
 
     async def test_a_device_named_by_its_serial_number_is_called_by_maker_and_model(self):
         from homeassistant.helpers import device_registry as dr

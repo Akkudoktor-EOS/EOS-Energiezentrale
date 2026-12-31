@@ -250,7 +250,10 @@ wiederholt; `runtime` nennt die Ursache unter `details.reason` mit eigenem Hinwe
 `storage_mode` (Huawei: nicht „Eigenverbrauch maximieren“), `remote_block_unreadable`
 (Deye: Register 1100 liefert `0xFFFF`), `forcible_foreign` (fremde
 erzwungene Ladung/Entladung), `telemetry_missing` (kein gültiger Akkuzustand),
-`device_identity` (anderes Gerät am Anschluss) oder `power_limits_invalid`. Lehnt der
+`device_identity` (anderes Gerät am Anschluss), `power_limits_invalid`, `write_access_missing`
+(FENECON: App für den Schreibzugriff fehlt), `storage_unsupported` (FENECON: nur ein Home mit
+einem Speicher lässt sich steuern) oder `battery_not_following` (die Leistung bleibt außerhalb der
+Vorgaben). Lehnt der
 Speicher ein von EOS geplantes Netzladen ab, weil „Laden aus dem Netz“ im Wechselrichter
 ausgeschaltet ist (`reason` `grid_charge_disabled`), läuft die Steuerung dagegen weiter:
 Sie hält den Ladestand (Entladesperre, PV-Laden bleibt möglich), und die Warnung
@@ -269,7 +272,8 @@ Freigabe bestätigt ist oder die wieder aufgenommene Steuerung das Gerät erneut
 Genauso pausiert die Steuerung, wenn ein Victron GX keine ESS-Regelung (`hub4`) anbietet,
 z. B. mit Multi RS oder kurz nach einem Neustart des GX. `control_resume` erscheint dann
 sofort, mit `details.reason` `ess_service_missing` und eigenem Hinweistext; nach 30 Minuten
-nennt `runtime` denselben Grund.
+nennt `runtime` denselben Grund. Ebenso mit `storage_fault`, wenn ein FENECON-Speicher eine Störung
+meldet.
 
 Die Warnung `held_limits` erscheint, wenn sich die Datei `held_limits.json` nicht lesen oder
 speichern lässt (gesetzte Speichergrenzen, siehe `VICTRON_MODBUS.md`). Die Steuerung läuft weiter.
@@ -600,7 +604,7 @@ every cycle. It ends once a release is confirmed or resumed control commands the
 Control pauses in the same way if a Victron GX offers no ESS control (`hub4`), e.g. with a
 Multi RS or shortly after a restart of the GX. `control_resume` then appears at once, with
 `details.reason` `ess_service_missing` and its own notice text; after 30 minutes `runtime`
-names the same cause.
+names the same cause. The same happens with `storage_fault` if a FENECON storage reports a fault.
 
 The warning `held_limits` appears if the file `held_limits.json` cannot be read or stored
 (limits set on the storage, see `VICTRON_MODBUS.md`). Control keeps running.
@@ -700,7 +704,9 @@ If the state of a storage forbids a command, nothing is written and nothing is r
 (Huawei: not "Maximise self-consumption"), `remote_block_unreadable` (Deye: register 1100
 reads `0xFFFF`), `forcible_foreign` (a forced charge/discharge
 from elsewhere), `telemetry_missing` (no valid battery state), `device_identity` (another
-device at the connection) or `power_limits_invalid`. If the storage refuses a grid charge
+device at the connection), `power_limits_invalid`, `write_access_missing` (FENECON: the app for
+write access is missing), `storage_unsupported` (FENECON: only a Home with one storage can be
+controlled) or `battery_not_following` (the power stays beyond the commands). If the storage refuses a grid charge
 planned by EOS because "Charge from grid" is off in the inverter (`reason`
 `grid_charge_disabled`), control keeps running instead: it holds the state of charge (no
 discharge, PV charging stays possible), and the warning `battery_grid_charge` (ID

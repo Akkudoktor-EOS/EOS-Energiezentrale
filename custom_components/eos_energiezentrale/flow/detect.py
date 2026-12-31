@@ -74,6 +74,9 @@ INTEGRATIONS = {
     'goodwe': Integration(STORAGE, None, True),
     'sungrow': Integration(STORAGE),
     'deye': Integration(STORAGE),
+    # Both read a FENECON FEMS, the first also other systems with OpenEMS, which the plugin may refuse.
+    'openems': Integration(STORAGE, 'fenecon_modbus', sure=False),
+    'fenecon': Integration(STORAGE, 'fenecon_modbus', sure=False),
     # Battery packs: one BMS per pack behind the storage
     'bms_ble': Integration(PACK, seen=True),
     'jk_bms': Integration(PACK),

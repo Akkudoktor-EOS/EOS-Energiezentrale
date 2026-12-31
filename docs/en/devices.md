@@ -523,6 +523,11 @@ For **SMA** (hybrid, battery and PV inverters) there is a local connection over 
 discharging and, with separate permission, charge from the grid (checked briefly on a Sunny Tripower Smart Energy).
 [Requirements, measurements and control](../PLUGINS.md#sma-über-modbus-tcp).
 
+For **FENECON** there is a local connection to the FEMS over Modbus TCP. With a FENECON Home that has one storage it can optionally limit
+charging and discharging and, with separate permission, charge from the grid; the FEMS needs an app for this that costs money (so far only
+checked with a device emulator).
+[Requirements, measurements and control](../PLUGINS.md#fenecon-home-über-das-fems-modbus-tcp) (German).
+
 Batteries, inverters and wallboxes are connected through versioned interfaces and local plugins that are detected dynamically. Fronius and NRGkick
 are plugins of their own; in addition there is **Generic Home Assistant** for both device types. Plugin name, capabilities (e.g. phase switching)
 and configuration fields come from the plugin.
