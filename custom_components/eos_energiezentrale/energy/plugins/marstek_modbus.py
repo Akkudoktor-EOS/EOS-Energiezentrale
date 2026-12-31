@@ -63,6 +63,8 @@ DOUBTS = 3
 EMPTY_S = 120
 # Power beyond a limit by which it has no effect (at a limit of 0: IDLE_W).
 EFFECT_MARGIN_W, IDLE_W = 300, 100
+# So long the battery may go on in the direction in which the house needs nothing, e.g. until it has followed a change.
+DRIFT_S = 30
 # A nearly full battery takes little power; that is no failure of a charge.
 FULL_SOC = 95
 # A charge without effect for longer, or ended by the storage itself before it was stable, is given up. It is tried
@@ -188,7 +190,6 @@ class MarstekLimits(KeptSettings):
     """
     # The block of the discharge comes first: a command ends with the first refusal.
     SETTINGS={address:SETTINGS[address] for address in (MAX_DISCHARGE,MAX_CHARGE)}
-    BLOCKS=dict.fromkeys(SETTINGS,(0,))
     STAGE='power_limits'
     SETTLE_S=120
 
@@ -196,6 +197,8 @@ class MarstekLimits(KeptSettings):
         super().__init__(driver,connection)
         self.entered,self.more=entered,connection.model.highest_w+1
         self.RANGES=dict.fromkeys(self.SETTINGS,range(self.more+1))
+        # What this plugin may have written as a limit. The app sets a class, and another power the user has entered.
+        self.BLOCKS={address:frozenset(range(most or 1)).difference(CLASSES) for address,most in entered.items()}
         # Which storage the acknowledged limits belong to.
         self.told=None
         # Register -> the last limit acknowledged and how often in a row, when one was raised last, and all writes of
@@ -392,6 +395,7 @@ class ForcedCharge:
             state=State(connection.remote(),*(connection.setting(address)[0]
                                               for address in (COMMAND,CHARGE_POWER,WORK_MODE)))
             connection.doubt(SETTINGS[REMOTE],REMOTE,state)
+            if state.mode: connection.zeros.pop(WORK_MODE,None)
             self.state,self.seen_at=state,monotonic()
         return self.state
 
@@ -420,6 +424,8 @@ class ForcedCharge:
             self.forget()
             self.connection.fail(SETTINGS[REMOTE],REMOTE,'Another control drives the storage','forcible_foreign')
         if chosen:
+            # 0 is the mode manual, but may be an empty answer as well.
+            if any(state): self.connection.doubt(SETTINGS[WORK_MODE],WORK_MODE,(state.mode,))
             self.connection.fail(SETTINGS[WORK_MODE],WORK_MODE,'The storage is not in self-consumption','storage_mode')
         return state
 
@@ -593,6 +599,13 @@ class MarstekModbus(BatteryDriver):
         self.idle_since=None
         self.failures=0
         self.retry_at=None
+        # How many commands in a row were a rest, and whether the house had demand or a surplus then; whether the
+        # storage was read since, whether it belongs to a group, and whether the present command has told that and
+        # ends a rest nobody has asked for.
+        self.rests,self.way,self.fresh,self.grouped,self.joined=0,None,True,False,False
+        # The last AC power, and since when the battery goes in the direction in which the house needs nothing.
+        self.ac=None
+        self.drifting={}
 
     def _written_register(self,address,words):
         self.written(SETTINGS.get(address,f'register_{address}'),words[0])
@@ -609,6 +622,7 @@ class MarstekModbus(BatteryDriver):
         self.client.close()
 
     def _read(self,states,now):
+        self.fresh=True
         try:
             soc,ac,solar=self.connection.read()
             power=None if None in (ac,solar) else ac-solar
@@ -633,6 +647,7 @@ class MarstekModbus(BatteryDriver):
 
     def _watch(self,soc,ac,power):
         """Note since when the battery does not follow the command. A value that is missing says nothing about it."""
+        self.ac=ac
         charge=self.charge
         if charge.wanted:
             self.limits.watch(False)
@@ -675,6 +690,44 @@ class MarstekModbus(BatteryDriver):
             failure='The storage refuses to charge from the grid'
         if failure is not None: self._give_up_charging(watts,failure)
 
+    def _passing(self,command):
+        """Whether the command is only the rest a group sends before every new direction.
+
+        The share of each storage follows without a reading in between, which tells that there is a group. Carried out
+        every time, both limits would be written whenever the house changes between surplus and demand."""
+        rest=command.mode=='limits' and not command.charge_w and not command.discharge_w
+        need=command.net_demand_w or 0
+        rests,self.rests=self.rests,self.rests+1 if rest else 0
+        before,self.way=self.way,(need>0)-(need<0)
+        told=rests>0 and not self.fresh
+        self.fresh=False
+        # The first rest of all was carried out before that was known.
+        self.joined=told and not self.grouped and command.mode=='limits'
+        self.grouped=self.grouped or told
+        return rest and self.grouped and (not rests or before!=self.way)
+
+    def _drifts(self,address,idle):
+        """Whether the battery goes on in a direction in which it should not: one of the group may feed another one."""
+        watts=0 if self.ac is None else self.ac if address==MAX_DISCHARGE else -self.ac
+        if idle and watts>IDLE_W: return monotonic()-self.drifting.setdefault(address,monotonic())>=DRIFT_S
+        self.drifting.pop(address,None)
+        return False
+
+    def _share(self,address,most,watts,need):
+        """The limit for the share ``watts`` of this storage in a group whose house takes ``need``.
+
+        Each storage follows the meter of the whole house. A share that covers the need is no limit, and neither is a 0
+        for the direction in which nothing flows: written, they would have to change with every load."""
+        before,flow=self.limits.settings[address].sent,need if address==MAX_DISCHARGE else -need
+        if self._drifts(address,not watts and flow<=0): return self.limits.word(address,most,0)
+        if not watts and flow<=0: enough=0
+        elif watts and address==MAX_CHARGE: enough=most
+        # Also for a vehicle that does not draw its power yet.
+        elif watts and watts>=flow-1: enough=watts+STEP_W
+        else: return self.limits.word(address,most,watts)
+        if before is not None and before>=enough and not self.joined: return before
+        return self.limits.word(address,most,HIGHEST_READING_W)
+
     @plugin_operation('apply')
     def _apply(self,command,states):
         limits,charging=self.limits,command.mode=='grid_charge'
@@ -685,11 +738,12 @@ class MarstekModbus(BatteryDriver):
         charging=charging and watts>=STEP_W
         # First of all, and also when the limits cannot be read.
         if self.charge.wanted and not charging: self.charge.stop()
+        if self._passing(command): return
 
         def wanted(own):
             for address,word in own.items():
-                if not word:
-                    self.connection.fail(limits.STAGE,address,'The storage is set to a limit of 0 W',
+                if not word or not self.limits_held and word in limits.BLOCKS[address]:
+                    self.connection.fail(limits.STAGE,address,'The storage may still have a limit of this plugin',
                                          'power_limits_invalid')
             most={address:min(own[address],self.entered[address]) for address in own}
             if charging:
@@ -698,6 +752,9 @@ class MarstekModbus(BatteryDriver):
                 return {MAX_DISCHARGE:most[MAX_DISCHARGE] if before is None else min(most[MAX_DISCHARGE],before),
                         MAX_CHARGE:limits.word(MAX_CHARGE,most[MAX_CHARGE],HIGHEST_READING_W,watts)}
             discharge=0 if command.mode in ('block_discharge','grid_charge') else command.discharge_w
+            if self.grouped and command.net_demand_w is not None:
+                return {address:self._share(address,most[address],watts,command.net_demand_w)
+                        for address,watts in ((MAX_DISCHARGE,discharge),(MAX_CHARGE,command.charge_w))}
             required=command.required_discharge_w
             discharge=limits.word(MAX_DISCHARGE,most[MAX_DISCHARGE],discharge,required)
             if discharge<required or limits.ineffective(discharge,required):
@@ -716,6 +773,7 @@ class MarstekModbus(BatteryDriver):
     @plugin_operation('release')
     def _release(self,states):
         """Back to the user's limits; without a command of this plugin nothing is written."""
+        self.rests=0
         try: self.charge.stop()
         except ModbusError as error:
             # Taken over by another control: that stays, and is no failure of the release.

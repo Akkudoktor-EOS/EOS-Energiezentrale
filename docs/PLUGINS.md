@@ -884,13 +884,14 @@ Die Entladegrenze im Gerät ist zugleich die Leistungsklasse, die in der Marstek
 einer Steckdose meist 800 W. Das Plugin hebt sie nie an:
 
 - Es stellt nie mehr ein, als eingetragen ist, auch nicht bei der Freigabe.
-- Steht im Gerät eine niedrigere Grenze als eingetragen, gilt die niedrigere. Mehr Leistung also
-  **zuerst in der App** wählen, dann hier eintragen.
+- Steht im Gerät eine niedrigere Leistungsklasse der App (800 oder 2200 W) als eingetragen, gilt die niedrigere. Mehr
+  Leistung also **zuerst in der App** wählen, dann hier eintragen.
 - Ist weniger eingetragen, als im Gerät steht, stellt schon der erste Befehl die eingetragene Leistung ein. Sie bleibt
   auch nach der Freigabe.
-- Steht im Gerät eine Grenze von 0 W, etwa als Rest einer anderen Steuerung, weiß das Plugin nicht, wie viel erlaubt
-  ist. Es schreibt dann nichts, und die Steuerung schaltet sich ab (`power_limits_invalid`). Abhilfe: in der App die
-  Leistung wählen.
+- Steht im Gerät 0 W oder ein anderer niedrigerer Wert, der keine Leistungsklasse ist, kann er von einer Steuerung übrig
+  sein, auch von dieser: etwa wenn der Speicher eine neue IP-Adresse bekommen hat oder die gemerkten Werte fehlen. Das
+  Plugin schreibt dann nichts, und die Steuerung schaltet sich ab (`power_limits_invalid`). Abhilfe: in der App die
+  Leistung neu wählen. Ist der Wert Absicht, genau ihn hier eintragen.
 - Ändert der Nutzer in der App eine Leistung, die das Plugin gerade begrenzt, bleibt sein neuer Wert stehen. Die
   Steuerung schaltet sich mit dem nächsten Befehl ab (`forcible_foreign`), die Freigabe überschreibt ihn nicht.
   Nach einem Neustart von Home Assistant gilt wieder höchstens die eingetragene Leistung.
@@ -916,6 +917,10 @@ Der Speicher regelt weiter selbst auf Eigenverbrauch, das Plugin setzt ihm nur G
   ab (`not_acknowledged`). Nach 100 Schreibvorgängen einer Grenze in
   24 Stunden (gezählt ab dem Laden der Integration) hebt es sie nicht mehr an und senkt sie nur noch
   auf 0 W, bis wieder Platz ist. Die Freigabe geht immer. Der Schreibmonitor zeigt die Zahl.
+- **In Gruppen** mit anderen Speichern folgt jeder dem Zähler des ganzen Hauses. Ein Anteil, der den Bedarf deckt, ist
+  keine Grenze; das Plugin schreibt nur, wenn EOS wirklich begrenzt oder sperrt. Wechselt das Haus zwischen Überschuss
+  und Bedarf, schreibt es deshalb nichts. Entlädt ein Speicher 30 s lang, obwohl das Haus nichts braucht, sperrt es dort
+  das Entladen, damit er nicht den anderen lädt; ebenso umgekehrt beim Laden.
 - **Bei einem Ausfall bleibt die letzte Grenze im Speicher.** War das Entladen gesperrt, entlädt er
   nicht, bis Home Assistant wieder läuft oder die Leistung in der App neu gewählt wird.
 - **Bestätigung:** Zeigt der Speicher eine Grenze nach 2 Minuten nicht an, schreibt das Plugin sie noch
@@ -934,7 +939,8 @@ Der Speicher regelt weiter selbst auf Eigenverbrauch, das Plugin setzt ihm nur G
 - **Wirkung:** Liegt die Akkuleistung 75 s lang mehr als 300 W über der Grenze (bei einer Grenze von 0 W mehr als
   100 W), sendet das Plugin sie noch einmal, nach 150 s schaltet sich die Steuerung ab (`readback_mismatch`).
 - **Leere Antworten:** Manche Geräte antworten zeitweise mit lauter Nullen. Das Plugin liest daraus erst nach 2 Minuten
-  0 W oder den Modus „manuell“; bis dahin schreibt es nichts.
+  0 W oder den Modus „manuell“, auch wenn nur der Modus so aussieht. Bis dahin schreibt es nichts, und die Steuerung
+  pausiert.
 - **Nur ein Regler:** Steht der Speicher nicht im Eigenverbrauch (`storage_mode`) oder steuert ihn
   etwas anderes fern (`forcible_foreign`), schaltet sich die Steuerung ab. Geprüft wird jede Minute, unmittelbar vor jeder
   neuen Grenze und jedem Netzladen, währenddessen bei jedem Befehl und vor seinem Ende: Hat etwas anderes die
@@ -949,10 +955,10 @@ Der Speicher regelt weiter selbst auf Eigenverbrauch, das Plugin setzt ihm nur G
   in der App den Eigenverbrauch und die Leistung neu wählen. Nennt ein Gerät keine Bluetooth-Adresse, entfällt diese
   Prüfung.
 - **Gemerkte Werte verloren:** Fehlen nach einem Neustart die gespeicherten Angaben, schreibt die Freigabe nichts. Der
-  nächste Befehl nimmt an, was im Speicher steht (`settings_assumed`), auch eine liegen gebliebene Grenze; ist das 0
-  W, schaltet sich die Steuerung ab (`power_limits_invalid`). Ist die Fernsteuerung eingeschaltet, ist unklar, wer
-  lädt: Dann rührt das Plugin das Laden nicht an, und die Steuerung schaltet sich ab (`forcible_foreign`). Abhilfe in
-  beiden Fällen: in der App Eigenverbrauch und Leistung wählen.
+  nächste Befehl nimmt an, was im Speicher steht (`settings_assumed`), wenn es eine Leistungsklasse der App oder die
+  eingetragene Leistung ist. Sonst schaltet sich die Steuerung ab (`power_limits_invalid`). Ist die Fernsteuerung
+  eingeschaltet, ist unklar, wer lädt: Dann rührt das Plugin das Laden nicht an, und die Steuerung schaltet sich ab
+  (`forcible_foreign`). Abhilfe in beiden Fällen: in der App Eigenverbrauch und Leistung wählen.
 - **Venus D und A bei vollem Akku:** Ist das Entladen gesperrt, regelt der Speicher laut
   Nutzerberichten seine eigenen PV-Eingänge ab.
 

@@ -1,5 +1,5 @@
 """Marstek Venus storages: measurements, limits and grid charging over a local Modbus TCP emulator."""
-from contextlib import contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 from types import SimpleNamespace
 from unittest.mock import patch
 from zlib import crc32
@@ -12,11 +12,12 @@ from custom_components.eos_energiezentrale.energy.plugins._transport import kept
 from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_tcp import ModbusError
 from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryCommand
 from custom_components.eos_energiezentrale.energy.sdk.failures import (
-    DeviceReadError, GridChargeUnavailable, PluginParameterError, brief_device_failure,
+    DeviceReadError, GridChargeUnavailable, PluginParameterError, brief_device_failure, pauses_control,
 )
 
 from helpers.common import NOW
 from helpers.marstek_modbus import REMOTE_OFF, REMOTE_ON, mac, marstek, restarted, text
+from helpers.storage_group import storage_group
 
 LIMITS = (44002, 44003)
 SETTLE_S = plugin.MarstekLimits.SETTLE_S
@@ -275,7 +276,7 @@ def test_a_write_that_was_sent_twice_counts_twice():
 
 @pytest.mark.parametrize('lag', [0, 60])
 def test_the_release_is_sent_and_ends_once_the_storage_shows_the_users_limits(lag):
-    with controlled(settings={44002: 1500}) as rig:
+    with controlled(settings={44002: 1500}, battery_max_charge_w=1500) as rig:
         rig.server.lag = lag
         rig.send(REST)
         assert rig.release() == [(44003, 2500), (44002, 1500)]
@@ -438,6 +439,17 @@ def test_a_block_that_nobody_knows_about_is_left_to_the_user(settings, held):
         assert not rig.server.writes and rig.driver.limits_held is held
 
 
+@pytest.mark.parametrize('name,register', [('max_charge_power', 44002), ('max_discharge_power', 44003)])
+def test_a_remembered_block_is_not_the_users_either(name, register):
+    # As when something else has blocked the storage while this plugin had limits in it.
+    with controlled(settings={register: 0}) as rig:
+        rig.driver.hold_limits(True, {'max_charge_power': 2500, 'max_discharge_power': 2500, name: 0,
+                                      'device': OWN['device']})
+        for command in (FREE, HOLD, CHARGE):
+            refused(lambda command=command: rig.send(command), 'power_limits_invalid')
+        assert not rig.server.writes
+
+
 @pytest.mark.parametrize('held', [
     {}, {'max_charge_power': 2500, 'max_discharge_power': 32000}, {'max_charge_power': 2500, 'max_discharge_power': 0}])
 def test_a_release_without_usable_values_writes_nothing(held):
@@ -451,9 +463,38 @@ def test_a_release_without_usable_values_writes_nothing(held):
 
 
 def test_a_command_without_usable_values_takes_the_limits_in_the_storage_for_the_users():
-    with controlled(settings={44003: 700}) as rig:
+    with controlled(settings={44003: 800}) as rig:
         rig.driver.limits_held = True
-        assert rig.send(HOLD) == [(44003, 0)] and rig.release() == [(44003, 700)]
+        assert rig.send(HOLD) == [(44003, 0)] and rig.release() == [(44003, 800)]
+
+
+@pytest.mark.parametrize('held', [False, True, None])
+@pytest.mark.parametrize('register', LIMITS)
+def test_a_limit_that_may_be_left_of_this_plugin_is_not_taken_for_the_users(register, held):
+    # As after a new address of the storage, or without the remembered values.
+    with controlled(settings={register: 700}) as rig:
+        rig.driver.limits_held = held
+        for command in (FREE, HOLD, CHARGE):
+            assert not pauses_control(refused(lambda command=command: rig.send(command), 'power_limits_invalid'))
+            assert not rig.server.writes and rig.driver.limits_held is held
+        # The user chooses the power class in the app again.
+        rig.server.set(register, 800)
+        assert rig.send(REST, 61) == [(44003, 0), (44002, 0)]
+        assert set(rig.release()) == {(register, 800), (sum(LIMITS) - register, 2500)}
+
+
+def test_a_remembered_limit_stays_the_users_when_more_is_entered():
+    with controlled(settings={44002: 1500}, battery_max_charge_w=1500) as rig:
+        rig.send(REST)
+        rig.restart(battery_max_charge_w=2500)
+        assert rig.send(FREE) == [(44003, 2500), (44002, 1500)]
+
+
+@pytest.mark.parametrize('field,register', [('battery_max_charge_w', 44002), ('battery_max_discharge_w', 44003)])
+@pytest.mark.parametrize('watts', [1500, 2000])
+def test_a_limit_the_user_has_entered_or_one_above_is_the_users(field, register, watts):
+    with controlled(settings={register: watts}, **{field: 1500}) as rig:
+        assert rig.send(REST) == [(44003, 0), (44002, 0)]
 
 
 def test_the_limits_are_given_back_after_control_was_switched_off():
@@ -783,7 +824,7 @@ def test_a_storage_with_nothing_to_tell_about_its_remote_control_can_take_the_pl
 
 
 @pytest.mark.parametrize('settings,reason', [
-    ({42000: REMOTE_ON}, 'forcible_foreign'), ({43000: 0}, 'storage_mode'), ({43000: 2}, 'storage_mode')])
+    ({42000: REMOTE_ON}, 'forcible_foreign'), ({43000: 2}, 'storage_mode')])
 def test_a_storage_that_something_else_drives_is_not_commanded(settings, reason):
     with controlled(settings=settings) as rig:
         for command in (HOLD, FREE, CHARGE):
@@ -808,7 +849,21 @@ def test_an_empty_answer_is_neither_the_mode_manual_nor_the_end_of_another_contr
         rig.server.stale[register] = plugin.DOUBTS - 1
         assert rig.send(HOLD) == [(44003, 0)]
         rig.server.stale[register] = plugin.DOUBTS
-        refused(lambda: rig.send(REST), 'invalid_response' if register == 42000 else 'storage_mode')
+        assert pauses_control(refused(lambda: rig.send(REST), 'invalid_response'))
+
+
+def test_the_mode_manual_counts_once_it_is_shown_for_a_while():
+    with controlled(settings={43000: 0}) as rig:
+        for _ in range(2):
+            for _ in range(4):
+                assert pauses_control(refused(lambda: rig.send(HOLD, 30), 'invalid_response'))
+            refused(lambda: rig.send(HOLD, 30), 'storage_mode')
+            assert not rig.server.writes and not rig.release()
+            # Another time it is new again.
+            rig.server.set(43000, 1)
+            assert not rig.send(FREE, 61)
+            rig.server.set(43000, 0)
+            rig.driver.limits_held = False
 
 
 def test_nothing_but_zeros_does_not_tell_who_drives_the_storage():
@@ -873,7 +928,7 @@ def test_a_charge_starts_follows_the_command_and_ends():
 
 
 def test_too_little_power_for_a_charge_holds_the_charge():
-    with controlled(settings={44002: 700}) as rig:
+    with controlled(settings={44002: 700}, battery_max_charge_w=700) as rig:
         assert rig.send(charging(plugin.STEP_W - 1)) == [(44003, 0), (44002, 50)]
         rig.wait(300)
         assert rig.send(charging(1500)) == [(44002, 700), (42000, REMOTE_ON), (42020, 700), (42010, 1)]
@@ -1270,7 +1325,7 @@ def test_a_battery_beyond_a_limit_before_a_charge_does_not_count_after_it():
 
 
 def test_a_charge_that_cannot_be_ended_is_reported_and_does_not_keep_the_limits():
-    with controlled(settings={44002: 1000}) as rig:
+    with controlled(settings={44002: 1000}, battery_max_charge_w=1000) as rig:
         rig.send(HOLD)
         rig.send(charging(900))
         rig.server.refused.update(dict.fromkeys((42000, 42010), 4))
@@ -1598,3 +1653,190 @@ def test_the_write_monitor_gets_the_name_and_value_of_every_write():
         assert written == [('max_discharge_power', 0), ('remote_mode', REMOTE_ON), ('forcible_charge_power', 1500),
                            ('forcible_command', 1), ('forcible_command', 0), ('operating_mode', 1),
                            ('remote_mode', REMOTE_OFF), ('max_discharge_power', 2500)]
+
+
+# In a group, and with a car
+
+def shared(most, need, mode='limits', charge=0):
+    """What a group sends to one of its storages: the share of the demand, but the whole surplus."""
+    return BatteryCommand(mode, charge, most, net_demand_w=need)
+
+
+@contextmanager
+def together(count=2, **options):
+    """``count`` equal storages at one meter, driven by the whole controller."""
+    with ExitStack() as stack:
+        devices = [stack.enter_context(marstek(**CONTROL)) for _ in range(count)]
+        yield stack.enter_context(storage_group(
+            'marstek_modbus', devices, lambda server: server.ac,
+            lambda server, watts: setattr(server, 'surplus', -watts), modules=(plugin, modbus_device, kept_settings),
+            parameters={**CONTROL, 'device_model': 'venus_e3'}, most=2500, **options))
+
+
+def in_group(rig, share, first=True):
+    """A cycle of the group: a reading and, before a new direction, a rest."""
+    rig.driver.read({}, NOW)
+    written = rig.send(REST) if first else []
+    return written + rig.send(share)
+
+
+def test_a_share_of_the_demand_or_of_the_surplus_is_no_limit():
+    with controlled() as rig:
+        # The first rest is carried out, and ended at once.
+        assert in_group(rig, shared(500, 500)) == [(44003, 0), (44002, 0), (44003, 2500), (44002, 2500)]
+        for share in (shared(750, 750), shared(0, -900, charge=450), shared(60, 60)):
+            assert not in_group(rig, share)
+            assert not in_group(rig, share, first=False)
+        assert rig.limits() == (2500, 2500)
+        # For a car that does not draw its power yet, the storage may discharge but not charge.
+        assert in_group(rig, shared(500, -800)) == [(44002, 0)]
+
+
+def test_a_house_that_needs_exactly_nothing_is_no_reason_for_a_block():
+    with controlled() as rig:
+        in_group(rig, shared(500, 500))
+        for command in (shared(0, 0, charge=450), shared(500, 0)):
+            assert not in_group(rig, command)
+
+
+def test_a_limit_may_be_raised_again_after_exactly_five_minutes():
+    def limited(watts):
+        return BatteryCommand('limits', 2500, watts)
+
+    with controlled() as rig:
+        rig.send(limited(500))
+        rig.wait(plugin.RAISE_S, limited(500))
+        rig.send(limited(1000))
+        rig.wait(plugin.RAISE_S - 30, limited(1500))
+        assert rig.limits()[1] == 1000
+        rig.wait(30, limited(1500))
+        assert rig.limits()[1] == 1500
+
+
+def test_a_real_limit_of_the_discharge_holds_in_a_group():
+    with controlled() as rig:
+        in_group(rig, shared(500, 500))
+        assert in_group(rig, shared(600, 1000)) == [(44003, 600)]
+        # A surplus, or less demand that the limit allows as well, changes nothing.
+        for share in (shared(0, -900, charge=450), shared(600, 1000), shared(400, 400), shared(600, 1000)):
+            assert not in_group(rig, share)
+        rig.wait(plugin.RAISE_S)
+        assert not in_group(rig, shared(400, 400))
+        # It is raised again once the share covers a demand above it.
+        assert in_group(rig, shared(1000, 1000)) == [(44003, 2500)]
+
+
+def test_a_rest_the_plan_asks_for_is_carried_out_in_a_group_too():
+    with controlled() as rig:
+        in_group(rig, shared(500, 500))
+        rest = BatteryCommand('limits', net_demand_w=900)
+        rig.driver.read({}, NOW)
+        assert not rig.send(rest) and rig.send(rest) == [(44003, 0)]
+        surplus = BatteryCommand('limits', net_demand_w=-900)
+        rig.driver.read({}, NOW)
+        assert not rig.send(surplus) and rig.send(surplus) == [(44002, 0)]
+        assert rig.limits() == (0, 0)
+
+
+def test_in_a_group_a_block_of_the_discharge_is_written_once_and_holds():
+    with controlled() as rig:
+        in_group(rig, shared(500, 500))
+        block = shared(0, 900, 'block_discharge')
+        assert in_group(rig, block) == [(44003, 0)]
+        # A surplus and back: nothing flows out of the battery then.
+        for share in (shared(0, -900, 'block_discharge', 450), block) * 3:
+            assert not in_group(rig, share) and rig.limits() == (2500, 0)
+
+
+def test_a_block_from_the_start_is_not_raised_in_between_either():
+    with controlled() as rig:
+        assert in_group(rig, shared(0, -900, 'block_discharge', 450)) == [(44003, 0), (44002, 0), (44002, 2500)]
+        for need in (900, 1, 900):
+            assert not in_group(rig, shared(0, need, 'block_discharge'))
+
+
+def test_a_limit_of_a_storage_on_its_own_does_not_depend_on_the_demand():
+    with controlled() as rig:
+        rig.driver.read({}, NOW)
+        assert rig.send(shared(700, 500, charge=2500)) == [(44003, 700)]
+
+
+def test_a_storage_that_goes_on_although_the_house_needs_nothing_is_stopped():
+    # It would only feed the other one of the group.
+    with controlled() as rig:
+        in_group(rig, shared(500, 500))
+        surplus = shared(0, -900, charge=450)
+        rig.server.surplus = -600
+        # Each turn takes 6 s.
+        for _ in range(plugin.DRIFT_S // 6):
+            rig.wait(5, step=5)
+            assert not in_group(rig, surplus, first=False)
+        rig.wait(5, step=5)
+        assert in_group(rig, surplus, first=False) == [(44003, 0)]
+        # That stays until the house needs the battery.
+        rig.wait(300)
+        assert not in_group(rig, surplus) and in_group(rig, shared(500, 500)) == [(44003, 2500)]
+
+
+def test_a_charge_from_the_grid_ends_at_the_rest_of_a_group():
+    with controlled() as rig:
+        in_group(rig, shared(500, 500))
+        assert in_group(rig, CHARGE)[-3:] == STARTED
+        rig.driver.read({}, NOW)
+        assert rig.send(REST) == STOPPED
+
+
+def test_a_storage_on_its_own_is_never_taken_for_one_of_a_group():
+    with controlled() as rig:
+        for command in (REST, shared(700, 1000, charge=2500), HOLD, REST, FREE, REST):
+            rig.driver.read({}, NOW)
+            rig.send(command)
+        rig.release()
+        rig.send(shared(700, 1000, charge=2500))
+        assert not rig.driver.grouped
+
+
+@pytest.mark.parametrize('house,pv,exported', [
+    (250, 0, 0), (1000, 0, 0), (5000, 0, 0), (300, 700, 0), (300, 1500, 0), (300, 4000, 0), (500, 6000, 42)])
+def test_two_storages_are_never_worse_than_without_control(house, pv, exported):
+    with together() as group:
+        group.run(300, house, pv)
+        assert group.imported < 2 and group.exported < exported + 2 and max(group.writes) <= 4
+
+
+def test_two_storages_follow_every_change_without_a_write():
+    with together() as group:
+        for house, pv in ((250, 0), (300, 4000), (5000, 0), (2000, 1990), (2000, 2010), (700, 3000), (3000, 500)) * 2:
+            group.run(60, house, pv)
+        assert group.imported < 5 and group.exported < 5 and max(group.writes) <= 4
+
+
+@pytest.mark.parametrize('mode,charging', [('NON_EXPORT', True), ('IDLE', False)])
+def test_two_storages_keep_what_the_plan_blocks(mode, charging):
+    with together(mode=mode) as group:
+        for _ in range(3):
+            group.run(60, 1000)
+            assert group.powers == [0, 0]
+            group.run(400, 300, 2300)
+            assert group.powers == ([-1000, -1000] if charging else [0, 0])
+        assert max(group.writes) <= 6
+
+
+@pytest.mark.parametrize('count', [1, 2])
+def test_a_car_goes_on_charging_with_the_support_of_the_battery(count):
+    with together(count, car=True) as group:
+        group.run(900, 300, 1100)
+        assert group.app.armed and group.starts == 1 and group.box['on']
+        assert group.charged > 300 and group.imported < 2 and max(group.writes) <= 6
+
+
+def test_a_mode_that_is_not_told_for_a_moment_only_pauses_control():
+    with together(1, mode='NON_EXPORT') as group:
+        group.tolerant = True
+        group.run(60, 800)
+        group.servers[0].stale[43000] = 10**6
+        group.run(80, 800)
+        assert not group.app.armed and set(group.failures) == {'invalid_response'}
+        group.servers[0].stale.clear()
+        group.run(90, 800)
+        assert group.app.armed and group.powers == [0]
