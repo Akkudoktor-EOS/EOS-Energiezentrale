@@ -77,7 +77,7 @@ Auf einem neuen EOS-Server kann er bis zu drei Minuten dauern.
 | An echter Hardware bestätigt | Fronius GEN24 (Modbus TCP), Victron GX (Modbus TCP), Deye mit SolarAssistant, NRGkick Gen2, go-e Charger |
 | Im Praxistest | Huawei SUN2000 mit LUNA2000 |
 | Nur kurzer Hardwaretest | SMA Smart Energy (Modbus TCP), SolarEdge über Home Assistant |
-| Noch nicht an echter Hardware bestätigt | Deye SUN-12K (Modbus-Gateway), SENEC.Home V2 bis V3 (nur lesen), Sunsynk und Sol-Ark mit SolarAssistant, Victron über Home Assistant, Wallboxen mit OCPP 1.6J, schaltbare Steckdosen |
+| Noch nicht an echter Hardware bestätigt | Deye SUN-12K (Modbus-Gateway), SENEC.Home V2 bis V3 (nur lesen), Sungrow-Hybridwechselrichter (Modbus TCP), Sunsynk und Sol-Ark mit SolarAssistant, Victron über Home Assistant, Wallboxen mit OCPP 1.6J, schaltbare Steckdosen |
 
 Andere Speicher, Wechselrichter und Wallboxen lassen sich über ihre Home-Assistant-Entitäten anbinden.
 [Details und Teststand aller Plugins](docs/PLUGINS.md#teststand-der-plugins)

@@ -527,6 +527,10 @@ For **SENEC.Home V2, V2.1 and V3** there is a local connection without the cloud
 discharge (so far only checked with a device emulator). P4, V4 and E4 have no local interface.
 [Requirements and measurements](../PLUGINS.md#senechome-v2-v21-und-v3-über-die-lokale-weboberfläche) (German).
 
+For **Sungrow** hybrid inverters (SH, MG) there is a local connection over Modbus TCP. It can optionally limit charging and discharging and, with
+separate permission, charge from the grid (so far only checked with a device emulator).
+[Requirements, measurements and control](../PLUGINS.md#sungrow-hybridwechselrichter-über-modbus-tcp) (German).
+
 Batteries, inverters and wallboxes are connected through versioned interfaces and local plugins that are detected dynamically. Fronius and NRGkick
 are plugins of their own; in addition there is **Generic Home Assistant** for both device types. Plugin name, capabilities (e.g. phase switching)
 and configuration fields come from the plugin.
