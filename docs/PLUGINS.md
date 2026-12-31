@@ -588,7 +588,7 @@ Laden aus dem Netz); Grenzen für Laden und Entladen hat dort noch niemand damit
 
 **Die beiden Leistungen müssen stimmen:** Das Gerät nimmt nur Prozentwerte an, und das Plugin rechnet sie aus diesen
 Angaben aus. Sind sie zu klein eingetragen, lädt oder entlädt der Akku stärker als gewollt. Ab 20 % Abweichung
-(mindestens 300 W) meldet das Plugin nach 150 s `readback_mismatch`.
+(mindestens 300 W) schaltet sich die Steuerung nach gut 7 Minuten ab (`readback_mismatch`).
 
 Größe, Lade- und Entladeleistung des Akkus fragt die Einrichtung ab; das Plugin liest sie nicht vom Gerät. Einen
 Speicher aus der Home-Assistant-Integration `growatt_server` (Cloud) bietet die Einrichtung weiterhin als „Speicher
@@ -630,12 +630,14 @@ Growatt kennt für den Eigenverbrauch keine Lade- und Entladegrenze, nur eine fe
 - Eine neue Vorgabe braucht mit den Pausen, die Growatt verlangt, 2 bis 5 Sekunden, die erste nach dem
   Einschalten rund 10.
 - Prozentwerte rundet das Plugin ab: Eine Grenze unter 1 % der größten Leistung heißt Ruhe.
-- Lehnt das Gerät eine Leistung ab, gilt die größte, die es bisher angenommen hat, sonst ruht der Akku. Beim nächsten
-  Regeltakt versucht das Plugin es erneut. Nimmt das Gerät auch die Ruhe nicht an, schaltet sich die Steuerung ab.
-- Ob ein Befehl wirkt, prüft das Plugin an der Akkuleistung. Lädt der Akku beim Netzladen 180 s lang nicht (unter 95
-  % Ladestand, Sollwert ab 300 W), gilt der Versuch als fehlgeschlagen: Die Steuerung hält dann den Ladestand und
-  meldet das. Ein neuer Versuch folgt nach 15 Minuten, nach drei Fehlschlägen in Folge erst nach dem Neuladen der
-  Integration.
+- Lehnt das Gerät eine Leistung ab, gilt die größte, die es bisher angenommen hat, sonst ruht der Akku. Beim
+  nächsten Regeltakt versucht das Plugin es erneut, nach jeder weiteren Ablehnung etwas später, höchstens nach 60 s.
+  Nimmt das Gerät auch die Ruhe nicht an, schaltet sich die Steuerung ab.
+- Ob ein Befehl wirkt, prüft das Plugin an der Akkuleistung. Liegt sie 150 s lang außerhalb der Vorgabe, sendet es
+  alles noch einmal, höchstens zweimal in einer Stunde; danach schaltet sich die Steuerung ab. Lädt der Akku beim
+  Netzladen 180 s lang nicht (unter 95 % Ladestand, Sollwert ab 300 W), gilt der Versuch als fehlgeschlagen: Die
+  Steuerung hält dann den Ladestand und meldet das. Ein neuer Versuch folgt nach 15 Minuten, nach drei Fehlschlägen
+  in Folge erst nach dem Neuladen der Integration.
 - Alle 2 Minuten sieht das Plugin nach, ob das Gerät den Befehl noch hat und ob eine andere Steuerung den Akku führt
   (`forcible_foreign`). Einen verlorenen Befehl sendet es erneut, beim dritten Mal innerhalb einer Stunde gibt es
   auf. Dasselbe gilt, wenn das Gerät die Dauer nicht übernommen hat und der Befehl kein Ende hätte.
@@ -666,9 +668,9 @@ nicht vorgesehen.
 - Vor der ersten Änderung merkt sich das Plugin den alten Wert über einen Neustart hinweg und schreibt ihn bei der
   Freigabe zurück. War die Merkdatei nicht lesbar, ist er unbekannt: Dann stellt die Freigabe beide auf Growatts
   Vorgabe „aus“.
-- Die Freigabe gilt erst als bestätigt, wenn das Gerät die alten Werte zeigt. Zeigt es sie nach 90 s nicht, schreibt das
-  Plugin sie noch zweimal und danach nur noch alle 6 Stunden. Ein Gateway, das Werte verspätet zeigt, kann die
-  Bestätigung bis zu 90 s verzögern.
+- Die Freigabe gilt erst als bestätigt, wenn das Gerät die alten Werte zeigt. Zeigt es sie nach 6 Minuten nicht,
+  schreibt das Plugin sie erneut, höchstens zweimal. Danach meldet es das nur noch: Vielleicht wurde ein Schalter
+  inzwischen am Gerät geändert. Ein Gateway, das Werte verspätet zeigt, kann die Bestätigung um Minuten verzögern.
 - Mit 30100 gelten auch Growatts übrige „VPP“-Einstellungen, etwa die Einspeisebegrenzung (30200 und 30201). Das
   Gerät übernimmt sie laut Growatt nur beim allerersten Einschalten aus den normalen Einstellungen. Wer eine
   Einspeisebegrenzung braucht, prüft sie bitte bei eingeschalteter Steuerung.

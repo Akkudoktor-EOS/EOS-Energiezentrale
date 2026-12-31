@@ -56,7 +56,8 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.errors, self.refused = {}, {}
         # Register -> number of writes that are acknowledged without effect.
         self.ignored = {}
-        # Seconds until settings and measurements are shown; register -> number of answers that hold zeros only.
+        # Seconds until settings are shown, measurements after a minute at most; register -> number of answers that
+        # hold zeros only.
         self.lag, self.zeros, self.history = 0, {}, []
         # Battery power at 100 %; what it takes at most; a power that ignores every command.
         self.rated, self.takes, self.forced = (5000, 5000), 100000, None
@@ -113,8 +114,9 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.regulate()
         self.history = [row for row in self.history if self.clock - row[0] <= self.lag + 60]
         self.history.append((self.clock, dict(self.holdings), dict(self.inputs)))
-        late = [row for row in self.history if self.clock - row[0] >= self.lag]
-        return (late or self.history[:1])[-1][1:]
+        late = [[row for row in self.history if self.clock - row[0] >= lag] or self.history[:1]
+                for lag in (self.lag, min(self.lag, 60))]
+        return late[0][-1][1], late[1][-1][2]
 
     def write(self, address, value):
         self.shown()
@@ -192,7 +194,6 @@ def growatt(solar=3000, battery=2000, house=500, *, name='RA1.0', code=None, met
         thread = Thread(target=server.serve_forever, kwargs={'poll_interval': .01}, daemon=True)
         thread.start()
         address = {'host': '127.0.0.1', 'port': server.server_address[1]}
-        driver = BATTERY_DRIVERS['growatt_modbus'](None, {**address, **options})
 
         def sleep(seconds):
             server.clock += seconds
@@ -201,6 +202,7 @@ def growatt(solar=3000, battery=2000, house=500, *, name='RA1.0', code=None, met
             return server.clock
         with patch.object(modbus_tcp, 'sleep', sleep), patch.object(modbus_tcp, 'monotonic', now), \
                 patch.object(modbus_device, 'monotonic', now), patch.object(plugin, 'monotonic', now):
+            driver = BATTERY_DRIVERS['growatt_modbus'](None, {**address, **options})
             try:
                 yield driver, server
             finally:

@@ -70,12 +70,13 @@ STEP_W = 100
 # END_MARGIN_W within the limits for END_S.
 TOLERANCE_W = 50
 END_MARGIN_W, END_S = 200, 60
-# A gateway may show a setting or a measurement this much later. A release waits a moment for it.
-SETTLE_S, CONFIRM_S = 90, 3
+# A gateway may show a setting some minutes later: only after SETTLE_S is it taken for lost. A release waits a moment
+# for it.
+SETTLE_S, CONFIRM_S = 360, 3
 # A command the device did not keep is sent again, but only this often within an hour.
 LOST_S, ATTEMPTS = 3600, 3
-# So is a former switch the release has written back; when that does not help, only this often.
-LATE_S = 6*3600
+# A power the device refused is asked for again with the next command, and after each further refusal this much later.
+REFUSED_STEP_S, REFUSED_MOST_S = 10, 60
 # The battery power has to follow within this margin, in W and as a share of the command: the percentage refers to
 # the powers the user named.
 EFFECT_MARGIN_W, EFFECT_SHARE, EFFECT_S = 300, .2, 150
@@ -221,12 +222,15 @@ class GrowattModbus(BatteryDriver):
         self.sent={}
         self.shown={}
         self.stored=[]
-        # Whether a command may run without the device having shown it. Switches whose display was still behind like
-        # that when they were given back: what they show may be from before the command.
-        self.unseen=False
+        # Whether a command may run without the device having shown it, and since when. Switches whose display was
+        # still behind like that when they were given back: what they show may be from before the command.
+        self.unseen,self.begun_at=False,None
+        # What was written before this moment has been shown since.
+        self.seen_at=0
         self.behind=set()
         # What was written since the last release.
         self.touched=set()
+        self.started_at=monotonic()
         # The command that may be in effect: its power in W (None: not known) and whether it is a charge from the grid.
         # The percentages sent, with their time, and when all of the command was acknowledged last.
         self.active=self.charging=False
@@ -238,8 +242,10 @@ class GrowattModbus(BatteryDriver):
         # When the device did not keep a command; the greatest power in W it has taken in each direction.
         self.lost=[]
         self.taken={1:0,-1:0}
-        # How often a release has written something again, and when; whether nothing is left to be released.
-        self.returns=(0,None)
+        # How often in a row it refused more in each direction, and when to ask again.
+        self.refusals={1:(0,0),-1:(0,0)}
+        # How often a release has written something again; whether nothing is left to be released.
+        self.returns=0
         self.released=False
         self.failures=0
         self.retry_at=None
@@ -296,7 +302,9 @@ class GrowattModbus(BatteryDriver):
 
     def _due(self,address):
         """Whether the device had time to show the switch."""
-        return address not in self.sent or monotonic()-self.sent[address][1]>=SETTLE_S
+        if address not in self.sent: return True
+        since=self.sent[address][1]
+        return since<=self.seen_at or monotonic()-since>=SETTLE_S
 
     def _room(self,count):
         """Whether the stored switches may be written ``count`` more times today."""
@@ -319,7 +327,7 @@ class GrowattModbus(BatteryDriver):
     def _remember(self,address,value):
         """Mark the device before a command, and keep a stored switch as the user had it before its first change."""
         name,held=SETTINGS[address],self.held_settings
-        self.released=False
+        self.released,self.returns=False,0
         # Unknown whether something was held: then the value may be ours and is not taken for the user's own.
         if self.limits_held is None: self.hold_limits(True,{})
         elif not self.limits_held: self.hold_limits(True,{name:value})
@@ -368,7 +376,7 @@ class GrowattModbus(BatteryDriver):
         before,self.active,self.setpoint,self.renewed_at=(self.setpoint,self.renewed_at),True,None,None
         # Power before switch: the device must not start with an older one.
         if complete: self.connection.send(DURATION,DURATION_MIN,SETTINGS[DURATION])
-        self.percents.append((now,percent))
+        self.percents.append((monotonic(),percent))
         try: self.connection.send(POWER,percent & 0xFFFF,SETTINGS[POWER])
         except ModbusError as error:
             if refused(error):
@@ -377,22 +385,32 @@ class GrowattModbus(BatteryDriver):
                 self.setpoint,self.renewed_at=before
             raise
         if complete:
-            if self._acknowledged(REMOTE)!=1: self.unseen=True
+            if self._acknowledged(REMOTE)!=1 and not self.unseen: self.unseen,self.begun_at=True,now
             self._set(REMOTE,1)
         self.setpoint,self.renewed_at=target,now if complete else before[1]
 
+    def _shown(self):
+        """The command as the device shows it."""
+        shown=self.connection.command()
+        if shown.remote:
+            self.unseen=False
+            self.behind.discard(REMOTE)
+            # The switches were written before the power.
+            self.seen_at=max([self.seen_at,*[moment for moment,percent in self.percents if percent==shown.percent][:1]])
+        return shown
+
     def _check_kept(self):
         """Look whether the device still has the command; give up when it repeatedly has not."""
-        now,shown=monotonic(),self.connection.command()
-        if shown.remote: self.unseen=False
+        now,shown=monotonic(),self._shown()
         # The last percentage, and the ones before that the device may still show.
         while len(self.percents)>1 and now-self.percents[1][0]>=SETTLE_S: del self.percents[0]
         other=shown.remote and shown.percent not in [percent for _,percent in self.percents]
         switches={GRID_CHARGING:shown.grid_charging,AUTHORITY:self.connection.setting(AUTHORITY)}
         lost=[address for address,value in switches.items()
               if self._known(address) not in (None,value) and self._due(address)]
-        # Without a duration the command would never end on its own.
-        if not other and shown.remote and shown.minutes and not lost: return
+        late=self.unseen and now-self.begun_at<SETTLE_S
+        # With another duration the command would not end on its own in time, or never.
+        if not other and (shown.remote and 0<shown.minutes<=DURATION_MIN or late) and not lost: return
         if not self._may_repeat():
             self.connection.fail('power_setpoint',POWER,'The device does not keep the command',
                                  'forcible_foreign' if other else 'readback_mismatch')
@@ -403,8 +421,10 @@ class GrowattModbus(BatteryDriver):
     def _end(self):
         """Let the device regulate itself again."""
         if self.active:
-            if self.unseen: self.behind.add(REMOTE)
+            # Off may later be what was shown before the command.
+            if self.unseen and not self._shown().remote: self.behind.add(REMOTE)
             self._set(REMOTE,0)
+            self.unseen=False
         self._forget_command()
         self.ended_at=monotonic()
 
@@ -422,10 +442,13 @@ class GrowattModbus(BatteryDriver):
         now,connection=monotonic(),self.connection
         if self.active or self.checked_at is not None and now-self.checked_at<RENEW_S: return
         version=connection.version()
-        # The device may still show the last command.
-        if self.ended_at is not None and now-self.ended_at<SETTLE_S: return
         shown=connection.command()
         if shown.remote:
+            # The device may still show the last command, or it did not end it. The switch is not stored, so it is
+            # written again now and then.
+            if self.ended_at is not None and now-self.ended_at<SETTLE_S and self._own(shown):
+                if self._acknowledged(REMOTE)!=0 or now-self.sent[REMOTE][1]>=RENEW_S: self._set(REMOTE,0)
+                return
             # From before a restart, from another address, or its end was not taken: it is replaced or ended.
             if self._own(shown) and self._may_repeat():
                 if not self.limits_held: self.hold_limits(True,{})
@@ -486,15 +509,24 @@ class GrowattModbus(BatteryDriver):
         watts=max(-outgoing,min(incoming,surplus))
         wish,sign=abs(watts),1 if watts>0 else -1
         # When the device refuses it: the greatest power it took before, or none. The next command asks again.
-        for amount in dict.fromkeys((wish,min(wish,self.taken[sign]),0)):
+        known,(tries,ask_at)=min(wish,self.taken[sign]),self.refusals[sign]
+        asks=wish>known and now>=ask_at
+        for amount in dict.fromkeys((wish if asks else known,known,0)):
             try: self._command(sign*amount)
             except ModbusError as error:
                 if not refused(error) or not amount: raise
                 self.connection.diagnostics['failure']=None
             else: break
+        if asks: self.refusals[sign]=(0,0) if amount==wish else (
+            tries+1,now+min(REFUSED_MOST_S,REFUSED_STEP_S*tries))
         self.taken[sign]=amount if amount<wish else max(amount,self.taken[sign])
         if self._deviates('excess',EFFECT_S):
-            self.connection.fail('power_setpoint',CHARGE,'The battery does not follow its power','readback_mismatch',2)
+            if not self._may_repeat():
+                self.connection.fail('power_setpoint',CHARGE,'The battery does not follow its power',
+                                     'readback_mismatch',2)
+            # The device may have acknowledged something without doing it: all is sent again with the next command.
+            for known in (self.sent,self.shown): known.clear()
+            self.renewed_at=self.deviation=None
 
     @plugin_operation('apply')
     def _apply(self,command,states):
@@ -525,9 +557,8 @@ class GrowattModbus(BatteryDriver):
         if self.limits_held is False or self.released: return
         connection,own=self.connection,self.held_settings
         connection.identity()
-        shown=connection.command()
-        if shown.remote: self.unseen=False
-        if (shown.remote and self._due(REMOTE) and not self._own(shown)
+        shown=self._shown()
+        if (shown.remote and not self._own(shown)
                 or self.limits_held is None and not shown.remote and not self.active and not self.sent):
             # Something else drives the battery by now, or no command of this plugin is in effect.
             return self._end_release()
@@ -541,8 +572,10 @@ class GrowattModbus(BatteryDriver):
         # One write of the day is left for taking over again; the rest of the release waits until it is allowed.
         if pending and not self._room(len(pending)+1):
             connection.fail(SETTINGS[pending[0]],pending[0],'Written too often today','readback_mismatch')
+        # Written since the last release, or maybe shortly before a restart.
+        recent=pending if monotonic()-self.started_at<SETTLE_S else self.touched
         for address in pending:
-            if address in self.touched and connection.setting(address)==former[address]: self.behind.add(address)
+            if address in recent and connection.setting(address)==former[address]: self.behind.add(address)
             self._set(address,former[address])
         self._await_former({REMOTE:0,**former})
         self._end_release()
@@ -551,7 +584,7 @@ class GrowattModbus(BatteryDriver):
         self._forget_command()
         for known in (self.sent,self.shown,self.percents,self.behind,self.touched): known.clear()
         self.checked_at=None
-        self.returns=(0,None)
+        self.returns=0
         self.released=True
         if self.limits_held: self.hold_limits(False)
 
@@ -561,10 +594,9 @@ class GrowattModbus(BatteryDriver):
         while late:=[address for address,value in former.items()
                      if self.connection.setting(address)!=value or address in self.behind and not self._due(address)]:
             if monotonic()<deadline: continue
-            times,since=self.returns
-            if any(self._due(address) for address in late) and (
-                    times<ATTEMPTS-1 or monotonic()-since>=LATE_S):
-                self.returns=(times+1,monotonic())
+            # After that it is only reported: the user may have changed the switch meanwhile.
+            if self.returns<ATTEMPTS-1 and any(self._due(address) for address in late):
+                self.returns+=1
                 for address in late: self._forget(address)
             self.connection.fail(SETTINGS[late[0]],late[0],'The device does not show its former settings yet',
                                  'readback_mismatch')
