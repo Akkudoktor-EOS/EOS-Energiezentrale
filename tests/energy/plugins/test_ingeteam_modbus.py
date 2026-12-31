@@ -1,6 +1,7 @@
 """INGECON SUN STORAGE 1Play: measurements, settings of the web interface and their return over a local emulator."""
 from contextlib import contextmanager
 from datetime import timedelta
+from functools import partial
 import logging
 from unittest.mock import Mock, patch
 
@@ -13,7 +14,7 @@ from custom_components.eos_energiezentrale.energy.control.settings import Config
 from custom_components.eos_energiezentrale.energy.plugins import ingeteam_modbus as plugin
 from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryCommand
 from custom_components.eos_energiezentrale.energy.sdk.failures import (
-    DeviceReadError, GridChargeUnavailable, PluginParameterError, brief_device_failure, connection_lost,
+    DeviceReadError, GridChargeUnavailable, PluginParameterError, brief_device_failure, connection_lost, pauses_control,
 )
 from custom_components.eos_energiezentrale.energy.sdk.power_supply import supply_view
 
@@ -175,9 +176,11 @@ def test_one_mains_frequency_is_enough_to_tell_the_series(fixed, old):
         assert driver.connection.old is old
 
 
-def test_the_last_word_about_the_grid_stands_and_only_backup_pauses_the_control():
+@contextmanager
+def supplied():
+    """``look`` at a state after some seconds: whether the control pauses, and the state of the grid it knows."""
     with temporary_project_directory() as directory, controlled() as (driver, server, _):
-        ha = Mock()
+        ha, clock = Mock(), [0]
         config = Configuration({**DEFAULTS, 'wallbox_type': 'none'}, ha, directory)
         # A reading passes the site and its checks on the way to control.
         config.battery = site = DeviceSite(None, [{
@@ -188,16 +191,64 @@ def test_the_last_word_about_the_grid_stands_and_only_backup_pauses_the_control(
         app.external_eos_polling = True
         app.sync_battery_limits = Mock()
         driver.connection.supply = None
-        seen = []
-        # One look a minute: grid operation lasts, backup without a new word becomes unknown and goes on pausing.
-        for minute, state in enumerate((0, 3, 5, 0, 1, 2, 7, 1, 6, 4, 10)):
-            now = NOW + timedelta(minutes=minute)
-            driver.connection.identified, server.status = None, state
+
+        def look(state, seconds=60):
+            clock[0] += seconds
+            now = NOW + timedelta(seconds=clock[0])
+            driver.connection.identified, server.status = None, state or 0
+            # An empty answer is no state.
+            server.errors[plugin.UPTIME] = 'zeros' if state is None else None
             ha.states.return_value = ControllerCase.states(when=now)
-            app.tick(now, minute*60)
-            seen.append((app.backup_paused, supply_view(app.power_supply, now)['state']))
-        assert seen == [(False, 'unsupported'), *[(False, 'grid')]*4, *[(True, 'backup')]*2, *[(True, 'unknown')]*2,
-                        *[(False, 'grid')]*2]
+            app.tick(now, clock[0])
+            return app.backup_paused, supply_view(app.power_supply, now)['state']
+        yield look, server
+
+
+def test_control_pauses_until_the_inverter_reports_grid_operation_again():
+    with supplied() as (look, _):
+        assert [look(state) for state in (0, 1, 3, 2, 0, 6, 3, 2, 4)] == [
+            *[(False, 'unsupported')]*2, (False, 'grid'), *[(True, 'backup')]*2, (True, 'unknown'), (False, 'grid'),
+            (True, 'backup'), (False, 'grid')]
+
+
+@pytest.mark.parametrize('state, renews', [
+    *((state, True) for state in (0, 6, 8)), *((state, False) for state in (1, 5, 7, 9, 10, 11, None))])
+def test_only_a_state_that_rules_out_an_island_renews_a_report_of_the_grid(state, renews):
+    with supplied() as (look, _):
+        look(3)
+        # A short gap, and one after which the report has expired.
+        assert (look(state), look(state, 55)) == ((False, 'grid'),)*2
+        assert look(state) == ((False, 'grid') if renews else (True, 'unknown'))
+        look(3)
+        assert look(None, 130) == (True, 'unknown')
+        assert look(state, 5) == ((False, 'grid') if renews else (True, 'unknown'))
+
+
+@pytest.mark.parametrize('state, seen', [(2, (True, 'backup')), (3, (False, 'grid'))])
+def test_the_state_of_the_grid_arrives_although_a_measurement_fails(state, seen):
+    with supplied() as (look, server):
+        look(3)
+        server.errors[17] = 4
+        assert look(state, 5) == seen
+
+
+def test_a_measurement_that_fails_is_reported_as_such_during_backup_as_well():
+    with controlled() as (driver, server, _):
+        server.errors[17], driver.connection.supply = 4, None
+
+        def look(state, seconds):
+            server.status = state
+            return driver.read({}, NOW + timedelta(seconds=seconds))
+        with pytest.raises(OSError):
+            look(0, 0)
+        for seconds in 5, 60:
+            assert look(2, seconds).power_supply.mode == 'backup'
+        assert [(row['code'], row['details']['address']) for row in driver.telemetry_status] == [
+            ('plugin_read_failed', 17)]
+        # Neither an old report of backup nor one of the grid makes a reading of it.
+        for state in 0, 3:
+            with pytest.raises(OSError):
+                look(state, 65)
 
 
 @pytest.mark.parametrize('register', [0, 17, CURRENT, MODE])
@@ -311,23 +362,23 @@ def test_the_charging_current_is_never_more_than_the_users_own():
 
 
 def test_discharging_rests_for_a_while_when_the_battery_exceeds_a_power_limit(caplog):
-    partial = BatteryCommand('limits', 3000, 2000)
+    capped = BatteryCommand('limits', 3000, 2000)
     with controlled(house=2200) as (driver, server, advance):
-        advance(60, partial)
+        advance(60, capped)
         assert not server.writes
         server.house = 5000
-        advance(plugin.PARTIAL_S, partial)
+        advance(plugin.PARTIAL_S, capped)
         assert server.writes == BLOCK and server.battery == 0
         server.house = 1000
-        advance(60, partial)
+        advance(60, capped)
         assert server.writes == BLOCK+UNBLOCK and server.battery == -1000
         server.house = 5000
-        advance(60, partial)
+        advance(60, capped)
         # Without the limit discharging is free at once.
         advance(5, FREE)
         assert server.battery == -5000
         server.house = 1000
-        advance(60, partial)
+        advance(60, capped)
         assert server.battery == -1000
         assert [record.levelno for record in caplog.records if 'blocks_above_limit' in record.message] == [
             logging.WARNING]
@@ -362,6 +413,14 @@ def test_a_schedule_that_starts_later_is_noticed_and_the_settings_are_still_give
         assert own(server) == OWN
 
 
+def test_control_goes_on_as_soon_as_the_user_has_corrected_the_mode():
+    with controlled({MODE: 2}) as (driver, server, _):
+        assert reason(driver.apply, HOLD, {}) == 'storage_mode'
+        server.holdings[MODE] = 1
+        driver.apply(HOLD, {})
+        assert server.writes == BLOCK
+
+
 def test_a_takeover_asks_for_the_mode_and_the_settings_anew():
     with controlled() as (driver, server, advance):
         advance(120, FREE)
@@ -371,9 +430,126 @@ def test_a_takeover_asks_for_the_mode_and_the_settings_anew():
         server.holdings[SCHEDULES] = 0
         # Set by the user a moment ago.
         server.fixed = {LOWEST: 24}
-        advance(plugin.SAMPLE_MAX_AGE_S)
         driver.apply(HOLD, {})
         assert driver.held_settings['lowest_soc'] == 24
+
+
+@pytest.mark.parametrize('restart, address, word', [
+    (False, CURRENT, 30), (False, LOWEST, 40), (True, CURRENT, 66), (True, LOWEST, 40), (True, RESUME, 45)])
+@pytest.mark.parametrize('command', [None, FREE, REST])
+def test_a_setting_somebody_else_has_changed_is_not_written_over(restart, address, word, command):
+    with controlled() as (driver, server, advance):
+        advance(20, REST)
+        server.writes.clear()
+        server.fixed = {address: word, **({RESUME: 45} if address == LOWEST else {})}
+        # Without anything to write the settings are read less often.
+        advance(plugin.SETTINGS_MAX_AGE_S if command == REST else plugin.SAMPLE_MAX_AGE_S)
+        driver = restarted(driver, server) if restart else driver
+        if command is not None and not restart:
+            assert reason(driver.apply, command, {}) == 'forcible_foreign'
+        driver.release({})
+        assert dict(server.writes) == {setting: OWN[name] for setting, name in plugin.SETTINGS.items()
+                                       if setting not in server.fixed}
+        advance(plugin.SETTLE_S+60, driver=driver)
+        assert driver.limits_held is False and len(server.writes) == 3-len(server.fixed)
+
+
+def test_an_own_setting_the_user_changes_beside_a_limit_is_given_back_as_changed():
+    with controlled() as (driver, server, advance):
+        advance(20, HOLD)
+        server.fixed = {CURRENT: 30}
+        advance(plugin.SETTINGS_MAX_AGE_S+5, HOLD)
+        assert dict(driver.held_settings) == {**OWN, 'max_charge_current': 30}
+        driver.release({})
+        assert set(server.writes[2:]) == set(UNBLOCK)
+
+
+def test_after_a_restart_settings_of_somebody_else_end_the_mark_without_a_write():
+    with controlled() as (driver, server, advance):
+        advance(20, HOLD)
+        server.writes.clear()
+        server.fixed = {CURRENT: 66, LOWEST: 40, RESUME: 45}
+        driver = restarted(driver, server)
+        driver.release({})
+        advance(plugin.SETTLE_S+60, driver=driver)
+        assert driver.limits_held is False and not server.writes
+
+
+@pytest.mark.parametrize('shown', [{CURRENT: 0xFFFF}, {LOWEST: 101}])
+def test_impossible_settings_are_nobodys(shown):
+    with controlled() as (driver, server, advance):
+        advance(20, HOLD)
+        server.fixed = shown
+        advance(plugin.SAMPLE_MAX_AGE_S)
+        assert reason(driver.apply, FREE, {}) == 'invalid_response' and dict(driver.held_settings) == OWN
+
+
+def test_a_block_whose_answer_was_lost_stays_known_when_its_repetition_is_refused():
+    with controlled() as (driver, server, advance):
+        server.faults['write'] = 'lost'
+        with pytest.raises(OSError):
+            driver.apply(HOLD, {})
+        server.faults['write'] = 'refused'
+        assert reason(driver.apply, HOLD, {}) == 'rejected'
+        server.faults.clear()
+        advance(plugin.SAMPLE_MAX_AGE_S)
+        driver.release({})
+        assert own(server) == OWN
+
+
+def test_every_takeover_compares_the_web_interface_with_modbus():
+    with controlled() as (driver, server, advance):
+        advance(20, HOLD)
+        driver.release({})
+        advance(plugin.SETTLE_S+60)
+        assert driver.limits_held is False
+        server.writes.clear()
+        with ingeteam({LOWEST: 30, RESUME: 33}) as (_, other):
+            driver.connection.web.url = f'http://127.0.0.1:{other.web.server_address[1]}/inverter/holding/'
+            assert reason(driver.apply, HOLD, {}) == 'device_identity' and not other.writes
+
+
+def test_after_somebody_else_has_changed_one_level_the_other_keeps_its_distance():
+    with controlled() as (driver, server, advance):
+        advance(20, HOLD)
+        server.writes.clear()
+        server.fixed = {LOWEST: 40}
+        advance(plugin.SETTINGS_MAX_AGE_S)
+        assert reason(driver.apply, HOLD, {}) == 'forcible_foreign'
+        driver.release({})
+        assert server.writes == [(RESUME, 45)]
+
+
+def test_a_refused_value_does_not_count_as_one_of_this_plugin():
+    with controlled(house=0) as (driver, server, advance):
+        advance(20, HOLD)
+        server.faults['write'] = 'refused'
+        assert reason(driver.apply, REST, {}) == 'rejected'
+        server.faults.clear()
+        server.fixed = {CURRENT: 1}
+        advance(plugin.SAMPLE_MAX_AGE_S)
+        driver.release({})
+        assert driver.held_settings['max_charge_current'] == 1
+
+
+@pytest.mark.parametrize('status', [9, 10])
+def test_an_inverter_with_a_fault_gets_no_new_command_but_its_settings_back(status):
+    with controlled() as (driver, server, advance):
+        advance(10, HOLD)
+        server.status = status
+        with pytest.raises(OSError) as failure:
+            advance(5, HOLD)
+        assert failure.value.reason == 'storage_fault' and pauses_control(failure.value)
+        # An empty answer does not end it.
+        server.errors = {plugin.UPTIME: 'zeros'}
+        with pytest.raises(OSError):
+            advance(5, KEEP)
+        driver.release({})
+        assert own(server) == OWN
+        server.errors, server.status = {}, 3
+        # Seen without a new reading as well.
+        driver.connection.look = None
+        driver.apply(HOLD, {})
 
 
 def test_a_planned_grid_charge_is_refused_so_that_control_can_hold_the_charge():
@@ -506,6 +682,24 @@ def test_after_a_restart_the_remembered_settings_are_given_back():
         assert own(server) == OWN and other.limits_held is False
 
 
+@pytest.mark.parametrize('command', [None, HOLD])
+def test_after_a_restart_another_inverter_gets_nothing_and_the_mark_stays(command):
+    with controlled() as (driver, server, advance):
+        advance(10, HOLD)
+        server.writes.clear()
+        with ingeteam({LOWEST: 30, RESUME: 33}) as (_, other):
+            driver = restarted(driver, server)
+            address, driver.connection.web.url = (
+                driver.connection.web.url, f'http://127.0.0.1:{other.web.server_address[1]}/inverter/holding/')
+            call = driver.release if command is None else partial(driver.apply, command)
+            assert reason(call, {}) == 'device_identity'
+            assert not other.writes and driver.limits_held is True
+        driver.connection.web.url = address
+        server.old = True
+        driver = restarted(driver, server)
+        assert reason(driver.release, {}) == 'read_only_device' and not server.writes and driver.limits_held is True
+
+
 def test_a_value_from_before_a_restart_that_is_shown_late_is_still_known():
     with controlled() as (driver, server, advance):
         advance(10, KEEP)
@@ -605,9 +799,10 @@ def test_settings_that_cannot_be_read_after_the_return_are_reported_after_half_a
         assert noted(driver) == ['settings_unconfirmed'] and driver.limits_held
         # Read again, but still the former value: that confirms nothing.
         server.errors.clear()
-        server.fixed = {LOWEST: 95}
-        advance(120)
-        assert noted(driver) == ['settings_unconfirmed']
+        for address, word in (LOWEST, 95), (LOWEST, 0xFFFF), (CURRENT, 67):
+            server.fixed = {address: word}
+            advance(plugin.SETTLE_S+60)
+            assert noted(driver) == ['settings_unconfirmed']
         server.fixed = {}
         advance(2*plugin.SETTLE_S)
         assert noted(driver) == [] and driver.limits_held is False
@@ -700,3 +895,15 @@ def test_a_limit_that_works_again_is_sent_once_more_when_it_fails_the_next_time(
             assert server.writes == expected*BLOCK
             server.house = 0
             advance(20, HOLD)
+
+
+def test_a_moment_without_a_battery_power_does_not_start_the_wait_for_an_effect_again():
+    with controlled(house=4000) as (driver, server, advance):
+        server.follows = False
+        with pytest.raises(OSError) as failure:
+            for moment in range(200):
+                server.fixed = {} if moment % 4 else {19: 0x8000}
+                advance(5)
+                if moment % 4:
+                    driver.apply(HOLD, {})
+        assert failure.value.reason == 'readback_mismatch'

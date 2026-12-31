@@ -86,7 +86,7 @@ class Inverter(socketserver.ThreadingMixIn, socketserver.TCPServer):
             values.update({14: VOLTS * 10, 16: battery, 17: round(self.soc), 21: state, 25: self.solar, 28: 4998,
                            36: 5001, 45: 1})
         else:
-            values.update({15: self.status, 17: VOLTS * 10, 19: -battery, 20: round(self.soc), 26: state,
+            values.update({7: 1234, 15: self.status, 17: VOLTS * 10, 19: -battery, 20: round(self.soc), 26: state,
                            33: self.solar // 3, 36: self.solar - self.solar // 3, 37: self.solar - battery, 45: 4998,
                            50: 5001, 69: 230, 70: 500, 71: self.house - self.solar + battery, 78: self.house})
         return round(values.get(register, 0)) & 0xFFFF

@@ -880,6 +880,10 @@ beiden, meldet es `device_identity`.
 - Beim TL ohne M ist das Vorzeichen der Akkuleistung nicht beschrieben. Die Richtung kommt dort aus dem
   Akkustatus; nennt er keine, bleibt die Leistung unbekannt. Netz- und Hausleistung meldet das Plugin
   dort nicht.
+- Netz- oder Notstrombetrieb (nur TL M): 2 ist Notstrom, 3 und 4 sind Netzbetrieb. Steht der Wechselrichter
+  still, versorgt er das Haus direkt aus dem Netz oder lädt er den Akku zum Schutz aus dem Netz (0, 6, 8),
+  bleibt eine Meldung „Netzbetrieb“ gültig. In jedem anderen Zustand läuft sie nach zwei Minuten ab, und die
+  Steuerung pausiert, bis das Gerät wieder Netzbetrieb meldet.
 - Meldet das Gerät keinen Akku oder keine Verbindung zu ihm, bleiben Ladestand und Leistung unbekannt.
 - Ingeteam empfiehlt höchstens zehn Register je Anfrage und eine Sekunde Abstand. Eine Messung dauert
   deshalb einige Sekunden.
@@ -904,8 +908,10 @@ beiden, meldet es `device_identity`.
   Gerät wieder stimmen.
 - **Benutzer oder Kennwort erst ändern, wenn die Steuerung aus ist.** Mit einem falschen Kennwort kann
   das Plugin die eigenen Werte nicht wieder einstellen.
-- **Eigene Werte nur bei ausgeschalteter Steuerung ändern.** Eine Änderung, während das Plugin sperrt
-  oder begrenzt, kann es mit der Freigabe überschreiben.
+- **Eigene Werte nur bei ausgeschalteter Steuerung ändern.** Findet das Plugin in einer Einstellung einen
+  Wert, der weder der eigene noch von ihm ist, lässt es ihn stehen und merkt ihn sich als eigenen. Hat er
+  eine Sperre oder Begrenzung ersetzt, endet die Steuerung mit `forcible_foreign`. Nach einem Neustart
+  erkennt es einen kleineren Ladestrom als den eigenen nicht als fremd.
 - Über 95 % Ladestand hält die Sperre nicht: Der Akku darf bis auf 95 % entladen.
 - **Notstrom:** Wie weit der Akku ohne Netz entlädt, regeln eigene Einstellungen des Geräts (SOC Descx
   und SOC Recx). Das Plugin ändert sie nie.
@@ -915,9 +921,9 @@ beiden, meldet es `device_identity`.
 - Es sind gespeicherte Einstellungen, zu Schreibzyklen macht Ingeteam keine Angabe. Das Plugin schreibt
   deshalb nur Werte, die sich ändern. Einen kleineren Ladestrom und den eigenen Wert sendet es sofort,
   einen größeren sonst erst ab 2 A Unterschied und höchstens alle fünf Minuten.
-- Vor der ersten Änderung meldet sich das Plugin an und vergleicht die drei Werte der Weboberfläche mit
-  denen über Modbus. Weichen sie ab, schreibt es nichts und meldet `device_identity`; lehnt die
-  Weboberfläche den Benutzer ab, meldet es `access_denied`.
+- Vor der ersten Änderung, auch nach einem Neustart, meldet sich das Plugin an und vergleicht die drei
+  Werte der Weboberfläche mit denen über Modbus. Weichen sie ab, schreibt es nichts und meldet
+  `device_identity`; lehnt die Weboberfläche den Benutzer ab, meldet es `access_denied`.
 - Ein Nutzer hat erlebt, dass das Gerät eine Änderung bestätigt und trotzdem nicht ausgeführt hat. Das
   Plugin liest die Werte deshalb über Modbus zurück. Zeigt das Gerät nach fünf Minuten noch einen
   früheren Wert, schreibt es den aktuellen erneut, höchstens dreimal. Danach meldet es
@@ -929,6 +935,8 @@ beiden, meldet es `device_identity`.
 - Läuft im Wechselrichter ein Zeitprogramm zum Laden oder Entladen, steuert das Plugin nicht und meldet
   `forcible_foreign`, in einer anderen Betriebsart `storage_mode`. Sind die Einstellungen oder die
   gemerkten Werte unbrauchbar, meldet es `battery_settings_invalid`.
+- Ist der Wechselrichter gesperrt oder im Fehlerzustand (Register 15: 9 oder 10), sendet das Plugin keine
+  neuen Befehle und meldet `storage_fault`. Danach macht die Steuerung von selbst weiter.
 
 Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.
 

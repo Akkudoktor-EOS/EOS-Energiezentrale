@@ -27,7 +27,7 @@ from ._transport.modbus_device import ModbusDevice, connection_fields
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryReading, DeviceReadError, GridChargeUnavailable, HardwareAPIError,
     Measurement, NoRedirect, PluginField, PluginInfo, PluginParameterError, PowerSupplyReading, RequestDeadline,
-    bounded, house_consumption, parameters, plugin_operation, report_plugin_read,
+    bounded, house_consumption, parameters, partial_read_failure, plugin_operation, report_plugin_read,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -41,8 +41,9 @@ WEB_TIMEOUT_S, WEB_DEADLINE_S, MAX_ANSWER = 5, 10, 65536
 # Input registers of both series: date and time. A mains frequency (0.01 Hz) tells the series apart.
 CLOCK, CLOCK_COUNT = 0, 6
 MAINS = range(4500, 6501)
-# TL M: state of the inverter; battery; PV and AC power; external meter and loads; frequencies of loads and grid.
-STATUS, INVERTER, METERS, GRID = 15, 28, 69, 71
+# TL M: operating time to state of the inverter; PV and AC power; external meter and loads; frequencies of loads and
+# grid.
+UPTIME, STATUS, INVERTER, METERS, GRID = 6, 15, 28, 69, 71
 FREQUENCIES = 45
 # TL without M: PV power; frequencies of loads and grid.
 OLD_SOLAR, OLD_FREQUENCIES = 25, 28
@@ -54,6 +55,12 @@ DISCHARGING, CHARGING = 1, (2, 3)
 # The battery does not answer, or none is set up: its values mean nothing.
 NO_BATTERY = (6, 7)
 SUPPLY = {2: 'backup', 3: 'grid', 4: 'grid'}
+# Stopped, loads bypassed to the grid, emergency charge from the grid: in these the inverter supplies no island, for
+# that it has a state of its own. They renew a report of grid operation; starting, waiting for the grid, an emergency
+# charge from PV and faults do not.
+NO_ISLAND = (0, 6, 8)
+# The inverter is locked until a reset, or in its error mode.
+FAULTS = (9, 10)
 
 # Holding registers: largest charging current in A, smallest state of charge and the one from which on the battery
 # discharges again, in %.
@@ -91,6 +98,18 @@ UNREAD_S = 1800
 
 # Causes that do not pass on their own.
 LASTING = frozenset({'access_denied', 'device_identity', 'rejected'})
+
+
+def supply_alone(driver, error, supply, now):
+    """The reading when a measurement fails after the device has just said that it is not on the grid.
+
+    Control bridges a failed reading with the last one, but a report that pauses it must arrive all the same.
+    Without such a report the failure is raised.
+    """
+    if supply is None or supply.mode == 'grid' or supply.sample != now:
+        raise error
+    partial_read_failure(driver, error, 'battery')
+    return BatteryReading(None, None, None, power_supply=supply)
 
 
 class WebError(HardwareAPIError):
@@ -202,6 +221,7 @@ class IngeteamConnection(ModbusDevice):
         self.old = False
         self.settings = {}
         self.look = None
+        self.fault = False
         # Grid or backup operation as last reported by the inverter.
         self.supply = None
 
@@ -246,10 +266,12 @@ class IngeteamConnection(ModbusDevice):
     def check_mode(self, max_age):
         """Only self-consumption without a program of the user may be limited; returns whether peak shaving is on."""
         if self.block(MODE, MODE_COUNT, 'battery_settings', max_age)[0] != SELF_CONSUMPTION:
+            self.settings.clear()  # Asked again as soon as the user has corrected it.
             self.fail('operating_mode', MODE, 'The inverter does not regulate self-consumption', 'storage_mode')
         schedules = self.block(SCHEDULES, 1, 'schedules', max_age)[0]
         options, more = self.block(OPTIONS, 2, 'schedules', max_age)
         if schedules & SCHEDULE_BITS or more & MORE_SCHEDULE_BITS:
+            self.settings.clear()
             self.fail('schedules', SCHEDULES, 'A schedule of the inverter is active', 'forcible_foreign')
         return bool(options & PEAK_SHAVING)
 
@@ -268,6 +290,14 @@ class IngeteamConnection(ModbusDevice):
         self._web('battery_settings', words, lambda web: web.write(words))
 
     # Measurements
+
+    def status(self):
+        """State of the inverter, read with its operating time, which is never zero; None for an empty answer."""
+        words = self.inputs(UPTIME, STATUS+1-UPTIME, 'inverter_status')
+        if not any(words):
+            return None
+        self.fault = words[-1] in FAULTS
+        return words[-1]
 
     def battery(self):
         first, count, state = OLD_BATTERY if self.old else BATTERY
@@ -301,18 +331,18 @@ class IngeteamConnection(ModbusDevice):
                           or house_consumption(values['inverter_ac'], grid))
         return values
 
+    def report_supply(self, now):
+        """Note grid or backup operation; without a report the last one keeps its time and so becomes unknown."""
+        if self.old:
+            return
+        status = self.status()
+        told = SUPPLY.get(status)
+        if told:
+            self.supply = PowerSupplyReading(told, now)
+        elif status in NO_ISLAND and self.supply is not None and self.supply.mode == 'grid':
+            self.supply = replace(self.supply, sample=now)
+
     def read(self, keys, now):
-        self.diagnostics['failure'] = None
-        self.problems.clear()
-        self.identity()
-        if not self.old:
-            # Without a word about the grid the last one stands: a state that vanishes would pause the whole control.
-            # Backup keeps the time it was last reported and so becomes unknown, which goes on pausing.
-            told = SUPPLY.get(self.inputs(STATUS, 1, 'inverter_status')[0])
-            if told:
-                self.supply = PowerSupplyReading(told, now)
-            elif self.supply is not None and self.supply.mode == 'grid':
-                self.supply = replace(self.supply, sample=now)
         look, values = self.battery(), self._powers()
         values = {key: values.get(key) for key in keys}
         battery = dict(zip(BatteryDriver.measurement_keys, (look.soc, look.watts, look.watts)))
@@ -367,6 +397,8 @@ class IngeteamModbus(BatteryDriver):
         # When a setting was last written, and how often again because the device showed an earlier one.
         self.written_at = None
         self.repeats = 0
+        # Whether the web interface has been compared with Modbus since the takeover or the start.
+        self.compared = False
         # When the charging current was last written.
         self.current_at = 0
         # Until when discharging stays blocked because the battery has exceeded a power limit.
@@ -392,13 +424,21 @@ class IngeteamModbus(BatteryDriver):
         self.client.close()
 
     def _read(self, states, now):
-        look, measurements = self.connection.read(self.powers, now)
+        connection = self.connection
+        connection.diagnostics['failure'] = None
+        connection.problems.clear()
+        connection.identity()
+        connection.report_supply(now)
+        try:
+            look, measurements = connection.read(self.powers, now)
+        except OSError as error:
+            return supply_alone(self, error, connection.supply, now)
         self._watch(look)
         self._confirm(now)
         stamp = now if look.watts is not None else None
         charge, discharge = (None, None) if stamp is None else (max(0, look.watts), max(0, 0-look.watts))
         return BatteryReading(look.soc, charge, discharge, now if look.soc is not None else None, stamp, stamp,
-                              measurements, power_supply=self.connection.supply)
+                              measurements, power_supply=connection.supply)
 
     # Watching the effect
 
@@ -409,8 +449,10 @@ class IngeteamModbus(BatteryDriver):
 
     def _watch(self, look):
         """Note since when the battery goes on charging or discharging beyond a limit of this plugin."""
+        if None in (look.soc, look.watts):
+            return  # That does not tell whether it does.
         beyond = False
-        if self.limits_held and None not in (look.soc, look.watts):
+        if self.limits_held:
             amps, lowest = self._limited(CURRENT), self._limited(LOWEST)
             beyond = (amps is not None and look.watts > (amps+1)*look.volts+MARGIN_W
                       # Down to that state of charge the battery goes on; peak shaving passes the block.
@@ -445,7 +487,7 @@ class IngeteamModbus(BatteryDriver):
             return
         sent = dict(self.sent)
         try:
-            shown = self.connection.levels(min(SETTINGS_MAX_AGE_S, settled))
+            shown = self._shown(min(SETTINGS_MAX_AGE_S, settled))
             late = {address: sent[address] for address, word in shown.items() if word != sent[address]
                     and (self.inherited or word in self.ours[address]
                          or word == self.held_settings.get(SETTINGS[address]))}
@@ -469,7 +511,7 @@ class IngeteamModbus(BatteryDriver):
         if self._returned():
             for values in self.ours.values():
                 values.clear()
-            self.inherited = False
+            self.inherited = self.compared = False
             self.hold_limits(False)
 
     def _note(self, failing, now):
@@ -480,8 +522,19 @@ class IngeteamModbus(BatteryDriver):
                            scope=getattr(self, 'diagnostic_scope', 'plugin/battery')+'/readback',
                            include_partial=False, failure_code='plugin_operation_failed', now=now, brief=False)
 
-    def _own_settings(self, max_age=SETTINGS_MAX_AGE_S):
-        """The settings of the user: the remembered ones, else those the device shows."""
+    def _shown(self, max_age):
+        """The settings the device shows; an answer that cannot be true is none."""
+        words = self.connection.levels(max_age)
+        if any(words[address] not in values for address, values in RANGES.items()):
+            self.connection.unread('battery_settings', MODE, MODE_COUNT)
+        return words
+
+    def _own_settings(self, max_age, release=False):
+        """The settings of the user: the remembered ones, else those the device shows.
+
+        A value that neither the user had before nor this plugin has set belongs to somebody else: it stays, and
+        control ends if it replaces a limit.
+        """
         own = self.connection.levels(max_age) if self.limits_held is False else {
             address: self.held_settings.get(name) for address, name in SETTINGS.items()}
         # Without a usable mark the device may show values of this plugin: they must not become the user's.
@@ -490,9 +543,31 @@ class IngeteamModbus(BatteryDriver):
                                  'battery_settings_invalid')
         if self.limits_held is False:
             self.sent = dict(own)
-        elif not self.sent and not any(self.ours.values()):
+            return own
+        if not self.sent and not any(self.ours.values()):
             self.inherited = True
+        foreign = {address: word for address, word in self._shown(max_age).items()
+                   if self._foreign(address, word, own[address])}
+        if foreign:
+            limited = [address for address in foreign if self.sent.get(address, own[address]) != own[address]]
+            if LOWEST in foreign and RESUME not in foreign:
+                # The other level still is that of the block; the inverter wants a distance between the two.
+                own[RESUME] = min(100, foreign[LOWEST]+own[RESUME]-own[LOWEST])
+            own.update(foreign)
+            self.sent.update(foreign)
+            self.written_at = self.written_at or monotonic()  # From then on it is compared, also after a restart.
+            self.hold_limits(True, {SETTINGS[address]: word for address, word in own.items()})
+            if limited and not release:
+                self.connection.fail('battery_settings', limited[0], 'Something else changes the settings',
+                                     'forcible_foreign')
         return own
+
+    def _foreign(self, address, word, own):
+        """Whether a value shown by the device was set neither by the user before nor by this plugin."""
+        if word in self.ours[address] or word in (own, self.sent.get(address)):
+            return False
+        # From before a restart it may have been any current up to the user's own, or the block.
+        return not self.inherited or (word > own if address == CURRENT else word != max(own, BLOCKED[address]))
 
     def _write(self, words):
         """Write settings; without an acknowledgement they are unknown and written again by the next command."""
@@ -500,7 +575,8 @@ class IngeteamModbus(BatteryDriver):
         self.written_at = monotonic()
         if CURRENT in words:
             self.current_at = self.written_at
-        for address, word in words.items():
+        new = {address: word for address, word in words.items() if word not in self.ours[address]}
+        for address, word in new.items():
             self.ours[address].add(word)
         delivered = True
         try:
@@ -509,6 +585,8 @@ class IngeteamModbus(BatteryDriver):
             delivered = error.delivered
             if not delivered:
                 self.sent.update({address: word for address, word in before.items() if word is not None})
+                for address, word in new.items():
+                    self.ours[address].discard(word)
             raise
         finally:
             if delivered:
@@ -522,10 +600,18 @@ class IngeteamModbus(BatteryDriver):
         """The battery in this control cycle."""
         look = self.connection.look
         if look is None or monotonic()-look.at >= SAMPLE_MAX_AGE_S:
+            self.connection.status()
             look = self.connection.battery()
         if None in (look.soc, look.watts):
             self.connection.fail('battery', BATTERY[0], 'No state of the battery', 'telemetry_missing', BATTERY[1])
+        if self.connection.fault:
+            self.connection.fail('inverter_status', STATUS, 'The inverter reports a fault', 'storage_fault')
         return look
+
+    def _check_series(self):
+        self.connection.identity()
+        if self.connection.old:
+            self.connection.fail('identity', CLOCK, 'The series without M is only read', 'read_only_device')
 
     def _discharge_blocked(self, watts, look):
         """Whether to block discharging, of which ``watts`` are allowed."""
@@ -555,29 +641,30 @@ class IngeteamModbus(BatteryDriver):
     def _apply(self, command, states):
         if command.mode == 'grid_charge':
             raise GridChargeUnavailable('Charging from the grid is not offered')
-        connection = self.connection
-        connection.identity()
-        if connection.old:
-            connection.fail('identity', CLOCK, 'The series without M is only read', 'read_only_device')
+        self._check_series()
         look = self._look()
         blocked = self._discharge_blocked(
             0 if command.mode == 'block_discharge' else floor(command.discharge_w), look)
         limited = command.charge_w < self.highest[0]-FLOW_W
-        # A takeover must not rely on settings of up to a minute ago: the user may have changed them since.
-        max_age = SAMPLE_MAX_AGE_S if self.limits_held is False and (blocked or limited) else SETTINGS_MAX_AGE_S
-        self.peak_shaving = connection.check_mode(max_age)
-        own = self._own_settings(max_age)
-        words = dict(own)
-        if limited:
-            words[CURRENT] = self._amps(command.charge_w, own[CURRENT], look)
-        if blocked:
-            words.update({address: max(own[address], level) for address, level in BLOCKED.items()})
         repeat = self._exceeded(REPEAT_S) and not self.repeated
-        self._send({address: word for address, word in words.items()
-                    if word != self.sent.get(address) or repeat and word != own[address]}, own)
+        # No write relies on settings of up to a minute ago: the user or another control may have changed them since.
+        for max_age in SETTINGS_MAX_AGE_S, SAMPLE_MAX_AGE_S:
+            self.peak_shaving = self.connection.check_mode(max_age)
+            own = self._own_settings(max_age)
+            words = dict(own)
+            if limited:
+                words[CURRENT] = self._amps(command.charge_w, own[CURRENT], look)
+            if blocked:
+                words.update({address: max(own[address], level) for address, level in BLOCKED.items()})
+            words = {address: word for address, word in words.items()
+                     if word != self.sent.get(address) or repeat and word != own[address]}
+            if not words:
+                break
+        self._send(words, own)
         self.repeated = self.repeated or repeat
         if self._exceeded(EFFECT_S):
-            connection.fail('battery_settings', BATTERY[0]+POWER, 'The battery passes the limit', 'readback_mismatch')
+            self.connection.fail('battery_settings', BATTERY[0]+POWER, 'The battery passes the limit',
+                                 'readback_mismatch')
 
     def _send(self, words, own):
         """Write what is new, both levels together, after the user's settings are remembered."""
@@ -586,24 +673,29 @@ class IngeteamModbus(BatteryDriver):
         if words.keys() & BLOCKED.keys():
             words = {address: words.get(address, self.sent.get(address)) for address in SETTINGS
                      if address in words or address in BLOCKED}
-        if self.limits_held is False:
-            self.connection.check_web(own)
-        else:
-            self.connection.check_mode(SAMPLE_MAX_AGE_S)
+        self._compare_web()
         self.hold_limits(True, {SETTINGS[address]: word for address, word in own.items()})
         self.repeats = 0
         self._write(words)
+
+    def _compare_web(self):
+        if not self.compared:
+            self.connection.check_web(self.connection.levels(SAMPLE_MAX_AGE_S))
+            self.compared = True
 
     @plugin_operation('release')
     def _release(self, states):
         """Back to the user's settings; without a command of this plugin nothing is written."""
         if self.limits_held is False or self._returned():
             return
-        self.connection.identity()
-        own = self._own_settings()
-        self.repeats = 0
+        self._check_series()
+        own = self._own_settings(SAMPLE_MAX_AGE_S, release=True)
         # Not skipped because the device shows them already: it may show old values.
-        self._write({address: word for address, word in own.items() if self.sent.get(address) != word})
+        words = {address: word for address, word in own.items() if self.sent.get(address) != word}
+        if words:
+            self._compare_web()
+            self.repeats = 0
+            self._write(words)
 
 
 PLUGINS = (IngeteamModbus,)
