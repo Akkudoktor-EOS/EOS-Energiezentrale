@@ -494,7 +494,7 @@ class Storages(SubentryCase):
     async def test_a_storage_is_chosen_by_its_maker_and_an_inverter_by_plain_names(self):
         form = await self.flow('storage').async_step_user()
         self.assertEqual([(row['value'], row['label']) for row in fields(form, 'maker').config['options']], [
-            ('deye', 'Deye'), ('fronius', 'Fronius'), ('huawei', 'Huawei'), ('sma', 'SMA'),
+            ('deye', 'Deye'), ('fronius', 'Fronius'), ('huawei', 'Huawei'), ('marstek', 'Marstek'), ('sma', 'SMA'),
             ('solaredge', 'SolarEdge'), ('victron', 'Victron'), ('other', 'Anderer Hersteller (über Home Assistant)')])
         self.assertEqual(form_fields(form)['maker'][0].default(), 'other')
         form = await self.flow('inverter').async_step_user()
@@ -638,6 +638,33 @@ class Storages(SubentryCase):
                 stored = saved['data']['parameters']
                 self.assertEqual((stored['host'], stored['remote_control'], stored['grid_charge_supported']),
                                  ('sma.local', enabled, grid))
+
+    async def test_the_control_of_a_marstek_storage_asks_for_its_powers_and_eos_plans_with_them(self):
+        powers = {'battery_max_charge_w': 2200, 'battery_max_discharge_w': 800}
+        page = {'name': 'Keller', 'capacity_kwh': 5.12, 'host': '192.0.2.10'}
+        with patch('socket.create_connection'):
+            flow = self.flow('storage')
+            flow.quick = True
+            await flow.async_step_user({'maker': 'marstek'})
+            form = await flow.async_step_quick(page)
+            self.assertEqual(form['errors'], {'device_model': 'pick_choice'})
+            form = await flow.async_step_quick({**page, 'device_model': 'venus_d', 'control': 'control'})
+            self.assertEqual((form['step_id'], list(form_fields(form))), ('control_remote', [*powers, 'grid_charge_supported']))
+            self.assertEqual([suggested(form_fields(form)[key][0]) for key in powers], [None, None])
+            for key in powers:
+                for wrong, error in ((None, 'enter_number'), (2500, 'value_rejected')):
+                    form = await flow.async_step_control_remote({**powers, key: wrong})
+                    self.assertEqual(form['errors'], {key: error})
+            created = (await flow.async_step_control_remote(powers))['data']
+            self.assertEqual((created['charge_w'], created['discharge_w']), (2200, 800))
+            self.assertEqual({key: created['parameters'][key] for key in ('remote_control', 'grid_charge_supported')},
+                             {'remote_control': True, 'grid_charge_supported': False})
+            # Only shown, no power is asked.
+            flow = self.flow('storage')
+            flow.quick = True
+            await flow.async_step_user({'maker': 'marstek'})
+            result = await flow.async_step_quick({**page, 'host': '192.0.2.11', 'device_model': 'venus_e3', 'control': 'observe'})
+        self.assertEqual((result['type'], result['data']['parameters']['remote_control']), ('create_entry', False))
 
     def sma_entry(self, host, name='SMA'):
         self.device('sma', name, ('sensor', f'{name.lower()}_soc', 'battery', '%'))

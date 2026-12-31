@@ -609,6 +609,12 @@ Modbus TCP. Beim Speicher kann sie optional Laden und Entladen begrenzen und, ge
 erlaubt, aus dem Netz laden (kurz an einem Sunny Tripower Smart Energy geprüft).
 [Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#sma-über-modbus-tcp).
 
+Für die Steckerspeicher **Marstek Venus E, C, D und A** gibt es eine lokale Anbindung per Modbus TCP
+(Netzwerkkabel oder RS485-Gateway). Sie kann optional Laden und Entladen begrenzen und, getrennt
+erlaubt, aus dem Netz laden; mehr als die eingetragene Leistung, etwa 800 W, stellt sie nie ein
+(bisher nur mit einem Emulator geprüft).
+[Voraussetzungen, Leistungsgrenze und Steuerung](../PLUGINS.md#marstek-venus-über-modbus-tcp).
+
 Speicher-/Wechselrichter und Wallboxen werden über versionierte Interfaces und lokale,
 dynamisch erkannte Plugins angebunden. Fronius und NRGkick sind eigene Plugins;
 zusätzlich gibt es für beide Gerätearten **Generic Home Assistant**. Plugin-Name,

@@ -16,6 +16,7 @@ wird die Tabelle angepasst.
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
+| Marstek Venus / Modbus TCP | `marstek_modbus` | Emulator | Hardwaretest steht aus |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
 | OCPP 1.6J – direct connection | `ocpp` | Emulator | Kein Hardwaretest dokumentiert |
@@ -812,6 +813,133 @@ Steuerung stammen aus Projekten wie evcc und Nutzerberichten, nicht aus einer SM
 Implementierung ist mit einem lokalen Geräteemulator geprüft. An einem Sunny Tripower Smart
 Energy (STP10.0-3SE-40) wurden Messwerte, Entladesperre, Entladegrenze, Netzladen und Freigabe
 jeweils kurz geprüft. Ein Dauerbetrieb und die anderen Bauarten stehen aus.
+
+## Marstek Venus über Modbus TCP
+
+Das Plugin `marstek_modbus` liest die Steckerspeicher Marstek Venus E, C, D und A direkt vom Gerät.
+Auf Wunsch begrenzt es Laden und Entladen und lädt, getrennt erlaubt, aus dem Netz. Ab Werk ist
+beides aus, dann schreibt es keine Register.
+
+**Stand:** Bisher nur mit einem Geräteemulator geprüft, noch an keinem echten Gerät. Die Steuerung
+erst einschalten, wenn Ladestand und Leistung mit der Anzeige der Marstek-App übereinstimmen.
+
+| Modell in der Einrichtung | Anschluss | Höchste Leistung, die das Plugin annimmt |
+| --- | --- | --- |
+| Venus E, Generation 3 | Netzwerkkabel, nicht WLAN | 2500 W |
+| Venus E, Generation 1 oder 2, und Venus C | RS485 über ein Gateway auf Modbus TCP, 115200 Baud, 8N1 | 2500 W |
+| Venus D | Netzwerkkabel, nicht WLAN | 2200 W |
+| Venus A | Netzwerkkabel, nicht WLAN | 1200 W |
+
+Nicht dabei sind Venus E Max, Jupiter, B2500 und Geräte, die nur die lokale UDP-Schnittstelle haben.
+Meldet das Gerät eine andere Kennung als das gewählte Modell, liest und schreibt das Plugin nichts.
+
+**Vorbereitung**
+
+- In der Marstek-App den Betriebsmodus **Eigenverbrauch** einstellen, Zeitpläne, KI- und
+  Handelsmodus ausschalten.
+- Der Speicher nimmt nur **eine** Modbus-Verbindung an. Andere Programme und Integrationen, die ihn
+  über Modbus abfragen, vorher beenden. Die lokale UDP-Schnittstelle laut Marstek nicht gleichzeitig nutzen.
+- Der Speicher misst weder Netz noch Haus. Dafür den eigenen Netzzähler angeben.
+
+**Einstellungen**
+
+| Feld | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Speichers oder des Gateways. |
+| `device_model` | Modell, siehe oben. Pflichtfeld. |
+| `port` | Modbus-TCP-Port, Vorgabe 502. |
+| `unit_id` | Modbus-Adresse des Speichers, Vorgabe 1. |
+| `remote_control` | Steuerung erlauben, Vorgabe aus. |
+| `battery_max_charge_w`, `battery_max_discharge_w` | Größte Lade- und Entladeleistung, Pflicht für die Steuerung, ohne Vorgabe. EOS plant mit diesen Werten. |
+| `grid_charge_supported` | Nur mit `remote_control`: Laden aus dem Netz erlauben, Vorgabe aus. |
+
+**Messwerte** (alle mit Funktion 03)
+
+| Wert | Venus E Gen 3 | Venus E Gen 1/2, Venus C | Venus D, Venus A |
+| --- | --- | --- | --- |
+| Ladestand | 34002 | 32104 | 32104 |
+| AC-Leistung (positiv = Abgabe) | 30006 | 32202 | 30006 |
+| PV-Eingänge | – | – | 30037–30040 |
+
+Die Akkuleistung ist die AC-Leistung, bei Venus D und A die AC-Leistung minus der PV-Leistung der
+eigenen Eingänge. Diese beiden liefern zusätzlich PV- und AC-Leistung.
+
+**Leistungsgrenze (800 W)**
+
+Die Entladegrenze im Gerät ist zugleich die Leistungsklasse, die in der Marstek-App gewählt wird, an
+einer Steckdose meist 800 W. Das Plugin hebt sie nie an:
+
+- Es stellt nie mehr ein, als eingetragen ist, auch nicht bei der Freigabe.
+- Steht im Gerät eine niedrigere Grenze als eingetragen, gilt die niedrigere. Mehr Leistung also
+  **zuerst in der App** wählen, dann hier eintragen.
+- Steht im Gerät eine Grenze von 0 W, etwa als Rest einer anderen Steuerung, hebt das Plugin sie mit dem
+  ersten Befehl auf, aber höchstens auf 800 W.
+- Fehlen die gespeicherten Angaben des Plugins, während seine Grenzen noch im Gerät stehen, stellt es
+  höchstens 800 W ein, oder so viel, wie das Gerät gerade als Grenze anzeigt.
+- **Venus D und A** zeigen ihre Grenzen nicht zuverlässig an. Dort zählt nur, was eingetragen ist.
+  Bitte genau den Wert aus der App eintragen. Das Plugin schreibt ihn einmal, sobald die Steuerung den
+  Speicher übernimmt. Nimmt der Speicher ihn nicht an, ändert es nichts und meldet `power_limits_invalid`.
+
+**Steuerung** (`remote_control`)
+
+Der Speicher regelt weiter selbst auf Eigenverbrauch, das Plugin setzt ihm nur Grenzen:
+
+| Befehl | Wirkung |
+| --- | --- |
+| Grenzen | Größte Ladeleistung (44002) und größte Entladeleistung (44003), auf 50 W abgerundet |
+| Entladen sperren | Entladen 0 W, Laden bleibt möglich |
+| Netzladen | Nur mit `grid_charge_supported`, siehe unten. Sonst sperrt die Steuerung stattdessen das Entladen und meldet das. |
+| Volle Leistung, Freigabe | Eigene Grenzen des Speichers. Danach schreibt das Plugin sie nur noch, wenn der Speicher sie nicht zeigt, siehe Bestätigung. |
+
+- **Wenig schreiben:** Der Speicher merkt sich die Grenzen dauerhaft; wie oft er das verträgt, sagt
+  Marstek nicht. Das Plugin schreibt nur Änderungen ab 100 W, senkt eine Grenze sofort und hebt sie
+  höchstens alle 5 Minuten an. Nach 100 Schreibvorgängen einer Grenze in
+  24 Stunden (gezählt ab dem Laden der Integration) hebt es sie nicht mehr an und senkt sie nur noch
+  auf 0 W, bis wieder Platz ist. Die Freigabe geht immer. Der Schreibmonitor zeigt die Zahl.
+- **Bei einem Ausfall bleibt die letzte Grenze im Speicher.** War das Entladen gesperrt, entlädt er
+  nicht, bis Home Assistant wieder läuft oder die Leistung in der App neu gewählt wird.
+- **Bestätigung:** Zeigt der Speicher eine Grenze nach 2 Minuten nicht an, schreibt das Plugin sie noch
+  bis zu dreimal und meldet dann `settings_unconfirmed`. Danach versucht es das bei eingeschalteter Steuerung
+  alle 6 Stunden, nach der Freigabe gar nicht mehr. Venus D und A zeigen die Grenzen nicht an; dort sendet
+  es die Freigabe nach 2 Minuten ein zweites Mal. Lassen sich die Grenzen nach der Freigabe eine halbe Stunde lang
+  nicht lesen, meldet es das ebenfalls.
+- **Abgelehnt:** Lehnt der Speicher eine höhere Grenze ab, versucht es das Plugin mit dem nächsten Befehl
+  wieder und dann immer seltener, bis zu jeder Minute.
+- **Wirkung:** Liegt die Akkuleistung 75 s lang mehr als 300 W über der Grenze, sendet das Plugin sie
+  noch einmal, nach 150 s meldet es `readback_mismatch`.
+- **Nur ein Regler:** Steht der Speicher nicht im Eigenverbrauch (`storage_mode`) oder steuert ihn
+  etwas anderes fern (`forcible_foreign`), schaltet sich die Steuerung ab. Geprüft wird jede Minute,
+  außerdem vor jedem Netzladen und währenddessen bei jedem Befehl.
+- **Venus D und A bei vollem Akku:** Ist das Entladen gesperrt, regelt der Speicher laut
+  Nutzerberichten seine eigenen PV-Eingänge ab.
+
+**Netzladen** (`grid_charge_supported`, ab Werk aus)
+
+- Das Plugin schaltet die Fernsteuerung ein (42000), setzt die Ladeleistung (42020) und startet das
+  Laden (42010). Am Ende stoppt es das Laden, stellt den Betriebsmodus Eigenverbrauch ein (43000) und
+  schaltet die Fernsteuerung aus. Zeigt der Speicher das nach 2 Minuten nicht an, wiederholt es das
+  bis zu dreimal.
+- Eine niedrigere Ladeleistung setzt es sofort, eine höhere erst ab 100 W Unterschied.
+- Beendet der Speicher das Laden selbst, startet das Plugin es bis zu dreimal nacheinander neu. Lädt er
+  trotz mehr als 300 W Vorgabe 180 s lang nicht (unter 95 % Ladestand), bricht es ab, hält den Ladestand und versucht es nach
+  15 Minuten erneut, höchstens dreimal nacheinander.
+- Lehnt der Speicher einen Schritt ab oder übernimmt er eine geänderte Ladeleistung auch nach drei
+  Wiederholungen nicht, hält das Plugin ebenfalls den Ladestand, statt sich abzuschalten.
+- **Achtung bei einem Ausfall:** Ein Zeitlimit ist nicht beschrieben. Manche Speicher beenden das Laden
+  nach Sekunden selbst, andere laden weiter. Fällt Home Assistant dabei aus, lädt der Speicher
+  womöglich weiter, bis er voll ist. Nach einem Neustart beendet es der erste Befehl oder die Freigabe.
+
+**Bekannte Eigenheiten der Firmware** (Nutzerberichte)
+
+- V150 antwortet etwa jede halbe Stunde rund eine Minute lang nicht. Die Steuerung kann dann kurz
+  pausieren und macht danach von selbst weiter.
+- V148 stellte die Leistungsklasse auf 2500 W zurück. Nach jedem Update die Leistung in der App prüfen.
+
+Quellen: Protokoll des baugleichen Speichers Duravolt (Venus E Gen 1/2), dazu
+[evcc](https://github.com/evcc-io/evcc),
+[marstek_venus_modbus](https://github.com/ViperRNMC/marstek_venus_modbus) und
+[marstek-modbus-suite](https://github.com/sphings79/marstek-modbus-suite) (alle MIT) sowie
+Nutzerberichte. Für Venus E Gen 3, D und A gibt es keine öffentliche Registerliste von Marstek.
 
 ## SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant
 

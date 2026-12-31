@@ -523,6 +523,11 @@ For **SMA** (hybrid, battery and PV inverters) there is a local connection over 
 discharging and, with separate permission, charge from the grid (checked briefly on a Sunny Tripower Smart Energy).
 [Requirements, measurements and control](../PLUGINS.md#sma-über-modbus-tcp).
 
+For the plug-in batteries **Marstek Venus E, C, D and A** there is a local connection over Modbus TCP (network cable or RS485 gateway). It can
+optionally limit charging and discharging and, with separate permission, charge from the grid; it never sets more than the power entered, e.g.
+800 W (only checked with an emulator so far).
+[Requirements, power limit and control](../PLUGINS.md#marstek-venus-über-modbus-tcp).
+
 Batteries, inverters and wallboxes are connected through versioned interfaces and local plugins that are detected dynamically. Fronius and NRGkick
 are plugins of their own; in addition there is **Generic Home Assistant** for both device types. Plugin name, capabilities (e.g. phase switching)
 and configuration fields come from the plugin.

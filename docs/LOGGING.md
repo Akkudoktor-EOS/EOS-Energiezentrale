@@ -247,8 +247,8 @@ nach einem Planwechsel), erscheint so nicht mehr sofort als Fehler.
 
 Verbietet der Zustand eines Speichers einen Befehl, wird nichts geschrieben und nicht
 wiederholt; `runtime` nennt die Ursache unter `details.reason` mit eigenem Hinweistext:
-`storage_mode` (Huawei: nicht „Eigenverbrauch maximieren“), `remote_block_unreadable`
-(Deye: Register 1100 liefert `0xFFFF`), `forcible_foreign` (fremde
+`storage_mode` (nicht im Modus für Eigenverbrauch: Huawei „Eigenverbrauch maximieren“,
+Marstek „Eigenverbrauch“), `remote_block_unreadable` (Deye: Register 1100 liefert `0xFFFF`), `forcible_foreign` (fremde
 erzwungene Ladung/Entladung), `telemetry_missing` (kein gültiger Akkuzustand),
 `device_identity` (anderes Gerät am Anschluss) oder `power_limits_invalid`. Lehnt der
 Speicher ein von EOS geplantes Netzladen ab, weil „Laden aus dem Netz“ im Wechselrichter
@@ -697,8 +697,8 @@ no longer appears as an error at once.
 
 If the state of a storage forbids a command, nothing is written and nothing is retried;
 `runtime` names the cause under `details.reason` with its own notice text: `storage_mode`
-(Huawei: not "Maximise self-consumption"), `remote_block_unreadable` (Deye: register 1100
-reads `0xFFFF`), `forcible_foreign` (a forced charge/discharge
+(not in the mode for self-consumption: Huawei "Maximise self-consumption", Marstek
+"Self-consumption"), `remote_block_unreadable` (Deye: register 1100 reads `0xFFFF`), `forcible_foreign` (a forced charge/discharge
 from elsewhere), `telemetry_missing` (no valid battery state), `device_identity` (another
 device at the connection) or `power_limits_invalid`. If the storage refuses a grid charge
 planned by EOS because "Charge from grid" is off in the inverter (`reason`
