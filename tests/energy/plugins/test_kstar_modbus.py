@@ -361,11 +361,11 @@ def test_limits_are_rounded_down_and_only_written_on_a_real_change():
         # 1 % are 50 W.
         assert sent(server, driver, BatteryCommand('limits', 5000, 2049)) == [(MAX_DISCHARGE, 40)]
         assert sent(server, driver, BatteryCommand('limits', 5000, 2200)) == []
-        assert sent(server, driver, BatteryCommand('limits', 1500, 2250)) == [(MAX_CHARGE, 30), (MAX_DISCHARGE, 45)]
+        assert sent(server, driver, BatteryCommand('limits', 1500, 2250)) == [(MAX_DISCHARGE, 45), (MAX_CHARGE, 30)]
         # Blocking and the own limit are never a small change.
         assert sent(server, driver, BatteryCommand('limits', 1500, 50)) == [(MAX_DISCHARGE, 1)]
         assert sent(server, driver, BatteryCommand('limits', 1500, 0)) == [(MAX_DISCHARGE, 0)]
-        assert sent(server, driver, FREE) == [(MAX_CHARGE, 100), (MAX_DISCHARGE, 100)]
+        assert sent(server, driver, FREE) == [(MAX_DISCHARGE, 100), (MAX_CHARGE, 100)]
 
 
 @pytest.mark.parametrize('command,count', [(FREE, 0), (BatteryCommand('limits', 5000, 1000), 1)])
@@ -393,7 +393,7 @@ def test_the_release_writes_the_former_limits_back_and_only_once():
         server.writes.clear()
         for _ in range(3):
             driver.release({})
-        assert server.writes == [(MAX_CHARGE, 100), (MAX_DISCHARGE, 70)]
+        assert server.writes == [(MAX_DISCHARGE, 70), (MAX_CHARGE, 100)]
         # The mark ends when the device has shown them for a while.
         advance(5)
         assert driver.limits_held is True
@@ -417,7 +417,7 @@ def test_after_a_restart_the_former_limits_are_still_known(enabled):
         again = restarted(driver, remote_control=enabled)
         if enabled:
             # Both are written once, as the device may show an old value; the full power is not given back first.
-            assert sent(server, again, BatteryCommand('limits', 5000, 2000)) == [(MAX_CHARGE, 90), (MAX_DISCHARGE, 40)]
+            assert sent(server, again, BatteryCommand('limits', 5000, 2000)) == [(MAX_DISCHARGE, 40), (MAX_CHARGE, 90)]
         again.release({})  # Also when control has been switched off in the options meanwhile.
         assert limits(server) == (90, 70)
         again.close()
@@ -646,18 +646,25 @@ def test_each_limit_has_its_own_repetitions():
 
 
 @pytest.mark.parametrize('code', [3, 'lost'])
-def test_a_refused_return_stays_open_and_is_made_up_for(code):
-    with controlled(solar=0) as (driver, server, advance):
+def test_a_refused_return_stays_open_and_does_not_hold_up_the_other_one(code):
+    with controlled(solar=0) as (driver, server, _):
         driver.apply(BatteryCommand('limits', 1000, 500), {})
-        server.refused[MAX_CHARGE] = code
-        for action in (lambda: driver.apply(FREE, {}), lambda: driver.release({})):
+        server.refused[MAX_DISCHARGE] = code
+        for action, after in ((lambda: driver.apply(FREE, {}), (20, 10)), (lambda: driver.release({}), (100, 10))):
             with pytest.raises(ModbusError):
                 action()
-            # The other one does not wait for it.
-            assert limits(server) == (20, 100) and driver.limits_held is True
+            assert limits(server) == after and driver.limits_held is True
         server.refused.clear()
         driver.release({})
         assert limits(server) == (100, 100)
+
+
+def test_discharging_is_blocked_although_the_device_refuses_the_charge_limit():
+    with controlled(solar=0) as (driver, server, _):
+        server.refused[MAX_CHARGE] = 3
+        with pytest.raises(ModbusError):
+            driver.apply(BatteryCommand('limits', 1000, 0), {})
+        assert limits(server) == (100, 0)
 
 
 def test_a_device_that_tells_no_serial_number_can_be_limited():
@@ -737,7 +744,7 @@ def test_a_limit_the_user_has_changed_just_before_a_command_is_the_one_given_bac
         advance(5)
         server.registers[MAX_CHARGE] = 40
         advance(5)
-        assert sent(server, driver, BatteryCommand('limits', 1000, 0))[0] == (MAX_CHARGE, 20)
+        assert sent(server, driver, BatteryCommand('limits', 1000, 0))[-1] == (MAX_CHARGE, 20)
         driver.release({})
         assert limits(server) == (40, 100)
 

@@ -229,7 +229,8 @@ class KstarConnection(ModbusDevice):
 
 class PowerLimits(KeptSettings):
     """The limits of the battery power in % of the rated one."""
-    SETTINGS={MAX_CHARGE:'max_charge_power',MAX_DISCHARGE:'max_discharge_power'}
+    # A command ends with the first refusal: the block of the discharge comes first.
+    SETTINGS={MAX_DISCHARGE:'max_discharge_power',MAX_CHARGE:'max_charge_power'}
     RANGES=dict.fromkeys(SETTINGS,range(101))
     BLOCKS={MAX_CHARGE:(0,),MAX_DISCHARGE:(0,)}
     STAGE='battery_limits'
