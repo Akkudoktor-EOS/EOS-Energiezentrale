@@ -662,6 +662,8 @@ def test_a_battery_that_names_no_limits_for_a_while_is_controlled_up_to_the_rate
         server.inputs.update({33067: 0, 33080: 1})
         driver.connection.sample = None
         assert refusal(driver, command) == 'power_limits_invalid'
+        # Control asks for this without expecting an error.
+        assert driver.grid_charge_available
 
 
 @pytest.mark.parametrize('inputs,limits', [
