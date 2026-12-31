@@ -895,6 +895,24 @@ def test_an_end_without_an_acknowledgement_after_a_restart_is_repeated(shown, an
         assert server.writes and {mode for mode, _ in modes(server)} == {0} and server.mode == 0
 
 
+@pytest.mark.parametrize('answer', ['dropped', 4])
+def test_a_charge_shown_late_after_a_restart_is_ended_even_after_a_failed_end_and_a_long_gap(answer):
+    with controlled(solar=0, house=2000) as (driver, server, advance):
+        driver.client.timeout = .05
+        driver.limits_held, driver.held_settings = True, {'mode_4': 4}
+        server.write(16, 0x7C, [4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFFFF & -4000, 0xFFFF])
+        shown, server.inputs[0x100] = server.inputs[0x100], 0
+        server.errors[16, 0x7C] = answer
+        with patch.object(server, 'balance'), pytest.raises(ModbusError):
+            driver.release({})
+        server.inputs[0x100] = shown
+        advance(plugin.DURATION_S + modbus_late.LATE_S, reads=False)
+        server.errors.clear()
+        assert server.battery == 4000
+        driver.release({})
+        assert server.battery == -2000
+
+
 def test_a_mode_left_behind_is_ended_however_often_that_fails_before():
     with controlled(solar=0, house=2000) as (driver, server, advance):
         driver.limits_held, driver.held_settings = True, {'mode_7': 7}
