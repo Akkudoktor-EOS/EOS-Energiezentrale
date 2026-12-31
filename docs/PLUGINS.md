@@ -120,9 +120,11 @@ kein Notstromnachweis.
 - **Victron GX direkt:** Register 826 (`/Ac/ActiveIn/Source`) liefert
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
-- **Growatt SPH:** Der Betriebszustand (Input 1000) meldet Netzbetrieb (5 und 6) oder Notstrom (7 und 8). Andere
-  Zustände wie Warten oder Störung sagen dazu nichts aus; dann gilt eine Netzmeldung weiter. Eine Notstrommeldung wird
-  nach zwei Minuten zu „unbekannt“; die Steuerung bleibt pausiert, bis das Gerät wieder Netzbetrieb meldet.
+- **Growatt SPH:** Der Betriebszustand (Input 1000) meldet Netzbetrieb (5 und 6) oder Notstrom (7 und 8). Beim Warten
+  (0) gilt eine Netzmeldung weiter, denn für Notstrom hat das Gerät eigene Zustände. Hinter einem Selbsttest, einer
+  Störung, einem Update oder einem unbekannten Zustand kann ein Netzausfall stecken: Dauern sie länger als zwei
+  Minuten, wird die letzte Meldung zu „unbekannt“, und die Steuerung pausiert, bis das Gerät wieder Netzbetrieb
+  meldet. Dasselbe gilt nach einer Notstrommeldung.
 - **Sungrow direkt über Modbus:** Der Betriebszustand (Register 13000) meldet Netzbetrieb
   (0x0000, 0x0040, 0x8200) oder Notstrom (0x1000, 0x0041). Andere Zustände wie Bereitschaft,
   Warnung, Störung oder externes EMS (auch beim Netzladen des Plugins) sagen dazu nichts aus; dann
@@ -598,11 +600,15 @@ Laden aus dem Netz); Grenzen für Laden und Entladen hat dort noch niemand damit
 
 **Die beiden Leistungen müssen stimmen:** Das Gerät nimmt nur Prozentwerte an, und das Plugin rechnet sie aus diesen
 Angaben aus. Sind sie zu klein eingetragen, lädt oder entlädt der Akku stärker als gewollt. Ab 20 % Abweichung
-(mindestens 300 W) schaltet sich die Steuerung nach gut 7 Minuten ab (`readback_mismatch`).
+(mindestens 300 W) schaltet sich die Steuerung nach rund 10 Minuten ab (`readback_mismatch`), bei einem Regeltakt von
+60 s nach etwa 16.
 
-Größe, Lade- und Entladeleistung des Akkus fragt die Einrichtung ab; das Plugin liest sie nicht vom Gerät. Einen
-Speicher aus der Home-Assistant-Integration `growatt_server` (Cloud) bietet die Einrichtung weiterhin als „Speicher
-über Home Assistant“ an. Für die direkte Verbindung in der Herstellerliste **Growatt SPH** wählen.
+Die Einrichtung fragt zuerst die Adresse und dann das Gerät, ob es den Netzanschluss misst. Fließt gerade Strom über
+den Zähler, passt er zum Hausverbrauch und hat das Haus noch keine Netzquelle, übernimmt sie ihn. Bei genau 0 W oder
+wenn das Gerät nicht antwortet, bitte **Misst den Netzanschluss** unter **Messwerte** selbst einschalten. Größe,
+Lade- und Entladeleistung des Akkus liest das Plugin nicht vom Gerät; danach fragt die Einrichtung. Einen
+Speicher aus der Home-Assistant-Integration `growatt_server` (Cloud) bietet sie weiterhin als „Speicher über Home
+Assistant“ an. Für die direkte Verbindung in der Herstellerliste **Growatt SPH** wählen.
 
 **Messwerte** (Input-Register)
 
@@ -638,8 +644,14 @@ Growatt kennt für den Eigenverbrauch keine Lade- und Entladegrenze, nur eine fe
 
 - Zwischen zwei Regeltakten bleibt die Akkuleistung fest. Schwankt der Verbrauch, fließt so lange der Rest aus dem
   Netz oder ins Netz. Ein kurzer Regeltakt verkleinert das.
-- Eine neue Vorgabe braucht mit den Pausen, die Growatt verlangt, 2 bis 5 Sekunden, die erste nach dem
-  Einschalten rund 10.
+- Jeder Befehl läuft gleich ab: Gerät und Voraussetzungen prüfen, Akkuleistung 0 und Dauer schreiben, beides
+  zurücklesen und erst dann die Fernsteuerung einschalten. Danach folgt die eigentliche Leistung. So wirkt weder eine
+  ältere Vorgabe noch eine ohne Ende. Mit den Pausen, die Growatt verlangt, dauert der erste Befehl rund 10 Sekunden,
+  ein späterer Beginn 7, eine Erneuerung 6 und eine geänderte Leistung 1 bis 2.
+- Zeigt das Gateway Einstellungen verspätet, wartet der erste Befehl so lange. Dauert das länger als 2 Minuten,
+  schaltet sich die Steuerung ab (`readback_mismatch`).
+- Bevor der Akku mit einer Ladegrenze aus PV lädt, muss das Gerät „Laden aus dem Netz“ (30410) als ausgeschaltet
+  zeigen. Bis dahin ruht der Akku, nach einem Neustart von Home Assistant bis zu 6 Minuten.
 - Prozentwerte rundet das Plugin ab: Eine Grenze unter 1 % der größten Leistung heißt Ruhe.
 - Änderungen unter 100 W warten bis zur nächsten Erneuerung (alle 2 Minuten). Eine kleinere Leistung beim Netzladen
   sendet das Plugin sofort.
@@ -648,16 +660,17 @@ Growatt kennt für den Eigenverbrauch keine Lade- und Entladegrenze, nur eine fe
   Nimmt das Gerät auch die Ruhe nicht an, schaltet sich die Steuerung ab.
 - Ob ein Befehl wirkt, prüft das Plugin an der Akkuleistung. Liegt sie 150 s lang außerhalb der Vorgabe, sendet es
   alles noch einmal, höchstens zweimal in einer Stunde; danach schaltet sich die Steuerung ab. Lädt der Akku beim
-  Netzladen 180 s lang nicht (unter 95 % Ladestand, Sollwert ab 300 W) oder entlädt er 150 s lang mit mehr als 300 W
-  (bei jedem Ladestand), gilt der Versuch als fehlgeschlagen: Die Steuerung hält dann den Ladestand und meldet das.
-  Ein neuer Versuch folgt nach 15 Minuten, nach drei Fehlschlägen in Folge erst nach dem Neuladen der Integration.
-- Ob eine andere Steuerung den Akku führt, prüft das Plugin vor jeder neuen Vorgabe und sonst alle 2 Minuten. Zeigt
-  das Gerät eine fremde Leistung oder Dauer, schreibt es nichts mehr und meldet `forcible_foreign`. Während eines
-  Befehls geht das erst 6 Minuten nach dem Start der Integration.
-- Alle 2 Minuten sieht das Plugin außerdem nach, ob das Gerät den Befehl noch hat. Einen verlorenen Befehl sendet es
-  erneut, beim dritten Mal innerhalb einer Stunde gibt es auf (`readback_mismatch`). Dasselbe gilt, wenn das Gerät die
-  Dauer nicht übernommen hat und der Befehl kein Ende hätte. Antwortet das Gateway nur mit Nullen, fragt es noch
-  einmal nach und glaubt der Antwort nur, wenn das Gerät auch die Fassung der Fernsteuerung (30099) nennt.
+  Netzladen 180 s lang nicht (unter 95 % Ladestand) oder entlädt er 150 s lang mit mehr als 300 W (bei jedem
+  Ladestand), gilt der Versuch als fehlgeschlagen: Die Steuerung hält dann den Ladestand und meldet das. Als Laden
+  zählt eine Leistung ab 100 W, bei kleineren Vorgaben ab der halben. Ein neuer Versuch folgt nach 15 Minuten, nach drei
+  Fehlschlägen in Folge mit mehr als 300 W erst nach dem Neuladen der Integration.
+- Ob eine andere Steuerung den Akku führt, prüft das Plugin vor jeder neuen Vorgabe, vor dem Beenden und sonst alle
+  2 Minuten. Zeigt das Gerät eine fremde Leistung oder Dauer, schreibt es nichts mehr und meldet `forcible_foreign`.
+  Während eines Befehls geht das erst 6 Minuten nach dem Start der Integration.
+- Alle 2 Minuten prüft das Plugin außerdem Seriennummer, Vorrangart und Zeitplan und ob das Gerät den Befehl noch hat.
+  Einen verlorenen Befehl sendet es erneut, beim dritten Mal innerhalb einer Stunde gibt es auf (`readback_mismatch`).
+  Antwortet das Gateway nur mit Nullen, fragt es noch einmal nach und glaubt der Antwort nur, wenn das Gerät auch die
+  Fassung der Fernsteuerung (30099) nennt.
 - **Störung:** Meldet der Wechselrichter eine Störung (Input 1000 = 3), sendet das Plugin keine Befehle; die Steuerung
   pausiert mit `storage_fault`. Freigeben geht weiterhin.
 - Einen eigenen Befehl erkennt es an der Dauer von 6 Minuten, etwa wenn das Gateway eine neue Adresse bekommen hat;
@@ -679,6 +692,8 @@ nicht vorgesehen.
 - Die beiden gespeicherten Schalter schreibt das Plugin nur bei Bedarf und **zusammen höchstens zehnmal in 24
   Stunden** (nach einem Neustart von Home Assistant zählt es neu). Laut einem Nutzer hält Growatts Kundendienst 5
   bis 10 Schreibvorgänge am Tag für unbedenklich; eine Zahl für die Lebensdauer nennt Growatt nicht.
+- Reißt beim Schreiben eines Schalters die Verbindung ab, sendet ihn das Plugin nicht von selbst ein zweites Mal. Ein
+  neuer Versuch mit dem nächsten Befehl zählt mit.
 - Das reicht für das Einschalten, mehrere Netzladungen und die Freigabe am Tag. Ist es ausgeschöpft, hält die
   Steuerung beim Netzladen den Ladestand. Eine Freigabe beendet dann nur den Befehl und bleibt unbestätigt, bis die
   Schalter wieder geschrieben werden dürfen; das Plugin holt es von selbst nach.
@@ -689,9 +704,9 @@ nicht vorgesehen.
   Freigabe zurück. War die Merkdatei nicht lesbar, ist er unbekannt: Dann stellt die Freigabe beide auf Growatts
   Vorgabe „aus“.
 - Dazu merkt es sich, von welchem Gerät die Werte sind (Prüfsumme der Seriennummer). Antwortet unter der Adresse
-  inzwischen ein anderes, schreibt die Freigabe dort nichts und bleibt unbestätigt (`device_identity`). Schaltet man
-  die Steuerung mit dem neuen Gerät ein, beginnt das Plugin dort von vorn; am alten Gerät dann bitte 30100 und 30410
-  selbst prüfen.
+  inzwischen ein anderes, schreibt die Freigabe dort nichts und bleibt unbestätigt (`device_identity`). Ebenso wartet
+  sie, solange das Gerät seine Seriennummer nicht nennt (`invalid_response`). Schaltet man die Steuerung mit dem neuen
+  Gerät ein, beginnt das Plugin dort von vorn; am alten Gerät dann bitte 30100 und 30410 selbst prüfen.
 - Die Freigabe gilt erst als bestätigt, wenn das Gerät die alten Werte zeigt. Zeigt es sie nach 6 Minuten nicht,
   schreibt das Plugin sie erneut, höchstens zweimal. Danach meldet es das nur noch: Vielleicht wurde ein Schalter
   inzwischen am Gerät geändert. Ein Gateway, das Werte verspätet zeigt, kann die Bestätigung um Minuten verzögern.

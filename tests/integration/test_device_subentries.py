@@ -11,6 +11,7 @@ from homeassistant.config_entries import ConfigSubentry
 from custom_components.eos_energiezentrale.bridge.configuration import ENTRY_VERSION, entry_options
 from custom_components.eos_energiezentrale.config_flow import ConfigFlow
 from custom_components.eos_energiezentrale.const import DOMAIN
+from custom_components.eos_energiezentrale.energy.control.devices import DeviceSite
 from custom_components.eos_energiezentrale.energy.control.settings import Configuration
 from custom_components.eos_energiezentrale.energy.sdk import BatteryNameplate
 from custom_components.eos_energiezentrale.flow import subentry_flows
@@ -18,8 +19,9 @@ from custom_components.eos_energiezentrale.flow.config_logging import configurat
 from custom_components.eos_energiezentrale.flow.device_pages import MODES
 from custom_components.eos_energiezentrale.flow.subentry_flows import ApplianceFlow, InverterFlow, StorageFlow, VehicleFlow
 from custom_components.eos_energiezentrale.flow.validation import validate_options
-from helpers.common import ROOT
+from helpers.common import NOW, ROOT
 from helpers.forms import browser_start, browser_view, form_fields, suggested
+from helpers.growatt_modbus import growatt
 from helpers.homeassistant import HomeAssistantCase
 from helpers.plugins import generic_wallbox
 
@@ -663,8 +665,12 @@ class Storages(SubentryCase):
         with patch('socket.create_connection'):
             flow = self.flow('storage', topology=None)
             form = await flow.async_step_user({'maker': 'growatt'})
-            self.assertEqual((form['step_id'], flow.data['plugin'], flow.data['topology']),
-                             ('basics', 'growatt_modbus', 'hybrid'))
+            self.assertEqual((form['step_id'], flow.data['plugin']), ('address', 'growatt_modbus'))
+            with patch.object(subentry_flows.REGISTRIES['battery']['growatt_modbus'].plugin_class, 'nameplate',
+                              side_effect=OSError('no answer')):
+                form = await flow.async_step_address({'host': '192.0.2.20'})
+            self.assertEqual((form['step_id'], flow.data['topology'], flow.data['grid_source']),
+                             ('basics', 'hybrid', False))
             await flow.async_step_basics({'name': 'Keller', 'capacity_kwh': 10, 'charge_kw': 3, 'discharge_kw': 3})
             result = await flow.async_step_measurements(
                 {'host': '192.0.2.20', 'inverter_values': {'grid_source': True}})
@@ -681,6 +687,39 @@ class Storages(SubentryCase):
         stored = saved['data']['parameters']
         self.assertEqual((saved['type'], stored['remote_control']), ('create_entry', True))
         self.assertEqual({key: stored[key] for key in powers}, powers)
+
+    async def test_the_first_setup_of_a_growatt_ends_with_the_powers_of_grid_and_house(self):
+        self.hass.config_entries.async_update_entry(self.entry, options={**self.entry.options, 'grid_entity': ''})
+        powers = {'max_charge_power_w': 3000, 'max_discharge_power_w': 3300}
+        for control in ('observe', 'control'):
+            with self.subTest(control=control), growatt(3000, 2000, 500, version=203) as (_, server):
+                flow = self.flow('storage', topology=None)
+                flow.quick = True
+                await flow.async_step_user({'maker': 'growatt'})
+                address = {'port': server.server_address[1], 'unit_id': 1}
+                form = await flow.async_step_address({'host': '127.0.0.1', 'advanced': address})
+                self.assertEqual((form['step_id'], form['errors'], flow.data['topology']), ('quick', {}, 'hybrid'))
+                result = await flow.async_step_quick({'name': 'Keller', 'capacity_kwh': 10, 'host': '127.0.0.1',
+                                                      'control': control, 'advanced': address})
+                if control == 'control':
+                    # Without the greatest powers nothing can be controlled, so their page is never left out.
+                    self.assertEqual((result['step_id'], result['errors']), ('control_remote', {}))
+                    for missing in powers:
+                        given = {key: value for key, value in powers.items() if key != missing}
+                        result = await flow.async_step_control_remote({**given, 'grid_charge_supported': False})
+                        self.assertEqual(result['errors'], {missing: 'enter_number'})
+                    result = await flow.async_step_control_remote({**powers, 'grid_charge_supported': False})
+                self.assertEqual(result['type'], 'create_entry', result.get('errors'))
+                self.assertIs(result['data']['parameters']['remote_control'], control == 'control')
+                site = DeviceSite(None, json.loads(flow.candidate(result['data'])['devices']))
+                server.tick(1)
+                try:
+                    values = site.read({}, NOW).measurements
+                finally:
+                    site.close()
+                self.assertEqual({key: item.value for key, item in values.items()},
+                                 {'solar': 3000, 'inverter_ac': 1000, 'grid': -500, 'house_total': 500})
+                self.assertFalse(server.writes)
 
     async def test_a_storage_that_is_only_read_is_checked_for_an_answer_as_well(self):
         with patch.object(subentry_flows, 'control_styles', return_value=()), \
