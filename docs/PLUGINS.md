@@ -511,7 +511,8 @@ Die Einrichtung fragt zuerst nach der Adresse und füllt die Größe des Akkus a
 - Zeigt das Gerät seit dem Verbinden als Netzleistung nur 0 W, gilt sie als fehlend: So sieht ein Gerät
   ohne Zähler aus.
 - Meldet das Gerät Inselbetrieb (10000 = 2), gilt das als Notstrom, bis es wieder Netzbetrieb meldet (1).
-  Bereitschaft (3) und Störung (4) sagen nichts über das Netz und ändern daran nichts.
+  Bereitschaft (3) und Störung (4) sagen nichts über das Netz und ändern daran nichts. Bei jedem anderen Wert, den Anker
+  nicht beschreibt, gilt der Netzstatus als unbekannt.
 - Eine Solarbank mit Firmware 1.0.3.13 meldet laut Anker Laden und Entladen falsch.
 
 **Steuerung** (`remote_control`)
@@ -528,8 +529,9 @@ auf Eigenverbrauch, oder er **ruht** mit 0 W.
 | Grenze dazwischen | Speicher regelt selbst, solange er die Grenze dabei höchstens um 100 W überschreitet, sonst ruht er |
 | Laden aus dem Netz | Nicht angeboten, siehe unten |
 
-- **Ruhen beginnt sofort, endet aber höchstens alle 10 Minuten,** und bei einer Sperre erst ab 200 W Überschuss
-  oder Bedarf. Wie oft der Speicher den Wechsel verträgt, sagt Anker nicht. Zieht eine Wolke
+- **Ruhen beginnt sofort.** Solange das Entladen begrenzt ist, endet es höchstens alle 10 Minuten, und bei einer Sperre
+  erst ab 200 W Überschuss oder Bedarf. Darf der Akku frei entladen, endet es sofort.
+  Wie oft der Speicher den Wechsel verträgt, sagt Anker nicht. Zieht eine Wolke
   durch, bleibt deshalb kurz PV-Überschuss ungenutzt. Bis zum nächsten Befehl kann der Akku auch bei gesperrtem
   Entladen kurz entladen.
 - **Solarbank mit eigenen PV-Eingängen:** Die 0 W gelten laut Anker für den Netzanschluss des Geräts. Der PV-Strom
@@ -541,11 +543,17 @@ auf Eigenverbrauch, oder er **ruht** mit 0 W.
   und meldet dann `settings_unconfirmed`. Danach versucht es das bei eingeschalteter Steuerung alle 6 Stunden,
   nach der Freigabe gar nicht mehr. Lässt sich die Einstellung nach der Freigabe eine halbe Stunde lang nicht lesen,
   meldet es das ebenfalls.
+- **Ende abgelehnt:** Lehnt der Speicher das Ende des Ruhens ab, obwohl er frei entladen dürfte, gilt der Befehl als
+  unbestätigt (`not_acknowledged`): Nach 30 Sekunden schaltet sich die Steuerung ab und versucht die Freigabe weiter.
 - **Wirkung:** Bleibt die Akkuleistung beim Ruhen 75 s lang über 300 W, sendet das Plugin den Befehl noch einmal,
   nach 150 s meldet es `readback_mismatch`. Eine mögliche Ursache ist der Reserve-Ladestand der App: Liegt der
   Ladestand darunter, lädt eine Solarbank von selbst mit voller Leistung aus dem Netz.
 - **Nur ein Regler:** Setzt etwas anderes eine Leistung oder wählt die App einen anderen Modus, schaltet sich die
-  Steuerung ab und lässt die fremde Einstellung stehen. Geprüft wird das vor jedem Befehl.
+  Steuerung ab und lässt die fremde Einstellung stehen, auch bei der Freigabe. Geprüft wird das vor jedem Befehl.
+- **Gemerkter Wert verloren:** Vor dem Ruhen merkt sich das Plugin die bisher eingestellte Leistung, denn der Speicher
+  zeigt sie danach noch eine Weile an. Fehlt sie nach einem Neustart und steht eine Leistung im Speicher, ist unklar, von
+  wem sie ist. Dann schreibt das Plugin nichts und meldet `not_acknowledged`, bis der Speicher 0 W oder einen anderen
+  Modus zeigt. Abhilfe: in der App den Eigenverbrauch wählen.
 
 **Bei einem Ausfall von Home Assistant**
 

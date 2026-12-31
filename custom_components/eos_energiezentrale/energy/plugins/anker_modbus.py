@@ -29,8 +29,8 @@ from ..sdk import (
 MODEL, MODEL_WORDS, IDENTITY_WORDS = 10090, 10, 22
 # Input registers: state of the plant (+0), PV (+2), AC (+6), battery (+8) and grid power (+12), state of charge (+14).
 PLANT, PLANT_WORDS, X1_PV, CAPACITY = 10000, 15, 10183, 10250
-FAULT = 4
-# States that say whether there is a grid; standby and a fault do not.
+STANDBY, FAULT = 3, 4
+# States that say whether there is a grid; standby and a fault do not. Others are not documented.
 SUPPLY = {1:'grid',2:'backup'}
 # Holding registers: clock (+0), work mode (+4) and the power in W of third-party control, output positive (+11).
 CLOCK, SETTINGS_WORDS, WORK_MODE, SETPOINT = 10060, 13, 10064, 10071
@@ -52,9 +52,10 @@ LOWEST_W, HIGHEST_W = 100, 15000
 STEP_W = 100
 # A resting storage regulates itself again only from this surplus or demand on, so that it does not swing around 0 W.
 MARGIN_W = 200
-# Whether the work mode wears out memory is not known: a rest is ended at most this often. It starts at once.
+# Whether the work mode wears out memory is not known: a rest is ended at most this often as long as the discharge is
+# limited. It starts at once.
 CHANGE_S = 600
-# Settings may be all 0, but so is an empty answer: that counts when it is seen this often in a row.
+# Settings may be all 0, but so is an empty answer: without a clock that counts when it is seen this often in a row.
 DOUBTS = 3
 # Until then a setting may still be shown as before. One that is not shown by then is written again, this often in a
 # row, then reported and, while control is on, written again only after LATE_S.
@@ -83,13 +84,12 @@ class AnkerConnection(ModbusDevice):
         self.own_pv=None
         self.controllable=False
         self.state=None
-        # A device without a meter shows 0 W for the grid all the time.
-        self.metered=False
+        # A device without a meter shows 0 W for the grid all the time, one without a clock no time.
+        self.metered=self.clocked=False
         self.empty=0
+        self.known=None
 
     def identify(self):
-        self.metered=False
-        self.empty=0
         try: words=self.inputs(MODEL,IDENTITY_WORDS,'identity')
         except ModbusError as error:
             if not refused(error): raise
@@ -101,6 +101,8 @@ class AnkerConnection(ModbusDevice):
             self.fail('identity',MODEL,'Expected an Anker SOLIX storage','device_identity',IDENTITY_WORDS)
         self.own_pv=None if self.x1 or code in DOCKS else code in PV_STORAGES
         self.controllable=self.x1 or code not in DOCKS
+        # What was seen of the same storage before goes on to count.
+        if words!=self.known: self.known,self.metered,self.clocked,self.empty=words,False,False,0
 
     def number(self,words,*,signed=True):
         """Two words in the order of the device as one value."""
@@ -136,8 +138,9 @@ class AnkerConnection(ModbusDevice):
     def settings(self):
         """The work mode and the power set for third-party control."""
         words=self.holdings(CLOCK,SETTINGS_WORDS,'settings')
+        self.clocked=self.clocked or any(words[:2])
         self.empty=0 if any(words) else self.empty+1
-        if 0<self.empty<DOUBTS: self.unread('settings',CLOCK,SETTINGS_WORDS)
+        if self.empty and (self.clocked or self.empty<DOUBTS): self.unread('settings',CLOCK,SETTINGS_WORDS)
         return words[WORK_MODE-CLOCK],self.number(words[SETPOINT-CLOCK:])
 
     def set_mode(self,mode):
@@ -186,8 +189,10 @@ class AnkerModbus(BatteryDriver):
         self.resting=False
         # When something was written last, when a rest was ended last, and when the settings were compared last.
         self.sent_at=self.ended_at=self.checked_at=None
-        # Whether control has given the storage back, so that a later change is the user's.
-        self.released=False
+        # Since when control has given the storage back, so that a later change is the user's.
+        self.released_at=None
+        # Whether the storage has shown 0 W since the power before was remembered.
+        self.shown=False
         # How often in a row the storage did not show the last command.
         self.repeats=0
         # Until when the end of a rest waits after a refusal, and how often in a row it was refused.
@@ -216,9 +221,12 @@ class AnkerModbus(BatteryDriver):
         charge,discharge,stamp=(None,)*3 if battery is None else (max(0,-battery),max(0,battery),now)
         # The grid told last goes on to count: a status that disappears would pause the control. Backup keeps the time
         # of its report; the pause for it lasts until the grid is reported again.
-        told=SUPPLY.get(self.connection.state)
+        state=self.connection.state
+        told=SUPPLY.get(state)
         if told or self.supply is not None and self.supply.mode=='grid':
             self.supply=PowerSupplyReading(told or 'grid',now)
+        if self.supply is not None and not told and state not in (STANDBY,FAULT):
+            self.supply=PowerSupplyReading('unknown',None)
         return BatteryReading(soc,charge,discharge,None if soc is None else now,stamp,stamp,
                               {key:Measurement(value,None if value is None else now)
                                for key,value in values.items() if key in self.measurement_keys},self.supply)
@@ -241,8 +249,9 @@ class AnkerModbus(BatteryDriver):
 
     def _watch(self,battery,solar):
         """Note since when the battery does not rest; a Solarbank goes on charging from its own PV inputs."""
-        moving=(self.resting and None not in (battery,solar)
-                and (battery>EFFECT_MARGIN_W or -battery>solar+EFFECT_MARGIN_W))
+        # A value that is missing says nothing about the battery.
+        if self.resting and (battery is None or solar is None and battery<-EFFECT_MARGIN_W): return
+        moving=self.resting and (battery>EFFECT_MARGIN_W or solar is not None and -battery>solar+EFFECT_MARGIN_W)
         if not moving: self.moving_since,self.repeated=None,False
         elif self.moving_since is None: self.moving_since=monotonic()
 
@@ -250,11 +259,19 @@ class AnkerModbus(BatteryDriver):
         return self.moving_since is not None and monotonic()-self.moving_since>=seconds
 
     def _driven_elsewhere(self,mode,power):
-        """The reason why the storage follows something else than this plugin and its self-consumption, or None."""
+        """The reason why the storage follows something else than this plugin and its self-consumption, or None.
+
+        'not_acknowledged': it may be this plugin or another control."""
         if mode==THIRD_PARTY:
-            # This plugin only ever sets 0 W; the power that was set before may still be shown.
-            ours=self.limits_held and abs(power) in (0,self.held_settings.get(SETTINGS[SETPOINT]))
-            return None if ours else 'forcible_foreign'
+            # This plugin only ever sets 0 W; until that is shown, the power that was set before may be.
+            if self.limits_held and not power:
+                self.shown=True
+                return None
+            if not self.limits_held or self.shown: return 'forcible_foreign'
+            before=self.held_settings.get(SETTINGS[SETPOINT])
+            # Without the remembered power it is not known whose power this is.
+            if before is None: return 'not_acknowledged'
+            return None if abs(power)==before else 'forcible_foreign'
         return None if mode==SELF_CONSUMPTION or self.connection.x1 and mode==SET_BY_APP else 'storage_mode'
 
     def _compare(self,mode,power,now):
@@ -266,7 +283,7 @@ class AnkerModbus(BatteryDriver):
             self.repeats=0
             if not self.resting: self._forget()
         # After the release only the few times: the user may have chosen that mode meanwhile.
-        elif self.repeats<REPEATS or not self.released and monotonic()-self.sent_at>=LATE_S:
+        elif self.repeats<REPEATS or self.released_at is None and monotonic()-self.sent_at>=LATE_S:
             self.repeats=min(self.repeats+1,REPEATS)
             self.resting=None
 
@@ -281,18 +298,20 @@ class AnkerModbus(BatteryDriver):
     def _confirm_release(self,now):
         """After the release: write it again if the storage does not show it, and clear the mark once it does."""
         clock=monotonic()
-        if (not self.released or not self.limits_held or self.sent_at is None or clock-self.sent_at<SETTLE_S
+        if (self.released_at is None or not self.limits_held or self.sent_at is None or clock-self.sent_at<SETTLE_S
                 or self.checked_at is not None and clock-self.checked_at<CHECK_S): return
         self.checked_at=clock
         try:
+            self._controllable()
             mode,power=self.connection.settings()
+            # So long after the release another power is not this plugin's, also if the one before is not known.
             if self._driven_elsewhere(mode,power): return self._forget()
             self._compare(mode,power,now)
             if self.resting is None: self._give_back()
         except OSError:
             # The measurements are complete; the settings are compared again later.
             self.connection.diagnostics['failure']=None
-            if clock-self.sent_at>=UNREAD_S: self._note(True,now)
+            if clock-self.released_at>=UNREAD_S: self._note(True,now)
 
     def _forget(self):
         """Nothing of this plugin is in the storage any more."""
@@ -317,7 +336,9 @@ class AnkerModbus(BatteryDriver):
         """Keep the battery at 0 W; ``power``: what is set for third-party control so far."""
         if self.resting: return
         connection=self.connection
-        if not self.limits_held: self.hold_limits(True,{SETTINGS[SETPOINT]:abs(power)})
+        if SETTINGS[SETPOINT] not in self.held_settings:
+            self.shown=False
+            self.hold_limits(True,{SETTINGS[SETPOINT]:abs(power)})
         self.sent_at,self.resting=monotonic(),None
         connection.set_mode(THIRD_PARTY)
         try: connection.stop()
@@ -339,46 +360,57 @@ class AnkerModbus(BatteryDriver):
         self.connection.set_mode(SELF_CONSUMPTION)
         self.resting,self.ended_at=False,self.sent_at
 
-    def _regulate_itself(self):
+    def _regulate_itself(self,command):
         now,(until,tries)=monotonic(),self.refusals
-        if self.resting is False or now<until: return
-        if self.resting and self.ended_at is not None and now-self.ended_at<CHANGE_S: return
+        if self.resting is False: return
+        # The control counts on a discharge it allows in full; with any other command the rest may go on for a while.
+        waits=command.mode=='block_discharge' or command.discharge_w<self.most[1]-STEP_W
+        if waits and (now<until or self.resting and self.ended_at is not None and now-self.ended_at<CHANGE_S): return
         try: self._give_back()
         except ModbusError as error:
             if not refused(error): raise
-            # The storage goes on resting: that is no failure of the control.
+            if not waits:
+                self.connection.fail(SETTINGS[WORK_MODE],WORK_MODE,'The storage does not end the rest',
+                                     'not_acknowledged')
             self.refusals=(now+min(REFUSED_MOST_S,tries*REFUSED_STEP_S),tries+1)
         else: self.refusals=(0,0)
 
+    def _controllable(self):
+        """Never write to a device that is only read, also when it now has the address of the storage."""
+        self.connection.identity()
+        if not self.connection.controllable:
+            self.connection.fail('identity',MODEL,'This device is only read','device_identity',IDENTITY_WORDS)
+
     @plugin_operation('apply')
     def _apply(self,command,states):
-        self.released=False
+        self.released_at=None
         if command.mode=='grid_charge': raise GridChargeUnavailable('Charging from the grid is not offered')
         connection=self.connection
-        connection.identity()
-        if not connection.controllable:
-            connection.fail('identity',MODEL,'This device is only read','device_identity',IDENTITY_WORDS)
+        self._controllable()
         if connection.state==FAULT:
             connection.fail('telemetry',PLANT,'The storage reports a fault','telemetry_missing')
         mode,power=connection.settings()
         reason=self._driven_elsewhere(mode,power)
-        if reason: connection.fail(SETTINGS[WORK_MODE],WORK_MODE,'The storage is driven by something else',reason)
+        if reason:
+            # Nothing of this plugin is left then, so the release must not touch the storage either.
+            if self.limits_held and reason!='not_acknowledged': self._forget()
+            connection.fail(SETTINGS[WORK_MODE],WORK_MODE,'The storage is driven by something else',reason)
         # A rest from before a restart is sent again, or ended.
         if self.limits_held and self.sent_at is None: self.resting=None
         self._compare(mode,power,None)
         if self._moves(EFFECT_S):
             connection.fail(SETTINGS[SETPOINT],SETPOINT,'The battery does not rest','readback_mismatch',2)
         if self._moves(REPEAT_S) and not self.repeated: self.resting,self.repeated=None,True
-        if self._fits(command): self._regulate_itself()
+        if self._fits(command): self._regulate_itself(command)
         else: self._rest(power)
 
     @plugin_operation('release')
     def _release(self,states):
         """Back to self-consumption; without a command of this plugin nothing is written."""
-        self.released=True
+        if self.released_at is None: self.released_at=monotonic()
         if self.limits_held is False or self.resting is False and self.sent_at is not None: return
         connection=self.connection
-        connection.identity()
+        self._controllable()
         mode,power=connection.settings()
         if self.limits_held is None:
             # The remembered marks cannot be read: whether the storage rests at a command of this plugin is not known.
@@ -386,7 +418,10 @@ class AnkerModbus(BatteryDriver):
                 connection.fail(SETTINGS[WORK_MODE],WORK_MODE,'Unknown who controls the storage','forcible_foreign')
             return self._forget()
         # Chosen in the app or taken over by another control meanwhile: that stays.
-        if self._driven_elsewhere(mode,power): return self._forget()
+        reason=self._driven_elsewhere(mode,power)
+        if reason=='not_acknowledged':
+            connection.fail(SETTINGS[WORK_MODE],WORK_MODE,'Not known who controls the storage',reason)
+        if reason: return self._forget()
         self._give_back()
 
 
