@@ -305,7 +305,7 @@ vehicle still waiting only releases its own wallbox. Failed releases stay visibl
 repeats it in every cycle until the devices confirm it.
 
 A switch turned off deliberately stays off. A control error also disables control permanently; it must be enabled explicitly to resume. A mere loss of connection is an exception:
-if a device cannot be reached (timeout, refused or aborted connection, or a Modbus gateway such as the Victron GX reports its target device as unreachable), the Energiezentrale
+if a device cannot be reached (timeout, refused or aborted connection, or a Modbus gateway such as the Victron GX reports its target device as unreachable, or a busy Sungrow WiNet-S keeps refusing everything or answers only with zeros), the Energiezentrale
 releases the devices as far as possible and pauses control (notice `control_resume`). Every minute it takes over the previously controlled areas again, and, as after turning control
 on by hand, only with valid measurements and EOS plan. If the failure lasts longer than 30 minutes, it turns control off permanently as with every other control error. If, however, a
 device answers with a rejection or a wrong confirmation, control is turned off immediately as before. If a Victron GX offers no ESS control, for example shortly after it
