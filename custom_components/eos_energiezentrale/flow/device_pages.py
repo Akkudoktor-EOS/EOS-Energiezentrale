@@ -258,8 +258,9 @@ def style_fields(factory, style):
 def asked_powers(factory):
     """Fields for the greatest powers of a storage that does not say them, by the key EOS plans with."""
     asked = {field.key for field in factory.configuration if field.default is None}
-    powers = {'charge_w': 'battery_charge_power', 'discharge_w': 'battery_discharge_power'}
-    return {key: field for key, field in powers.items() if field in asked}
+    return {key: field for key, field in (
+        ('charge_w', 'battery_max_charge_w'), ('charge_w', 'battery_charge_power'),
+        ('discharge_w', 'battery_max_discharge_w'), ('discharge_w', 'battery_discharge_power')) if field in asked}
 
 
 def power_layout(factory, values=None, suggestions=None):
