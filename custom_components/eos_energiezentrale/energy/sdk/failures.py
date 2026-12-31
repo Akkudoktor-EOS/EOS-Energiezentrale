@@ -97,6 +97,9 @@ _NETWORK_ERRNOS = frozenset(getattr(errno, name) for name in (
 GATEWAY_UNREACHABLE = frozenset({10, 11})
 
 
+# Exception 4 (device failure) is a refusal, unless a driver reports it as not acknowledged: that device, e.g. a Sungrow
+# WiNet-S, answers so by chance while it is busy, and has done nothing else for several attempts.
+DEVICE_FAILURE = 4
 # Modbus exceptions of a busy device: 5 acknowledge (still processing), 6 server device busy.
 DEVICE_BUSY = frozenset({5, 6})
 # Fixed causes of a failed device command shown with their own text; 'device_busy' stands for
@@ -133,8 +136,9 @@ def pauses_control(error):
 
 def connection_lost(error):
     """True when a device or service could not be reached: timeout, refused or dropped
-    connection, or a Modbus gateway that cannot reach its target device.
+    connection, a Modbus gateway that cannot reach its target device, or a device too busy to answer.
 
+    An empty answer to a reading (DeviceReadError with 'invalid_response') counts as too busy.
     A device that answered with a refusal or a wrong confirmation (other Modbus
     exceptions, readback mismatch, invalid response) or whose state forbids the command
     is not a connection loss, even if an earlier timeout is part of the exception context.
@@ -146,6 +150,10 @@ def connection_lost(error):
         if reason == 'connection_closed':
             return True
         if reason == 'rejected' and getattr(error, 'exception_code', None) in GATEWAY_UNREACHABLE:
+            return True
+        if reason == 'not_acknowledged' and getattr(error, 'exception_code', None) == DEVICE_FAILURE:
+            return True
+        if reason == 'invalid_response' and isinstance(error, DeviceReadError):
             return True
         if isinstance(reason, str) and reason in TRANSPORT_REASONS | DEVICE_STATE_REASONS:
             return False
