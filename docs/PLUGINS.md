@@ -889,28 +889,40 @@ Das Plugin nutzt den Passiv-Modus von SOFAR (0x1110 = 3). Darin regelt der Wechs
   Plugin nichts und meldet `storage_mode`. Steht er schon im Passiv-Modus, steuert ihn ein anderes Programm:
   Dann meldet es `forcible_foreign`.
 - Vor der ersten Änderung merkt sich das Plugin Betriebsart, Zeitlimit und die Werte des Passiv-Modus über einen
-  Neustart hinweg. Bei der Freigabe schreibt es sie zurück, zuerst die Betriebsart. Nimmt das Gerät die Werte des
-  Passiv-Modus außerhalb davon nicht an, bleiben die letzten stehen; sie wirken nur im Passiv-Modus.
-- Geschrieben wird nur bei Änderungen ab 100 W und beim Wechsel von oder auf 0 W. Ob der Wechselrichter diese
-  Einstellungen dauerhaft speichert und wie oft er das verträgt, sagt SOFAR nicht; der Schreibmonitor zählt sie mit.
-- Behält das Gerät einen bestätigten Befehl nicht, sendet ihn das Plugin erneut, beim dritten Mal innerhalb einer
-  Stunde gibt es auf (`forcible_foreign` oder `readback_mismatch`).
+  Neustart hinweg. Bei der Freigabe schreibt es sie zurück, zuerst die Betriebsart. Abgeschlossen ist sie erst, wenn
+  das Gerät die alten Werte wieder zeigt; bis dahin bleiben sie gemerkt und die Freigabe gilt als unbestätigt.
+  Nimmt das Gerät die Werte des Passiv-Modus außerhalb davon nicht an, bleiben die letzten stehen; sie wirken nur im
+  Passiv-Modus. War die Merkdatei nicht lesbar, sind die alten Werte unbekannt: Dann beendet die Freigabe nur den
+  Passiv-Modus und schaltet das Zeitlimit aus (SOFARs Werkseinstellung).
+- **Verspätete Anzeige:** Datenlogger zeigen eine Einstellung manchmal erst später. Es gilt deshalb zunächst, was der
+  Wechselrichter bestätigt hat. Zeigt er nach 90 s etwas anderes, sendet das Plugin den Befehl erneut, beim dritten
+  Mal innerhalb einer Stunde gibt es auf (`forcible_foreign` oder `readback_mismatch`). Antwortet der Logger nur mit
+  Nullen, fragt es noch einmal nach.
+- Lehnt das Gerät eine weitere Grenze ab, bleibt die bisherige und das Plugin versucht es nach 15 Minuten erneut. Eine
+  engere Grenze gilt trotzdem sofort. Lehnt es auch die ab, schaltet sich die Steuerung ab.
+- **Schreibzugriffe:** Ob der Wechselrichter diese Einstellungen dauerhaft speichert und wie oft er das verträgt, sagt
+  SOFAR nicht; der Schreibmonitor zählt sie mit. Änderungen unter 100 W schreibt das Plugin nicht, Änderungen unter
+  1000 W frühestens 5 Minuten nach der letzten; Sperren und Erlauben gilt sofort. In einem simulierten Tag mit zwölf
+  Sperrzeiten waren das 26 Schreibzugriffe. **In einer Speichergruppe folgt die Grenze jeder Wolke:** Dort waren es an
+  einem sehr wechselhaften Tag rund 440 bei 60 s Regeltakt und rund 1400 bei 10 s. In einer Gruppe daher einen langen
+  Regeltakt wählen.
 - Ob ein Befehl wirkt, prüft das Plugin an der Akkuleistung: Liegt sie 150 s ohne Unterbrechung mehr als 300 W
   außerhalb des Bereichs, meldet es `readback_mismatch`.
 
 **Netzladen**
 
 Zwei Nutzer berichten, dass ihr Gerät im Passiv-Modus nicht aus dem Netz geladen hat; eine Ursache ist nicht
-bekannt. Lädt der Akku 180 s lang nicht (unter 95 % Ladestand, Sollwert über 300 W), gilt der Versuch als
-fehlgeschlagen. Danach hält die Steuerung den Ladestand und meldet das. Das Plugin versucht es nach 15 Minuten
-erneut, nach drei Fehlschlägen in Folge erst nach dem Neuladen der Integration. Aus PV-Überschuss lädt der Akku
-beim Netzladen nicht schneller als der Sollwert; der Rest wird eingespeist.
+bekannt. Lädt der Akku 180 s lang nicht (unter 95 % Ladestand, Sollwert über 300 W) oder lehnt das Gerät den
+Befehl ab, gilt der Versuch als fehlgeschlagen. Danach hält die Steuerung den Ladestand und meldet das. Das Plugin
+versucht es nach 15 Minuten erneut, nach drei Fehlschlägen in Folge erst nach dem Neuladen der Integration. Aus
+PV-Überschuss lädt der Akku beim Netzladen nicht schneller als der Sollwert; der Rest wird eingespeist.
 
 **Ausfall von Home Assistant**
 
 - Das Plugin stellt ein Zeitlimit von 300 s ein (0x1184, ab Werk aus). Hört der Wechselrichter so lange nichts,
   geht er zurück in den Eigenverbrauch. Der Regeltakt lässt sich auf höchstens 120 s einstellen; das Zeitlimit
-  übersteht also auch einen ausgefallenen Takt.
+  übersteht also auch einen ausgefallenen Takt. Das Gerät zeigt nur die Einstellung, keinen laufenden Zähler: Das
+  Plugin prüft, dass sie stehen bleibt, aber nicht, ob das Gerät danach wirklich umschaltet.
 - **Auch reines Lesen kann das Zeitlimit zurücksetzen.** SOFAR schreibt, dass jede Kommunikation zählt. Das Zeitlimit
   hilft also, wenn Home Assistant oder das Netzwerk ausfällt, aber vermutlich nicht, solange noch ein Programm vom
   Wechselrichter liest. Dann bleibt der letzte Befehl stehen, bis die Steuerung zurückkommt oder am Gerät eine

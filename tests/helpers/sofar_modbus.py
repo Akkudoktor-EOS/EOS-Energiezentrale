@@ -11,6 +11,7 @@ from helpers.fronius_modbus import receive
 ON_GRID, OFF_GRID, SELF_CHARGING = 2, 3, 7
 SELF_USE, TIME_OF_USE, PASSIVE = 0, 1, 3
 MODE, TIMEOUT, WINDOW = 0x1110, 0x1184, 0x1187
+SIZES = {MODE: 1, TIMEOUT: 2, WINDOW: 6}
 # Registers of a made-up HYD 10KTL-3PH; the masks of PV, grid and battery are the examples of SOFAR's document.
 REGISTERS = {0x0404: ON_GRID, 0x0603: 0xFFFF, 0x0602: 0xFFFF, 0x0583: 0xFFFF, 0x06C1: 0x2000, 0x06C3: 0xFFFF,
              0x06ED: 100, 0x0604: 4000, 0x0608: 50, 0x104F: 50, 0x1050: 4000, MODE: SELF_USE}
@@ -42,6 +43,11 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.strict = self.deaf = False
         # Reading alone does not count as communication.
         self.writes_only = False
+        # Seconds until the data logger shows a setting; address -> number of answers that hold zeros only.
+        self.lag, self.zeros = 0, {}
+        self.clock, self.shown = 0, []
+        # Windows beyond this battery power (W) are refused.
+        self.ceiling = 20000
         # Most power the battery takes; a power that ignores the window (W, charging positive).
         self.takes, self.forced = 10000, None
         self.quiet = 0
@@ -55,11 +61,24 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         words = [self.registers.get(WINDOW + offset, 0) for offset in range(6)]
         return struct.unpack('>3i', struct.pack('>6H', *words))
 
+    def settings(self):
+        """The settings as the data logger shows them."""
+        late = [values for moment, values in self.shown if self.clock - moment < self.lag]
+        return late[0] if late else {}
+
+    def change(self, values):
+        """Change settings; until the lag is over, the former ones are shown."""
+        former = {key: self.registers.get(key, 0)
+                  for first, count in SIZES.items() for key in range(first, first + count)}
+        self.shown = [item for item in self.shown if self.clock - item[0] < self.lag] + [(self.clock, former)]
+        self.registers.update(values)
+
     def tick(self, seconds):
+        self.clock += seconds
         self.quiet += seconds
         limit = self.registers.get(TIMEOUT, 0)
         if self.registers[MODE] == PASSIVE and 0 < limit <= self.quiet:
-            self.registers[MODE] = SELF_USE
+            self.change({MODE: SELF_USE})
         self.balance()
 
     def balance(self):
@@ -77,15 +96,17 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         code = self.refused.get(address)
         if code is not None and code != 'lost':
             return code
-        if {MODE: 1, TIMEOUT: 2, WINDOW: 6}.get(address) != len(words):
+        if SIZES.get(address) != len(words):
             return 2
         _, least, greatest = struct.unpack('>3i', struct.pack('>6H', *words)) if address == WINDOW else (0, 0, 0)
         outside = address == WINDOW and self.registers[MODE] != PASSIVE
         if least > greatest or self.strict and outside:
             return 1
+        if max(-least, greatest) > self.ceiling:
+            return 3
         self.writes.append((address, *(words if address != WINDOW else (least, greatest))))
         if not (self.deaf and outside):
-            self.registers.update(enumerate(words, address))
+            self.change(dict(enumerate(words, address)))
         self.balance()
         return code
 
@@ -123,7 +144,11 @@ class Request(socketserver.BaseRequestHandler):
             return bytes([function | 128, code])
         if function == 16:
             return request[:5]
-        words = [server.registers.get(key, 0) for key in range(address, address + count)]
+        shown = {**server.registers, **server.settings()}
+        words = [shown.get(key, 0) for key in range(address, address + count)]
+        if server.zeros.get(address):
+            server.zeros[address] -= 1
+            words = [0] * count
         return bytes([function, count * 2]) + struct.pack(f'>{count}H', *words)
 
 
