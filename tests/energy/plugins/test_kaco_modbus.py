@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from functools import partial
 import logging
 from unittest.mock import patch
+from zlib import crc32
 
 import pytest
 
@@ -16,11 +17,13 @@ from custom_components.eos_energiezentrale.energy.sdk.failures import (
 )
 
 from helpers.common import NOW
-from helpers.kaco_modbus import CONTROL, GRID, LOWER, MODE, NAME, SECOND, STATE, UPPER, driver_for, kaco
+from helpers.kaco_modbus import CONTROL, GRID, LOWER, MODE, NAME, SECOND, STATE, UPPER, driver_for, kaco, text
 
 FREE, HOLD = BatteryCommand('limits', 9000, 9000), BatteryCommand('block_discharge', 9000, 9000)
 KEEP, REST = BatteryCommand('limits', 0, 9000), BatteryCommand('limits')
 OWN = {'lower_soc_limit': 1000, 'upper_soc_limit': 10000}
+# What control remembers: also which inverter these limits belong to.
+KEPT = {**OWN, 'device': crc32(b'10.0NH300000001')}
 MAX_AGE_S, SETTLE_S = plugin.SocLimits.MAX_AGE_S, plugin.SocLimits.SETTLE_S
 
 
@@ -44,6 +47,7 @@ def controlled(holdings=None, **options):
                 if command is not None:
                     driver.apply(command, {})
         driver.read({}, NOW)
+        server.clock = now
         yield driver, server, advance
 
 
@@ -152,14 +156,27 @@ def test_a_second_battery_without_a_voltage_is_no_proof_of_a_single_one(shown):
         server.fixed = {SECOND+register: shown.get(register, 0) for register in range(6)}
         other = restarted(driver, server)
         assert other.read({}, NOW).soc is None
-        for call in partial(other.apply, HOLD), other.release:
-            assert reason(call, {}) == 'telemetry_missing' and len(server.writes) == 1
+        assert reason(other.apply, HOLD, {}) == 'telemetry_missing' and len(server.writes) == 1
+        assert other.connection.diagnostics['failure']['stage'] == 'second_battery'
         # Without a second battery its registers may as well say that they are not available.
         server.second = None
         server.fixed = {SECOND: 0xFFFF, SECOND+1: 0x8000, SECOND+2: 0x8000, SECOND+4: 0xFC18, SECOND+5: 0xFFFF}
         assert other.read({}, NOW).soc == 50
         other.release({})
         assert server.holdings[LOWER] == 1000
+
+
+def test_a_rejected_register_is_no_proof_of_a_single_battery_once_there_was_a_sign_of_another():
+    with controlled() as (driver, server, advance):
+        server.fixed = {SECOND: 0, SECOND+5: 70}
+        assert driver.read({}, NOW).soc is None
+        server.errors[SECOND] = 2
+        for _ in range(3):
+            assert driver.read({}, NOW).soc is None and reason(driver.apply, HOLD, {}) == 'telemetry_missing'
+        server.fixed, server.second = {}, 70
+        server.errors.clear()
+        assert driver.read({}, NOW).soc == 60 and reason(driver.apply, HOLD, {}) == 'two_batteries'
+        assert not server.writes
 
 
 @pytest.mark.parametrize('house, options, measures', [
@@ -194,7 +211,7 @@ def test_a_direction_is_blocked_at_the_present_state_of_charge_and_given_back(co
         assert driver.power_limits({}) == (9000, 9000)
         advance(20, command)
         assert server.writes == writes
-        assert (driver.limits_held, dict(driver.held_settings)) == (bool(writes), OWN if writes else {})
+        assert (driver.limits_held, dict(driver.held_settings)) == (bool(writes), KEPT if writes else {})
         driver.release({})
         advance(SETTLE_S+60)
         assert (server.holdings[LOWER], server.holdings[UPPER]) == (1000, 10000)
@@ -283,7 +300,8 @@ def test_a_changed_operating_mode_is_noticed_and_the_limits_are_still_given_back
 def test_a_takeover_asks_for_the_mode_and_the_limits_anew():
     with controlled() as (driver, server, advance):
         advance(120, FREE)
-        assert max(server.requests.count(setting) for setting in ((3, UPPER, 2), (3, MODE, 1))) <= 3
+        assert max(server.requests.count(setting) for setting in (
+            (3, UPPER, 2), (3, MODE, 1), (4, STATE, 1))) <= 3
         server.holdings[MODE] = 4
         advance(plugin.SAMPLE_MAX_AGE_S)
         assert reason(driver.apply, HOLD, {}) == 'forcible_foreign' and not server.writes
@@ -345,7 +363,7 @@ def test_impossible_limits_are_nobodys(shown):
         advance(20, HOLD)
         server.fixed = shown
         advance(plugin.SAMPLE_MAX_AGE_S)
-        assert reason(driver.apply, FREE, {}) == 'invalid_response' and dict(driver.held_settings) == OWN
+        assert reason(driver.apply, FREE, {}) == 'invalid_response' and dict(driver.held_settings) == KEPT
         # Asked again at once, not only when they are out of date.
         server.fixed = {}
         driver.apply(FREE, {})
@@ -381,7 +399,7 @@ def test_an_own_limit_the_user_changes_beside_a_block_is_given_back_as_changed()
         server.holdings[LOWER] = 2000
         server.history[LOWER].append((server.now, 2000))
         advance(MAX_AGE_S+5, REST)
-        assert dict(driver.held_settings) == {**OWN, 'lower_soc_limit': 2000}
+        assert dict(driver.held_settings) == {**KEPT, 'lower_soc_limit': 2000}
         driver.release({})
         assert server.holdings[LOWER] == 2000
 
@@ -403,9 +421,10 @@ def test_an_inverter_with_a_fault_gets_no_new_command_but_its_limits_back(silent
         advance(10, HOLD)
         server.fixed = {STATE: plugin.FAULT}
         with pytest.raises(OSError) as failure:
-            advance(5, HOLD)
+            advance(MAX_AGE_S+5, HOLD)
         assert failure.value.reason == 'storage_fault' and pauses_control(failure.value)
         server.errors[STATE] = silent
+        advance(MAX_AGE_S)
         assert reason(driver.apply, KEEP, {}) == 'storage_fault'
         driver.release({})
         assert server.holdings[LOWER] == 1000
@@ -428,11 +447,27 @@ def test_an_inverter_that_may_tell_its_state_is_asked_again(told, code):
         if told:
             advance(5, HOLD)
         server.errors[STATE] = code
-        advance(5, HOLD)
+        advance(MAX_AGE_S+5, HOLD)
         server.errors.clear()
         server.fixed = {STATE: plugin.FAULT}
         with pytest.raises(OSError):
-            advance(5, HOLD)
+            advance(MAX_AGE_S+5, HOLD)
+
+
+@pytest.mark.parametrize('silent', ['zeros', 2, 4])
+def test_an_inverter_that_does_not_tell_its_state_any_more_gets_no_new_command_after_a_while(silent):
+    with controlled() as (driver, server, advance):
+        advance(10, HOLD)
+        server.errors[STATE] = silent
+        advance(plugin.STATE_MAX_AGE_S-20, HOLD)
+        driver.apply(REST, {})
+        assert len(server.writes) == 2
+        advance(30)
+        assert reason(driver.apply, KEEP, {}) == 'invalid_response' and len(server.writes) == 2
+        driver.release({})
+        assert server.holdings[LOWER] == 1000
+        server.errors.clear()
+        driver.apply(HOLD, {})
 
 
 def test_a_planned_grid_charge_is_refused_so_that_control_can_hold_the_charge():
@@ -459,6 +494,23 @@ def test_without_a_usable_state_nothing_is_written(fixed, cause):
         assert reason(driver.apply, HOLD, {}) == cause and not server.writes
 
 
+@pytest.mark.parametrize('fixed, cause', [({}, None), ({1621: 0xFFFF}, 'telemetry_missing')])
+def test_a_limit_comes_from_a_measurement_that_still_holds_after_all_checks(fixed, cause):
+    with controlled() as (driver, server, _):
+        device = driver.limits.device
+
+        def slow(since):
+            server.clock[0] += plugin.SAMPLE_MAX_AGE_S
+            server.soc, server.fixed = 80, fixed
+            return device(since)
+        with patch.object(driver.limits, 'device', side_effect=slow):
+            if cause is None:
+                driver.apply(HOLD, {})
+            else:
+                assert reason(driver.apply, HOLD, {}) == cause
+        assert server.writes == ([] if cause else [(LOWER, 8000)])
+
+
 def test_a_command_reads_old_measurements_again():
     with controlled() as (driver, server, advance):
         server.soc = 80
@@ -474,28 +526,100 @@ def test_after_a_restart_the_remembered_limits_are_given_back():
         advance(10, REST)
         other = restarted(driver, server)
         advance(20, HOLD, other)
-        assert dict(other.held_settings) == OWN and server.holdings[UPPER] == 10000
+        assert dict(other.held_settings) == KEPT and server.holdings[UPPER] == 10000
         other = restarted(other, server)
         other.release({})
         advance(SETTLE_S+60, driver=other)
         assert (server.holdings[LOWER], server.holdings[UPPER], other.limits_held) == (1000, 10000, False)
 
 
-def test_after_a_restart_an_inverter_with_two_batteries_keeps_its_limits_and_the_mark():
+@pytest.mark.parametrize('restart', [False, True])
+def test_another_inverter_at_the_same_address_keeps_its_own_limits(restart):
     with controlled() as (driver, server, advance):
         advance(10, HOLD)
+        server.serial = '10.0NH300000002'
+        server.holdings.update({LOWER: 2000, UPPER: 9000})
+        server.history = {LOWER: [(0, 2000)], UPPER: [(0, 9000)]}
+        server.writes.clear()
+        advance(MAX_AGE_S+5)
+        driver = restarted(driver, server) if restart else driver
+        for call in partial(driver.apply, HOLD), driver.release:
+            assert reason(call, {}) == 'device_identity' and driver.limits_held is True
+        advance(SETTLE_S, driver=driver)
+        driver.release({})
+        assert not server.writes and driver.limits_held is False
+
+
+def test_what_the_former_inverter_did_not_know_does_not_count_for_its_successor():
+    with controlled() as (driver, server, advance):
+        server.errors[SECOND] = server.errors[STATE] = 2
+        advance(10, HOLD)
+        driver.release({})
+        advance(SETTLE_S+MAX_AGE_S)
+        assert driver.limits_held is False
+        server.serial, server.fixed, server.second = '10.0NH300000002', {STATE: plugin.FAULT}, 70
+        server.errors.clear()
+        server.writes.clear()
+        advance(MAX_AGE_S+5)
+        assert reason(driver.apply, HOLD, {}) == 'invalid_response'
+        assert reason(driver.apply, HOLD, {}) == 'storage_fault'
+        server.fixed = {}
+        advance(MAX_AGE_S+5)
+        assert reason(driver.apply, HOLD, {}) == 'two_batteries' and not server.writes
+
+
+def test_what_the_former_inverter_had_does_not_count_for_its_successor():
+    with controlled() as (driver, server, advance):
+        advance(10, HOLD)
+        driver.release({})
+        advance(SETTLE_S+MAX_AGE_S)
         server.second = 70
-        other = restarted(driver, server)
-        assert reason(other.release, {}) == 'two_batteries'
-        assert len(server.writes) == 1 and other.limits_held is True
-        # Known to be this one: the block does not stay because a battery was added.
-        server.second = None
-        other = restarted(driver, server)
-        advance(10, KEEP, other)
-        server.second = 70
-        advance(5, driver=other)
-        other.release({})
-        assert (server.holdings[LOWER], server.holdings[UPPER]) == (1000, 10000)
+        advance(5)
+        assert reason(driver.apply, HOLD, {}) == 'two_batteries'
+        server.writes.clear()
+        server.serial, server.second, server.soc = '10.0NH300000002', None, 80
+        # Without a new reading in between.
+        server.clock[0] += 1
+        assert reason(driver.connection.serial, server.clock[0]) == 'invalid_response'
+        # Nor does it have to know the state the former one has told.
+        server.errors[STATE] = 2
+        driver.apply(HOLD, {})
+        assert server.writes == [(LOWER, 8000)]
+        advance(plugin.STATE_MAX_AGE_S+MAX_AGE_S, HOLD)
+
+
+def test_another_model_at_the_same_address_is_not_limited():
+    with controlled() as (driver, server, advance):
+        advance(10, HOLD)
+        driver.release({})
+        advance(SETTLE_S+MAX_AGE_S)
+        server.serial = '10.0TL300000002'
+        server.marker.update(enumerate(text('blueplanet 10.0 TL3'), 50020))
+        server.writes.clear()
+        assert reason(driver.apply, HOLD, {}) == 'invalid_response'
+        assert reason(driver.apply, HOLD, {}) == 'device_identity' and not server.writes
+
+
+def test_an_inverter_without_a_serial_number_is_not_limited():
+    with controlled() as (driver, server, _):
+        server.serial = ''
+        assert reason(driver.apply, HOLD, {}) == 'invalid_response' and not server.writes
+
+
+def test_a_return_is_checked_and_repeated_although_another_measurement_fails():
+    with controlled() as (driver, server, advance):
+        advance(10, HOLD)
+        server.ignored = {(LOWER, 1000)}
+        driver.release({})
+        server.errors[1600] = 4
+        for _ in range(0, 45*60, 10):
+            server.clock[0] += 10
+            server.tick(10)
+            with pytest.raises(OSError):
+                driver.read({}, NOW)
+            assert driver.read_diagnostics['failure']['stage'] == 'solar'
+        assert server.writes.count((LOWER, 1000)) == 1+kept_settings.REPEATS
+        assert 'settings_unconfirmed' in [notice['details']['reason'] for notice in driver.telemetry_status]
 
 
 def test_a_block_from_before_a_restart_that_is_shown_late_is_still_known():
@@ -513,7 +637,7 @@ def test_a_block_from_before_a_restart_that_is_shown_late_is_still_known():
 
 @pytest.mark.parametrize('held', [
     None, {**OWN, 'lower_soc_limit': -1}, {**OWN, 'upper_soc_limit': 0}, {**OWN, 'upper_soc_limit': 0xFFFF},
-    {**OWN, 'lower_soc_limit': 0xFFFF}])
+    {**OWN, 'lower_soc_limit': 0xFFFF}, {'lower_soc_limit': 2000, 'upper_soc_limit': 2000}])
 def test_without_two_usable_remembered_limits_those_in_the_device_count_from_the_next_command(held):
     with controlled() as (driver, server, advance):
         advance(10, HOLD)
@@ -522,7 +646,7 @@ def test_without_two_usable_remembered_limits_those_in_the_device_count_from_the
         assert reason(other.release, {}) == 'soc_limits_invalid' and len(server.writes) == 1
         # The block cannot be told from a limit of the user, who has to correct it.
         advance(5, KEEP, other)
-        assert other.held_settings == {'lower_soc_limit': 5000, 'upper_soc_limit': 10000}
+        assert other.held_settings == {**KEPT, 'lower_soc_limit': 5000}
 
 
 def test_a_release_without_a_command_or_a_second_one_needs_no_device():
@@ -545,7 +669,7 @@ def test_the_mark_stays_until_the_device_shows_the_own_limits_again():
         # Such a limit must not be taken for the user's.
         server.fixed = {LOWER: 5000}
         advance(SETTLE_S+60)
-        assert dict(driver.held_settings) == OWN and driver.limits_held
+        assert dict(driver.held_settings) == KEPT and driver.limits_held
         # Nor is a limit that cannot be true a confirmation.
         for limit, word in (UPPER, 0), (UPPER, 0xFFFF), (LOWER, 0xFFFF):
             server.fixed = {limit: word}

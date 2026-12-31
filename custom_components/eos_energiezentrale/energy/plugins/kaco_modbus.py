@@ -15,6 +15,7 @@ from dataclasses import dataclass
 import logging
 from math import floor
 from time import monotonic
+from zlib import crc32
 
 from ._transport.kept_settings import KeptSettings
 from ._transport.modbus_device import ModbusDevice, connection_fields, refused
@@ -28,6 +29,7 @@ _LOGGER = logging.getLogger(__name__)
 
 # Holding registers: SunSpec marker, maker and model (32 registers of text).
 MARKER, MODEL, MODEL_COUNT = 50000, 50004, 32
+SERIAL, SERIAL_COUNT = 50052, 16
 SUNSPEC = [0x5375, 0x6E53]
 # Input registers: AC power of the inverter, PV power; the first and a second battery, each with voltage, current,
 # power (two registers), temperature and state of charge.
@@ -47,6 +49,8 @@ ABSENT, NOTHING = (0, NAN_16), {0, 0x8000, NAN_16}
 
 # A command uses the measurements of the same control cycle; older ones are read again.
 SAMPLE_MAX_AGE_S = 15
+# The inverter may leave out its state for this long.
+STATE_MAX_AGE_S = 300
 # Powers up to FLOW_W count as none; the battery may exceed a limit by MARGIN_W before that counts.
 FLOW_W, MARGIN_W = 100, 300
 # The limits are stored settings. One in effect follows the state of charge only after that has moved away from it by
@@ -84,7 +88,8 @@ class KacoConnection(ModbusDevice):
         self.mode=None  # The operating mode as last read, and when.
         # Whether there is a second battery; None: the last reading does not tell.
         self.second=False
-        self.fault=None  # Until the inverter has told its state.
+        self.number=None  # From the serial number, and when it was asked for.
+        self.state=None  # Whether the inverter has told a fault, and when; None until it has told its state.
         self.look=None
 
     def identify(self):
@@ -105,29 +110,50 @@ class KacoConnection(ModbusDevice):
             self.mode=mode,monotonic()
         return self.mode[0]
 
-    def faulty(self):
-        """Whether the inverter reports a fault; while it does not tell its state the last word counts."""
-        try: words=self.optional(self.inputs,STATE,1,'inverter_state')
-        except ModbusError as error:
-            if not refused(error): raise
-            # Known only from AISWEI's document: a stick without it can be controlled all the same.
-            if error.exception_code in NO_REGISTER: self.absent.add(STATE)
-            self.diagnostics['failure']=words=None
-        if words is not None and words[0] not in ABSENT: self.fault=words[0]==FAULT
-        # An inverter that has told its state once is asked again: its last word must not count for good.
-        if self.fault is not None: self.absent.discard(STATE)
-        return self.fault
+    def serial(self,since):
+        """A number of its own for every inverter, read at ``since`` or later."""
+        if self.number is None or self.number[1]<since:
+            asked=monotonic()
+            words=self.holdings(SERIAL,SERIAL_COUNT,'identity')
+            text=b''.join(word.to_bytes(2) for word in words).strip(b'\0 \xff')
+            if not text: self.unread('identity',SERIAL,SERIAL_COUNT)
+            known,self.number=self.number,(crc32(text),asked)
+            if known is not None and known[0]!=self.number[0]:
+                # What the former inverter is, has or does not know says nothing about its successor: all that is asked
+                # anew by the next command.
+                self.identified,self.second,self.state,self.look=None,False,None,None
+                self.unread('identity',SERIAL,SERIAL_COUNT)
+        return self.number[0]
+
+    def check_state(self,since):
+        """Fail for an inverter that reports a fault or does not tell its state any more."""
+        if self.state is None or self.state[1]<since:
+            asked=monotonic()
+            try: words=self.optional(self.inputs,STATE,1,'inverter_state')
+            except ModbusError as error:
+                if not refused(error): raise
+                # Known only from AISWEI's document: a stick without it can be controlled all the same.
+                if error.exception_code in NO_REGISTER: self.absent.add(STATE)
+                self.diagnostics['failure']=words=None
+            if words is not None and words[0] not in ABSENT: self.state=words[0]==FAULT,asked
+            # An inverter that has told its state once is asked again: its last word must not count for good.
+            if self.state is not None: self.absent.discard(STATE)
+        if self.state is None: return
+        if self.state[0]: self.fail('inverter_state',STATE,'The inverter reports a fault','storage_fault')
+        if monotonic()-self.state[1]>=STATE_MAX_AGE_S: self.unread('inverter_state',STATE)
 
     def battery(self):
         """State of charge and power (charging positive) of all batteries."""
         first=self.inputs(BATTERY,BATTERY_COUNT,'battery')
         if not any(first): self.unread('battery',BATTERY,BATTERY_COUNT)
-        second=self.optional(self.inputs,SECOND_BATTERY,BATTERY_COUNT,'second_battery') or [0]*BATTERY_COUNT
+        second=self.optional(self.inputs,SECOND_BATTERY,BATTERY_COUNT,'second_battery')
+        # A rejected register is no proof of a single battery once there was a sign of another one: it is asked again.
+        if second is None and self.second is not False: self.absent.discard(SECOND_BATTERY)
         # Seen once it stays: its voltage may be missing for a moment. Without one, a flow or a level does not tell.
-        if self.second is not True:
+        elif second is not None and self.second is not True:
             rest=(*second[CURRENT:TEMPERATURE],second[LEVEL])
             self.second=second[VOLTAGE] not in ABSENT or (None if set(rest)-NOTHING else False)
-        packs=[first] if self.second is False else [first,second]
+        packs=[first] if self.second is False else [first,second or [0]*BATTERY_COUNT]
         levels=[None if pack[VOLTAGE] in ABSENT else bounded(pack[LEVEL],0,100) for pack in packs]
         powers=[s32(pack[POWER:POWER+2]) for pack in packs]
         soc=None if None in levels else round(sum(levels)/len(levels),1)
@@ -178,16 +204,15 @@ class SocLimits(KeptSettings):
     def refused(self,error):
         return refused(error)
 
+    def valid(self,own):
+        return own[LOWER]<own[UPPER]
+
     def possible(self,limit,word,own):
         """It blocks at any state of charge, but never beyond the user's own limits."""
         return own[LOWER]<=word<=(FULL if limit==LOWER else own[UPPER])
 
     def device(self,since):
-        self.connection.identity()
-
-    def prove(self,since):
-        """Since a restart it may be another inverter at the same address."""
-        self.driver.single_battery()
+        return self.connection.serial(since)
 
 
 class KacoModbus(BatteryDriver):
@@ -248,9 +273,10 @@ class KacoModbus(BatteryDriver):
         finally: self.client.close()
 
     def _read(self,states,now):
-        look,measurements=self.connection.read(now)
-        self._watch(look)
-        self.limits.confirm(now)
+        try:
+            look,measurements=self.connection.read(now)
+            self._watch(look)
+        finally: self.limits.confirm(now)
         stamp=now if look.watts is not None else None
         charge,discharge=(None if stamp is None else look.flow(limit) for limit in (UPPER,LOWER))
         return BatteryReading(look.soc,charge,discharge,now if look.soc is not None else None,stamp,stamp,measurements)
@@ -265,8 +291,8 @@ class KacoModbus(BatteryDriver):
         """How far (0.01 %) the battery may still go before a limit blocks it; negative: beyond the limit."""
         return (level-self.limits.limit(limit))*(1 if limit==LOWER else -1)
 
-    def single_battery(self):
-        """The battery in this control cycle; with a second one the limits are not touched."""
+    def _look(self):
+        """The battery in this control cycle."""
         connection=self.connection
         look=connection.look
         if look is None or monotonic()-look.at>=SAMPLE_MAX_AGE_S: look=connection.battery()
@@ -275,17 +301,13 @@ class KacoModbus(BatteryDriver):
         if connection.second is None:
             connection.fail('second_battery',SECOND_BATTERY,'Unclear whether there is a second battery',
                             'telemetry_missing',BATTERY_COUNT)
-        return look
-
-    def _look(self):
-        look=self.single_battery()
         if look.watts is None:
-            self.connection.fail('battery',BATTERY,'No state of the battery','telemetry_missing',BATTERY_COUNT)
-        if self.connection.faulty():
-            self.connection.fail('inverter_state',STATE,'The inverter reports a fault','storage_fault')
+            connection.fail('battery',BATTERY,'No state of the battery','telemetry_missing',BATTERY_COUNT)
         return look
 
-    def _check_mode(self,since):
+    def _check(self,since):
+        self.connection.identity()
+        self.connection.check_state(since)
         mode=self.connection.operating_mode(since)
         if mode!=SELF_CONSUMPTION:
             self.connection.mode=None  # Asked again as soon as the user has corrected it.
@@ -318,16 +340,14 @@ class KacoModbus(BatteryDriver):
     @plugin_operation('apply')
     def _apply(self,command,states):
         if command.mode=='grid_charge': raise GridChargeUnavailable('Charging from the grid is not offered')
-        look=self._look()
         allowed={UPPER:floor(command.charge_w),
                  LOWER:0 if command.mode=='block_discharge' else floor(command.discharge_w)}
-        blocked={limit:self._blocked(limit,watts,look.flow(limit)) for limit,watts in allowed.items()}
 
         def wanted(own):
-            if own[LOWER]>=own[UPPER]:
-                self.connection.fail('soc_limits',UPPER,'No room between the limits','soc_limits_invalid',2)
-            return {limit:self._word(limit,own,look) if blocked[limit] else own[limit] for limit in own}
-        self.limits.command(self._check_mode,wanted)
+            look=self._look()
+            return {limit:self._word(limit,own,look) if self._blocked(limit,watts,look.flow(limit)) else own[limit]
+                    for limit,watts in allowed.items()}
+        self.limits.command(self._check,wanted)
 
     @plugin_operation('release')
     def _release(self,states):

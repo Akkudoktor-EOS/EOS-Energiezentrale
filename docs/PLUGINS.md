@@ -900,10 +900,17 @@ Ladestandsgrenzen; die Eigenverbrauchsregelung bleibt beim Gerät.
 - Zeigt das Gerät nach fünf Minuten noch einen früheren Wert, schreibt das Plugin den aktuellen erneut,
   höchstens dreimal: eine Sperre nur mit dem nächsten Befehl, die eigenen Grenzen von selbst. Danach
   meldet es `settings_unconfirmed`. Solange es sperrt, versucht es das alle 6 Stunden wieder, nach dem
-  Zurückstellen nicht mehr. Dieselbe Meldung kommt, wenn sich die Grenzen 30 Minuten lang nicht lesen
+  Zurückstellen nicht mehr. Zeigt das Gerät eine Sperre eine Stunde nach dem letzten Schreiben noch, beginnt
+  die Zählung neu. Dieselbe Meldung kommt, wenn sich die Grenzen 30 Minuten lang nicht lesen
   lassen, solange eine Sperre oder ihr Zurückstellen offen ist.
 - Ob eine Sperre wirkt, prüft das Plugin an der Akkuleistung. Fließen trotz Sperre mehr als 300 W, sendet
-  es nach 75 s erneut und meldet nach 150 s `readback_mismatch`.
+  es nach 75 s erneut und meldet nach 150 s `readback_mismatch`. Dann schreibt es keine Sperre mehr, sondern
+  nur noch die eigenen Grenzen zurück.
+- **Austausch des Wechselrichters:** Mit den eigenen Grenzen merkt sich das Plugin eine Prüfzahl der
+  Seriennummer (SunSpec, Register 50052). Antwortet unter der Adresse ein anderer Wechselrichter, schreibt
+  es nichts und meldet `device_identity`. Bleibt es fünf Minuten dabei, vergisst es die gemerkten Grenzen und
+  warnt im Log mit `device_exchanged`: Der frühere Wechselrichter kann noch gesperrt sein. Nennt ein Gerät
+  keine Seriennummer, liest das Plugin nur und lehnt Befehle mit `invalid_response` ab.
 - Lassen die Grenzen im Gerät keinen Spielraum (untere nicht kleiner als obere), steuert das Plugin nicht
   und meldet `soc_limits_invalid`. Steht das Gerät auf Vorgabe von außen, meldet es `forcible_foreign`, in
   einer anderen Betriebsart `storage_mode`.
@@ -915,7 +922,9 @@ Ladestandsgrenzen; die Eigenverbrauchsregelung bleibt beim Gerät.
   (`limit_not_returnable`): Eine obere Grenze von 0 könnte es nicht von einer leeren Antwort unterscheiden.
 - Meldet der Wechselrichter eine Störung (Register 1308, Funktion 4), sendet das Plugin keine neuen
   Befehle und meldet `storage_fault`. Danach macht die Steuerung von selbst weiter. Das Register ist nur
-  durch das Dokument des Elektronik-Herstellers belegt; kennt der Stick es nicht, entfällt die Prüfung.
+  durch das Dokument des Elektronik-Herstellers belegt; kennt der Stick es nicht, entfällt die Prüfung. Hat
+  das Gerät seinen Zustand schon einmal gemeldet und fehlt er dann fünf Minuten lang, sendet das Plugin
+  ebenfalls keine neuen Befehle (`invalid_response`).
 - Beim Ruhen können beide Grenzen gleich sein. Wie sich das Gerät genau dann verhält, ist nicht belegt.
 - Spitzenkappung und Speichergruppen arbeiten mit wechselnden Teilgrenzen. Sie sind mit diesem Gerät nur
   eingeschränkt sinnvoll, weil eine Richtung dann oft gesperrt ist.

@@ -10,7 +10,7 @@ from helpers.fronius_modbus import receive
 
 POWERS = {'battery_charge_power': 9000, 'battery_discharge_power': 9000}
 CONTROL = {'remote_control': True, **POWERS}
-MODE, UPPER, LOWER, GRID, SECOND, STATE = 1103, 1153, 1154, 6433, 1749, 1308
+MODE, UPPER, LOWER, GRID, SECOND, STATE, SERIAL = 1103, 1153, 1154, 6433, 1749, 1308, 50052
 # A made-up 10.0 NH3: registers on the wire, self-consumption, limits of the state of charge 10-100 %.
 HOLDINGS = {MODE: 2, UPPER: 10000, LOWER: 1000}
 NAME = 'KACO new energy', 'bp 10.0 NH3 M2'
@@ -36,6 +36,7 @@ class Inverter(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.holdings = {**HOLDINGS, **holdings}
         self.marker = {50000: 0x5375, 50001: 0x6E53,
                        **dict(enumerate((*text(name[0]), *text(name[1])), 50004))}
+        self.serial = '10.0NH300000001'
         self.soc, self.solar, self.house, self.second = soc, solar, house, None
         self.requests, self.writes = [], []
         # Register -> exception code, 'lost' (no answer) or 'zeros'; of writes only: exception code or 'lost',
@@ -91,6 +92,8 @@ class Inverter(socketserver.ThreadingMixIn, socketserver.TCPServer):
             return self.signed(self.house - self.solar + self.battery)[register - GRID]
         if register in self.history:
             return self.past(register, self.lag)
+        if SERIAL <= register < SERIAL + 16:
+            return text(self.serial)[register - SERIAL]
         return self.holdings.get(register, self.marker.get(register))
 
     def write(self, register, value):
