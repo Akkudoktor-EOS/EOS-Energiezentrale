@@ -35,6 +35,9 @@ _LOGGER = logging.getLogger(__name__)
 # A value that is not confirmed is written again this often, then there is a notice and, while it limits, one more
 # attempt after every LATE_S.
 REPEATS, LATE_S = 3, 6*3600
+# The attempts count anew for a value the device still shows this long after the last one. One that is lost earlier,
+# again and again, would otherwise be written without an end.
+STABLE_S = 3600
 # While they may be changed, settings that cannot be read for this long are reported.
 UNREAD_S = 1800
 # Seconds of a flow beyond a limit until the limit is sent once more, then reported.
@@ -53,7 +56,7 @@ class Setting:
     at: float
     #: What else the device may still show: values from before the last write, and writes without an answer.
     maybe: frozenset = frozenset()
-    #: How often the same value has been written again.
+    #: How often the same value has been written again; from 0 once the device has shown it STABLE_S after that.
     repeats: int = 0
     #: The value sent last while it has no answer, how often in a row since ``at``, and the last failure.
     unanswered: int | None = None
@@ -64,6 +67,10 @@ class Setting:
 
 
 class KeptSettings:
+    """The release counts as done once the device has acknowledged the settings of the user.
+
+    Whether it shows them ``confirm`` compares afterwards. Until then the mark stays, and the return is repeated.
+    """
     #: Register -> name in the write monitor and in the values remembered for the release.
     SETTINGS = {}
     #: Register -> values that can be true. Others are never written, and an answer with one counts as none.
@@ -296,13 +303,16 @@ class KeptSettings:
             if word in (setting.sent, setting.unanswered) or (
                     setting.sent is None and setting.unanswered is None and word == own[address]):
                 if settled:
-                    self.settings[address] = Setting(word, setting.at, repeats=setting.repeats)
+                    self.settings[address] = Setting(
+                        word, setting.at, repeats=0 if setting.at+STABLE_S <= since else setting.repeats)
             elif word != own[address] and word not in setting.maybe and not (
                     setting.inherited and self.possible(address, word, own)):
                 foreign[address] = word
             elif settled:
                 late.add(address)
         if foreign:
+            # Not those of another device that has taken the place of this one since the last look.
+            self._check_device(self.began)
             self.replaced = next((address for address in foreign if self.settings[address].sent != own[address]),
                                  self.replaced)
             for address, word in foreign.items():
