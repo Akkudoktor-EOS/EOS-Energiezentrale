@@ -1,5 +1,5 @@
 """Marstek Venus storages: measurements, limits and grid charging over a local Modbus TCP emulator."""
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -235,7 +235,7 @@ def test_the_release_writes_what_the_storage_had_even_if_it_already_shows_that(l
 
 @pytest.mark.parametrize('command,before,meant', [(None, HOLD, 2500), (FREE, HOLD, 2500), (HOLD, FREE, 0)])
 def test_a_limit_that_is_acknowledged_without_effect_is_written_a_few_times_and_reported(command, before, meant):
-    with controlled(surplus=-200) as rig:
+    with controlled(surplus=-100) as rig:
         rig.release()
         rig.send(before)
         rig.wait(30)
@@ -258,7 +258,7 @@ def test_a_limit_that_is_acknowledged_without_effect_is_written_a_few_times_and_
             if command is None:
                 rig.server.set(44003, meant)
                 rig.wait(120)
-            assert rig.limits()[1] == meant and rig.server.ac == min(meant, 200)
+            assert rig.limits()[1] == meant and rig.server.ac == min(meant, 100)
             assert not rig.driver.telemetry_status and rig.driver.limits_held is (meant == 0)
             # Another time it is tried as soon and as often again.
             rig.send(before)
@@ -283,6 +283,66 @@ def test_an_empty_answer_does_not_confirm_a_release():
         rig.server.stale[44002] = plugin.DOUBTS - 1
         rig.wait(plugin.SETTLE_S + 30)
         assert rig.driver.limits_held
+
+
+@pytest.mark.parametrize('registers', [(44002,), (42000, 42010)])
+def test_empty_answers_are_no_proof_of_a_release_however_many(registers):
+    with controlled(soc=30) as rig:
+        rig.send(BatteryCommand('limits', 750, 750))
+        if 42000 in registers:
+            rig.send(CHARGE)
+            rig.wait(plugin.SETTLE_S, CHARGE)
+        rig.release()
+        rig.server.stale.update(dict.fromkeys(registers, 10**6))
+        rig.wait(plugin.UNREAD_S + 300)
+        assert rig.driver.limits_held and [notice['details']['reason'] for notice in rig.driver.telemetry_status] == [
+            'settings_unconfirmed']
+        rig.server.stale.clear()
+        rig.wait(plugin.SETTLE_S + 120)
+        assert not rig.driver.telemetry_status and rig.driver.limits_held is False
+
+
+def test_empty_answers_do_not_make_a_limit_be_written_again():
+    with controlled() as rig:
+        limited = BatteryCommand('limits', 1000, 500)
+        rig.send(limited)
+        for turn in range(20):
+            # The first one when the limits are compared for the first time.
+            rig.server.stale[44002] = turn % 4 == 3
+            rig.wait(30, limited)
+        assert len(rig.server.writes) == 2
+
+
+def test_a_block_without_a_charge_and_a_discharge_is_no_empty_answer():
+    with controlled() as rig:
+        rig.send(REST)
+        rig.wait(plugin.UNREAD_S + 300, REST)
+        assert not rig.driver.telemetry_status
+        rig.server.refused.update(dict.fromkeys(LIMITS, 'ignored'))
+        rig.release()
+        rig.server.refused.clear()
+        rig.wait(plugin.SETTLE_S + 90)
+        assert rig.limits() == (2500, 2500)
+
+
+def test_a_storage_that_does_not_tell_its_remote_control_is_controlled_nevertheless():
+    with controlled(soc=30) as rig:
+        rig.server.stale[42000] = 10**6
+        rig.send(CHARGE)
+        rig.send(HOLD)
+        rig.release()
+        rig.wait(600)
+        assert rig.limits() == (2500, 2500) and rig.driver.limits_held is False
+
+
+def test_after_a_restart_the_limits_are_not_written_more_often_than_needed():
+    with controlled('venus_d', battery_max_charge_w=2000, battery_max_discharge_w=2000) as rig:
+        rig.send(HOLD)
+        rig.restart()
+        rig.send(FREE)
+        rig.wait(900, FREE)
+        # Without a reading, they are given back twice.
+        assert rig.server.writes == [(44002, 2000), (44003, 2000)] * 2 and rig.send(HOLD) == [(44003, 0)]
 
 
 def test_a_release_that_cannot_be_confirmed_does_not_end_the_measurements():
@@ -514,6 +574,100 @@ def test_a_lower_limit_the_user_sets_some_time_after_a_restart_counts():
         assert rig.driver.power_limits({}) == (2500, 500)
 
 
+@pytest.mark.parametrize('command', [None, HOLD, CHARGE])
+def test_a_mark_without_its_values_may_stand_for_a_charge(command):
+    with controlled(soc=30) as rig:
+        rig.send(CHARGE)
+        rig.restart()
+        rig.driver.held_settings = {}
+        for turn in range(3):
+            if command is None:
+                rig.release()
+            else:
+                with pytest.raises(ModbusError) as failure:
+                    rig.send(command)
+                assert failure.value.reason == 'not_acknowledged'
+            assert not {register for register, _ in rig.server.writes} & {42000, 42010, 42020, 43000}
+            rig.wait(300)
+            if turn == 1:
+                # Another restart does not make it known.
+                rig.restart()
+        assert rig.driver.limits_held and (command or rig.driver.telemetry_status)
+        # Ended in the app.
+        rig.server.set(42000, REMOTE_OFF)
+        if command is None:
+            rig.wait(300)
+            assert rig.driver.limits_held is False and not rig.driver.telemetry_status
+        else:
+            assert rig.send(command)
+
+
+def test_a_charge_from_before_a_restart_without_its_values_may_be_shown_late():
+    with controlled(soc=30) as rig:
+        rig.server.lag = 60
+        rig.send(CHARGE)
+        rig.restart()
+        rig.driver.held_settings = {}
+        rig.send(HOLD)
+        rig.wait(90)
+        with pytest.raises(ModbusError) as failure:
+            rig.send(HOLD)
+        assert failure.value.reason == 'not_acknowledged'
+
+
+def test_a_charge_can_start_with_a_mark_without_its_values():
+    with controlled(soc=30) as rig:
+        rig.driver.limits_held = True
+        rig.send(CHARGE)
+        rig.wait(300, CHARGE)
+        assert rig.server.ac == -1500
+
+
+def test_the_notice_of_an_unknown_charge_ends_with_it_also_where_the_limits_are_not_shown():
+    with controlled('venus_d', settings={42000: REMOTE_ON}, battery_max_charge_w=2000,
+                    battery_max_discharge_w=2000) as rig:
+        rig.driver.limits_held = True
+        rig.release()
+        rig.wait(300)
+        assert [notice['details']['reason'] for notice in rig.driver.telemetry_status] == ['settings_unconfirmed']
+        rig.server.set(42000, REMOTE_OFF)
+        rig.wait(600)
+        assert not rig.driver.telemetry_status and rig.driver.limits_held is False
+
+
+def test_a_charge_from_before_a_restart_is_ended_whatever_its_power():
+    with controlled(soc=30) as rig:
+        rig.send(CHARGE)
+        rig.restart()
+        rig.driver.power_limits({})
+        rig.wait(300)
+        assert rig.release()[:3] == STOPPED
+
+
+def test_a_mark_without_its_values_is_known_once_no_charge_is_shown():
+    with controlled() as rig:
+        rig.driver.limits_held = True
+        rig.send(HOLD)
+        assert 'forcible_command' in rig.driver.held_settings
+        rig.wait(plugin.SETTLE_S + 90, HOLD)
+        assert 'forcible_command' not in rig.driver.held_settings
+        rig.server.set(42000, REMOTE_ON)
+        with pytest.raises(ModbusError) as failure:
+            rig.wait(90, HOLD)
+        assert failure.value.reason == 'forcible_foreign'
+
+
+def test_another_model_under_the_address_gets_no_release():
+    with controlled() as rig:
+        rig.send(HOLD)
+        for _ in range(2):
+            rig.server.registers, rig.driver.connection.identified = text('VNSD-0'), None
+            rig.server.writes.clear()
+            with pytest.raises(ModbusError) as failure:
+                rig.release()
+            assert failure.value.reason == 'device_identity' and not rig.server.writes and rig.driver.limits_held
+
+
 def test_the_limits_are_given_back_after_control_was_switched_off():
     with controlled(settings={44003: 800}) as rig:
         rig.send(HOLD)
@@ -553,6 +707,38 @@ def test_a_refused_raise_does_not_end_the_control_and_leaves_the_other_limit_to_
         rig.server.refused.clear()
         rig.wait(30)
         assert rig.send(BatteryCommand('limits', 2500, 1000)) == [(44002, 2500)]
+
+
+def test_a_refused_value_is_not_one_of_this_plugin():
+    with controlled() as rig:
+        rig.send(BatteryCommand('limits', 2500, 500))
+        rig.server.refused[44003] = 4
+        rig.send(BatteryCommand('limits', 2500, 1400))
+        # Chosen by the user meanwhile.
+        rig.server.set(44003, 1400)
+        rig.wait(120)
+        rig.server.refused.clear()
+        assert rig.driver.power_limits({}) == (2500, 1400)
+
+
+def test_a_refused_value_sent_before_may_still_be_shown():
+    with controlled() as rig:
+        rig.server.lag = 60
+        rig.send(BatteryCommand('limits', 2500, 1000))
+        rig.wait(30)
+        rig.send(BatteryCommand('limits', 2500, 500))
+        rig.server.refused[44003] = 4
+        rig.send(BatteryCommand('limits', 2500, 1000))
+        rig.wait(30)
+        assert rig.driver.power_limits({}) == (2500, 2500)
+
+
+def test_a_charge_beyond_the_storages_own_limit_is_not_judged():
+    with controlled(settings={44002: 800}, battery_max_charge_w=800) as rig:
+        rig.send(BatteryCommand('limits', 500, 0))
+        rig.send(BatteryCommand('limits', 800, 0))
+        rig.server.forced = -1200
+        rig.wait(600, BatteryCommand('limits', 800, 0))
 
 
 def test_a_refused_raise_does_not_hide_that_the_other_limit_is_not_in_effect():
@@ -628,13 +814,49 @@ def test_a_limit_without_effect_is_sent_once_more_and_then_reported(model, ac, s
         assert failure.value.reason == 'readback_mismatch'
 
 
-@pytest.mark.parametrize('model,ac,solar', [('venus_e3', 250, 0), ('venus_d', 900, 700)])
+@pytest.mark.parametrize('model', ['venus_e3', 'venus_d'])
+@pytest.mark.parametrize('power,reported', [(150, True), (-150, True), (100, False), (-100, False)])
+def test_a_block_without_effect_is_noticed_with_a_small_power_as_well(model, power, reported):
+    with controlled(model, battery_max_charge_w=2000, battery_max_discharge_w=2000) as rig:
+        rig.send(REST)
+        rig.server.forced = power
+        with pytest.raises(ModbusError) if reported else nullcontext() as failure:
+            rig.wait(plugin.EFFECT_S + 30, REST)
+        assert not reported or failure.value.reason == 'readback_mismatch'
+
+
+@pytest.mark.parametrize('impossible', [{'forced': 20000}, {'registers': {**text('VNSD-0'), 30038: 0xFFFF}}])
+def test_a_value_that_is_missing_once_does_not_hide_a_limit_without_effect(impossible):
+    with controlled('venus_d', battery_max_charge_w=2000, battery_max_discharge_w=2000) as rig:
+        rig.send(REST)
+        with pytest.raises(ModbusError) as failure:
+            for turn in range(plugin.EFFECT_S // 15 + 2):
+                rig.server.forced, rig.server.registers = 900, text('VNSD-0')
+                if turn % 3 == 2:
+                    vars(rig.server).update(impossible)
+                rig.wait(15, REST, step=15)
+        assert failure.value.reason == 'readback_mismatch'
+
+
+def test_without_the_pv_power_a_charge_beyond_the_limit_is_noticed_nevertheless():
+    with controlled('venus_d', battery_max_charge_w=2000, battery_max_discharge_w=2000) as rig:
+        rig.server.registers[30038] = 0xFFFF
+        rig.send(REST)
+        rig.server.forced = 900
+        rig.wait(600, REST)
+        rig.server.forced = -900
+        with pytest.raises(ModbusError):
+            rig.wait(plugin.EFFECT_S + 30, REST)
+
+
+@pytest.mark.parametrize('model,ac,solar', [('venus_e3', 550, 0), ('venus_d', 900, 700)])
 def test_a_small_excess_and_passed_on_pv_power_are_no_failure(model, ac, solar):
     with controlled(model, solar=solar, battery_max_charge_w=2000, battery_max_discharge_w=2000) as rig:
-        rig.send(HOLD)
+        limited = BatteryCommand('limits', 2000, 300)
+        rig.send(limited)
         rig.server.forced = ac
         rig.server.writes.clear()
-        rig.wait(600, HOLD)
+        rig.wait(600, limited)
         assert not rig.server.writes
 
 
@@ -776,6 +998,44 @@ def test_a_charge_without_effect_is_given_up_after_a_few_attempts():
             assert rig.driver.grid_charge_available is (attempt < plugin.ATTEMPTS)
 
 
+@pytest.mark.parametrize('soc', [50, 99])
+@pytest.mark.parametrize('watts', [200, 1500])
+def test_a_battery_that_discharges_during_a_charge_is_a_failure_also_when_it_is_nearly_full(soc, watts):
+    with controlled(soc=soc) as rig:
+        rig.send(BatteryCommand('grid_charge', watts))
+        rig.server.forced = 400
+        rig.wait(plugin.START_S, BatteryCommand('grid_charge', watts))
+        with pytest.raises(GridChargeUnavailable):
+            rig.wait(30, BatteryCommand('grid_charge', watts))
+        assert rig.server.settings[42000] == REMOTE_OFF
+
+
+@pytest.mark.parametrize('missing,seconds', [
+    ({'forced': 20000}, 600), ({'soc': 101, 'forced': 0}, 600),
+    # Without the PV power it is known nevertheless that nothing is charged from the grid.
+    ({'registers': {**text('VNSD-0'), 30038: 0xFFFF}, 'forced': 0}, plugin.START_S - 30)])
+def test_missing_values_say_nothing_about_a_charge(missing, seconds):
+    with controlled('venus_d', soc=30, battery_max_charge_w=2000, battery_max_discharge_w=2000) as rig:
+        rig.send(CHARGE)
+        usual = {key: getattr(rig.server, key) for key in missing}
+        vars(rig.server).update(missing)
+        rig.wait(seconds, CHARGE)
+        vars(rig.server).update(usual)
+        rig.wait(60, CHARGE)
+        # But they do not hide that nothing is charged either.
+        with pytest.raises(GridChargeUnavailable):
+            for turn in range(plugin.START_S // 30 + 3):
+                vars(rig.server).update({**usual, 'forced': 0, **(missing if turn % 3 == 2 else {})})
+                rig.wait(30, CHARGE)
+
+
+def test_a_small_charging_power_is_not_judged():
+    with controlled(soc=30) as rig:
+        rig.server.forced = 0
+        rig.send(BatteryCommand('grid_charge', 200))
+        rig.wait(600, BatteryCommand('grid_charge', 200))
+
+
 def test_a_full_battery_that_takes_no_power_is_no_failure():
     with controlled(soc=plugin.FULL_SOC) as rig:
         rig.server.follows = False
@@ -817,6 +1077,50 @@ def test_a_running_charge_that_cannot_be_ended_is_reported_and_stays_marked():
 
 
 @pytest.mark.parametrize('register', [42000, 42010, 42020])
+def test_a_charge_that_has_not_started_yet_does_not_count_as_running(register):
+    with controlled(soc=30) as rig:
+        # Also after an earlier one.
+        for _ in range(2):
+            rig.server.refused[register] = 'lost'
+            with pytest.raises(ModbusError):
+                rig.send(CHARGE)
+            rig.server.refused.clear()
+            rig.send(CHARGE)
+            assert rig.server.ac == -1500
+            rig.send(HOLD)
+            rig.wait(300, HOLD)
+
+
+def test_a_discharge_the_control_relies_on_does_not_wait():
+    support = BatteryCommand('limits', 0, 2500, required_discharge_w=1400)
+    with controlled(surplus=-1500) as rig:
+        for watts in (1000, 1500, 1000):
+            assert rig.send(BatteryCommand('limits', 2500, watts)) == [(44003, watts)]
+        # Any other raise waits for the memory of the storage.
+        assert not rig.send(BatteryCommand('limits', 2500, 1500))
+        assert (44003, 2500) in rig.send(support) and rig.server.ac == 1500
+        rig.send(BatteryCommand('limits', 2500, 1000))
+        rig.server.refused[44003] = 4
+        with pytest.raises(ModbusError) as failure:
+            rig.send(support)
+        assert failure.value.reason == 'not_acknowledged'
+        assert not rig.send(BatteryCommand('limits', 2500, 1500))
+
+
+def test_a_discharge_the_control_relies_on_lifts_neither_the_other_limit_nor_the_daily_one():
+    support = BatteryCommand('limits', 1000, 2500, required_discharge_w=1400)
+    with controlled() as rig:
+        for watts in (500, 1000, 500):
+            rig.send(BatteryCommand('limits', watts, 1000))
+        assert rig.driver.uses_dispatch_context and rig.send(support) == [(44003, 2500)]
+        rig.send(BatteryCommand('limits', 500, 1000))
+        with patch.object(plugin, 'DAY_WRITES', 3):
+            with pytest.raises(ModbusError) as failure:
+                rig.send(support)
+        assert failure.value.reason == 'not_acknowledged' and not rig.server.writes
+
+
+@pytest.mark.parametrize('register', [42000, 42010, 42020])
 def test_a_charge_whose_start_lost_an_answer_is_completed(register):
     with controlled() as rig:
         rig.server.refused[register] = 'landed'
@@ -827,6 +1131,32 @@ def test_a_charge_whose_start_lost_an_answer_is_completed(register):
         assert rig.driver.read({}, NOW).charge == 1500
         rig.release()
         assert rig.server.settings[42010] == 0
+
+
+@pytest.mark.parametrize('fault', ['landed', 'lost'])
+def test_a_charging_power_without_an_answer_is_written_again_even_if_the_former_one_is_wanted(fault):
+    with controlled(soc=30) as rig:
+        rig.send(CHARGE)
+        rig.server.refused[42020] = fault
+        with pytest.raises(ModbusError):
+            rig.send(BatteryCommand('grid_charge', 2400))
+        rig.server.refused.clear()
+        assert rig.send(CHARGE) == [(42020, 1500)] and rig.server.ac == -1500
+
+
+def test_a_refused_charging_power_is_not_one_of_this_plugin():
+    with controlled(soc=30) as rig:
+        rig.send(CHARGE)
+        rig.server.refused[42020] = 4
+        with pytest.raises(GridChargeUnavailable):
+            rig.send(BatteryCommand('grid_charge', 2400))
+        rig.server.refused.clear()
+        rig.wait(plugin.RETRY_S + 30)
+        rig.wait(plugin.SETTLE_S, CHARGE)
+        rig.server.set(42020, 2400)
+        with pytest.raises(ModbusError) as failure:
+            rig.send(CHARGE)
+        assert failure.value.reason == 'forcible_foreign'
 
 
 def test_the_power_of_a_charge_before_a_restart_that_is_shown_late_is_not_taken_for_another_control():
@@ -950,6 +1280,7 @@ def test_a_stop_that_fails_again_does_not_end_the_measurements_and_is_not_sent_a
             rig.wait(30)
             assert rig.driver.read_diagnostics['failure'] is None
         assert rig.server.writes.count(STOPPED[0]) == plugin.REPEATS + 1 and rig.driver.limits_held
+        assert [notice['details']['reason'] for notice in rig.driver.telemetry_status] == ['settings_unconfirmed']
 
 
 def test_an_empty_answer_does_not_confirm_the_end_of_a_charge():
@@ -1001,6 +1332,73 @@ def test_another_control_is_noticed_during_a_charge_and_left_alone(foreign):
         assert not rig.server.writes and not rig.release()
 
 
+@pytest.mark.parametrize('foreign', [{42010: 2}, {42020: 700}])
+@pytest.mark.parametrize('command', [HOLD, FREE, None])
+@pytest.mark.parametrize('empty', [0, 1])
+def test_another_control_that_took_over_a_charge_is_not_ended_with_it(foreign, command, empty):
+    with controlled() as rig:
+        rig.send(HOLD)
+        rig.wait(plugin.SETTLE_S + 30, CHARGE)
+        for register, value in foreign.items():
+            rig.server.set(register, value)
+        rig.server.stale[42000] = empty
+        if command is None:
+            assert rig.release() == [(44003, 2500)]
+        else:
+            with pytest.raises(ModbusError) as failure:
+                rig.send(command)
+            assert failure.value.reason == 'forcible_foreign' and not rig.server.writes
+            # The limits are still those of this plugin.
+            assert rig.release() == [(44003, 2500)]
+        rig.wait(900)
+        assert rig.server.settings[42000] == REMOTE_ON and rig.driver.limits_held is False
+
+
+def test_another_control_that_starts_before_the_end_of_a_charge_is_shown_is_left_alone():
+    with controlled(soc=30) as rig:
+        rig.send(CHARGE)
+        rig.wait(plugin.SETTLE_S, CHARGE)
+        rig.release()
+        for register, value in {42000: REMOTE_ON, 42010: 1, 42020: 700}.items():
+            rig.server.set(register, value)
+        rig.server.writes.clear()
+        rig.wait(900)
+        assert not rig.server.writes and rig.driver.limits_held is False
+
+
+def test_a_refused_power_sent_before_may_still_be_shown():
+    with controlled(soc=30) as rig:
+        rig.server.lag = 60
+        rig.send(CHARGE)
+        rig.wait(150, CHARGE)
+        rig.send(BatteryCommand('grid_charge', 2400))
+        rig.server.refused[42020] = 4
+        with pytest.raises(GridChargeUnavailable):
+            rig.send(CHARGE)
+        assert rig.server.settings[42000] == REMOTE_OFF
+
+
+def test_a_charge_whose_power_cannot_be_read_is_ended_nevertheless():
+    with controlled(soc=30) as rig:
+        rig.send(CHARGE)
+        rig.server.errors[42020] = 4
+        assert rig.release() == STOPPED
+        rig.wait(600)
+        assert rig.driver.limits_held is False
+
+
+def test_a_notice_about_a_charge_ends_while_control_goes_on():
+    with controlled('venus_d', soc=30, battery_max_charge_w=2000, battery_max_discharge_w=2000) as rig:
+        rig.send(CHARGE)
+        rig.server.refused[42010] = {0: 'ignored'}
+        rig.send(HOLD)
+        rig.wait(1200, HOLD)
+        assert [notice['details']['reason'] for notice in rig.driver.telemetry_status] == ['settings_unconfirmed']
+        rig.server.set(42010, 0)
+        rig.wait(120, HOLD)
+        assert not rig.driver.telemetry_status and rig.driver.limits_held
+
+
 def test_another_control_is_noticed_right_before_a_charge_starts():
     with controlled() as rig:
         rig.send(HOLD)
@@ -1031,6 +1429,29 @@ def test_settings_shown_late_do_not_disturb_a_charge(lag):
         assert rig.server.ac == -2000 and rig.server.writes == [*STARTED, (42020, 2000)]
         rig.wait(600, HOLD)
         assert rig.limits() == (2500, 0)
+
+
+def test_a_lower_charging_power_does_not_wait_until_the_start_is_shown():
+    with controlled(soc=30) as rig:
+        rig.server.lag = 40
+        rig.send(CHARGE)
+        rig.send(BatteryCommand('grid_charge', 500))
+        assert rig.server.ac == -500
+        rig.wait(600, BatteryCommand('grid_charge', 500))
+        assert rig.server.ac == -500 and len(rig.server.writes) == 3
+
+
+def test_a_notice_ends_with_the_charge_also_where_the_limits_are_not_shown():
+    with controlled('venus_d', soc=30, battery_max_charge_w=2000, battery_max_discharge_w=2000) as rig:
+        rig.send(CHARGE)
+        rig.server.refused[42000] = 'ignored'
+        rig.release()
+        rig.wait(1200)
+        assert [notice['details']['reason'] for notice in rig.driver.telemetry_status] == ['settings_unconfirmed']
+        # Ended in the app.
+        rig.server.set(42000, REMOTE_OFF)
+        rig.wait(300)
+        assert not rig.driver.telemetry_status and rig.driver.limits_held is False
 
 
 def test_the_write_monitor_gets_the_name_and_value_of_every_write():

@@ -901,7 +901,8 @@ Der Speicher regelt weiter selbst auf Eigenverbrauch, das Plugin setzt ihm nur G
 
 - **Wenig schreiben:** Der Speicher merkt sich die Grenzen dauerhaft; wie oft er das verträgt, sagt
   Marstek nicht. Das Plugin schreibt nur Änderungen ab 100 W, senkt eine Grenze sofort und hebt sie
-  höchstens alle 5 Minuten an. Nach 100 Schreibvorgängen einer Grenze in
+  höchstens alle 5 Minuten an. Nur wenn sich die Steuerung sofort auf das Entladen verlässt (Akku hilft beim
+  Autoladen), wartet das Anheben nicht. Nach 100 Schreibvorgängen einer Grenze in
   24 Stunden (gezählt ab dem Laden der Integration) hebt es sie nicht mehr an und senkt sie nur noch
   auf 0 W, bis wieder Platz ist. Die Freigabe geht immer. Der Schreibmonitor zeigt die Zahl.
 - **Bei einem Ausfall bleibt die letzte Grenze im Speicher.** War das Entladen gesperrt, entlädt er
@@ -913,11 +914,15 @@ Der Speicher regelt weiter selbst auf Eigenverbrauch, das Plugin setzt ihm nur G
   nicht lesen, meldet es das ebenfalls.
 - **Abgelehnt:** Lehnt der Speicher eine höhere Grenze ab, versucht es das Plugin mit dem nächsten Befehl
   wieder und dann immer seltener, bis zu jeder Minute.
-- **Wirkung:** Liegt die Akkuleistung 75 s lang mehr als 300 W über der Grenze, sendet das Plugin sie
-  noch einmal, nach 150 s meldet es `readback_mismatch`.
+- **Wirkung:** Liegt die Akkuleistung 75 s lang mehr als 300 W über der Grenze (bei einer Grenze von 0 W mehr als
+  100 W), sendet das Plugin sie noch einmal, nach 150 s meldet es `readback_mismatch`.
 - **Nur ein Regler:** Steht der Speicher nicht im Eigenverbrauch (`storage_mode`) oder steuert ihn
   etwas anderes fern (`forcible_foreign`), schaltet sich die Steuerung ab. Geprüft wird jede Minute,
-  außerdem vor jedem Netzladen und währenddessen bei jedem Befehl.
+  außerdem vor jedem Netzladen, währenddessen bei jedem Befehl und vor seinem Ende: Hat etwas anderes die Fernsteuerung
+  übernommen, beendet das Plugin sie nicht.
+- **Gemerkte Werte verloren:** Fehlen nach einem Neustart die gespeicherten Angaben und ist die Fernsteuerung
+  eingeschaltet, ist unklar, wer lädt. Dann rührt das Plugin das Laden nicht an und meldet es, bis die Fernsteuerung aus
+  ist. Abhilfe: in der App den Eigenverbrauch wählen.
 - **Venus D und A bei vollem Akku:** Ist das Entladen gesperrt, regelt der Speicher laut
   Nutzerberichten seine eigenen PV-Eingänge ab.
 
@@ -930,7 +935,8 @@ Der Speicher regelt weiter selbst auf Eigenverbrauch, das Plugin setzt ihm nur G
 - Eine niedrigere Ladeleistung setzt es sofort, eine höhere erst ab 100 W Unterschied.
 - Beendet der Speicher das Laden selbst, startet das Plugin es bis zu dreimal nacheinander neu. Lädt er
   trotz mehr als 300 W Vorgabe 180 s lang nicht (unter 95 % Ladestand), bricht es ab, hält den Ladestand und versucht es nach
-  15 Minuten erneut, höchstens dreimal nacheinander.
+  15 Minuten erneut, höchstens dreimal nacheinander. Entlädt er währenddessen, gilt das auch bei vollem Akku und bei
+  kleiner Vorgabe.
 - Lehnt der Speicher einen Schritt ab oder übernimmt er eine geänderte Ladeleistung auch nach drei
   Wiederholungen nicht, hält das Plugin ebenfalls den Ladestand, statt sich abzuschalten.
 - **Achtung bei einem Ausfall:** Ein Zeitlimit ist nicht beschrieben. Manche Speicher beenden das Laden

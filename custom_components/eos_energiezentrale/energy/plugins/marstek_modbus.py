@@ -30,10 +30,13 @@ DEVICE_NAME, NAME_WORDS = 31000, 10
 PV_INPUTS, PV_COUNT, UNSET = 30037, 4, 0xFFFF
 MAX_CHARGE, MAX_DISCHARGE = 44002, 44003
 LIMITS = (MAX_CHARGE, MAX_DISCHARGE)
+WHERE = (MAX_CHARGE, len(LIMITS))
 # Remote control, its command and charging power; the working mode chosen in the app.
 REMOTE, COMMAND, CHARGE_POWER, WORK_MODE = 42000, 42010, 42020, 43000
 REMOTE_ON, REMOTE_OFF = 0x55AA, 0x55BB
 STOP, CHARGE, DISCHARGE = 0, 1, 2
+# Remembered instead of a command after the values with the mark of the storage were lost: it may be charging.
+UNKNOWN = -1
 SELF_CONSUMPTION = 1
 # Names of the settings in the write monitor, and in the values remembered for the release.
 SETTINGS = {MAX_CHARGE:'max_charge_power',MAX_DISCHARGE:'max_discharge_power',REMOTE:'remote_mode',
@@ -55,9 +58,11 @@ SETTINGS_MAX_AGE_S = 60
 SETTLE_S, REPEATS, LATE_S = 120, 3, 21600
 # A refused raise is tried again with the next command, and after each further refusal this much later.
 REFUSED_STEP_S, REFUSED_MOST_S = 10, 60
-# A setting of 0 may be meant, but is also in an empty answer: it counts when it is seen this often in a row.
+# A setting of 0 may be meant, but is also in an empty answer: it counts when it is seen this often in a row, but never
+# as proof that the storage is given back.
 DOUBTS = 3
-# Beyond a limit for longer, the limit is sent once more, then reported.
+# Beyond a limit for longer, by more than this margin (at a limit of 0 by more than IDLE_W), the limit is sent once
+# more, then reported.
 REPEAT_S, EFFECT_S = 75, 150
 EFFECT_MARGIN_W = 300
 # Some storages end a forced charge by themselves: it is started again, but only this often in a row.
@@ -100,6 +105,8 @@ class MarstekConnection(ModbusDevice):
         self.shown=self.shown_at=None
         # How often in a row the limits were read as 0.
         self.blank=0
+        # Whether the storage has shown its remote control; that is never 0 then.
+        self.tells_remote=False
 
     def identify(self):
         self.shown=None
@@ -147,6 +154,16 @@ class MarstekConnection(ModbusDevice):
     def setting(self,address):
         return self.holdings(address,1,SETTINGS[address])[0]
 
+    def remote(self):
+        """The remote control; asked again while it is 0, as in an empty answer."""
+        for _ in range(DOUBTS):
+            value=self.setting(REMOTE)
+            if value:
+                self.tells_remote=True
+                return value
+        if self.tells_remote: self.unread(SETTINGS[REMOTE],REMOTE)
+        return 0
+
     def command(self,address,value):
         self.send(address,value,SETTINGS[address])
 
@@ -162,6 +179,8 @@ class MarstekModbus(BatteryDriver):
         PluginField('grid_charge_supported','Allow charging from the grid','boolean',default=False),
     )
     ids=dict.fromkeys(('soc','charge_power','discharge_power','mode'),'')
+    #: For the discharge the control relies on, see ``_limit``.
+    uses_dispatch_context=True
 
     def __init__(self,ha,params):
         values=parameters(self.configuration,params)
@@ -210,8 +229,12 @@ class MarstekModbus(BatteryDriver):
         self.known=False
         # From when the storage shows a charge that has ended no longer.
         self.settled_from=0
-        # Power of the forced charge that may be in effect, when it was started and when its power was acknowledged.
+        # Power of the forced charge that may be in effect, when it was started and when its power was acknowledged;
+        # whether the storage has acknowledged the whole start.
         self.charging=self.started_at=self.power_at=None
+        self.running=False
+        # Whether the storage may be charging at a command from before a restart that is not remembered.
+        self.unclear=False
         self.restarts=0
         # All charging powers sent or found before a start, and how often in a row one was sent again because the
         # storage does not show it.
@@ -219,8 +242,6 @@ class MarstekModbus(BatteryDriver):
         self.resent=0
         # How often a charge was ended since the storage last showed that it is over.
         self.stops=0
-        # How often in a row its remote control was read as 0 since then.
-        self.empty=0
         # Since when the battery does not follow, and whether the limits were sent once more for that.
         self.deviation=None
         self.repeated=False
@@ -262,7 +283,10 @@ class MarstekModbus(BatteryDriver):
         readable=connection.model.shows_limits
         if readable and not left and 0<connection.blank<DOUBTS and not any(shown.values()):
             connection.unread('power_limits',MAX_CHARGE,len(LIMITS))
-        if self.began is None: self.began,self.known=now,not left
+        if self.began is None:
+            self.began,self.known=now,not left
+            self.unclear=self.limits_held is True and (SETTINGS[MAX_CHARGE] not in self.held_settings
+                                                       or self.held_settings.get(SETTINGS[COMMAND])==UNKNOWN)
         if not self.known:
             # From before a restart, maybe shown late.
             for address in LIMITS: self.ours[address].add(shown[address])
@@ -288,7 +312,8 @@ class MarstekModbus(BatteryDriver):
 
     def _hold(self,own):
         """Mark the storage before a command of this plugin is sent, also with a charge that may not be over yet."""
-        charge={SETTINGS[COMMAND]:CHARGE} if self.stops or self._charge_left() else {}
+        charge={SETTINGS[COMMAND]:CHARGE} if self.stops or self._charge_left() else (
+            {SETTINGS[COMMAND]:UNKNOWN} if self.unclear else {})
         self.returned_at=None
         self.hold_limits(True,{**{SETTINGS[address]:own[address] for address in LIMITS},**charge})
 
@@ -311,6 +336,7 @@ class MarstekModbus(BatteryDriver):
         connection=self.connection
         try:
             if self.stops and not self._remote_ended(now): return
+            if returned and not self._no_charge_unknown(): return self._note(True,now)
             meant={address:self.held_settings.get(SETTINGS[address]) if returned else self.sent.get(address)
                    for address in LIMITS}
             if not connection.model.shows_limits:
@@ -326,6 +352,7 @@ class MarstekModbus(BatteryDriver):
                     watts!=meant[address] and watts in self.ours[address] and watts not in CLASSES if returned
                     else abs(watts-meant[address])>=STEP_W)]
                 self._note(late and self.repeats>=REPEATS,now)
+                if returned and not late and not any(shown.values()): connection.unread('power_limits',*WHERE)
             if late:
                 # After the release only the few times: the user may have chosen that value meanwhile.
                 if self.repeats<REPEATS or not self.released and clock-since>=LATE_S: self._repeat(late,meant,returned)
@@ -333,19 +360,20 @@ class MarstekModbus(BatteryDriver):
         except OSError:
             # The measurements are complete; the settings are compared again with the next ones.
             connection.diagnostics['failure']=None
-            if returned and clock-since>=UNREAD_S: self._note(True,now)
+            if clock-since>=UNREAD_S: self._note(True,now)
             return
         self.repeats=0
-        if returned: self._forget()
+        if returned:
+            self._note(False,now)
+            self._forget()
 
     def _remote_ended(self,now):
         """True once the storage shows that a charge of this plugin is over; else it is ended again."""
         if monotonic()<self.settled_from: return False
-        remote,command=self.connection.setting(REMOTE),self.connection.setting(COMMAND)
-        self.empty=0 if remote else self.empty+1
-        if 0<self.empty<DOUBTS: return False
-        if remote!=REMOTE_ON and command!=CHARGE:
+        remote,command,power=self._forced()
+        if remote!=REMOTE_ON and command!=CHARGE or self._taken_over(remote,command,power):
             self._forget_charge()
+            self._note(False,now)
             return True
         self._note(self.stops>REPEATS,now)
         if self.stops<=REPEATS:
@@ -354,6 +382,29 @@ class MarstekModbus(BatteryDriver):
                 self._stop_sent()
                 raise
         return False
+
+    def _forced(self):
+        """Remote control, command and charging power as the storage shows them; the power only while it is on."""
+        remote,command=self.connection.remote(),self.connection.setting(COMMAND)
+        return remote,command,self.connection.setting(CHARGE_POWER) if remote==REMOTE_ON else 0
+
+    def _taken_over(self,remote,command,power):
+        """True when something else drives the storage, no longer the charge of this plugin.
+
+        A power this plugin has never sent may be shown late from before a restart, else something else has set it.
+        """
+        return command==DISCHARGE or (remote==REMOTE_ON and bool(self.powers) and power not in (0,*self.powers)
+                                      and monotonic()-self.began>=SETTLE_S)
+
+    def _no_charge_unknown(self):
+        """False while the storage is charging and it is not known whether by this plugin."""
+        if self.unclear:
+            if self.connection.remote()==REMOTE_ON: return False
+            # A charge started right before the restart may be shown late.
+            if monotonic()-self.began>=SETTLE_S:
+                self.unclear=False
+                self._forget_charge()
+        return True
 
     def _forget_charge(self):
         self.stops=0
@@ -395,21 +446,29 @@ class MarstekModbus(BatteryDriver):
     def _watch(self,soc,ac,power):
         """Note since when the battery does not follow the command."""
         kind=None
-        if power is not None and self.charging is not None:
+        # A value that is missing says nothing about the battery.
+        if self.charging is not None:
+            if ac is None: return
             if ac<=-IDLE_W: self.failures=0
+            elif power is not None and power>IDLE_W: kind='idle'
             # A nearly full battery takes little power; that is no failure.
-            elif self.charging>EFFECT_MARGIN_W and soc is not None and soc<FULL_SOC: kind='idle'
-        elif power is not None and self.limits_held:
+            elif self.charging>EFFECT_MARGIN_W:
+                if soc is None: return
+                if soc<FULL_SOC: kind='idle'
+        elif self.limits_held:
+            if ac is None: return
             # Whether the limits also count for the own PV inputs is not documented: those are left out.
-            if -ac>self._in_effect(MAX_CHARGE)+EFFECT_MARGIN_W: kind='excess'
-            if power>self._in_effect(MAX_DISCHARGE)+EFFECT_MARGIN_W: kind='excess'
+            if -ac>self._judged(MAX_CHARGE): kind='excess'
+            elif power is None: return
+            elif power>self._judged(MAX_DISCHARGE): kind='excess'
         if kind is None: self.deviation,self.repeated=None,False
         elif self.deviation is None or self.deviation[0]!=kind: self.deviation=(kind,monotonic())
 
-    def _in_effect(self,address):
-        """The limit of this plugin; without one the storage's own regulation is not judged."""
+    def _judged(self,address):
+        """The power beyond which a limit of this plugin has no effect; the storage's own regulation is not judged."""
         watts=self.sent.get(address)
-        return HIGHEST_READING_W if watts in (None,self.held_settings.get(SETTINGS[address])) else watts
+        if watts in (None,self.held_settings.get(SETTINGS[address])): return HIGHEST_READING_W
+        return watts+(EFFECT_MARGIN_W if watts else IDLE_W)
 
     def _deviates(self,kind,seconds):
         """True when the battery has not followed the command for this long."""
@@ -421,7 +480,7 @@ class MarstekModbus(BatteryDriver):
         if now<self.settled_from: return
         if not fresh and self.checked_at is not None and now-self.checked_at<SETTINGS_MAX_AGE_S: return
         self.checked_at=None
-        if connection.setting(REMOTE)==REMOTE_ON:
+        if connection.remote()==REMOTE_ON:
             # A charge of this plugin that the storage has not left yet: see ``_remote_ended``.
             if 0<self.stops<=REPEATS: return
             connection.fail(SETTINGS[REMOTE],REMOTE,'The storage is driven by another control','forcible_foreign')
@@ -445,6 +504,7 @@ class MarstekModbus(BatteryDriver):
         before,written_at=self.sent.pop(address,None),self.written_at.get(address)
         raised=before is not None and watts>before
         now=self.written_at[address]=monotonic()
+        earlier=watts in self.ours[address]
         self.ours[address].add(watts)
         self.writes[address].append(now)
         # A refused raise says nothing about the next one after a lower limit.
@@ -453,6 +513,7 @@ class MarstekModbus(BatteryDriver):
         except ModbusError as error:
             if refused(error):
                 self.writes[address].pop()
+                if not earlier: self.ours[address].discard(watts)
                 if before is not None: self.sent[address],self.written_at[address]=before,written_at
                 if raised: self.refusals[address]=(now+min(REFUSED_MOST_S,tries*REFUSED_STEP_S),tries+1)
             raise
@@ -478,15 +539,17 @@ class MarstekModbus(BatteryDriver):
         try: self._set_limit(address,own[address])
         except ModbusError as error:
             if not refused(error): raise
-            self.ours[address].clear()
             if not any(self.ours.values()): self._forget()
             self.connection.fail(SETTINGS[address],address,'The storage refuses the power entered by the user',
                                  'power_limits_invalid')
         self.returnable.add(address)
 
-    def _limit(self,own,wanted,*,repeat=False):
-        """Set the limits (register -> W); unchanged ones and small changes are not written."""
-        refusal=None
+    def _limit(self,own,wanted,*,required=0,repeat=False):
+        """Set the limits (register -> W); unchanged ones and small changes are not written.
+
+        ``required``: the discharge the control relies on as soon as the command has returned.
+        """
+        refusal,unmet=None,False
         for address in LIMITS:
             self._start(address,own)
             watts,before=wanted[address],self.sent.get(address)
@@ -498,14 +561,21 @@ class MarstekModbus(BatteryDriver):
             elif abs(watts-before)<STEP_W and watts not in (0,own[address]): continue
             left=self._writes_left(address)
             raised=before is not None and watts>before
-            if raised and (left<=0 or self._raise_waits(address)): continue
+            needed=raised and address==MAX_DISCHARGE and before<required
+            if raised and (left<=0 or self._raise_waits(address) and not needed):
+                unmet=needed
+                continue
             self._hold(own)
             try: self._set_limit(address,watts if left>0 else 0)
             except ModbusError as error:
                 if not refused(error): raise
                 # A refused raise leaves a lower limit in effect and is tried again; anything else is a failure.
                 if not raised: refusal=error
+                unmet=needed
         if refusal is not None: raise refusal
+        if unmet:
+            self.connection.fail(SETTINGS[MAX_DISCHARGE],MAX_DISCHARGE,'The storage may not discharge as much yet',
+                                 'not_acknowledged')
         if self.limits_held and self.returned_at is None and not self._to_return(own): self._given_back()
 
     def _to_return(self,own):
@@ -539,7 +609,7 @@ class MarstekModbus(BatteryDriver):
     def _charge_left(self):
         """True while a forced charge of this plugin has not been ended, also from before a restart."""
         return self.charging is not None or bool(
-            not self.stops and self.limits_held and self.held_settings.get(SETTINGS[COMMAND]))
+            not self.stops and self.limits_held and self.held_settings.get(SETTINGS[COMMAND])==CHARGE)
 
     def _give_up_charging(self,message):
         """Control holds the charge instead until the next attempt, or until the integration is reloaded."""
@@ -562,12 +632,13 @@ class MarstekModbus(BatteryDriver):
             self._try_to_charge(own,lambda: self._set_limit(MAX_CHARGE,own[MAX_CHARGE]))
         # The power left from an earlier charge, maybe from before a restart, is no sign of another control.
         self.powers.add(self.connection.setting(CHARGE_POWER))
-        self.charging,self.started_at=watts,monotonic()
+        self.charging,self.started_at,self.running,self.unclear=watts,monotonic(),False,False
         self._hold(own)
         def start():
             self.connection.command(REMOTE,REMOTE_ON)
             self._set_charging_power(watts)
             self.connection.command(COMMAND,CHARGE)
+            self.running=True
         self._try_to_charge(own,start)
 
     def _try_to_charge(self,own,action):
@@ -580,24 +651,26 @@ class MarstekModbus(BatteryDriver):
 
     def _set_charging_power(self,watts):
         self.power_at=None
+        earlier=watts in self.powers
         self.powers.add(watts)
-        self.connection.command(CHARGE_POWER,watts)
+        try: self.connection.command(CHARGE_POWER,watts)
+        except ModbusError as error:
+            if refused(error) and not earlier: self.powers.discard(watts)
+            raise
         self.charging,self.power_at=watts,monotonic()
 
     def _still_charging(self,watts,own):
         """Adjust the running charge; False when it has to be started (again)."""
         if self.charging is None: return False
         now=monotonic()
-        remote,command,power=(self.connection.setting(address) for address in (REMOTE,COMMAND,CHARGE_POWER))
+        remote,command,power=self._forced()
+        if self._taken_over(remote,command,power): self._leave_charge(own)
+        # An answer to the start was lost: it is sent again as a whole.
+        if not self.running: return False
         late=(remote==REMOTE_ON and power not in (0,self.charging)
               and self.power_at is not None and now-self.power_at>=SETTLE_S)
-        # A power this plugin has never sent may be shown late from before a restart, else something else has set it.
-        unknown=remote==REMOTE_ON and power not in (0,*self.powers) and now-self.began>=SETTLE_S
-        if command==DISCHARGE or unknown:
-            self._forget_charge()
-            self._charge_ended(own)
-            self.connection.fail(SETTINGS[COMMAND],COMMAND,'The storage is driven by another control',
-                                 'forcible_foreign')
+        # Less is set at once: the limit of the grid connection may be the reason. A power without an answer is unknown.
+        change=late or self.power_at is None or watts<self.charging or watts-self.charging>=STEP_W
         if (remote,command)==(REMOTE_ON,CHARGE):
             if now-self.started_at>=STABLE_S: self.restarts=0
             if power==self.charging: self.resent=0
@@ -605,12 +678,11 @@ class MarstekModbus(BatteryDriver):
                 self._stop_charging(own)
                 self._give_up_charging('The storage does not take over the charging power')
             self.resent+=late
-            # Less is set at once: the limit of the grid connection may be the reason.
-            if late or watts<self.charging or watts-self.charging>=STEP_W:
+            if change:
                 self._try_to_charge(own,lambda: self._set_charging_power(watts))
             return True
         # Not shown yet, or ended by the storage itself.
-        if now-self.started_at<RESTART_S: return True
+        if now-self.started_at<RESTART_S: return not change
         self.restarts+=1
         if self.restarts>RESTARTS:
             self._stop_charging(own)
@@ -618,10 +690,21 @@ class MarstekModbus(BatteryDriver):
         return False
 
     def _stop_charging(self,own,*,refusable=False):
-        """Back to self-consumption after a charge of this plugin."""
+        """Back to self-consumption after a charge of this plugin, unless something else drives the storage by now."""
+        try:
+            if self._taken_over(*self._forced()): self._leave_charge(own)
+        except ModbusError as error:
+            # A storage that does not tell is still charging at the command of this plugin.
+            if not refused(error): raise
         self.stops=0
         self._send_stop(refusable)
         self._charge_ended(own)
+
+    def _leave_charge(self,own):
+        """Something else drives the storage: nothing of a charge of this plugin is left to be ended."""
+        self._forget_charge()
+        self._charge_ended(own)
+        self.connection.fail(SETTINGS[COMMAND],COMMAND,'The storage is driven by another control','forcible_foreign')
 
     def _send_stop(self,refusable=False):
         for address,value in ((COMMAND,STOP),(WORK_MODE,SELF_CONSUMPTION),(REMOTE,REMOTE_OFF)):
@@ -634,7 +717,6 @@ class MarstekModbus(BatteryDriver):
 
     def _stop_sent(self):
         self.stops+=1
-        self.empty=0
         self.settled_from=monotonic()+SETTLE_S
 
     def _charge_ended(self,own):
@@ -654,6 +736,8 @@ class MarstekModbus(BatteryDriver):
         connection=self.connection
         connection.identity()
         own=self._own()
+        if not self._no_charge_unknown():
+            connection.fail(SETTINGS[REMOTE],REMOTE,'Not known who charges the storage','not_acknowledged')
         charge=self._rounded(own[MAX_CHARGE],command.charge_w)
         forced=command.mode=='grid_charge' and charge>=STEP_W
         if self._charge_left() and not (forced and self.charging is not None): self._stop_charging(own)
@@ -661,7 +745,8 @@ class MarstekModbus(BatteryDriver):
         if forced: return self._charge(charge,own)
         discharge=0 if command.mode in ('block_discharge','grid_charge') else command.discharge_w
         repeat=self._deviates('excess',REPEAT_S) and not self.repeated
-        self._limit(own,{MAX_CHARGE:charge,MAX_DISCHARGE:self._rounded(own[MAX_DISCHARGE],discharge)},repeat=repeat)
+        self._limit(own,{MAX_CHARGE:charge,MAX_DISCHARGE:self._rounded(own[MAX_DISCHARGE],discharge)},
+                    required=command.required_discharge_w,repeat=repeat)
         self.repeated=self.repeated or repeat
         if self._deviates('excess',EFFECT_S):
             connection.fail('power_limits',MAX_CHARGE,'The battery power stays beyond the limits',
@@ -681,6 +766,9 @@ class MarstekModbus(BatteryDriver):
         own=self._own()
         try:
             if self._charge_left(): self._stop_charging(own)
+        except ModbusError as error:
+            # Taken over by another control: that stays, and is no failure of the release.
+            if error.reason!='forcible_foreign': raise
         finally:
             # A charge that cannot be ended must not keep the limits from being given back.
             if self.limits_held: self._give_back(own)
