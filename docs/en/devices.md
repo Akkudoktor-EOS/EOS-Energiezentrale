@@ -519,6 +519,11 @@ For **Huawei SUN2000 with LUNA2000** there is a local connection through the SDo
 grid meter need no additional HA integration; battery control is optional.
 [Requirements, setup and limits](../PLUGINS.md#huawei-sun2000-mit-luna2000-über-modbus-tcp).
 
+For **RCT Power Storage DC and AC** there is a local connection over the protocol of the maker. It can optionally limit charging and
+discharging and, with separate permission, charge from the grid (so far only checked with a device emulator). The devices have known faults
+in this, and no command expires on its own: if Home Assistant fails during a grid charge, the battery keeps charging until it is full.
+[Requirements, measurements and control](../PLUGINS.md#rct-power-storage-über-das-lokale-netzwerk) (German).
+
 For **SMA** (hybrid, battery and PV inverters) there is a local connection over Modbus TCP. For the battery it can optionally limit charging and
 discharging and, with separate permission, charge from the grid (checked briefly on a Sunny Tripower Smart Energy).
 [Requirements, measurements and control](../PLUGINS.md#sma-über-modbus-tcp).
