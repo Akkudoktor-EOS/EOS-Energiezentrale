@@ -15,6 +15,8 @@ INPUTS = {5000: 0x0E03, 5001: 100, 5628: 100, 5635: 30, 5636: 30, 5639: 1600, 13
 # Holding registers: EMS mode, command and power, window of the state of charge 5-95 %, heartbeat, limits.
 HOLDINGS = {13050: 0, 13051: 0xCC, 13052: 0, 13058: 950, 13059: 50, 13080: 0, 33047: 1060, 33048: 1060}
 SHOWN_LATE = (13050, 33047, 33048)
+# These only when a test says so.
+LATE_COMMAND = (13051, 13052, 13080)
 BLOCKS = ((4999, 5030), (5214, 5215), (5628, 5640), (13000, 13050))
 
 
@@ -22,7 +24,8 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
     """Like an SH inverter: registers one lower on the wire, low word first, measurements in input registers.
 
     The battery follows PV, house, mode and limits at once; ``tick`` lets time pass. A word outside the
-    range of a setting is refused with exception 4. Like behind a WiNet-S, mode and limits may be shown late.
+    range of a setting is refused with exception 4. Like behind a WiNet-S, mode and limits may be shown late
+    (``slow``: these registers) and any request may be refused with exception 4 as well (``busy``).
     """
     allow_reuse_address = True
     daemon_threads = True
@@ -31,9 +34,13 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         super().__init__(('127.0.0.1', 0), Request)
         self.inputs, self.holdings = dict(inputs), dict(holdings)
         self.solar, self.house = solar, house
-        self.requests, self.writes = [], []
+        # ``writes``: those carried out; ``asked``: all of them (register, value).
+        self.requests, self.writes, self.asked = [], [], []
         # Register -> exception code of every request for it, or only of writes (also by the value written).
         self.errors, self.refused = {}, {}
+        # Register -> number of requests for it that are refused because the stick is busy.
+        self.busy = {}
+        self.slow = set(SHOWN_LATE)
         # Writes (register, value) that are acknowledged and nevertheless not carried out.
         self.ignored = set()
         # Highest limits the device takes at the moment, in 10 W.
@@ -45,7 +52,7 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         # Seconds until a written mode or limit is shown, the time since when the stick shows nothing new any
         # more, and what was in effect since when.
         self.lag, self.now, self.frozen = 0, 0, None
-        self.history = {register: [(0, self.holdings[register])] for register in SHOWN_LATE}
+        self.history = {register: [(0, self.holdings.get(register, 0))] for register in (*SHOWN_LATE, *LATE_COMMAND)}
         # A battery power that ignores the limits (W, charging positive).
         self.forced = None
         # First register of a request -> number of reads that are answered with zeros.
@@ -59,6 +66,7 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
             if not self.holdings[13080]:
                 self.holdings.update({13050: 0, 13051: 0xCC, 13052: 0})
                 self.shown(13050)
+            self.shown(13080)
         self.balance()
 
     @property
@@ -93,16 +101,18 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
 
     def shown(self, register):
         """A holding register as the stick shows it."""
-        if register not in self.history:
-            return self.holdings.get(register, 0)
-        if self.history[register][-1][1] != self.holdings[register]:
-            self.history[register].append((self.now, self.holdings[register]))
+        value = self.holdings.get(register, 0)
+        if register in self.history and self.history[register][-1][1] != value:
+            self.history[register].append((self.now, value))
+        if register not in self.slow:
+            return value
         until = self.now - self.lag if self.frozen is None else self.frozen
         due = [value for since, value in self.history[register] if since <= until]
         return due[-1] if due else self.history[register][0][1]
 
     def write(self, register, value):
         """The exception code of a refused write; None when the device takes it."""
+        self.asked.append((register, value))
         code = self.refused.get(register)
         code = code.get(value) if isinstance(code, dict) else code
         landed, code = code == 'landed', None if code == 'landed' else code
@@ -125,6 +135,7 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
             self.holdings[13080] = 20 if value in (3, 4) and self.heartbeat else 0
         self.holdings[register] = value
         self.shown(register)
+        self.shown(13080)
         self.balance()
         # Carried out, but the answer gets lost.
         return 'lost' if landed else None
@@ -154,6 +165,9 @@ class Request(socketserver.BaseRequestHandler):
             return None
         if unit != 1 or function not in (3, 4, 6):
             code = 1
+        if code is None and server.busy.get(register):
+            server.busy[register] -= 1
+            code = 4
         if function == 6 and code is None:
             code = server.write(register, count)
             if code == 'lost':
