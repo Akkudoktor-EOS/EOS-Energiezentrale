@@ -95,9 +95,10 @@ class KoyoeModbus(BatteryDriver):
         def missing(key,register):
             connection.problem(key,register[0],register[1],reason='out_of_range')
 
-        voltage=bounded(connection.value(BATTERY_VOLTAGE,'battery'),1,HIGHEST_VOLTAGE)
-        # Without a voltage the inverter knows nothing about its battery: 0 % would be no state of charge either.
-        soc=None if voltage is None else connection.percent(connection.value(SOC,'battery_soc'))
+        shown=connection.value(BATTERY_VOLTAGE,'battery')
+        voltage=bounded(shown,1,HIGHEST_VOLTAGE)
+        # At 0 V the inverter knows nothing about its battery: 0 % would be no state of charge either.
+        soc=None if not shown else connection.percent(connection.value(SOC,'battery_soc'))
         battery=None if voltage is None else bounded(
             round(connection.value(BATTERY_CURRENT,'battery')*voltage*POWER_SCALE)*self.discharging,
             -HIGHEST_POWER_W,HIGHEST_POWER_W)

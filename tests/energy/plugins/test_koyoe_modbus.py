@@ -55,7 +55,7 @@ def test_the_ac_power_goes_the_way_pv_and_battery_say(ac, pv, current, expected)
 
 
 @pytest.mark.parametrize('address,words,missing', [
-    (30303, [65535], {'battery_soc'}), (30302, [65535], {'battery_soc', 'battery_charge', 'battery_discharge'}),
+    (30303, [65535], {'battery_soc'}), (30302, [65535], {'battery_charge', 'battery_discharge'}),
     (30302, [0], {'battery_soc', 'battery_charge', 'battery_discharge'}), (30163, [65535, 65535], {'solar'}),
     (30167, [32767, 65535], {'grid'}), (30181, [32767, 65535], {'inverter_ac'}),
     (30214, [65535, 65535], {'house_total'}),
