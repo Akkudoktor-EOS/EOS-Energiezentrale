@@ -562,6 +562,38 @@ def test_every_value_of_a_command_is_read_back(register, word):
             assert refusal(driver, LITTLE_DISCHARGE) == 'readback_mismatch'
 
 
+@pytest.mark.parametrize('command', [HOLD, REST, CHARGE, LITTLE_DISCHARGE])
+@pytest.mark.parametrize('lag', [0, 60])
+def test_an_inverter_that_keeps_another_time_limit_is_not_left_with_an_order(command, lag):
+    # After a crash of Home Assistant an order would last for a day.
+    with controlled(solar=0, house=2000) as (driver, server, advance):
+        server.minutes, server.lag = 1440, lag
+        failure = pytest.raises(GridChargeUnavailable if command is CHARGE else ModbusError)
+        with failure as refused:
+            run(driver, advance, command, lag + plugin.RENEW_S + 5)
+        assert command is CHARGE or refused.value.reason == 'readback_mismatch'
+        assert server.dispatch == (0, 0) and server.target == 0
+        # Shown at once, the battery has not got any power before.
+        assert lag or {mode for mode, _, _ in orders(server)} == {1}
+        assert given_back(driver, advance)
+
+
+@pytest.mark.parametrize('answer', [2, 4])
+def test_a_data_logger_that_does_not_pass_the_time_limit_on_changes_nothing(answer):
+    with controlled(solar=0, house=2000) as (driver, server, advance):
+        server.errors[3, 44100] = answer
+        run(driver, advance, HOLD, 300)
+        assert server.dispatch == (2, 5) and len(orders(server)) == 300 // plugin.RENEW_S
+        # Asked with every start and renewal, and only once if it is not there at all.
+        assert asked(server, 3, 44100) == (1 if answer == 2 else 300 // plugin.RENEW_S)
+
+
+def test_the_time_limit_is_read_once_per_start():
+    with controlled(solar=0, house=2000) as (driver, server, advance):
+        run(driver, advance, HOLD, 300)
+        assert asked(server, 3, 44100) == 1
+
+
 def test_a_switch_that_is_not_used_may_have_any_value():
     with controlled(holdings={44108: 0x5148}, solar=0) as (driver, server, _):
         assert len(sent(server, driver, HOLD)) == 1 and server.holdings[44108] == 0x5969
@@ -1669,7 +1701,7 @@ def test_a_command_that_is_never_shown_ends_the_control_and_the_inverter_is_free
 
 
 BLOCKS = [(4, 35000), (4, 34278), (4, 33057), (4, 33133), (4, 33251), (4, 34502), (3, 43391), (3, 43135), (3, 44116),
-          (3, 44111), (4, 34504), (3, 44105)]
+          (3, 44100), (3, 44111), (4, 34504), (3, 44105)]
 
 
 @pytest.mark.parametrize('block', BLOCKS)

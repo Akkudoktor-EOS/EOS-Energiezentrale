@@ -48,6 +48,8 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.left, self.ordered = 0, False
         # False: writes are acknowledged without effect.
         self.obeys = True
+        # Time limit in minutes the device keeps instead of the one that is written.
+        self.minutes = None
         # Factor from the commanded to the actual power, or a power that ignores the command (W, charging positive).
         self.factor, self.forced = 1, None
         self.balance()
@@ -153,6 +155,8 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
                 last = self.holdings.get(44108, 0)
                 word = sum((word >> bit & 3 or last >> bit & 3) << bit for bit in range(0, 16, 2))
             self.holdings[register] = word
+        if self.minutes:
+            self.holdings[44101] = self.minutes
         # Switched on, even once more, it rests until the order follows.
         self.ordered = address != 44100
         self.left = self.holdings.get(44101, 5) * 60

@@ -924,7 +924,10 @@ Wert aus dem Datenblatt eintragen. Die Größe des Akkus meldet der Wechselricht
 - Eine Grenze ab 85 % dessen, was der Akku gerade kann, gilt als keine Grenze. Schwankt nur die Akkuspannung, bleibt eine
   Grenze, die schon wirkt, noch 5 Minuten bestehen; sonst ginge die Fernsteuerung ständig an und aus. Wer in den **Eckdaten**
   eine deutlich kleinere Leistung einträgt, als das Gerät hat, hält es dauernd in der Fernsteuerung.
-- Das Plugin stellt eine Ablaufzeit von 3 min ein und erneuert die Vorgabe mindestens jede Minute. Speicherbefehle kommen in jedem
+- Das Plugin stellt eine Ablaufzeit von 3 min ein und erneuert die Vorgabe mindestens jede Minute. Die Ablaufzeit liest es nach
+  dem Einschalten zurück, bevor der Akku eine Leistung bekommt. Behält das Gerät eine andere, beendet es die Fernsteuerung
+  (`readback_mismatch`), beim Netzladen hält die Steuerung stattdessen den Ladestand. Zeigt ein Datenlogger die Ablaufzeit erst
+  verspätet, holt es die Prüfung jede Minute nach, und die Vorgabe läuft so lange schon. Speicherbefehle kommen in jedem
   Regelzyklus, unabhängig vom einstellbaren Regelintervall der Wallbox (5 bis 120 s). Selbst wenn nur alle 120 s ein Befehl
   käme, liefe die Fernsteuerung nicht ab.
 - **Fällt Home Assistant aus**, beendet der Wechselrichter die Fernsteuerung laut Solis nach dieser Zeit selbst und arbeitet wieder mit

@@ -237,6 +237,13 @@ class SolisConnection(LateDevice):
         """Mode, battery power and switches the inverter shows."""
         return self.certain(self.holdings,REALTIME,4,'remote_dispatch')
 
+    def time_limit(self):
+        """Minutes after which the inverter ends the remote dispatch by itself; None if it does not show that, or not
+        yet: a data logger may show the time before the start."""
+        try: words=self.optional_holdings(GENERAL,2,'remote_dispatch')
+        except DeviceReadError: return None
+        return words[1] if words and words[0] else None
+
     def older_remote_control(self):
         return bool(self.holdings(OLD_REMOTE,1,'other_control')[0])
 
@@ -310,6 +317,8 @@ class SolisModbus(BatteryDriver):
         # the remote dispatch on, and when something else ended it.
         self.started_at=self.switched_at=None
         self.ended=[]
+        # Whether the inverter has shown its time limit since it was switched on.
+        self.limited=False
         # What the inverter told last about the grid, and when.
         self.supply=None
         # Battery power before the order; how and since when it does not follow, and whether the order was repeated;
@@ -499,6 +508,7 @@ class SolisModbus(BatteryDriver):
             state=self._compare()
             if state=='ended': self._ended()
             if state=='stuck' and order.key==self.commands.last: self._not_taken(charging)
+            if not self.limited: self._check_limit(charging)
             # The command that switches the remote dispatch on may be lost as well.
             starts=starts or state in ('ended','stuck') or state=='late' and now-self.sent_at>=REPEAT_S
         if not (starts or due or changes): return
@@ -516,6 +526,7 @@ class SolisModbus(BatteryDriver):
             if starts:
                 self.switched_at=now
                 connection.start()
+                self._check_limit(charging)
             connection.order(order)
         except ModbusError as error:
             if refused(error):
@@ -536,6 +547,15 @@ class SolisModbus(BatteryDriver):
         here."""
         if charging: self._decline_charge('The inverter does not take the charging command',RETRY_S)
         self.connection.fail('remote_dispatch',REALTIME,'The inverter does not take the command','readback_mismatch',4)
+
+    def _check_limit(self,charging):
+        """End a remote dispatch that would go on for another time without this plugin, a charge perhaps for a day."""
+        minutes=self.connection.time_limit()
+        self.limited=minutes==FAILSAFE_MIN
+        if minutes in (None,FAILSAFE_MIN): return
+        self._end()
+        if charging: self._decline_charge('The inverter keeps another time limit',RETRY_S)
+        self.connection.fail('remote_dispatch',GENERAL+1,'The inverter keeps another time limit','readback_mismatch')
 
     def _changes(self,order,charging):
         """Whether an order differs enough from the last one to be sent."""
