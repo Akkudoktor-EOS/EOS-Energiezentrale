@@ -1,5 +1,6 @@
 """INGECON SUN STORAGE 1Play: measurements, settings of the web interface and their return over a local emulator."""
 from contextlib import contextmanager, suppress
+from dataclasses import replace
 from datetime import timedelta
 from functools import partial
 import json
@@ -441,6 +442,133 @@ def test_discharging_rests_for_a_while_when_the_battery_exceeds_a_power_limit(ca
             logging.WARNING]
 
 
+# In a group of storages
+
+@contextmanager
+def group(house, solar=0, socs=(60, 45)):
+    """Two inverters at one grid connection, as control commands them; for each the power of the other is a load."""
+    now = [1000.]
+    with patch.object(plugin, 'monotonic', side_effect=lambda: now[0]), \
+            patch.object(kept_settings, 'monotonic', side_effect=lambda: now[0]), \
+            ingeteam(soc=socs[0], **CONTROL) as (one, first), ingeteam(soc=socs[1], **CONTROL) as (other, second):
+        second.serial = 'TEST-0002'
+        servers = first, second
+        site = DeviceSite(None, [
+            {'id': name, 'name': name, 'kind': 'battery', 'plugin': 'ingeteam_modbus', 'grid_source': name == 'a',
+             'capacity_wh': 10000, 'charge_w': 3000, 'discharge_w': 6000,
+             'parameters': {'host': f'192.0.2.{number}', **CONTROL}} for number, name in enumerate('ab')])
+        for devices in site.devices, site.batteries, site.grid_sources:
+            devices[:] = [(row, driver) for (row, _), driver in zip(devices, (one, other))]
+        power = {'house': house, 'solar': solar}
+
+        def grid():
+            return power['house']-power['solar']+sum(server.battery for server in servers)
+
+        def advance(seconds, plan=None, meter=True):
+            for _ in range(0, seconds, 5):
+                now[0] += 5
+                loads = [0, 0]
+                for _ in range(20):
+                    loads = [round((load+server.battery)/2) for load, server in zip(loads, servers)]
+                    first.solar, first.house = power['solar'], power['house']+loads[1]
+                    second.house = power['house']-power['solar']+loads[0]
+                for server in servers:
+                    server.tick(5)
+                if plan is not None:
+                    demand = power['house']-power['solar'] if meter else None
+                    site.apply(replace(plan, min_soc=5, max_soc=100, net_demand_w=demand), {})
+        yield site, servers, power, advance, grid
+
+
+BOTH = BatteryCommand('limits', 6000, 12000)
+
+
+def written(servers):
+    return [word for server in servers for word in server.writes]
+
+
+@pytest.mark.parametrize('house, solar', [
+    (60, 0), (400, 0), (2000, 0), (5000, 0), (9000, 0), (14000, 0), (500, 1500), (500, 6000), (500, 500)])
+def test_a_group_covers_the_house_as_without_control(house, solar):
+    with group(house, solar) as (_, servers, _, advance, grid):
+        advance(30)
+        alone = grid()
+        advance(300, BOTH)
+        assert grid() == pytest.approx(alone, abs=30) and not written(servers)
+
+
+def test_a_group_writes_no_setting_when_the_sun_comes_and_goes():
+    with group(800) as (_, servers, power, advance, grid):
+        for moment in range(20):
+            power['solar'] = moment % 2*3000
+            advance(20, BOTH)
+            assert abs(grid()) < 30
+        assert not written(servers)
+
+
+@pytest.mark.parametrize('plan, dark, sunny, words', [
+    (BatteryCommand('block_discharge', 6000), 800, 0, BLOCK), (BatteryCommand('limits', 6000), 800, 0, BLOCK),
+    (BatteryCommand('limits', 0, 12000), 0, -2100, [(CURRENT, 1)])])
+def test_a_blocked_direction_of_a_group_stays_blocked_while_the_other_one_is_used(plan, dark, sunny, words):
+    with group(800) as (site, servers, power, advance, grid):
+        for solar, expected in 2*((0, dark), (3000, sunny)):
+            power['solar'] = solar
+            advance(60, plan)
+            assert grid() == pytest.approx(expected, abs=30)
+        assert written(servers) == 2*words
+        site.release({})
+        assert [own(server) for server in servers] == [OWN, OWN]
+
+
+@pytest.mark.parametrize('solar', [0, 3000])
+def test_an_idle_group_rests(solar):
+    with group(800, solar) as (_, servers, _, advance, grid):
+        advance(60, BatteryCommand('limits'))
+        # The smallest current still charges with 50 W.
+        assert grid() == pytest.approx(800-solar, abs=110)
+        assert len(written(servers)) == (2 if solar else 4)
+
+
+def test_a_limit_on_the_discharge_of_a_group_counts_for_the_share_of_each_storage():
+    limited = BatteryCommand('limits', 6000, 3000)
+    with group(2900) as (_, servers, power, advance, grid):
+        advance(60, limited)
+        assert abs(grid()) < 30 and not written(servers)
+        power['house'] = 5000
+        advance(60, limited)
+        assert grid() == 5000 and written(servers) == 2*BLOCK
+
+
+def test_a_limit_on_the_charge_of_a_group_is_no_reason_to_charge_less():
+    with group(500, 5500) as (_, servers, _, advance, grid):
+        advance(60, BatteryCommand('limits', 2000, 12000))
+        assert abs(grid()) < 30 and not written(servers)
+    with controlled() as (driver, server, _):
+        driver.apply(BatteryCommand('limits', 1500, 6000, min_soc=5, max_soc=100), {})
+        assert not server.writes
+
+
+@pytest.mark.parametrize('plan, house, solar, expected', [
+    (BatteryCommand('limits', 0, 12000), 800, 0, 0), (BatteryCommand('limits', 6000), 800, 0, 800),
+    (BatteryCommand('limits', 6000), 800, 3000, 0), (BatteryCommand('limits', 0, 12000), 800, 3000, -2100)])
+def test_without_a_grid_meter_a_group_follows_the_plan(plan, house, solar, expected):
+    with group(house, solar) as (_, _, _, advance, grid):
+        advance(60, plan, meter=False)
+        assert grid() == pytest.approx(expected, abs=30)
+
+
+def test_a_vehicle_gets_the_support_of_a_group():
+    support = BatteryCommand('limits', 0, 12000, required_discharge_w=580)
+    with group(300, 1100) as (_, _, power, advance, grid):
+        for before in BatteryCommand('limits'), BOTH:
+            advance(60, before)
+            advance(5, support)
+            power['house'] = 1680
+            advance(5, support)
+            assert abs(grid()) < 30
+            power['house'] = 300
+
+
 @pytest.mark.parametrize('holdings, cause', [
     ({MODE: 2}, 'storage_mode'), ({SCHEDULES: 1 << 5}, 'forcible_foreign'), ({SCHEDULES: 3 << 10}, 'forcible_foreign'),
     ({SCHEDULES: 2 << 12}, 'forcible_foreign'), ({SCHEDULES: 1 << 14}, 'forcible_foreign'),
@@ -605,12 +733,12 @@ def test_a_refused_value_does_not_count_as_one_of_this_plugin():
     with controlled(house=0) as (driver, server, advance):
         advance(20, HOLD)
         server.faults['write'] = 'refused'
-        assert reason(driver.apply, REST, {}) == 'rejected'
+        assert reason(driver.apply, BatteryCommand('limits', 1000, 6000), {}) == 'rejected'
         server.faults.clear()
-        server.fixed = {CURRENT: 1}
+        server.fixed = {CURRENT: 20}
         advance(plugin.SAMPLE_MAX_AGE_S)
         driver.release({})
-        assert driver.held_settings['max_charge_current'] == 1
+        assert driver.held_settings['max_charge_current'] == 20
 
 
 @pytest.mark.parametrize('status', [9, 10])
@@ -669,15 +797,19 @@ def test_backup_operation_seen_only_with_the_command_stops_it():
         assert not server.writes
 
 
-@pytest.mark.parametrize('fixed', [{20: 0xFFFF}, {19: 0x8000}, {26: 7}])
-def test_without_a_state_of_the_battery_nothing_is_written(fixed):
+@pytest.mark.parametrize('fixed, cause', [
+    ({20: 0xFFFF}, 'invalid_response'), ({19: 0x8000}, 'invalid_response'), ({26: 6}, 'storage_fault'),
+    ({26: 7}, 'storage_fault')])
+def test_without_a_state_of_the_battery_nothing_is_written_and_control_pauses(fixed, cause):
     with controlled() as (driver, server, _):
         server.fixed = fixed
         driver.read({}, NOW)
-        assert reason(driver.apply, HOLD, {}) == 'telemetry_missing' and not server.writes
+        with pytest.raises(OSError) as caught:
+            driver.apply(HOLD, {})
+        assert caught.value.reason == cause and pauses_control(caught.value) and not server.writes
 
 
-@pytest.mark.parametrize('fixed, cause', [({}, None), ({20: 0xFFFF}, 'telemetry_missing')])
+@pytest.mark.parametrize('fixed, cause', [({}, None), ({20: 0xFFFF}, 'invalid_response')])
 def test_a_limit_comes_from_a_measurement_that_still_holds_after_all_checks(fixed, cause):
     command = BatteryCommand('limits', 1000, 6000)
     with controlled(solar=3000) as (driver, server, _):
@@ -759,6 +891,7 @@ def test_refusals_and_failures_of_the_web_interface(action, fault, cause, lost):
         assert isinstance(failure.value, DeviceReadError) is (brief and action == 'read')
         assert bool(driver.limits_held) is (action == 'write')
         server.faults.clear()
+        advance(plugin.REFUSED_S if cause == 'access_denied' else 0)
         driver.apply(HOLD, {})
         assert (server.holdings[LOWEST], server.holdings[RESUME]) == (95, 98)
         driver.release({})
@@ -789,6 +922,30 @@ def test_an_answer_without_addresses_counts_by_the_number_of_settings(success):
         else:
             assert reason(driver.apply, HOLD, {}) == 'rejected'
         assert driver.limits.limit(LOWEST) == (95 if success else None)
+
+
+@pytest.mark.parametrize('fault', [401, 403])
+def test_after_a_refusal_the_user_is_not_logged_in_again_at_once(fault):
+    """The inverter might lock a user who fails again and again."""
+    with controlled() as (driver, server, advance):
+        server.faults.update(read=fault, device=fault)
+        for _ in range(240):
+            advance(5)
+            assert reason(driver.apply, HOLD, {}) == 'access_denied'
+        assert server.identified+len(server.web_requests) == 4
+        server.faults.clear()
+        advance(plugin.REFUSED_S)
+        driver.apply(HOLD, {})
+        assert server.writes == BLOCK
+
+
+def test_new_credentials_are_tried_at_once():
+    with controlled() as (driver, server, _):
+        server.faults['device'] = 401
+        assert reason(driver.apply, HOLD, {}) == 'access_denied'
+        server.faults.clear()
+        restarted(driver, server).apply(HOLD, {})
+        assert server.writes == BLOCK
 
 
 def test_certificates_are_not_loaded_while_home_assistant_waits():
@@ -1007,6 +1164,34 @@ def test_without_usable_remembered_settings_those_in_the_device_count_once_they_
         assert other.held_settings == {
             **KEPT, 'max_charge_current': 50, 'lowest_soc': 30, 'discharge_resume_soc': 35}
         assert server.writes == [*left, (CURRENT, 20)]
+
+
+@pytest.mark.parametrize('left', [{LOWEST: 95, RESUME: 98}, {CURRENT: 1, LOWEST: 95, RESUME: 98}, {CURRENT: 1},
+                                  {LOWEST: 95, RESUME: 100}, {RESUME: 98}])
+@pytest.mark.parametrize('command', [FREE, HOLD, REST])
+def test_a_block_left_behind_is_not_taken_for_the_settings_of_the_user(left, command):
+    """At a new address, or without the file of control, nothing tells what was set before."""
+    with controlled(left) as (driver, server, advance):
+        for _ in range(2):
+            advance(5)
+            assert reason(driver.apply, command, {}) == 'battery_settings_invalid'
+            driver.release({})
+        assert not server.writes and driver.limits_held is False
+        # Corrected by the user, who takes over control again at once.
+        for address, word in OWN_WORDS.items():
+            server.write(address, word)
+        advance(5, command)
+        driver.release({})
+        assert own(server) == OWN
+
+
+@pytest.mark.parametrize('levels', [{LOWEST: 94, RESUME: 97}, {LOWEST: 96, RESUME: 100}, {CURRENT: 2}])
+def test_settings_of_the_user_near_a_block_are_the_users(levels):
+    with controlled(levels) as (driver, server, _):
+        driver.apply(REST, {})
+        assert driver.limits_held
+        driver.release({})
+        assert own(server) == {**OWN, **{plugin.BatterySettings.SETTINGS[key]: value for key, value in levels.items()}}
 
 
 def test_a_release_without_a_command_or_a_second_one_needs_no_device():

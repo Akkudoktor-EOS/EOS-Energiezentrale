@@ -252,8 +252,8 @@ wiederholt; `runtime` nennt die Ursache unter `details.reason` mit eigenem Hinwe
 erzwungene Ladung/Entladung), `telemetry_missing` (kein gültiger Akkuzustand),
 `device_identity` (anderes Gerät am Anschluss), `access_denied` (Ingeteam: Benutzer oder Kennwort
 der Weboberfläche falsch, oder ohne Installateur-Rechte), `read_only_device` (Ingeteam: 1Play TL ohne
-M), `battery_settings_invalid` (Ingeteam: Ladestrom oder Ladestandsgrenzen unbrauchbar, oder die
-eigenen Werte sind nicht mehr bekannt) oder `power_limits_invalid`. Lehnt der
+M), `battery_settings_invalid` (Ingeteam: Ladestrom oder Ladestandsgrenzen unbrauchbar, oder dort steht
+noch eine Sperre und die eigenen Werte sind nicht mehr bekannt) oder `power_limits_invalid`. Lehnt der
 Speicher ein von EOS geplantes Netzladen ab, weil „Laden aus dem Netz“ im Wechselrichter
 ausgeschaltet ist (`reason` `grid_charge_disabled`), läuft die Steuerung dagegen weiter:
 Sie hält den Ladestand (Entladesperre, PV-Laden bleibt möglich), und die Warnung
@@ -744,8 +744,8 @@ reads `0xFFFF`), `forcible_foreign` (a forced charge/discharge
 from elsewhere), `telemetry_missing` (no valid battery state), `device_identity` (another
 device at the connection), `access_denied` (Ingeteam: wrong user or password of the web interface, or
 no installer rights), `read_only_device` (Ingeteam: 1Play TL without M), `battery_settings_invalid`
-(Ingeteam: charging current or state of charge limits not usable, or the user's own values are no
-longer known) or `power_limits_invalid`. If the storage refuses a grid charge
+(Ingeteam: charging current or state of charge limits not usable, or a block is still there and the
+user's own values are no longer known) or `power_limits_invalid`. If the storage refuses a grid charge
 planned by EOS because "Charge from grid" is off in the inverter (`reason`
 `grid_charge_disabled`), control keeps running instead: it holds the state of charge (no
 discharge, PV charging stays possible), and the warning `battery_grid_charge` (ID

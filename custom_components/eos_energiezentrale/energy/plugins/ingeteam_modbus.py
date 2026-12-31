@@ -10,14 +10,15 @@ Control (off by default, TL M only) leaves self-consumption to the inverter and 
 interface, with a user who has installer rights; Modbus only reads them back. A smallest state of charge of 95 %
 keeps the battery from discharging, the largest charging current limits charging. The inverter keeps both until they
 are changed (see ``_transport/kept_settings.py``). The effect of its discharging current has not been measured: while
-the battery would exceed such a limit, discharging is blocked. Charging from the grid is not offered.
+the battery would exceed such a limit, discharging is blocked. Charging from the grid is not offered. In a group of
+storages every inverter goes on regulating itself and is only limited while the group allots it nothing.
 """
 from base64 import b64encode
 from dataclasses import dataclass, replace
 from http.client import HTTPException
 import json
 import logging
-from math import floor
+from math import floor, inf
 from time import monotonic
 from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, Request, build_opener
@@ -39,6 +40,8 @@ PAUSE_S = 1
 WEB_PORT = 80
 # Socket inactivity and the whole exchange with the web interface; an answer is a few hundred bytes.
 WEB_TIMEOUT_S, WEB_DEADLINE_S, MAX_ANSWER = 5, 10, 65536
+# A refused user is not logged in again for this long: the inverter might lock one who fails again and again.
+REFUSED_S = 300
 
 # Input registers of both series: date and time. A mains frequency (0.01 Hz) tells the series apart.
 CLOCK, CLOCK_COUNT = 0, 6
@@ -116,8 +119,12 @@ class WebInterface:
         # Made by the first request: it loads certificates, which must not hold up Home Assistant.
         self.opener = None
         self.deadline = RequestDeadline('eos-ingeteam-request')
+        # When the user was last refused; new credentials come with a new object.
+        self.refused_at = -inf
 
     def _ask(self, path, payload=None):
+        if monotonic()-self.refused_at < REFUSED_S:
+            raise WebError('The web interface has refused the user', 'access_denied')
         # The web pages send JSON with this content type.
         headers = {'Accept': 'application/json', 'Authorization': self.authorization,
                    'Content-Type': 'application/x-www-form-urlencoded'}
@@ -145,6 +152,8 @@ class WebInterface:
                            bool(started) and not isinstance(error, URLError)) from None
         if status >= 500 or status in TRANSIENT_HTTP_STATUSES:
             raise WebError('The web interface has failed or is busy', 'connection_closed', status >= 500)
+        if status in (401, 403):
+            self.refused_at = monotonic()
         raise WebError('The web interface has refused a request',
                        {401: 'access_denied', 403: 'access_denied', 404: 'device_identity'}.get(status, 'rejected'))
 
@@ -201,6 +210,7 @@ class Look:
     soc: float | None
     watts: float | None
     volts: float | None
+    missing: bool = False  # It does not answer the inverter, or none is set up.
 
 
 class IngeteamConnection(ModbusDevice):
@@ -332,13 +342,14 @@ class IngeteamConnection(ModbusDevice):
             self.unread('battery', first, count)
         volts = bounded(words[VOLTAGE]/10, 10, 1000)
         soc, watts = bounded(words[LEVEL], 0, 100), bounded(0-s16(words[POWER]), -30000, 30000)
-        if words[state] in NO_BATTERY or volts is None:
+        missing = words[state] in NO_BATTERY
+        if missing or volts is None:
             soc = watts = volts = None
         elif self.old and watts is not None:
             # The sign of this series is not documented, its state is.
             watts = {DISCHARGING: -abs(watts), **dict.fromkeys(CHARGING, abs(watts))}.get(
                 words[state], None if abs(watts) > FLOW_W else 0)
-        self.look = Look(monotonic(), soc, watts, volts)
+        self.look = Look(monotonic(), soc, watts, volts, missing)
         return self.look
 
     def powers(self):
@@ -413,7 +424,12 @@ class BatterySettings(KeptSettings):
         return word <= own[CURRENT] if address == CURRENT else word == max(own[address], BLOCKED[address])
 
     def valid(self, own):
-        return own[LOWEST] <= own[RESUME]
+        """A block that is there without anything remembered, e.g. at a new address, is not the user's own setting."""
+        return own[LOWEST] <= own[RESUME] and not any(own[address] in words for address, words in self.BLOCKS.items())
+
+    def _invalid(self, own):
+        self.shown = None  # Asked again as soon as the user has corrected it.
+        super()._invalid(own)
 
     def device(self, since):
         return self.connection.serial(since)
@@ -472,6 +488,7 @@ class IngeteamModbus(BatteryDriver):
         # Until when discharging stays blocked because the battery has exceeded a power limit.
         self.blocked_until = 0
         self.noted = False
+        self.nothing = None  # Whether the house needed power when the last share in a group was nothing.
         self.peak_shaving = False
 
     @property
@@ -541,17 +558,19 @@ class IngeteamModbus(BatteryDriver):
         look = self.connection.look
         if look is None or monotonic()-look.at >= SAMPLE_MAX_AGE_S:
             look = self.connection.battery()
+        if look.missing:
+            self.connection.fail('battery', BATTERY[0], 'The inverter has no battery', 'storage_fault', BATTERY[1])
         if None in (look.soc, look.watts):
-            self.connection.fail('battery', BATTERY[0], 'No state of the battery', 'telemetry_missing', BATTERY[1])
+            self.connection.unread('battery', *BATTERY[:2])
         return look
 
-    def _discharge_blocked(self, watts, look):
-        """Whether to block discharging, of which ``watts`` are allowed."""
+    def _discharge_blocked(self, watts, flow):
+        """Whether to block discharging, of which ``watts`` are allowed and ``flow`` are asked for."""
         clock = monotonic()
         if not FLOW_W <= watts < self.highest[1]-FLOW_W:
             self.blocked_until = 0
             return watts < FLOW_W
-        if 0-look.watts > watts+MARGIN_W:
+        if flow > watts+MARGIN_W:
             self.blocked_until = clock+PARTIAL_S
             if not self.noted:
                 # Easily overlooked: a maximum power below the highest one in the settings of the storage.
@@ -569,6 +588,23 @@ class IngeteamModbus(BatteryDriver):
             return before.sent
         return amps
 
+    def _share(self, charge, discharge, demand):
+        """What the share of a group allows: charging, discharging and how much of that the house asks for, in W.
+
+        The group cuts a share to the ``demand`` of the house, in one direction at most. That says whether the battery
+        may go that way, not how far: only for discharging the part of the demand comes with it. None: nothing is said
+        about this direction, and as the settings are stored, they stay.
+        """
+        most_in, most_out = self.highest
+        if demand is None:
+            # Not cut to it: a zero is one of the plan.
+            return most_in if charge else 0, most_out if discharge else 0, 0
+        if discharge:
+            return None, max(discharge, FLOW_W), demand
+        if charge:
+            return most_in, None, 0
+        return None if demand >= 0 else 0, None if demand <= 0 else 0, 0
+
     def _check(self, since):
         self.connection.check_series()
         self.peak_shaving = self.connection.check_mode(since)
@@ -577,14 +613,25 @@ class IngeteamModbus(BatteryDriver):
     def _apply(self, command, states):
         if command.mode == 'grid_charge':
             raise GridChargeUnavailable('Charging from the grid is not offered')
-        discharge = 0 if command.mode == 'block_discharge' else floor(command.discharge_w)
+        charge, discharge = command.charge_w, 0 if command.mode == 'block_discharge' else floor(command.discharge_w)
+        share = None
+        if command.min_soc is not None:
+            # Only a group tells it. Before the direction changes all storages get nothing; the share follows at once.
+            demand, before = command.net_demand_w, self.nothing
+            self.nothing = None if charge or discharge else (demand or 0) > 0
+            if self.nothing not in (None, before):
+                return
+            share = self._share(charge, discharge, demand)
 
         def wanted(own):
             self.connection.check_status()
             look, words = self._look(), dict(own)
-            if command.charge_w < self.highest[0]-FLOW_W:
-                words[CURRENT] = self._amps(command.charge_w, own[CURRENT], look)
-            if self._discharge_blocked(discharge, look):
+            most_in, most_out, flow = share or (charge, discharge, 0-look.watts)
+            if most_in is None:
+                words[CURRENT] = self.limits.limit(CURRENT) or own[CURRENT]
+            elif most_in < self.highest[0]-FLOW_W:
+                words[CURRENT] = self._amps(most_in, own[CURRENT], look)
+            if (self.limits.limit(LOWEST) is not None if most_out is None else self._discharge_blocked(most_out, flow)):
                 words.update({address: max(own[address], level) for address, level in BLOCKED.items()})
             return words
         self.limits.command(self._check, wanted)

@@ -914,7 +914,15 @@ beiden, meldet es `device_identity`.
   Vor dem Entfernen der Energiezentrale die Steuerung ausschalten und prüfen, dass alle drei Werte am
   Gerät wieder stimmen.
 - **Benutzer oder Kennwort erst ändern, wenn die Steuerung aus ist.** Mit einem falschen Kennwort kann
-  das Plugin die eigenen Werte nicht wieder einstellen.
+  das Plugin die eigenen Werte nicht wieder einstellen. Nach einer Ablehnung meldet es sich erst nach fünf
+  Minuten wieder an, mit neu eingetragenen Zugangsdaten sofort.
+- **Neue IP-Adresse:** Vorher bitte die Steuerung ausschalten, denn die gemerkten Werte gehören zur Adresse.
+  Ändert sich die Adresse, während das Plugin sperrt oder begrenzt, bleiben die Einstellungen so stehen. Findet
+  das Plugin ohne gemerkte Werte 1 A Ladestrom, SOC Min 95 % oder SOC Recovery 98 %, hält es das für eine
+  eigene Sperre: Es schreibt nichts und meldet `battery_settings_invalid`. Dann bitte alle drei Werte am Gerät
+  von Hand zurückstellen. Dasselbe gilt, wenn die Datei `held_limits.json` verloren gegangen ist. **Bekannte
+  Grenze:** Ein begrenzter, aber nicht gesperrter Ladestrom, zum Beispiel 23 A, sieht aus wie ein eigener Wert
+  und bleibt unbemerkt stehen.
 - **Eigene Werte nur bei ausgeschalteter Steuerung ändern.** Findet das Plugin in einer Einstellung einen
   Wert, der weder der eigene noch von ihm ist, lässt es ihn stehen und merkt ihn sich als eigenen. Hat er
   eine Sperre oder Begrenzung ersetzt, endet die Steuerung mit `forcible_foreign`. Nach einem Neustart
@@ -959,8 +967,15 @@ beiden, meldet es `device_identity`.
   Recovery 98 %, ist das vermutlich noch eine Sperre: Dann steuert das Plugin erst wieder, wenn die Werte
   am Gerät richtiggestellt sind.
 - Ist der Wechselrichter gesperrt oder im Fehlerzustand (Register 15: 9 oder 10), sendet das Plugin keine
-  neuen Befehle und meldet `storage_fault`. Danach macht die Steuerung von selbst weiter. Nennt er seinen
-  Zustand zwei Minuten lang nicht, sendet das Plugin ebenfalls keine neuen Befehle (`invalid_response`).
+  neuen Befehle und meldet `storage_fault`. Dasselbe gilt, wenn er keinen Akku oder keine Verbindung zu ihm
+  meldet. Danach macht die Steuerung von selbst weiter. Nennt er seinen Zustand zwei Minuten lang nicht, sendet
+  das Plugin ebenfalls keine neuen Befehle (`invalid_response`).
+- Ist nur die Weboberfläche länger als 30 Minuten nicht erreichbar oder gestört, schaltet sich die Steuerung ab
+  und muss danach wieder übernommen werden.
+- **Mehrere Speicher:** Teilt EOS die Leistung auf mehrere Speicher auf, regelt sich der Wechselrichter weiter
+  selbst. Das Plugin sperrt eine Richtung nur, solange er dafür keinen Anteil bekommt. Eine kleinere
+  Entladeleistung als die höchste vergleicht es mit dem Anteil dieses Speichers am Hausverbrauch. Eine
+  Ladegrenze über 0 W hält es nicht ein, denn den Anteil am Überschuss erfährt es nicht.
 
 Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.
 
