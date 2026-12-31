@@ -446,6 +446,8 @@ class StorageFlow(DeviceFlow):
     nameplate = None
     # Address and password it was asked with (``reached_with``).
     nameplate_of = None
+    # Powers of a new storage taken from its size, because neither the user nor the device named them.
+    estimated = frozenset()
 
     def __init__(self):
         super().__init__()
@@ -586,11 +588,17 @@ class StorageFlow(DeviceFlow):
 
         def ask():
             try:
-                return factory(None, configured(factory, data['parameters'])).nameplate()
-            except (OSError, ValueError, TypeError, KeyError):
-                return None
-        self.nameplate = await self.hass.async_add_executor_job(ask) if address else None
-        self.nameplate_of = address
+                return factory(None, configured(factory, data['parameters'])).nameplate(), None
+            except (OSError, ValueError, TypeError, KeyError) as error:
+                return None, error
+        self.nameplate, self.nameplate_of = None, address
+        if address:
+            self.nameplate, error = await self.hass.async_add_executor_job(ask)
+            # The user is asked for the key data instead; only the log says why.
+            if error is None:
+                configuration_success(self, 'device_nameplate')
+            else:
+                configuration_failure(self, 'device_nameplate', error, factory.info.identifier)
 
     def reached_with(self, data):
         """Address and password of the device, None while its plugin needs a field of a later page."""
@@ -607,7 +615,7 @@ class StorageFlow(DeviceFlow):
         # What it said stands for this address and password only.
         if self.reached_with(data) != self.nameplate_of:
             # One that did not answer a moment ago is not waited for again.
-            if data['parameters'].get('host') in (self.unreachable or ()):
+            if self.endpoint(data) == self.unreachable:
                 return False
             await self.ask_nameplate(data)
         return bool(self.nameplate and self.nameplate.grid_meter)
@@ -710,7 +718,9 @@ class StorageFlow(DeviceFlow):
                 for key in ('charge', 'discharge'):
                     power = numeric(section_values.get(f'{key}_kw'))
                     said = getattr(self.nameplate, f'{key}_w', None)
-                    data[f'{key}_w'] = round(power * 1000 if power and power > 0 else said or size * POWER_PER_SIZE * 1000)
+                    named = power * 1000 if power and power > 0 else said
+                    data[f'{key}_w'] = round(named or size * POWER_PER_SIZE * 1000)
+                    self.estimated = self.estimated - {f'{key}_w'} if named else self.estimated | {f'{key}_w'}
                 if not data.get('id'):
                     data['id'] = slug(name, self.taken_ids((STORAGE, INVERTER)), 'device')
                 errors = page_errors(factory, data['parameters'], shown, self.hidden) or self.duplicate(data) \
@@ -773,12 +783,9 @@ class StorageFlow(DeviceFlow):
         """A field error when a storage with its own network address does not answer there.
 
         The same address and port sent again are taken: the device may just be switched off right now."""
-        parameters = data['parameters']
-        host = parameters.get('host')
-        if not host or not any(field.key == 'host' for field in self.factory.configuration):
+        if not data['parameters'].get('host') or not any(field.key == 'host' for field in self.factory.configuration):
             return {}
-        port = int(numeric(parameters.get('port')) or next(
-            (field.default for field in self.factory.configuration if field.key == 'port'), 502))
+        host, port = self.endpoint(data)
         if (host, port) == self.unreachable or await self.hass.async_add_executor_job(answers, host, port):
             return {}
         self.unreachable = host, port
@@ -811,6 +818,13 @@ class StorageFlow(DeviceFlow):
             self.typed = None  # A page sent without one does not use it again.
         return errors
 
+    def endpoint(self, data):
+        """Address and port of the device, the port as its plugin presets it."""
+        parameters = data['parameters']
+        port = numeric(parameters.get('port')) or next(
+            (field.default for field in self.factory.configuration if field.key == 'port'), 502)
+        return parameters.get('host'), int(port)
+
     def page_input(self, user_input, shown):
         """The values of a submitted page; a password left empty keeps the one typed before or the stored one."""
         values = keep_secrets(self.factory, plugin_input(self.factory, user_input, shown, self.hidden),
@@ -820,12 +834,15 @@ class StorageFlow(DeviceFlow):
 
     def entered_powers(self, submitted):
         """The powers entered for the control as those EOS plans with, instead of an estimate from the size or of the
-        ones entered here before. Others are a limit of the user and stay, as do all when nothing new is entered here."""
-        replaced = {round((self.data.get('capacity_wh') or 0) * POWER_PER_SIZE)}
+        ones entered here before. Others are a limit of the user and stay, as do all when nothing new is entered here.
+
+        A saved storage does not say whether a power was estimated; there it is one that fits the size."""
+        guess = round((self.data.get('capacity_wh') or 0) * POWER_PER_SIZE)
         before, powers = self.data['parameters'], {}
         for key, field in asked_powers(self.factory).items():
             power, last = numeric(submitted.get(field)), numeric(before.get(field))
-            if power and power != last and self.data.get(key) in {*replaced, round(last or 0)} - {0}:
+            estimated = key in self.estimated if self.subentry is None else self.data.get(key) == guess
+            if power and power != last and self.data.get(key) and (estimated or self.data[key] == round(last or 0)):
                 powers[key] = round(power)
         return powers
 
