@@ -63,7 +63,7 @@ class PluginParameterError(BackendError):
 class HardwareAPIError(OSError):
     def __init__(self, message, *, reason='device_api_error', fields=()):
         super().__init__(message)
-        self.reason = reason if reason in REASONS | DEVICE_STATE_REASONS else 'device_api_error'
+        self.reason = reason if reason in REASONS | COMMAND_REASONS else 'device_api_error'
         self.fields = sorted(set(fields) & FIELDS)
 
 

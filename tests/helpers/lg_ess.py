@@ -68,7 +68,8 @@ class Device(ThreadingHTTPServer):
         # Whether it runs and what it says about its power electronics.
         self.operation, self.fault = {'status': 'start', 'mode': '1'}, {'pcs_status': 'pcs_ok'}
         # Path or (method, path) -> (HTTP status, body as bytes or JSON) instead of the normal answer, 'lost' without
-        # an answer or 'done': a command carried out without one. A list is used up answer by answer.
+        # an answer or 'done': a command carried out without one, 'vague': with an empty one. A list is used up answer
+        # by answer.
         self.answers = {}
         self.session, self.logins, self.requests, self.connections, self.delay = None, 0, [], 0, 0
 
@@ -127,9 +128,9 @@ class Device(ThreadingHTTPServer):
             planned = planned.pop(0) if planned else None
         if planned == 'lost':
             return None
-        if planned == 'done':
+        if planned in ('done', 'vague'):
             self.command(body)
-            return None
+            return (200, b'{}') if planned == 'vague' else None
         if planned is not None:
             status, answer = planned
         elif (method, path) == ('PUT', LOGIN):

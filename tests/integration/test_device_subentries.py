@@ -749,7 +749,8 @@ class Storages(SubentryCase):
         # A plugin with a default for them leaves the key data alone.
         self.assertEqual(asked_powers(BATTERY_DRIVERS['solaredge_ha']), {})
         # The same when control is allowed later; "only show" keeps what EOS plans with.
-        storage = self.add('storage', {**created, 'charge_w': 5000, 'discharge_w': 5000})
+        storage = self.add('storage', {**created, 'charge_w': 5000, 'discharge_w': 5000, 'parameters': {
+            key: value for key, value in created['parameters'].items() if key not in powers}})
         for step, values, planned in (('observe', None, (5000, 5000, False)), ('remote', powers, (4600, 4200, True))):
             flow = self.flow('storage', storage)
             await flow.async_step_reconfigure()

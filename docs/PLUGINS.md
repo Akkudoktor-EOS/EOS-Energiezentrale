@@ -761,23 +761,28 @@ Reserve aus dem Netz. Das Plugin kann den Akku deshalb nur freigeben, sperren od
   IP-Adresse. Wie das Gerät davor eingestellt war, weiß dann niemand: Das Plugin ändert nichts und meldet
   `own_settings_unknown`. In der App von LG die Reserve unter 100 % stellen und das Netzladen ausschalten, dann die
   Steuerung wieder übernehmen. Lässt sich die Datei mit den gemerkten Einstellungen nicht lesen oder ist sie
-  unvollständig, gilt dasselbe auch für eine Reserve mit eingeschaltetem Netzladen.
+  unvollständig, gilt dasselbe auch für eine Reserve mit eingeschaltetem Netzladen. Auch wenn du die Reserve auf 100 %
+  stellst, während EOS steuert und das Gerät gerade selbst regelt, endet die Steuerung so.
 - **Laden aus dem Netz** geschieht immer mit der festen Leistung des Geräts. Nutzer berichten von 4 bis 6 kW und
   weniger kurz vor dem Ziel. Ist sie höher als eingetragen, kommt mehr aus dem Netz, als EOS plant. Damit EOS nur
   volle Leistung plant, in EOS beim Speicher `charge_rates` auf `[0.0, 1.0]` stellen, beim Optimierer OHMRAKEL42 dazu
   `discharge_rates` auf `[1.0]`. Lässt der Netzanschluss die volle Leistung gerade nicht zu, lädt der Akku nicht aus
   dem Netz.
 - **Mindestdauer:** Sperren wirkt sofort. Freigeben und Netzladen gehen frühestens 30 Minuten nach der letzten
-  Freigabe oder dem letzten Beginn eines Netzladens; bis dahin bleibt der Akku gesperrt, auch wenn ein Auto ihn zur
-  PV-Unterstützung braucht. In einer Speichergruppe ruht er deshalb nach einem Wechsel der Verteilung bis zu 30
-  Minuten. Lehnt das Gerät die Freigabe ab, versucht es das Plugin nach 10 s erneut, dann seltener bis zu jeder
-  Minute; bis dahin bleibt der Akku gesperrt.
+  Freigabe oder dem letzten Beginn eines Netzladens; bis dahin bleibt der Akku gesperrt. In einer Speichergruppe ruht
+  er deshalb nach einem Wechsel der Verteilung bis zu 30 Minuten.
+- **Auto mit PV-Unterstützung:** Braucht ein Auto den Akku zur Unterstützung, gibt ihn das Plugin sofort frei, auch
+  innerhalb der 30 Minuten. Ein abgelehnter Befehl würde die ganze Steuerung beenden, und die gäbe den Akku ebenfalls
+  frei. Dafür wartet die nächste Sperre 30 Minuten ab dieser Freigabe. **So lange versorgt der Akku weiter Haus und
+  Auto, auch wenn EOS ihn sperren oder aus dem Netz laden möchte und auch unter den Mindestladestand in EOS;** nur die
+  eigenen Einstellungen des Geräts halten ihn dann noch auf. In einer Speichergruppe erfährt das Plugin nicht, dass
+  ein Auto den Akku braucht: Dort kann er gesperrt bleiben, während das Auto schon lädt, dann mit Strom aus dem Netz.
 - **Schreibzugriffe:** höchstens rund 100 am Tag je Einstellung, mit den Weckimpulsen (nächster Punkt) höchstens rund
   150, dazu bis zu drei Wiederholungen je Änderung, wenn das Gerät sie bestätigt, aber nicht zeigt. Bei einem
-  gewöhnlichen Plan sind es wenige. Bleibt die Antwort auf eine Änderung aus, wiederholt das Plugin sie, nach drei
-  Versuchen höchstens einmal je Minute und gar nicht mehr, sobald das Gerät sie sicher zeigt. Ob LG die Einstellungen
-  im Dauerspeicher ablegt, sagen die freien Quellen nicht. Der Schreibmonitor zählt sie und warnt im Log, wenn es mehr
-  als 48 am Tag sind.
+  gewöhnlichen Plan sind es wenige. Bleibt die Antwort auf eine Änderung aus, sendet das Plugin sie bis zu dreimal,
+  danach höchstens alle fünf Minuten und gar nicht mehr, sobald das Gerät sie dann zeigt. Ob LG die Einstellungen im
+  Dauerspeicher ablegt, sagen die freien Quellen nicht. Der Schreibmonitor zählt jede Änderung, die das Gerät
+  ausgeführt haben kann, und warnt im Log, wenn es mehr als 48 am Tag sind.
 - **Bekannter Gerätefehler:** Nach einer Sperre kann der Akku in Bereitschaft bleiben, obwohl er entladen dürfte; das
   berichten Nutzer und evcc, vor allem für einen Ladestand nahe der Reserve. Weil die Sperre die Reserve auf 100 %
   stellt, trifft es vermutlich am ehesten einen fast vollen Akku. Ruht er zehn Minuten, während das Haus mindestens
@@ -786,30 +791,34 @@ Reserve aus dem Netz. Das Plugin kann den Akku deshalb nur freigeben, sperren od
   Grenze für den Netzbezug dafür gerade nicht reicht**. Sonst schreibt es `lg_ess battery_standby` ins Log; dann das
   Gerät in der App von LG stoppen und starten. Unter 20 % Ladestand oder weniger als 8 Prozentpunkte über der eigenen
   Reserve gilt das Ruhen als gewollt.
-- **Wirkung prüfen:** Entlädt der Akku trotz Sperre zwei Minuten lang mit mindestens 300 W oder lädt er nach dem Ende
-  eines Netzladens so lange weiter mit mindestens 300 W aus dem Netz, meldet das Plugin `readback_mismatch`. Lädt er
-  beim Netzladen fünf Minuten lang nicht (bis 5 Prozentpunkte vor dem Ziel) oder entlädt er dabei mit mindestens
-  300 W, gibt es das Netzladen für 30 Minuten auf, nach drei vergeblichen Versuchen nacheinander bis zum Neuladen der
-  Integration. Fehlt zwischendurch ein Messwert, läuft die Zeit weiter. Ohne Ladestand oder Akkuleistung beginnt das
-  Plugin kein Netzladen.
+- **Wirkung prüfen:** Entlädt der Akku trotz Sperre mit mindestens 300 W oder lädt er nach dem Ende eines Netzladens
+  weiter mit mindestens 300 W aus dem Netz, sendet das Plugin die Einstellungen nach gut einer Minute einmal erneut
+  und meldet nach zweieinhalb Minuten `readback_mismatch`. Lädt er beim Netzladen fünf Minuten lang nicht (bis 5
+  Prozentpunkte vor dem Ziel) oder entlädt er dabei mit mindestens 300 W, gibt es das Netzladen für 30 Minuten auf,
+  nach drei vergeblichen Versuchen nacheinander bis zum Neuladen der Integration. Fehlt zwischendurch ein Messwert,
+  läuft die Zeit weiter. Ohne Ladestand oder Akkuleistung beginnt das Plugin kein Netzladen.
 - **Störung:** Meldet das Gerät eine Störung seiner Leistungselektronik oder ist es gestoppt, sendet das Plugin keine
   neuen Befehle; es fragt das unmittelbar vor jedem Befehl ab. Die Steuerung pausiert und prüft bis zu 30 Minuten lang
   jede Minute erneut (`device_fault`). Die eigenen Einstellungen des Geräts schreibt das Plugin trotzdem zurück.
 - **Nur ein Regler:** Während der Sperre und des Netzladens liest das Plugin die Einstellungen etwa jede Minute und
-  vor jeder Änderung, auch nach einem Neustart von Home Assistant. Hat jemand anderes sie geändert, beendet es die
-  Steuerung (`settings_changed`) und lässt die neuen stehen. Sobald ein Befehl sicher bestätigt ist, gilt das auch für
-  einen Stand, den das Gerät davor schon hatte. Sicher bestätigt ist er, wenn das Gerät ihn zeigt und der Befehl davor
-  mindestens fünf Minuten her ist, denn so lange kann es noch einen früheren Stand zeigen. Antwortet nach dem Neustart
-  ein anderes Modell unter der Adresse oder ist die Firmware zu alt, schreibt es auch bei der Freigabe nichts.
-  Netzladen und Reserve in der App, evcc oder ioBroker vorher ausschalten beziehungsweise so lassen, wie sie ohne EOS
-  sein sollen.
-- Bis zu fünf Minuten verspätet angezeigte Einstellungen stören nicht. Hat das Gerät einen Befehl bis dahin nie
-  gezeigt, sondern noch einen früheren Stand, sendet das Plugin die Einstellungen bis zu dreimal erneut, auch nach der
-  Freigabe. Ist nach 20 Minuten noch nichts bestätigt, steht einmal `settings_unconfirmed` im Log, auch wenn seitdem
-  andere Befehle kamen. Bei eingeschalteter Steuerung versucht es das Plugin dann noch alle sechs Stunden, nach der
-  Freigabe gar nicht mehr: Dann die drei Einstellungen in der App von LG prüfen. Dieselbe Meldung kommt, wenn das
-  Gerät die Freigabe dreimal ablehnt oder wenn die Einstellungen 30 Minuten nach der Freigabe noch nicht bestätigt
-  sind, weil sie sich nicht lesen lassen.
+  vor jeder Änderung, auch nach einem Neustart von Home Assistant. Zeigt das Gerät etwas, das weder die eigenen
+  Einstellungen noch ein noch nicht überholter Befehl des Plugins sind, hat jemand anderes sie geändert: Das Plugin
+  beendet die Steuerung (`settings_changed`) und lässt die neuen stehen. Überholt ist ein früherer Befehl, sobald das
+  Gerät den letzten mindestens fünf Minuten nach dem Senden zeigt, denn so lange kann es noch einen früheren Stand
+  zeigen. Stellt jemand während einer Sperre genau die Einstellungen von vorher wieder ein, hält das Plugin den Befehl
+  für nicht übernommen und sendet ihn bis zu dreimal erneut. Antwortet nach dem Neustart ein anderes Modell unter der
+  Adresse oder ist die Firmware zu alt, schreibt es auch bei der Freigabe nichts. Netzladen und Reserve in der App,
+  evcc oder ioBroker vorher ausschalten beziehungsweise so lassen, wie sie ohne EOS sein sollen.
+- Bis zu fünf Minuten verspätet angezeigte Einstellungen stören nicht. Zeigt das Gerät dann noch einen früheren Stand,
+  sendet das Plugin die Einstellungen bis zu dreimal erneut, auch nach der Freigabe. Ist nach 20 Minuten noch nichts
+  bestätigt oder lassen sich die Einstellungen so lange nicht lesen, steht einmal `settings_unconfirmed` im Log, auch
+  wenn seitdem andere Befehle kamen. Eine Sperre oder ein Netzladen sendet das Plugin dann noch alle sechs Stunden,
+  die eigenen Einstellungen nach der Freigabe gar nicht mehr: Dann die drei Einstellungen in der App von LG prüfen.
+- **Freigabe:** Erledigt ist sie erst, wenn das Gerät die eigenen Einstellungen mindestens fünf Minuten nach dem
+  Senden zeigt. Bis dahin behält das Plugin sie in seiner Datei, auch über einen Neustart. Lehnt das Gerät eine
+  Änderung ausdrücklich ab (`settings_refused`), endet die Steuerung, und EOS versucht die Freigabe in jedem
+  Regeldurchlauf erneut, bis das Gerät sie annimmt. Nur ein abgelehntes Netzladen beendet die Steuerung nicht: Dann
+  sperrt EOS das Entladen.
 - **Reserve oder Netzladen in der App ändern:** vorher die Steuerung ausschalten und frühestens nach sechs Minuten
   wieder einschalten; Home Assistant muss dabei laufen. Sonst kann das Plugin die vorher gemerkten Einstellungen
   wieder einstellen.
