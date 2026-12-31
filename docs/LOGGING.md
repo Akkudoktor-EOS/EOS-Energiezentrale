@@ -413,6 +413,22 @@ die Steuerung wird nie gesperrt. Gespeichert wird nur, welche Befunde bestätigt
 (`measurement_check.json`). Zahlen der Prüfung, Sensornamen und Messwerte stehen weder im
 Log noch im Hinweis.
 
+Der [Netzmonitor](de/panel.md) liest die Statistik auf Anfrage. Scheitert der Abruf oder
+die Berechnung, erscheint `grid_observation unavailable (<Ausnahmetyp>)` als WARNING.
+Der gleiche Fehler wird erst bei einem Ursachenwechsel oder nach einer Behebung erneut
+protokolliert. Der nächste erfolgreiche Abruf meldet `grid_observation available again`
+als INFO. Bei optionalen Abfragen gibt es folgende DEBUG-Meldungen.
+
+- `grid_observation frequency statistics unavailable` (Frequenz),
+  `grid_observation power statistics unavailable` (PV) oder
+  `grid_observation price history unavailable` (Preis).
+- `grid_observation minutes unavailable (<Ausnahmetyp>)` (Shelly-Minutenfenster)
+  oder `grid_observation week unavailable (<Ausnahmetyp>)` (Shelly-Wochensuche).
+
+Die 5-Minuten-Spannungswerte bleiben bei diesen optionalen Fehlern verfügbar.
+Messlücken und Indexstufen erzeugen keine Warnung. Die Meldungen enthalten weder
+Messwerte noch Sensornamen oder Geräteadressen.
+
 Kann die EOS-Prognose nicht gelesen werden, erscheint `forecast` (Kennung
 `system/forecast`) mit der festen Ursache unter `details.reason`: `timeout` (EOS antwortet
 nicht rechtzeitig), `unreachable` (keine Verbindung), `http_error` (EOS meldet einen
@@ -756,6 +772,22 @@ A clear finding must be confirmed once when the control is switched on (INFO
 the control is never locked. Only which findings were confirmed is stored
 (`measurement_check.json`). Numbers of the check, sensor names and measured values appear
 neither in the log nor in the notice.
+
+The [Grid monitor](en/panel.md) reads statistics on demand. A failed read or calculation
+logs `grid_observation unavailable (<exception type>)` at WARNING level. The same
+failure is logged again only after a change of cause or recovery. The next successful
+read logs `grid_observation available again` at INFO level. Optional queries can log
+the following DEBUG messages.
+
+- `grid_observation frequency statistics unavailable` (frequency),
+  `grid_observation power statistics unavailable` (PV) or
+  `grid_observation price history unavailable` (price).
+- `grid_observation minutes unavailable (<exception type>)` (Shelly minute window)
+  or `grid_observation week unavailable (<exception type>)` (Shelly weekly scan).
+
+Five-minute voltage readings remain available if these optional queries fail.
+Gaps and index levels do not trigger warnings. These messages omit readings,
+sensor names and device addresses.
 
 If the EOS forecast cannot be read, `forecast` (ID `system/forecast`) appears with the
 fixed cause in `details.reason`: `timeout` (EOS did not answer in time), `unreachable`
