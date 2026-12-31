@@ -661,7 +661,11 @@ def test_values_the_inverter_fails_to_read_only_pause_the_control(block):
         with pytest.raises(DeviceReadError) as failure:
             driver.apply(HOLD, {})
         assert pauses_control(failure.value) and not server.writes
-        # A command that the inverter refuses does not.
+        # What it does not know at all does not, and neither does a command that it refuses.
+        server.errors[block] = 3
+        with pytest.raises(DeviceReadError) as failure:
+            driver.apply(HOLD, {})
+        assert not pauses_control(failure.value) and not server.writes
         server.errors = {(16, 44105): 4}
         with pytest.raises(ModbusError) as failure:
             driver.apply(HOLD, {})
