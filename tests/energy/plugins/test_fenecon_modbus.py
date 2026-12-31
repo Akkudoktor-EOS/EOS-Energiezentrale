@@ -1,11 +1,15 @@
 """FENECON FEMS: register profile, limits that follow the PV power and grid charging over a local emulator."""
 from contextlib import contextmanager
+from datetime import timedelta
 import random
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 
+from custom_components.eos_energiezentrale.const import DEFAULTS
+from custom_components.eos_energiezentrale.energy.control.controller import Controller
 from custom_components.eos_energiezentrale.energy.control.drivers import BATTERY_DRIVERS
+from custom_components.eos_energiezentrale.energy.control.settings import Configuration
 from custom_components.eos_energiezentrale.energy.plugins import fenecon_modbus as plugin
 from custom_components.eos_energiezentrale.energy.plugins._transport import modbus_device
 from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_tcp import ModbusError
@@ -16,7 +20,8 @@ from custom_components.eos_energiezentrale.energy.sdk.failures import (
     DeviceReadError, GridChargeUnavailable, PluginParameterError, brief_device_failure, pauses_control,
 )
 
-from helpers.common import NOW
+from helpers.common import NOW, temporary_project_directory
+from helpers.controller import ControllerCase
 from helpers.fenecon_modbus import FIXED, LOWER, NAN, POWERS, UNSET, UPPER, fenecon
 
 FREE, HOLD = BatteryCommand('limits', 5000, 5000), BatteryCommand('block_discharge', 5000, 0)
@@ -119,11 +124,34 @@ def test_a_value_that_is_not_available_is_missing_and_named(register, word, miss
         assert {key for key, item in reported.items() if item is None} == missing == set(driver._source_problems)
 
 
-@pytest.mark.parametrize('supply,mode', [(1, 'grid'), (2, 'backup'), (0, 'unknown'), (UNSET, 'unknown')])
-def test_backup_operation_is_reported(supply, mode):
-    with fenecon({'supply': supply}) as (driver, _):
-        value = driver.read({}, NOW).power_supply
-        assert (value.mode, value.sample) == (mode, None if mode == 'unknown' else NOW)
+def test_the_connection_to_the_grid_told_last_goes_on_to_count():
+    with fenecon() as (driver, server):
+        for minute, (supply, mode) in enumerate((
+                (0, None), (UNSET, None), (1, 'grid'), (0, 'grid'), (2, 'backup'), (UNSET, 'backup'), (1, 'grid'))):
+            server.supply = supply
+            # Also when the FEMS is asked again what it is.
+            driver.connection.identified = None
+            now = NOW + timedelta(minutes=minute)
+            value = driver.read({}, now).power_supply
+            assert (value and (value.mode, value.sample)) == (mode and (mode, now))
+
+
+def test_only_backup_pauses_the_control_not_a_fems_that_tells_nothing_about_the_grid():
+    with temporary_project_directory() as directory, fenecon() as (driver, server):
+        ha = Mock()
+        config = Configuration({**DEFAULTS, 'wallbox_type': 'none'}, ha, directory)
+        config.battery = driver
+        app = Controller(ha, config)
+        app.external_eos_polling = True
+        app.sync_battery_limits = Mock()
+        paused = []
+        for clock, supply in enumerate((0, 1, 0, UNSET, 2, 0, 1, 0), 1):
+            server.supply = supply
+            now = NOW + timedelta(minutes=clock)
+            ha.states.return_value = ControllerCase.states(when=now)
+            app.tick(now, 60 * clock)
+            paused.append(app.backup_paused)
+        assert paused == [False] * 4 + [True] * 2 + [False] * 2
 
 
 def test_without_the_grid_meter_neither_grid_nor_house_are_offered():
@@ -460,6 +488,40 @@ def test_unchanged_and_small_changes_are_only_sent_to_renew_the_limit():
         site.set(solar=3900)
         site.advance(5)
         assert site.sent(HOLD) == [(UPPER, 3900)]
+
+
+def test_less_charging_from_the_grid_is_sent_at_once_and_a_little_more_waits():
+    with controlled(NIGHT) as site:
+        site.run(CHARGE, 10)
+        # The limit of the grid connection may be what asks for less.
+        assert site.sent(BatteryCommand('grid_charge', 2990)) == [(UPPER, -2990)]
+        assert site.sent(BatteryCommand('grid_charge', 2990)) == [] == site.sent(BatteryCommand('grid_charge', 3080))
+        site.set(solar=50)
+        assert site.sent(BatteryCommand('grid_charge', 3080)) == []
+        site.set(takes=1000)
+        site.run(CHARGE, 60)
+        site.driver.apply(CHARGE, {})
+        # The battery takes less anyway.
+        assert site.sent(BatteryCommand('grid_charge', 2900)) == []
+
+
+def test_a_limit_that_was_confirmed_but_not_carried_out_is_sent_again():
+    with controlled({**NIGHT, 'ignored': 1}) as site:
+        site.run(HOLD, plugin.RENEW_S + 5)
+        assert site.server.battery == 0
+
+
+def test_a_charge_only_begins_once_the_limit_from_before_is_lifted():
+    with controlled({'solar': 4000}) as site:
+        site.run(REST, 10)
+        limits = dict(site.server.limits)
+        site.server.errors[LOWER] = 4
+        for command, failure in ((CHARGE, GridChargeUnavailable), (HOLD, DeviceReadError)):
+            with pytest.raises(failure):
+                site.driver.apply(command, {})
+        assert site.server.limits == limits
+        site.server.errors.clear()
+        assert site.run(CHARGE, 30) == 2 and site.server.limits[LOWER] == -10000 and site.server.battery <= -3000
 
 
 def test_without_commands_the_fems_regulates_alone_after_its_time_limit():

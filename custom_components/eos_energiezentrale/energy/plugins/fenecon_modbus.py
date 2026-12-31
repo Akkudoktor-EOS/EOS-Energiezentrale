@@ -187,6 +187,10 @@ class FeneconModbus(BatteryDriver):
         self.most=(inf,-inf)
         self.failures=self.refusals=0
         self.retry_at=-inf
+        # Charging power commanded last, 0 while there is no charge.
+        self.asked=0
+        # 'grid' or 'backup' as told last, None as long as the FEMS has told neither.
+        self.supply=None
 
     def _written_register(self,address,words):
         self.written(SETTINGS[address],round(f32(words)))
@@ -223,12 +227,13 @@ class FeneconModbus(BatteryDriver):
         if discharge is None:
             for key in ('battery_charge','battery_discharge'): connection.problem(key,BATTERY,2)
         stamp=None if discharge is None else now
-        mode=SUPPLIES.get(supply,'unknown')
+        # What was told last goes on to count: a status that disappears would pause the control.
+        self.supply=SUPPLIES.get(supply,self.supply)
         return BatteryReading(
             soc,None if discharge is None else max(0,-discharge),None if discharge is None else max(0,discharge),
             None if soc is None else now,stamp,stamp,
             {key:Measurement(value,None if value is None else now) for key,(value,_) in values.items()},
-            power_supply=PowerSupplyReading(mode,None if mode=='unknown' else now))
+            power_supply=PowerSupplyReading(self.supply,now) if self.supply else None)
 
     def nameplate(self):
         """Capacity, whether PV hangs on the same inverter, and whether the FEMS measures the grid."""
@@ -366,8 +371,11 @@ class FeneconModbus(BatteryDriver):
             self._no_write_access(register)
         self.sent[register]=watts
 
-    def _limit(self,rated,upper=None,lower=None):
-        """Send both limits, None for none; the lower one never exceeds the upper one, not even in between."""
+    def _limit(self,rated,upper=None,lower=None,step=STEP_W):
+        """Send both limits, None for none; the lower one never exceeds the upper one, not even in between.
+
+        Changes below ``step`` wait for the next renewal.
+        """
         now=monotonic()
         # Before a restart there may have been limits, and each write would keep them alive.
         if self.limits_held is not False and not self.sent: self.sent=dict.fromkeys(SETTINGS)
@@ -376,7 +384,7 @@ class FeneconModbus(BatteryDriver):
                 for register,value in ((UPPER,upper),(LOWER,lower)) if value is not None or register in self.sent}
         unsure=None in self.sent.values()
         if (not unsure and now-self.sent_at<RENEW_S and wanted.keys()==self.sent.keys()
-                and all(value==self.sent[register] or value!=free[register] and abs(value-self.sent[register])<STEP_W
+                and all(value==self.sent[register] or value!=free[register] and abs(value-self.sent[register])<step
                         for register,value in wanted.items())): return
         if self.limits_held is not True: self.hold_limits(True)
         if unsure: self._send(LOWER,free[LOWER])
@@ -420,13 +428,16 @@ class FeneconModbus(BatteryDriver):
         ignored=self._lasts('ignored',self._beyond(plant),now)
         # A battery that has given something takes more again than when it was full.
         if plant.battery<=-IDLE_W: self.most=(inf,-inf)
-        charge=self._charging_power(plant,min(command.charge_w,self.powers[0]),now) if charging else 0
+        wanted=min(command.charge_w,self.powers[0]) if charging else 0
+        less,self.asked=wanted<self.asked,wanted
+        charge=self._charging_power(plant,wanted,now) if charging else 0
         upper,least=self._upper(plant,command,charge,now)
         lower=None if charging else self._lower(plant,command.charge_w,upper,now)
         self.seen_at=now
         if upper is None and lower is None: self._give_back(plant.rated)
         else:
-            self._limit(plant.rated,upper,lower)
+            # The limit of the grid connection may be what asks for less charging.
+            self._limit(plant.rated,upper,lower,step=0 if less else STEP_W)
             self.least=least
         return ignored
 

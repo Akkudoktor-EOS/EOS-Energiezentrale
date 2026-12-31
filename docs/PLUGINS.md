@@ -120,7 +120,7 @@ kein Notstromnachweis.
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
 - **FENECON (FEMS):** Register 417 liefert 1 für Netzbetrieb und 2 für Inselbetrieb. Andere Werte
-  gelten als unbekannt.
+  sagen dazu nichts aus; dann gilt die letzte Meldung weiter.
 - **Andere Systeme oder explizite Quelle:** Unter **Messwerte des Hauses** kann ein
   optionaler Notstromstatus aus `binary_sensor` oder `sensor` gewählt werden.
   Die Felder für aktiven/inaktiven Zustand legen die Zuordnung fest
@@ -885,7 +885,8 @@ neu aus.
 
 - **Bei einem Ausfall endet die Steuerung von selbst:** Ohne neue Vorgabe fallen die Grenzen nach
   60 s weg (Vorgabe von FENECON), dann regelt das FEMS allein. Das Plugin erneuert sie alle 15 s und
-  sofort bei Änderungen ab 100 W.
+  sofort bei Änderungen ab 100 W. Soll der Akku mit weniger Leistung aus dem Netz laden, schreibt es
+  auch kleinere Änderungen sofort.
 - **Kommen die Befehle langsamer als alle 5 s**, bleiben die Grenzen so lange auf dem letzten
   PV-Wert stehen. Kommt länger als 60 s keine Vorgabe an, regelt das FEMS bis zur nächsten allein.
 - **Die Ladegrenze hat einen Preis.** Bricht die PV zwischen zwei Regelzyklen ein, zwingt die alte

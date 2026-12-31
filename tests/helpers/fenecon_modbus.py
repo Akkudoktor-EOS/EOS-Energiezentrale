@@ -37,7 +37,8 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.totals, self.storage, self.app, self.timeout = '_sum', 'ess0', True, 60
         # Another storage next to the first, and a battery power (discharging positive) that ignores the limits.
         self.second, self.forced = 0, None
-        self.lag, self.arriving = 0, []
+        # Seconds until a write takes effect, and how many of the next ones are confirmed without being carried out.
+        self.lag, self.arriving, self.ignored = 0, [], 0
         # Seconds until the FEMS shows a change, and what there was to show.
         self.delay, self.shown = 0, []
         # PV power by the second, for a changing sky.
@@ -135,8 +136,11 @@ class Request(socketserver.BaseRequestHandler):
             else:
                 value = struct.unpack('>f', request[6:])[0]
                 server.writes.append((register, round(value)))
-                server.arriving.append((server.time + server.lag, register, value))
-                server.age = 0
+                if server.ignored:
+                    server.ignored -= 1
+                else:
+                    server.arriving.append((server.time + server.lag, register, value))
+                    server.age = 0
                 server.balance()
         if code in ('lost', 'landed'):
             return None
