@@ -7,7 +7,7 @@ import pytest
 
 from custom_components.eos_energiezentrale.energy.control.drivers import BATTERY_DRIVERS
 from custom_components.eos_energiezentrale.energy.plugins import senec_http as plugin
-from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryCommand, UnsupportedFeature
+from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryCommand, BatteryNameplate, UnsupportedFeature
 from custom_components.eos_energiezentrale.energy.sdk.failures import DeviceReadError, PluginParameterError
 from custom_components.eos_energiezentrale.energy.sdk.issues import failure_details, transient_failure
 
@@ -195,6 +195,16 @@ def test_an_invalid_address_is_refused(parameter, value):
 def test_the_same_address_is_the_same_device():
     keys = {BATTERY_DRIVERS['senec_http'](None, {'host': host}).device_key for host in ('2001:DB8::1', '2001:db8:0::1')}
     assert keys == {'senec:2001:db8::1:443'}
+
+
+@pytest.mark.parametrize('grid, house, options, meter', [
+    (-400, 600, {}, True), (0.5, 600, {}, True), (0, 600, {}, None), (-400, 0, {}, None), (999999, 600, {}, None),
+    (-400, 600, {'grid_meter_enabled': False}, None),
+])
+def test_the_device_says_whether_it_measures_the_house(grid, house, options, meter):
+    with senec(**options) as (driver, server):
+        server.sections['ENERGY'].update({plugin.GRID: fl(grid), plugin.HOUSE: fl(house)})
+        assert driver.nameplate() == BatteryNameplate(grid_meter=meter)
 
 
 def test_there_is_no_control():

@@ -22,8 +22,8 @@ from urllib.request import HTTPCookieProcessor, HTTPSHandler, ProxyHandler, Requ
 
 from ._transport.modbus_tcp import checked_host
 from ..sdk import (
-    BatteryDriver, BatteryFeatures, BatteryReading, DeviceReadError, HardwareAPIError, Measurement, NoRedirect,
-    PluginField, PluginInfo, PluginParameterError, RequestDeadline, bounded, parameters,
+    BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, DeviceReadError, HardwareAPIError, Measurement,
+    NoRedirect, PluginField, PluginInfo, PluginParameterError, RequestDeadline, bounded, parameters,
 )
 from ..sdk.issues import TRANSIENT_HTTP_STATUSES
 
@@ -210,6 +210,12 @@ class SenecHTTP(BatteryDriver):
             None if battery is None else round(max(0, -battery)), None if soc is None else now, stamp, stamp,
             {key: Measurement(None if number is None else round(number), None if number is None else now)
              for key, number in measured.items()})
+
+    def nameplate(self):
+        """The device does not say its size here; it has a grid meter when it shows a grid power and a house load."""
+        _, plausible = self._values()
+        metered = self.provides_site_consumption and plausible[GRID] and plausible[HOUSE]
+        return BatteryNameplate(grid_meter=True if metered else None)
 
     def _apply(self, command, states):
         """Never reached: the features offer no command."""

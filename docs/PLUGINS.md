@@ -862,7 +862,9 @@ bestimmten Leistung ein- und ausschalten. Eine Entladesperre oder Leistungsgrenz
   scheitert. Nennt es seine Baureihe nicht, folgt der nächste Versuch erst nach 2 Minuten.
 - Die PV-Leistung ist die gesamte, die der Speicher kennt. Misst er beim V2 oder V2.1 einen getrennten
   PV-Wechselrichter mit, diesen in der Energiezentrale nicht zusätzlich anlegen, sonst zählt PV doppelt.
-- Kapazität und höchste Leistungen liest es nicht; bitte in der Einrichtung eintragen.
+- Kapazität und höchste Leistungen liest es nicht; bitte in der Einrichtung eintragen. Zeigt das Gerät dabei
+  Netzleistung und Hausverbrauch und hat das Haus noch keine Netzquelle, übernimmt die geführte Einrichtung es
+  als solche.
 - Das Gerät stellt sein Zertifikat selbst aus. Die Verbindung ist verschlüsselt, aber das Plugin kann
   nicht prüfen, ob wirklich der Speicher antwortet. Es sendet keine Zugangsdaten.
 - SENEC hat die Schnittstelle nicht veröffentlicht und kann sie mit einem Update ändern.

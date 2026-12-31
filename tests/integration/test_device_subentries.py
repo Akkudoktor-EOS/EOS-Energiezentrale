@@ -22,10 +22,11 @@ from custom_components.eos_energiezentrale.flow.config_logging import configurat
 from custom_components.eos_energiezentrale.flow.device_pages import MODES
 from custom_components.eos_energiezentrale.flow.subentry_flows import ApplianceFlow, InverterFlow, StorageFlow, VehicleFlow
 from custom_components.eos_energiezentrale.flow.validation import validate_options
-from helpers.common import ROOT
+from helpers.common import NOW, ROOT
 from helpers.forms import browser_start, browser_view, form_fields, suggested
 from helpers.homeassistant import HomeAssistantCase
 from helpers.plugins import generic_wallbox
+from helpers.senec import senec
 
 FLOWS = {'storage': StorageFlow, 'inverter': InverterFlow, 'vehicle': VehicleFlow, 'appliance': ApplianceFlow}
 EOS_CONFIG = 'custom_components.eos_energiezentrale.energy.sdk.http.request'
@@ -704,15 +705,36 @@ class Storages(SubentryCase):
         _, form = await self.through_basics('storage', 'huawei_modbus')
         self.assertEqual(self.host_of(form), (None, None))
 
+    async def test_a_senec_set_up_on_one_page_measures_the_house(self):
+        self.hass.config_entries.async_update_entry(self.entry, options={**self.entry.options, 'grid_entity': ''})
+        with senec() as (_, server):
+            address = {'host': '127.0.0.1', 'advanced': {'port': server.server_address[1]}}
+            flow = self.flow('storage')
+            flow.quick = True
+            form = await flow.async_step_user({'maker': 'senec'})
+            self.assertEqual(form['step_id'], 'address')
+            form = await flow.async_step_address(address)
+            self.assertEqual((form['step_id'], 'control' in form_fields(form)), ('quick', False), form['errors'])
+            saved = await flow.async_step_quick({'name': 'Keller', 'capacity_kwh': 10, **address})
+            site = devices.DeviceSite(None, [{key: value for key, value in saved['data'].items() if key != 'topology'}])
+            try:
+                measured = site.read({}, NOW).measurements
+            finally:
+                site.close()
+        self.assertEqual({key: measured[key].value for key in ('grid', 'house_total')}, {'grid': -400, 'house_total': 600})
+
     async def test_a_senec_that_does_not_answer_is_said_to_have_no_local_interface_perhaps(self):
         page = {'name': 'Keller', 'capacity_kwh': 10, 'host': '192.0.2.30'}
         flow = self.flow('storage')
         flow.quick = True
-        form = await flow.async_step_user({'maker': 'senec'})
-        self.assertNotIn('control', form_fields(form))
+        await flow.async_step_user({'maker': 'senec'})
         with patch('socket.create_connection', side_effect=ConnectionRefusedError) as connect:
-            form = await flow.async_step_quick(page)
-        self.assertEqual(connect.call_args.args[0], ('192.0.2.30', 443))
+            form = await flow.async_step_address({'host': '192.0.2.30'})
+            self.assertEqual(connect.call_args.args[0], ('192.0.2.30', 443))
+            self.assertEqual((form['step_id'], form['errors']), ('address', {'host': 'senec_unanswered'}))
+            form = await flow.async_step_address({'host': '192.0.2.30'})
+            self.assertEqual((form['step_id'], 'control' in form_fields(form)), ('quick', False))
+            form = await flow.async_step_quick({**page, 'host': '192.0.2.31'})
         self.assertEqual(form['errors'], {'host': 'senec_unanswered'})
         for language in ('de', 'en', 'es'):
             texts = json.loads((ROOT / f'custom_components/eos_energiezentrale/translations/{language}.json').read_text(
@@ -723,8 +745,13 @@ class Storages(SubentryCase):
             saved = await flow.async_step_quick(page)
         self.assertEqual((saved['type'], saved['data']['plugin']), ('create_entry', 'senec_http'))
         # The same on the page of the integration, where no question about the control follows either.
-        flow, _ = await self.through_basics('storage', 'senec_http', name='Garage')
+        flow = self.flow('storage')
+        await flow.async_step_user({'maker': 'senec'})
         with patch('socket.create_connection', side_effect=ConnectionRefusedError):
+            for _ in range(2):
+                form = await flow.async_step_address({'host': '192.0.2.30'})
+            self.assertEqual(form['step_id'], 'basics')
+            await flow.async_step_basics({'name': 'Garage', 'capacity_kwh': 10, 'charge_kw': 5, 'discharge_kw': 5})
             form = await flow.async_step_measurements({'host': '192.0.2.31'})
         self.assertEqual((form['step_id'], form['errors']), ('measurements', {'host': 'senec_unanswered'}))
 
