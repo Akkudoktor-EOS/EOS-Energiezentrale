@@ -7,7 +7,7 @@ the field, the register and a fixed reason, never a value.
 import ipaddress
 from time import monotonic
 
-from ...sdk import DeviceReadError, PluginField, PluginParameterError
+from ...sdk import BatteryReading, DeviceReadError, PluginField, PluginParameterError, partial_read_failure
 from .modbus_tcp import ModbusError, ModbusTCP, checked_host
 
 TIMEOUT_S = 5
@@ -25,6 +25,17 @@ class ModbusReadError(ModbusError, DeviceReadError):
 def refused(error):
     """True when the device declined a request for good: it was not carried out, and repeating it does not help."""
     return error.exception_code is not None and error.exception_code not in PASSING
+
+
+def supply_alone(driver,error,supply,now):
+    """The reading when a measurement fails after the device has just said that it is not on the grid.
+
+    Control bridges a failed reading with the last one, but a report that pauses it must arrive all the same.
+    Without such a report the failure is raised.
+    """
+    if supply is None or supply.mode=='grid' or supply.sample!=now: raise error
+    partial_read_failure(driver,error,'battery')
+    return BatteryReading(None,None,None,power_supply=supply)
 
 
 def connection_fields(unit,port=502):

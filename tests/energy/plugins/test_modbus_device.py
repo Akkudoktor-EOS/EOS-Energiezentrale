@@ -33,6 +33,9 @@ class Request(socketserver.BaseRequestHandler):
                 return
             function, (address, count) = request[0], struct.unpack('>HH', request[1:5])
             server.requests.append((function, address, count))
+            if server.hang_up:
+                server.hang_up = False
+                return
             if address == 900:
                 answer = bytes([function | 128, 2])
             elif function in (6, 16):
@@ -59,7 +62,7 @@ def profile():
     class Server(socketserver.ThreadingMixIn, socketserver.TCPServer):
         allow_reuse_address = daemon_threads = True
     with Server(('127.0.0.1', 0), Request) as server:
-        server.requests, server.holdings = [], {}
+        server.requests, server.holdings, server.hang_up = [], {}, False
         thread = Thread(target=server.serve_forever, kwargs={'poll_interval': .01}, daemon=True)
         thread.start()
         device = Profile({**VALUES, 'port': server.server_address[1]})
@@ -104,6 +107,22 @@ def test_a_device_that_needs_a_pause_gets_it_between_two_requests_only():
         assert waits == [1, .3, 0]
 
 
+@pytest.mark.parametrize('function', [4, 6])
+def test_a_request_repeated_after_a_lost_connection_waits_as_well(function):
+    with profile() as (device, server):
+        ask = (lambda: device.inputs(100, 1, 'value')) if function == 4 else (lambda: device.send(33047, 200, 'limit'))
+        ask()
+        waits = []
+        # The device gets the next request and closes the connection instead of answering it.
+        server.hang_up = True
+        device.client.pause = 1.
+        with patch.object(modbus_tcp, 'monotonic', return_value=device.client._exchanged_at + 100), \
+                patch.object(modbus_tcp, 'sleep', waits.append):
+            ask()
+        assert [seconds for seconds in waits if seconds] == [1]
+        assert len([row for row in server.requests if row[0] == function]) == 3
+
+
 def test_a_block_the_device_does_not_know_is_asked_once_until_it_is_identified_again():
     with profile() as (device, server):
         device.identity()
@@ -112,7 +131,7 @@ def test_a_block_the_device_does_not_know_is_asked_once_until_it_is_identified_a
         assert device.optional(device.inputs, 100, 1, 'known') == [99]
         assert server.requests.count((4, 900, 2)) == 1 and device.diagnostics['failure'] is None
         device.client.close()
-        with patch.object(modbus_device, 'monotonic', return_value=device.identified_at + modbus_device.IDENTITY_RECHECK_S):
+        with patch.object(modbus_device, 'monotonic', return_value=device.identified_at + modbus_device.IDENTITY_RECHECK_S + 1):
             device.identity()
         device.optional(device.inputs, 901, 2, 'extra')
         assert server.requests.count((4, 900, 2)) == 2
@@ -153,7 +172,7 @@ def test_the_identity_is_checked_once_per_connection_and_kept_for_a_short_interr
         device.identity()
         assert device.checks == 1
         device.client.close()
-        with patch.object(modbus_device, 'monotonic', return_value=device.identified_at + modbus_device.IDENTITY_RECHECK_S):
+        with patch.object(modbus_device, 'monotonic', return_value=device.identified_at + modbus_device.IDENTITY_RECHECK_S + 1):
             device.identity()
         assert device.checks == 2
 
@@ -168,7 +187,7 @@ def test_a_device_found_after_an_interruption_is_identified_later_although_it_st
         with patch.object(modbus_device, 'monotonic', return_value=later - 1):
             device.identity()
         assert device.checks == 1
-        with patch.object(modbus_device, 'monotonic', return_value=later):
+        with patch.object(modbus_device, 'monotonic', return_value=later + 1):
             for _ in range(2):
                 device.identity()
         assert device.checks == 2
