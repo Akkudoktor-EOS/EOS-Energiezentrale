@@ -45,8 +45,9 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
             self.registers.update({layout['mode'][0]: layout['mode'][1], **dict.fromkeys(layout['limits'], 500)})
         if self.wide:
             self.registers.update({46001: 0, 46002: 3660, 46003: 0, 46004: 0, 46007: 0, 37635: 1036})
-            # In operation, on the grid.
-            self.registers.update({39063: 4, 39064: 0, 39065: 0, 39066: 0})
+            # In operation, on the grid, one battery.
+            self.registers.update({39063: 4, 39064: 0, 39065: 0, 39066: 0, 37700: 0})
+            self.registers.update(dict.fromkeys(range(30016, 30032), 0x4131))
         self.registers.update(registers)
         self.solar, self.house = solar, house
         self.requests, self.writes = [], []
@@ -144,7 +145,7 @@ class Request(socketserver.BaseRequestHandler):
         code = server.errors.get(address)
         if isinstance(code, str) and not writing:
             code = None
-        if code == 'ignored' and function == 6:
+        if code == 'ignored':
             return request[:5]
         measured = function in (3, 4) and address < 40000 and address != 30000
         if unit != 247 or function not in (3, 4, 6, 16) or measured and function != server.layout['function']:

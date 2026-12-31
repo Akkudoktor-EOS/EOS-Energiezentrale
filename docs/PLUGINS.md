@@ -121,8 +121,10 @@ kein Notstromnachweis.
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
 - **FoxESS direkt über Modbus:** H3 Pro, H3 Smart und Solarwatt Vision three melden Inselbetrieb
-  (39065, 39066) und Betrieb am Netz (39063). In Bereitschaft oder bei einer Störung gilt die letzte
-  Meldung weiter. Die anderen Baureihen melden keinen Netzstatus.
+  (39065, 39066) und Betrieb am Netz (39063). In Bereitschaft gilt eine Netzmeldung weiter, weil das Gerät
+  Inselbetrieb getrennt davon meldet. Eine Inselmeldung wird dann nach zwei Minuten zu „unbekannt“, ebenso jede
+  Meldung, solange das Gerät eine Störung meldet oder den Zustand nicht mehr liefert; die Steuerung bleibt
+  oder wird pausiert, bis es wieder Netzbetrieb meldet. Die anderen Baureihen melden keinen Netzstatus.
 - **Sungrow direkt über Modbus:** Der Betriebszustand (Register 13000) meldet Netzbetrieb
   (0x0000, 0x0040, 0x8200) oder Notstrom (0x1000, 0x0041). Andere Zustände wie Bereitschaft,
   Warnung, Störung oder externes EMS (auch beim Netzladen des Plugins) sagen dazu nichts aus; dann
@@ -623,7 +625,7 @@ Die Größe des Akkus übernimmt sie nur vom H3 Smart; sonst von Hand eintragen.
 - FoxESS zählt Entladen und Einspeisung positiv, das Plugin dreht beide um.
 - Der Hausverbrauch ist AC-Leistung plus Netzbezug; bis −200 W gilt die Summe als 0 W.
 - Einen zweiten Akku am H3 Pro berücksichtigt das Plugin nicht: Ladestand und Spannung sind die des
-  ersten.
+  ersten. Meldet das Gerät ihn als verbunden (37700), schaltet sich die Steuerung ab (`control_unsupported`).
 
 **Steuerung** (`remote_control`)
 
@@ -642,6 +644,16 @@ Lade- und Entladestrom (H3, AC3: 41007 und 41008; H3 Pro, H3 Smart: 46607 und 46
   wird. Die ursprünglichen Werte merkt sich das Plugin über einen Neustart hinweg und schreibt sie bei
   der Freigabe zurück. Es merkt sie sich zur Adresse: Vor einer neuen IP-Adresse die Steuerung ausschalten,
   sonst gelten die noch gesetzten Grenzen als die ursprünglichen.
+- **Vor einem Gerätetausch die Steuerung ausschalten.** Antwortet unter der Adresse ein anderer
+  Wechselrichter (andere Seriennummer, ohne lesbare Seriennummer ein anderes Modell), während noch Grenzen
+  gemerkt sind, schreibt das Plugin nichts und meldet `device_identity`; auch die Freigabe bleibt offen. Wer die
+  Steuerung danach wieder übernimmt, beginnt mit den Werten des neuen Geräts. Das alte behält seine Grenzen.
+- Sind die gemerkten Werte verloren, obwohl noch Grenzen gesetzt sein können, meldet die Freigabe
+  `power_limits_invalid` und schreibt keine Ströme. Übernimmt die Steuerung, gelten die vorgefundenen Ströme als
+  Obergrenze, und die Meldung `settings_unconfirmed` bleibt bis zum nächsten Neustart: die größten Ströme dann am
+  Gerät nachsehen.
+- Meldet H3 Pro oder H3 Smart eine Störung (39063), sendet das Plugin keine Befehle; die Steuerung gibt frei und
+  pausiert (`storage_fault`), bis die Störung vorbei ist, höchstens 30 Minuten.
 - Ob das Gerät die Ströme im Flash speichert, sagt FoxESS nicht. Das Plugin schreibt sie deshalb selten:
   Eine neue Grenze ab 1 A Unterschied, je Strom höchstens einmal pro Minute. Nach 20 Änderungen kurz
   hintereinander folgt nur noch eine je 30 Minuten, das sind 48 am Tag. Sperre (0 A), Freigabe und den
@@ -652,7 +664,8 @@ Lade- und Entladestrom (H3, AC3: 41007 und 41008; H3 Pro, H3 Smart: 46607 und 46
   gewünscht, setzt das Plugin 0 A. Das kommt vor allem in einer Speichergruppe vor, die ihre
   Leistung laufend neu aufteilt.
 - Zeigt das Gerät sechs Minuten nach einer Änderung noch einen früheren Strom, schreibt das Plugin den
-  neuen bis zu dreimal erneut, auch nach der Freigabe. Danach meldet es das (`settings_unconfirmed`)
+  neuen bis zu dreimal erneut, auch nach der Freigabe und auch wenn sich die Grenze inzwischen wieder geändert
+  hat. Danach meldet es das (`settings_unconfirmed`)
   und versucht es während der Steuerung nur noch alle 6 Stunden, nach der Freigabe gar nicht mehr.
   Dieselbe Meldung kommt, wenn sich die Ströme nach der Freigabe 30 Minuten lang nicht zurücklesen lassen.
 - Lehnt das Gerät einen höheren Strom ab, versucht es das Plugin nach 10 s erneut, dann immer seltener
@@ -682,18 +695,23 @@ Lade- und Entladestrom (H3, AC3: 41007 und 41008; H3 Pro, H3 Smart: 46607 und 46
   die PV-Leistung ab. Reicht PV für die geplante Leistung, schaltet es die Fernsteuerung aus.
 - **PV-Ertrag kann verloren gehen:** Nach Nutzerberichten regelt das Gerät unter Fernsteuerung die
   PV-Leistung zugunsten des Netzbezugs ab.
-- Das Laden beginnt erst, wenn das Gerät die kurze Laufzeit anzeigt. Tut es das nach sechs Minuten
-  nicht, bricht das Plugin ab.
+- Das Laden beginnt erst, wenn das Gerät die kurze Laufzeit anzeigt. Bis dahin hält die Steuerung den
+  Ladestand. Zeigt es sie nach sechs Minuten nicht, bricht das Plugin ab.
 - Danach prüft das Plugin, ob das Gerät die Laufzeit sichtbar herunterzählt (46007). Bleibt sie stehen,
-  bricht es nach gut zwei Minuten ab, zeigt das Gerät gar keine, nach gut sechs. Netzladen gibt es dann
-  erst wieder, wenn die Integration neu geladen wird.
-- Vor jeder neuen Leistung prüft das Plugin, ob noch die eigene eingestellt ist. Eine fremde beendet die
-  Steuerung mit `forcible_foreign`.
+  bricht es nach gut zwei Minuten ab; Netzladen gibt es dann erst wieder, wenn die Integration neu geladen
+  wird. Zeigt das Gerät sechs Minuten lang gar keine Laufzeit, bricht es ebenfalls ab.
+- Vor jeder neuen Leistung prüft das Plugin, ob noch die eigene eingestellt ist. Zeigt das Gerät 15 s lang eine
+  fremde, endet die Steuerung mit `forcible_foreign`; die fremde Fernsteuerung lässt auch die Freigabe
+  unverändert. Zeigt es sechs Minuten nach einer Änderung noch die vorherige Leistung, bricht das Plugin ab.
+- Fehlt der PV-Messwert, beginnt kein Netzladen, und ein laufendes wird nicht erhöht.
 - **Bei einem Ausfall endet das Laden von selbst** nach 60 s. Die Entladesperre bleibt stehen, siehe oben.
-- Lehnt das Gerät einen Schritt des Netzladens ab, lädt der Akku 180 s lang nicht (unter 95 % Ladestand) oder
-  90 s lang mehr als 300 W zu viel, beendet das Plugin den Versuch. Danach hält die Steuerung den
-  Ladestand und meldet das; nach 15 Minuten versucht es das Plugin erneut.
-- Die Laufzeit, die vorher eingestellt war, schreibt die Freigabe zurück.
+- Lehnt das Gerät einen Schritt des Netzladens ab, lädt der Akku 180 s lang nicht (unter 95 % Ladestand), entlädt
+  er so lange (auch darüber) oder lädt er 90 s lang mehr als 300 W zu viel, beendet das Plugin den Versuch.
+  Nach jedem Abbruch hält die Steuerung den Ladestand und meldet das; nach 15 Minuten versucht es das Plugin
+  erneut, wenn oben nichts anderes steht.
+- Lehnt das Gerät das Beenden ab, gilt der Befehl als nicht ausgeführt, und die Freigabe versucht es weiter.
+- Die Laufzeit, die vorher eingestellt war, schreibt die Freigabe zurück, bei einer fremden Fernsteuerung erst
+  nach deren Ende.
 
 **Notstrom:** Melden H3 Pro oder H3 Smart Inselbetrieb, pausiert die Steuerung und gibt die Grenzen frei,
 siehe [Notstrombetrieb erkennen](#notstrombetrieb-erkennen). H3 und AC3 melden ihn nicht: Dafür lässt
