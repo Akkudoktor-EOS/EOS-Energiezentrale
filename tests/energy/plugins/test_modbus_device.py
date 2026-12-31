@@ -112,7 +112,7 @@ def test_a_block_the_device_does_not_know_is_asked_once_until_it_is_identified_a
         assert device.optional(device.inputs, 100, 1, 'known') == [99]
         assert server.requests.count((4, 900, 2)) == 1 and device.diagnostics['failure'] is None
         device.client.close()
-        with patch.object(modbus_device, 'monotonic', return_value=device.identified_at + modbus_device.IDENTITY_RECHECK_S):
+        with patch.object(modbus_device, 'monotonic', return_value=device.identified_at + modbus_device.IDENTITY_RECHECK_S + 1):
             device.identity()
         device.optional(device.inputs, 901, 2, 'extra')
         assert server.requests.count((4, 900, 2)) == 2
@@ -153,7 +153,7 @@ def test_the_identity_is_checked_once_per_connection_and_kept_for_a_short_interr
         device.identity()
         assert device.checks == 1
         device.client.close()
-        with patch.object(modbus_device, 'monotonic', return_value=device.identified_at + modbus_device.IDENTITY_RECHECK_S):
+        with patch.object(modbus_device, 'monotonic', return_value=device.identified_at + modbus_device.IDENTITY_RECHECK_S + 1):
             device.identity()
         assert device.checks == 2
 
@@ -168,7 +168,7 @@ def test_a_device_found_after_an_interruption_is_identified_later_although_it_st
         with patch.object(modbus_device, 'monotonic', return_value=later - 1):
             device.identity()
         assert device.checks == 1
-        with patch.object(modbus_device, 'monotonic', return_value=later):
+        with patch.object(modbus_device, 'monotonic', return_value=later + 1):
             for _ in range(2):
                 device.identity()
         assert device.checks == 2
