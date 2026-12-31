@@ -1272,6 +1272,8 @@ Die Einrichtung fragt zuerst nach der Adresse und füllt die Größe des Akkus a
 | PV-Leistung dieses Wechselrichters | 110 |
 | Hausverbrauch, Netzleistung (positiv = Einspeisung) | 116, 118 |
 
+- Den Hausverbrauch misst das Gerät selbst. Sind mehrere Geräte angelegt und gehört der Netzzähler zum SolarMax, nimmt EOS
+  diesen Wert, statt ihn aus den Geräten zu berechnen.
 - **Weitere PV-Wechselrichter** im Haus zählt das Plugin nicht mit. Sie gehören als eigene PV-Anlage angelegt.
 - Die AC-Leistung rechnet das Plugin aus Hausverbrauch und Netzleistung, ohne die weiteren Wechselrichter
   (112 − 110).
@@ -1289,22 +1291,28 @@ zwei Zustände: Der Speicher **regelt selbst** auf Eigenverbrauch, oder er **ruh
 | Entladen sperren | Bei PV-Überschuss regelt der Speicher selbst und lädt, sonst ruht er |
 | Laden sperren | Braucht das Haus mehr, als die PV liefert, regelt der Speicher selbst und entlädt, sonst ruht er |
 | Grenze dazwischen | Speicher regelt selbst, solange er die Grenze dabei höchstens um 100 W überschreitet, sonst ruht er |
+| Mehrere Speicher, Entladen begrenzt | Der Speicher ruht: Er würde sonst den ganzen Bedarf des Hauses decken, nicht nur seinen Anteil |
+| Akku hilft beim Autoladen | Nur wenn der Speicher dabei selbst regeln darf, sonst lehnt das Plugin den Befehl ab (`not_acknowledged`) |
 | Laden aus dem Netz | Nicht angeboten, siehe unten |
 
 - **Ruhen beginnt sofort.** Solange das Entladen begrenzt ist, endet es höchstens alle 2 Minuten, und bei einer Sperre
   erst ab 200 W Überschuss oder Bedarf. Darf der Akku frei entladen, endet es sofort. Im Ruhen lädt der Akku auch nicht
-  aus der eigenen PV.
+  aus der eigenen PV. Ist der Bedarf des Hauses nicht bekannt, ruht der Speicher bei jeder Sperre.
 - **Lebenszeichen:** Der Speicher ruht nur, solange sich Register 142 laufend ändert. Das Plugin schreibt es in jedem
   Regeltakt, also alle 2,6 bis 11 Sekunden.
+- **Leere Antworten:** Nur Nullen in 140 bis 142 können stimmen oder eine leere Antwort sein. Das Plugin fragt bis zu
+  dreimal. Kommen sie weniger als 10 Sekunden nach dem letzten Lebenszeichen, können sie nicht stimmen: Dann erneuert es das
+  Lebenszeichen nicht und wartet auf den nächsten Takt. Später schreibt es vor dem Lebenszeichen immer zuerst 0 W.
 - **Zeitgrenze:** SolarMax nennt 10 Sekunden, Nutzer berichten von bis zu 60. Gibt das Gerät schon nach 10 Sekunden auf,
   reicht der Takt nicht immer: Nach jedem längeren Takt regelt der Speicher bis zum nächsten Lebenszeichen kurz selbst.
-  Kommt das in mehr als jedem dritten Takt vor, meldet das Plugin `readback_mismatch`, und die Steuerung schaltet sich ab.
+  Kommt das in mehr als jedem dritten Takt vor, schaltet sich die Steuerung ab (`readback_mismatch`).
   Seltenere Aussetzer meldet es nicht.
-- **Ende abgelehnt:** Lehnt das Gerät das Ende des Ruhens ab, läuft das Lebenszeichen von selbst ab. Ruht der Speicher
-  nach 60 Sekunden immer noch, meldet das Plugin `settings_unconfirmed`.
-- **Wirkung:** Bleibt die Akkuleistung beim Ruhen 150 s lang über 300 W, meldet das Plugin ebenfalls `readback_mismatch`.
-- **Warnung oder Fehler am Gerät** (Register 103): Das Plugin schreibt nichts und meldet `telemetry_missing`. Einen vom
-  Verkäufer abgeschalteten Speicher schaltet es nicht wieder ein.
+- **Ende abgelehnt:** Lehnt das Gerät das Ende des Ruhens ab, läuft das Lebenszeichen von selbst ab. Bis dahin scheitert
+  die Freigabe sichtbar (`not_acknowledged`) und wird wiederholt. Erledigt ist sie erst, wenn das Gerät sie annimmt oder
+  mehr als 60 Sekunden nach dem letzten Lebenszeichen keines mehr zeigt.
+- **Wirkung:** Bleibt die Akkuleistung beim Ruhen 150 s lang über 300 W, schaltet sich die Steuerung ebenfalls ab.
+- **Warnung oder Fehler am Gerät** (Register 103): Das Plugin schreibt nichts, und die Steuerung schaltet sich ab
+  (`telemetry_missing`). Einen vom Verkäufer abgeschalteten Speicher schaltet es nicht wieder ein.
 - **Nur ein Regler:** Steht in 142 ein fremder Wert oder neben dem eigenen eine Leistung, schaltet sich die Steuerung mit
   `forcible_foreign` ab und lässt die fremde Einstellung stehen, auch bei der Freigabe. Geprüft wird das vor jedem Befehl.
 
