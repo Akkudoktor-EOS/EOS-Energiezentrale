@@ -3,8 +3,11 @@ import errno
 import socket
 from urllib.error import URLError
 
+from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_device import ModbusReadError
 from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_tcp import ModbusError
-from custom_components.eos_energiezentrale.energy.sdk.failures import HardwareAPIError, connection_lost
+from custom_components.eos_energiezentrale.energy.sdk.failures import (
+    DeviceReadError, HardwareAPIError, connection_lost,
+)
 
 
 def wrapped(outer, inner):
@@ -23,7 +26,11 @@ def test_timeouts_refused_and_dropped_connections_are_connection_losses():
                   URLError(TimeoutError()), wrapped(HardwareAPIError('go-e'), TimeoutError()),
                   # A Victron GX that cannot reach the device behind the unit ID (Issue #33).
                   ModbusError('gateway', exception_code=10, reason='rejected'),
-                  ModbusError('gateway', exception_code=11, reason='rejected')):
+                  ModbusError('gateway', exception_code=11, reason='rejected'),
+                  # Refused several times by a stick that does so while it is busy (Sungrow WiNet-S).
+                  ModbusError('busy', exception_code=4, reason='not_acknowledged'),
+                  # Only zeros to a reading, by the same stick.
+                  ModbusReadError('empty', reason='invalid_response')):
         assert connection_lost(error), error
 
 
@@ -33,5 +40,6 @@ def test_answers_of_the_device_and_other_failures_are_not():
     # Illegal function, address or value: the device answered and refused.
     for code in (1, 2, 3, 4, 6):
         assert not connection_lost(ModbusError('refused', exception_code=code, reason='rejected'))
-    for error in (ValueError('setpoint'), OSError('unconfirmed command'), KeyError('soc'), None):
+    for error in (ValueError('setpoint'), OSError('unconfirmed command'), KeyError('soc'), None,
+                  DeviceReadError('no state')):
         assert not connection_lost(error)
