@@ -117,9 +117,10 @@ kein Notstromnachweis.
   die obige URL direkt am Wechselrichter öffnen und `Head.Status`,
   `Head.Timestamp` und `Body.Data.Site` prüfen. Ein ausgefallener Smart Meter
   verhindert die Erkennung eines gültigen `BackupMode: true` nicht.
-- **INVT direkt:** Der Betriebszustand (Register `0x3806`) meldet 5 für Inselbetrieb und 2 für Netzbetrieb.
-  Bei anderen Werten (Warten, Bypass, Störung) gilt die letzte dieser
-  Meldungen weiter; vor der ersten gibt das Plugin keinen Status aus.
+- **INVT direkt:** Der Betriebszustand (Register `0x3806`) meldet 5 für Inselbetrieb und 2 für Netzbetrieb. Im Zustand
+  Warten (1) gilt eine Meldung Netzbetrieb weiter, weil der Inselbetrieb einen eigenen Zustand hat. Alle anderen
+  Zustände (Start, Störung, Aktualisierung, Bypass) sagen nichts über das Netz: Dann zählt die letzte Meldung noch
+  zwei Minuten, danach ist der Status unbekannt. Vor der ersten Meldung gibt das Plugin keinen Status aus.
 - **Victron GX direkt:** Register 826 (`/Ac/ActiveIn/Source`) liefert
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
@@ -711,7 +712,8 @@ Welches Gerät antwortet, erkennt das Plugin an der Bauart (`0x3068` = 1, Hybrid
 
 Die Einrichtung fragt zuerst die Adresse und liest dann die größte Lade- und Entladeleistung vom Gerät. Die Größe des Akkus ist von Hand
 einzutragen. Ebenso die Leistung, wenn der Akku gerade weniger als die Hälfte der Nennleistung erlaubt, etwa weil er kalt, voll oder leer
-ist.
+ist. Einen Netzzähler schlägt sie nur vor, wenn das Vorzeichen seiner Leistung gerade eindeutig ist, meist nur bei Strombezug: Mit dem
+anderen wäre der Hausverbrauch negativ.
 
 **Messwerte** (Funktionscode 3, Leistungen in 0,1 W)
 
@@ -752,10 +754,10 @@ ist.
   100 W Änderung neu. Hat sich nur die Akkuspannung geändert, wartet es, bis die Leistung um 10 % abweicht. Ob das Gerät die Grenzen
   dauerhaft speichert, nennt INVT nicht; das Plugin geht davon aus.
 - Eine Grenze ab 85 % dessen, was der Akku gerade kann, gilt als keine Grenze.
-- **Die Grenzen haben keine Ablaufzeit.** Fällt Home Assistant bei gesperrtem Entladen aus, bleibt es gesperrt, bis Home
-  Assistant wieder läuft. Das Plugin merkt sich die früheren Werte über einen Neustart hinweg und schreibt sie bei der Freigabe zurück.
-  Stand eine Grenze vorher auf 0, schreibt es 100 A zurück, den höchsten erlaubten Wert. Ist der Merker nicht lesbar, ändert die Freigabe
-  nichts und meldet `power_limits_invalid`; dann die Grenzen am Gerät prüfen.
+- **Die Grenzen haben keine Ablaufzeit.** Fällt Home Assistant bei gesperrtem Entladen aus, bleibt es gesperrt, bis Home Assistant wieder
+  läuft. Das Plugin merkt sich die früheren Werte über einen Neustart hinweg und schreibt sie bei der Freigabe zurück. Stand eine Grenze
+  vorher auf 0 oder fehlt ihr gemerkter Wert, schreibt es 100 A zurück, den höchsten erlaubten Wert. Ist der Merker nicht lesbar, ändert
+  die Freigabe nichts und meldet `power_limits_invalid`; dann die Grenzen am Gerät prüfen.
 - Zeigt der Wechselrichter eine Grenze zwei Minuten nach dem Schreiben noch nicht, schreibt das Plugin sie bis zu dreimal neu, meldet
   das dann (`settings_unconfirmed`) und versucht es während der Steuerung nur noch alle sechs Stunden, nach der Freigabe gar nicht mehr.
   Lassen sich die Grenzen nach der Freigabe 30 Minuten lang nicht lesen, meldet das Plugin auch das als `settings_unconfirmed`.
@@ -763,7 +765,12 @@ ist.
   Plugin so viel, wie er gerade kann, und versucht den abgelehnten Wert bald wieder, nach jeder weiteren Ablehnung später, höchstens
   nach einer Minute. Sonst versucht es ihn nach fünf Minuten wieder.
 - **Nur ein Regler:** Ist der EMS-Betrieb (`0x314A`) oder sein Sollwert (`0x3140`) an oder ändert etwas anderes die Grenzen, lehnt das
-  Plugin ab (`forcible_foreign`). Ältere Firmware kennt den EMS-Betrieb nicht; dann entfällt diese Prüfung.
+  Plugin ab (`forcible_foreign`). Ältere Firmware kennt den EMS-Betrieb nicht; dann entfällt diese Prüfung. Eine Grenze, die etwas anderes
+  geändert hat, lässt auch die Freigabe so stehen.
+- **Bei einer Störung und während einer Aktualisierung des Wechselrichters (`0x3806` = 3 oder 4) nimmt das Plugin keine neuen Befehle
+  an.** Die Freigabe schreibt es trotzdem.
+- Auch Freigabe und Wiederholungen schreiben nur, solange unter der Adresse ein Gerät antwortet, das das Plugin steuern darf. Sonst bleibt
+  der Fehler sichtbar, und die Grenzen am Gerät sind von Hand zu prüfen.
 - Geräte über 6 kW und Bleiakkus steuert das Plugin nicht (`control_unsupported`).
 - Einspeisen aus dem Akku und die Einspeisesperre bietet das Plugin nicht an.
 
