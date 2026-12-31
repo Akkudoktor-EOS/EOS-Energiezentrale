@@ -443,6 +443,8 @@ class StorageFlow(DeviceFlow):
     nameplate = None
     # Address and password it was asked with (``reached_with``).
     nameplate_of = None
+    # Powers of a new storage taken from its size, because neither the user nor the device named them.
+    estimated = frozenset()
 
     def __init__(self):
         super().__init__()
@@ -707,7 +709,9 @@ class StorageFlow(DeviceFlow):
                 for key in ('charge', 'discharge'):
                     power = numeric(section_values.get(f'{key}_kw'))
                     said = getattr(self.nameplate, f'{key}_w', None)
-                    data[f'{key}_w'] = round(power * 1000 if power and power > 0 else said or size * POWER_PER_SIZE * 1000)
+                    named = power * 1000 if power and power > 0 else said
+                    data[f'{key}_w'] = round(named or size * POWER_PER_SIZE * 1000)
+                    self.estimated = self.estimated - {f'{key}_w'} if named else self.estimated | {f'{key}_w'}
                 if not data.get('id'):
                     data['id'] = slug(name, self.taken_ids((STORAGE, INVERTER)), 'device')
                 errors = page_errors(factory, data['parameters'], shown, self.hidden) or self.duplicate(data) \
@@ -790,12 +794,15 @@ class StorageFlow(DeviceFlow):
 
     def entered_powers(self, submitted):
         """The powers entered for the control as those EOS plans with, instead of an estimate from the size or of the
-        ones entered here before. Others are a limit of the user and stay, as do all when nothing new is entered here."""
-        replaced = {round((self.data.get('capacity_wh') or 0) * POWER_PER_SIZE)}
+        ones entered here before. Others are a limit of the user and stay, as do all when nothing new is entered here.
+
+        A saved storage does not say whether a power was estimated; there it is one that fits the size."""
+        guess = round((self.data.get('capacity_wh') or 0) * POWER_PER_SIZE)
         before, powers = self.data['parameters'], {}
         for key, field in asked_powers(self.factory).items():
             power, last = numeric(submitted.get(field)), numeric(before.get(field))
-            if power and power != last and self.data.get(key) in {*replaced, round(last or 0)} - {0}:
+            estimated = key in self.estimated if self.subentry is None else self.data.get(key) == guess
+            if power and power != last and self.data.get(key) and (estimated or self.data[key] == round(last or 0)):
                 powers[key] = round(power)
         return powers
 

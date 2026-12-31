@@ -836,7 +836,8 @@ class Storages(SubentryCase):
 
     async def test_a_new_storage_asks_for_its_password_and_powers_and_eos_plans_with_them(self):
         self.asking_storage()
-        for section, planned in ({}, (3000, 4000)), ({'charge_kw': 2}, (2000, 4000)):
+        # A limit typed there stays, also one that happens to be what would be estimated from the size.
+        for section, planned in ({}, (3000, 4000)), ({'charge_kw': 2}, (2000, 4000)), ({'charge_kw': 5}, (5000, 4000)):
             with self.subTest(section=section), patch('socket.create_connection'):
                 flow = self.flow('storage')
                 flow.quick = True
