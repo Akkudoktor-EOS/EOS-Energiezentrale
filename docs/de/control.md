@@ -106,6 +106,10 @@ SoC-Untergrenze bleibt ein sofortiger Stoppgrund, soweit Speicherunterstützung
 benötigt wird. Ein neuer Ladestart nach einem Stopp benötigt wieder die volle
 Startwartezeit und den SoC-Puffer.
 
+Das Auto startet nur, wenn die eingestellte Entladeleistung der Speicher für die Unterstützung
+reicht. Lehnt der Speicher sie ab, z. B. weil er zu kalt ist, pausiert das Auto und die Steuerung
+läuft weiter; der nächste Versuch folgt nach 15 Minuten.
+
 Ziel ist eine Netzleistung von 0 W. Mess- und Stellverzögerungen können kurzzeitig
 Netzbezug verursachen. Mehr als 100 W Netzbezug über 10 Sekunden stoppt die
 Unterstützung als Sicherheitsstopp. Fehlende Messwerte, nicht bestätigte
@@ -401,7 +405,8 @@ Ein bewusst ausgeschalteter Schalter bleibt aus. Ein Regelfehler deaktiviert die
 Steuerung ebenfalls dauerhaft; zur Wiederaufnahme muss sie ausdrücklich aktiviert
 werden. Ausgenommen ist ein bloßer Verbindungsausfall: Ist ein Gerät nicht
 erreichbar (Zeitüberschreitung, abgewiesene oder abgebrochene Verbindung, oder ein
-Modbus-Gateway wie der Victron GX meldet sein Zielgerät als nicht erreichbar), gibt die
+Modbus-Gateway wie der Victron GX meldet sein Zielgerät als nicht erreichbar, oder ein
+ausgelasteter Sungrow WiNet-S lehnt anhaltend alles ab oder antwortet nur mit Nullen), gibt die
 Energiezentrale die Geräte so weit wie möglich frei und pausiert die Steuerung
 (Hinweis `control_resume`). Jede Minute übernimmt sie die zuvor gesteuerten Bereiche
 wieder, und wie nach einem manuellen Einschalten erst mit gültigen Messwerten und
