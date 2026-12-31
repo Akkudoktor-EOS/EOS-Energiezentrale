@@ -21,7 +21,7 @@ DEFAULTS = {'battery': 'generic', 'inverter': 'generic', 'wallbox': 'none'}
 # Azzurro (ZCS) sells inverters of SOFAR under its own name.
 MAKERS = {'azzurro': ('sofar_modbus',), 'deye': ('solarassistant', 'deye_modbus'),
           'fronius': ('fronius', 'fronius_modbus'), 'huawei': ('huawei_modbus',),
-          'sma': ('sma_modbus',), 'sofar': ('sofar_modbus',), 'solaredge': ('solaredge_ha',),
+          'sma': ('sma_modbus',), 'sofar': ('sofar_modbus',), 'solaredge': ('solaredge_ha',), 'sungrow': ('sungrow_modbus',),
           'victron': ('victron_gx', 'victron_ha', 'victron_modbus'), 'other': ('generic',)}
 
 
