@@ -901,6 +901,7 @@
     "notice.sources_optional": "Mediciones aún sin conectar ({values}): EOS calcula con el consumo anual. Puedes conectarlas en Home Assistant, en Ajustes → Dispositivos y servicios → EOS Energiezentrale → Configurar → Mediciones de la casa.",
     "notice.measurement_check": "La comprobación de las mediciones ha encontrado algo ({values}). Los detalles están en los ajustes, en Diagnóstico · Fuentes de medición.",
     "notice.measurement_check_general": "La comprobación de las mediciones ha encontrado algo. Los detalles están en los ajustes, en Diagnóstico · Fuentes de medición.",
+    "notice.inverter_has_storage": "Un inversor con batería está configurado como inversor solo fotovoltaico; mientras la batería se carga o descarga, faltan todas sus medidas. La conexión funciona. En Ajustes → Dispositivos y servicios → EOS Energiezentrale elimina el inversor y vuelve a añadirlo con «Añadir batería» y los mismos datos de conexión.",
     "notice.sources_unavailable": "Sin mediciones válidas para: {values}. Comprueba las fuentes configuradas.",
     "measurement.solar": "Potencia PV",
     "measurement.grid": "Potencia de conexión a la red",

@@ -730,7 +730,8 @@ class StorageFlow(DeviceFlow):
     async def misplaced(self, data):
         """A field error when a PV inverter says that it has a battery: as a storage EOS plans with it.
 
-        The same address sent again is taken; a device that does not answer is not judged."""
+        The same address sent again is taken, unless the plugin cannot read such a device as an inverter at all;
+        a device that does not answer is not judged."""
         host = data['parameters'].get('host')
         if self.kind != 'inverter' or not host or host == self.with_storage:
             return {}
@@ -743,6 +744,8 @@ class StorageFlow(DeviceFlow):
                 return False
         if not await self.hass.async_add_executor_job(ask):
             return {}
+        if not factory.plugin_class.reads_beside_storage:
+            return {'host': 'inverter_needs_storage'}
         self.with_storage = host
         return {'host': 'inverter_has_storage'}
 

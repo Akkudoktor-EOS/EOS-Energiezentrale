@@ -185,7 +185,8 @@ class FroniusModbus(BatteryDriver):
             if self.mppt is not None:
                 powers=self._powers()
                 if any((powers.get(key) or 0)>0 for key in (3,4)):
-                    raise ModbusError('Storage activity on an inverter configured without battery')
+                    raise ModbusError('Storage activity on an inverter configured without battery',
+                                      reason='inverter_has_storage')
                 values=[powers[key] for key in (1,2) if key in powers]
                 solar=sum(values) if values and all(value is not None for value in values) else None
             else:
@@ -194,6 +195,14 @@ class FroniusModbus(BatteryDriver):
         except (OSError,ValueError):
             self._invalidate()
             raise
+
+    def has_battery(self):
+        """Reads whether a battery is connected: it has a state of charge or is active right now."""
+        self._discover()
+        if self.model is not None:
+            data=self._storage()
+            if (self._scaled(data[6],data[20],100) or 0)>0: return True
+        return self.mppt is not None and any((self._powers().get(key) or 0)>0 for key in (3,4))
 
     def _dc_power(self):
         if self.inverter_model is None:

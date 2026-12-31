@@ -3222,6 +3222,7 @@
       "feedin_price_needed": "Introduce la compensación por kWh, p. ej. 8,03. Si no recibes nada, elige «Sin compensación».",
       "capacity_missing": "Introduce el tamaño en kWh. Está en la ficha técnica o en la app del fabricante.",
       "inverter_has_storage": "Este inversor tiene una batería. Añádelo con «Añadir batería»; si no, EOS no planifica la batería. Si solo quieres los valores fotovoltaicos, envía la página otra vez.",
+      "inverter_needs_storage": "Este inversor tiene una batería y por eso no se puede leer como inversor solo fotovoltaico. Añádelo con «Añadir batería»; allí también puedes elegir que solo se muestre. Así aporta también la energía fotovoltaica, la red y el consumo de la casa.",
       "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez.",
       "st_needed": "Introduce la tarifa normal (ST). Figura en la hoja de precios de tu operador de red.",
       "state_values_needed": "Con un estado de funcionamiento se necesitan ambas listas de estados; sin él, ambas quedan vacías.",
@@ -7352,6 +7353,7 @@
         "other_page_invalid": "Falta un valor en otra página (mediciones o control). Añádelo allí.",
         "capacity_missing": "Introduce el tamaño en kWh. Está en la ficha técnica o en la app del fabricante.",
         "inverter_has_storage": "Este inversor tiene una batería. Añádelo con «Añadir batería»; si no, EOS no planifica la batería. Si solo quieres los valores fotovoltaicos, envía la página otra vez.",
+        "inverter_needs_storage": "Este inversor tiene una batería y por eso no se puede leer como inversor solo fotovoltaico. Añádelo con «Añadir batería»; allí también puedes elegir que solo se muestre. Así aporta también la energía fotovoltaica, la red y el consumo de la casa.",
         "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez.",
         "address_duplicate": "Ya hay otro equipo configurado con esta dirección, este puerto y esta dirección Modbus. Cambia uno de estos datos.",
         "phases_or_no_switching": "Sin una entidad de fases, desactiva «Usar conmutación de fases». La wallbox carga entonces con tres fases, o con una para un vehículo monofásico."

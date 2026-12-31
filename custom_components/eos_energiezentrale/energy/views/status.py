@@ -1,7 +1,7 @@
 """Backend-owned notices and control status, shared by the UI and HA logs."""
 from ..sdk.values import instant, number
 from ..sdk.measurements import MEASUREMENT_KEYS
-from ..sdk.failures import AWAITED_REASONS, FORECAST_REASONS, IDLE_REASONS, command_failure_reason
+from ..sdk.failures import AWAITED_REASONS, FORECAST_REASONS, IDLE_REASONS, SETUP_REASONS, command_failure_reason
 from ..sdk.issues import safe_kind
 
 ERROR_MESSAGES = {key: 'notice.' + key for key in (
@@ -44,6 +44,11 @@ def view_state(data, now):
     elif data.get('eos_planning') == 'keep':
         notices.append({'id': 'system/eos_planning', 'code': 'eos_configuration_kept', 'message': 'notice.eos_configuration_kept',
                         'severity': 'info', 'scope': 'system', 'details': {}})
+    if any((issue.get('details') or {}).get('reason') in SETUP_REASONS
+           for device in (data.get('battery_group') or {}).get('devices') or () for issue in device.get('telemetry_status') or ()):
+        # The device answers, but its battery needs it to be a storage: checking the connection would not help.
+        notices.append({'id': 'system/inverter_has_storage', 'code': 'inverter_has_storage',
+                        'message': 'notice.inverter_has_storage', 'severity': 'warning', 'scope': 'system', 'details': {}})
     check = data.get('measurement_check')
     if isinstance(check, dict) and check.get('status') in ('finding', 'note'):
         # A calm hint: the details are in the diagnostics of the settings, the change under Configure.

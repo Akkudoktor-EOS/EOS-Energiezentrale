@@ -325,8 +325,8 @@ Beispiel: drei Wechselrichter, davon zwei mit Batterie:
 `additional_inverters` bleibt als bisheriges JSON-Format lesbar. Neue Geräte
 werden stattdessen einzeln unter **Geräte → Gerät hinzufügen** eingerichtet;
 die allgemeine Liste erlaubt unterschiedliche Plugins pro Gerät. Beim Speichern
-wird nur die Konfiguration geprüft; es werden
-keine Verbindungen oder Steuerbefehle ausgelöst. Doppelte Kombinationen aus
+wird die Konfiguration geprüft; ein direkt angebundener PV-Wechselrichter wird dabei
+nur lesend gefragt, ob er einen Akku hat. Steuerbefehle werden nicht ausgelöst. Doppelte Kombinationen aus
 Host, Port und Unit-ID sind unzulässig. Unterschiedliche DNS-/IP-Aliase desselben
 physischen Geräts dürfen ebenfalls nicht mehrfach eingetragen werden.
 
@@ -336,6 +336,9 @@ wenn dieses fehlt, aus `DCW` des SunSpec-Wechselrichtermodells 101–103/111–1
 Vorhandene, aber ungültige MPPT-Daten werden nicht durch andere Quellen ersetzt.
 Ein als PV-Gerät konfigurierter Wechselrichter mit erkennbarer Batterieaktivität
 wird als unvollständige Messquelle behandelt; seine Batterie muss konfiguriert werden.
+Die Einrichtung erkennt den Akku am Ladestand oder an seiner Leistung und nimmt ein solches
+Gerät nicht als Wechselrichter an, sondern verweist auf **Speicher hinzufügen**. Für schon so
+angelegte Geräte nennt das Panel die Ursache (`inverter_has_storage`, siehe `docs/LOGGING.md`).
 Es gelten die offiziellen [SunSpec-Invertermodelle](https://github.com/sunspec/models/tree/master/json)
 und die vorhandenen Fronius-Registerkonventionen; reine 700er-Modelle bleiben ausgeschlossen.
 

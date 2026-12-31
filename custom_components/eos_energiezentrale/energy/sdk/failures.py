@@ -21,6 +21,8 @@ TRANSPORT_REASONS = frozenset({'rejected', 'not_acknowledged', 'readback_mismatc
 # (ModbusError.reason of a plugin's precondition check). Retrying at once does not help.
 DEVICE_STATE_REASONS = frozenset({'device_identity', 'telemetry_missing', 'storage_mode', 'forcible_foreign',
                                   'power_limits_invalid', 'remote_block_unreadable', 'ess_service_missing'})
+# Fixed causes of a device that answers but is set up as the wrong kind; reading again does not help.
+SETUP_REASONS = frozenset({'inverter_has_storage'})
 # Those that can end on their own, e.g. a service of the device that starts late: control
 # pauses with the cause as its notice and checks again, as for an unreachable device.
 AWAITED_REASONS = frozenset({'ess_service_missing'})

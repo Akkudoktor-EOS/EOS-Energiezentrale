@@ -901,6 +901,7 @@
     "notice.sources_optional": "Messwerte noch nicht verbunden ({values}): EOS rechnet mit dem Jahresverbrauch. In Home Assistant kannst du sie unter Einstellungen → Geräte & Dienste → EOS Energiezentrale → Konfigurieren → Messwerte des Hauses verbinden.",
     "notice.measurement_check": "Die Prüfung der Messwerte hat etwas gefunden ({values}). Die Einzelheiten stehen in den Einstellungen unter Diagnose · Messquellen.",
     "notice.measurement_check_general": "Die Prüfung der Messwerte hat etwas gefunden. Die Einzelheiten stehen in den Einstellungen unter Diagnose · Messquellen.",
+    "notice.inverter_has_storage": "Ein Wechselrichter mit Akku ist als reiner PV-Wechselrichter angelegt; solange der Akku lädt oder entlädt, fehlen alle seine Messwerte. Die Verbindung ist in Ordnung. Unter Einstellungen → Geräte & Dienste → EOS Energiezentrale den Wechselrichter löschen und mit denselben Verbindungsdaten über „Speicher hinzufügen“ neu anlegen.",
     "notice.sources_unavailable": "Keine gültigen Messwerte für: {values}. Die konfigurierten Quellen prüfen.",
     "measurement.solar": "PV-Leistung",
     "measurement.grid": "Netzanschlussleistung",

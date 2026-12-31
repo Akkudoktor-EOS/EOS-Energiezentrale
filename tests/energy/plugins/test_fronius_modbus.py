@@ -433,3 +433,56 @@ def test_three_empty_sensor_fields_use_the_real_plugin_in_controller_and_account
             assert not server.writes
     finally:
         fixture.doCleanups()
+
+
+def pv_inverter(server):
+    from custom_components.eos_energiezentrale.energy.plugins.inverters import FroniusInverter
+    return FroniusInverter(None, {'host': '127.0.0.1', 'port': server.server_address[1], 'unit_id': 1})
+
+
+def battery_state(server, soc, charge, discharge):
+    server.registers[server.base + 6] = soc
+    for index, watts in ((2, charge), (3, discharge)):
+        server.registers[40079 + index * 20 + 11] = watts
+
+
+@pytest.mark.parametrize('soc,charge,discharge,expected', [
+    (5500, 0, 0, True), (65535, 1, 0, True), (65535, 0, 1, True),
+    (65535, 0, 0, False), (0, 0, 0, False), (65535, 65535, 65535, False)])
+def test_a_connected_battery_is_told_by_its_state_of_charge_or_its_power(soc, charge, discharge, expected):
+    with inverter() as (_, server):
+        battery_state(server, soc, charge, discharge)
+        driver = pv_inverter(server)
+        assert driver.has_storage() is expected
+        assert not driver.driver.client.connected and not server.writes
+
+
+def test_an_inverter_without_the_storage_model_has_no_battery():
+    with inverter() as (_, server):
+        server.registers[server.base - 2] = 999
+        battery_state(server, 65535, 0, 0)
+        assert pv_inverter(server).has_storage() is False
+
+
+def test_an_active_battery_names_the_wrong_kind_of_device_as_the_cause():
+    from custom_components.eos_energiezentrale.energy.views.status import view_state
+    with inverter() as (_, server):
+        battery_state(server, 5500, 1, 0)
+        driver = pv_inverter(server)
+        with pytest.raises(ModbusError):
+            driver.read({}, NOW)
+        issue, = driver.telemetry_status
+        assert (issue['code'], issue['details']['reason']) == ('plugin_read_failed', 'inverter_has_storage')
+        def notices():
+            view = view_state({'battery_group': {'devices': [{'telemetry_status': driver.telemetry_status}]}}, NOW)
+            return [row['message'] for row in view['notices'] if row['code'] == 'inverter_has_storage']
+        assert notices() == ['notice.inverter_has_storage']
+        # Idle again, the values are back and nothing is left to say.
+        battery_state(server, 5500, 0, 0)
+        assert driver.read({}, NOW + timedelta(seconds=20)).measurements['solar'].value == 2000
+        assert notices() == []
+        # A lost connection is no wrong kind of device.
+        server.reject = True
+        with pytest.raises(OSError):
+            driver.read({}, NOW + timedelta(seconds=40))
+        assert notices() == []

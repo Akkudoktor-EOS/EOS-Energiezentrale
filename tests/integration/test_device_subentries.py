@@ -845,6 +845,19 @@ class Storages(SubentryCase):
         flow.data = {'plugin': 'generic', 'parameters': {}}
         self.assertEqual(await flow.misplaced(flow.data), {})
 
+    async def test_a_fronius_with_a_battery_is_never_taken_as_an_inverter(self):
+        driver = type(subentry_flows.REGISTRIES['inverter']['fronius_modbus'](None, {'host': '192.168.1.40'}))
+        page = {'host': '192.168.1.40', 'grid_source': False}
+        with patch.object(driver, 'has_storage', return_value=True):
+            flow, _ = await self.through_basics('inverter', 'fronius_modbus', name='Dach')
+            for _ in range(2):
+                result = await flow.async_step_measurements(page)
+                self.assertEqual((result['step_id'], result['errors']), ('measurements', {'host': 'inverter_needs_storage'}))
+        self.assertEqual(self.entry.subentries, {})
+        for answer in ({'return_value': False}, {'side_effect': OSError('refused')}):
+            with self.subTest(answer=answer), patch.object(driver, 'has_storage', **answer):
+                self.assertEqual(await flow.misplaced(flow.data | {'parameters': {'host': '192.168.1.41'}}), {})
+
     async def test_an_inverter_that_is_set_up_as_a_storage_already_is_said_to_be_so_at_once(self):
         driver = type(subentry_flows.REGISTRIES['inverter']['sma_modbus'](None, {'host': '192.168.1.40'}))
         search = patch.dict(subentry_flows.SEARCHES, {'sma_modbus': AsyncMock(return_value=[])})
@@ -945,9 +958,9 @@ class Storages(SubentryCase):
         control = form_fields(form)
         self.assertIn('host', control)
         self.assertNotIn('solar', control)
-        with patch('socket.create_connection') as connect:
+        # Asked whether it has a battery; without an answer it is saved all the same.
+        with patch('socket.create_connection', side_effect=OSError('refused')):
             result = await flow.async_step_measurements({'host': 'roof.local'})
-            connect.assert_not_called()
         self.assertEqual(result['reason'], 'reconfigure_successful')
         row = json.loads(self.options()['devices'])[0]
         self.assertEqual((row['plugin'], row['parameters']['host']), ('fronius_modbus', 'roof.local'))

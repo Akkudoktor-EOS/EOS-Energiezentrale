@@ -901,6 +901,7 @@
     "notice.sources_optional": "Measurements not connected yet ({values}): EOS plans with the yearly consumption. You can connect them in Home Assistant under Settings → Devices & services → EOS Energiezentrale → Configure → House measurements.",
     "notice.measurement_check": "The check of the measurements found something ({values}). The details are in the settings under Diagnostics · Measurement sources.",
     "notice.measurement_check_general": "The check of the measurements found something. The details are in the settings under Diagnostics · Measurement sources.",
+    "notice.inverter_has_storage": "An inverter with a battery is set up as a PV-only inverter; while the battery charges or discharges, all its measurements are missing. The connection is fine. Under Settings → Devices & services → EOS Energiezentrale delete the inverter and add it again with \"Add storage\" and the same connection data.",
     "notice.sources_unavailable": "No valid measurements for: {values}. Check the configured sources.",
     "measurement.solar": "PV power",
     "measurement.grid": "Grid connection power",
