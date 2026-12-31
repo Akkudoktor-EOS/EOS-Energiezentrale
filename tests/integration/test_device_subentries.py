@@ -22,9 +22,10 @@ from custom_components.eos_energiezentrale.flow.config_logging import configurat
 from custom_components.eos_energiezentrale.flow.device_pages import MODES
 from custom_components.eos_energiezentrale.flow.subentry_flows import ApplianceFlow, InverterFlow, StorageFlow, VehicleFlow
 from custom_components.eos_energiezentrale.flow.validation import validate_options
-from helpers.common import ROOT
+from helpers.common import NOW, ROOT
 from helpers.forms import browser_start, browser_view, form_fields, suggested
 from helpers.homeassistant import HomeAssistantCase
+from helpers.kaco_modbus import kaco
 from helpers.plugins import generic_wallbox
 
 FLOWS = {'storage': StorageFlow, 'inverter': InverterFlow, 'vehicle': VehicleFlow, 'appliance': ApplianceFlow}
@@ -705,15 +706,23 @@ class Storages(SubentryCase):
 
     async def test_the_control_of_a_kaco_storage_asks_for_its_powers_and_eos_plans_with_them(self):
         powers = {'battery_charge_power': 9600, 'battery_discharge_power': 9400}
-        with patch('socket.create_connection'):
+        self.hass.config_entries.async_update_entry(self.entry, options={**self.entry.options, 'grid_entity': ''})
+        with kaco(house=12000) as (_, server):
             flow = self.flow('storage')
             flow.quick = True
             await flow.async_step_user({'maker': 'kaco'})
-            form = await flow.async_step_quick({'name': 'Keller', 'capacity_kwh': 10, 'host': '192.0.2.10',
+            address = {'host': '127.0.0.1', 'advanced': {'port': server.server_address[1], 'unit_id': 3}}
+            await flow.async_step_address(address)
+            form = await flow.async_step_quick({'name': 'Keller', 'capacity_kwh': 10, 'host': '127.0.0.1',
                                                 'control': 'control'})
             self.assertEqual((form['step_id'], list(form_fields(form))), ('control_remote', list(powers)))
-            created = (await flow.async_step_control_remote(powers))['data']
-        self.assertEqual((created['charge_w'], created['discharge_w']), (9600, 9400))
+            created = await flow.async_step_control_remote(powers)
+            self.assertEqual((created['data']['charge_w'], created['data']['discharge_w']), (9600, 9400))
+            self.saved('storage', created)
+            site = Configuration(self.options(), Mock(), self.directory).battery
+            measured = site.read({}, NOW).measurements
+            site.close()
+        self.assertEqual((measured['grid'].value, measured['house_total'].value), (3000, 12000))
 
     def asking_storage(self, control=('password', 'battery_max_charge_w', 'battery_max_discharge_w'), required=True,
                        fields=(), nameplate=None):

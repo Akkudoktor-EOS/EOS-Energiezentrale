@@ -262,7 +262,8 @@ def test_a_switched_socket_is_counted_as_charging_on_and_off():
 def test_every_fixed_setting_name_has_a_text(language):
     path = ROOT / 'custom_components' / 'eos_energiezentrale' / 'energy' / 'i18n' / f'{language}.json'
     texts = json.loads(path.read_text(encoding='utf-8'))['messages']
-    names = {name for plugin in (deye_modbus, fronius_modbus, huawei_modbus, kaco_modbus, sma_modbus, sungrow_modbus, victron_modbus)
+    names = {name for plugin in (deye_modbus, fronius_modbus, huawei_modbus, kaco_modbus.SocLimits, sma_modbus,
+                                 sungrow_modbus, victron_modbus)
              for name in plugin.SETTINGS.values()}
     names |= set(SETTING_DOMAINS) | set(SOLAREDGE_SETTINGS) | {'enable', 'current', 'phases', 'simulate_unplugging', 'charging_profile',
                                      'remote_start', 'meter_config', 'power_switch', 'program', 'button', 'switch'}

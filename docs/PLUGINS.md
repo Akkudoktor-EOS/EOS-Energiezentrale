@@ -850,7 +850,7 @@ erst einschalten, wenn Ladestand und Leistungen mit der Anzeige des Geräts übe
 | --- | --- |
 | `host` | Lokale IP / Hostname des Dongles oder Sticks. |
 | `port`, `unit_id` | Modbus-TCP-Port (Vorgabe 502) und Geräteadresse (Vorgabe 3). |
-| `grid_meter_enabled` | Netzwerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+| `grid_meter_enabled` | Netzwerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. Die erste Einrichtung wählt das Gerät dafür aus, wenn es gerade eine Netzleistung ungleich 0 W meldet und das Haus noch keine Netzquelle hat. |
 | `remote_control` | Steuerung erlauben, Vorgabe aus. |
 | `battery_charge_power`, `battery_discharge_power` | Höchste Lade- und Entladeleistung in W, nötig mit Steuerung. Das Gerät nennt sie nicht. Es gilt der kleinere Wert aus den Datenblättern von Akku und Wechselrichter. |
 
@@ -866,7 +866,9 @@ erst einschalten, wenn Ladestand und Leistungen mit der Anzeige des Geräts übe
 
 - Die AC-Leistung ist nur durch ein Dokument des Elektronik-Herstellers belegt. Den Hausverbrauch bitte
   mit der App vergleichen.
-- Mit zwei Akkus ist der Ladestand der Mittelwert beider und die Leistung ihre Summe.
+- Mit zwei Akkus ist der Ladestand der Mittelwert beider und die Leistung ihre Summe. Meldet der zweite
+  Leistung oder Ladestand, aber keine Spannung, fehlen beide Werte, und das Plugin steuert solange nicht
+  (`telemetry_missing`).
 
 **Steuerung** (`remote_control`)
 
@@ -896,14 +898,21 @@ Ladestandsgrenzen; die Eigenverbrauchsregelung bleibt beim Gerät.
   30 Minuten. Eine Sperre zieht es erst nach, wenn sich der Ladestand um 2 % von der Grenze entfernt hat
   und der Akku in die gesperrte Richtung arbeitet.
 - Zeigt das Gerät nach fünf Minuten noch einen früheren Wert, schreibt das Plugin den aktuellen erneut,
-  höchstens dreimal. Danach meldet es `settings_unconfirmed`. Solange es sperrt, versucht es das alle
-  6 Stunden wieder, nach dem Zurückstellen nicht mehr. Dieselbe Meldung kommt, wenn sich die Grenzen nach
-  dem Zurückstellen 30 Minuten lang nicht lesen lassen.
+  höchstens dreimal: eine Sperre nur mit dem nächsten Befehl, die eigenen Grenzen von selbst. Danach
+  meldet es `settings_unconfirmed`. Solange es sperrt, versucht es das alle 6 Stunden wieder, nach dem
+  Zurückstellen nicht mehr. Dieselbe Meldung kommt, wenn sich die Grenzen 30 Minuten lang nicht lesen
+  lassen, solange eine Sperre oder ihr Zurückstellen offen ist.
 - Ob eine Sperre wirkt, prüft das Plugin an der Akkuleistung. Fließen trotz Sperre mehr als 300 W, sendet
   es nach 75 s erneut und meldet nach 150 s `readback_mismatch`.
-- Lassen die Grenzen im Gerät keinen Spielraum (untere nicht kleiner als obere), oder sind die gemerkten
-  Werte nicht lesbar, steuert das Plugin nicht und meldet `soc_limits_invalid`. Steht das Gerät auf
-  Vorgabe von außen, meldet es `forcible_foreign`, in einer anderen Betriebsart `storage_mode`.
+- Lassen die Grenzen im Gerät keinen Spielraum (untere nicht kleiner als obere), steuert das Plugin nicht
+  und meldet `soc_limits_invalid`. Steht das Gerät auf Vorgabe von außen, meldet es `forcible_foreign`, in
+  einer anderen Betriebsart `storage_mode`.
+- Sind die gemerkten eigenen Grenzen nicht mehr lesbar, schreibt die Freigabe nichts und meldet
+  `soc_limits_invalid`. Der nächste Befehl nimmt dann die Grenzen im Gerät als die eigenen, auch wenn noch
+  eine Sperre darin steht. Die Warnung `settings_assumed` im Log weist einmal darauf hin; bitte beide
+  Grenzen am Gerät prüfen.
+- Bei 0 % Ladestand und einer eigenen unteren Grenze von 0 % sperrt das Plugin das Laden nicht
+  (`limit_not_returnable`): Eine obere Grenze von 0 könnte es nicht von einer leeren Antwort unterscheiden.
 - Meldet der Wechselrichter eine Störung (Register 1308, Funktion 4), sendet das Plugin keine neuen
   Befehle und meldet `storage_fault`. Danach macht die Steuerung von selbst weiter. Das Register ist nur
   durch das Dokument des Elektronik-Herstellers belegt; kennt der Stick es nicht, entfällt die Prüfung.
