@@ -3,14 +3,18 @@
 Some storages have no command that ends by itself. A plugin limits them by changing settings, which stay in the device
 through a lost connection, a restart of Home Assistant and the end of control. ``KeptSettings`` remembers the values of
 the user, writes limits over them and gives them back. A plugin derives a class that knows the registers. Its driver
-calls ``confirm`` with every reading, ``command`` for a command and ``give_back`` for the release. Its connection has
-``diagnostics``, ``fail`` and ``unread`` like ``ModbusDevice``.
+calls ``confirm`` with every reading, also a failed one, ``command`` for a command and ``give_back`` for the release.
+Its connection has ``diagnostics``, ``fail`` and ``unread`` like ``ModbusDevice``.
+
+Every write follows the same steps: read the device and its settings, compare them with what was sent, decide, write.
 
 For every setting on its own:
 
 * A written value is confirmed when the device shows it SETTLE_S later. Until then an earlier one may appear.
 * A value that neither the user had nor this plugin can have written was set by somebody else. It becomes the user's
   value and is not written over. If it has replaced a limit, the next command fails.
+* One without an answer is sent up to REPEATS times in a row. Then the device decides by what it shows SETTLE_S after
+  the first of them.
 * Reading alone repeats only the return to the user's value. A limit is repeated by the next command, after its checks.
 
 A command ends with the first request that fails, so that no limit follows a write whose outcome is unknown. The return
@@ -21,6 +25,7 @@ The next command takes what the device shows for the user's settings, except for
 """
 from dataclasses import dataclass, replace
 import logging
+from math import inf
 from time import monotonic
 
 from ...sdk import HardwareAPIError, report_plugin_read
@@ -43,12 +48,17 @@ class Setting:
     """What is known of one setting."""
     #: The value last acknowledged or read; None while unknown.
     sent: int | None
-    #: When it was written; for a value that was read SETTLE_S before that, as it needs no confirmation.
+    #: When it was written, without an answer the first time in a row; for a value that was read SETTLE_S before that,
+    #: as it needs no confirmation.
     at: float
     #: What else the device may still show: values from before the last write, and writes without an answer.
     maybe: frozenset = frozenset()
     #: How often the same value has been written again.
     repeats: int = 0
+    #: The value sent last while it has no answer, how often in a row since ``at``, and the last failure.
+    unanswered: int | None = None
+    tries: int = 0
+    error: OSError | None = None
     #: From before a restart: any value this plugin can have written may be its own.
     inherited: bool = False
 
@@ -79,13 +89,18 @@ class KeptSettings:
         self.stranger = None
         # Since when the battery passes a limit, and whether that was sent once more for it.
         self.excess_since, self.repeated = None, False
-        # The last answer with all settings, and when it came; since when there has been none.
+        # The last answer with all settings, and when it was asked for at the latest; since when there has been none.
         self.shown, self.shown_at, self.unread_since = None, None, None
+        # When the present reading or command began.
+        self.began = -inf
 
     # What a plugin provides
 
     def read(self, since):
-        """Ask the device for the settings; what the plugin has kept from ``since`` or later will do."""
+        """Ask the device for the settings, all of them; only what it has answered at ``since`` or later will do.
+
+        They are kept here, so a plugin keeps them only where it needs the same answer itself.
+        """
         raise NotImplementedError
 
     def write(self, words):
@@ -95,6 +110,10 @@ class KeptSettings:
     def refused(self, error):
         """Whether the settings are certain not to have reached the device."""
         raise NotImplementedError
+
+    def valid(self, own):
+        """Whether settings of the user that are possible each on their own can be true together."""
+        return True
 
     def possible(self, address, word, own):
         """Whether this plugin can have written ``word`` over the user's ``own`` settings."""
@@ -141,16 +160,26 @@ class KeptSettings:
             self.excess_since = monotonic()
 
     def confirm(self, now):
-        """Compare the settings with what was sent; the mark ends once the device shows the user's own ones again."""
+        """Compare the settings with what was sent; the mark ends once the device shows the user's own ones again.
+
+        Before the return is repeated everything is read again, as for a command.
+        """
         if not self.driver.limits_held or not self.settings:
             return
-        clock = monotonic()
-        since = self._since(clock)
+        clock = self.began = monotonic()
+        # That of the measurements stays, whatever happens here.
+        failure = self.connection.diagnostics.get('failure')
         try:
-            own, late = self._compare(since)
+            for since in self._since(clock), clock:
+                own, late = self._compare(since)
+                # Not more often: after the return the value shown may be a new one of the user.
+                words = {address: own[address] for address in late if self.settings[address].sent == own[address]
+                         and self.settings[address].repeats < REPEATS}
+                if not words:
+                    break
         except OSError:
-            # The measurements are complete. The next ones compare again, and with control on a command reports it.
-            self.connection.diagnostics['failure'] = None
+            # The next reading compares again, and with control on a command reports it.
+            self.connection.diagnostics['failure'] = failure
             if self.unread_since is None:
                 self.unread_since = clock
             if clock-self.unread_since >= UNREAD_S:
@@ -160,11 +189,9 @@ class KeptSettings:
         if any(self.settings[address].repeats >= REPEATS for address in late):
             self._note(True, now)
         try:
-            # Not more often: after the return the value shown may be a new one of the user.
-            self._write({address: own[address] for address in late if self.settings[address].sent == own[address]
-                         and self.settings[address].repeats < REPEATS}, limiting=False)
+            self._write(words, limiting=False)
         except OSError:
-            self.connection.diagnostics['failure'] = None  # It has the next turn after SETTLE_S.
+            self.connection.diagnostics['failure'] = failure  # It has the next turn after SETTLE_S.
         if not late and all(setting.at+self.SETTLE_S <= since for setting in self.settings.values()):
             self._note(False, now)
             if self.returned() and self.driver.held_settings.keys() <= {*self.SETTINGS.values(), DEVICE}:
@@ -175,30 +202,33 @@ class KeptSettings:
         """Bring the settings to ``want(own)``; ``check(since)`` fails while the device must not be limited.
 
         What was read up to MAX_AGE_S ago only tells whether there is something to write. If so, everything is read
-        again: the user or another control may have changed it since.
+        again: the user or another control may have changed it since. ``want`` comes last, right before the write, so
+        that it can use the present measurements.
         """
-        clock = monotonic()
+        clock = self.began = monotonic()
         repeat = self._passed(REPEAT_S) and not self.repeated
-        for since in self._since(clock), clock:
+        for last, since in enumerate((self._since(clock), clock)):
             check(since)
-            if self.driver.limits_held is not False and not self._usable():
-                self._assume(clock)
-            own, late = self._compare(since)
+            own, late = self._compare(since, assume=True)
             if self.replaced is not None:
                 self._fail(self.replaced, 'Something else changes the settings', 'forcible_foreign')
+            self._check(own)
+            if last:
+                self._prepare(since)
             words = {address: word for address, word in want(own).items()
                      if word != self.settings[address].sent
                      or repeat and (word != own[address] or self.settings[address].maybe)
                      or word != own[address] and address in late and self._again(address, clock)}
             if not words:
                 break
+        # Not a limit more for a battery that does not follow them; what is left is the release.
+        if self._passed(EFFECT_S):
+            self._fail(next(iter(self.SETTINGS)), 'The battery passes the limit', 'readback_mismatch')
         for address, word in words.items():
             if word not in self.RANGES[address]:
                 self._fail(address, 'The device would not show this limit', 'limit_not_returnable')
         self._send(words, own, clock, limiting=True)
         self.repeated = self.repeated or repeat
-        if self._passed(EFFECT_S):
-            self._fail(next(iter(self.SETTINGS)), 'The battery passes the limit', 'readback_mismatch')
 
     def give_back(self):
         """Write the user's settings, if any are changed.
@@ -208,8 +238,10 @@ class KeptSettings:
         if not self.returned():
             clock = monotonic()
             own, _ = self._compare(clock)
-            self._send({address: word for address, word in own.items() if word != self.settings[address].sent},
-                       own, clock, limiting=False)
+            words = {address: word for address, word in own.items() if word != self.settings[address].sent}
+            if words:
+                self._prepare(clock)
+                self._send(words, own, clock, limiting=False)
         self.replaced = None
 
     # The settings one by one
@@ -228,33 +260,43 @@ class KeptSettings:
 
     def _shown(self, since):
         if self.shown is None or self.shown_at < since:
-            words = self.read(since)
-            for address, word in words.items():
-                if word not in self.RANGES[address]:
+            asked = max(since, self.began)
+            words = self.read(asked)
+            for address, values in self.RANGES.items():
+                if words.get(address) not in values:
                     self.connection.unread(self.STAGE, address)
-            self.shown, self.shown_at = words, monotonic()
+            self.shown, self.shown_at = words, asked
         return self.shown
 
-    def _compare(self, since):
-        """The settings of the user, and the registers that show an earlier value although it is late for that."""
+    def _compare(self, since, assume=False):
+        """The settings of the user, and the registers that show an earlier value although it is late for that.
+
+        Without usable remembered ones ``assume`` takes those in the device, once it is sure to be the same.
+        """
+        assume = assume and self.driver.limits_held is not False and not self._usable()
+        if assume:
+            since = self.began
         if self.driver.limits_held:
             self._check_device(since)
+        if assume and self.driver.limits_held is not False:
+            self._assume()
         if self.driver.limits_held is False:
             own = dict(self._shown(since))
             self.settings = {address: Setting(word, since-self.SETTLE_S) for address, word in own.items()}
             return own, set()
         own = self.own()
         if not self._usable():
-            self._fail(next(iter(own)), 'No usable settings of the user', f'{self.STAGE}_invalid')
+            self._invalid(own)
         if not self.settings:
             self.settings = {address: Setting(None, monotonic(), inherited=True) for address in own}
         shown, foreign, late = self._shown(since), {}, set()
         for address, word in shown.items():
             setting = self.settings[address]
             settled = setting.at+self.SETTLE_S <= since
-            if word == setting.sent or setting.sent is None and word == own[address]:
+            if word in (setting.sent, setting.unanswered) or (
+                    setting.sent is None and setting.unanswered is None and word == own[address]):
                 if settled:
-                    self.settings[address] = replace(setting, sent=word, maybe=frozenset(), inherited=False)
+                    self.settings[address] = Setting(word, setting.at, repeats=setting.repeats)
             elif word != own[address] and word not in setting.maybe and not (
                     setting.inherited and self.possible(address, word, own)):
                 foreign[address] = word
@@ -271,20 +313,30 @@ class KeptSettings:
                     self.settings[address] = replace(setting, sent=word, repeats=0)
                 # Otherwise it may have been set before the limit and only shown now. The limit is still to come, so
                 # the release has to write the new value.
-            before, own = own, self.adopt(own, foreign, shown)
-            # One that ``adopt`` has changed as well is another control's: late or not is up to the next comparison.
-            late = {address for address in late if own[address] == before[address]}
+            own = self.adopt(own, foreign, shown)
             self._mark(own)
+            self._check(own)
         return own, late
 
     def _usable(self):
         """Whether the settings of the user are remembered."""
-        own = self.own()
-        return all(own[address] in values for address, values in self.RANGES.items())
+        return self._possible(self.own())
 
-    def _assume(self, since):
+    def _possible(self, own):
+        return all(own[address] in values for address, values in self.RANGES.items()) and self.valid(own)
+
+    def _check(self, own):
+        if not self._possible(own):
+            self._invalid(own)
+
+    def _invalid(self, own):
+        self._fail(next(iter(own)), 'No usable settings of the user', f'{self.STAGE}_invalid')
+
+    def _assume(self):
         """Begin as without a mark: what the settings of the user were is not known any more."""
-        for address, word in self._shown(since).items():
+        shown = self._shown(self.began)
+        self._check(shown)
+        for address, word in shown.items():
             if word in self.BLOCKS.get(address, ()):
                 self.connection.fail(self.SETTINGS[address], address, 'The setting blocks the battery',
                                      f'{self.STAGE}_invalid')
@@ -315,13 +367,15 @@ class KeptSettings:
         self.driver.hold_limits(True, {**self.driver.held_settings, **({} if device is None else {DEVICE: device}),
                                        **{self.SETTINGS[address]: word for address, word in own.items()}})
 
-    def _send(self, words, own, since, limiting):
-        if not words:
-            return
+    def _prepare(self, since):
+        """Fail while nothing may be written."""
         if not self.proven:
             self.prove(since)
             self.proven = True
-        if not self.driver.limits_held:
+        self.device(since)
+
+    def _send(self, words, own, since, limiting):
+        if words and not self.driver.limits_held:
             self._mark(own, self.device(since))
         self._write(words, limiting)
 
@@ -330,29 +384,46 @@ class KeptSettings:
         failure = None
         for group in self.GROUPS or [(address,) for address in self.SETTINGS]:
             part = {address: words[address] for address in group if address in words}
-            if not part:
-                continue
-            before, clock = {address: self.settings[address] for address in part}, monotonic()
-            for address, setting in before.items():
-                same = setting.sent == part[address]
-                self.settings[address] = replace(
-                    setting, sent=setting.sent if same else None, at=clock, repeats=setting.repeats+1 if same else 0,
-                    maybe=setting.maybe | {setting.sent, part[address]})
             try:
-                self.write(part)
+                if part:
+                    self._write_group(part)
             except OSError as error:
                 failure = failure or error
-                if self.refused(error):
-                    # Nothing has changed; only a repetition counts.
-                    self.settings.update({address: setting for address, setting in before.items()
-                                          if setting.sent != part[address]})
                 if limiting:
                     break
-            else:
-                self.settings.update({address: replace(self.settings[address], sent=word)
-                                      for address, word in part.items()})
         if failure is not None:
             raise failure
+
+    def _write_group(self, part):
+        before, clock = {address: self.settings[address] for address in part}, monotonic()
+        for address, setting in before.items():
+            if self._waits(address, part[address], clock):
+                raise setting.error.with_traceback(None)
+        for address, setting in before.items():
+            word = part[address]
+            same, again = setting.sent == word, setting.unanswered == word and clock < setting.at+self.SETTLE_S
+            self.settings[address] = replace(
+                setting, sent=word if same else None, at=setting.at if again else clock,
+                repeats=setting.repeats if again else setting.repeats+1 if same or setting.unanswered == word else 0,
+                unanswered=word, tries=setting.tries+1 if again else 1, maybe=setting.maybe | {setting.sent, word})
+        try:
+            self.write(part)
+        except OSError as error:
+            for address, setting in before.items():
+                # Refused, nothing has changed; only a repetition counts.
+                self.settings[address] = (
+                    replace(self.settings[address], error=error) if not self.refused(error)
+                    else replace(self.settings[address], unanswered=None) if setting.sent == part[address] else setting)
+            raise
+        self.settings.update({address: replace(self.settings[address], sent=word, at=clock, unanswered=None)
+                              for address, word in part.items()})
+
+    def _waits(self, address, word, clock):
+        """Whether ``word`` was sent often enough without an answer: what the device shows after SETTLE_S decides."""
+        setting = self.settings[address]
+        if setting.unanswered != word:
+            return False
+        return setting.tries >= REPEATS if clock < setting.at+self.SETTLE_S else not self._again(address, clock)
 
     # Reports
 
