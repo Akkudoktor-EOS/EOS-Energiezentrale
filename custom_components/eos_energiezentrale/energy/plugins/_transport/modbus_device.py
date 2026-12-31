@@ -72,6 +72,8 @@ class ModbusDevice:
         try: return action()
         except (OSError,ValueError) as error:
             context['exception_code']=getattr(error,'exception_code',None)
+            # Raised again after other requests, it still names its own.
+            error._plugin_failure_context=context
             self.diagnostics['failure']={**context,'type':type(error).__name__,'reason':getattr(error,'reason',None)}
             raise
 
@@ -121,10 +123,7 @@ class ModbusDevice:
         A reconnect within IDENTITY_RECHECK_S of the last check keeps the verified identity.
         """
         if self.identified is not None and (self.identified==self.client.opened and self.client.connected
-                                            or monotonic()-self.identified_at<IDENTITY_RECHECK_S):
-            # The connection in use, or the one the next request opens, counts as checked.
-            self.identified=self.client.opened+(0 if self.client.connected else 1)
-            return
+                                            or monotonic()-self.identified_at<IDENTITY_RECHECK_S): return
         self.identified=None
         self.absent.clear()
         self.identify()
