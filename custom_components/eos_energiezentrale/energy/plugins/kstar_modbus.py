@@ -14,7 +14,7 @@ from time import monotonic
 from typing import NamedTuple
 from zlib import crc32
 
-from ._transport.kept_settings import KeptSettings
+from ._transport.kept_settings import DEVICE, KeptSettings
 from ._transport.modbus_device import ModbusDevice, connection_fields, refused, supply_alone
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, DeviceReadError, GridChargeUnavailable,
@@ -59,6 +59,10 @@ RESERVE_SOC = 10
 SIGN_W = 300
 # A battery that allows less than this share of the rated power is probably cold, full or empty at the moment.
 LIKELY_SHARE = .5
+# Voltages of a battery (0.01 V); a lower one is as impossible as the highest word.
+VOLTS = range(3000, 0xFFFF)
+# Above the codes of all models: a number of a device that is made of its serial number.
+NUMBERED = 1<<32
 
 
 def signed(word):
@@ -82,13 +86,20 @@ class Sample(NamedTuple):
 
     @property
     def volts(self):
-        return self.data[VOLTAGE]/100
+        """Voltage of the battery; 0 without one and for an impossible value."""
+        return self.data[VOLTAGE]/100 if self.data[VOLTAGE] in VOLTS else 0
+
+    @property
+    def ready(self):
+        return None not in (self.soc,self.watts) and self.data[STATE] not in (*NOT_READY,OFF_GRID)
 
 
 class KstarConnection(ModbusDevice):
     def __init__(self,values):
         super().__init__(values)
         self.model=self.serial=self.sample=self.settings=None
+        # The registers of MAIN by their number, and when they were read.
+        self.main=None
         # Forced operation, remote control and parallel operation as last told.
         self.controls=dict.fromkeys((FORCED,REMOTE_ENABLED,PARALLEL),0)
         # What the working state said last on the supply, and whether that was in the last answer.
@@ -100,15 +111,21 @@ class KstarConnection(ModbusDevice):
         return RATED_W.get(self.model)
 
     def identify(self):
-        self.sample=self.settings=None
+        self.settings=self.main=None
         data=self.block(MAIN,'identity')
         name=text(self.holdings(*NAME,'identity'))
         # Other inverters of the maker may have something else in these places.
         known=data[MODEL]<MODEL_CODES and data[BATTERY_TYPE]<BATTERY_TYPES
         if not known or not name or not all(32<=char<127 for char in name):
             self.fail('identity',MODEL,'Expected a KSTAR hybrid inverter','device_identity')
+        # Asked for every time: without it the release may have to wait.
+        self.absent.discard(SERIAL[0])
         serial=text(self.optional(self.inputs,*SERIAL,'identity') or ())
-        if (data[MODEL],serial)!=(self.model,self.serial): self.controls=dict.fromkeys(self.controls,0)
+        if (data[MODEL],serial)!=(self.model,self.serial):
+            # Another inverter: what the former one lacked or said does not count.
+            self.absent.clear()
+            self.sample=self.supply=None
+            self.controls=dict.fromkeys(self.controls,0)
         self.model,self.serial=data[MODEL],serial
 
     def identified_since(self,since):
@@ -126,19 +143,26 @@ class KstarConnection(ModbusDevice):
             if any(words): return dict(zip(range(first,first+count),words))
         self.unread(stage,first,count)
 
+    def registers(self,since):
+        """The registers of MAIN by their number, read at ``since`` or later."""
+        if self.main is None or self.main[1]<since:
+            self.identity()
+            data=self.block(MAIN,'telemetry')
+            if data[MODEL]!=self.model:
+                # Another device behind the same gateway, or a disturbed answer.
+                self.identify()
+                if data[MODEL]!=self.model: self.unread('telemetry',MODEL)
+            # The maker calls the data invalid in this state.
+            if data[STATE]==STARTING: raise DeviceReadError('The inverter is starting')
+            self.main=data,monotonic()
+        return self.main[0]
+
     def read(self):
         self.diagnostics['failure']=None
-        self.sample=None
+        self.sample=self.main=None
         self.told=False
         self.problems.clear()
-        self.identity()
-        data=self.block(MAIN,'telemetry')
-        if data[MODEL]!=self.model:
-            # Another device behind the same gateway, or a disturbed answer.
-            self.identify()
-            if data[MODEL]!=self.model: self.unread('telemetry',MODEL)
-        # The maker calls the data invalid in this state.
-        if data[STATE]==STARTING: raise DeviceReadError('The inverter is starting')
+        data=self.registers(0)
         if data[STATE]==OFF_GRID: self.supply='backup'
         elif data[STATE] in ON_GRID: self.supply='grid'
         # Standby and charging from PV are no off-grid operation, which has a state of its own: a report "grid" goes on
@@ -149,7 +173,7 @@ class KstarConnection(ModbusDevice):
             return sum(convert(phases[address]) for address in addresses[:3 if self.model>=THREE_PHASE else 1])
         soc=watts=None
         # Without a battery its voltage is 0.
-        if data[VOLTAGE]:
+        if data[VOLTAGE] in VOLTS:
             soc=bounded(data[SOC]/10,0,100)
             watts=-signed(data[POWER])
             if abs(watts)>=SIGN_W and data[DIRECTION]!=(CHARGING if watts>0 else DISCHARGING):
@@ -210,7 +234,7 @@ class KstarConnection(ModbusDevice):
     def check_device(self,since):
         """Refuse to write where nothing is known about it: another model or battery, or a parallel system."""
         self.identified_since(since)
-        if self.recent(since).data[BATTERY_TYPE]!=LITHIUM or self.rated is None:
+        if self.registers(since)[BATTERY_TYPE]!=LITHIUM or self.rated is None:
             self.fail('remote_control',MODEL,'This model can only be read','control_unsupported')
         if self._controls(since)[PARALLEL]:
             self.fail('remote_control',PARALLEL,'A parallel system cannot be controlled','remote_control_unsupported')
@@ -221,7 +245,7 @@ class KstarConnection(ModbusDevice):
         for address in (FORCED,REMOTE_ENABLED):
             if controls[address]:
                 self.fail('operating_mode',address,'Another control commands the battery','forcible_foreign')
-        mode=self.recent(since).data[MODE]
+        mode=self.registers(since)[MODE]
         if mode not in VALUES[MODE]: self.unread('operating_mode',MODE)
         if mode!=SELF_USE:
             self.fail('operating_mode',MODE,'The inverter does not regulate self-consumption','storage_mode')
@@ -237,8 +261,8 @@ class PowerLimits(KeptSettings):
     SETTLE_S=120
 
     def read(self,since):
-        data=self.connection.recent(since).data
-        return {address:data[address] for address in self.SETTINGS}
+        registers=self.connection.registers(since)
+        return {address:registers[address] for address in self.SETTINGS}
 
     def write(self,words):
         for address,word in words.items(): self.connection.send(address,word,self.SETTINGS[address])
@@ -250,8 +274,12 @@ class PowerLimits(KeptSettings):
         return word<=own[address]
 
     def device(self,since):
+        """A number for the device: its serial number, or the model of one that does not tell any."""
         self.connection.check_device(since)
-        return crc32(self.connection.serial) if self.connection.serial else None
+        serial,known=self.connection.serial,self.driver.held_settings.get(DEVICE)
+        # What was noted decides which of them counts; a serial number that is missing now tells nothing.
+        if not serial if known is None else known<NUMBERED: return self.connection.model
+        return NUMBERED | crc32(serial) if serial else None
 
     def users(self):
         """The limits of the user: those remembered, or without any those in the device."""
@@ -292,8 +320,12 @@ class KstarModbus(BatteryDriver):
         self.client.close()
 
     def _read(self,states,now):
+        opened=self.client.opened
         try: sample=self.connection.read()
-        except OSError as error: return supply_alone(self,error,self._supply(now),now)
+        except OSError as error:
+            # The limits are in a block of their own. Without a connection there is nothing to compare.
+            if self.client.connected or self.client.opened!=opened: self.limits.confirm(now)
+            return supply_alone(self,error,self._supply(now),now)
         self._watch(sample)
         self.limits.confirm(now)
         def stamp(value): return None if value is None else now
@@ -305,7 +337,8 @@ class KstarModbus(BatteryDriver):
     def _supply(self,now):
         """The last report on the supply; its time is that of the reading in which it was told."""
         if self.connection.told: self.supply_at=now
-        return PowerSupplyReading(self.connection.supply,self.supply_at) if self.supply_at else None
+        supply=self.connection.supply
+        return PowerSupplyReading(supply,self.supply_at) if supply and self.supply_at else None
 
     def nameplate(self):
         """Maximum powers of the battery and whether the inverter measures the grid; its size is not reported."""
@@ -332,8 +365,10 @@ class KstarModbus(BatteryDriver):
         """What the inverter, the battery and the user's limits allow; None for a model that is only read."""
         self.connection.identity()
         if self.connection.rated is None: return None
-        most=self._maximum(self.limits.users())
-        return most[MAX_CHARGE],most[MAX_DISCHARGE]
+        most,data=self._maximum(self.limits.users()),self.connection.recent().data
+        # The limits are not calculated with 0 A, as that may end any time, but nothing is to be expected of it.
+        return tuple(most[address] if data[amps] else 0
+                     for address,amps in ((MAX_CHARGE,CHARGE_AMPS),(MAX_DISCHARGE,DISCHARGE_AMPS)))
 
     def _watch(self,sample):
         """Note whether the battery power is beyond a limit of this plugin."""
@@ -360,16 +395,19 @@ class KstarModbus(BatteryDriver):
         connection.identity()
         allowed={MAX_CHARGE:command.charge_w,
                  MAX_DISCHARGE:0 if command.mode=='block_discharge' else command.discharge_w}
+        asked=0
 
         def check(since):
+            nonlocal asked
+            asked=since
             connection.check_device(since)
             connection.check_controllable(since)
-            sample=connection.recent()
-            if sample.soc is None or sample.watts is None or sample.data[STATE] in NOT_READY:
-                connection.sample=None
-                raise DeviceReadError('The battery is not ready')
 
         def wanted(own):
+            # Before a write the measurements are read again as well: by now the grid may have failed.
+            if not connection.recent(asked).ready:
+                connection.sample=None
+                raise DeviceReadError('The battery is not ready')
             for address,word in own.items():
                 if not word:
                     connection.fail(self.limits.STAGE,address,'This limit is set to 0 in the inverter',
