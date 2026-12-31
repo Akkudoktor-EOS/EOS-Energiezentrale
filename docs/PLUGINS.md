@@ -645,8 +645,9 @@ Lade- und Entladestrom (H3, AC3: 41007 und 41008; H3 Pro, H3 Smart: 46607 und 46
   der Freigabe zurück. Es merkt sie sich zur Adresse: Vor einer neuen IP-Adresse die Steuerung ausschalten,
   sonst gelten die noch gesetzten Grenzen als die ursprünglichen.
 - **Vor einem Gerätetausch die Steuerung ausschalten.** Antwortet unter der Adresse ein anderer
-  Wechselrichter (andere Seriennummer, ohne lesbare Seriennummer ein anderes Modell), während noch Grenzen
-  gemerkt sind, schreibt das Plugin nichts und meldet `device_identity`; auch die Freigabe bleibt offen. Wer die
+  Wechselrichter (andere Seriennummer; bei Geräten, die nie eine nennen, ein anderes Modell), während noch Grenzen
+  gemerkt sind, schreibt das Plugin nichts und meldet `device_identity`; auch die Freigabe bleibt offen. Sie liest
+  die Seriennummer jedes Mal neu und wartet, wenn das Gerät sie gerade nicht nennt. Wer die
   Steuerung danach wieder übernimmt, beginnt mit den Werten des neuen Geräts. Das alte behält seine Grenzen.
 - Sind die gemerkten Werte verloren, obwohl noch Grenzen gesetzt sein können, meldet die Freigabe
   `power_limits_invalid` und schreibt keine Ströme. Übernimmt die Steuerung, gelten die vorgefundenen Ströme als
@@ -680,9 +681,10 @@ Lade- und Entladestrom (H3, AC3: 41007 und 41008; H3 Pro, H3 Smart: 46607 und 46
   darüber, sendet es die Grenzen einmal neu, nach weiteren 90 s meldet es `readback_mismatch`.
 - **Nur ein Regler:** evcc, Zeitpläne der FoxESS-App und andere Steuerungen ausschalten. Ändert etwas
   anderes die Ströme oder läuft am H3 Pro und H3 Smart schon eine Fernsteuerung, meldet das Plugin
-  `forcible_foreign`. Bemerken kann es das bis zu eine Minute später. Stellt die andere Steuerung einen
-  Wert ein, den das Plugin kurz zuvor selbst gesetzt hatte, oder geschieht es in den ersten sechs Minuten
-  nach einem Neustart von Home Assistant, hält es ihn zunächst für seinen eigenen. Eine fremde Fernsteuerung
+  `forcible_foreign` und lässt den fremden Wert stehen. Das prüft es vor jedem Befehl. Auch ein Wert, den das
+  Plugin früher selbst gesetzt hatte, gilt als fremd, sobald das Gerät den neuesten schon gezeigt hat (0 A 20 s
+  lang). Bis dahin, höchstens sechs Minuten, und in den ersten sechs Minuten nach einem Neustart von Home
+  Assistant hält das Plugin ihn für seinen eigenen. Eine fremde Fernsteuerung
   verwechselt es dann nur mit seiner, wenn vor dem Neustart selbst aus dem Netz geladen wurde. Am H3 und
   AC3 erkennt es eine fremde Fernsteuerung nicht.
 
@@ -695,8 +697,9 @@ Lade- und Entladestrom (H3, AC3: 41007 und 41008; H3 Pro, H3 Smart: 46607 und 46
   die PV-Leistung ab. Reicht PV für die geplante Leistung, schaltet es die Fernsteuerung aus.
 - **PV-Ertrag kann verloren gehen:** Nach Nutzerberichten regelt das Gerät unter Fernsteuerung die
   PV-Leistung zugunsten des Netzbezugs ab.
-- Das Laden beginnt erst, wenn das Gerät die kurze Laufzeit anzeigt. Bis dahin hält die Steuerung den
-  Ladestand. Zeigt es sie nach sechs Minuten nicht, bricht das Plugin ab.
+- Das Laden beginnt erst, wenn das Gerät die kurze Laufzeit und danach die Leistung anzeigt. Bis dahin hält die
+  Steuerung den Ladestand. Zeigt es eines davon nach sechs Minuten nicht, bricht das Plugin ab. Kurz nach einem
+  vorigen Netzladen stellt es dafür 1 s oder 1 W weniger ein: So ist die neue Anzeige von der alten zu unterscheiden.
 - Danach prüft das Plugin, ob das Gerät die Laufzeit sichtbar herunterzählt (46007). Bleibt sie stehen,
   bricht es nach gut zwei Minuten ab; Netzladen gibt es dann erst wieder, wenn die Integration neu geladen
   wird. Zeigt das Gerät sechs Minuten lang gar keine Laufzeit, bricht es ebenfalls ab.
@@ -705,8 +708,10 @@ Lade- und Entladestrom (H3, AC3: 41007 und 41008; H3 Pro, H3 Smart: 46607 und 46
   unverändert. Zeigt es sechs Minuten nach einer Änderung noch die vorherige Leistung, bricht das Plugin ab.
 - Fehlt der PV-Messwert, beginnt kein Netzladen, und ein laufendes wird nicht erhöht.
 - **Bei einem Ausfall endet das Laden von selbst** nach 60 s. Die Entladesperre bleibt stehen, siehe oben.
-- Lehnt das Gerät einen Schritt des Netzladens ab, lädt der Akku 180 s lang nicht (unter 95 % Ladestand), entlädt
-  er so lange (auch darüber) oder lädt er 90 s lang mehr als 300 W zu viel, beendet das Plugin den Versuch.
+- Die Freigabe ist nach einem Netzladen erst fertig, wenn das Gerät das Ende anzeigt oder die 60 s abgelaufen sind.
+- Lehnt das Gerät einen Schritt des Netzladens ab, lädt der Akku 180 s lang nicht (unter 95 % Ladestand; weniger
+  als 100 W oder die halbe Vorgabe), entlädt er so lange (auch darüber) oder lädt er 90 s lang mehr als 300 W
+  zu viel, beendet das Plugin den Versuch.
   Nach jedem Abbruch hält die Steuerung den Ladestand und meldet das; nach 15 Minuten versucht es das Plugin
   erneut, wenn oben nichts anderes steht.
 - Lehnt das Gerät das Beenden ab, gilt der Befehl als nicht ausgeführt, und die Freigabe versucht es weiter.

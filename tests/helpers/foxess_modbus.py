@@ -3,6 +3,7 @@ from contextlib import contextmanager
 import socketserver
 import struct
 from threading import Thread
+from time import sleep
 
 from custom_components.eos_energiezentrale.energy.control.drivers import BATTERY_DRIVERS
 
@@ -52,7 +53,7 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.solar, self.house = solar, house
         self.requests, self.writes = [], []
         # Register -> exception code of every request that starts there; 'lost': the answer to a write is lost,
-        # 'dropped': a write never arrives, 'ignored': it is acknowledged without effect.
+        # 'silent': it is not sent, 'dropped': a write never arrives, 'ignored': it is acknowledged without effect.
         self.errors = {}
         # Exception code for a write (register, words), or None.
         self.refuses = lambda register, words: None
@@ -160,9 +161,11 @@ class Request(socketserver.BaseRequestHandler):
         if isinstance(code, int):
             return bytes([function | 128, code])
         if writing:
-            if code in (None, 'lost'):
+            if code in (None, 'lost', 'silent'):
                 server.write(address, words)
-            return None if code in ('lost', 'dropped') else request[:5]
+            if code == 'silent':
+                sleep(.3)
+            return None if code in ('lost', 'silent', 'dropped') else request[:5]
         words = [server.shown(register) for register in range(address, address + count)]
         if server.zeros:
             server.zeros, words = server.zeros - 1, [0] * count
