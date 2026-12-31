@@ -743,6 +743,8 @@ anderen wäre der Hausverbrauch negativ.
   liefern würden, als am Wechselrichter herauskommt.
 - Ist die Akkuspannung 0 oder unmöglich (unter 30 V oder über 1000 V), fehlen Ladestand und Akkuleistung, statt 0 anzuzeigen, und das Plugin
   steuert nicht.
+- Liefert das Gerät für Bauart, Seriennummer, Zustand, Akku oder Grenzen nur Nullen oder lehnt es die Abfrage ab, obwohl es sie vorher
+  beantwortet hat, pausiert die Steuerung wie bei einem nicht erreichbaren Gerät.
 - Erlaubt der Akku in einer Richtung gerade 0 A, etwa weil er voll oder leer ist, bekommt er dafür in einer Speichergruppe keinen Anteil.
   Seine Grenzen rechnet das Plugin trotzdem mit der Nennleistung, weil sich das jederzeit ändern kann.
 - Ist der Zähler am Wechselrichter für einen anderen Wechselrichter eingerichtet (`0x306B` = 9), fehlen Netzleistung und Hausverbrauch. Das
@@ -760,28 +762,40 @@ anderen wäre der Hausverbrauch negativ.
 - **Warum kein Netzladen:** INVT beschreibt weder einen Ladebefehl, der nach einem Ausfall von Home Assistant von selbst endet, noch wie die
   Zeitfenster des Wechselrichters genau wirken.
 - **Ob 0 A das Entladen wirklich sperrt, ist nicht belegt.** INVT nennt für beide Register nur den Bereich von 0 bis 100 A. Entlädt der Akku
-  trotzdem, bemerkt das Plugin es: Überschreitet er eine Grenze um mehr als 300 W, sendet es sie nach 75 s noch einmal. Nach 150 s meldet es
-  `readback_mismatch` und setzt keine neuen Grenzen mehr. Hält das an, endet die Steuerung. Nahe am kleinsten Ladestand darf der
-  Wechselrichter den Akku von selbst nachladen.
+  trotzdem, bemerkt das Plugin es: Überschreitet er eine Grenze um mehr als 300 W, sendet es sie nach 75 s noch einmal. Hilft auch das
+  nicht, schaltet sich die Steuerung nach rund drei Minuten mit `readback_mismatch` ab. Nahe am kleinsten Ladestand darf der Wechselrichter
+  den Akku von selbst nachladen.
 - Den Eigenverbrauch regelt der Wechselrichter selbst. Das Plugin schreibt eine Grenze, die nicht 0 und nicht voll ist, erst ab
   100 W Änderung neu. Hat sich nur die Akkuspannung geändert, wartet es, bis die Leistung um 10 % abweicht. Ob das Gerät die Grenzen
   dauerhaft speichert, nennt INVT nicht; das Plugin geht davon aus.
 - Eine Grenze ab 85 % dessen, was der Akku gerade kann, gilt als keine Grenze.
+- **Mehrere Speicher als Gruppe** teilen sich im Eigenverbrauch den Hausbedarf und den PV-Überschuss. Reicht der Anteil dieses Speichers für
+  das, was er gerade liefern oder aufnehmen soll, setzt das Plugin keine Grenze. Ist er kleiner als der Überschuss, liegt die Ladegrenze um
+  ein Fünftel darüber, mindestens um 200 W, und das Plugin schreibt sie erst neu, wenn der Anteil sie übersteigt oder um mehr als das
+  Doppelte dieses Abstands darunter liegt. Der Speicher kann deshalb bis zu 40 % mehr als seinen Anteil laden, bei kleinen Anteilen bis zu
+  400 W mehr. Wechselt das Haus zwischen Überschuss und Bedarf, werden bei jedem Speicher die Grenzen neu geschrieben, bei wechselhaftem
+  Wetter also oft.
 - **Die Grenzen haben keine Ablaufzeit.** Fällt Home Assistant bei gesperrtem Entladen aus, bleibt es gesperrt, bis Home Assistant wieder
   läuft. Das Plugin merkt sich die früheren Werte über einen Neustart hinweg und schreibt sie bei der Freigabe zurück.
-- Steht der größte Lade- oder Entladestrom am Gerät schon vor der Steuerung auf 0, ändert das Plugin nichts, lehnt jeden Befehl ab und
-  meldet `battery_limits_invalid`. Dann beide Ströme (`0x3137`, `0x3138`) in der App des Wechselrichters oder durch den Installateur auf die
+- Steht der größte Lade- oder Entladestrom am Gerät schon vor der Steuerung auf 0, ändert das Plugin nichts, und die Steuerung schaltet sich
+  mit `battery_limits_invalid` ab. Dann beide Ströme (`0x3137`, `0x3138`) in der App des Wechselrichters oder durch den Installateur auf die
   gewünschten Werte stellen.
-- Sind die gemerkten Werte nicht lesbar oder unmöglich, schreibt die Freigabe nichts und scheitert mit `battery_limits_invalid`. Der
-  nächste Befehl nimmt die Werte im Gerät als die des Nutzers und schreibt eine Warnung ins Protokoll (`settings_assumed`). Darunter kann
-  eine Grenze sein, die das Plugin selbst gesetzt hatte; dann den gewünschten Wert am Gerät einstellen.
+- **Nach einer neuen IP-Adresse oder ohne die Datei `held_limits.json`** kennt das Plugin die früheren Werte nicht mehr. Steht am Gerät dann
+  noch seine eigene Sperre (0 A), schreibt es nichts, auch nicht bei der Freigabe, und die Steuerung schaltet sich mit
+  `battery_limits_invalid` ab. Am Gerät dann die gewünschten Werte (`0x3137`, `0x3138`) einstellen; bis dahin bleibt das Entladen gesperrt.
+  Eine eigene Grenze über 0 erkennt das Plugin nicht wieder und hält sie für den Wert des Nutzers; auch sie dann am Gerät prüfen. Deshalb
+  vor einem Wechsel der Adresse die Steuerung ausschalten.
+- Sind die gemerkten Werte nicht lesbar oder unmöglich, schreibt die Freigabe nichts und scheitert mit `battery_limits_invalid`. Der nächste
+  Befehl nimmt die Werte im Gerät als die des Nutzers und schreibt eine Warnung ins Protokoll (`settings_assumed`). Darunter kann eine
+  Grenze sein, die das Plugin selbst gesetzt hatte; dann den gewünschten Wert am Gerät einstellen. Steht dort eine Grenze von 0, schaltet
+  sich die Steuerung mit `battery_limits_invalid` ab, bis am Gerät die gewünschten Werte eingestellt sind.
 - Zeigt der Wechselrichter eine Grenze zwei Minuten nach dem Schreiben noch nicht, schreibt das Plugin sie bis zu dreimal neu und meldet
   das dann (`settings_unconfirmed`). Während der Steuerung schreibt es erst mit dem nächsten Befehl neu, nach denselben Prüfungen wie sonst,
   und später noch alle sechs Stunden. Nach der Freigabe bleibt es bei den drei Versuchen. Lassen sich geänderte Grenzen 30 Minuten lang
   nicht lesen, meldet das Plugin auch das als `settings_unconfirmed`.
-- Lehnt der Wechselrichter eine Grenze ab, scheitert der Befehl mit `rejected`; einen Ersatzwert schreibt das Plugin nicht. Ein Befehl
-  schreibt zuerst die Grenze für das Entladen und endet mit der ersten, die scheitert. Die Freigabe schreibt die andere trotzdem. Lehnt der
-  Wechselrichter dabei den früheren Wert ab, bleibt die Rückgabe offen: Die Steuerung meldet das und versucht es weiter.
+- Lehnt der Wechselrichter eine Grenze ab, schaltet sich die Steuerung mit `rejected` ab; einen Ersatzwert schreibt das Plugin nicht. Ein
+  Befehl schreibt zuerst die Grenze für das Entladen und endet mit der ersten, die scheitert. Die Freigabe schreibt die andere trotzdem.
+  Lehnt der Wechselrichter dabei den früheren Wert ab, bleibt die Rückgabe offen: Die Steuerung meldet das und versucht es weiter.
 - Bleibt die Antwort auf eine Grenze aus, versucht das Plugin es höchstens dreimal nacheinander, je Versuch mit bis zu zwei Anfragen. Dann
   entscheidet, was der Wechselrichter nach zwei Minuten zeigt.
 - Eine Grenze und eine Freigabe gelten, sobald der Wechselrichter sie bestätigt hat. Danach vergleicht das Plugin weiter, ob er die Werte
@@ -789,16 +803,18 @@ anderen wäre der Hausverbrauch negativ.
   Befehle bekommen haben. Wird der Speicher gleich nach der Freigabe entfernt, entfällt der Vergleich.
 - **Bevor ein Befehl etwas schreibt**, liest das Plugin Messwerte und Zustand, Betriebsart, Akkuart, EMS-Betrieb, Seriennummer und die
   Grenzen neu. Was es davon in der letzten Minute gelesen hat, entscheidet nur, ob es überhaupt etwas zu schreiben gibt.
-- **Nur ein Regler:** Ist der EMS-Betrieb (`0x314A`) oder sein Sollwert (`0x3140`) an oder ändert etwas anderes die Grenzen, lehnt das
-  Plugin ab (`forcible_foreign`). Ältere Firmware kennt den EMS-Betrieb nicht; dann entfällt diese Prüfung. Eine Grenze, die etwas anderes
-  geändert hat, lässt auch die Freigabe so stehen. Direkt nach einem Neustart von Home Assistant erkennt das Plugin das nur, wenn die Grenze
-  über dem gemerkten früheren Wert liegt.
+- **Nur ein Regler:** Ist der EMS-Betrieb (`0x314A`) oder sein Sollwert (`0x3140`) an oder ändert etwas anderes die Grenzen, schaltet sich
+  die Steuerung mit `forcible_foreign` ab. Ältere Firmware kennt den EMS-Betrieb nicht; dann entfällt diese Prüfung. Eine Grenze, die etwas
+  anderes geändert hat, lässt auch die Freigabe so stehen. Direkt nach einem Neustart von Home Assistant erkennt das Plugin das nur, wenn
+  die Grenze über dem gemerkten früheren Wert liegt.
 - **Bei einer Störung, während einer Aktualisierung und im Notstrombetrieb des Wechselrichters (`0x3806` = 3, 4 oder 5) nimmt das Plugin
-  keine neuen Befehle an.** Die Freigabe schreibt es trotzdem.
-- Antwortet unter der Adresse ein anderer Wechselrichter, während Grenzen gesetzt sind, schreibt das Plugin nichts und meldet
-  `device_identity`, auch bei der Freigabe. Nennt er im Abstand von mindestens zwei Minuten zweimal dieselbe andere Seriennummer, gilt das
-  Gerät als ausgetauscht: Das Plugin vergisst die gemerkten Werte, schreibt eine Warnung ins Protokoll (`device_exchanged`) und beginnt mit
-  dem neuen Gerät. Im früheren können Grenzen stehen geblieben sein.
+  keine neuen Befehle an.** Die Steuerung pausiert solange. In den Zuständen ohne Notstrombetrieb gilt das höchstens 30 Minuten lang, danach
+  schaltet sie sich ab. Ebenso pausiert sie, wenn der Akku nicht verbunden ist oder keinen Ladestand oder keine Spannung meldet. Die
+  Freigabe schreibt das Plugin trotzdem.
+- Antwortet unter der Adresse ein anderer Wechselrichter, während Grenzen gesetzt sind, schreibt das Plugin nichts, auch nicht bei der
+  Freigabe, und die Steuerung schaltet sich mit `device_identity` ab. Nennt er im Abstand von mindestens zwei Minuten zweimal dieselbe
+  andere Seriennummer, gilt das Gerät als ausgetauscht: Das Plugin vergisst die gemerkten Werte, schreibt eine Warnung ins Protokoll
+  (`device_exchanged`) und beginnt mit dem neuen Gerät. Im früheren können Grenzen stehen geblieben sein.
 - Darf das Plugin das antwortende Gerät nicht steuern, schreibt es ebenfalls nichts, auch bei der Freigabe. Sind gerade Grenzen gesetzt,
   bleibt der Fehler sichtbar, und sie sind am Gerät von Hand zu prüfen.
 - Andere Nennleistungen und Bleiakkus steuert das Plugin nicht (`control_unsupported`).

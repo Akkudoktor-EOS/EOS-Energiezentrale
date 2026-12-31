@@ -9,15 +9,17 @@ current. The inverter keeps them until they are changed (see ``_transport/kept_s
 
 There is no charging from the grid: nobody has shown that a charge ends by itself when Home Assistant fails.
 """
-from math import floor
+from functools import partial
+from math import floor, inf
 from time import monotonic
 from typing import NamedTuple
 from zlib import crc32
 
 from ._transport.kept_settings import KeptSettings
-from ._transport.modbus_device import ModbusDevice, connection_fields, refused, supply_alone
+from ._transport.modbus_device import ModbusDevice, ModbusReadError, connection_fields, refused, supply_alone
+from ._transport.modbus_tcp import ModbusError
 from ..sdk import (
-    BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, DeviceReadError, GridChargeUnavailable,
+    BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, GridChargeUnavailable,
     Measurement, PluginField, PluginInfo, PowerSupplyReading, bounded, house_consumption, parameters, plugin_operation,
 )
 
@@ -53,6 +55,9 @@ STEP_W, DRIFT_SHARE = 100, .1
 # What the battery can take changes with its voltage. A limit just below that is none: it is not set above the first
 # share, and one that is set is lifted above the second.
 FULL_SHARES = (.85, .95)
+# In a group of storages the share of a surplus changes all the time. Its limit gets this much more room, at least in W
+# and as a share, so that it neither cuts off PV nor is written anew each time.
+ROOM_W, ROOM_SHARE = 200, .2
 # The battery may exceed a limit by this much before that counts.
 EFFECT_MARGIN_W = 300
 # Close to its lowest state of charge the inverter may charge the battery on its own.
@@ -70,6 +75,20 @@ def s32(data,register):
     """A signed value, high word first."""
     value=data[register]<<16 | data[register+1]
     return value-(1<<32) if value>>31 else value
+
+
+def wanted_limits(command):
+    """The charging and discharging power a command allows (W), and whether the former is a share of a surplus.
+
+    In a group of storages both follow the present need of the house. What covers all that this storage has to deliver
+    is no limit then. For charging the need is told for the whole group, so that such a share cannot be told apart.
+    """
+    charge,discharge=command.charge_w,0 if command.mode=='block_discharge' else command.discharge_w
+    need=command.net_demand_w
+    if need is None: return charge,discharge,False
+    if 0<need<=discharge+1: discharge=inf
+    if 0<-need<=charge+1: charge=inf
+    return charge,discharge,need<0
 
 
 class Sample(NamedTuple):
@@ -95,6 +114,8 @@ class InvtConnection(ModbusDevice):
         self.commanded=False
         # First register of a block that rarely changes -> its registers and when they were read.
         self.settings={}
+        # First registers of the blocks that have been answered.
+        self.answered=set()
 
     def identify(self):
         self.settings.clear()
@@ -121,10 +142,22 @@ class InvtConnection(ModbusDevice):
     def block(self,registers,stage,zeros=False):
         """Registers by their number; zeros only are asked for once more and count as empty unless ``zeros``."""
         first,count=registers
-        words=self.holdings(first,count,stage)
-        if not any(words): words=self.holdings(first,count,stage)
+        words=self.ask(self.holdings,first,count,stage)
+        if not any(words): words=self.ask(self.holdings,first,count,stage)
         if not any(words) and not zeros: self.unread(stage,first,count)
         return dict(zip(range(first,first+count),words))
+
+    def ask(self,read,first,count,stage):
+        """Registers every device has; one that refuses them now, e.g. without its battery, may answer again."""
+        try: words=read(first,count,stage)
+        except ModbusError as error:
+            if getattr(error,'exception_code',None) is None or first not in self.answered: raise
+            raise ModbusReadError(str(error),reason='invalid_response') from error
+        self.answered.add(first)
+        return words
+
+    def optional(self,read,address,count,stage):
+        return self.ask(partial(super().optional,read),address,count,stage)
 
     def setting(self,address,since):
         """A setting, read at ``since`` or later."""
@@ -233,6 +266,12 @@ class InvtConnection(ModbusDevice):
         if not self.controllable or self.setting(BATTERY_TYPE,since)!=LITHIUM:
             self.fail('remote_control',RATED,'This model can only be read','control_unsupported')
         return serial
+
+    def check_ready(self,sample):
+        """Fail while the battery must not be commanded. That may pass, so control pauses as for a missing answer."""
+        if not sample.ready:
+            self.sample=None
+            self.fail('telemetry',STATE,'The battery is not ready','invalid_response',error=ModbusReadError)
 
     def check_controllable(self,since):
         """Refuse to command an inverter that does not regulate on its own."""
@@ -345,7 +384,8 @@ class InvtModbus(BatteryDriver):
     def _maximum(self,own):
         """Largest charging and discharging power at present (W)."""
         sample,rated=self.connection.recent(),self.connection.rated
-        if not sample.volts: raise DeviceReadError('The battery reports no voltage')
+        # Without a voltage the battery does not count as ready.
+        if not sample.volts: self.connection.check_ready(sample)
         return {address:floor(min(rated,sample.volts*own[address]/10,sample.volts*amps or rated))
                 for address,amps in zip((MAX_CHARGE,MAX_DISCHARGE),sample.allowed)}
 
@@ -369,11 +409,14 @@ class InvtModbus(BatteryDriver):
         refills=(sample.soc or 0)<=(100-known[0][DEPTH] if known else 0)+RESERVE_SOC
         self.limits.watch(beyond(MAX_DISCHARGE,-sample.watts) or beyond(MAX_CHARGE,sample.watts) and not refills)
 
-    def _word(self,address,own,watts,most):
+    def _word(self,address,own,watts,most,shared=False):
         """The limit for ``watts``, in 0.1 A; ``most``: what can flow at present anyway."""
-        before=self.limits.limit(address)
+        before,volts=self.limits.limit(address),self.connection.recent().volts
+        if shared and watts:
+            room=max(ROOM_W,watts*ROOM_SHARE)
+            if before and watts<=before*volts/10<=watts+2*room: return before
+            watts+=room
         if watts>=most*FULL_SHARES[before is not None]: return own[address]
-        volts=self.connection.recent().volts
         word=min(own[address],floor(watts*10/volts))
         limit,meant=self.meant.get(address,(None,0))
         if before and word and before==limit:
@@ -387,8 +430,7 @@ class InvtModbus(BatteryDriver):
         if command.mode=='grid_charge': raise GridChargeUnavailable('Charging from the grid is not supported')
         connection=self.connection
         connection.identity()
-        allowed={MAX_CHARGE:command.charge_w,
-                 MAX_DISCHARGE:0 if command.mode=='block_discharge' else command.discharge_w}
+        charge,discharge,shared=wanted_limits(command)
         asked=0
 
         def check(since):
@@ -399,15 +441,14 @@ class InvtModbus(BatteryDriver):
 
         def wanted(own):
             # Before a write the measurements are read again as well: by now the grid may have failed.
-            if not connection.recent(asked).ready:
-                connection.sample=None
-                raise DeviceReadError('The battery is not ready')
+            connection.check_ready(connection.recent(asked))
             for address,word in own.items():
                 if not word:
                     connection.fail(self.limits.STAGE,address,'This limit is set to 0 in the inverter',
                                     'battery_limits_invalid')
             most=self._maximum(own)
-            return {address:self._word(address,own,watts,most[address]) for address,watts in allowed.items()}
+            return {MAX_CHARGE:self._word(MAX_CHARGE,own,charge,most[MAX_CHARGE],shared),
+                    MAX_DISCHARGE:self._word(MAX_DISCHARGE,own,discharge,most[MAX_DISCHARGE])}
         self.limits.command(check,wanted)
 
     @plugin_operation('release')
