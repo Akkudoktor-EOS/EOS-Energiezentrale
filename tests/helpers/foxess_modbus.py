@@ -61,13 +61,17 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.zeros = 0
         # A battery power that ignores every setting (W, charging positive).
         self.forced = None
+        # Whether the time of the remote control runs.
+        self.counts = True
+        # The largest charging and discharging power the battery allows; 0 when it is full, empty or cold.
+        self.takes = (10**6, 10**6)
         # Seconds the device shows its settings late; every value of a register with the time it was set.
         self.late, self.clock, self.history = 0, 0, {}
         self.balance()
 
     def tick(self, seconds):
         self.clock += seconds
-        if self.wide:
+        if self.wide and self.counts:
             self.set(46007, max(0, self.registers[46007] - int(seconds)))
         self.balance()
 
@@ -98,8 +102,8 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
     def balance(self):
         """Battery, AC and grid power from the state of the plant."""
         layout = self.layout
-        charge, discharge = (self.registers[register] * self.registers[layout['volts']] / 100
-                             for register in layout.get('limits', ()) or (layout['volts'],) * 2)
+        charge, discharge = (min(most, self.registers[register] * self.registers[layout['volts']] / 100)
+                             for most, register in zip(self.takes, layout.get('limits', ()) or (layout['volts'],) * 2))
         wish = self.solar - self.house
         if self.remote:
             power = self.registers[46003] << 16 | self.registers[46004]

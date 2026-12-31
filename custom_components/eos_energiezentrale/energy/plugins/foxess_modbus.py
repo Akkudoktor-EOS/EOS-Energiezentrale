@@ -26,7 +26,7 @@ from ..sdk import (
 )
 
 MODEL, MODEL_COUNT, SERIAL = 30000, 16, 30016
-ILLEGAL_FUNCTION = 1
+ILLEGAL_FUNCTION, DEVICE_FAILURE = 1, 4
 # Remote control of the H3 Pro and Smart: on/off, seconds it lasts, AC power (32 bits), seconds left.
 REMOTE, TIMEOUT, REMOTE_POWER, REMAINING = 46001, 46002, 46003, 46007
 # Rated capacity in 10 Wh; only the H3 Smart has it.
@@ -57,6 +57,8 @@ EMPTY_READS = 2
 # current stays as it was: the same power is a little less current at a higher voltage.
 CURRENT_STEP, CURRENT_PAUSE_S, OPEN_SHARE = 10, 60, .9
 CHANGES, CHANGE_S = 20, 1800
+# So long a battery may take the share of another one of its group before it is limited to its own.
+SHARE_S = 30
 # A device that still shows an earlier current after SETTLE_S may not have carried out the last change: it is
 # written again this often, then with a notice and, while control is on, only a few times a day.
 REPEATS, LATE_S = 3, 6*3600
@@ -79,8 +81,9 @@ UNKNOWN_S = 0xFFFF
 PROOF_S, STUCK_S = 38, 3*38
 # So long the device may show the power of something else, or a charge that would last too long.
 DOUBT_S = 15
-# A charge without effect is given up and tried again after a pause.
-IDLE_W, START_S, RETRY_S, FULL_SOC = 100, 180, 900, 95
+# A charge without effect is given up and tried again after a pause; after so many in a row only every LATE_S, for an
+# inverter in standby with an empty battery does not charge, but one that is awake does.
+IDLE_W, START_S, RETRY_S, ATTEMPTS, FULL_SOC = 100, 180, 900, 3, 95
 
 
 @dataclass(frozen=True)
@@ -153,13 +156,22 @@ class Shown:
         self.recalled_until=recalled_until
         # Until then the last value may be shown from before, when it was set earlier too. Since when it is shown.
         self.doubtful_until,self.seen_since=recalled_until,None
+        # What is shown last. A write without an answer: its value and what was shown before.
+        self.looked=self.open=None
+        # What the device may have in effect: the last value it has acknowledged and those without an answer since.
+        self.possible={value}
 
     def replace(self,value):
         """Another value is on its way: those before it may be shown only for a while now."""
         now=monotonic()
+        # What was in effect before a restart was so until now.
+        if now<self.recalled_until: self.recalled_until=now+SETTLE_S
         if (earlier:=self.until.get(value,0))!=inf:
+            # Shown already, it is an old display: that may catch up only now.
+            if value==self.looked: earlier=now+SETTLE_S
             self.doubtful_until,self.seen_since=max(self.recalled_until,earlier),None
-        self.until={**{known:min(end,now+SETTLE_S) for known,end in self.until.items()},value:inf}
+        self.until={**{known:now+SETTLE_S if known in self.possible else end for known,end in self.until.items()},
+                    value:inf}
 
     def new(self,value,step):
         """The value or, as long as that may be shown from before, one near it: shown, it proves the last write."""
@@ -172,24 +184,33 @@ class Shown:
 
     def send(self,value,write):
         """Write a value. One that the device refuses has never been in effect."""
-        before=self.until,self.doubtful_until,self.seen_since
+        before=self.until,self.recalled_until,self.doubtful_until,self.seen_since
         self.replace(value)
         try: write()
         except OSError as error:
-            if refused(error): self.until,self.doubtful_until,self.seen_since=before
+            if refused(error): self.until,self.recalled_until,self.doubtful_until,self.seen_since=before
+            else:
+                self.possible.add(value)
+                if self.open is None or self.open[0]!=value: self.open=value,self.looked
             raise
+        self.open,self.possible=None,{value}
 
     def expects(self,value):
         """False for a value that something else has set."""
-        now=monotonic()
+        now,self.looked=monotonic(),value
         if now<self.recalled_until: self.until.setdefault(value,self.recalled_until)
         if self.until.get(value)!=inf: self.seen_since=None
         else:
             if self.seen_since is None: self.seen_since=now
             # A 0 may be an empty answer and has to last.
-            if now>=self.doubtful_until and (value or now-self.seen_since>=ZERO_S):
-                self.until,self.recalled_until={value:inf},0
+            if self.moved(value) and now>=self.doubtful_until and (value or now-self.seen_since>=ZERO_S):
+                self.until,self.recalled_until,self.possible={value:inf},0,{value}
         return value in self.until
+
+    def moved(self,value):
+        """False while a value shown all along proves nothing: the last write got no answer, and some devices go on
+        showing an old value."""
+        return self.open is None or self.open[1]!=value
 
     def late(self,value):
         """True for an earlier value that should be gone: the last one was not carried out."""
@@ -201,7 +222,7 @@ class Shown:
 
     def confirms(self,value):
         """True when the device shows the last value, and not from before."""
-        return self.expects(value) and self.until[value]==inf and self.settled()
+        return self.expects(value) and self.until[value]==inf and self.settled() and self.moved(value)
 
 
 class FoxessConnection(ModbusDevice):
@@ -210,8 +231,11 @@ class FoxessConnection(ModbusDevice):
         self.profile=None
         self.name=''
         self.rated_w=None
-        # How often in a row there was no battery, or an empty one.
+        # The device says that the battery is not connected; how often in a row there was none, or an empty one.
+        self.disconnected=False
         self.empty=EMPTY_READS
+        # The switch of the remote control is on, and when the time it was last seen to have left is over.
+        self.remote_on,self.runs_out=False,inf
         # What tells this device from another one that gets its address: checksums, for the mark of its limits.
         self.device={}
         # Since when it tells neither the switch of the remote control nor a time for it.
@@ -264,11 +288,16 @@ class FoxessConnection(ModbusDevice):
     def holdings(self,*block):
         return self._certain(super().holdings,block)
 
-    @staticmethod
-    def _certain(read,block):
+    def _certain(self,read,block):
         """The registers of a block; zeros only may be the answer of a busy device and are asked again."""
-        words=read(*block)
-        return words if any(words) else read(*block)
+        try:
+            words=read(*block)
+            return words if any(words) else read(*block)
+        except ModbusError as error:
+            # The device fails for the moment: that is no refusal of a command, for which this is read.
+            if error.exception_code!=DEVICE_FAILURE: raise
+            address,count,stage=block
+            self.unread(stage,address,count)
 
     def telemetry(self):
         """State of charge, battery voltage and power (charging positive), PV, AC and grid power (import positive)."""
@@ -276,6 +305,8 @@ class FoxessConnection(ModbusDevice):
         data={}
         for start,count in profile.reads:
             data.update(enumerate((self.inputs if profile.inputs else self.holdings)(start,count,'measurements'),start))
+        # Even without a battery something is known: zeros only are the answers of a busy device.
+        if not any(data.values()): self.unread('measurements',profile.soc)
         def power(address):
             return register_value([data[address],data[address+1]] if profile.wide else [data[address]])
         def total(values): return bounded(sum(values),-LARGEST_POWER_W,LARGEST_POWER_W)
@@ -285,6 +316,8 @@ class FoxessConnection(ModbusDevice):
         grid=total(-power(address)/(10 if profile.wide else 1) for address in profile.grid)
         volts,soc=data[profile.voltage],data[profile.soc]
         connected=data[profile.connected] not in DISCONNECTED
+        # A 0 may be an empty answer.
+        self.disconnected=not connected and data[profile.connected]>0
         self.empty=0 if connected and volts and soc else self.empty+1
         if 0<self.empty<=EMPTY_READS: self.unread('measurements',profile.soc)
         if not connected: return None,None,None,solar,ac,grid
@@ -327,13 +360,22 @@ class FoxessConnection(ModbusDevice):
         """Seconds a remote control goes on for, 0 without one. The switch alone may be on without one."""
         # With the time next to it an empty answer is told from a switch that is off.
         switch=self.optional(self.holdings,REMOTE,2,'remote_mode')
+        self.remote_on=switch is not None and bool(switch[0]&1)
         if switch is None: return 0
         now=monotonic()
         self.empty_since=None if any(switch) else self.empty_since if self.empty_since is not None else now
         if self.empty_since is not None and now-self.empty_since<ZERO_S: self.unread('remote_mode',REMOTE,2)
-        if not switch[0]&1: return 0
+        if not self.remote_on: return 0
         left=self.optional(self.holdings,REMAINING,1,'remote_timeout')
-        return UNKNOWN_S if left is None else left[0]
+        if left is None: return UNKNOWN_S
+        if left[0]: self.runs_out=now+left[0]
+        return left[0]
+
+    def remote_shown(self):
+        """True while the device shows a remote control that goes on.
+
+        A time of 0 with the switch on is the end only once the time before it has run out."""
+        return self.remote_left()>0 or self.remote_on and monotonic()<self.runs_out
 
     def remote_power(self):
         """AC power the remote control is set to (export positive)."""
@@ -368,8 +410,13 @@ class FoxessModbus(BatteryDriver):
         self.features=BatteryFeatures(self.enabled,self.enabled,self.enabled)
         self.grid_charge=self.enabled and values['grid_charge_supported']
         self.retry_at=None
-        # Battery voltage and PV power last read.
-        self.volts=self.solar=None
+        # How many charges in a row have failed.
+        self.failures=0
+        # Battery voltage, PV power and battery power last read.
+        self.volts=self.solar=self.flow=None
+        # Whether the house needed power when a group last allotted none at all, and when the battery last kept to its
+        # share.
+        self.stopping,self.beyond=None,{}
         # Settings the device had before the first command (register -> value), None while it has them, and the device
         # they belong to; those it has acknowledged since, all it may still show, those something else has set.
         self.own=self.owner=None
@@ -383,8 +430,6 @@ class FoxessModbus(BatteryDriver):
         self.unclear=False
         # The release has told that the mark belongs to another device, which had this address before.
         self.told=False
-        # Until then the device may show limits from before a restart of Home Assistant, one after the other.
-        self.recalled_until=0
         # The own settings are back; they are forgotten once the device shows them.
         self.given_back=False
         self.zero_since=self.unread_since=None
@@ -394,6 +439,8 @@ class FoxessModbus(BatteryDriver):
         self.leftover_until,self.stopped=monotonic()+SETTLE_S,False
         self.stopped_at=self.ends_at=0
         self.visible=True
+        # A charge has ended on its own: its switch is still on.
+        self.left_on=False
         # The device has counted down the time of a charge at some time.
         self.counted=False
         # The powers of a charge that the device may show, once it is known whether some are from before a restart.
@@ -439,13 +486,13 @@ class FoxessModbus(BatteryDriver):
         connection.diagnostics['failure']=None
         connection.problems.clear()
         # A command after a failed reading asks again.
-        self.volts=self.solar=None
+        self.volts=self.solar=self.flow=None
         connection.identity()
         profile=connection.profile
         supply=connection.status(now)
         try: soc,self.volts,watts,solar,ac,grid=connection.telemetry()
         except OSError as error: return supply_alone(self,error,supply,now)
-        self.solar=solar
+        self.solar,self.flow=solar,watts
         self._watch(watts,soc)
         if self.given_back:
             try:
@@ -491,14 +538,15 @@ class FoxessModbus(BatteryDriver):
                     for word in connection.currents().values()] or [None,None]
             # Exactly 0 W may also be an inverter without a meter: that is not claimed.
             return BatteryNameplate(words[0]*10 if words and 0<words[0]<0xFFFF else None,*powers,
-                                    hybrid=not connection.name.startswith('AC'),grid_meter=True if grid else None)
+                                    hybrid=not connection.name.startswith('AC'),
+                                    grid_meter=True if grid and connection.grid else None)
         finally: self.client.close()
 
     def _measure(self):
         """The state and what a command needs of the measurements, when no reading has just succeeded."""
         if self.volts is not None: return
         self.connection.status(datetime.now(timezone.utc))
-        _,self.volts,_,self.solar,_,_=self.connection.telemetry()
+        _,self.volts,self.flow,self.solar,_,_=self.connection.telemetry()
 
     def _most(self,current):
         """Largest battery power (W) with a current of the device (0.1 A)."""
@@ -532,7 +580,14 @@ class FoxessModbus(BatteryDriver):
         limits=self.connection.profile.limits
         held={address:self.held_settings[SETTINGS[address]] for address in (*limits,TIMEOUT)
               if SETTINGS[address] in self.held_settings}
-        if set(limits)<=held.keys(): self.own,self.shown,self.recalled_until=held,{},monotonic()+SETTLE_S
+        if not set(limits)<=held.keys(): return
+        shown={address:Shown(word,monotonic()+SETTLE_S) for address,word in held.items()}
+        # What it has now is from before the restart, however long it takes until it can be given back.
+        for address,known in shown.items():
+            present=self.connection.setting(address)
+            # Of a time its length tells whose it is.
+            if address!=TIMEOUT: known.expects(present)
+        self.own,self.shown=held,shown
 
     def _own(self,present):
         """The settings of the device without this plugin (register -> 0.1 A), at first those it has now."""
@@ -543,7 +598,7 @@ class FoxessModbus(BatteryDriver):
         return present
 
     def _shown(self,address,own):
-        return self.shown.setdefault(address,Shown(own,self.recalled_until))
+        return self.shown.setdefault(address,Shown(own))
 
     @plugin_operation('power_limits')
     def power_limits(self,states):
@@ -571,6 +626,9 @@ class FoxessModbus(BatteryDriver):
                               for address,own in self.own.items() if address!=TIMEOUT)
             if not -discharge-EFFECT_MARGIN_W<=watts<=charge+EFFECT_MARGIN_W: kind='excess'
         if self.deviation[0]!=kind: self.deviation,self.repeated=(kind,monotonic()),False
+        # Only a battery that charges as told proves that this works again, not one that is full.
+        elif (kind is None and self.charging is not None and watts>=IDLE_W
+              and monotonic()-self.deviation[1]>=EFFECT_S): self.failures=0
 
     def _deviates(self,kind,seconds):
         """True when the battery power has not followed the command for this long."""
@@ -593,19 +651,25 @@ class FoxessModbus(BatteryDriver):
         connection=self.connection
         if not connection.profile.remote or self.charging is not None: return
         left=connection.remote_left()
-        former=self.limits_held is None or SETTINGS[REMOTE] in self.held_settings
-        if monotonic()>=self.leftover_until: former=self._remember_charge(False)
-        if self.powers is None: self.powers=Shown(0,self.leftover_until if former else 0)
-        if not left:
-            # The device may show it only later.
-            if former and self.limits_held and not self.stopped: self._switch_off()
-            return
-        power=connection.remote_power()
-        if left>LEASE_S and not self.stopped or not former or power and not self.powers.expects(power):
-            self._taken_over()
-        if not self.stopped: self.ends_at,self.visible=monotonic()+LEASE_S,True
-        # A charge from before a restart is ended; one that has ended may be shown a little longer, or go on.
-        if not self.stopped or self._goes_on() and monotonic()-self.stopped_at>=RENEW_S: self._switch_off()
+        now=monotonic()
+        # The mark counts until the device has acknowledged an end, however long that takes after a restart.
+        marked=bool(self.limits_held) and SETTINGS[REMOTE] in self.held_settings
+        former=marked or self.limits_held is None and now<self.leftover_until
+        if self.stopped and now>=self.leftover_until: marked=former=self._remember_charge(False)
+        if self.powers is None: self.powers=Shown(0,now+SETTLE_S if former else 0)
+        if left:
+            power=connection.remote_power()
+            # An own charge takes power from the grid. Its time proves nothing: something else may have changed that.
+            if (not former or power>0 or power and not self.powers.expects(power)
+                    or left>LEASE_S and not marked): self._taken_over()
+        if self.stopped:
+            # One that has ended may be shown a little longer, or go on.
+            if self._goes_on() and now-self.stopped_at>=RENEW_S: self._switch_off()
+        # That the device shows none proves nothing: it may show the charge only later.
+        elif left or marked:
+            # Whether this device counts the time of a charge down is not known yet.
+            if left or connection.remote_on: self.ends_at,self.visible=now+SETTLE_S,True
+            self._switch_off()
 
     def _taken_over(self):
         """Something else uses the remote control: it is not ended, and nothing of it counts as own any more."""
@@ -641,21 +705,21 @@ class FoxessModbus(BatteryDriver):
         try: self.connection.change(REMOTE,0)
         except ModbusError as error:
             if not refusable or not refused(error): raise
-        else: self.stopped=True
+        self.stopped,self.left_on=True,False
 
     def _goes_on(self):
         """True while a charge that was ended may still run: the device shows it, and its time is not over."""
         if monotonic()>=self.ends_at: return False
-        left=self.connection.remote_left()
+        shown=self.connection.remote_shown()
         # Nothing shown proves the end only once the charge was shown: it may be from before.
-        if self.visible and not left: self.ends_at=0
-        self.visible=self.visible or left>0
+        if self.visible and not shown: self.ends_at=0
+        self.visible=self.visible or shown
         return self.ends_at>0
 
     def _lapse(self):
         """A charge that was not renewed in time has ended on its own, if the device counts its time down."""
         if self.charging is None or not self.counted or monotonic()<self.expires: return
-        self.leftover_until,self.stopped=self.expires+SETTLE_S,True
+        self.leftover_until,self.stopped,self.left_on=self.expires+SETTLE_S,True,True
         self._forget_charge()
 
     def _current(self,watts,own):
@@ -677,11 +741,12 @@ class FoxessModbus(BatteryDriver):
 
     def _arrived(self,address,present):
         """Take a write without an answer for acknowledged once the device shows it: it is not sent again then."""
+        self.shown[address].looked=present
         if address in self.unanswered and self.shown[address].confirms(present):
             self.sent[address]=present
             self.unanswered.discard(address)
 
-    def _next(self,address,word,own,urgent):
+    def _next(self,address,word,own,urgent,shared):
         """The current to send now for a wish, or None to leave it."""
         before=self.sent.get(address)
         # Sent without an answer or effect, or from before a restart.
@@ -692,11 +757,39 @@ class FoxessModbus(BatteryDriver):
         now=monotonic()
         count,refused_at=self.refusals.get(address,(0,-inf))
         if (abs(word-before)<CURRENT_STEP and word!=own and before
-                or now-self.changed_at.get(address,-inf)<CURRENT_PAUSE_S
+                # A share of a group is opened for good.
+                or not (shared and word==own) and now-self.changed_at.get(address,-inf)<CURRENT_PAUSE_S
                 # Only for more: less never waits for a refusal.
                 or word>before and now-refused_at<min(CURRENT_PAUSE_S,count*REFUSED_STEP_S)): return None
         # Without a change left the limit stays; one of more than twice the wish makes way for a rest.
         return word if self._left(self._kind(address))>=1 else None if word>=before/2 else 0
+
+    def _allotted(self,command,own):
+        """The currents for a share of a group (register -> 0.1 A), None to leave one as it is.
+
+        A group hands out what the house needs or has left at the moment, so one direction always gets nothing. That is
+        no limit of the plan: to follow it would hold the battery back after every change, and cost writes."""
+        need,flow=command.net_demand_w,self.flow or 0
+        # A group stops all its storages before another direction, and sends the new one at once. To stay stopped it
+        # says so twice.
+        stop=None if command.charge_w or command.discharge_w else need>0
+        held,self.stopping=stop is None or stop==self.stopping,stop
+        charge,discharge=self.connection.profile.limits
+        return {charge: self._allot(charge,command.charge_w,own[charge],flow,held and need<0),
+                discharge: self._allot(discharge,command.discharge_w,own[discharge],-flow,
+                                       held and need>0 or command.mode=='block_discharge',
+                                       command.discharge_w<need-1)}
+
+    def _allot(self,address,share,own,flow,blocked,limited=False):
+        before,word,now=self.sent.get(address),self._current(share,own),monotonic()
+        if flow<=share+EFFECT_MARGIN_W: self.beyond[address]=now
+        kept=self.beyond.setdefault(address,now)
+        if not share: return 0 if blocked else None
+        if limited: return word
+        if not before or before<=word-CURRENT_STEP: return own
+        # The battery takes the share of another one. The last change is kept for the way back.
+        far=now-kept>=SHARE_S and self._left(self._kind(address))>=2
+        return word if far else None
 
     def _kind(self,address):
         """The end of a block has changes of its own: limits must not use them up."""
@@ -729,13 +822,14 @@ class FoxessModbus(BatteryDriver):
             if self._not_carried_out(address,word): self.sent.pop(address,None)
         self.zero_since=None
 
-    def _limit(self,wanted,own,urgent):
-        """Set the currents (register -> 0.1 A) as far as they are worth a write."""
+    def _limit(self,wanted,own,urgent,shared):
+        """Set the currents (register -> 0.1 A, None: as it is) as far as they are worth a write."""
         client=self.client
         # A blocked discharge matters most.
         for address,wish in reversed(wanted.items()):
+            if wish is None: continue
             if not wish: self.resting.discard(address)
-            word=self._next(address,wish,own[address],urgent)
+            word=self._next(address,wish,own[address],urgent,shared)
             if word is None: continue
             self._remember(own)
             before,kind=self.sent.get(address,own[address]),self._kind(address)
@@ -743,6 +837,9 @@ class FoxessModbus(BatteryDriver):
             try: self._set(address,word)
             except OSError as failure: error=failure
             if error is not None and refused(error):
+                # Full, empty or cold the battery takes nothing, and a device may refuse any limit then: that changes
+                # nothing at the moment, and the next command sends it again.
+                if word<before and self._rests(address): continue
                 # A device that does not take more at the moment is asked again later, but charges little until then.
                 if word<before or urgent: raise error
                 self.refusals[address]=self.refusals.get(address,(0,0))[0]+1,monotonic()
@@ -752,6 +849,12 @@ class FoxessModbus(BatteryDriver):
             elif wish: self.resting.add(address)
             if error is not None: raise error
             self.refusals.pop(address,None)
+
+    def _rests(self,address):
+        """True while the battery takes nothing in the direction of this current; it is measured anew for that."""
+        flow=self.connection.telemetry()[2]
+        if flow is None: return False
+        return (flow if address==self.connection.profile.limits[0] else -flow)<=IDLE_W
 
     def _give_back(self):
         """Write back what the device had before; its last acknowledgement counts, not what it shows."""
@@ -811,7 +914,9 @@ class FoxessModbus(BatteryDriver):
             if (kept or monotonic()<self.leftover_until) and self.connection.remote_left(): return
             if kept:
                 present=self.connection.setting(TIMEOUT)
-                if self._shown(TIMEOUT,own).expects(present) or not present: return self._return(TIMEOUT,own)
+                # Such a short time is an own one, however late after a restart the device shows it.
+                if self._shown(TIMEOUT,own).expects(present) or not present or present in LEASES:
+                    return self._return(TIMEOUT,own)
                 self.taken.add(TIMEOUT)
         for address,word in self.own.items():
             if address in self.taken: continue
@@ -819,8 +924,13 @@ class FoxessModbus(BatteryDriver):
             # The user has set another one, or the device shows the own one, and not only from before the last limit.
             if present and not shown.expects(present) or present==word and shown.settled(): continue
             # Only these few times: later it may be the user who has set it.
-            if self.repeats.get(address,(0,0))[0]<REPEATS and self._not_carried_out(address,present):
-                self._return(address,word)
+            before=self.repeats.get(address,(0,-inf))
+            if before[0]<REPEATS and self._not_carried_out(address,present):
+                try: self._return(address,word)
+                except ModbusError as error:
+                    # A refused one was none of them: the device still has the limit.
+                    if refused(error): self.repeats[address]=before
+                    raise
             return
         self.own=self.owner=None
         self.given_back=False
@@ -828,8 +938,11 @@ class FoxessModbus(BatteryDriver):
         self.repeats.clear()
         if self.limits_held: self.hold_limits(False)
 
-    def _prepare(self,watts,own):
-        """The power to take from the grid; nothing else is changed before a charge would end on its own."""
+    def _prepare(self,watts,own,shared):
+        """The power to take from the grid; nothing else is changed before a charge would end on its own.
+
+        None: a storage of a group waits with its battery held. Refused, control would release the whole group, and
+        the next attempt would start from the beginning."""
         if self.charging is not None and (self._deviates('idle',START_S) or self._deviates('excess',EFFECT_S)):
             self._give_up_charging('The battery does not follow the charging command')
         power=self._share(watts)
@@ -838,10 +951,11 @@ class FoxessModbus(BatteryDriver):
         if power<STEP_W or self.renewed_at is not None: return power
         self._remember(own)
         # Nothing is charged yet: control goes on with the held battery.
-        if not self._shortened(): raise GridChargeUnavailable('The device does not show yet that a charge would end')
-        return power
+        if self._shortened(): return power
+        if shared: return None
+        raise GridChargeUnavailable('The device does not show yet that a charge would end')
 
-    def _charge(self,watts,power):
+    def _charge(self,watts,power,shared):
         """Charge the battery with ``watts``, ``power`` of it from the grid."""
         # Without a share of the grid the inverter charges from PV on its own.
         if power<STEP_W: return self._stop_charging()
@@ -852,7 +966,12 @@ class FoxessModbus(BatteryDriver):
             due=(power<self.charging or power-self.charging>=STEP_W or age>=(RENEW_S if self.fell else PROOF_S))
             if due or not self.fell: self._check_charge()
             if not due: return
-        if self.renewed_at is None and (not self.switched or monotonic()>=self.expires): self._start(power)
+        if self.renewed_at is None and (not self.switched or monotonic()>=self.expires):
+            # The switch makes the power count that the device has: at first it has to show that this is the one meant.
+            if not self._armed(power):
+                if shared: return
+                raise GridChargeUnavailable('The device does not show the power of the charge yet')
+            self._start()
         self._order(power)
         # What the device counts down from; whether it does is seen until the next power.
         self.left=self.connection.holdings(REMAINING,1,'remote_timeout')[0]
@@ -865,18 +984,18 @@ class FoxessModbus(BatteryDriver):
         if self.charging is None: self.connection.unread('measurements',self.connection.profile.solar[0])
         return floor(min(watts,self.charging))
 
-    def _start(self,power):
+    def _start(self):
         """Switch the remote control on, also again after a lost answer."""
-        # The switch makes the power count that the device has: at first it has to show that this is the one meant.
-        if not self._armed(power): raise GridChargeUnavailable('The device does not show the power of the charge yet')
         # From here on the device may charge, even if an answer gets lost.
         self._remember_charge(True)
-        if self.charging is None: self.looked_at=monotonic()
+        if self.charging is None: self.looked_at,self.deviation=monotonic(),(None,monotonic())
+        # One sent before without an answer may be running.
+        running=self.charging is not None and self.started
         self.charging,self.started,self.expires=-self.armed,True,monotonic()+LEASE_S
-        self.visible=False
+        self.visible,self.connection.runs_out=False,inf
         try: self.connection.change(REMOTE,1)
         except OSError as error:
-            self.started=not refused(error)
+            self.started=running or not refused(error)
             raise
         self.switched,self.armed=True,None
 
@@ -888,6 +1007,9 @@ class FoxessModbus(BatteryDriver):
         if self.charging is None and now-self.looked_at>=LEASE_S: self.armed=None
         self.looked_at=now
         if self.armed is None or -self.armed-power>=STEP_W:
+            # With the switch on, e.g. from a charge that has ended on its own, the power would start the charge.
+            if connection.remote_on or self.left_on if self.charging is None else now>=self.expires:
+                self._switch_off()
             self.armed,watts=None,self.powers.new(-power,1)
             self.powers.send(watts,lambda: connection.set_power(watts))
             self.armed,self.armed_at=watts,now
@@ -944,16 +1066,17 @@ class FoxessModbus(BatteryDriver):
         long=self.long_since is not None and now-self.long_since>=DOUBT_S
         stuck=before>0 and self.unproven>=STUCK_S
         if not long and not stuck and self.unproven<SETTLE_S: return
-        if long and (present:=connection.setting(TIMEOUT)) and not self.shown[TIMEOUT].expects(present):
-            self._taken_over()
+        # Something else may have set a longer time. The charge has the own power all the same and is ended.
+        changed=long and (present:=connection.setting(TIMEOUT)) and not self.shown[TIMEOUT].expects(present)
         # Not tried again: it would go on charging if Home Assistant failed during the attempt.
-        if stuck or long and not self.counted: self.grid_charge=False
+        if stuck or long and not self.counted and not changed: self.grid_charge=False
         self._give_up_charging('The device would not end the charge on its own')
 
     def _give_up_charging(self,message):
         """Control holds the charge instead until the next attempt."""
         # First of all: even if the device refuses to end this one, no further power is sent.
-        self.retry_at=monotonic()+RETRY_S
+        self.failures+=1
+        self.retry_at=monotonic()+(RETRY_S if self.failures<ATTEMPTS else LATE_S)
         self._stop_charging()
         raise GridChargeUnavailable(message)
 
@@ -965,7 +1088,8 @@ class FoxessModbus(BatteryDriver):
         # Without a charge the device may hold no power.
         if monotonic()>=self.expires: self.powers.allow(0)
         self._check_power()
-        self.ends_at=self.expires
+        # Its time ends it only if the device is known to count that down. One it goes on showing is running then.
+        self.ends_at=self.expires if self.counted or not self.visible else monotonic()+SETTLE_S
         self._switch_off(refusable=not self.started)
         self._forget_charge()
 
@@ -993,24 +1117,30 @@ class FoxessModbus(BatteryDriver):
         self._check_device()
         if not charging: self._stop_charging()
         if not self.volts:
-            self._refuse('battery_voltage',profile.voltage,self.volts,'No battery voltage','telemetry_missing')
+            # Both may come back on their own.
+            if connection.disconnected:
+                connection.fail('battery',profile.connected,'The battery is not connected','storage_fault')
+            connection.unread('battery_voltage',profile.voltage)
         present=connection.currents()
         own=self._own(present)
         if self.own is None: self.sent,self.shown=dict(own),{}
         self._check_currents(present,own)
         charge,discharge=profile.limits
         blocked=command.mode=='block_discharge'
-        wanted={charge:own[charge] if charging else self._current(command.charge_w,own[charge]),
-                discharge:0 if blocked else self._current(command.discharge_w,own[discharge])}
+        shared=command.net_demand_w is not None
+        wanted=self._allotted(command,own) if shared and not charging else {
+            charge:own[charge] if charging else self._current(command.charge_w,own[charge]),
+            discharge:0 if blocked else self._current(command.discharge_w,own[discharge])}
         if not charging and self._deviates('excess',EFFECT_S):
             if self._deviates('excess',2*EFFECT_S):
                 connection.fail('power_limits',profile.battery,'The battery power stays beyond the limits',
                                 'readback_mismatch')
             if not self.repeated: self.sent,self.repeated={},True
         watts=min(command.charge_w,own[charge]/10*self.volts)
-        power=self._prepare(watts,own) if charging else 0
-        self._limit(wanted,own,charging)
-        if charging: return self._charge(watts,power)
+        power=self._prepare(watts,own,shared) if charging else 0
+        self._limit(wanted,own,charging,shared)
+        if power is None: return
+        if charging: return self._charge(watts,power,shared)
         if self.own is not None and all(self.sent.get(address)==own[address] for address in profile.limits):
             self._give_back()
 
