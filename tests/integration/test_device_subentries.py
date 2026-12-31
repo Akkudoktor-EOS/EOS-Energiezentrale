@@ -698,6 +698,13 @@ class Storages(SubentryCase):
             folded = next(value for key, value in form['data_schema'].schema.items() if str(key) == 'advanced')
             self.assertEqual(({str(key): key.default() for key in folded.schema.schema}, folded.options['collapsed']),
                              ({'port': 502, 'unit_id': 1}, True))
+            for values, error in (({'port': 502.5}, {'base': 'advanced_invalid'}), ({'port': 70000}, {'base': 'advanced_invalid'}),
+                                  ({'unit_id': 248}, {'base': 'advanced_invalid'}), ({'unit_id': 0}, {'base': 'advanced_invalid'})):
+                form = await flow.async_step_address({'host': 'proxy.local', 'advanced': {'port': 502, 'unit_id': 1, **values}})
+                self.assertEqual((form['step_id'], form['errors']), ('address', error))
+            form = await flow.async_step_address({'host': 'http://proxy.local/'})
+            self.assertEqual((form['step_id'], form['errors']), ('address', {'host': 'value_rejected'}))
+            connect.assert_not_called()
             form = await flow.async_step_address({'host': 'proxy.local'})
             self.assertEqual((form['step_id'], form['errors']), ('address', {'host': 'device_unreachable'}))
             # Another port is another try, not the consent to a device that is off.

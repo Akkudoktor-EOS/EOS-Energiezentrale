@@ -7,6 +7,7 @@ import pytest
 
 from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryReading, PowerSupplyReading
 from custom_components.eos_energiezentrale.energy.control.controller import SUPPLY_GRACE_S
+from custom_components.eos_energiezentrale.energy.sdk.power_supply import aggregate_supply
 from custom_components.eos_energiezentrale.energy.views.status import view_state
 from helpers.common import NOW
 import helpers.controller as requirements
@@ -219,6 +220,16 @@ def test_reported_backup_or_status_pauses_at_once_and_a_retained_grid_never_ends
     assert view_state(control.app.snapshot(now), now)['control_paused']
     # While paused, a failed read never stands in for the grid report recovery needs.
     assert poll(control, 30, 'unknown')['control_paused']
+
+
+def test_backup_of_one_storage_in_a_group_pauses_at_once(control):
+    now = NOW + timedelta(seconds=5)
+    assert poll(control, 0, 'grid')['control_status'] == 'active'
+    mute = BatteryReading(50, 0, 0, now, now, now)
+    supply = aggregate_supply([(False, replace(mute, power_supply=PowerSupplyReading('backup', now))), (False, mute)])
+    control.battery.read.return_value = replace(mute, power_supply=supply)
+    control.app.tick(now, 5)
+    assert view_state(control.app.snapshot(now), now)['control_paused']
 
 
 def test_startup_with_unknown_status_never_passes_the_readiness_gate(control):

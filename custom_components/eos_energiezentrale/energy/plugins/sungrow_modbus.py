@@ -10,6 +10,7 @@ and discharging. The inverter keeps these limits until they are changed, so the 
 remembered across a restart and written back by the release. Charging from the grid (off by default as well)
 uses the mode "External EMS": without a new heartbeat the inverter itself returns to self-consumption.
 """
+from dataclasses import replace
 from math import floor
 from time import monotonic, sleep
 
@@ -58,9 +59,9 @@ SETTINGS_KEPT_S = 900
 # Without a new heartbeat the inverter ends a charge after this time, also when Home Assistant fails.
 HEARTBEAT_S = 60
 RENEW_S = 15
-# While the heartbeat is not seen to fall it is renewed only this late, and this often in a row: then the device does
-# not count it down.
-PROOF_S, STUCK_BEATS = 45, 3
+# While the heartbeat is not seen to fall it is renewed only this late, and the charge ends after so many seconds of
+# that: the device does not count it down.
+PROOF_S, UNPROVEN_S = 45, 135
 # A WiNet-S shows a written value late: wait this long for the heartbeat, and for the mode after a charge.
 # A limit that is neither the own one nor one of this plugin is the user's after that time.
 CONFIRM_S, CONFIRM_STEP_S = 5, .5
@@ -169,8 +170,11 @@ class SungrowConnection(ModbusDevice):
         data=self.inputs(TELEMETRY,TELEMETRY_COUNT,'telemetry')
         if not any(data): self.unread('telemetry',TELEMETRY,TELEMETRY_COUNT)
         self.state=data[0]
-        # What was told last goes on to count: a status that disappears would pause the control.
-        self.supply=SUPPLY.get(self.state,self.supply)
+        # The grid told last goes on to count: a status that disappears would pause the control. Backup keeps the time
+        # of its report; the pause for it lasts until the grid is reported again.
+        told=SUPPLY.get(self.state)
+        if told: self.supply=PowerSupplyReading(told,now)
+        elif self.supply is not None and self.supply.mode=='grid': self.supply=replace(self.supply,sample=now)
         soc=watts=None
         # Without a battery its voltage is 0.
         if data[VOLTAGE-TELEMETRY] not in (0,NAN_16):
@@ -268,12 +272,13 @@ class SungrowModbus(BatteryDriver):
         self.repeats=0
         self.returned=False
         # Power of a charge from the grid that may be in effect; when its heartbeat was sent, None unless the whole
-        # start was acknowledged; the heartbeat last shown, and how often it was renewed without having been seen to
-        # fall; until when the device may still show the mode of a charge that has ended. True: the device refuses
-        # more power than the battery takes.
+        # start was acknowledged; the heartbeat last shown (0: none to compare with) and when, and for how many
+        # seconds it was not seen to fall; until when the device may still show the mode of a charge that has ended.
+        # True: the device refuses more power than the battery takes.
         self.charging=None
         self.renewed_at=self.settle_until=None
-        self.shown=self.stuck=0
+        self.shown=(0,0)
+        self.unproven=0
         self.capped=False
         # True: the device has counted a heartbeat of this plugin down, maybe before a restart.
         self.counts=None
@@ -307,9 +312,8 @@ class SungrowModbus(BatteryDriver):
         charge=max(0,watts) if watts is not None else None
         discharge=max(0,-watts) if watts is not None else None
         stamp=now if watts is not None else None
-        supply=PowerSupplyReading(self.connection.supply,now) if self.connection.supply else None
         return BatteryReading(soc,charge,discharge,now if soc is not None else None,stamp,stamp,measurements,
-                              power_supply=supply)
+                              power_supply=self.connection.supply)
 
     def nameplate(self):
         """Size and maximum powers of the battery and whether the inverter measures the grid."""
@@ -390,7 +394,7 @@ class SungrowModbus(BatteryDriver):
             # The measurements are complete; the limits are compared again with the next ones.
             connection.diagnostics['failure']=None
             # With control on, the next command reports it.
-            self._note(self.returned and clock-since>=UNREAD_S,now)
+            if self.returned and clock-since>=UNREAD_S: self._note(True,now)
             return
         self.repeats=0
         if not self.returned: return
@@ -476,20 +480,31 @@ class SungrowModbus(BatteryDriver):
 
     def _beat(self):
         """Send the heartbeat; False when the device does not count it down, i.e. is not in External EMS."""
+        # One that may have been renewed, even without an answer, is not compared with that before.
+        self.shown=(0,0)
         try: self.connection.send(HEARTBEAT,HEARTBEAT_S,'heartbeat')
         except ModbusError as error:
             if not refused(error): raise
             return False
         deadline=monotonic()+CONFIRM_S
-        while not 0<self._heartbeat()<=HEARTBEAT_S:
+        while not 0<(left:=self.connection.heartbeat())<=HEARTBEAT_S:
             if monotonic()>=deadline: return False
             sleep(CONFIRM_STEP_S)
+        self.shown=(left,monotonic())
         self.counts=True
         return True
 
-    def _heartbeat(self):
-        self.shown=self.connection.heartbeat()
-        return self.shown
+    def _prove(self,left,expired):
+        """Look for the proof that the device would end the charge on its own: the heartbeat falls.
+
+        The time counts in which it does not, however often it is looked at.
+        """
+        (before,at),now=self.shown,monotonic()
+        if not before: return
+        if 0<left<before: self.unproven=0
+        # At 0 it may have run out; before that it is an empty answer, which proves nothing.
+        elif left or not expired: self.unproven+=min(now-at,PROOF_S)
+        self.shown=(left or before,now)
 
     def _give_up_charging(self,message):
         """Control holds the charge instead until the next attempt, or until the integration is reloaded."""
@@ -503,26 +518,25 @@ class SungrowModbus(BatteryDriver):
         if self.charging is None: return False
         now=monotonic()
         age=None if self.renewed_at is None else now-self.renewed_at
-        before,left=self.shown,self._heartbeat()
+        left=self.connection.heartbeat()
         if self._taken_over(left):
             self._charge_ended()
             self.connection.fail('operating_mode',EMS_MODE,'The battery is driven by another control',
                                  'forcible_foreign')
-        if age is None or age>=HEARTBEAT_S: return False
-        # Held back by the battery at the start of the charge: tried again after a pause.
-        if not self.returned: self._give_back(own)
-        # The import limit may be what asks for less.
-        if watts<self.charging or watts-self.charging>=STEP_W: self._set_charging_power(watts)
-        # The proof that the device would end the charge on its own.
-        falls=left<before
-        if age<(RENEW_S if falls else PROOF_S): return True
-        # Shown late, it may look the same once or twice.
-        self.stuck=0 if falls else self.stuck+1
-        if self.stuck>=STUCK_BEATS:
+        expired=age is None or age>=HEARTBEAT_S
+        self._prove(left,expired)
+        if self.unproven>=UNPROVEN_S:
             # Not tried again: it would go on charging if Home Assistant failed during the attempt.
             self.grid_charge=False
             self._stop_charging()
             self._give_up_charging('The device would not end a charge on its own')
+        if expired: return False
+        # Held back by the battery at the start of the charge: tried again after a pause.
+        if not self.returned: self._give_back(own)
+        # The import limit may be what asks for less.
+        if watts<self.charging or watts-self.charging>=STEP_W: self._set_charging_power(watts)
+        # At 0 the charge may have been ended in the app.
+        if age<(PROOF_S if self.unproven and left else RENEW_S): return True
         # Otherwise the inverter has returned to self-consumption meanwhile.
         if not self._beat(): return False
         self.renewed_at=now
@@ -589,7 +603,7 @@ class SungrowModbus(BatteryDriver):
         # That of a charge from before a restart is not prolonged: something else may keep the mode.
         if self.charging is not None: self.settle_until=monotonic()+SETTLE_S
         self.charging=self.renewed_at=None
-        self.stuck=0
+        self.unproven=0
 
     def _set_limit(self,address,word):
         """Write one limit; without an acknowledgement it is unknown and written again by the next command."""

@@ -1,5 +1,6 @@
 """Sungrow hybrid inverters: register profile, limits and grid charging over a local Modbus TCP emulator."""
 from contextlib import contextmanager
+from datetime import timedelta
 from unittest.mock import Mock, patch
 
 import pytest
@@ -164,6 +165,13 @@ def test_the_supply_told_last_counts_while_a_state_does_not_tell():
             advance(5, reads=False)
             supply = driver.read({}, NOW).power_supply
             assert (supply and supply.mode) == expected and (supply is None or supply.sample == NOW)
+        # Backup counts from its last report: later it is no longer certain, and the pause goes on.
+        for state, minutes, mode, sample in ((0x1000, 1, 'backup', 1), (0x0008, 9, 'unknown', None), (0x0040, 10, 'grid', 10),
+                                             (0x0008, 600, 'grid', 600)):
+            server.state = state
+            server.balance()
+            supply = driver.read({}, NOW + timedelta(minutes=minutes)).power_supply
+            assert (supply.mode, supply.sample) == (mode, sample and NOW + timedelta(minutes=sample))
         # Identified again after an interruption at night.
         server.state = 0x0008
         driver.client.close()
@@ -775,6 +783,12 @@ def test_a_limit_that_is_acknowledged_without_effect_is_written_again_and_report
             go_on()
         (notice,) = driver.telemetry_status
         assert notice['details']['reason'] == 'settings_unconfirmed' and notice['details']['stage'] == 'readback'
+        if command is None:
+            # An answer that fails meanwhile proves nothing.
+            server.errors[33047] = 4
+            advance(plugin.SETTINGS_MAX_AGE_S)
+            server.errors.clear()
+            assert driver.telemetry_status == [notice]
         # From then on it is tried a few times a day only.
         assert server.writes == [(33048, 1060)] * (plugin.REPEATS + 1) and driver.limits_held is True
         server.ignored = set()
@@ -1411,15 +1425,22 @@ def test_a_device_without_the_heartbeat_is_not_charged(setup):
         assert not driver.grid_charge_available
 
 
+# With 70 s between two looks a 0 is a heartbeat that has run out.
 @pytest.mark.parametrize('shown', ['stuck', 59, 30])
-def test_a_heartbeat_that_does_not_count_down_ends_the_charge(shown):
+@pytest.mark.parametrize('step, empty', [(70, 0), *((step, empty) for step in (5, 20, 30, 50) for empty in range(4))])
+def test_a_heartbeat_that_does_not_count_down_ends_the_charge(step, empty, shown):
     with controlled(solar=0) as (driver, server, advance):
         server.heartbeat = shown
         with pytest.raises(GridChargeUnavailable):
-            for _ in range(plugin.STUCK_BEATS * plugin.PROOF_S // 5 + 1):
+            for count in range((1 + (empty > 0)) * -(-plugin.UNPROVEN_S // min(step, plugin.PROOF_S)) + 1):
+                kept = server.holdings[13080]
+                # The stick answers with zeros always, every second or every third time.
+                if empty and count % empty == empty - 1:
+                    server.holdings[13080] = 0
                 driver.apply(CHARGE, {})
-                advance(5)
-        assert server.holdings[13050] == 0 and server.battery == -500
+                server.holdings[13080] = server.holdings[13080] or kept
+                advance(step)
+        assert server.holdings[13050] == 0 and server.battery == -500 and server.now >= plugin.UNPROVEN_S
         # It would go on without end if Home Assistant failed during another attempt.
         advance(plugin.RETRY_S)
         assert not driver.grid_charge_available
@@ -1429,10 +1450,62 @@ def test_a_heartbeat_shown_late_twice_is_not_counted_across_two_charges():
     with controlled(solar=0) as (driver, server, advance):
         server.heartbeat = 'stuck'
         for _ in range(3):
-            for _ in range(plugin.STUCK_BEATS):
+            for _ in range(plugin.UNPROVEN_S // plugin.PROOF_S):
                 driver.apply(CHARGE, {})
                 advance(plugin.PROOF_S)
             driver.apply(FREE, {})
+
+
+@pytest.mark.parametrize('step', [5, 20, 30, 50, 70, 600])
+def test_a_heartbeat_that_counts_down_never_ends_the_charge_however_rarely_it_is_looked_at(step):
+    with controlled(solar=0) as (driver, server, advance):
+        for count in range(60):
+            kept = server.holdings[13080]
+            if count % 4 == 3:
+                server.holdings[13080] = 0
+            driver.apply(CHARGE, {})
+            server.holdings[13080] = server.holdings[13080] or kept
+            advance(step, reads=False)
+        assert driver.grid_charge_available and driver.unproven < plugin.UNPROVEN_S
+
+
+def test_one_old_heartbeat_after_a_long_interruption_does_not_end_the_charge():
+    with controlled(solar=0) as (driver, server, advance):
+        driver.apply(CHARGE, {})
+        advance(1800, reads=False)
+        server.holdings[13080] = 60
+        driver.apply(CHARGE, {})
+        assert driver.grid_charge_available and server.battery == 4000
+
+
+@pytest.mark.parametrize('register', [13080, 13051])
+def test_starts_whose_answer_gets_lost_do_not_accuse_the_heartbeat(register):
+    with controlled(solar=0) as (driver, server, advance):
+        driver.apply(CHARGE, {})
+        server.refused[register] = 'landed'
+        driver.renewed_at = None
+        for _ in range(2 * plugin.UNPROVEN_S // 5):
+            advance(5, reads=False)
+            with pytest.raises(OSError):
+                driver.apply(CHARGE, {})
+        server.refused.clear()
+        driver.apply(CHARGE, {})
+        assert driver.grid_charge_available and server.battery == 4000
+
+
+@pytest.mark.parametrize('busy', [False, True])
+def test_a_charge_that_would_not_end_on_its_own_is_stopped_before_it_gets_more_power(busy):
+    with controlled(solar=0) as (driver, server, advance):
+        server.heartbeat = 'stuck'
+        for _ in range(plugin.UNPROVEN_S // plugin.PROOF_S):
+            driver.apply(CHARGE, {})
+            advance(plugin.PROOF_S)
+        server.writes.clear()
+        if busy:
+            server.refused[13052] = 6
+        with pytest.raises(GridChargeUnavailable):
+            driver.apply(BatteryCommand('grid_charge', 6000), {})
+        assert server.writes == STOPPED and not driver.grid_charge_available
 
 
 def test_the_heartbeat_is_renewed_early_once_it_was_seen_to_fall():
@@ -1451,6 +1524,14 @@ def test_the_heartbeat_is_renewed_early_once_it_was_seen_to_fall():
         assert sent(server, driver, CHARGE) == []
         advance(plugin.RENEW_S - 5)
         assert sent(server, driver, CHARGE) == [(13080, 60)]
+        advance(5)
+        assert sent(server, driver, CHARGE) == []
+        # It fell, but not any more.
+        kept = server.holdings[13080]
+        for _ in range(2):
+            advance(10)
+            server.holdings[13080] = kept
+            assert sent(server, driver, CHARGE) == []
 
 
 def test_a_heartbeat_that_is_refused_later_ends_the_charge():

@@ -542,7 +542,8 @@ class StorageFlow(DeviceFlow):
             values = {**values, **plugin_input(factory, user_input, shown),
                       'host': str(user_input.get('host') or '').strip()}
             data = {**self.data, 'parameters': values}
-            errors = page_errors(factory, values, shown) or self.in_use(values['host']) or await self.unanswered(data)
+            errors = (page_errors(factory, values, shown) or self.refused(values, shown) or self.in_use(values['host'])
+                      or await self.unanswered(data))
             if not errors:
                 self.data = data
                 await self.ask_nameplate()
@@ -552,6 +553,15 @@ class StorageFlow(DeviceFlow):
         if user_input is None and self.found_in_use and not self.found_addresses[1]:
             errors = {'base': 'device_configured'}
         return self.async_show_form(step_id='address', data_schema=FoldedSchema(fields), errors=errors, last_step=False)
+
+    def refused(self, values, shown):
+        """The error of a field of this page that the plugin itself does not take, e.g. a port of 70000."""
+        try:
+            configured(self.factory, values)
+        except (ValueError, TypeError, KeyError) as error:
+            if getattr(error, 'parameter', None) in {field.key for field in shown}:
+                return plugin_field_errors(self.factory, values, error, shown)
+        return {}
 
     async def ask_nameplate(self):
         """Fill the key data with what the device says; without an answer they are asked for as usual."""

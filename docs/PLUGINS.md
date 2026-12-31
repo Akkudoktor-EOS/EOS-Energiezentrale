@@ -122,7 +122,8 @@ kein Notstromnachweis.
 - **Sungrow direkt über Modbus:** Der Betriebszustand (Register 13000) meldet Netzbetrieb
   (0x0000, 0x0040, 0x8200) oder Notstrom (0x1000, 0x0041). Andere Zustände wie Bereitschaft,
   Warnung, Störung oder externes EMS (auch beim Netzladen des Plugins) sagen dazu nichts aus; dann
-  gilt die letzte Meldung weiter.
+  gilt eine Netzmeldung weiter. Eine Notstrommeldung wird nach zwei Minuten zu „unbekannt“; die
+  Steuerung bleibt pausiert, bis das Gerät wieder Netzbetrieb meldet.
 - **Andere Systeme oder explizite Quelle:** Unter **Messwerte des Hauses** kann ein
   optionaler Notstromstatus aus `binary_sensor` oder `sensor` gewählt werden.
   Die Felder für aktiven/inaktiven Zustand legen die Zuordnung fest
@@ -135,7 +136,8 @@ Fehlende, ungültige, zukünftige oder veraltete Statusmeldungen ergeben
 Statusquelle, bleibt die bisherige Darstellung erhalten. Bei Speichergruppen
 hat der ausgewählte gemeinsame Netzmesspunkt Vorrang; sonst müssen die
 Statusmeldungen aller beteiligten Speicher übereinstimmen. Meldet ein Speicher keinen Status,
-genügt es, dass die übrigen das Netz bestätigen; bei Notstrom gilt der Status dann als unbekannt.
+genügt es, dass die übrigen das Netz bestätigen. Meldet einer davon Notstrom, gilt der Status als
+unbekannt, und die Steuerung pausiert sofort.
 
 Das Backend protokolliert Auftreten, Ursachenwechsel und Behebung unabhängig
 von geöffneten Browsern unter den Kennungen `backup_power_active` und
@@ -939,9 +941,8 @@ Grenzen:
   nach 60 s zurück in den Eigenverbrauch (von Nutzern gemessen). Startet Home Assistant vorher neu,
   beendet das Plugin das Laden selbst.
 - Zählt ein Gerät das Lebenszeichen nicht herunter, würde ein Laden nicht von selbst enden. Sieht
-  das Plugin den Wert nicht fallen, erneuert es ihn erst nach 45 s. Bleibt er dreimal in Folge
-  stehen, beendet es das Laden nach gut zwei Minuten und bietet Netzladen erst nach dem Neuladen
-  der Integration wieder an.
+  das Plugin den Wert nicht fallen, erneuert es ihn erst nach 45 s. Fällt er zusammen 135 s lang
+  nicht, beendet es das Laden und bietet Netzladen erst nach dem Neuladen der Integration wieder an.
 - Ein Versuch ist fehlgeschlagen, wenn das Gerät das Lebenszeichen oder das Laden nicht annimmt oder
   der Akku 180 s lang nicht lädt (unter 95 % Ladestand). Danach hält die Steuerung den Ladestand und
   meldet das. Das Plugin versucht es nach 15 Minuten erneut, nach drei Fehlschlägen in Folge erst

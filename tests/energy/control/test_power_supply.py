@@ -215,6 +215,20 @@ def test_a_storage_that_reports_no_status_does_not_contradict_the_grid_the_other
     assert aggregate_supply([(False,grid),(False,unsure),(False,mute)]).mode == 'unknown'
     assert aggregate_supply([(False,replace(mute, power_supply=PowerSupplyReading('grid', None))),(False,mute)]).mode == 'unknown'
     assert aggregate_supply([(False,mute),(False,mute)]) is None
+    # One that failed to answer is no storage without a status.
+    assert aggregate_supply([(False,grid),(False,None)]) == PowerSupplyReading('unknown', None)
+    assert aggregate_supply([(False,grid),(True,None)]) == PowerSupplyReading('unknown', None)
+
+
+def test_backup_reported_by_one_storage_of_a_group_is_no_failed_read():
+    later = NOW + timedelta(seconds=5)
+    mute = BatteryReading(50, 0, 1000)
+    grid, backup, failed = (replace(mute, power_supply=PowerSupplyReading(mode, stamp)) for mode, stamp in (
+        ('grid', NOW), ('backup', later), ('unknown', None)))
+    for others in ([mute], [grid], [mute, failed], [None]):
+        readings = [(False,backup), *((False,row) for row in others)]
+        # With the time of the report: a failed read, bridged for a while, has none.
+        assert aggregate_supply(readings) == PowerSupplyReading('unknown', later)
 
 
 def test_controller_exposes_backup_even_when_control_is_off_and_never_falls_back_from_explicit_source():
