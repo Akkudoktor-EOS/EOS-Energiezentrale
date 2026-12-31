@@ -60,7 +60,8 @@ WALLBOX_CONTROLS = {'generic': ('enable', 'current', 'phases', 'phase_switching'
 # What each storage plugin knows about "Hängen PV und Speicher an einem Gerät?"; others are asked.
 PLUGIN_TOPOLOGY = {'huawei_modbus': 'hybrid', 'deye_modbus': 'hybrid', 'mtec_modbus': 'hybrid',
                    'fronius': 'hybrid', 'fronius_modbus': 'hybrid',
-                   'solarassistant': 'hybrid', 'solaredge_ha': 'hybrid', 'victron_ha': 'separate', 'victron_gx': 'separate', 'victron_modbus': 'separate'}
+                   'solarassistant': 'hybrid', 'solaredge_ha': 'hybrid', 'sungrow_modbus': 'hybrid',
+                   'victron_ha': 'separate', 'victron_gx': 'separate', 'victron_modbus': 'separate'}
 # Values a storage's own inverter may report instead of the house values (PV, AC output, grid); collapsed on the
 # measurements page of a storage and never suggested. A Victron following a grid setpoint needs its grid sensor.
 INVERTER_SECTION = 'inverter_values'
@@ -113,6 +114,8 @@ CONTROL_STYLES = {
                     ControlStyle('remote', (('remote_control', True),), ('grid_charge_supported',))),
     'sma_modbus': (ControlStyle('observe', (('remote_control', False),)),
                    ControlStyle('remote', (('remote_control', True),), ('grid_charge_supported',))),
+    'sungrow_modbus': (ControlStyle('observe', (('remote_control', False),)),
+                       ControlStyle('remote', (('remote_control', True),), ('grid_charge_supported',))),
     'fronius_modbus': (ControlStyle('remote', (), ('grid_discharge_supported',)),),
     'solarassistant': (ControlStyle('observe', (('control_enabled', False),)),
                        ControlStyle('remote', (('control_enabled', True),),
@@ -127,7 +130,8 @@ CONTROL_STYLES = {
 STYLE_KEYS = ('observe', 'modes', 'setpoint', 'remote', 'device')
 
 # Integration (entity platform) of each plugin, for suggestions; the reverse of ``plugin_choice``.
-PLUGIN_PLATFORMS = {'huawei_modbus': ('huawei_solar',), 'sma_modbus': ('sma',), 'victron_gx': ('victron_gx',), 'victron_ha': ('victron_mqtt',),
+PLUGIN_PLATFORMS = {'huawei_modbus': ('huawei_solar',), 'sma_modbus': ('sma',), 'sungrow_modbus': ('sungrow', 'sungrow_modbus'),
+                    'victron_gx': ('victron_gx',), 'victron_ha': ('victron_mqtt',),
                     'fronius': ('fronius_modbus',), 'fronius_modbus': ('fronius',), 'solaredge_ha': ('solaredge_modbus',), 'nrgkick': ('nrgkick',),
                     'goe_http_v2': ('goecharger_api2', 'goecharger')}
 # Integration whose config entry holds the address (``host``) of the device the plugin talks to itself.
