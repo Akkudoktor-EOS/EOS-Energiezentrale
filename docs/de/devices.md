@@ -614,6 +614,11 @@ Bietet die Firmware „Remote Dispatch“, kann sie optional Laden und Entladen 
 erlaubt, aus dem Netz laden. Bisher nur mit einem Emulator geprüft, nicht an einem echten Gerät.
 [Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#solis-hybrid-über-modbus-tcp).
 
+Für **Sungrow**-Hybridwechselrichter (SH, MG) gibt es eine lokale Anbindung per Modbus TCP. Sie
+kann optional Laden und Entladen begrenzen und, getrennt erlaubt, aus dem Netz laden (bisher
+nur mit einem Geräteemulator geprüft).
+[Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#sungrow-hybridwechselrichter-über-modbus-tcp).
+
 Speicher-/Wechselrichter und Wallboxen werden über versionierte Interfaces und lokale,
 dynamisch erkannte Plugins angebunden. Fronius und NRGkick sind eigene Plugins;
 zusätzlich gibt es für beide Gerätearten **Generic Home Assistant**. Plugin-Name,
