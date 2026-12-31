@@ -4495,6 +4495,7 @@
         "planes_one": "Ya introducido: {planes}. Si es correcto, continúa. Si cambias algo, se corrige esta superficie y no se añade otra.",
         "planes_added": "Ya introducido y se conserva: {planes}. Introduce aquí la otra superficie. Si dejas el tamaño vacío, vuelves a la selección.",
         "planes_replaced": "Se sustituye en cuanto introduzcas un tamaño: {planes}. Introduce aquí de nuevo la primera superficie. Si dejas el tamaño vacío, todo queda como está.",
+        "inverters_several": "EOS tiene varios inversores ({powers}). La potencia nominal que indiques aquí vale para el de tu batería; si dejas el campo vacío, sus potencias no cambian.",
         "planes_none": "Aún no hay ninguna superficie introducida.",
         "line_site": "Casa: {annual_kwh} kWh al año, ubicación {location}",
         "line_pv": "Instalación solar: {pv}",

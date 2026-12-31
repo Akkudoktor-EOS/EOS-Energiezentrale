@@ -178,8 +178,11 @@ def answers_from(loaded, location, stored=None):
         answers['feedin'] = {'kind': guided.CURRENT, 'provider': feedin}
     if current.get('load') and isinstance(draft.get('annual_kwh'), (int, float)) and draft['annual_kwh'] > 0:
         answers['annual_kwh'] = draft['annual_kwh']
-    if isinstance(loaded.get('inverter_power_w'), (int, float)) and loaded['inverter_power_w'] > 0:
-        answers['inverter_kw'] = round(loaded['inverter_power_w'] / 1000, 2)
+    # The solar system is asked before the storages, so the inverter is not looked up by its storage: the only one is
+    # meant, of several none is guessed.
+    powers = loaded.get('inverter_powers_w') or []
+    if len(powers) == 1 and isinstance(powers[0], (int, float)) and powers[0] > 0:
+        answers['inverter_kw'] = round(powers[0] / 1000, 3)
     stored = stored_answers(stored)
     # A fixed price with the time-variable grid fee comes back from EOS as zones: the stored answers
     # hold the price without it, so it is not added twice.
@@ -331,13 +334,19 @@ class GuidedSetupMixin:
     def inverter_field(self, given):
         """The rated power is a fixed number of the type plate, not a reading: asked here, never as an entity."""
         return {vol.Optional('inverter_kw', **suggest(given.get('inverter_kw') or self.answers.get('inverter_kw'))):
-                number(0.1, 1000, 0.1, 'kW')}
+                number(0.1, 1000, 'any', 'kW')}
 
     async def planes_note(self, key):
         language, planes = flow_language(self), self.answers['planes']
         so_far = await self.hass.async_add_executor_job(planes_text, language, planes) if planes else ''
         note = await self.hass.async_add_executor_job(selector_label, language, 'summary_text', key)
-        return {'planes': note.format(planes=so_far)}
+        note = note.format(planes=so_far)
+        if self.plane_page is None and len(self.inverter_powers) > 1:
+            several = await self.hass.async_add_executor_job(selector_label, language, 'summary_text', 'inverters_several')
+            powers = ', '.join(decimal(language, f'{power / 1000:g} kW') for power in self.inverter_powers
+                               if isinstance(power, (int, float))) or '–'
+            note += '\n\n' + several.format(powers=powers)
+        return {'planes': note}
 
     async def async_step_planes(self, user_input=None):
         """Several areas are there: leave them, add one or enter all anew."""
@@ -371,11 +380,14 @@ class GuidedSetupMixin:
     token_stored = False
     # The price providers EOS lists and has now: what an exchange price is written with (``guided.market_provider``).
     price_sources = {}
+    # Rated power [W] of every inverter EOS has.
+    inverter_powers = ()
 
     def start_answers(self, loaded, stored=None):
         """Answers for a new run of the setup; the Tibber token is never kept."""
         self.answers = answers_from(loaded, self.location(), stored)
         self.price_sources = {key: (loaded or {}).get(key) for key in ('providers', 'current_providers')}
+        self.inverter_powers = (loaded or {}).get('inverter_powers_w') or ()
         self.token_stored = bool((loaded or {}).get('tibber_token_stored'))
         self.tibber_token = ''
         self.own_inverters = {}

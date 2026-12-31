@@ -4495,6 +4495,7 @@
         "planes_one": "Schon eingetragen: {planes}. Stimmt das, geh einfach weiter. Änderst du etwas, wird diese Fläche berichtigt und keine zweite angelegt.",
         "planes_added": "Schon eingetragen und bleibt: {planes}. Trage hier die weitere Fläche ein. Lässt du die Größe leer, geht es zurück zur Auswahl.",
         "planes_replaced": "Wird ersetzt, sobald du eine Größe einträgst: {planes}. Trage hier die erste Fläche neu ein. Lässt du die Größe leer, bleibt alles, wie es ist.",
+        "inverters_several": "In EOS stehen mehrere Wechselrichter ({powers}). Eine Nennleistung hier gilt für den an deinem Speicher; lässt du das Feld leer, bleiben ihre Leistungen, wie sie sind.",
         "planes_none": "Noch ist keine Dachfläche eingetragen.",
         "line_site": "Zuhause: {annual_kwh} kWh im Jahr, Standort: {location}",
         "line_pv": "Solaranlage: {pv}",

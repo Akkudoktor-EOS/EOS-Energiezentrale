@@ -962,7 +962,7 @@ class Questions(GuidedSetup):
         fresh = answers_from({'draft': draft, 'current_providers': {}}, location)
         self.assertEqual((fresh['tariff'], fresh['feedin'], fresh['annual_kwh'], fresh.get('inverter_kw')),
                          ({'kind': 'fixed'}, {'kind': 'fixed'}, 4000, None))
-        chosen = answers_from({'draft': {**draft, 'price_provider': 'keep'}, 'inverter_power_w': 8000, 'current_providers': {
+        chosen = answers_from({'draft': {**draft, 'price_provider': 'keep'}, 'inverter_powers_w': [8000], 'current_providers': {
             'elecprice': 'ElecPriceEnergyCharts', 'load': 'LoadAkkudoktor', 'feedintariff': 'FeedInTariffFixed'}}, location)
         self.assertEqual((chosen['tariff']['kind'], chosen['feedin'], chosen['annual_kwh'], chosen['inverter_kw']),
                          ('dynamic', {'kind': 'fixed', 'price_ct': 8.2}, 5000, 8))
@@ -1108,6 +1108,27 @@ class Questions(GuidedSetup):
         self.assertEqual(flow.answers['inverter_kw'], 8)
         self.assertIn('- Solaranlage: 8,5 kWp nach Süd, 4 kWp nach West, Wechselrichter 8 kW',
                       (await flow.summary_placeholders())['summary'].split('\n'))
+
+    async def test_the_only_inverter_of_eos_fills_in_its_rated_power(self):
+        """It belongs to a storage, and the solar system is asked before the storages."""
+        site = {'location': {'latitude': 48.1, 'longitude': 11.6}, 'annual_kwh': 4500}
+        for name, powers, shown, noted in (
+                ('one', (8235.,), 8.235, False), ('several', (6000., 8200.), None, True),
+                ('without a power', (None,), None, False), ('several, one without a power', (6000., None), None, True)):
+            with self.subTest(name=name):
+                self.backend.current['devices']['inverters'] = {
+                    f'inverter{index}': {**inverter(power), 'battery_id': f'battery{index}'} for index, power in enumerate(powers, 1)}
+                result = await self.step(await self.until_site(), site)
+                self.assertEqual((result['step_id'], suggested(form_fields(result)['inverter_kw'][0])), ('pv', shown))
+                text = result['description_placeholders']['planes']
+                self.assertEqual('mehrere Wechselrichter' in text, noted)
+                if name == 'several':
+                    self.assertIn('(6 kW, 8,2 kW)', text)
+                self.manager.async_abort(result['flow_id'])
+
+    async def test_a_filled_in_rated_power_left_as_it_is_changes_nothing_in_eos(self):
+        self.backend.current['devices']['inverters'] = {'inverter1': inverter(8235.)}
+        self.assertEqual(await self.corrected({'kwp': 6, 'inverter_kw': 8.235}, {'kwp': 9, 'inverter_kw': 8.235}), (8235, 8235))
 
     async def test_price_zone_and_vat_follow_the_country_of_home_assistant(self):
         for country, expected in (('AT', ('AT', 20)), ('DE', ('DE-LU', 19)), (None, ('DE-LU', 19))):

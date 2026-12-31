@@ -4495,6 +4495,7 @@
         "planes_one": "Already entered: {planes}. If that is right, just go on. If you change something, this area is corrected and no second one is added.",
         "planes_added": "Already entered and kept: {planes}. Enter the further area here. Leave the size empty to go back to the choice.",
         "planes_replaced": "Replaced as soon as you enter a size: {planes}. Enter the first area anew here. Leave the size empty to keep everything as it is.",
+        "inverters_several": "EOS has several inverters ({powers}). A rated power entered here applies to the one of your battery; if you leave it empty, their powers stay as they are.",
         "planes_none": "No roof area has been entered yet.",
         "line_site": "Home: {annual_kwh} kWh per year, location {location}",
         "line_pv": "Solar system: {pv}",
