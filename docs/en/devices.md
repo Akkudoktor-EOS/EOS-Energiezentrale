@@ -523,6 +523,10 @@ For **SMA** (hybrid, battery and PV inverters) there is a local connection over 
 discharging and, with separate permission, charge from the grid (checked briefly on a Sunny Tripower Smart Energy).
 [Requirements, measurements and control](../PLUGINS.md#sma-über-modbus-tcp).
 
+For **SENEC.Home V2, V2.1 and V3** there is a local connection without the cloud. It only reads, because no local command is known that blocks the
+discharge (so far only checked with a device emulator). P4, V4 and E4 have no local interface.
+[Requirements and measurements](../PLUGINS.md#senechome-v2-v21-und-v3-über-die-lokale-weboberfläche) (German).
+
 Batteries, inverters and wallboxes are connected through versioned interfaces and local plugins that are detected dynamically. Fronius and NRGkick
 are plugins of their own; in addition there is **Generic Home Assistant** for both device types. Plugin name, capabilities (e.g. phase switching)
 and configuration fields come from the plugin.

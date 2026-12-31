@@ -43,7 +43,8 @@ from ..energy.sdk.values import number as numeric
 from .config_logging import configuration_failure, configuration_success
 from .device_pages import (
     APPLIANCE_DEFAULTS, CAR_PLATFORMS, CONTROL_NEEDS, HINTS, HOST_PLATFORMS, HYBRID, HYBRID_KEYS, INVERTER_SECTION, MAPPED, MODES,
-    PLUGIN_PLATFORMS, PLUGIN_TOPOLOGY, SEPARATE, STYLE_KEYS, TOPOLOGIES, TOPOLOGY_ANSWERS, WALLBOX_CONTROLS, Hint,
+    PLUGIN_PLATFORMS, PLUGIN_TOPOLOGY, SEPARATE, STYLE_KEYS, TOPOLOGIES, TOPOLOGY_ANSWERS, UNANSWERED,
+    WALLBOX_CONTROLS, Hint,
     affinity, appliance_hint, best_entity, candidates, control_styles, current_style, entity_values, inverter_fields,
     on_device, page_fields, power_layout, same_device, sibling, style_fields, suggest_fields, suggest_mode_map,
     uses_mapping,
@@ -725,7 +726,7 @@ class StorageFlow(DeviceFlow):
         if await self.hass.async_add_executor_job(answers, host, int(port)):
             return {}
         self.unreachable = host
-        return {'host': 'device_unreachable'}
+        return {'host': UNANSWERED.get(self.data.get('plugin'), 'device_unreachable')}
 
     async def misplaced(self, data):
         """A field error when a PV inverter says that it has a battery: as a storage EOS plans with it.

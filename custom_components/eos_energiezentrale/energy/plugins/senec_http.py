@@ -1,0 +1,207 @@
+"""SENEC.Home V2, V2.1 and V3 over the web interface of the device in the local network; only read, never written.
+
+The device answers ``POST /lala.cgi`` over HTTPS with a certificate of its own: every field that is sent empty comes
+back filled, as ``<type>_<hex>``. SENEC has not published this interface; fields, signs and the first request, which
+starts a session, are those of evcc (MIT), https://github.com/evcc-io/evcc, senec-mqtt-gateway (Apache-2.0),
+https://github.com/mschmiedel/senec-mqtt-gateway, and ha-senec-v3 (Apache-2.0), https://github.com/marq24/ha-senec-v3.
+
+The interface can only start and stop a charge at a power the device chooses. It has no limit for the discharge, so
+the storage cannot be controlled. SENEC.Home P4, V4 and E4 have no local interface at all.
+
+If Home Assistant fails, nothing happens to the device.
+"""
+from http.client import HTTPException
+import ipaddress
+import json
+from math import inf
+import ssl
+import struct
+from time import monotonic
+from urllib.error import HTTPError
+from urllib.request import HTTPCookieProcessor, HTTPSHandler, ProxyHandler, Request, build_opener
+
+from ._transport.modbus_tcp import checked_host
+from ..sdk import (
+    BatteryDriver, BatteryFeatures, BatteryReading, DeviceReadError, HardwareAPIError, Measurement, NoRedirect,
+    PluginField, PluginInfo, PluginParameterError, RequestDeadline, bounded, parameters,
+)
+
+# Socket inactivity and the whole exchange, with a new encrypted connection for each request.
+TIMEOUT_S, DEADLINE_S, MAX_ANSWER = 8, 10, 65536
+# The device is asked no more often; within that time the last reading stands.
+PAUSE_S = 10
+# How often the device is asked again what it is, which also renews its session.
+IDENTITY_MAX_AGE_S = 900
+# SYS_TYPE of the first V2, as listed by ha-senec-v3. The systems before it must be asked only every few minutes, so
+# they are left alone.
+FIRST_V2 = 9
+# Small negative PV and house powers are noise of the measurement.
+MAX_W, NOISE_W = 100000, 100
+IDENTITY = ('SYS_TYPE', 'COUNTRY', 'DEVICE_ID')
+# Section ENERGY: import positive, PV, charging positive, state of charge in %, house.
+GRID, SOLAR, BATTERY, SOC, HOUSE = (
+    'GUI_GRID_POW', 'GUI_INVERTER_POWER', 'GUI_BAT_DATA_POWER', 'GUI_BAT_DATA_FUEL_CHARGE', 'GUI_HOUSE_POW')
+
+
+class SenecError(HardwareAPIError):
+    """A failed request with a fixed cause, never an answer or address."""
+
+    def __init__(self, message, reason=None):
+        super().__init__(message)
+        if reason is not None:
+            self.reason = reason
+
+
+class SenecReadError(SenecError, DeviceReadError):
+    """The device could not be read just now."""
+
+
+def decoded(value):
+    """The number in a field like ``fl_43708000`` or ``u8_09``; None for a text or a field the firmware lacks."""
+    kind, _, digits = value.partition('_') if isinstance(value, str) else ('', '', '')
+    try:
+        if kind == 'fl':
+            return struct.unpack('>f', bytes.fromhex(digits))[0]
+        return int(digits, 16) if kind in ('u1', 'u3', 'u8') else None
+    except (ValueError, struct.error):
+        return None
+
+
+class SenecAPI:
+    def __init__(self, host, port):
+        self.url = f"https://{f'[{host}]' if ':' in host else host}:{port}/lala.cgi"
+        self.deadline = RequestDeadline('eos-senec-request')
+        self.opener = None
+
+    def start(self):
+        """Forget the session; the next request opens a new one."""
+        # The device signs its certificate itself, so there is nothing to check it against.
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        context.check_hostname, context.verify_mode = False, ssl.CERT_NONE
+        self.opener = build_opener(ProxyHandler({}), NoRedirect(), HTTPSHandler(context=context), HTTPCookieProcessor())
+
+    def ask(self, section, fields):
+        """The fields of one section as the device sends them; None when the answer comes from another device."""
+        request = Request(self.url, data=json.dumps({section: dict.fromkeys(fields, '')}).encode(),
+                          headers={'Accept': 'application/json', 'Content-Type': 'application/json'}, method='POST')
+
+        def exchange():
+            with self.opener.open(request, timeout=TIMEOUT_S) as response:
+                return response.read(MAX_ANSWER+1)
+        try:
+            raw = self.deadline.run(exchange, DEADLINE_S)
+        except HTTPError as refusal:
+            refusal.close()
+            if refusal.code < 500:
+                return None
+            raise SenecReadError('The SENEC system refused a request', 'connection_closed') from None
+        except (OSError, HTTPException) as error:
+            raise SenecReadError('No answer of the SENEC system') from error
+        try:
+            answer = json.loads(raw)
+        except ValueError:
+            return None
+        values = answer.get(section) if isinstance(answer, dict) else None
+        return values if isinstance(values, dict) else None
+
+
+class SenecHTTP(BatteryDriver):
+    info = PluginInfo('senec_http', 'SENEC.Home V2, V2.1, V3 – local web interface', 'battery')
+    configuration = (
+        PluginField('host', 'Address of the SENEC system', 'text'),
+        PluginField('port', 'HTTPS port', 'number', default=443),
+        PluginField('grid_meter_enabled', 'Provide common grid meter', 'boolean', default=True),
+    )
+    ids = dict.fromkeys(('soc', 'charge_power', 'discharge_power', 'mode'), '')
+    features = BatteryFeatures(False, False, False)
+
+    def __init__(self, ha, params):
+        values = parameters(self.configuration, params)
+        try:
+            host = checked_host(values['host'])
+        except ValueError as error:
+            raise PluginParameterError('Invalid address of the SENEC system', 'host') from error
+        port = values['port']
+        if port != int(port) or not 1 <= port <= 65535:
+            raise PluginParameterError('Invalid port of the SENEC system', 'port')
+        try:
+            host = ipaddress.ip_address(host).compressed
+        except ValueError:
+            host = host.lower()
+        self.api = SenecAPI(host, int(port))
+        self.device_key = f'senec:{host}:{int(port)}'
+        self.provides_site_consumption = values['grid_meter_enabled']
+        self.measured = {'solar': SOLAR,
+                         **({'grid': GRID, 'house_total': HOUSE} if values['grid_meter_enabled'] else {})}
+        self.measurement_keys = (*BatteryDriver.measurement_keys, *self.measured)
+        self.identified_at = self.read_at = -inf
+        self.too_old = False
+        self.last = None
+        self._source_problems = {}
+
+    def _identify(self):
+        answer = {}
+        if not self.too_old:
+            self.api.start()
+            answer = self.api.ask('FACTORY', IDENTITY)
+            kind = None if answer is None else decoded(answer.get('SYS_TYPE'))
+            self.too_old = kind is not None and kind < FIRST_V2
+        if answer is None or self.too_old:
+            raise SenecError('Expected a SENEC.Home V2, V2.1 or V3', 'device_identity')
+        self.identified_at = monotonic()
+
+    def _values(self):
+        """All values the device has at the moment."""
+        if monotonic()-self.identified_at >= IDENTITY_MAX_AGE_S:
+            self._identify()
+        since, self.identified_at = self.identified_at, -inf
+        answer = self.api.ask('ENERGY', (GRID, SOLAR, BATTERY, SOC, HOUSE))
+        if answer is None:
+            raise SenecReadError('No values of the SENEC system', 'invalid_response')
+        values = {key: decoded(answer.get(key)) for key in (GRID, SOLAR, BATTERY, SOC, HOUSE)}
+        # Nothing but zeros is the answer of a device without its measurements.
+        if not any(values.values()):
+            raise SenecReadError('Empty answer of the SENEC system', 'invalid_response')
+        # After any failure the device is asked again what it is, with a new session.
+        self.identified_at = since
+        return values
+
+    def _read(self, states, now):
+        clock = monotonic()
+        if clock-self.read_at < PAUSE_S:
+            return self.last
+        self._source_problems = {}
+        values = self._values()
+
+        def value(field, *keys, least=-MAX_W, most=MAX_W):
+            number = bounded(values[field], least, most)
+            if number is None:
+                missing = values[field] is None
+                for key in keys:
+                    self._source_problems[key] = {'reason': 'not_reported' if missing else 'out_of_range',
+                                                  'max_age_s': 120}
+            return number
+
+        soc = value(SOC, 'battery_soc', least=0, most=100)
+        battery = value(BATTERY, 'battery_charge', 'battery_discharge')
+        measured = {key: value(field, key, least=-MAX_W if key == 'grid' else -NOISE_W)
+                    for key, field in self.measured.items()}
+        for key in {'solar', 'house_total'} & set(measured):
+            measured[key] = None if measured[key] is None else max(0, measured[key])
+        stamp = None if battery is None else now
+        self.last = BatteryReading(
+            None if soc is None else round(soc, 1), None if battery is None else round(max(0, battery)),
+            None if battery is None else round(max(0, -battery)), None if soc is None else now, stamp, stamp,
+            {key: Measurement(None if number is None else round(number), None if number is None else now)
+             for key, number in measured.items()})
+        self.read_at = clock
+        return self.last
+
+    def _apply(self, command, states):
+        """Never reached: the features offer no command."""
+
+    def _release(self, states):
+        """Nothing was ever written."""
+
+
+PLUGINS = (SenecHTTP,)

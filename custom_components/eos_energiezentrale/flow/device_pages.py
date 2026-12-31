@@ -129,6 +129,8 @@ PLUGIN_PLATFORMS = {'huawei_modbus': ('huawei_solar',), 'sma_modbus': ('sma',), 
                     'goe_http_v2': ('goecharger_api2', 'goecharger')}
 # Integration whose config entry holds the address (``host``) of the device the plugin talks to itself.
 HOST_PLATFORMS = {'sma_modbus': 'sma'}
+# Error at the address of a device that does not answer, where the plugin can say more than ``device_unreachable``.
+UNANSWERED = {'senec_http': 'senec_unanswered'}
 # Integrations of cars: their sensors are the vehicle's own measurements.
 CAR_PLATFORMS = ('tesla_fleet', 'teslemetry', 'tessie', 'bmw_connected_drive', 'volkswagencarnet',
                  'volkswagen_we_connect_id', 'myskoda', 'renault', 'kia_uvo', 'hyundai_kia_connect', 'mbapi2020',

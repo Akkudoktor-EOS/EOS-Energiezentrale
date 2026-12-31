@@ -16,6 +16,7 @@ wird die Tabelle angepasst.
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
+| SENEC.Home V2, V2.1, V3 – local web interface | `senec_http` | Emulator | Hardwaretest steht aus; nur lesen |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
 | OCPP 1.6J – direct connection | `ocpp` | Emulator | Kein Hardwaretest dokumentiert |
@@ -812,6 +813,52 @@ Steuerung stammen aus Projekten wie evcc und Nutzerberichten, nicht aus einer SM
 Implementierung ist mit einem lokalen Geräteemulator geprüft. An einem Sunny Tripower Smart
 Energy (STP10.0-3SE-40) wurden Messwerte, Entladesperre, Entladegrenze, Netzladen und Freigabe
 jeweils kurz geprüft. Ein Dauerbetrieb und die anderen Bauarten stehen aus.
+
+## SENEC.Home V2, V2.1 und V3 über die lokale Weboberfläche
+
+Das Plugin `senec_http` liest einen SENEC-Speicher direkt von seiner Weboberfläche im lokalen Netz, ohne
+Cloud und ohne Zugangsdaten. **Es liest nur:** Lokal lässt sich nur ein Laden mit einer vom Gerät
+bestimmten Leistung ein- und ausschalten. Eine Entladesperre oder Leistungsgrenze ist nicht bekannt.
+
+**Stand:** Bisher nur mit einem Geräteemulator geprüft, noch an keinem echten Gerät.
+
+| Gerät | Messwerte |
+| --- | --- |
+| SENEC.Home V2, V2.1, V3 hybrid und V3 hybrid duo | ja |
+| ältere Reihen vor dem V2 | nein, das Plugin lehnt sie ab (`device_identity`): Sie vertragen nur seltene Abfragen |
+| SENEC.Home P4, V4 und E4 | nein: Sie haben keine lokale Schnittstelle. Die Einrichtung meldet, dass unter der Adresse kein passender Speicher antwortet |
+
+**Voraussetzungen**
+
+1. Der Speicher ist am Heimnetz angeschlossen und hat eine feste IP-Adresse. Eine Freigabe ist nicht
+   nötig.
+2. Möglichst nur ein Programm fragt das Gerät ab, denn gleichzeitige Anfragen verträgt es schlecht.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Speichers. |
+| `port` | HTTPS-Port, Vorgabe 443. |
+| `grid_meter_enabled` | Netz- und Hauswerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+
+**Messwerte** (`POST /lala.cgi`, Abschnitt `ENERGY`)
+
+| Wert | Feld |
+| --- | --- |
+| Ladestand | `GUI_BAT_DATA_FUEL_CHARGE` |
+| Akkuleistung | `GUI_BAT_DATA_POWER` |
+| PV-Leistung | `GUI_INVERTER_POWER` |
+| Netzleistung | `GUI_GRID_POW` |
+| Hausverbrauch | `GUI_HOUSE_POW` |
+
+- Das Plugin fragt das Gerät höchstens alle 10 s, auch wenn die Regelung öfter läuft.
+- Kapazität und höchste Leistungen liest es nicht; bitte in der Einrichtung eintragen.
+- Das Gerät stellt sein Zertifikat selbst aus. Die Verbindung ist verschlüsselt, aber das Plugin kann
+  nicht prüfen, ob wirklich der Speicher antwortet. Es sendet keine Zugangsdaten.
+- SENEC hat die Schnittstelle nicht veröffentlicht und kann sie mit einem Update ändern.
+
+Quellen: [evcc](https://github.com/evcc-io/evcc) (MIT),
+[senec-mqtt-gateway](https://github.com/mschmiedel/senec-mqtt-gateway) und
+[ha-senec-v3](https://github.com/marq24/ha-senec-v3) (beide Apache-2.0), nur Feldnamen und Verhalten.
 
 ## SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant
 

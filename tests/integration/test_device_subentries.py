@@ -494,7 +494,8 @@ class Storages(SubentryCase):
     async def test_a_storage_is_chosen_by_its_maker_and_an_inverter_by_plain_names(self):
         form = await self.flow('storage').async_step_user()
         self.assertEqual([(row['value'], row['label']) for row in fields(form, 'maker').config['options']], [
-            ('deye', 'Deye'), ('fronius', 'Fronius'), ('huawei', 'Huawei'), ('sma', 'SMA'),
+            ('deye', 'Deye'), ('fronius', 'Fronius'), ('huawei', 'Huawei'),
+            ('senec', 'SENEC.Home (V2, V2.1, V3)'), ('sma', 'SMA'),
             ('solaredge', 'SolarEdge'), ('victron', 'Victron'), ('other', 'Anderer Hersteller (über Home Assistant)')])
         self.assertEqual(form_fields(form)['maker'][0].default(), 'other')
         form = await self.flow('inverter').async_step_user()
@@ -669,6 +670,25 @@ class Storages(SubentryCase):
         # Another maker is never given the address of the SMA.
         _, form = await self.through_basics('storage', 'huawei_modbus')
         self.assertEqual(self.host_of(form), (None, None))
+
+    async def test_a_senec_that_does_not_answer_is_said_to_have_no_local_interface_perhaps(self):
+        page = {'name': 'Keller', 'capacity_kwh': 10, 'host': '192.0.2.30'}
+        flow = self.flow('storage')
+        flow.quick = True
+        form = await flow.async_step_user({'maker': 'senec'})
+        self.assertNotIn('control', form_fields(form))
+        with patch('socket.create_connection', side_effect=ConnectionRefusedError) as connect:
+            form = await flow.async_step_quick(page)
+        self.assertEqual(connect.call_args.args[0], ('192.0.2.30', 443))
+        self.assertEqual(form['errors'], {'host': 'senec_unanswered'})
+        for language in ('de', 'en', 'es'):
+            texts = json.loads((ROOT / f'custom_components/eos_energiezentrale/translations/{language}.json').read_text(
+                encoding='utf-8'))
+            for errors in (texts['config']['error'], texts['config_subentries']['storage']['error']):
+                self.assertIn('P4, V4', errors['senec_unanswered'])
+        with patch('socket.create_connection'):
+            saved = await flow.async_step_quick(page)
+        self.assertEqual((saved['type'], saved['data']['plugin']), ('create_entry', 'senec_http'))
 
     async def test_every_storage_that_says_its_key_data_is_asked_for_its_address_first(self):
         huawei = subentry_flows.REGISTRIES['battery']['huawei_modbus']

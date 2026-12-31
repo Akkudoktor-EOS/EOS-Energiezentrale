@@ -3187,6 +3187,7 @@
       "capacity_missing": "Introduce el tamaño en kWh. Está en la ficha técnica o en la app del fabricante.",
       "inverter_has_storage": "Este inversor tiene una batería. Añádelo con «Añadir batería»; si no, EOS no planifica la batería. Si solo quieres los valores fotovoltaicos, envía la página otra vez.",
       "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez.",
+      "senec_unanswered": "En esta dirección no responde ninguna batería SENEC con interfaz local. SENEC.Home P4, V4 y E4 no la tienen y no se pueden conectar aquí. En V2, V2.1 y V3: ¿es correcta la dirección? Si la batería solo está apagada ahora, envía la página otra vez.",
       "st_needed": "Introduce la tarifa normal (ST). Figura en la hoja de precios de tu operador de red.",
       "state_values_needed": "Con un estado de funcionamiento se necesitan ambas listas de estados; sin él, ambas quedan vacías.",
       "program_required": "Elige un programa.",
@@ -4320,7 +4321,8 @@
         "victron_gx": "Victron – mediante la integración «Victron GX»",
         "victron_ha": "Victron – mediante la integración «Victron MQTT» (HACS)",
         "victron_modbus": "Victron – directamente en el equipo GX (Modbus)",
-        "solaredge_ha": "SolarEdge – mediante la integración «SolarEdge Modbus» de Home Assistant"
+        "solaredge_ha": "SolarEdge – mediante la integración «SolarEdge Modbus» de Home Assistant",
+        "senec_http": "SENEC.Home V2, V2.1, V3 – directamente en el equipo"
       }
     },
     "plugin_choice_inverter": {
@@ -4513,7 +4515,8 @@
         "sma": "SMA",
         "victron": "Victron",
         "other": "Otro fabricante (a través de Home Assistant)",
-        "solaredge": "SolarEdge"
+        "solaredge": "SolarEdge",
+        "senec": "SENEC.Home (V2, V2.1, V3)"
       }
     },
     "storage_control": {
@@ -7103,6 +7106,7 @@
         "other_page_invalid": "Falta un valor en otra página (mediciones o control). Añádelo allí.",
         "capacity_missing": "Introduce el tamaño en kWh. Está en la ficha técnica o en la app del fabricante.",
         "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez.",
+        "senec_unanswered": "En esta dirección no responde ninguna batería SENEC con interfaz local. SENEC.Home P4, V4 y E4 no la tienen y no se pueden conectar aquí. En V2, V2.1 y V3: ¿es correcta la dirección? Si la batería solo está apagada ahora, envía la página otra vez.",
         "address_in_use": "Este equipo ya está configurado. Si de verdad hay dos equipos en esta dirección, envía la página otra vez y dales después puertos o direcciones Modbus distintos.",
         "address_duplicate": "Ya hay otro equipo configurado con esta dirección, este puerto y esta dirección Modbus. Cambia uno de estos datos.",
         "device_configured": "El equipo encontrado ya está configurado. Lo encuentras en la página de la integración. Para añadir otro, introduce su dirección."

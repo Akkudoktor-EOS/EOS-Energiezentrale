@@ -609,6 +609,11 @@ Modbus TCP. Beim Speicher kann sie optional Laden und Entladen begrenzen und, ge
 erlaubt, aus dem Netz laden (kurz an einem Sunny Tripower Smart Energy geprüft).
 [Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#sma-über-modbus-tcp).
 
+Für **SENEC.Home V2, V2.1 und V3** gibt es eine lokale Anbindung ohne Cloud. Sie liest nur, denn für
+eine Entladesperre ist kein lokaler Befehl bekannt (bisher nur mit einem Geräteemulator geprüft).
+P4, V4 und E4 haben keine lokale Schnittstelle.
+[Voraussetzungen und Messwerte](../PLUGINS.md#senechome-v2-v21-und-v3-über-die-lokale-weboberfläche).
+
 Speicher-/Wechselrichter und Wallboxen werden über versionierte Interfaces und lokale,
 dynamisch erkannte Plugins angebunden. Fronius und NRGkick sind eigene Plugins;
 zusätzlich gibt es für beide Gerätearten **Generic Home Assistant**. Plugin-Name,
