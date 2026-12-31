@@ -10,7 +10,7 @@ from custom_components.eos_energiezentrale.energy.control.controller import Cont
 from custom_components.eos_energiezentrale.energy.control.devices import DeviceSite
 from custom_components.eos_energiezentrale.energy.control.settings import Configuration
 from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_tcp import ModbusError
-from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryCommand, UnsupportedFeature
+from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryCommand, BatteryNameplate, UnsupportedFeature
 from custom_components.eos_energiezentrale.energy.sdk.failures import DeviceReadError
 from custom_components.eos_energiezentrale.energy.sdk.power_supply import supply_view
 
@@ -72,6 +72,21 @@ def test_an_implausible_value_is_missing_and_says_where(register, value, missing
         server.values[register] = usual
         driver.read({}, NOW)
         assert driver.connection.problems == {}
+
+
+@pytest.mark.parametrize('grid, house, options, meter', [
+    (-400, 600, {}, True), (900, 600, {}, True), (0, 600, {}, None), (-400, 0, {}, None), (-400, -1, {}, None),
+    (-400, 600, {'grid_meter_enabled': False}, None),
+])
+def test_the_device_says_whether_it_measures_the_house(grid, house, options, meter):
+    with hager(**options) as (driver, server):
+        server.values.update({GRID: words(grid), HOUSE: words(house)})
+        assert driver.nameplate() == BatteryNameplate(grid_meter=meter)
+        assert not driver.connection.client.connected
+        server.values[0] = [1] * 32
+        driver.connection.identified_at = None
+        with pytest.raises(ModbusError):
+            type(driver)(None, {'host': '127.0.0.1', 'port': server.server_address[1]}).nameplate()
 
 
 @pytest.mark.parametrize('values', [

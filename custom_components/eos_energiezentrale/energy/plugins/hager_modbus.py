@@ -10,7 +10,8 @@ If Home Assistant fails, nothing happens to the device.
 from ._transport.modbus_device import ModbusDevice, connection_fields, supply_alone
 from ._transport.modbus_tcp import ModbusError
 from ..sdk import (
-    BatteryDriver, BatteryFeatures, BatteryReading, Measurement, PluginInfo, PowerSupplyReading, bounded, parameters,
+    BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, Measurement, PluginInfo, PowerSupplyReading, bounded,
+    parameters,
 )
 
 # The energy manager has this address; the others belong to its wallboxes, storages, meters and relays.
@@ -113,6 +114,15 @@ class HagerModbus(BatteryDriver):
         connection.report_supply(now)
         try: return connection.measure(now)
         except OSError as error: return supply_alone(self,error,connection.supply,now)
+
+    def nameplate(self):
+        """The device does not say its size here; it has a grid meter when it shows a grid power and a house load."""
+        connection=self.connection
+        try:
+            connection.identity()
+            metered=connection.grid and connection.power('grid',GRID) and connection.power('house_total',HOUSE,0)
+            return BatteryNameplate(grid_meter=True if metered else None)
+        finally: connection.client.close()
 
     def _apply(self,command,states):
         """Never reached: the features offer no command."""

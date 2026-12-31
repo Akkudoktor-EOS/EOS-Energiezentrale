@@ -22,8 +22,9 @@ from custom_components.eos_energiezentrale.flow.config_logging import configurat
 from custom_components.eos_energiezentrale.flow.device_pages import MODES
 from custom_components.eos_energiezentrale.flow.subentry_flows import ApplianceFlow, InverterFlow, StorageFlow, VehicleFlow
 from custom_components.eos_energiezentrale.flow.validation import validate_options
-from helpers.common import ROOT
+from helpers.common import NOW, ROOT
 from helpers.forms import browser_start, browser_view, form_fields, suggested
+from helpers.hager_modbus import hager
 from helpers.homeassistant import HomeAssistantCase
 from helpers.plugins import generic_wallbox
 
@@ -702,6 +703,24 @@ class Storages(SubentryCase):
         # Another maker is never given the address of the SMA.
         _, form = await self.through_basics('storage', 'huawei_modbus')
         self.assertEqual(self.host_of(form), (None, None))
+
+    async def test_a_hager_set_up_on_one_page_measures_the_house(self):
+        self.hass.config_entries.async_update_entry(self.entry, options={**self.entry.options, 'grid_entity': ''})
+        with hager() as (_, server):
+            address = {'host': '127.0.0.1', 'advanced': {'port': server.server_address[1]}}
+            flow = self.flow('storage')
+            flow.quick = True
+            form = await flow.async_step_user({'maker': 'hager'})
+            self.assertEqual(form['step_id'], 'address')
+            form = await flow.async_step_address(address)
+            self.assertEqual((form['step_id'], 'control' in form_fields(form)), ('quick', False), form['errors'])
+            saved = await flow.async_step_quick({'name': 'Keller', 'capacity_kwh': 10, **address})
+            site = devices.DeviceSite(None, [{key: value for key, value in saved['data'].items() if key != 'topology'}])
+            try:
+                measured = site.read({}, NOW).measurements
+            finally:
+                site.close()
+        self.assertEqual({key: measured[key].value for key in ('grid', 'house_total')}, {'grid': -400, 'house_total': 600})
 
     async def test_a_storage_that_can_only_be_read_is_not_asked_for_a_control(self):
         with patch('socket.create_connection') as connect:

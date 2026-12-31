@@ -861,7 +861,9 @@ E3/DC passt hier nicht.
 | Hausverbrauch | 4151, vom Gerät gemeldet |
 | Notstrombetrieb | 514 |
 
-- Kapazität und höchste Leistungen nennt das Gerät nicht; bitte in der Einrichtung eintragen.
+- Kapazität und höchste Leistungen nennt das Gerät nicht; bitte in der Einrichtung eintragen. Zeigt es dabei
+  Netzleistung und Hausverbrauch und hat das Haus noch keine Netzquelle, übernimmt die geführte Einrichtung es
+  als solche.
 - Den Notstrombetrieb kennt bisher nur Hagers Tabelle: 1 heißt aktiv, 2 nicht aktiv, 4 Umschalten. Bei 1
   und 4 pausiert die Steuerung sofort und macht erst nach einer 2 weiter, siehe
   [Notstrombetrieb erkennen](#notstrombetrieb-erkennen). Die übrigen Werte (0 nicht möglich, 3 nicht
