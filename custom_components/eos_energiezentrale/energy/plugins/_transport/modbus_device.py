@@ -24,7 +24,8 @@ class ModbusReadError(ModbusError, DeviceReadError):
 
 def refused(error):
     """True when the device declined a request for good: it was not carried out, and repeating it does not help."""
-    return error.exception_code is not None and error.exception_code not in PASSING
+    code=getattr(error,'exception_code',None)
+    return code is not None and code not in PASSING
 
 
 def supply_alone(driver,error,supply,now):
