@@ -514,6 +514,12 @@ sich die Einstellungen nach der Freigabe 30 Minuten lang nicht lesen ließen. Da
 Wechselrichter nach der Freigabe eine Wiederholung ablehnt oder unter der Adresse kein steuerbares Gerät mehr
 antwortet.
 
+Begrenzt ein Plugin den Speicher über Einstellungen, die im Gerät stehen bleiben, gibt es zwei Warnungen mit
+seinem Namen davor: `settings_assumed`, wenn die gemerkten eigenen Einstellungen nicht mehr lesbar sind und
+die im Gerät jetzt als die eigenen gelten, obwohl eine Begrenzung von früher darin stehen kann; und
+`device_exchanged`, wenn unter der Adresse ein anderes Gerät antwortet und im alten noch Begrenzungen
+stehen können.
+
 Das OCPP-Plugin protokolliert nach jeder Verbindung oder jedem Neustart der Wallbox
 das Ergebnis der automatischen Einrichtung als INFO `OCPP charge point setup`
 (Profilebene, Einheit, Remote Trigger und geänderte Konfigurationsschlüssel) und warnt,
@@ -877,6 +883,11 @@ does not match the sign of its power; the plugin does not control it then. `sett
 inverter has acknowledged a setting but still shows a former value after three repetitions, or that the settings could
 not be read for 30 minutes after the release. It is also reported when the inverter refuses a repetition after the
 release or when no device that can be controlled answers at the address any more.
+
+If a plugin limits the storage by settings that stay in the device, there are two warnings with its name in
+front: `settings_assumed` when the remembered settings of the user cannot be read any more and those in the
+device now count as such, although a limit of before may be left among them; and `device_exchanged` when
+another device answers at the address and the former one may still have limits.
 
 After every connection or charger reboot, the OCPP plugin logs the result of its
 automatic setup at INFO as `OCPP charge point setup` (stack level, rate unit, remote
