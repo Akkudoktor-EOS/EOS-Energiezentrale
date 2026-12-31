@@ -435,8 +435,6 @@ class StorageFlow(DeviceFlow):
     typed = None
     # Address that did not answer; sent again it is taken as it is.
     unreachable = None
-    # A password typed on a page that was rejected for another field: the form never shows it again.
-    typed = None
     # Address of an inverter with a battery; sent again it is taken as it is.
     with_storage = None
     # Plugin and the addresses found for it (``addresses``); None: not looked for yet.
@@ -694,8 +692,7 @@ class StorageFlow(DeviceFlow):
                     # A password or a number without a default, e.g. the limits after a release, is as necessary as an entity.
                     if len(active) > 1 or any(field.kind in ('entity', 'password')
                                               or field.kind != 'boolean' and field.default is None
-                                              for style in active for field in style_fields(factory, style)) \
-                            or active and asked_powers(factory):
+                                              for style in active for field in style_fields(factory, style)):
                         return await self.control_pages(active)
                     # Nothing to ask: the device is controlled as its plugin does, with the control switch off.
                     data['parameters'].update(dict(active[0].fixed) if active else {})
@@ -752,13 +749,6 @@ class StorageFlow(DeviceFlow):
             return {}
         self.unreachable = host, port
         return {'host': 'device_unreachable'}
-
-    def page_input(self, user_input, shown):
-        """The values of a submitted page; a password left empty keeps the one typed before or the stored one."""
-        values = keep_secrets(self.factory, plugin_input(self.factory, user_input, shown, self.hidden),
-                              self.data['parameters'], self.typed)
-        self.typed = typed_secrets(self.factory, values, self.typed)
-        return values
 
     async def refused_by_device(self, data, shown):
         """A field error when a device with a password does not accept it or is another model than its plugin reads.
@@ -1024,9 +1014,6 @@ class StorageFlow(DeviceFlow):
             submitted = self.page_input(user_input, shown)
             data = {**self.data, **self.entered_powers(submitted),
                     'parameters': {**self.data['parameters'], **dict(style.fixed), **submitted}}
-            # EOS plans with the powers entered for the control, no longer with the ones derived from the size.
-            data.update({key: round(submitted[field]) for key, field in asked_powers(factory).items()
-                         if submitted.get(field)})
             if uses_mapping(factory, style):
                 errors = page_errors(factory, data['parameters'], shown)
                 if not errors:
