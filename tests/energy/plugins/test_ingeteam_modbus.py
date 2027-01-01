@@ -1254,6 +1254,29 @@ def test_a_battery_that_passes_the_limit_gets_it_once_more_and_then_a_failure(co
         assert server.writes == 2*writes
 
 
+# Seen on an inverter of another maker: the battery power comes down by 8 W/s.
+@pytest.mark.parametrize('command, source, start, writes', [
+    (HOLD, 'house', 5000, BLOCK), (KEEP, 'solar', 3000, [(CURRENT, 1)])])
+def test_a_battery_that_comes_down_slowly_follows_the_limit(command, source, start, writes):
+    with controlled(house=0) as (driver, server, advance):
+        server.follows = False
+        for second in range(0, 650, 10):
+            setattr(server, source, max(0, start - 8*second))
+            advance(10, command)
+        assert server.battery == 0 and server.writes == writes
+
+
+@pytest.mark.parametrize('command, source', [(HOLD, 'house'), (KEEP, 'solar')])
+def test_a_battery_whose_power_only_goes_up_and_down_passes_the_limit(command, source):
+    with controlled(house=0) as (driver, server, advance):
+        server.follows = False
+        with pytest.raises(OSError) as failure:
+            for turn in range(100):
+                setattr(server, source, 2500 + (200 if turn % 2 else -200))
+                advance(10, command)
+        assert failure.value.reason == 'readback_mismatch' and server.now <= kept_settings.EFFECT_S + 20
+
+
 def test_a_limit_that_works_again_is_sent_once_more_when_it_fails_the_next_time():
     with controlled(house=4000) as (driver, server, advance):
         server.follows = False

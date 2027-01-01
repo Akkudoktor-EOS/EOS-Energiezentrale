@@ -549,7 +549,8 @@ class IngeteamModbus(BatteryDriver):
         self.limits.watch(None if None in (look.soc, look.watts) else (
             amps is not None and look.watts > (amps+1)*look.volts+MARGIN_W
             # Down to that state of charge the battery goes on; peak shaving passes the block.
-            or lowest is not None and look.soc < lowest-1 and look.watts < -MARGIN_W and not self.peak_shaving))
+            or lowest is not None and look.soc < lowest-1 and look.watts < -MARGIN_W and not self.peak_shaving),
+            look.watts)
 
     # Commands
 

@@ -955,7 +955,8 @@ beiden, meldet es `device_identity`.
   Begrenzung oder ihr Zurückstellen offen ist.
 - Ob eine Grenze wirkt, prüft das Plugin an der Akkuleistung. Liegt sie deutlich darüber (300 W, beim
   Laden dazu 1 A), sendet es nach 75 s erneut und meldet nach 150 s `readback_mismatch`. Dann
-  schreibt es keine Grenze mehr, sondern nur noch die eigenen Werte zurück.
+  schreibt es keine Grenze mehr, sondern nur noch die eigenen Werte zurück. Solange die Leistung sinkt
+  (um je 500 W), wartet das Plugin weiter.
 - **Austausch des Wechselrichters:** Mit den eigenen Werten merkt sich das Plugin eine Prüfzahl der
   Seriennummer, die die Weboberfläche nennt; laut Quelle ist es die der Kommunikationskarte. Meldet sich unter
   der Adresse eine andere, schreibt es nichts und meldet `device_identity`. Bleibt es fünf Minuten dabei,
