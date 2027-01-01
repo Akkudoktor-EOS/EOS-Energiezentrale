@@ -1,0 +1,1 @@
+Externe EOS-Planung lässt sich bereits beim Verbinden wählen, auch bei einem noch nicht eingerichteten EOS. Die Energiezentrale überspringt dann die Einrichtung von EOS, startet keine Planung und lässt die Gerätesteuerung ausgeschaltet.
