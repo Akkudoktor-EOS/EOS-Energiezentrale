@@ -1,4 +1,6 @@
 /** Control state and notices as the backend sends them (status.py); the browser only presents them. */
+import type { PlantCheckSummary } from '@/types/plantCheck'
+import type { WhatIfSummary } from '@/types/whatIf'
 
 export type Severity = 'error' | 'warning' | 'info'
 
@@ -101,4 +103,8 @@ export interface StatusSnapshot {
   readonly zone?: string
   readonly appliances?: readonly { readonly auto: boolean }[]
   readonly measurement_check?: MeasurementCheck | null
+  /** Short form of the plant check; null before its first run. */
+  readonly plant_check?: PlantCheckSummary | null
+  /** What the system saves in a year, for the start page; null without that figure. */
+  readonly what_if?: WhatIfSummary | null
 }
