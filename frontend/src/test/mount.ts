@@ -2,12 +2,14 @@
  * Mounts single pages with their stores, the way App.vue provides them, so view tests do not need
  * the whole panel. Each call follows the test context's current snapshot.
  */
-import { createApp, defineComponent, h, shallowRef, triggerRef, type App, type Component } from 'vue'
+import { createApp, defineComponent, h, shallowRef, triggerRef, type App, type Component, type ShallowRef } from 'vue'
 import { HOST, SNAPSHOT } from '@/composables/useHost'
 import { CAR_STORE, createCarStore } from '@/stores/car'
 import { createDeviceStore, DEVICE_STORE, parseDeviceRoute } from '@/stores/device'
 import { createForecastsStore, FORECASTS_STORE } from '@/stores/forecasts'
 import { createOverviewStore, OVERVIEW_STORE } from '@/stores/overview'
+import { createPlantCheckStore, PLANT_CHECK_STORE } from '@/stores/plantCheck'
+import { createWhatIfStore, WHAT_IF_STORE } from '@/stores/whatIf'
 import { createPvWeatherStore, PV_WEATHER_STORE } from '@/stores/pvWeather'
 import { createSettingsStore, SETTINGS_STORE, type SettingsSnapshot } from '@/stores/settings'
 import { createStatusStore, STATUS_STORE } from '@/stores/status'
@@ -24,6 +26,7 @@ import ForecastsView from '@/views/ForecastsView.vue'
 import NoticesView from '@/views/NoticesView.vue'
 import AppliancesView from '@/views/AppliancesView.vue'
 import OverviewView from '@/views/OverviewView.vue'
+import PlantCheckView from '@/views/PlantCheckView.vue'
 import PvWeatherView from '@/views/PvWeatherView.vue'
 import SettingsView from '@/views/SettingsView.vue'
 import UsageView from '@/views/UsageView.vue'
@@ -70,7 +73,8 @@ export function mountDevice(context: TestContext, id: string) {
       now.value = host.now()
       device.route.value = route
       if (options.scrollToPlan) car.scrollToPlan.value = true
-      if (!app) (app = createApp(DevicePageView).provide(DEVICE_STORE, device).provide(CAR_STORE, car)).mount(target(id))
+      if (!app) (app = createApp(DevicePageView).provide(HOST, host)
+        .provide(SNAPSHOT, snapshot as unknown as ShallowRef<PanelSnapshot>).provide(DEVICE_STORE, device).provide(CAR_STORE, car)).mount(target(id))
       return true
     },
   }
@@ -182,6 +186,7 @@ function usageOf(context: TestContext, storage?: Preferences) {
 /** A report page; show() opens another report or follows a panel refresh (new tick). */
 export function mountUsage(context: TestContext, id: string, storage?: Preferences) {
   const store = usageOf(context, storage)
+  const snapshot = shallowRef(context.getSnapshot())
   const key = shallowRef('house')
   const tick = shallowRef(context.clock.now)
   const Root: Component = defineComponent(() => () => h(UsageView, { reportKey: key.value, tick: tick.value, key: key.value }))
@@ -190,8 +195,9 @@ export function mountUsage(context: TestContext, id: string, storage?: Preferenc
     store,
     show(report: string) {
       key.value = report
+      snapshot.value = context.getSnapshot()
       tick.value = context.clock.now
-      if (!app) (app = createApp(Root).provide(USAGE_STORE, store)).mount(target(id))
+      if (!app) (app = createApp(Root).provide(HOST, store.host).provide(SNAPSHOT, snapshot).provide(USAGE_STORE, store)).mount(target(id))
     },
   }
 }
@@ -238,4 +244,22 @@ export function mountWrites(context: TestContext, id: string) {
   const app = createApp(defineComponent(() => () => h(WritesView, { tick: tick.value }))).provide(WRITES_STORE, store)
   app.mount(target(id))
   return { store, tick, app }
+}
+
+/** The plant check page; the panel snapshot carries the time zone and the notices. */
+export function mountPlantCheck(context: TestContext, id: string) {
+  const host = hostOf(context)
+  const store = createPlantCheckStore(host)
+  const whatIf = createWhatIfStore(host)
+  const tick = shallowRef(context.clock.now)
+  const snapshot = shallowRef(context.getSnapshot())
+  const status = createStatusStore(host, snapshot as unknown as ShallowRef<StatusSnapshot>, shallowRef('check'), shallowRef([]))
+  const app = createApp(defineComponent(() => () => h(PlantCheckView, { tick: tick.value })))
+    .provide(HOST, host)
+    .provide(SNAPSHOT, snapshot)
+    .provide(STATUS_STORE, status)
+    .provide(PLANT_CHECK_STORE, store)
+    .provide(WHAT_IF_STORE, whatIf)
+  app.mount(target(id))
+  return { store, whatIf, tick, app }
 }

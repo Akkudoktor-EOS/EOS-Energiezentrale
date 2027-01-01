@@ -93,7 +93,7 @@ class VictronModbus(BatteryDriver):
         self._current=SteadyCurrent()
         self._firmware=None;self._legacy_warning=False;self._legacy_guard_warning=False
         self._identity_at=None;self._guard_at=None;self._system_block=True;self._source=None
-        self._identity_connection=self._guard_connection=None
+        self._identity_connection=self._guard_connection=self._ess_service_connection=None
         self._configured_firmware=configured_firmware(v['firmware_version'])
         self._firmware_notice=None
         self.read_diagnostics={'phases':self.phases,
@@ -345,15 +345,42 @@ class VictronModbus(BatteryDriver):
                 self._legacy_guard_warning=True
         else:
             if dynamic_ess!=0: raise ModbusError('Dynamic ESS must be disabled')
+        if self._firmware>=0x0350 and self._ess_service_connection!=self.client.opened:
+            self._ess_service()
 
-    def _write(self,address,words):
-        if self._registers(address,len(words),'control_readback')!=words:
-            self._operation_context={'stage':'write_confirmation','unit':100,'address':address,'count':len(words)}
-            try: self.client.write(address,words)
-            except OSError as error:
-                self._operation_context['exception_code']=getattr(error,'exception_code',None)
-                if getattr(error,'reason',None): self._operation_context['reason']=error.reason
-                raise
+    def _ess_service(self):
+        """The volatile grid setpoint (2716/2717) belongs to the GX ESS service (hub4).
+
+        Inverter/chargers of the RS series (e.g. Multi RS) run ESS in the device; the GX then has
+        no hub4 service and answers its registers with exception 10 (gateway path unavailable,
+        dbus-modbustcp ServiceError). The service depends on the installed devices, so it is
+        confirmed once per connection before any limit is written; a later exception 10 on the
+        setpoint clears the confirmation (``_write``), so the next command checks first. A
+        missing service is not cached: it may still start after a restart of the GX.
+        """
+        try:
+            self._registers(2716,2,'ess_service')
+        except ModbusError as error:
+            if error.exception_code!=10:raise
+            self._operation_context['reason']='ess_service_missing'
+            raise ModbusError('GX has no ESS service for the grid setpoint',exception_code=10,
+                              reason='ess_service_missing') from None
+        self._ess_service_connection=self.client.opened
+
+    def _write(self,address,words,current=None,refresh=False):
+        try:
+            present=current or self._registers(address,len(words),'control_readback')
+            if refresh or present!=words:
+                self._operation_context={'stage':'write_confirmation','unit':100,'address':address,'count':len(words)}
+                try: self.client.write(address,words)
+                except OSError as error:
+                    self._operation_context['exception_code']=getattr(error,'exception_code',None)
+                    if getattr(error,'reason',None): self._operation_context['reason']=error.reason
+                    raise
+        except OSError as error:
+            if address==2716 and getattr(error,'exception_code',None)==10:
+                self._ess_service_connection=self._guard_at=None
+            raise
 
     def _setpoint_command(self,watts,*,parameter=None):
         if self._firmware<0x0350:
@@ -365,12 +392,15 @@ class VictronModbus(BatteryDriver):
         raw=int(watts)&0xffffffff
         return 2716,[raw>>16,raw&65535]
 
-    def _setpoint(self,watts):
+    def _setpoint(self,watts,*,refresh=False):
         address,words=self._setpoint_command(watts)
         if address==2700 and not self._legacy_warning:
             _LOGGER.warning('victron_modbus legacy_persistent_setpoint: ESS uses register 2700 before Venus OS 3.50; changed setpoints are persistent and may cause flash writes and VRM logging')
             self._legacy_warning=True
-        self._write(address,words)
+        # The volatile setpoint is repeated on every command: the GX drops it 300 s after the last write
+        # (measured with Venus OS 3.87) and returns to the one stored in register 2700. An expired setpoint
+        # reads 0, so a setpoint of 0 is repeated as well. This costs no flash; register 2700 is persistent.
+        self._write(address,words,refresh=refresh and address==2716)
 
     def close(self):
         self.client.close()
@@ -398,21 +428,56 @@ class VictronModbus(BatteryDriver):
         target=ceil(demand-desired)
         # With discharge blocked, the limit written below (2704 = 0) already prevents discharging. The
         # demand of the house as setpoint would only keep the inverter running to hold that import.
-        if outgoing==0 and demand>0 and command.mode!='grid_charge': target=0
+        if outgoing==0 and demand>0 and not (command.mode=='grid_charge' and amps): target=0
+        # The GX regulates the grid connection itself. With the permitted import as setpoint the charge
+        # current decides on the power, and no change of the load needs a new setpoint. The GX still
+        # lowers the charge when the import would exceed it.
+        if command.mode=='grid_charge' and amps and command.grid_target_w is not None:
+            target=floor(command.grid_target_w)
+            if self._firmware<0x0350: target=min(target,32767)  # Signed 16-bit register 2700.
         if not -1000000<=target<=1000000: raise ValueError('GX setpoint outside supported range')
         self._setpoint_command(target)  # Reject legacy overflow before changing any limits.
-        self._write(2705,[amps])
-        self._write(2704,[outgoing//10])
-        self._setpoint(target)
+        self.hold_limits(True)
+        # Lower limits first and raise them last: a failure in between must not leave the setpoint of a
+        # grid charge together with a higher charge limit. As unsigned words -1 (unlimited) is the highest.
+        limits=[(address,words,self._registers(address,1,'control_readback'))
+                for address,words in ((2705,[amps]),(2704,[outgoing//10]))]
+        for address,words,current in limits:
+            if words<=current: self._write(address,words,current)
+        self._setpoint(target,refresh=True)
+        for address,words,current in limits:
+            if words>current: self._write(address,words,current)
 
     @plugin_operation('release')
     def _release(self,states):
-        if not self.enabled: return
+        # Control disabled in the plugin options: only limits set before that are still given back.
+        if not self.enabled and not self.limits_held: return
+        for key in ('release_charge_current','release_discharge_power'):
+            # Optional while control is disabled; without them nothing is written and the release stays unconfirmed.
+            if self.values[key] in (None,''):
+                self._operation_context={'stage':'release_limits_missing','parameter':key}
+                raise PluginParameterError('Explicit Victron release limits are required',key)
         self._current=SteadyCurrent()
-        self._identity(control=True);self._guard()
+        self._identity(control=True)
+        try: self._guard()
+        except ModbusError as error:
+            if error.reason!='ess_service_missing': raise
+            # No limits of this installation on the device: there is nothing to give back.
+            # Otherwise restore them, but stay unconfirmed until the setpoint can be read again.
+            # Unknown (None): stay unconfirmed without touching limits that may be the user's own.
+            if self.limits_held is False: return
+            if self.limits_held:
+                context=self._operation_context
+                self._release_limits()
+                self._operation_context=context
+            raise
         # Explicit finite native power avoids the ambiguous -1 / 0.1 scaling
         # of legacy register 2704; no volatile process ownership is required.
         self._setpoint(self.values['release_setpoint'])
+        self._release_limits()
+        self.hold_limits(False)
+
+    def _release_limits(self):
         self._write(2705,[int(self.values['release_charge_current'])&65535])
         self._write(2704,[int(self.values['release_discharge_power'])//10])
 

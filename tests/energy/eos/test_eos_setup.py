@@ -504,6 +504,38 @@ def test_older_eos_keeps_the_horizon_in_the_genetic_settings(setup_backend):
     assert backend.current['optimization'] == {'algorithm': 'GENETIC', 'genetic': {'horizon_hours': 30}}
 
 
+@pytest.mark.parametrize(('optimization', 'hours', 'interval', 'expected'), [
+    # EOS allows a longer horizon than the setup writes (#281).
+    ({'horizon_hours': 72}, 72, 300, (48, 72, 300)),
+    # The default forecast of 72 h is too short for horizon and tail together.
+    ({'horizon_hours': 48, 'tail_horizon_hours': 48}, 48, 300, (48, 96, 300)),
+    ({'horizon_hours': 72, 'tail_horizon_hours': 48}, 120, 300, (48, 120, 300)),
+    ({'horizon_hours': 24}, 240, 10, (24, 168, 60)),
+    ({'horizon_hours': 24}, 72, 7200, (24, 72, 3000)),
+    ({}, None, None, (24, 72, 300)),
+])
+def test_planning_values_of_eos_outside_the_limits_do_not_stop_the_setup(setup_backend, optimization, hours, interval, expected):
+    setup, backend = setup_backend
+    ohmrakel42_api(backend)
+    backend.current.update(optimization=optimization, prediction={'hours': hours}, ems={'interval': interval})
+    values = draft(setup)
+    assert (values['horizon_hours'], values['prediction_hours'], values['interval_seconds']) == expected
+    assert setup.apply(setup.preview(values, HARDWARE)['token'], HARDWARE)['ok']
+    current = backend.current
+    assert (current['optimization']['horizon_hours'], current['prediction']['hours'], current['ems']['interval']) == expected
+    assert current['optimization'].get('tail_horizon_hours') == optimization.get('tail_horizon_hours')
+
+
+def test_a_tail_no_forecast_can_cover_is_refused_by_name_before_writing(setup_backend):
+    setup, backend = setup_backend
+    ohmrakel42_api(backend)
+    backend.current['optimization'] = {'horizon_hours': 48, 'tail_horizon_hours': 168}
+    with pytest.raises(BackendError) as error:
+        setup.preview(draft(setup), HARDWARE)
+    assert (error.value.reason, error.value.fields) == ('out_of_range', ['prediction_hours'])
+    assert not any(method == 'PUT' for method, _, _ in backend.calls)
+
+
 def test_an_eos_without_a_known_horizon_setting_is_rejected_before_writing(setup_backend):
     setup, backend = setup_backend
     backend.api['components']['schemas']['OptimizationCommonSettings-Input']['properties'] = {}

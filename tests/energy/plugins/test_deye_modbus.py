@@ -6,6 +6,7 @@ import pytest
 from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_tcp import ModbusError
 from custom_components.eos_energiezentrale.energy.sdk.contracts import UnsupportedFeature
 from custom_components.eos_energiezentrale.energy.control.devices import DeviceSite
+from custom_components.eos_energiezentrale.energy.measurements.diagnostics import source_diagnostics
 from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryCommand
 from custom_components.eos_energiezentrale.energy.control.drivers import BATTERY_DRIVERS, INVERTER_DRIVERS
 
@@ -52,6 +53,95 @@ def test_wrong_profile_is_rejected_before_any_write(address,value):
         server.registers[address]=value
         with pytest.raises(ModbusError): driver.apply(BatteryCommand('grid_charge',1200),{})
         assert not server.writes
+
+
+V104_IDENTITY={0:0x0005,2:0x0104,22:0xFFFF,23:0,24:6}
+
+
+def v104(server):
+    """Registers of a SUN-12K-SG04LP3-EU on protocol V104 without the remote-control block."""
+    server.registers.update(V104_IDENTITY)
+    server.registers.update(dict.fromkeys(range(1100,1122),0xFFFF))
+
+
+def test_protocol_v104_without_profile_registers_still_provides_measurements():
+    with deye(enabled=False) as (driver,server,_):
+        v104(server)
+        value=driver.read({},NOW)
+        assert (value.soc,value.discharge)==(60,600)
+        assert value.measurements['solar'].value==5000 and value.measurements['grid'].value==1200
+        assert not server.writes
+
+
+@pytest.mark.parametrize('grid,house,ac,charge',[(1940,1931,-82,366),(688,684,-81,404),(-1200,300,1500,0)])
+def test_protocol_v104_combines_the_signed_power_words(grid,house,ac,charge):
+    """The first two rows were read from the device of #198; its feed-in is not confirmed yet."""
+    with deye(enabled=False) as (driver,server,_):
+        v104(server)
+        server.registers[590]=-charge & 65535
+        for low,high,value in ((625,690,grid),(653,659,house),(636,694,ac)): put32(server,low,high,value)
+        value=driver.read({},NOW)
+        assert [value.measurements[key].value for key in ('grid','house_total','inverter_ac')]==[grid,house,ac]
+        assert value.charge==charge
+
+
+@pytest.mark.parametrize('operation',['apply','release'])
+def test_an_unreadable_remote_block_is_named_and_nothing_is_written(operation):
+    with deye() as (driver,server,_):
+        v104(server)
+        with pytest.raises(ModbusError) as raised:
+            driver.apply(BatteryCommand('grid_charge',1200),{}) if operation=='apply' else driver.release({})
+        assert raised.value.reason=='remote_block_unreadable'
+        assert driver.telemetry_status[0]['details']['reason']=='remote_block_unreadable'
+        assert not server.writes and not driver.owns_remote
+
+
+@pytest.mark.parametrize('registers',[
+    {2:0x0104,22:0x0403},        # V104 that fills 22 with another MPPT/phase layout.
+    {2:0x0104,0:0x0300},         # Single-phase hybrid on V104.
+    {2:0x0104,20:0},             # Other rating on V104.
+    {2:0x0105,22:0xFFFF},        # V105 must fill the profile registers.
+    {2:0x0105,24:6},
+    {2:0x0103},                  # Before V104 the AC powers have no high words.
+    {2:0x0103,24:0},
+    {2:0x0100,24:0},
+    {2:0x0000,22:0xFFFF},        # No valid protocol version.
+    {2:0xFFFF,22:0xFFFF,24:6}])
+def test_profile_registers_are_only_waived_for_protocol_v104(registers):
+    with deye(enabled=False) as (driver,server,_):
+        v104(server)
+        server.registers.update(registers)
+        with pytest.raises(ModbusError,match='Expected Deye'):
+            driver.read({},NOW)
+        assert not server.writes
+
+
+@pytest.mark.parametrize('version',[0x0000,0x0100,0x0103])
+def test_protocols_before_v104_are_rejected_even_with_a_matching_profile(version):
+    """They lack the high words of the AC powers: 1200 W feed-in would read as 64336 W import."""
+    with deye() as (driver,server,_):
+        server.registers.update({2:version,625:-1200 & 65535,690:0})
+        for operation in (lambda:driver.read({},NOW),
+                          lambda:driver.apply(BatteryCommand('grid_charge',1200),{})):
+            with pytest.raises(ModbusError,match='protocol V104 or later'): operation()
+        assert not server.writes
+
+
+@pytest.mark.parametrize('registers,reason',[
+    ({2:0x0103},'protocol_unsupported'),({2:0x0103,22:0xFFFF,24:6},'protocol_unsupported'),
+    ({22:0x0403},'device_identity'),({2:0x0103,0:0x0002},'device_identity')])
+def test_a_refused_device_names_its_reason_in_log_and_panel(registers,reason,caplog):
+    with deye() as (driver,server,params):
+        server.registers.update(registers)
+        with pytest.raises(ModbusError): driver.read({},NOW)
+        assert driver.telemetry_status[0]['details']['reason']==reason
+        assert any(f'"reason": "{reason}"' in record.getMessage() for record in caplog.records)
+        # In the device list the other devices keep running; the source diagnostics name the cause.
+        site=DeviceSite(None,[{'id':'deye','name':'Deye','kind':'battery','plugin':'deye_modbus','parameters':params,
+                               'capacity_wh':10000}])
+        site.read({},NOW)
+        device=source_diagnostics({'battery_group':site.site_summary},NOW)['devices'][0]
+        assert (device['available'],device['read_error'],device['read_reason'])==(False,'ModbusError',reason)
 
 
 @pytest.mark.parametrize('mode,charge,discharge,expected',[

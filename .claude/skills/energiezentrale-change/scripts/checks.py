@@ -53,6 +53,9 @@ def plan(files, everything):
                         '--cov=custom_components.eos_energiezentrale', '--cov-branch', '--cov-report=term'], ROOT),
             ('bandit', [PY, '-m', 'bandit', '-q', '-r', 'custom_components', 'tools', '-ll'], ROOT),
         ]
+    elif any_(r'^docs/|^README'):
+        checks.append(('docs tests', [PY, '-m', 'pytest', '-q', '--no-cov', '-p', 'no:cacheprovider',
+                                      'tests/tooling/test_docs.py'], ROOT))
     if any_(r'^requirements'):
         checks.append(('pip-audit (network)', [PY, '-m', 'pip_audit', '-r', 'requirements-dev.txt', '-r',
                                                'requirements-test.txt', '--strict'], ROOT))
@@ -148,8 +151,8 @@ def consistency(files):
             if not (ROOT / path).exists():
                 warnings.append(f'{name}: broken link {target}')
     code = [f for f in files if not DOC_ONLY.search(f)]
-    if code and 'CHANGELOG.md' not in files:
-        warnings.append('code/CI/dependencies changed but CHANGELOG.md (New Version) did not')
+    if code and not any(f.startswith('changelog.d/') for f in files):
+        warnings.append('code/CI/dependencies changed but changelog.d/ has no new entry')
     if any(f.startswith(f'{INTEGRATION}/energy/plugins/') for f in files) and 'docs/PLUGINS.md' not in files:
         warnings.append('plugins changed: check docs/PLUGINS.md and translations')
     if any(f.startswith('.github/workflows/') for f in files):

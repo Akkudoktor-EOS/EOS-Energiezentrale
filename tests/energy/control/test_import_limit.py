@@ -12,7 +12,7 @@ from custom_components.eos_energiezentrale.energy.control.storage_power import S
 from custom_components.eos_energiezentrale.energy.model.domain import (
     GRID_CHARGE_HOLD_S, GRID_CHARGE_STEP_W, Instruction, battery_command, plan_series, within_import_limit,
 )
-from custom_components.eos_energiezentrale.energy.sdk import BatteryReading
+from custom_components.eos_energiezentrale.energy.sdk import BatteryReading, GridChargeUnavailable
 from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryCommand, WallboxDriver
 from helpers.common import NOW, instruction
 from helpers.controller import case as plain_case, export_positive_meter, reading  # noqa: F401 (fixture)
@@ -103,8 +103,10 @@ def test_the_hold_time_delays_a_start_but_never_a_cut():
     assert within_import_limit(plan, 17250, 12000, 0, 0, current=0, changed_s=60) == BatteryCommand('limits')
 
 
-def simulated_changes_per_hour(seed, amplitude, hours=4, interval_s=20):
-    """Planned 5 kW, 4.8 kW left below the limit, house load varies uniformly by ``amplitude``."""
+def simulated_changes_per_hour(seed, amplitude, hours=4, interval_s=5):
+    """Planned 5 kW, 4.8 kW left below the limit, house load varies uniformly by ``amplitude``.
+
+    The storage is controlled in every cycle; only the wallbox waits for the regulation interval."""
     random, plan, limit = Random(seed), BatteryCommand('grid_charge', 5000), 10000
     current, changed_at, changes = 0, None, 0
     for cycle in range(hours * 3600 // interval_s):
@@ -120,8 +122,8 @@ def simulated_changes_per_hour(seed, amplitude, hours=4, interval_s=20):
 
 @pytest.mark.parametrize('amplitude', [300, 800])
 def test_fluctuating_house_load_changes_grid_charging_only_a_few_times_per_hour(amplitude):
-    # Without the hold time about 45 (±300 W) and 110 (±800 W) changes per hour.
-    assert max(simulated_changes_per_hour(seed, amplitude) for seed in range(5)) <= 30
+    # Without the hold time about 195 (±300 W) and 450 (±800 W) changes per hour.
+    assert max(simulated_changes_per_hour(seed, amplitude) for seed in range(5)) <= 40
 
 
 def test_other_commands_do_not_depend_on_the_import_limit():
@@ -145,7 +147,7 @@ def test_the_controller_keeps_storage_charging_within_the_import_limit(case):
     case.app.set_armed(True)
     assert storage_cycle(case, 0, 16000) == BatteryCommand('grid_charge', 1200)
     # A load switched on meanwhile takes its power from the same limit.
-    assert storage_cycle(case, 20, 18500, charge=1200) == BatteryCommand('limits')
+    assert storage_cycle(case, 20, 18500, charge=1200) == BatteryCommand('block_discharge', 4760)
 
 
 @NO_HOLD
@@ -236,7 +238,7 @@ def test_storage_charging_leaves_room_for_an_appliance_about_to_start(case):
 def test_an_appliance_started_on_pv_surplus_takes_it_from_the_others(case):
     case.app.appliance_reserve_w = 20000
     command = case.app.limit_import(BatteryCommand('grid_charge', 4000), -2000, 0, 0, 0, NOW)
-    assert command == BatteryCommand('limits')
+    assert command == BatteryCommand('block_discharge', 4760)
     assert case.app.held_charge_unsafe(-2000) is False
     case.app.storage_power.charge_w = 4000
     assert case.app.held_charge_unsafe(-2000) is True
@@ -304,7 +306,7 @@ def test_a_storage_reading_from_before_a_reduction_frees_no_import():
 def test_storage_power_is_free_again_with_a_new_reading_of_the_storage(case, sample, expected):
     case.app.set_armed(True)
     storage_cycle(case, 0, 16000)
-    assert storage_cycle(case, 20, 18500, charge=1200) == BatteryCommand('limits')
+    assert storage_cycle(case, 20, 18500, charge=1200) == BatteryCommand('block_discharge', 4760)
     # Still reported from before the stop, the storage power frees no import.
     command = storage_cycle(case, 60, 16000, charge=3000, sample=NOW + timedelta(seconds=sample))
     assert command == expected
@@ -543,6 +545,34 @@ def test_the_controller_keeps_the_peak_shaving_threshold(case):
     assert native_cycle(case, 5, 1000, charge=2000, **shaving).charge_w == 2000
 
 
+@pytest.mark.parametrize('threshold, reserve, expected', [
+    (None, 0, 17250), (3000, 0, 3000), (20000, 0, 17250), (None, 1500, 15750), (3000, 500, 2500),
+])
+def test_a_grid_charge_carries_the_import_it_may_use_whatever_the_load(case, threshold, reserve, expected):
+    case.battery.driver.uses_dispatch_context = True
+    case.app.set_armed(True)
+    case.app.appliance_reserve_w = reserve
+    values = {} if threshold is None else {'peak_shaving_threshold_w': threshold}
+    targets = {native_cycle(case, seconds, grid, **values).grid_target_w
+               for seconds, grid in ((0, 600), (20, 1000), (40, 800))}
+    assert targets == {expected}
+
+
+@pytest.mark.parametrize('mode', ['IDLE', 'NON_EXPORT', 'SELF_CONSUMPTION'])
+def test_only_a_grid_charge_carries_a_grid_target(case, mode):
+    case.battery.driver.uses_dispatch_context = True
+    case.app.set_armed(True)
+    assert native_cycle(case, 0, 1000, operation_mode_id=mode).grid_target_w is None
+
+
+def test_a_refused_grid_charge_is_held_without_the_grid_target(case):
+    case.battery.driver.uses_dispatch_context = True
+    case.app.set_armed(True)
+    case.battery.apply.side_effect = [GridChargeUnavailable('refused'), None]
+    command = native_cycle(case, 0, 1000)
+    assert (command.mode, command.grid_target_w) == ('block_discharge', None)
+
+
 class TestPeakShaving:
     """EOS names an import limit that the storage keeps in every mode, apart from a planned share.
 
@@ -601,7 +631,7 @@ def test_grid_charging_stays_within_the_inverter_power_eos_planned_with():
     planned = {**SETTINGS, 'eos_charge_w': 4000, 'eos_grid_charge_w': 1500}
     forced = order('FORCED_CHARGE', .75, native=True)
     assert battery_command(forced, 50, planned, False, 0, 0, 0).charge_w == 1500
-    assert battery_command(forced, 50, {**planned, 'eos_grid_charge_w': 0}, False, 0, 0, 0) == BatteryCommand('limits')
+    assert battery_command(forced, 50, {**planned, 'eos_grid_charge_w': 0}, False, 0, 0, 0) == BatteryCommand('block_discharge', 4760)
 
 
 def test_the_planned_powers_come_from_the_native_solution():
