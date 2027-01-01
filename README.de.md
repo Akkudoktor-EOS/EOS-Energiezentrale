@@ -48,6 +48,10 @@ verbinden. **Klicke danach noch einmal auf den Knopf.**
 Strompreis, zeigt eine Zusammenfassung, bevor sie etwas in EOS einträgt, und endet mit einem ersten Plan.
 Auf einem neuen EOS-Server kann er bis zu drei Minuten dauern.
 
+Wird EOS bereits unabhängig versorgt und geplant, wähle auf der Verbindungsseite stattdessen
+**EOS wird von außen versorgt und geplant**. Die Integration verbindet sich, ohne EOS zu ändern
+oder eine Planung zu starten; Geräte für die Anzeige kannst du danach hinzufügen.
+
 <details>
 <summary>Die Knöpfe funktionieren nicht?</summary>
 

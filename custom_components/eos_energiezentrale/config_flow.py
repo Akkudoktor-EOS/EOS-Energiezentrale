@@ -47,6 +47,13 @@ class OptionalWeatherSelector(selector.EntitySelector):
         return "" if value == "" else super().__call__(value)
 
 
+def planning_selector():
+    """The same translated planning choices in initial setup and connection options."""
+    return selector.SelectSelector(selector.SelectSelectorConfig(
+        options=list(EOS_PLANNINGS), translation_key=EOS_PLANNING_OPTION,
+        mode=selector.SelectSelectorMode.DROPDOWN))
+
+
 # Optional fields besides the sensors: a cleared one is missing in the answer of the form and means empty.
 CLEARABLE = ('weather_entity', 'backup_mode_entity', 'influx_url', 'influx_user', 'influx_password_env')
 
@@ -76,9 +83,7 @@ def schema_for(group, values, resources=None):
             field = selector.SelectSelector(selector.SelectSelectorConfig(
                 options=['allow', 'block'], translation_key=key, mode=selector.SelectSelectorMode.DROPDOWN))
         elif key == EOS_PLANNING_OPTION:
-            # Who plans in EOS; the labels are translated (selector.eos_planning).
-            field = selector.SelectSelector(selector.SelectSelectorConfig(
-                options=list(EOS_PLANNINGS), translation_key=EOS_PLANNING_OPTION, mode=selector.SelectSelectorMode.DROPDOWN))
+            field = planning_selector()
         elif key in {"language", "heat_load_scale"}:
             choices = {"language": list(LANGUAGES), "heat_load_scale": ["percent","factor"]}[key]
             field = selector.SelectSelector(selector.SelectSelectorConfig(options=choices))
@@ -275,15 +280,17 @@ class ConfigFlow(HouseCheckMixin, FirstSetupDevicesMixin, GuidedSetupMixin, conf
         errors = {}
         discovered = self.discovered_flows()
         health = None
+        planning = self.values[EOS_PLANNING_OPTION]
         if user_input is not None:
             url = str(user_input.get('eos_url', '')).strip().rstrip('/')
-            errors = await self.connect(url)
+            planning = user_input.get(EOS_PLANNING_OPTION, 'own')
+            errors = await self.connect(url, planning)
             if not errors:
                 found = next((flow for flow in discovered if same_url(flow['context'].get('configuration_url'), url)), None)
                 if found is not None:
                     # The discovered EOS: the entry gets its id, Home Assistant closes the discovery card.
                     await self.async_set_unique_id(found['context']['unique_id'], raise_on_progress=False)
-                return await self.after_address()
+                return await self.after_connection()
             shown = url
         elif discovered:
             # Already found via mDNS and checked there; no need to search the usual addresses.
@@ -291,9 +298,9 @@ class ConfigFlow(HouseCheckMixin, FirstSetupDevicesMixin, GuidedSetupMixin, conf
         else:
             # Only an address where EOS answers is filled in; otherwise the help text says what to enter.
             shown, health = await probe(self.hass)
-        return await self.address_form(shown, errors, health)
+        return await self.address_form(shown, errors, health, planning)
 
-    async def address_form(self, shown, errors, health=None):
+    async def address_form(self, shown, errors, health=None, planning='own'):
         """The address of EOS; the text says which EOS was found (version, running since when, already set up),
         and where to get EOS when none was."""
         from .flow.guided_setup import selector_label
@@ -309,7 +316,8 @@ class ConfigFlow(HouseCheckMixin, FirstSetupDevicesMixin, GuidedSetupMixin, conf
                                         which=which, configured=configured)},
                                     data_schema=vol.Schema({
             vol.Required('eos_url', description={'suggested_value': shown} if shown else {}): selector.TextSelector(
-                selector.TextSelectorConfig(type=selector.TextSelectorType.URL))}))
+                selector.TextSelectorConfig(type=selector.TextSelectorType.URL)),
+            vol.Required(EOS_PLANNING_OPTION, default=planning): planning_selector()}))
 
     async def found_text(self, url, health, language, label):
         """``(which, configured)`` texts of the EOS found at ``url``; the health answer of the search is reused,
@@ -330,11 +338,11 @@ class ConfigFlow(HouseCheckMixin, FirstSetupDevicesMixin, GuidedSetupMixin, conf
         return [flow for flow in self._async_in_progress(match_context={'source': config_entries.SOURCE_ZEROCONF})
                 if flow['context'].get('configuration_url') and flow['context'].get('unique_id')]
 
-    async def connect(self, url):
+    async def connect(self, url, planning='own'):
         """Errors of the EOS address ``url``; without errors it is taken for the setup."""
         errors = {}
         state = await self.hass.async_add_executor_job(eos_health, url, eos_timeout(self.values['eos_timeout_s']))
-        values = {**self.values, 'eos_url': url}
+        values = {**self.values, 'eos_url': url, EOS_PLANNING_OPTION: planning}
         if state is None:
             configuration_failure(self.hass, 'connection', OSError('EOS not reachable'))
             errors['base'] = 'cannot_connect'
@@ -377,14 +385,23 @@ class ConfigFlow(HouseCheckMixin, FirstSetupDevicesMixin, GuidedSetupMixin, conf
     async def async_step_zeroconf_confirm(self, user_input=None):
         """Ask before the setup starts; then it goes on as the manual setup, with the address known."""
         errors = {}
+        planning = self.values[EOS_PLANNING_OPTION]
         if user_input is not None:
             if self._async_current_entries(include_ignore=False):
                 return self.async_abort(reason='already_configured')
-            errors = await self.connect(self.discovered['url'])
+            planning = user_input.get(EOS_PLANNING_OPTION, 'own')
+            errors = await self.connect(self.discovered['url'], planning)
             if not errors:
-                return await self.after_address()
-        return self.async_show_form(step_id='zeroconf_confirm', last_step=False, data_schema=vol.Schema({}), errors=errors,
+                return await self.after_connection()
+        return self.async_show_form(step_id='zeroconf_confirm', last_step=False, data_schema=vol.Schema({
+            vol.Required(EOS_PLANNING_OPTION, default=planning): planning_selector()}), errors=errors,
                                     description_placeholders=dict(self.discovered))
+
+    async def after_connection(self):
+        """Connect an externally planned EOS without commissioning or starting a run."""
+        if self.values[EOS_PLANNING_OPTION] == 'external':
+            return await self.finish()
+        return await self.after_address()
 
     async def after_address(self):
         """The measurements of the house from the energy dashboard, without a page; else the page, if Home
@@ -511,8 +528,11 @@ class ConfigFlow(HouseCheckMixin, FirstSetupDevicesMixin, GuidedSetupMixin, conf
         for flow in self._async_in_progress(include_uninitialized=True,
                                             match_context={'source': config_entries.SOURCE_ZEROCONF}):
             self.hass.config_entries.flow.async_abort(flow['flow_id'])
+        data = self.global_values()
+        if self.answers is not None:
+            data[GUIDED_TARIFF] = self.stored_tariff()
         return self.async_create_entry(title='EOS Energiezentrale',
-                                       data={**self.global_values(), GUIDED_TARIFF: self.stored_tariff()},
+                                       data=data,
                                        subentries=self.subentries_data())
 
     @staticmethod

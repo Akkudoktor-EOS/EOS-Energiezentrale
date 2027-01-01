@@ -7,15 +7,19 @@
         "title": "Conectar EOS",
         "description": "EOS es el programa que calcula tu plan de energía. La Energiezentrale muestra el plan en Home Assistant y más adelante puede controlar la batería y el cargador según el plan.\n\n{found}",
         "data": {
-          "eos_url": "Dirección de EOS"
+          "eos_url": "Dirección de EOS",
+          "eos_planning": "Planificación en EOS"
         },
         "data_description": {
-          "eos_url": "La dirección en la que Home Assistant encuentra EOS, terminada en :8503."
+          "eos_url": "La dirección en la que Home Assistant encuentra EOS, terminada en :8503.",
+          "eos_planning": "Elige planificación externa si EOS ya recibe datos y se planifica de forma independiente. La Energiezentrale se conecta sin cambiar EOS ni iniciar una planificación. Puedes añadir dispositivos para visualizarlos después."
         }
       },
       "zeroconf_confirm": {
         "title": "EOS encontrado",
-        "description": "Home Assistant ha encontrado {name} (EOS {version}) en {url}. EOS es el programa que calcula tu plan de energía. Con **Siguiente** la Energiezentrale se conecta a él y empieza la configuración."
+        "description": "Home Assistant ha encontrado {name} (EOS {version}) en {url}. Elige quién proporciona datos a EOS e inicia la planificación.",
+        "data": {"eos_planning": "Planificación en EOS"},
+        "data_description": {"eos_planning": "Con planificación externa, la Energiezentrale se conecta sin cambiar EOS ni iniciar una planificación. Puedes añadir dispositivos para visualizarlos después."}
       },
       "house": {
         "title": "Mediciones de tu casa",

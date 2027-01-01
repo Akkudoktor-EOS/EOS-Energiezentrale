@@ -93,6 +93,9 @@ def test_the_option_is_validated_and_has_a_default():
 @pytest.mark.parametrize('name', ['strings.json', 'translations/de.json', 'translations/en.json', 'translations/es.json'])
 def test_the_option_and_the_new_reason_are_translated_everywhere(name):
     texts = json.loads((PACKAGE / name).read_text(encoding='utf-8'))
+    for step_name in ('user', 'zeroconf_confirm'):
+        step = texts['config']['step'][step_name]
+        assert step['data']['eos_planning'] and step['data_description']['eos_planning']
     step = texts['options']['step']['connection']
     assert step['data']['eos_planning'] and step['data_description']['eos_planning']
     assert set(texts['selector']['eos_planning']['options']) == {'own', 'external'}
