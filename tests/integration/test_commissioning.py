@@ -1,6 +1,7 @@
 """EOS commissioning from the panel: review first, only with control off, no plan of the old configuration."""
 from datetime import datetime, timedelta, timezone
 import json
+import threading
 from unittest.mock import Mock, patch
 
 from homeassistant.auth.models import TOKEN_TYPE_LONG_LIVED_ACCESS_TOKEN
@@ -210,6 +211,77 @@ class Commissioning(HomeAssistantCase):
             self.assertEqual(self.coordinator.eos_meters.due, float('-inf'))
             self.assertEqual((await self.check())['solar'], state)
         self.assertIsNone(self.issue())
+
+    async def test_leaving_the_meters_ends_the_notice_also_when_the_own_value_can_no_longer_be_sent(self):
+        await ir.async_load(self.hass, load_empty=True)
+        # EOS plans the heat pump, whose power is not measured: there is no house consumption without it.
+        self.configure(heat_entity='')
+        self.backend.current['devices']['heat_sources'] = {'heat': {'enabled': True}}
+        self.backend.current['measurement'] = {'load_emr_keys': ['energiezentrale-load-emr', 'node_red']}
+        self.assertEqual((await self.check())['load'], 'parallel')
+        self.assertTrue((await self.decide(load='leave'))['success'])
+        self.assertEqual(self.backend.current['measurement']['load_emr_keys'], ['node_red'])
+        self.assertEqual(self.shown()['load']['state'], 'other')
+        self.assertIsNone(self.issue())
+
+    async def test_a_check_that_read_before_a_decision_does_not_bring_the_notice_back(self):
+        await ir.async_load(self.hass, load_empty=True)
+        own = self.coordinator.energy_slices.own_keys()['solar']
+        self.backend.current['measurement'] = {'pv_production_emr_keys': [own, 'barn']}
+        self.assertEqual((await self.check())['solar'], 'parallel')
+        setup, meters = self.coordinator.commissioning.setup, self.coordinator.eos_meters
+        real_read, real_change, read, decided = setup.read_meters, meters.change, threading.Event(), threading.Event()
+
+        def slow(own_meters):
+            # The check has its answer from EOS, but its thread only goes on after the decision.
+            states = real_read(own_meters)
+            read.set()
+            decided.wait(10)
+            return states
+
+        def change(choices):
+            try:
+                return real_change(choices)
+            finally:
+                decided.set()
+        with patch.object(setup, 'read_meters', side_effect=slow), patch.object(meters, 'change', side_effect=change):
+            meters.due = float('-inf')
+            meters.schedule()
+            await self.hass.async_add_executor_job(read.wait, 10)
+            answer = await self.decide(solar='keep')
+            await meters.task
+        self.assertTrue(answer['success'], answer)
+        self.assertEqual(self.shown()['solar']['state'], 'other')
+        self.assertIsNone(self.issue())
+        # The next cycle checks anew instead of waiting a quarter of an hour.
+        self.assertEqual(meters.due, float('-inf'))
+
+    async def test_a_named_load_meter_that_went_away_is_no_longer_measured(self):
+        start = datetime(2026, 11, 18, 17, 0, tzinfo=timezone.utc)
+        self.configure(load_energy_entity='sensor.house_only')
+        service = self.coordinator.energy_slices
+
+        def read(second, kwh):
+            stamp = (start + timedelta(seconds=second)).isoformat()
+            self.app.energy_inputs = {'time': stamp, 'readings': {'solar': [0, stamp], 'grid': [500, stamp]}, 'counters': {},
+                                      'expected': ['solar', 'grid'], 'load_meter': kwh}
+            service.observe(None)
+        self.backend.current['measurement'] = {'load_emr_keys': ['node_red']}
+        await self.hass.async_add_executor_job(read, 0, 5000.)
+        await self.hass.async_add_executor_job(read, 300, None)
+        key = service.own_keys()['load']
+        # A short pause changes nothing.
+        self.assertIn('load', service.measured())
+        self.assertEqual(service.meters()[key], (start, 5000.))
+        await self.check()
+        self.assertTrue(self.shown()['load']['available'])
+        for second in range(900, 7200, 600):
+            await self.hass.async_add_executor_job(read, second, None)
+        await self.coordinator.publish_snapshot()
+        self.assertFalse(self.shown()['load']['available'])
+        self.assertNotIn(key, service.meters())
+        self.assertFalse((await self.decide(load='send'))['success'])
+        self.assertEqual(self.backend.current['measurement']['load_emr_keys'], ['node_red'])
 
     async def test_the_notice_ends_with_the_check(self):
         await ir.async_load(self.hass, load_empty=True)

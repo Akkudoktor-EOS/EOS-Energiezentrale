@@ -60,6 +60,21 @@ def test_leaving_meters_side_by_side_renews_a_former_own_key():
         assert meter_patch(configuration, OWN, {'load': LEAVE}) == {}
 
 
+def test_the_lists_of_an_adapter_that_is_off_are_left_alone():
+    # Nothing reads them, so nothing can enter them again; they are the user's.
+    off = eos([], ['sensor.house'], adapter=False)
+    assert meter_patch(off, OWN, {'load': SEND}) == {'measurement': {'load_emr_keys': [LOAD]}}
+    assert meter_patch(eos([LOAD], ['sensor.house'], adapter=False), OWN, {'load': SEND}) == {}
+
+
+def test_a_former_key_nothing_fills_any_more_goes_when_the_meters_are_left():
+    own = OwnMeters(meter_keys(heat_measured=False), frozenset({'load'}))
+    planned = eos([LOAD, 'node_red'], **HEAT)
+    assert meter_states(planned, own)['load']['state'] == 'parallel'
+    assert meter_patch(planned, own, {'load': LEAVE}) == {'measurement': {'load_emr_keys': ['node_red']}}
+    assert meter_states(eos(['node_red'], **HEAT), own)['load']['state'] == 'other'
+
+
 def test_a_value_that_is_not_measured_cannot_replace_a_meter():
     silent = OwnMeters(OWN.keys, frozenset({'solar'}))
     for configuration, refused in ((eos(['node_red']), ['load']), (eos([LOAD, 'node_red']), ['load']),

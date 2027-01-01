@@ -684,7 +684,7 @@ def configured(backend, name):
 def test_a_fresh_eos_gets_every_energy_from_the_energiezentrale_and_no_adapter(setup_backend):
     setup, backend = setup_backend
     loaded = setup.load(HARDWARE, LOCATION, OWN)
-    assert {row['state'] for row in loaded['meters'].values()} == {'missing'} and set(loaded['draft']['meter_sources'].values()) == {SEND}
+    assert {row['state'] for row in loaded['meters'].values()} == {'missing'} and loaded['draft']['meter_sources'] == {}
     assert setup.apply(setup.preview(draft(setup), HARDWARE, OWN)['token'], HARDWARE)['ok']
     assert backend.current['adapter']['provider'] == []
     assert backend.current['measurement'] == {
@@ -780,6 +780,32 @@ def test_a_value_the_energiezentrale_does_not_measure_replaces_no_meter(setup_ba
     assert not any(method == 'PUT' for method, _, _ in backend.calls)
     # A former own key is renewed all the same: no other meter is lost by it.
     assert setup.change_meters(silent, {'solar': SEND})['solar']['state'] == 'own'
+
+
+def test_a_meter_that_appears_after_loading_is_not_removed_by_the_review(setup_backend):
+    setup, backend = setup_backend
+    loaded = setup.load(HARDWARE, LOCATION, OWN)['draft']
+    # Nothing is asked about an energy EOS has no meter for, so the draft holds no answer for it.
+    assert loaded['meter_sources'] == {}
+    backend.current['measurement'] = {'load_emr_keys': ['node_red']}
+    setup.apply(setup.preview(loaded, HARDWARE, OWN)['token'], HARDWARE)
+    assert configured(backend, 'load') == ['node_red'] and configured(backend, 'pv_production') == [KEYS['solar']]
+
+
+def test_a_renewed_key_whose_save_failed_is_saved_by_leaving_the_meters_again(setup_backend):
+    setup, backend = setup_backend
+    backend.current['measurement'] = {'load_emr_keys': [KEYS['load'] + '-2', 'node_red']}
+    backend.fail_save = True
+    with pytest.raises(BackendError):
+        setup.change_meters(OWN, {'load': LEAVE})
+    assert configured(backend, 'load') == [KEYS['load'], 'node_red'] and not backend.saved
+    backend.fail_save = False
+    setup.change_meters(OWN, {'load': LEAVE})
+    assert backend.saved
+    # Saved once: leaving them again writes nothing.
+    backend.calls.clear()
+    setup.change_meters(OWN, {'load': LEAVE})
+    assert not any(method == 'PUT' for method, _, _ in backend.calls)
 
 
 def test_a_setup_tells_which_meters_the_user_left_side_by_side(setup_backend):

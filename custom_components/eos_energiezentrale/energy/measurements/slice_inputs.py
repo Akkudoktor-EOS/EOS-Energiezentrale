@@ -27,7 +27,7 @@ def slice_inputs(live, times, states, options, now, samples=None, plugin_counter
     wins over the counter of a device (``plugin_counters``: name -> (source, Measurement or None)),
     also while it is unavailable. ``counter_sources`` names where each counter comes from. ``load_meter`` is the
     meter of the user for the load, no source of the balance: it is only handed on to EOS. ``unread_car_w``: what
-    the cars draw although a wallbox does not answer, because that one is not in use.
+    the cars draw although a wallbox has no reading, because that one is not in use or switched off.
     """
     car, heat = options.get('wallbox_type') != 'none', bool(options.get('heat_entity'))
     stamps = {**times, **{key: value for key, value in (samples or {}).items() if value is not None}}
@@ -35,9 +35,12 @@ def slice_inputs(live, times, states, options, now, samples=None, plugin_counter
     values['house_total'] = number(live.get('house_total_measured'))
     if not car:
         values['car'] = None
-    elif unread_car_w is not None and values['car'] is None:
-        values['car'] = unread_car_w
-        if not unread_car_w:
+    elif unread_car_w is not None:
+        unknown = values['car'] is None
+        if unknown:
+            values['car'] = unread_car_w
+        if not unread_car_w and (unknown or not _time(stamps.get('car'))):
+            # Nothing reports that nothing flows: that is known as of this poll. A reading keeps its own time.
             stamps['car'] = now
     if not heat:
         values['heat'] = None

@@ -101,7 +101,7 @@ def unsendable(states, choices):
 def meter_patch(configuration, own, choices):
     """The changes of the EOS configuration for ``choices`` ({energy: SEND, KEEP or LEAVE}), {} without any."""
     states = meter_states(configuration, own)
-    measured, (adapter, _) = configuration.get('measurement') or {}, _adapter(configuration)
+    measured, (adapter, reading) = configuration.get('measurement') or {}, _adapter(configuration)
     keys, entities = {}, {}
     for name, choice in choices.items():
         row, setting = states[name], SETTINGS[name]
@@ -110,15 +110,16 @@ def meter_patch(configuration, own, choices):
         if choice == SEND:
             # Without its key (the heat pump EOS plans is not measured) the Energiezentrale only takes back its own.
             wanted = [row['key']] if row['key'] else row['others']
-            if row['key'] and _names(adapter.get(setting + '_entity_ids')):
-                # Otherwise the adapter of EOS would enter them again.
+            if row['key'] and reading and _names(adapter.get(setting + '_entity_ids')):
+                # Otherwise the adapter of EOS would enter them again. One that is off enters nothing.
                 entities[setting + '_entity_ids'] = []
         elif choice == KEEP and row['others']:
             wanted = others
-        elif choice == LEAVE and row['key'] and row['others'] and listed != others and [
+        elif choice == LEAVE and row['others'] and listed != others and [
                 key for key in listed if key.startswith(PREFIX)] != [row['key']]:
-            # Side by side stays, with the key the Energiezentrale sends now instead of a former one.
-            wanted = [row['key'], *others]
+            # Side by side stays, with the key the Energiezentrale sends now instead of a former one. Without one
+            # (the heat pump EOS plans is not measured) the former key only goes: nothing fills it any more.
+            wanted = [*([row['key']] if row['key'] else []), *others]
         else:
             continue
         if wanted != listed:

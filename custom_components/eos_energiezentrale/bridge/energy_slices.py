@@ -12,10 +12,11 @@ import logging
 from time import monotonic
 
 from ..energy.adapters.storage import save_json
+from ..energy.control.devices import device_rows
 from ..energy.control.drivers import BATTERY_DRIVERS, INVERTER_DRIVERS, WALLBOX_DRIVERS
 from ..energy.eos.meters import meter_keys
 from ..energy.measurements.scopes import Editions, scopes
-from ..energy.measurements.slices import COUNTERS, POWER, QUANTITIES, SLICE_S, EnergySlices, EnergyTotals, HourTotals
+from ..energy.measurements.slices import BRIDGE_S, COUNTERS, POWER, QUANTITIES, SLICE_S, EnergySlices, EnergyTotals, HourTotals
 from ..energy.sdk.values import instant
 from .counter_meters import registered_editions
 
@@ -40,6 +41,17 @@ def plugin_defaults(plugin):
             if plugin in registry for field in registry[plugin].configuration}
 
 
+def site_scopes(options):
+    """The fingerprints of the totals (``scopes``). A single storage from before the device list is told as the
+    device it becomes when its form is saved, so that saving it is no other meter."""
+    if options.get('devices') in (None, 'null') and options.get('battery_type', 'none') != 'none':
+        try:
+            options = {**options, 'devices': device_rows(options)}
+        except (KeyError, ValueError, TypeError):
+            pass
+    return scopes(options, plugin_defaults)
+
+
 def site_options(app):
     """The options of the whole site; with several vehicles those of the controller name only its own one."""
     found = getattr(app, 'global_options', None)
@@ -58,6 +70,7 @@ class EnergySliceService:
         self.editions = Editions()
         self.registered = registered_editions(getattr(coordinator, 'hass', None), getattr(coordinator, 'entry', None))
         self.load_meter = None  # (time, kWh) of the meter the user named for the load
+        self.polled = None  # time of the last poll with readings
         self.saved_at = None
         self.dirty = False
         self.summary = None
@@ -71,7 +84,7 @@ class EnergySliceService:
         if self.recorder is not None:
             return
         self.restore()
-        changed = self.editions.follow(scopes(site_options(self.coordinator.app), plugin_defaults), self.registered)
+        changed = self.editions.follow(site_scopes(site_options(self.coordinator.app)), self.registered)
         if changed:
             self.energy.restart(changed)
             self.dirty = True
@@ -139,6 +152,7 @@ class EnergySliceService:
             pass
         else:
             self.load_meter = (now, reading)
+        self.polled = now
         settled = self.recorder.observe(now, timed(inputs['readings'], POWER), timed(inputs['counters'], COUNTERS),
                                         inputs['expected'])
         for row in settled:
@@ -170,15 +184,19 @@ class EnergySliceService:
         if site_options(self.coordinator.app).get('load_energy_entity'):
             # The meter of the user counts the load, never the computed one under its key.
             result.pop(keys['load'], None)
-            if self.load_meter is not None:
+            if self.load_meter_read():
                 result[keys['load']] = self.load_meter
         return result
+
+    def load_meter_read(self):
+        """Whether the meter of the user for the load has a reading that is not older than a gap the slices join."""
+        return self.load_meter is not None and (self.polled - self.load_meter[0]).total_seconds() <= BRIDGE_S
 
     def measured(self):
         """The energies there is a value for at the moment."""
         found = set(self.totals())
         if site_options(self.coordinator.app).get('load_energy_entity'):
-            found = found - {'load', 'house'} | ({'load', 'house'} if self.load_meter is not None else set())
+            found = found - {'load', 'house'} | ({'load', 'house'} if self.load_meter_read() else set())
         return frozenset(found)
 
     def edition(self, name):

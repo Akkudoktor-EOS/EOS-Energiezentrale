@@ -457,8 +457,8 @@ class FleetController(Controller):
         self.device_counters={**site_values(self.battery_driver,battery),
             'vehicles':{identity:counter_values(plugin_counters(app.config.wallbox,boxes[identity])).get('car')
                         for identity,app,_ in self.controllers}}
-        # With only unused mobile wallboxes silent, the cars at the others still draw their measured power.
-        silent_idle=all(actual[identity] is not None or app.car_idle(actual[identity]) for identity,app,_ in self.controllers)
+        # With only unused mobile wallboxes or switched-off sockets silent, the cars at the others still draw their measured power.
+        silent_idle=all(actual[identity] is not None or app.car_unread(boxes[identity]) for identity,app,_ in self.controllers)
         unread=sum(value for value in actual.values() if value is not None) if silent_idle else None
         # The sum of the wallboxes is as old as its oldest reading.
         self.energy_inputs=slice_inputs(self.live,times,rows,{**opts,'car_energy_entity':''},now,{

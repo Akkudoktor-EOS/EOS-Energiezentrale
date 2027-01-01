@@ -45,6 +45,7 @@ class EOSMeters:
         self.task = None
         self.due = float('-inf')
         self.failed = False
+        self.revision = 0  # Rises with every write to EOS: what a check read before it is out of date.
 
     @property
     def path(self):
@@ -99,9 +100,12 @@ class EOSMeters:
     async def check(self):
         coordinator = self.coordinator
         setup = coordinator.commissioning.setup
+        revision = self.revision
+
         def read():
             states = setup.read_meters(self.own())
-            self.remember(states)
+            if revision == self.revision:
+                self.remember(states)
             return states
         try:
             states = await coordinator.hass.async_add_executor_job(read)
@@ -112,6 +116,10 @@ class EOSMeters:
             self.failed, self.due = True, monotonic() + RETRY_S
             return
         self.failed = False
+        if revision != self.revision:
+            # A setup or the user changed the meters meanwhile: what was read is the past.
+            self.due = float('-inf')
+            return
         if not coordinator.closing:
             self.apply(states)
             await coordinator.publish_snapshot()
@@ -148,6 +156,7 @@ class EOSMeters:
     def applied(self, states, left):
         """Executor only: a setup wrote EOS. Its answers are remembered, and the next cycle checks anew."""
         self.due = float('-inf')
+        self.revision += 1
         try:
             self.remember(states, left)
         except OSError as error:
@@ -161,6 +170,7 @@ class EOSMeters:
         if not choices:
             rejected('invalid_type', 'meter_sources')
         states = setup.change_meters(self.own(), choices)
+        self.revision += 1
         if self.remember(states, [name for name, choice in choices.items() if choice == LEAVE]):
             states = setup.read_meters(self.own())
         return states

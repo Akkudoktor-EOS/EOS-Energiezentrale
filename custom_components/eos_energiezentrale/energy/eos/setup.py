@@ -336,6 +336,7 @@ class EOSSetup:
     def __init__(self, eos):
         self.eos = eos
         self.pending = None
+        self.meters_unsaved = False  # EOS took a choice for the meters, but did not confirm saving it.
         self.bound = []  # The counter sensors EOS reads since the last successful apply.
 
     def get(self, path):
@@ -454,8 +455,10 @@ class EOSSetup:
                 **planning_values(current),
             }
             states = meter_states(current, meters)
-            # Two meters side by side need an answer: no choice is made for the user.
-            draft['meter_sources'] = {name: default_choice(row) for name, row in states.items() if row['state'] != 'parallel'}
+            # Only the energies EOS gets from elsewhere are asked about, and two meters side by side need an answer:
+            # no choice is made for the user. Everything else is decided when it is written, as EOS is then.
+            draft['meter_sources'] = {name: default_choice(row) for name, row in states.items()
+                                      if row['others'] and row['state'] != 'parallel'}
             if self.supported(CALIBRATION, schema, api):
                 draft['pv_calibration'] = (current.get('pvforecast', {}).get('akkudoktor') or {}).get('calibration_enabled') is True
             access = self.access(current, schema, api)
@@ -760,9 +763,10 @@ class EOSSetup:
                 rejected('invalid_type', 'meter_sources')
             patch = meter_patch(current, own, choices)
             if not patch:
-                if any(choice != LEAVE for choice in choices.values()):
+                if self.meters_unsaved or any(choice != LEAVE for choice in choices.values()):
                     # EOS may hold the choice of a try whose save failed: only the file makes it last.
                     self.save({})
+                    self.meters_unsaved = False
                 return meter_states(current, own)
             api, schema = self.schema()
             checked_schema(patch, schema, api)
@@ -772,7 +776,9 @@ class EOSSetup:
             returned = self.configuration()
             if not contains(returned, patch):
                 rejected('settings_unconfirmed', 'meter_sources')
+            self.meters_unsaved = True
             self.save(patch)
+            self.meters_unsaved = False
             return meter_states(returned, own)
 
     def save(self, patch):

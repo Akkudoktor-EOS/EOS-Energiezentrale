@@ -73,6 +73,9 @@ def test_a_wallbox_that_is_not_in_use_draws_nothing_and_a_silent_one_stays_unkno
     found = slice_inputs(live, TIMES, {}, DEFAULTS, NOW, {'car': EARLIER}, unread_car_w=3700.)
     assert found['readings']['car'] == [3700, EARLIER.isoformat()]
     assert slice_inputs(LIVE, TIMES, {}, DEFAULTS, NOW, unread_car_w=0.)['readings']['car'] == [0, EARLIER.isoformat()]
+    # A socket that is switched off counts as 0 W and has nothing that reports it.
+    off = slice_inputs({**LIVE, 'car': 0.}, {**TIMES, 'car': None}, {}, DEFAULTS, NOW, unread_car_w=0.)
+    assert off['readings']['car'] == [0, NOW.isoformat()]
 
 
 def test_the_load_meter_of_the_user_is_handed_on_but_no_source_of_the_balance():

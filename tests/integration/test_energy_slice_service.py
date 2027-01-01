@@ -1,6 +1,7 @@
 """Energy on time slices next to the ledger: poll, restart, damaged state and the comparison."""
 from datetime import datetime, timedelta, timezone
 import json
+import sqlite3
 from unittest.mock import patch
 
 from custom_components.eos_energiezentrale import sensor
@@ -156,6 +157,19 @@ class EnergySliceServiceTest(HomeAssistantCase):
         with self.assertRaises(TimeoutError):
             await coordinator.async_stop()
         self.assertEqual(self.saved()['slices']['polled'], START + 10)
+
+    async def test_the_totals_stay_when_only_the_comparison_with_the_ledger_fails(self):
+        from custom_components.eos_energiezentrale.energy.accounting.ledger import Accounting
+        coordinator, app = self.controller()
+        seen = []
+        with patch.object(Accounting, 'hour_totals', side_effect=sqlite3.OperationalError('database is locked')):
+            # Across a full hour, so that there is something to compare with the ledger.
+            for second in range(3400, 3900, 5):
+                app.energy_inputs = inputs(second)
+                seen.append((await self.poll(coordinator))['energy_totals'])
+        # The first minutes have no final slice yet; after that every poll has the totals.
+        self.assertTrue(seen[40])
+        self.assertEqual([index for index, totals in enumerate(seen) if not totals and index > 40], [])
 
     async def test_a_state_file_that_is_no_text_is_set_aside_too(self):
         (self.directory / energy_slices.FILE).write_bytes(b'{"slices": \xff\xfe}')
