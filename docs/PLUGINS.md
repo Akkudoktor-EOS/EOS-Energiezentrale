@@ -961,7 +961,8 @@ entsperrt wurde.
   bleiben.
 - Folgt der Akku nicht, wiederholt das Plugin den Befehl nach 15 s. Weicht die gemessene Leistung 90 s lang um mehr als 300 W (bei
   großen Vorgaben 10 %) nach oben oder in die falsche Richtung ab und zeigt das Gerät den Befehl an, beendet das Plugin die
-  Fernsteuerung und die Steuerung schaltet sich ab (`battery_not_following`). Weniger Leistung als erlaubt ist kein Fehler.
+  Fernsteuerung und die Steuerung schaltet sich ab (`battery_not_following`). Solange die Leistung sinkt (um je 500 W),
+  wartet das Plugin weiter. Weniger Leistung als erlaubt ist kein Fehler.
 - Nimmt der Akku gerade gar nichts an, etwa bei Kälte (größter Ladestrom 0 A, unter 95 % Ladestand), beginnt das Plugin kein
   Netzladen; es lädt, sobald er wieder etwas annimmt. Lädt der Akku beim Netzladen 180 s lang nicht (unter 95 % Ladestand) oder
   nimmt das Gerät den Modus nicht an, sperrt die Steuerung stattdessen das Entladen; nach 15 Minuten versucht es das Plugin
