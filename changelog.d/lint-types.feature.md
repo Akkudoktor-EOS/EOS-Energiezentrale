@@ -1,0 +1,1 @@
+CI, statische Prüfungen: Ein neuer Pflichtjob prüft die Integration mit Ruff (`ruff` 0.17.8) auf wahrscheinliche Fehler, blockierende Aufrufe in async-Funktionen und Zeitangaben ohne Zeitzone sowie mit mypy (`mypy` 2.5.0) auf Typfehler. Die gemeldeten Stellen sind bereinigt; das Verhalten der Integration bleibt gleich.
