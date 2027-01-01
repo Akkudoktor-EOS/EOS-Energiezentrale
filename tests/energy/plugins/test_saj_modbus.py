@@ -1720,6 +1720,44 @@ def test_a_charge_that_was_too_strong_can_be_ended_at_once():
         assert server.battery == 0
 
 
+# Seen on an inverter of another maker: the battery power comes down by 8 W/s.
+SLOW = pytest.mark.parametrize('before,command,start,rest', [
+    (FREE, BatteryCommand('limits', 1000, 1000), 5000, 1000), (FREE, BatteryCommand('limits', 1000, 1000), -5000, 1000),
+    (BatteryCommand('grid_charge', 5000), BatteryCommand('grid_charge', 1000), 5000, 1000),
+    (BatteryCommand('grid_charge', 5000), HOLD, 5000, 0)],
+    ids=['charge_limit', 'discharge_limit', 'lower_grid_charge', 'end_of_grid_charge'])
+
+
+@SLOW
+def test_a_battery_that_comes_down_slowly_follows_the_command(before, command, start, rest):
+    with controlled(solar=0) as (driver, server, advance):
+        for order in (before, command):
+            driver.apply(order, {})
+        for seconds in range(0, 900, 10):
+            server.forced = max(5000 - 8 * seconds, rest) * (1 if start > 0 else -1)
+            advance(10)
+            driver.apply(command, {})
+
+
+@SLOW
+@pytest.mark.parametrize('slow', [-5, 0, 1])
+def test_a_battery_that_hardly_comes_down_ignores_the_command(before, command, start, rest, slow):
+    with controlled(solar=0) as (driver, server, advance):
+        for order in (before, command):
+            driver.apply(order, {})
+        with pytest.raises((ModbusError, GridChargeUnavailable)) as failure:
+            for seconds in range(0, 900, 10):
+                # Up and down by more than it falls.
+                watts = 5000 - slow * seconds + (200 if seconds % 20 else -200)
+                server.forced = watts if start > 0 else -watts
+                advance(10)
+                driver.apply(command, {})
+        # Control goes on without a charge that the battery does not follow.
+        assert isinstance(failure.value, GridChargeUnavailable) == (command.mode == 'grid_charge')
+        assert command.mode == 'grid_charge' or failure.value.reason == 'readback_mismatch'
+        assert seconds <= EFFECT_S + 20
+
+
 def test_a_missing_reading_does_not_start_the_time_beyond_a_limit_anew():
     with controlled(solar=0, house=3000) as (driver, server, advance):
         driver.apply(HOLD, {})

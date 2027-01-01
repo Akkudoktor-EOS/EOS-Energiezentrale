@@ -603,7 +603,7 @@ class SajModbus(BatteryDriver):
             idle=not follows and not excess and (
                 watts<=-IDLE_W or (sample.soc or 0)<highest-FULL_SOC and not self.connection.takes_none())
             self.idle_since=(self.idle_since or monotonic()) if idle else None
-            return self.limits.watch(excess)
+            return self.limits.watch(excess,watts)
         self.idle_since=None
         def beyond(address,watts):
             limit=self.limits.limit(address)
@@ -611,7 +611,8 @@ class SajModbus(BatteryDriver):
         refills=(sample.soc or 0)<=lowest+RESERVE_SOC
         # In self-consumption no charge comes from the grid: with one, that of this plugin has not ended.
         goes_on=self.limits.ending() and min(watts,sample.values.get('grid') or 0)>EFFECT_MARGIN_W
-        self.limits.watch(beyond(MAX_DISCHARGE,-watts) or not refills and (goes_on or beyond(MAX_CHARGE,watts)))
+        self.limits.watch(beyond(MAX_DISCHARGE,-watts) or not refills and (goes_on or beyond(MAX_CHARGE,watts)),
+                          watts)
 
     def _command(self,want):
         """Write what ``want(own)`` says to an inverter that may be commanded."""
