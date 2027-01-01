@@ -89,13 +89,18 @@ def fragment_entry(name, text):
     return CATEGORIES[match[1]], '\n'.join(['- '+lines[0], *('  '+line if line else '' for line in lines[1:])])
 
 
+def _is_entry(name):
+    """README.md only explains the folder; hidden files come from the system (``.DS_Store``)."""
+    return name != 'README.md' and not name.startswith('.')
+
+
 def read_fragments(root):
-    """Fragments of a checkout {file name: text}; README.md only explains the folder."""
+    """Fragments of a checkout {file name: text}."""
     folder = Path(root)/FRAGMENTS
     if not folder.is_dir():
         return {}
     return {path.name: path.read_text(encoding='utf-8') for path in sorted(folder.iterdir())
-            if path.name != 'README.md'}
+            if _is_entry(path.name)}
 
 
 def fragments_at(github, ref):
@@ -104,7 +109,7 @@ def fragments_at(github, ref):
     if not isinstance(listed, list) or len(listed) >= 1000:
         raise ValueError('GitHub did not return the complete list of changelog fragments')
     return {row['name']: file_at(github, ref, FRAGMENTS+'/'+row['name']) for row in listed
-            if row['name'] != 'README.md'}
+            if _is_entry(row['name'])}
 
 
 def with_fragments(draft, fragments):

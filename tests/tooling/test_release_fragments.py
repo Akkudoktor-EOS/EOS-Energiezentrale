@@ -124,6 +124,15 @@ def test_an_invalid_fragment_stops_the_metadata_check(project, name, text, messa
         release.release_metadata(project)
 
 
+def test_a_hidden_file_of_the_system_is_no_entry(project):
+    github = Repository()
+    add(project, github, item__fix='Ein Fix.')
+    (project/release.FRAGMENTS/'.DS_Store').write_bytes(b'\x00\x80')
+    github.files[SOURCE, release.FRAGMENTS+'/.DS_Store'] = 'x'
+    assert list(release.read_fragments(project)) == ['item.fix.md']
+    release.publish_build(github, plan(project, github))
+
+
 def test_an_incomplete_fragment_list_stops_the_publication():
     class Truncated(Repository):
         def request(self, path, method='GET', data=None):
