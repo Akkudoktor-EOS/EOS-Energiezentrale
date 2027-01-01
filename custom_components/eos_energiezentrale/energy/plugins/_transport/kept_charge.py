@@ -10,6 +10,7 @@ carrying it out, and show an earlier value for a while. So:
 from dataclasses import replace
 from math import inf
 from time import monotonic
+from typing import Any
 
 from .kept_settings import REPEATS, STABLE_S, KeptSettings, Setting
 
@@ -21,11 +22,13 @@ LOOKS = 5
 
 class ChargeSettings(KeptSettings):
     #: The register that starts and ends a charge, and its value for one.
-    SWITCH = CHARGING = None
+    SWITCH: Any = None
+    CHARGING: Any = None
     #: Every register that only a charge changes, and the one of the charging limit.
-    CHARGES, LIMIT = (), None
+    CHARGES: tuple[Any, ...] = ()
+    LIMIT: Any = None
     #: Registers of the charging power whose smaller amount is a lower power.
-    POWERS = ()
+    POWERS: tuple[Any, ...] = ()
 
     def __init__(self, driver, connection):
         super().__init__(driver, connection)
