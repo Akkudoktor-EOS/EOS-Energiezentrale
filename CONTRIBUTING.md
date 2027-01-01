@@ -8,16 +8,12 @@ Mit einem Beitrag bestätigst du, dass du die erforderlichen Rechte besitzt.
 Für Coding-Agents gelten ergänzend die [Arbeitsanweisungen in AGENTS.md](AGENTS.md),
 einschließlich der Nachbearbeitung von Dependabot-PRs.
 
-1. Branch unter `feature/` oder `bug/` von einem aktuellen `main` anlegen und vor dem
-   ersten Push `python tools/release.py clean-draft` ausführen. Der Befehl entfernt
-   die Stichpunkte des letzten stabilen Releases aus `New Version` und übernimmt
-   dessen nummerierte Historie (öffentliche GitHub-API, kein Token nötig); so
-   entfällt der Bot-Commit der CI.
+1. Branch unter `feature/` oder `bug/` von einem aktuellen `main` anlegen.
 2. Änderungen klein und fachlich nachvollziehbar halten.
 3. Verhalten und relevante Fehlerfälle testen. Keine Tests schreiben, die nur die
    aktuelle Implementierungsstruktur spiegeln.
-4. Im Changelog nur `## New Version` um Features, Bugfixes, Breaking Changes
-   und Security ergänzen. Leere Kategorien mit `- Keine.` kennzeichnen.
+4. Jede Änderung in einer eigenen Datei unter [`changelog.d/`](changelog.d/README.md)
+   beschreiben, nicht in `CHANGELOG.md`.
    Die Manifest-Version bleibt im Quellbranch `0.0.0`; die CI vergibt Version
    und Datum. Einen Release startet jede Person mit Schreibrecht unter
    **Actions → Release → Run workflow**: auf `main` `stable` oder `rc` (`rcN`),
@@ -28,18 +24,10 @@ einschließlich der Nachbearbeitung von Dependabot-PRs.
 
 Die CI erhöht Patch, auch bei Features. Minor oder Major wählt, wer den Release startet
 (Input **bump**); neue Breaking Changes erhöhen immer Major.
-Bereits veröffentlichte Stichpunkte unter `New Version` entfernt die CI nach
-erfolgreichen Tests, Sicherheits- und Integrationsprüfungen beim Push auf einen
-Arbeitsbranch durch einen Bot-Commit und übernimmt dabei die nummerierte Historie
-des letzten stabilen Release-Tags. Diesen Commit mit `git pull --ff-only` übernehmen.
-Der Folgelauf für diesen Commit übernimmt die Test- und Integrationsergebnisse des
-geprüften Elterncommits, wenn nachweislich nur veröffentlichte Stichpunkte entfernt
-und höchstens veröffentlichte Abschnitte vor der Historie ergänzt wurden;
-Sicherheits- und Release-Prüfungen laufen erneut.
-Nur neue/geänderte Stichpunkte gehen in den nächsten Release ein; die stabile
-Historie verhindert Wiederholungen auch nach der Bereinigung. Die vollständige
-nummerierte Historie steht im jeweiligen Release-Tag und mit dem nächsten Merge
-auch im Changelog von `main`.
+Nur neue/geänderte Einträge gehen in den nächsten Release ein; ein Abgleich mit der Historie
+des letzten stabilen Releases verhindert Wiederholungen. Nach einem stabilen Release entfernt
+`python tools/release.py clean-draft` in einem eigenen PR die veröffentlichten Einträge und
+übernimmt die nummerierte Historie des Release-Tags.
 Veröffentlichung, Installation von Pre-Releases und technische Details: [CI.md](docs/CI.md).
 
 ## Lokale Tests
@@ -126,6 +114,8 @@ __tests__/      Tests der App: Start, Brücke und Routen
   gesperrtem Speicher gilt die Auswahl nur bis zum Neuladen.
 - Testdaten mit Backendbezug erzeugt `src/test/backend.ts` über das Python-Backend
   (`tests/js/backend.cjs`), damit Tests den echten Vertrag nutzen.
+  Ein Python-Prozess beantwortet alle Anfragen eines Testprozesses; nur importierte Module
+  bleiben zwischen den Anfragen geladen.
 - Composition API mit `<script setup lang="ts">`, `provide`/`inject` mit typisierten
   Schlüsseln; keine Options API, kein `v-html`, kein Laufzeit-Templatecompiler
   (CSP ohne `eval`). Backendtexte bleiben Text.

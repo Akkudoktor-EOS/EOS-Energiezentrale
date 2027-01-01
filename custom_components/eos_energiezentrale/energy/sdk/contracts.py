@@ -3,6 +3,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from time import monotonic
+from types import MappingProxyType
 from typing import ClassVar, Mapping
 
 from .write_report import WriteDurability, report_write
@@ -216,6 +217,8 @@ class BatteryDriver(ABC):
     #: Whether the device may still hold limits of this installation (``hold_limits``), also from
     #: before a restart; None: unknown.
     limits_held: bool | None = False
+    #: What the device had set before the first limit, as given to ``hold_limits``; kept with the mark.
+    held_settings: Mapping[str, int] = MappingProxyType({})
     #: Set by control: called with every ``hold_limits``; never raises.
     held_listener = None
 
@@ -224,12 +227,19 @@ class BatteryDriver(ABC):
         adapter; a plugin with a transport of its own calls this after each write. Observation only."""
         report_write(self.write_listener, setting, value)
 
-    def hold_limits(self, held: bool) -> None:
+    def hold_limits(self, held: bool, settings: Mapping[str, int] | None = None) -> None:
         """For a plugin that cannot always give its limits back: call it with True before the first
-        write and with False after a complete release. Control keeps it across restarts."""
+        write and with False after a complete release. Control keeps it across restarts.
+
+        ``settings``: the values of the device before that write, to be written back by the release;
+        after a restart they are in ``held_settings`` again."""
         self.limits_held = held
+        if not held:
+            self.held_settings = MappingProxyType({})
+        elif settings is not None:
+            self.held_settings = MappingProxyType(dict(settings))
         if self.held_listener is not None:
-            self.held_listener(held)
+            self.held_listener(held, self.held_settings)
 
     def write_sources(self):
         """(name or None, driver) of every device this driver writes to; one for most plugins."""
