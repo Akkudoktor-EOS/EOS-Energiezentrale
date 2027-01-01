@@ -200,6 +200,32 @@ class Storages(SubentryCase):
         self.assertEqual(row['parameters']['mode_map'], shown)
         validate_options(self.options())
 
+    async def test_a_controlled_storage_needs_usable_limits_and_the_modes_for_normal_and_limits(self):
+        self.hass.states.async_set('input_select.battery', 'Self-consumption', {'options': ['Self-consumption', 'Force charge']})
+        limit = {'min': 10, 'max': 10000, 'step': 10}
+        self.hass.states.async_set(GENERIC['charge_limit'], '5000', limit)
+        self.hass.states.async_set(GENERIC['discharge_limit'], '5000', {**limit, 'min': 500, 'unit_of_measurement': 'W'})
+        flow, _ = await self.through_basics('storage', 'generic')
+        await flow.async_step_measurements({'soc': GENERIC['soc'], 'inverter_values': {'grid_source': False}})
+        await flow.async_step_control_modes()
+        entered = {key: GENERIC[key] for key in ('mode', 'charge_limit', 'discharge_limit')} | {
+            'grid_charge_supported': True, 'grid_discharge_supported': False}
+        form = await flow.async_step_control_modes(entered)
+        self.assertEqual((form['step_id'], form['errors']), ('control_modes', {
+            'charge_limit': 'limit_unit_missing', 'discharge_limit': 'limit_range_unsuitable'}))
+        for key in ('charge_limit', 'discharge_limit'):
+            self.hass.states.async_set(GENERIC[key], '5000', {**limit, 'unit_of_measurement': 'W'})
+        form = await flow.async_step_control_modes(entered)
+        self.assertEqual(form['step_id'], 'mode_map')
+        # Left empty, the storage would only be shown although control was chosen.
+        chosen = {'auto': 'Self-consumption', 'grid_charge': 'Force charge'}
+        form = await flow.async_step_mode_map(chosen)
+        self.assertEqual(form['errors'], {'limits': 'mode_needed'})
+        # One option may stand for both.
+        chosen['limits'] = 'Self-consumption'
+        subentry = self.saved('storage', await flow.async_step_mode_map(chosen))
+        self.assertEqual(subentry.data['parameters']['mode_map'], chosen)
+
     async def test_a_storage_that_is_only_shown_needs_no_control_and_is_saved_from_the_menu(self):
         flow, form = await self.through_basics('storage', 'generic')
         await flow.async_step_measurements({'soc': GENERIC['soc'], 'battery_power': 'sensor.battery_power',
@@ -2136,6 +2162,28 @@ class FoundHub(SubentryCase):
             'soc': 'sensor.zentrale_batterie_soc', 'battery_power': 'sensor.zentrale_batterieleistung',
             'battery_power_sign': 'charging_positive', 'soc_scale': 'percent'})
         validate_options(self.options())
+
+    async def test_a_hybrid_inverter_gets_its_own_values_and_the_sign_its_history_shows(self):
+        self.device('sungrow_local', 'SH10RT', ('sensor', 'sh10rt_battery_level', 'battery', '%', '55'),
+                    ('sensor', 'sh10rt_battery_power', 'power', 'W', '2400'),
+                    ('sensor', 'sh10rt_bdc_rated_power', 'power', 'W', '10000'),
+                    ('sensor', 'sh10rt_meter_active_power', 'power', 'W', '0'),
+                    ('sensor', 'sh10rt_total_active_power', 'power', 'W', '2400'),
+                    ('sensor', 'sh10rt_total_dc_power', 'power', 'W', '0'), maker='Sungrow', model='SH10RT-20')
+        for direction, sign in ((-1, 'discharging_positive'), (1, 'charging_positive'), (None, 'charging_positive')):
+            with self.subTest(direction=direction), patch(
+                    'custom_components.eos_energiezentrale.flow.subentry_flows.async_battery_direction',
+                    AsyncMock(return_value=direction)) as asked:
+                flow, form = await self.found_storage()
+                await flow.async_step_found({'device': f"storage:{self.device_ids['SH10RT']}"})
+                await flow.async_step_topology_hybrid()
+                form = await flow.async_step_basics({'name': 'SH10RT', 'capacity_kwh': 10, 'charge_kw': 5, 'discharge_kw': 5})
+                shown = self.shown(form)
+                self.assertEqual({key: shown[key] for key in ('soc', 'battery_power', 'solar', 'inverter_ac')}, {
+                    'soc': 'sensor.sh10rt_battery_level', 'battery_power': 'sensor.sh10rt_battery_power',
+                    'solar': 'sensor.sh10rt_total_dc_power', 'inverter_ac': 'sensor.sh10rt_total_active_power'})
+                self.assertEqual(form_fields(form)['battery_power_sign'][0].default(), sign)
+                asked.assert_awaited_once_with(self.hass, 'sensor.sh10rt_battery_level', 'sensor.sh10rt_battery_power')
 
     async def test_battery_packs_are_one_storage_with_the_state_of_charge_alone(self):
         for index in (1, 2):

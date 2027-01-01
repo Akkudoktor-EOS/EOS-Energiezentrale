@@ -6,7 +6,7 @@ from unittest.mock import patch
 from homeassistant.core import HomeAssistant
 
 from custom_components.eos_energiezentrale.bridge import measurement_check
-from custom_components.eos_energiezentrale.bridge.measurement_check import Sensors, async_check
+from custom_components.eos_energiezentrale.bridge.measurement_check import Sensors, async_battery_direction, async_check
 
 from helpers.common import temporary_project_directory
 from helpers.measurement_week import FRAME, START, scaled, week
@@ -113,6 +113,28 @@ class MeasurementCheckTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(measurement_check, 'read_statistics', broken):
             result = await async_check(self.hass, SENSORS, FRAME, now=NOW)
         self.assertEqual((result['status'], result['reason']), ('no_data', 'recorder_failed'))
+
+    async def test_the_sign_of_the_battery_is_read_from_the_statistics_of_the_last_days(self):
+        rows = {'sensor.soc': [], 'sensor.power': []}
+        for hour in range(12):
+            stamp = (NOW - timedelta(hours=13 - hour)).replace(minute=0).timestamp()
+            rows['sensor.soc'].append({'start': stamp, 'mean': 90 - 5 * hour})
+            rows['sensor.power'].append({'start': stamp, 'mean': 500})
+        with self.recorder(rows):
+            self.assertEqual(await async_battery_direction(self.hass, 'sensor.soc', 'sensor.power', NOW), -1)
+        self.assertEqual(self.asked[0], {'sensor.soc', 'sensor.power'})
+        with self.recorder({}):
+            self.assertIsNone(await async_battery_direction(self.hass, 'sensor.soc', 'sensor.power', NOW))
+
+    async def test_without_a_working_recorder_the_sign_stays_open(self):
+        self.assertIsNone(await async_battery_direction(self.hass, 'sensor.soc', 'sensor.power', NOW))
+        for error in (TimeoutError(), RuntimeError('sensor.private')):
+            async def broken(hass, entities, start, end):
+                raise error
+            with patch.object(measurement_check, 'read_statistics', broken), \
+                    self.assertLogs(measurement_check.__name__, 'WARNING') as logs:
+                self.assertIsNone(await async_battery_direction(self.hass, 'sensor.soc', 'sensor.power', NOW))
+            self.assertNotIn('private', logs.output[0])
 
     async def test_without_a_sensor_nothing_is_read(self):
         with self.recorder({}):

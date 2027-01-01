@@ -214,7 +214,9 @@ def test_a_wallbox_reading_must_be_typed_and_unknown_states_are_neutral():
     ({'mode': 'limits'}, 'Invalid battery command'),
     (BatteryCommand('limits', charge_w=-1), 'Invalid battery power'),
     (BatteryCommand('limits', discharge_w=float('nan')), 'Invalid battery power'),
-], ids=['mode', 'untyped', 'negative', 'nan'])
+    (BatteryCommand('grid_charge', 2000, grid_target_w=float('inf')), 'Invalid battery dispatch context'),
+    (BatteryCommand('grid_charge', 2000, grid_target_w=True), 'Invalid battery dispatch context'),
+], ids=['mode', 'untyped', 'negative', 'nan', 'infinite grid target', 'untyped grid target'])
 def test_invalid_battery_commands_never_reach_a_plugin(command, message):
     with pytest.raises(PluginContractError, match=message):
         battery_command(command)

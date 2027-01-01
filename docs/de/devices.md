@@ -615,8 +615,8 @@ P4, V4 und E4 haben keine lokale Schnittstelle.
 [Voraussetzungen und Messwerte](../PLUGINS.md#senechome-v2-v21-und-v3-über-die-lokale-weboberfläche).
 
 Für **Sungrow**-Hybridwechselrichter (SH, MG) gibt es eine lokale Anbindung per Modbus TCP. Sie
-kann optional Laden und Entladen begrenzen und, getrennt erlaubt, aus dem Netz laden (bisher
-nur mit einem Geräteemulator geprüft).
+kann optional Laden und Entladen begrenzen und, getrennt erlaubt, aus dem Netz laden (kurz an
+einem SH10RT-20 geprüft).
 [Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#sungrow-hybridwechselrichter-über-modbus-tcp).
 
 Speicher-/Wechselrichter und Wallboxen werden über versionierte Interfaces und lokale,
