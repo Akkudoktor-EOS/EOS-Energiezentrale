@@ -8,6 +8,9 @@ Appliances are independent of storage and wallbox control. Commands are only que
 outside the control cycle (bridge/appliances.py), so a device that does not answer delays nothing.
 The reported state of a switch, not the answer to a command, decides whether a run started or ended.
 
+Without an assigned entity and with a window as long as the run there is only one possible start; the
+run then counts as started at that time, without a plan or a report from the user.
+
 Probebetrieb (shadow mode, ``shadow``): an appliance whose automatic start is off can still be planned and
 evaluated like an automatic one; at the moment the start would be sent it is only recorded, see ``_record_start``.
 
@@ -18,7 +21,7 @@ runs. Which states mean that comes from the configuration; nothing here knows a 
 """
 from copy import deepcopy
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import json
 import logging
 import re
@@ -28,7 +31,7 @@ from ..adapters.storage import save_json
 from ..model.domain import current_instruction, plan_series, plan_valid
 from ..sdk.failures import BackendError
 from ..sdk.issues import failure_details
-from ..sdk.states import ENTITY, reading
+from ..sdk.states import ENTITY, reading, report_time
 from ..sdk.values import instant
 
 _LOGGER = logging.getLogger(__name__)
@@ -44,6 +47,8 @@ RELEASES = frozenset({'binary_sensor', 'switch', 'input_boolean'})
 MAX_APPLIANCES = 8
 # EOS takes a load profile in fixed steps; run times are multiples of it.
 STEP_MIN = 15
+# A start set on the whole day puts the end at least this far behind it (more for a long run).
+END_AFTER_START_MIN = 480
 # A run on request may take any time of one day, so it needs some room in it.
 MAX_DURATION_MIN = 1380
 TIME = re.compile(r'(?:[01]\d|2[0-3]):[0-5]\d\Z')
@@ -140,10 +145,10 @@ def validate(row):
     if type(value.get('energy_wh')) is not int or not 1 <= value['energy_wh'] <= 50000:
         rejected('out_of_range', 'energy_wh')
     duration = value.get('duration_min')
-    if type(duration) is not int or duration % STEP_MIN or not STEP_MIN <= duration <= MAX_DURATION_MIN:
+    if not _is_duration(duration):
         rejected('out_of_range', 'duration_min')
     for key in ('window_start', 'window_end'):
-        if not isinstance(value[key], str) or not TIME.fullmatch(value[key]):
+        if not _is_time(value[key]):
             rejected('invalid_appliance', key)
     if window_minutes(value) < duration:
         rejected('window_too_short', 'window_start', 'window_end')
@@ -174,10 +179,59 @@ def _validate_program(value):
             rejected('invalid_appliance', key)
 
 
+def _is_duration(value):
+    return type(value) is int and not value % STEP_MIN and STEP_MIN <= value <= MAX_DURATION_MIN
+
+
+def _is_time(value):
+    return isinstance(value, str) and TIME.fullmatch(value) is not None
+
+
+def _minute(time):
+    return int(time[:2]) * 60 + int(time[3:])
+
+
+def _clock(minute):
+    """``HH:MM`` of a minute of the day, also beyond midnight."""
+    return f'{minute % 1440 // 60:02d}:{minute % 60:02d}'
+
+
 def window_minutes(config):
     """Length of the allowed time of day; equal bounds mean the whole day."""
-    start, end = (int(config[key][:2]) * 60 + int(config[key][3:]) for key in ('window_start', 'window_end'))
-    return (end - start) % 1440 or 1440
+    return (_minute(config['window_end']) - _minute(config['window_start'])) % 1440 or 1440
+
+
+def follow_window(config, values):
+    """``values`` completed with the window bound that moves along when only one value changes.
+
+    Entities change one value at a time; the panel saves both bounds. An open start (any time up to
+    the end) stays open, a fixed time (window as long as the run) moves as a whole, and on the whole
+    day a new start takes the end along, ``END_AFTER_START_MIN`` later. Otherwise a bound only gives
+    way when the run no longer fits or when it would mean the whole day: only the panel turns a
+    limited window into the whole day.
+    """
+    if not values.keys() & {'window_start', 'window_end', 'duration_min'} or {'window_start', 'window_end'} <= values.keys():
+        return values
+    new = {**config, **values}
+    if not (_is_duration(new['duration_min']) and _is_time(new['window_start']) and _is_time(new['window_end'])):
+        return values  # ``validate`` says what is wrong
+    length, start, end = new['duration_min'], _minute(new['window_start']), _minute(new['window_end'])
+    before = window_minutes(config)
+    if 'window_end' in values:
+        if before >= 1440 - STEP_MIN and values['window_end'] != config['window_end']:
+            return {**values, 'window_start': _clock(end + STEP_MIN)}
+    elif before == config['duration_min']:
+        return {**values, 'window_end': _clock(start + length)}
+    elif before == 1440 and new['window_start'] != config['window_start']:
+        # The run needs a choice, or it would be a fixed time. An end just before the start would not
+        # do: until then the window of the day before is open, and the run could start at once.
+        return {**values, 'window_end': _clock(start + max(END_AFTER_START_MIN, length + STEP_MIN))}
+    if window_minutes(new) >= length and (start != end or before == 1440):
+        return values
+    if 'window_end' in values:
+        # Set onto the start, the window keeps its length and ends there.
+        return {**values, 'window_start': _clock(end - (before if start == end else length))}
+    return {**values, 'window_end': _clock(start + length)}
 
 
 def occurrence(config, now, zone, after=None):
@@ -232,6 +286,8 @@ class Appliances:
 
     def __init__(self, directory, zone):
         self.path, self.zone = directory / 'appliances.json', zone
+        # Asked where a value may be newer than the time of the cycle.
+        self.current_time = lambda: datetime.now(timezone.utc)
         self.rows = None
         # Device ids this integration wrote to EOS; only these are ever changed or removed there.
         self.published = []
@@ -562,6 +618,12 @@ class Appliances:
         """Seconds since the last moment at which the complete run still fitted."""
         return (now - (instant(row['run']['deadline']) - timedelta(minutes=row['config']['duration_min']))).total_seconds()
 
+    def _at_fixed_time(self, row, now):
+        """Nothing to switch and only one possible start, and that has come."""
+        config = row['config']
+        return (not self.external and not config['entity'] and window_minutes(config) == config['duration_min']
+                and now >= instant(row['run']['earliest']))
+
     def _advance(self, row, ha, plan, now):
         config, run = row['config'], row['run']
         self.hints.pop(config['id'], None)
@@ -585,6 +647,10 @@ class Appliances:
             self.change(lambda: row.update(run=None, after=run['after'], missed=run['deadline'],
                                            ext_after=self._ended(row, now)))
             self._forget(config['id'])
+            return
+        if phase(row) is None and self._at_fixed_time(row, now):
+            # EOS plans nothing once the only possible start has passed, yet the run takes place.
+            self._start(row, ha, now, automatic=True)
             return
         if phase(row) is None and domain(config['entity']) in SELECTS:
             problem = self._problem(row, ha)
@@ -865,8 +931,12 @@ class Appliances:
         duration = config['duration_min'] * 60
         power = None
         if config['power_entity']:
-            power = reading({config['power_entity']: ha.state(config['power_entity'])}, config['power_entity'], now,
-                            'power', POWER_MAX_AGE_S)
+            states = {config['power_entity']: ha.state(config['power_entity'])}
+            # The sensor may report after ``now`` was taken, while the cycle runs: its age then counts from
+            # that report. A report ahead of the clock stays rejected.
+            stamp = report_time(states, config['power_entity'])
+            read_at = stamp if stamp is not None and now < stamp <= self.current_time() else now
+            power = reading(states, config['power_entity'], read_at, 'power', POWER_MAX_AGE_S)
         if power is not None and power < IDLE_W:
             self.low_since.setdefault(identity, now)
         else:
@@ -952,6 +1022,9 @@ class Appliances:
             state = 'failed'
         elif planned:
             start, end = planned
+            earliest = instant(run['earliest'])
+            if start < earliest:  # EOS plans on its grid, so before the window where that has no point in it
+                start, end = earliest, earliest + length
             state = 'due' if start <= now else 'planned'
         elif run and run.get('external'):
             # The plan is read before its first instruction is due: the run is known from its planned start.

@@ -1,5 +1,5 @@
 """EOS REST API client."""
-from datetime import timedelta
+from datetime import datetime, timedelta
 from math import ceil
 from http.client import HTTPException
 import logging
@@ -71,6 +71,41 @@ def appliances_match(current, owned, desired):
     return (not (set(owned) - desired.keys()) & current.keys()
             and all(name in current and all(same(current[name].get(key), value, key) for key, value in row.items())
                     for name, row in desired.items()))
+
+
+def configured_zone(configuration):
+    """general.timezone of an EOS configuration, or None if missing or unknown."""
+    general = configuration.get('general') if isinstance(configuration, dict) else None
+    name = general.get('timezone') if isinstance(general, dict) else None
+    try:
+        return ZoneInfo(name) if isinstance(name, str) and name else None
+    except (ZoneInfoNotFoundError, ValueError):
+        return None
+
+
+def on_planning_grid(runs, configuration):
+    """The runs with windows EOS can plan.
+
+    EOS starts a run only on its planning grid, counted from local midnight. A window without a grid
+    point from which the whole run still fits would leave the appliance out, so its earliest start moves
+    back to the grid point before. The run is still started at the time set here (control/appliances.py).
+    """
+    optimization = configuration.get('optimization') if isinstance(configuration, dict) else None
+    interval = optimization.get('interval_sec') if isinstance(optimization, dict) else None
+    zone = configured_zone(configuration)
+    if interval not in (900, 3600) or zone is None:
+        return runs
+    moved = {}
+    for name, run in runs.items():
+        earliest, deadline = instant(run.get('earliest_start_datetime')), instant(run.get('deadline_datetime'))
+        if earliest and deadline:
+            midnight = earliest.astimezone(zone).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+            before = midnight + (earliest.timestamp() - midnight) // interval * interval
+            first = before if before == earliest.timestamp() else before + interval
+            if first + len(run['load_profile_power_w']) * run['load_profile_interval_seconds'] > deadline.timestamp():
+                run = {**run, 'earliest_start_datetime': datetime.fromtimestamp(before, earliest.tzinfo).isoformat()}
+        moved[name] = run
+    return moved
 
 
 # EOS answers late while it optimizes, especially on a busy Home Assistant host.
@@ -279,13 +314,7 @@ class EOS:
         cached = self._timezone
         if cached is not None and monotonic() - cached[1] < TIMEZONE_MAX_AGE_S:
             return cached[0]
-        configuration = request(self.url + "/v1/config")
-        general = configuration.get("general") if isinstance(configuration, dict) else None
-        name = general.get("timezone") if isinstance(general, dict) else None
-        try:
-            zone = ZoneInfo(name) if isinstance(name, str) and name else None
-        except (ZoneInfoNotFoundError, ValueError):
-            zone = None
+        zone = configured_zone(request(self.url + "/v1/config"))
         self._timezone = (zone, monotonic())
         return zone
 
@@ -537,9 +566,11 @@ class EOS:
         """
         self.writable()
         with self._configuration_lock:
-            devices = request(self.url + '/v1/config').get('devices')
+            configuration = request(self.url + '/v1/config')
+            devices = configuration.get('devices')
             if not isinstance(devices, dict) or 'home_appliances' not in devices:
                 raise BackendError('EOS without home appliances', reason='appliances_unsupported')
+            desired = on_planning_grid(desired, configuration)
             current = devices['home_appliances'] or {}
             if not isinstance(current, dict) or not all(isinstance(row, dict) for row in current.values()):
                 raise ValueError('Invalid EOS appliance collection')

@@ -113,8 +113,10 @@ werden konnte. Befehle an Geräte laufen außerhalb des
 Regeltakts; ein hängendes Gerät verzögert Speicher und Wallbox nicht.
 Die Kennung entsteht aus dem Gerätenamen; Entitäten und Messwerte werden nicht protokolliert.
 Änderungen über die Entitäten eines Haushaltsgeräts erscheinen als `Appliance settings changed:
-appliance=<kennung> keys=<namen> source=<quelle>` ohne Werte; eine abgelehnte Änderung als Hinweis
-`invalid_settings` bzw. `change_unconfirmed` unter `api/appliances`.
+appliance=<kennung> keys=<namen> source=<quelle>` ohne Werte; der Schalter **Lauf einplanen** als
+`Appliance run changed: appliance=<kennung> operation=<schedule|cancel|finish> source=<quelle>`.
+Eine abgelehnte Änderung erscheint als Hinweis `invalid_settings` bzw. `change_unconfirmed` unter
+`api/appliances`.
 
 Bestätigter Notstrombetrieb erscheint als normale Information (`INFO`)
 `backup_power_active`, ein nicht

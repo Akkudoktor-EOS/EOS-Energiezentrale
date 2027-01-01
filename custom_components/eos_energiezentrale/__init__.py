@@ -22,7 +22,7 @@ from .flow.config_logging import configuration_failure, configuration_success
 _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.SWITCH,
-             Platform.NUMBER, Platform.SELECT, Platform.TEXT]
+             Platform.NUMBER, Platform.SELECT, Platform.TEXT, Platform.TIME]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 

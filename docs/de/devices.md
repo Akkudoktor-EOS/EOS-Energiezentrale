@@ -277,7 +277,7 @@ neuer; in EOS selbst ist nichts einzurichten.
 |---|---|
 | Verbrauch je Lauf, Laufzeit | Energie eines Programms und seine Dauer in Schritten von 15 Minuten, höchstens 23 Stunden |
 | Darf laufen ab / Fertig bis | Erlaubtes Zeitfenster, auch über Mitternacht; gleiche Zeiten bedeuten ganztägig |
-| Wann einplanen? | **nur auf Wunsch**: ein Lauf je Klick auf **Einplanen**; **jeden Tag**: ein Lauf je Zeitfenster |
+| Wann einplanen? | **nur auf Wunsch**: ein Lauf je Klick auf **Einplanen** (oder Einschalten von **Lauf einplanen**); **jeden Tag**: ein Lauf je Zeitfenster |
 | Schalter, Start-Taste oder Programmauswahl | Zugeordnete Entität: `switch`/`input_boolean` (z. B. Steckdose), `button`/`input_button` oder `select` (Programmauswahl, siehe [Geräte mit Programmauswahl](#geräte-mit-programmauswahl-home-connect)). Leer: EOS plant nur, gestartet wird von Hand |
 | Leistungssensor | Optional: Eine Steckdose wird nach Ablauf der Laufzeit erst abgeschaltet, wenn das Gerät fünf Minuten lang unter 5 W braucht |
 | Zur geplanten Zeit automatisch starten | Ausdrückliche Freigabe je Gerät, anfangs aus |
@@ -290,11 +290,50 @@ dieselben gespeicherten Angaben wie das Panel:
 
 | Entität | Bedeutung |
 |---|---|
+| Lauf einplanen (Schalter) | Plant einen Lauf ein oder nimmt ihn zurück. An, solange ein Lauf besteht, auch ein gescheiterter (Ausschalten löscht ihn). Läuft das Gerät schon, wird Ausschalten abgelehnt und nichts geschaltet; nur einen Lauf ohne zugeordnete Entität beendet Ausschalten. Verfügbar nur bei **nur auf Wunsch** und nicht, wenn EOS von außen geplant wird. |
 | Automatik erlauben (Schalter) | Die Freigabe **Zur geplanten Zeit automatisch starten**. Ändert nur die Freigabe; ein eingeplanter Lauf und sein EOS-Termin bleiben. Ohne zugeordneten Schalter oder Taste wird das Einschalten abgelehnt. Ausgeschaltet nimmt sie einen automatischen Einschaltbefehl zurück, den der Schalter noch nicht bestätigt hat; ein von Hand gestarteter oder laufender Lauf geht weiter. |
 | Status (Sensor) | `off` nicht eingeplant, `waiting` wartet auf den EOS-Plan, `planned` geplant, `due` geplante Zeit erreicht, `starting`, `running`, `stopping`, `failed` Start nicht bestätigt, `missed` Zeitfenster verpasst |
-| Nächster geplanter Start (Zeitstempel) | Beginn des Laufs, den EOS plant; das geplante Ende steht im Attribut `end`. Unbekannt ohne geplanten Lauf und sobald er gestartet ist. |
+| Nächster geplanter Start (Zeitstempel) | Beginn des Laufs, den EOS plant, nie vor dem Beginn des Zeitfensters; das geplante Ende steht im Attribut `end`. Unbekannt ohne geplanten Lauf und sobald er gestartet ist. |
+| Darf laufen ab, Fertig bis (Uhrzeit) | Das Zeitfenster. Eine Änderung plant den Lauf neu wie eine Bearbeitung im Panel und wird abgelehnt, solange das Gerät läuft. |
+| Programm (Auswahl, nur mit Programmauswahl) | Das Programm, das EOS startet: die Optionen der zugeordneten Auswahl mit den Namen, die Home Assistant dafür kennt; gespeichert wird die Option. Siehe [Geräte mit Programmauswahl](#geräte-mit-programmauswahl-home-connect). |
 | Verbrauch je Lauf (kWh), Laufzeit (min) | Wie im Panel; die Laufzeit in Schritten von 15 Minuten. Eine Änderung plant den Lauf neu wie eine Bearbeitung im Panel und wird abgelehnt, solange das Gerät läuft. |
 
+Damit lässt sich ein Gerät auf einem eigenen Dashboard bedienen, zum Beispiel als Karte (die
+Entity-IDs zeigt Home Assistant auf der Geräteseite):
+
+```yaml
+type: entities
+title: Geschirrspüler
+entities:
+  - entity: switch.geschirrspuler_lauf_einplanen
+    name: Heute spülen
+  - entity: time.geschirrspuler_fertig_bis
+  - entity: select.geschirrspuler_programm
+  - entity: sensor.geschirrspuler_status
+```
+
+Für ein Gerät zu fester Zeit, etwa eine Sauna, stellt man einmal Beginn und Ende passend zur Laufzeit ein
+(bei zwei Stunden zum Beispiel **Darf laufen ab** 18:00 und **Fertig bis** 20:00), über die beiden Entitäten
+oder im Panel. Danach genügen **Lauf einplanen** („Sauna heute“) und **Darf laufen ab** („Sauna um“); das Ende
+wandert mit dem Beginn mit.
+
+- **Eine Zeit ändern:** Eine Entität ändert immer nur eine Zeit; die andere rückt mit, wenn es nur so
+  Sinn ergibt. Ist das Fenster ganztägig (oder höchstens 15 Minuten kürzer), bleibt der Beginn offen:
+  Aus 00:00–00:00 wird mit „Fertig bis 07:00“ 07:15–07:00, also ab sofort und bis 7 Uhr fertig. Wird
+  bei einem ganztägigen Fenster der Beginn geändert, liegt das Ende acht Stunden später (bei langen
+  Läufen Laufzeit plus 15 Minuten) und lässt sich danach ändern: Aus 00:00–00:00 wird mit „Darf laufen
+  ab 22:00“ 22:00–06:00. Ist das Fenster genau so lang wie die Laufzeit (fester Zeitpunkt, z. B.
+  18:00–18:30 bei 30 Minuten), nimmt ein neuer Beginn oder eine neue Laufzeit das Ende mit (Beginn
+  20:00 ergibt 20:00–20:30), ein neues Ende macht das Fenster nur weiter. Passt die Laufzeit nicht
+  mehr hinein, rückt die andere Zeit nach.
+- **Gleiche Zeiten über Entitäten:** Eine Zeit auf die andere zu stellen, macht das Fenster nicht
+  ganztägig. Jeweils von 08:00–18:00 aus (zwei Stunden Laufzeit) ergibt **Darf laufen ab** 18:00 das
+  Fenster 18:00–20:00 und **Fertig bis** 08:00 das Fenster 22:00–08:00 (so lang wie vorher). Ganztägig
+  wird ein begrenztes Fenster nur im Panel: Dort speichert man beide Zeiten zusammen, und gleiche
+  Zeiten bedeuten wie bisher ganztägig.
+- **Fester Zeitpunkt ohne Schalter:** Hat ein Gerät keine zugeordnete Entität und ist sein Fenster genau
+  so lang wie die Laufzeit, gilt der Lauf zur eingestellten Zeit als gestartet und endet nach der
+  Laufzeit, so rechnet EOS ihn mit. Geschaltet wird dabei nichts.
 - **Freigabe:** Der automatische Start gilt je Gerät und unabhängig davon, ob Speicher und Wallbox
   gesteuert werden. Wird die Steuerung insgesamt ausgeschaltet, endet auch der automatische Start
   aller Geräte; er ist danach je Gerät neu einzuschalten. Ein laufendes Gerät wird nicht unterbrochen,
@@ -366,6 +405,10 @@ Verhalten:
   unverändert. Die Namen stammen aus den Übersetzungen der Integration des Geräts in Home Assistant
   (`component.<integration>.entity.select.<Schlüssel>.state.<Option>`); eine Auswahl ohne Übersetzungsschlüssel
   hat keine Namen.
+- **Entität Programm:** Sie zeigt dieselben Namen in der Sprache von Home Assistant (Systemsprache);
+  eine Option ohne eigenen oder mit mehrfach vorkommendem Namen steht selbst da. Bietet die Auswahl
+  gerade keine Programme (Gerät ohne Verbindung) oder das gespeicherte nicht an, bleibt dieses gewählt.
+  Sie erscheint auch, wenn man die Programmauswahl später zuordnet.
 - **Einschalten vor dem Start (optional):** Ist ein Schalter für „Gerät einschalten“ eingetragen, schaltet EOS
   ein ausgeschaltetes Gerät ein, bevor es das Programm startet. Das geschieht nur, wenn der Fernstart
   freigegeben ist (ohne Freigabe schaltet EOS nie ein), der Schalter „aus“ meldet und das Gerät nicht bereit

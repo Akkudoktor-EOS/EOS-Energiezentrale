@@ -239,8 +239,8 @@ changes nothing about existing devices.
   before the start, the run is taken back (log "withdrawn", not "missed"). After the start the run is monitored as before. A new run
   needs a `RUN` instruction from a plan created after the end of the last run, so the same planned time never starts twice. Automatic
   start still needs the permission; permission, program and state of the appliance are checked as usual. Scheduling, time windows and
-  "every day" have no effect in this mode (scheduling is refused with the note that EOS is planned from outside); without an ID an
-  appliance gets no automatic runs, and the panel points this out.
+  "every day" have no effect in this mode (scheduling is refused with the note that EOS is planned from outside, and the switch
+  **Schedule run** is unavailable); without an ID an appliance gets no automatic runs, and the panel points this out.
 
 ## Shadow mode: calculate without writing
 

@@ -455,7 +455,7 @@ dabei gleich; Verlauf, Statistiken und Automationen bleiben erhalten.
 | Je Speicher einer Speichergruppe: Ladestand, Ladeleistung, Entladeleistung (`<gerät>_battery_soc`, `…_battery_charge`, `…_battery_discharge`), wie sein Plugin sie liest | dieser Speicher |
 | Kachelsensoren Energie und Kosten aus dem Speicher, „Speicher voll oder leer um“ (`tile_…`) | der Speicher; bei mehreren Speichern EOS Energiezentrale |
 | Kachelsensoren Verbrauch, Kosten und Ersparnis eines Fahrzeugs und die Werte „E-Auto“ (`tile_…`) | dieses Fahrzeug; die „E-Auto“-Werte beim einzigen Fahrzeug, sonst EOS Energiezentrale |
-| Je Haushaltsgerät: Automatik erlauben, Status, Nächster geplanter Start, Verbrauch je Lauf, Laufzeit (`appliance_<id>_<schlüssel>`) | dieses Haushaltsgerät |
+| Je Haushaltsgerät: Lauf einplanen, Automatik erlauben, Status, Nächster geplanter Start, Darf laufen ab, Fertig bis, Verbrauch je Lauf, Laufzeit, mit Programmauswahl zusätzlich Programm (`appliance_<id>_<schlüssel>`) | dieses Haushaltsgerät |
 | Solarleistung, Haus ohne Auto und Wärmepumpe, Wärmepumpenleistung, Netzbezug / Einspeisung, Haus gesamt, Bezugspreis, Energiesteuerung (`control`), PV-Einspeisereserve (`reserve_w`), Regelintervall (`regulation_interval_s`), EOS-Plan aktuell, Reglerstörung, Gerätefreigabe ausstehend, Notstrombetrieb, alle übrigen Kachelsensoren | EOS Energiezentrale |
 
 Ohne Wallbox bleiben die Fahrzeugentitäten an EOS Energiezentrale, ohne Speicher in der Geräteliste
@@ -476,8 +476,9 @@ bei Haushaltsgeräten Verbrauch je Lauf und Laufzeit.
 Technische Zustände stehen unter **Diagnose**: EOS-Speichergrenzen bestätigt, Gerätefreigabe
 ausstehend, EOS-Plan aktuell und der SoC-Faktor für einen EOS-Eingang. Energiesteuerung, Speicher-
 und E-Auto-Ladesteuerung, Ziel-SoC, PV-Ziel-SoC, PV-Überschussladen, Schnellladen und die Abfahrt
-bleiben Steuerelemente, ebenso **Automatik erlauben** eines Haushaltsgeräts, das beim Ausschalten
-der Energiesteuerung zurückgesetzt wird; Reglerstörung bleibt ein Sensor. Home Assistant zeigt Entitäten unter
+bleiben Steuerelemente, ebenso bei Haushaltsgeräten **Lauf einplanen**, **Darf laufen ab**,
+**Fertig bis**, **Programm** und **Automatik erlauben**, das beim Ausschalten der Energiesteuerung
+zurückgesetzt wird; Reglerstörung bleibt ein Sensor. Home Assistant zeigt Entitäten unter
 Konfiguration und Diagnose nicht im automatisch erstellten Dashboard; in eigenen Dashboards und
 Automationen bleiben sie nutzbar.
 

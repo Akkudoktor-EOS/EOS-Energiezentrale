@@ -4,6 +4,7 @@ from homeassistant.exceptions import HomeAssistantError
 
 from .const import DOMAIN
 from .energy.sdk.failures import BackendError
+from .energy.sdk.planning import external_planning
 from .entity import ApplianceEntity, EnergyEntity, add_entities, track_appliances
 
 
@@ -17,7 +18,8 @@ async def async_setup_entry(hass, entry, async_add_entities):
     areas = [key for key, area in AREAS.items() if callable(controllable) and controllable(area)]
     add_entities(async_add_entities, [EnergySwitch(coordinator, key) for key in
                                       ("control", *areas, "pv", "fast", "battery_pv_support", "battery_pv_start", "phase_auto")])
-    track_appliances(coordinator, entry, async_add_entities, lambda row: [ApplianceAutomatic(coordinator, row, "auto")])
+    track_appliances(coordinator, entry, async_add_entities, lambda row: [ApplianceAutomatic(coordinator, row, "auto"),
+                                                                          ApplianceRequest(coordinator, row, "request")])
 
 
 class EnergySwitch(EnergyEntity, SwitchEntity):
@@ -64,3 +66,24 @@ class ApplianceAutomatic(ApplianceEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs):
         await self.change(auto=False)
+
+
+class ApplianceRequest(ApplianceEntity, SwitchEntity):
+    """Plans a run on request or withdraws it; on while there is a run, also a failed one to be cleared."""
+
+    @property
+    def is_on(self):
+        row = self.row
+        return None if row is None else row.get("state") not in ("off", "missed")
+
+    @property
+    def available(self):
+        # A daily appliance plans itself; in externally planned EOS the other tool orders the run.
+        return (super().available and self.row.get("repeat") == "request"
+                and not external_planning(self.coordinator.app.config.options))
+
+    async def async_turn_on(self, **kwargs):
+        await self.change_run("schedule")
+
+    async def async_turn_off(self, **kwargs):
+        await self.change_run("cancel")

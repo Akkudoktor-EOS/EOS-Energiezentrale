@@ -337,7 +337,7 @@ The entities belong to the device they describe. Their unique ID and entity ID s
 | Per battery of a battery group: state of charge, charging power, discharging power (`<device>_battery_soc`, `…_battery_charge`, `…_battery_discharge`), as its plugin reads them | this battery |
 | Tile sensors energy and costs from the battery, "Battery full or empty at" (`tile_…`) | the battery; with several batteries EOS Energiezentrale |
 | Tile sensors consumption, costs and savings of a vehicle and the general electric car values (`tile_…`) | this vehicle; the general values with a single vehicle, otherwise EOS Energiezentrale |
-| Per household appliance: allow automatic start, status, next planned start, consumption per run, duration (`appliance_<id>_<key>`) | this household appliance |
+| Per household appliance: schedule run, allow automatic start, status, next planned start, may run from, finished by, consumption per run, duration, with a program selection also program (`appliance_<id>_<key>`) | this household appliance |
 | Solar power, house without car and heat pump, heat pump power, grid import / export, house total, import price, energy control (`control`), PV export reserve (`reserve_w`), control interval (`regulation_interval_s`), EOS plan current, controller fault, device release pending, backup power, all other tile sensors | EOS Energiezentrale |
 
 Without a wallbox the vehicle entities stay at EOS Energiezentrale, without a battery in the device list the battery entities. A vehicle without its own wallbox gets no device of its own.
@@ -348,9 +348,9 @@ vehicle list) the names keep battery or vehicle, such as "Battery SoC". Existing
 
 On the device page, rarely changed settings are under **Configuration**: battery minimum and maximum SoC, battery support for PV charging, battery-supported PV charging start with lower limit, waiting time and threshold, PV
 export reserve, control interval and automatic phases, and for household appliances consumption per run and duration. Technical states are under **Diagnostic**: EOS battery limits confirmed, device release pending, EOS plan
-current and the SoC factor for an EOS input. Energy control, storage and vehicle charging control, target SoC, PV target SoC, PV surplus charging, fast charging and the departure remain controls, as does **Allow automatic
-start** of a household appliance, which is reset when energy control is turned off; controller fault remains a sensor. Home Assistant does not show entities under Configuration and Diagnostic in the automatically generated
-dashboard; they can still be used in your own dashboards and automations.
+current and the SoC factor for an EOS input. Energy control, storage and vehicle charging control, target SoC, PV target SoC, PV surplus charging, fast charging and the departure remain controls, as do **Schedule run**, **May run
+from**, **Finished by**, **Program** and **Allow automatic start** of a household appliance; the latter is reset when energy control is turned off; controller fault remains a sensor. Home Assistant does not show entities under
+Configuration and Diagnostic in the automatically generated dashboard; they can still be used in your own dashboards and automations.
 
 ### Tile values as sensors
 

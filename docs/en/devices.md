@@ -271,7 +271,7 @@ and vehicles. This needs EOS 0.4.0 or newer; nothing has to be set up in EOS its
 |---|---|
 | Consumption per run, duration | Energy of one program and its duration in steps of 15 minutes, at most 23 hours |
 | May run from / Finished by | Permitted time window, also over midnight; equal times mean all day |
-| When to schedule? | **only on request**: one run per click on **Schedule**; **every day**: one run per time window |
+| When to schedule? | **only on request**: one run per click on **Schedule** (or turning on **Schedule run**); **every day**: one run per time window |
 | Switch, start button or program selection | Assigned entity: `switch`/`input_boolean` (e.g. socket), `button`/`input_button` or `select` (program selection, see [Appliances with program selection](#appliances-with-program-selection-home-connect)). Empty: EOS only plans, you start by hand |
 | Power sensor | Optional: a socket is only switched off after the duration when the appliance has used less than 5 W for five minutes |
 | Start automatically at the planned time | Explicit permission per appliance, off at first |
@@ -284,11 +284,46 @@ settings as the panel:
 
 | Entity | Meaning |
 |---|---|
+| Schedule run (switch) | Schedules a run or takes it back. On as long as a run exists, also a failed one (turning it off deletes it). If the appliance is already running, turning it off is refused and nothing is switched; only a run without an assigned entity is ended by turning it off. Available only with **only on request** and not when EOS is planned from outside. |
 | Allow automatic start (switch) | The permission **Start automatically at the planned time**. Only changes the permission; a scheduled run and its EOS time stay. Without an assigned switch or button, turning it on is refused. Turning it off takes back an automatic switch-on command the switch has not confirmed yet; a run started by hand or already running continues. |
 | Status (sensor) | `off` not scheduled, `waiting` waits for the EOS plan, `planned`, `due` planned time reached, `starting`, `running`, `stopping`, `failed` start not confirmed, `missed` time window missed |
-| Next planned start (timestamp) | Start of the run EOS plans; the planned end is in the attribute `end`. Unknown without a planned run and as soon as it has started. |
+| Next planned start (timestamp) | Start of the run EOS plans, never before the beginning of the time window; the planned end is in the attribute `end`. Unknown without a planned run and as soon as it has started. |
+| May run from, Finished by (time) | The time window. A change plans the run again like an edit in the panel and is refused while the appliance is running. |
+| Program (selection, only with a program selection) | The program EOS starts: the options of the assigned selection with the names Home Assistant knows for them; the option is stored. See [Appliances with program selection](#appliances-with-program-selection-home-connect). |
 | Consumption per run (kWh), duration (min) | As in the panel; the duration in steps of 15 minutes. A change plans the run again like an edit in the panel and is refused while the appliance is running. |
 
+With these you can operate an appliance on your own dashboard, for example as a card (Home Assistant
+shows the entity IDs on the device page):
+
+```yaml
+type: entities
+title: Dishwasher
+entities:
+  - entity: switch.dishwasher_schedule_run
+    name: Wash today
+  - entity: time.dishwasher_finished_by
+  - entity: select.dishwasher_program
+  - entity: sensor.dishwasher_state
+```
+
+For an appliance at a fixed time, such as a sauna, set start and end once to match the duration (for two hours, for
+example, **May run from** 18:00 and **Finished by** 20:00), with the two entities or in the panel. After that,
+**Schedule run** ("sauna today") and **May run from** ("sauna at") are enough; the end moves along with the start.
+
+- **Changing one time:** An entity changes only one time; the other one moves along if only that makes sense.
+  If the window is all day (or at most 15 minutes shorter), the start stays open: from 00:00–00:00, "Finished by 07:00"
+  makes 07:15–07:00, that is from now on and finished by 7 o'clock. If the window is all day and you change the start,
+  the end lies eight hours later (for long runs: duration plus 15 minutes) and can be changed afterwards: from
+  00:00–00:00, "May run from 22:00" makes 22:00–06:00. If the window is exactly as long as the duration
+  (a fixed time, e.g. 18:00–18:30 for 30 minutes), a new start or a new duration takes the end along (start 20:00 gives
+  20:00–20:30), a new end only widens the window. If the duration no longer fits, the other time moves along.
+- **Equal times through entities:** Setting one time to the other does not turn the window into all day. Starting
+  from 08:00–18:00 each time (two hours of duration), **May run from** 18:00 gives 18:00–20:00, and **Finished by**
+  08:00 gives 22:00–08:00 (as long as before). Only the panel turns a limited window into all day: there you save
+  both times together, and equal times still mean all day.
+- **Fixed time without a switch:** If an appliance has no assigned entity and its window is exactly as long as the
+  duration, the run counts as started at the set time and ends after the duration, so that EOS plans with it. Nothing
+  is switched.
 - **Permission:** Automatic start applies per appliance, regardless of whether battery and wallbox are controlled. If
   control is turned off as a whole, the automatic start of all appliances ends too and has to be turned on again for each
   one. A running appliance is not interrupted, but a start not yet confirmed is taken back. In backup power operation no
@@ -352,6 +387,10 @@ Behaviour:
   suggestion list and below the field **Program**. The option itself is always stored and sent to Home Assistant; if an option
   has no name, the panel shows it unchanged. The names come from the translations of the appliance's integration in Home
   Assistant (`component.<integration>.entity.select.<key>.state.<option>`); a selection without a translation key has no names.
+- **Program entity:** It shows the same names in the language of Home Assistant (system language); an option without a name of
+  its own or with a name that occurs more than once is shown itself. If the selection offers no programs at the moment
+  (appliance not connected) or not the stored one, the stored one stays selected. It also appears when you assign the program
+  selection later.
 - **Turning on before the start (optional):** If a switch for turning on the appliance is entered, EOS turns on an appliance
   that is off before it starts the program. This only happens if remote start is allowed (without the permission EOS never
   turns anything on), the switch reports "off" and the appliance is not ready, and at most **once per start**. Afterwards EOS

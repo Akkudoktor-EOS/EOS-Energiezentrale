@@ -4126,6 +4126,9 @@
       "appliance_auto": {
         "name": "Permitir inicio automático"
       },
+      "appliance_request": {
+        "name": "Programar ciclo"
+      },
       "own_control_battery": {
         "name": "Control"
       },
@@ -4184,6 +4187,9 @@
       }
     },
     "select": {
+      "appliance_program": {
+        "name": "Programa"
+      },
       "schedule": {
         "name": "Horario de salida",
         "state": {
@@ -4199,6 +4205,14 @@
       },
       "departure_time": {
         "name": "Salida recurrente (HH:MM)"
+      }
+    },
+    "time": {
+      "appliance_window_start": {
+        "name": "Puede funcionar desde"
+      },
+      "appliance_window_end": {
+        "name": "Terminado a las"
       }
     },
     "binary_sensor": {
@@ -4594,6 +4608,9 @@
     },
     "measurement_check_unconfirmed": {
       "message": "La comprobación de las mediciones ha encontrado algo. Léelo en el panel de EOS Energiezentrale y confírmalo una vez al activar el control."
+    },
+    "appliance_running": {
+      "message": "El aparato ya está en marcha. Puedes detener el ciclo en el panel de EOS Energiezentrale."
     }
   },
   "config_subentries": {

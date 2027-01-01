@@ -287,8 +287,8 @@ Energiezentrale legt nichts in EOS an und ändert nichts an vorhandenen Geräten
   Termin nie zweimal. Der automatische Start braucht weiter die Freigabe; Freigabe, Programm
   und Zustand des Geräts werden unverändert geprüft. Einplanen, Zeitfenster und „jeden Tag“
   sind in diesem Modus ohne Wirkung (Einplanen wird mit „EOS wird von außen geplant“
-  abgelehnt); ohne Kennung bekommt ein Gerät keine automatischen Läufe, das Panel weist
-  darauf hin.
+  abgelehnt, der Schalter **Lauf einplanen** ist nicht verfügbar); ohne Kennung bekommt ein
+  Gerät keine automatischen Läufe, das Panel weist darauf hin.
 
 ## Probebetrieb: mitrechnen, ohne zu schreiben
 
