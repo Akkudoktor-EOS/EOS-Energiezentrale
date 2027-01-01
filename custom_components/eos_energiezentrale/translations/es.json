@@ -41,6 +41,27 @@
         "data_description": {
           "location": "¿Es correcto el punto del mapa? Entonces sigue.",
           "annual_kwh": "Está en tu última factura anual. Si no lo sabes: unas 2500 para 2 personas, unas 4000 para 4."
+        },
+        "sections": {
+          "energy_meters": {
+            "name": "Calcular con contadores de energía de Home Assistant",
+            "description": "Opcional. Se calcula un valor para revisar con las estadísticas de energía de los últimos 365 días completos.",
+            "data": {
+              "house": "Contador de consumo doméstico",
+              "heat": "Contador adicional de la bomba de calor"
+            },
+            "data_description": {
+              "house": "Selecciona un sensor de consumo acumulado. Si autoconsumes energía solar, selecciona el consumo total en lugar de la importación de la red.",
+              "heat": "Selecciónalo solo si el contador doméstico no incluye la bomba de calor. Si tienes contadores en cascada, usa los sensores de consumo ya calculados en Home Assistant."
+            }
+          }
+        }
+      },
+      "annual_energy": {
+        "title": "Revisar el consumo anual",
+        "description": "Revisa el valor calculado con Home Assistant. Puedes modificarlo antes de continuar.",
+        "data": {
+          "annual_kwh": "Consumo eléctrico al año (kWh)"
         }
       },
       "pv": {
@@ -3110,6 +3131,9 @@
       }
     },
     "error": {
+      "house_energy_required": "Selecciona primero un contador de consumo doméstico.",
+      "duplicate_energy_meter": "Selecciona dos contadores distintos o deja vacío el de la bomba de calor.",
+      "annual_energy_unavailable": "No hay un consumo anual utilizable (500–100.000 kWh). Comprueba las estadísticas a largo plazo o borra la selección e introduce el consumo anual manualmente.",
       "cannot_connect": "EOS no responde. ¿Está EOS en marcha? ¿Termina la dirección en :8503?",
       "invalid_config": "Esto aún no encaja. Revisa los datos.",
       "victron_host": "Nombre de host / IP del GX: introduce un nombre de host o una dirección IP válidos, sin http://, ruta ni puerto.",
@@ -3343,6 +3367,27 @@
         "data_description": {
           "location": "¿Es correcto el punto del mapa? Entonces sigue.",
           "annual_kwh": "Está en tu última factura anual. Si no lo sabes: unas 2500 para 2 personas, unas 4000 para 4."
+        },
+        "sections": {
+          "energy_meters": {
+            "name": "Calcular con contadores de energía de Home Assistant",
+            "description": "Opcional. Se calcula un valor para revisar con las estadísticas de energía de los últimos 365 días completos.",
+            "data": {
+              "house": "Contador de consumo doméstico",
+              "heat": "Contador adicional de la bomba de calor"
+            },
+            "data_description": {
+              "house": "Selecciona un sensor de consumo acumulado. Si autoconsumes energía solar, selecciona el consumo total en lugar de la importación de la red.",
+              "heat": "Selecciónalo solo si el contador doméstico no incluye la bomba de calor. Si tienes contadores en cascada, usa los sensores de consumo ya calculados en Home Assistant."
+            }
+          }
+        }
+      },
+      "annual_energy": {
+        "title": "Revisar el consumo anual",
+        "description": "Revisa el valor calculado con Home Assistant. Puedes modificarlo antes de continuar.",
+        "data": {
+          "annual_kwh": "Consumo eléctrico al año (kWh)"
         }
       },
       "pv": {
@@ -3602,6 +3647,9 @@
       }
     },
     "error": {
+      "house_energy_required": "Selecciona primero un contador de consumo doméstico.",
+      "duplicate_energy_meter": "Selecciona dos contadores distintos o deja vacío el de la bomba de calor.",
+      "annual_energy_unavailable": "No hay un consumo anual utilizable (500–100.000 kWh). Comprueba las estadísticas a largo plazo o borra la selección e introduce el consumo anual manualmente.",
       "cannot_connect": "EOS no responde. ¿Está EOS en marcha? ¿Termina la dirección en :8503?",
       "influx_password_choice": "Una contraseña y una variable de entorno no pueden ir juntas. Vacía este campo para usar la contraseña introducida; si no, vale la variable.",
       "invalid_config": "Comprueba las URL, los límites y los parámetros del controlador",

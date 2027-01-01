@@ -103,6 +103,8 @@ der Einrichtung seinen [automatischen Start](devices.md#haushaltsgeräte-anlegen
 | Zusammenfassung | – | Zeigt in ganzen Sätzen, was in EOS eingetragen wird. |
 | Ergebnis | – | Die Einrichtung schreibt die Einstellungen über den [EOS-Einrichtungsassistenten](eos-setup.md) in EOS und lässt EOS einmal planen. Die Seite nennt je Gerät, ob es im Plan ist oder warum nicht (etwa „wird nur angezeigt“ bei einem E-Auto ohne Wallbox), sagt, dass der letzte Knopf den Eintrag anlegt, wo der Plan zu sehen ist (Seitenleiste **EOS Energiezentrale**) und dass noch nichts geschaltet wird. Hat EOS keinen Plan, nennt sie den Grund und bietet **Noch einmal versuchen**, **Angaben ändern** (Zuhause, Solaranlage, Geräte hinzufügen oder entfernen, Strompreis) und **Trotzdem fertigstellen**. |
 
+Unter **Dein Zuhause** lässt sich der Jahresverbrauch aus den letzten 365 vollständigen Tagen der Home-Assistant-Langzeitstatistik berechnen. Wähle im Zählerabschnitt einen kumulativen Sensor für den Haushaltsverbrauch. Ergänze einen Wärmepumpenzähler nur, wenn der Haushaltssensor diesen Verbrauch nicht erfasst. Nutze bei kaskadierten Zählern die bereits in Home Assistant berechneten Verbrauchssensoren. Prüfe den berechneten Wert vor dem Fortfahren. Bei fehlender Langzeitstatistik kannst du den Jahresverbrauch von Hand eingeben.
+
 **Einrichtung erneut ausführen** (Optionen) zeigt dieselben Seiten ohne die Geräte und nennt, was
 zurzeit gilt.
 

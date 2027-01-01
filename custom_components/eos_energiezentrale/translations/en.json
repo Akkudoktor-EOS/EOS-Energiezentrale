@@ -41,6 +41,27 @@
         "data_description": {
           "location": "Is the point on the map right? Then go on.",
           "annual_kwh": "It is on your last yearly bill. If you do not know: about 2500 for 2 people, about 4000 for 4."
+        },
+        "sections": {
+          "energy_meters": {
+            "name": "Calculate from Home Assistant energy meters",
+            "description": "Optional. Use the last 365 complete days of energy statistics to calculate a value you can review.",
+            "data": {
+              "house": "Household energy meter",
+              "heat": "Additional heat pump energy meter"
+            },
+            "data_description": {
+              "house": "Select a cumulative consumption sensor, not a power sensor or a grid import meter if you also use your own PV electricity.",
+              "heat": "Only select this if its consumption is excluded from the household meter. For a cascade, use the consumption sensors you already calculated in Home Assistant."
+            }
+          }
+        }
+      },
+      "annual_energy": {
+        "title": "Review annual consumption",
+        "description": "Check the value calculated from Home Assistant. You can edit it before continuing.",
+        "data": {
+          "annual_kwh": "Electricity used per year (kWh)"
         }
       },
       "pv": {
@@ -3110,6 +3131,9 @@
       }
     },
     "error": {
+      "house_energy_required": "Select a household energy meter first.",
+      "duplicate_energy_meter": "Select two different meters or leave the heat pump meter blank.",
+      "annual_energy_unavailable": "No usable annual total (500–100,000 kWh) is available. Check the meters’ long-term statistics or clear the selection and enter the annual consumption manually.",
       "cannot_connect": "EOS does not answer. Is EOS running? Does the address end with :8503?",
       "invalid_config": "This does not fit yet. Please check the values.",
       "victron_host": "GX hostname / IP: enter a valid hostname or IP address, without http://, path or port.",
@@ -3343,6 +3367,27 @@
         "data_description": {
           "location": "Is the point on the map right? Then go on.",
           "annual_kwh": "It is on your last yearly bill. If you do not know: about 2500 for 2 people, about 4000 for 4."
+        },
+        "sections": {
+          "energy_meters": {
+            "name": "Calculate from Home Assistant energy meters",
+            "description": "Optional. Use the last 365 complete days of energy statistics to calculate a value you can review.",
+            "data": {
+              "house": "Household energy meter",
+              "heat": "Additional heat pump energy meter"
+            },
+            "data_description": {
+              "house": "Select a cumulative consumption sensor, not a power sensor or a grid import meter if you also use your own PV electricity.",
+              "heat": "Only select this if its consumption is excluded from the household meter. For a cascade, use the consumption sensors you already calculated in Home Assistant."
+            }
+          }
+        }
+      },
+      "annual_energy": {
+        "title": "Review annual consumption",
+        "description": "Check the value calculated from Home Assistant. You can edit it before continuing.",
+        "data": {
+          "annual_kwh": "Electricity used per year (kWh)"
         }
       },
       "pv": {
@@ -3602,6 +3647,9 @@
       }
     },
     "error": {
+      "house_energy_required": "Select a household energy meter first.",
+      "duplicate_energy_meter": "Select two different meters or leave the heat pump meter blank.",
+      "annual_energy_unavailable": "No usable annual total (500–100,000 kWh) is available. Check the meters’ long-term statistics or clear the selection and enter the annual consumption manually.",
       "cannot_connect": "EOS does not answer. Is EOS running? Does the address end with :8503?",
       "influx_password_choice": "A password and an environment variable do not go together. Clear this field to use the password you entered; otherwise the variable applies.",
       "invalid_config": "Check URLs, limits and driver parameters",

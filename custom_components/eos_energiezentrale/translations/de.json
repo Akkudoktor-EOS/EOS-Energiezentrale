@@ -41,6 +41,27 @@
         "data_description": {
           "location": "Stimmt der Punkt auf der Karte? Dann weiter.",
           "annual_kwh": "Steht auf deiner letzten Jahresabrechnung. Weißt du es nicht: 2 Personen etwa 2500, 4 Personen etwa 4000."
+        },
+        "sections": {
+          "energy_meters": {
+            "name": "Aus Home-Assistant-Energiezählern berechnen",
+            "description": "Optional. Aus den Energiestatistiken der letzten 365 vollständigen Tage wird ein Wert zur Bestätigung berechnet.",
+            "data": {
+              "house": "Haushaltsstromzähler",
+              "heat": "Zusätzlicher Wärmepumpenstromzähler"
+            },
+            "data_description": {
+              "house": "Wähle einen kumulativen Verbrauchssensor. Wenn du eigenen PV-Strom nutzt, wähle den Gesamtverbrauch statt des reinen Netzbezugs.",
+              "heat": "Nur auswählen, wenn der Haushaltszähler den Wärmepumpenverbrauch noch nicht enthält. Bei einer Kaskade nutze die bereits in Home Assistant berechneten Verbrauchssensoren."
+            }
+          }
+        }
+      },
+      "annual_energy": {
+        "title": "Jahresverbrauch prüfen",
+        "description": "Prüfe den aus Home Assistant berechneten Wert. Du kannst ihn vor dem Fortfahren ändern.",
+        "data": {
+          "annual_kwh": "Stromverbrauch im Jahr (kWh)"
         }
       },
       "pv": {
@@ -3110,6 +3131,9 @@
       }
     },
     "error": {
+      "house_energy_required": "Wähle zuerst einen Haushaltsstromzähler.",
+      "duplicate_energy_meter": "Wähle zwei verschiedene Zähler oder lasse den Wärmepumpenzähler leer.",
+      "annual_energy_unavailable": "Es ist kein verwendbarer Jahresverbrauch (500–100.000 kWh) verfügbar. Prüfe die Langzeitstatistik der Zähler oder leere die Auswahl und trage den Jahresverbrauch von Hand ein.",
       "cannot_connect": "EOS antwortet nicht. Läuft EOS? Stimmt die Adresse mit :8503 am Ende?",
       "invalid_config": "Das passt noch nicht. Bitte die Angaben prüfen.",
       "victron_host": "GX-Hostname / IP: einen gültigen Hostnamen oder eine IP-Adresse ohne http://, Pfad oder Port eingeben.",
@@ -3343,6 +3367,27 @@
         "data_description": {
           "location": "Stimmt der Punkt auf der Karte? Dann weiter.",
           "annual_kwh": "Steht auf deiner letzten Jahresabrechnung. Weißt du es nicht: 2 Personen etwa 2500, 4 Personen etwa 4000."
+        },
+        "sections": {
+          "energy_meters": {
+            "name": "Aus Home-Assistant-Energiezählern berechnen",
+            "description": "Optional. Aus den Energiestatistiken der letzten 365 vollständigen Tage wird ein Wert zur Bestätigung berechnet.",
+            "data": {
+              "house": "Haushaltsstromzähler",
+              "heat": "Zusätzlicher Wärmepumpenstromzähler"
+            },
+            "data_description": {
+              "house": "Wähle einen kumulativen Verbrauchssensor. Wenn du eigenen PV-Strom nutzt, wähle den Gesamtverbrauch statt des reinen Netzbezugs.",
+              "heat": "Nur auswählen, wenn der Haushaltszähler den Wärmepumpenverbrauch noch nicht enthält. Bei einer Kaskade nutze die bereits in Home Assistant berechneten Verbrauchssensoren."
+            }
+          }
+        }
+      },
+      "annual_energy": {
+        "title": "Jahresverbrauch prüfen",
+        "description": "Prüfe den aus Home Assistant berechneten Wert. Du kannst ihn vor dem Fortfahren ändern.",
+        "data": {
+          "annual_kwh": "Stromverbrauch im Jahr (kWh)"
         }
       },
       "pv": {
@@ -3602,6 +3647,9 @@
       }
     },
     "error": {
+      "house_energy_required": "Wähle zuerst einen Haushaltsstromzähler.",
+      "duplicate_energy_meter": "Wähle zwei verschiedene Zähler oder lasse den Wärmepumpenzähler leer.",
+      "annual_energy_unavailable": "Es ist kein verwendbarer Jahresverbrauch (500–100.000 kWh) verfügbar. Prüfe die Langzeitstatistik der Zähler oder leere die Auswahl und trage den Jahresverbrauch von Hand ein.",
       "cannot_connect": "EOS antwortet nicht. Läuft EOS? Stimmt die Adresse mit :8503 am Ende?",
       "influx_password_choice": "Passwort und Umgebungsvariable zusammen geht nicht. Leere dieses Feld, dann gilt das eingegebene Passwort; sonst gilt die Variable.",
       "invalid_config": "Adressen, Grenzen und Treiberparameter prüfen",

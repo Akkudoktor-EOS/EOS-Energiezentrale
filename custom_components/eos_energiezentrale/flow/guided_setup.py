@@ -13,6 +13,7 @@ of the integration page, ``subentry_flows.py``). The devices become subentries w
 is created; until then they can be removed again.
 """
 import asyncio
+from datetime import timedelta
 from functools import partial
 import logging
 import re
@@ -22,11 +23,14 @@ from typing import Any
 import probatio as vol
 from homeassistant.data_entry_flow import section
 from homeassistant.helpers import selector
+from homeassistant.util import dt as dt_util
 
 from ..bridge.configuration import APPLIANCE, ENTRY_VERSION, STORAGE, VEHICLE, options_from
+from ..bridge.measurement_check import read_statistics
 from ..energy.control.appliances import validate as validate_appliance
 from ..energy.eos import guided
 from ..energy.sdk.failures import BackendError
+from ..energy.sdk.values import number as numeric_value
 from ..energy.views.localization import load_language
 from .plugin_forms import FoldedSchema, needed
 from .subentry_flows import ApplianceFlow, StorageFlow, VehicleFlow, number, option_texts
@@ -243,16 +247,60 @@ class GuidedSetupMixin:
     rerun = False
 
     async def async_step_site(self, user_input=None):
+        errors = {}
         if user_input is not None:
             place = user_input.get('location') or {}
             self.answers.update(latitude=float(place.get('latitude', self.answers['latitude'])),
                                 longitude=float(place.get('longitude', self.answers['longitude'])),
                                 annual_kwh=round(float(user_input.get('annual_kwh', self.answers['annual_kwh']))))
-            return await self.async_step_pv()
-        return self.async_show_form(step_id='site', last_step=False, data_schema=FoldedSchema({
+            source = user_input.get('energy_meters') or {}
+            house, heat = source.get('house'), source.get('heat')
+            if not (house or heat):
+                return await self.async_step_pv()
+            if not house:
+                errors['base'] = 'house_energy_required'
+            elif house == heat:
+                errors['base'] = 'duplicate_energy_meter'
+            elif (annual := await self._annual_energy([house, heat] if heat else [house])) is None:
+                errors['base'] = 'annual_energy_unavailable'
+            else:
+                self.answers['annual_kwh'] = annual
+                return await self.async_step_annual_energy()
+
+        energy_sensor = selector.EntitySelector(selector.EntitySelectorConfig(
+            filter=selector.EntityFilterSelectorConfig(domain='sensor', device_class='energy')))
+        meter_schema = {vol.Optional(key): energy_sensor for key in ('house', 'heat')}
+        return self.async_show_form(step_id='site', last_step=False, errors=errors, data_schema=FoldedSchema({
             vol.Required('location', default={'latitude': self.answers['latitude'], 'longitude': self.answers['longitude']}):
                 selector.LocationSelector(selector.LocationSelectorConfig(radius=False)),
-            vol.Required('annual_kwh', default=self.answers['annual_kwh']): number(500, 100000, 100, 'kWh')}))
+            vol.Required('annual_kwh', default=self.answers['annual_kwh']): number(500, 100000, 100, 'kWh'),
+            vol.Optional('energy_meters'): section(vol.Schema(meter_schema), {'collapsed': not errors})}))
+
+    async def async_step_annual_energy(self, user_input=None):
+        if user_input is not None:
+            self.answers['annual_kwh'] = round(float(user_input['annual_kwh']))
+            return await self.async_step_pv()
+        return self.async_show_form(step_id='annual_energy', last_step=False, data_schema=vol.Schema({
+            vol.Required('annual_kwh', default=self.answers['annual_kwh']): number(500, 100000, 1, 'kWh')}))
+
+    async def _annual_energy(self, entities):
+        """Use recorder changes for 365 complete local days, including meter resets."""
+        end = dt_util.start_of_local_day()
+        start = end - timedelta(days=366)  # Include the baseline at the end of the preceding day.
+        try:
+            statistics = await read_statistics(self.hass, entities, start, end - timedelta(seconds=1),
+                                               period='day', types=('sum',), units={'energy': 'kWh'})
+        except (KeyError, TimeoutError):
+            return None
+        total = 0.0
+        for entity in entities:
+            sums = [numeric_value(row.get('sum')) for row in statistics.get(entity, ())]
+            if len(sums) != 366 or any(value is None for value in sums):
+                return None
+            if any(previous > current for previous, current in zip(sums, sums[1:])):
+                return None
+            total += sums[-1] - sums[0]
+        return round(total) if 500 <= total <= 100000 else None
 
     def has_pv(self):
         return bool(self.answers['planes'])

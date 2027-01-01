@@ -95,6 +95,8 @@ once control for them is turned on in the panel. A household appliance only star
 | Summary | – | Shows in full sentences what will be entered in EOS. |
 | Result | – | The setup writes the settings to EOS through the [EOS setup wizard](eos-setup.md) and lets EOS plan once. For each device the page says whether it is in the plan or why not (for example "shown only" for an electric car without a wallbox), that the last button creates the entry, where to see the plan (sidebar, **EOS Energiezentrale**) and that nothing is switched yet. If EOS has no plan, it names the reason and offers **Try again**, **Change the answers** (home, solar system, add or remove devices, electricity price) and **Finish anyway**. |
 
+Under **Your home**, you can calculate annual consumption from the last 365 complete days of Home Assistant long-term statistics. Select a cumulative household consumption sensor in the meter section. Add a heat pump meter only if the household sensor excludes that consumption. For cascaded meters, select the consumption sensors already calculated in Home Assistant. Review the result before continuing. If there are insufficient statistics, enter the annual consumption manually.
+
 **Run the setup again** (options) shows the same pages without the devices and says what currently applies.
 
 The panel language (`auto`: language of Home Assistant) and the timeout for EOS (10 s) are only in the
