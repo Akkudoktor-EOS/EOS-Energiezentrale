@@ -529,7 +529,7 @@ not on a real device.
 [Requirements, measurements and control](../PLUGINS.md#solis-hybrid-über-modbus-tcp).
 
 For **Sungrow** hybrid inverters (SH, MG) there is a local connection over Modbus TCP. It can optionally limit charging and discharging and, with
-separate permission, charge from the grid (so far only checked with a device emulator).
+separate permission, charge from the grid (briefly checked on an SH10RT-20).
 [Requirements, measurements and control](../PLUGINS.md#sungrow-hybridwechselrichter-über-modbus-tcp) (German).
 
 Batteries, inverters and wallboxes are connected through versioned interfaces and local plugins that are detected dynamically. Fronius and NRGkick

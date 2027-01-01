@@ -97,6 +97,13 @@ def test_beta_revision_word_does_not_change_the_major_minor_control_threshold():
         assert target(server)==3000
 
 
+def renewed(server,setpoint):
+    """The writes of a repeated command: only the volatile setpoint, also 0, since an expired one reads 0 too."""
+    if server.registers[834]<0x0350:return []
+    raw=setpoint&0xffffffff
+    return [(2716,[raw>>16,raw&65535])]
+
+
 @pytest.mark.parametrize('firmware',[0x0290,0x0349,0x0350])
 @pytest.mark.parametrize('mode,charge,discharge,grid,battery,amps,outgoing,expected',[
     ('grid_charge',2000,0,1000,0,40,0,3000),
@@ -118,10 +125,14 @@ def test_mode_budgets_scaling_and_versioned_setpoint(mode,charge,discharge,grid,
         assert target(server)==expected
         setpoint_address=2700 if firmware<0x0350 else 2716
         assert {address for address,_ in server.writes}<={2704,2705,setpoint_address}
-        assert server.writes[-1][0]==setpoint_address or expected==50
-        before=list(server.writes)
+        # The setpoint follows every lowered limit and precedes every raised one.
+        order=[address for address,_ in server.writes]
+        if setpoint_address in order:
+            after=order[order.index(setpoint_address)+1:]
+            assert set(after)=={address for address,before,now in ((2705,60,amps),(2704,450,outgoing)) if now>before}
+        server.writes.clear()
         driver.apply(command(mode,charge,discharge),{})
-        assert server.writes==before
+        assert server.writes==renewed(server,expected)
 
 
 @pytest.mark.parametrize('firmware',[0x0349,0x0350])
@@ -135,7 +146,56 @@ def test_blocked_discharge_holds_a_zero_setpoint_while_the_load_changes(mode,dis
         for grid in (300,1450,45):
             server.registers[820]=grid
             driver.apply(command(mode,5000,discharge),{})
+            before+=renewed(server,0)
         assert server.writes==before
+
+
+@pytest.mark.parametrize('firmware',[0x0349,0x0350])
+def test_grid_charging_holds_the_given_grid_target_while_the_load_changes(firmware):
+    with gx(legacy_control_enabled=True) as (driver,server,_):
+        server.registers[834]=firmware
+        charging=command('grid_charge',2000,0,grid_target_w=17250.9)
+        driver.apply(charging,{})
+        assert (server.registers[2705],server.registers[2704],target(server))==(40,0,17250)
+        for grid,battery in ((3000,2000),(5450,1980),(2300,2010),(-500,2000)):
+            server.registers.update({820:grid&65535,842:battery})
+            server.writes.clear()
+            driver.apply(charging,{})
+            assert server.writes==renewed(server,17250)
+
+
+@pytest.mark.parametrize('firmware,expected',[(0x0349,32767),(0x0350,43000)])
+def test_a_grid_target_beyond_the_legacy_register_is_lowered_to_its_maximum(firmware,expected):
+    with gx(legacy_control_enabled=True) as (driver,server,_):
+        server.registers[834]=firmware
+        driver.apply(command('grid_charge',2000,0,grid_target_w=43000),{})
+        assert target(server)==expected
+
+
+@pytest.mark.parametrize('soc,charge',[(90,2000),(60,20)])
+def test_a_grid_charge_without_charge_current_never_keeps_the_grid_target(soc,charge):
+    with gx() as (driver,server,_):
+        server.registers[843]=soc
+        driver.apply(command('grid_charge',charge,0,grid_target_w=17250),{})
+        assert (server.registers[2705],server.registers[2704],target(server))==(0,0,0)
+
+
+@pytest.mark.parametrize('mode',['limits','block_discharge'])
+def test_the_grid_target_is_lowered_before_any_limit_is_raised(mode):
+    """Otherwise a failure in between leaves a storage that charges from the grid with full power."""
+    with gx() as (driver,server,_):
+        driver.apply(command('grid_charge',2000,0,grid_target_w=17250),{})
+        server.writes.clear();server.ignore_writes=True
+        with pytest.raises(ModbusError):driver.apply(command(mode,5000,3000),{})
+        assert server.writes==[(2716,[0,0])]
+        assert server.registers[2705]==40
+
+
+def test_limits_are_lowered_before_the_grid_target_is_raised():
+    with gx() as (driver,server,_):
+        driver.apply(command('limits',5000,3000),{})
+        server.writes.clear();driver.apply(command('grid_charge',2000,0,grid_target_w=17250),{})
+        assert server.writes==[(2705,[40]),(2704,[0]),(2716,[0,17250])]
 
 
 @pytest.mark.parametrize('firmware',[0x0290,0x0349])
@@ -258,7 +318,7 @@ def test_soc_and_configured_limits_prevent_unsupported_battery_power():
         assert not server.writes
         server.registers[843]=90
         driver.apply(command('grid_charge',2000,0),{})
-        assert server.registers[2705]==0 and target(server)==1000
+        assert server.registers[2705]==0 and target(server)==0
 
 
 @pytest.mark.parametrize('address,value',[(800,0),(834,0x0349),(840,0),(843,65535),(842,32767),(842,32766),
