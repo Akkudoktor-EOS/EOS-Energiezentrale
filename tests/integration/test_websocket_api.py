@@ -1,4 +1,5 @@
 """Panel API through HA's real websocket dispatcher: schema, admin check, answers and error codes."""
+import json
 import re
 from unittest.mock import AsyncMock
 
@@ -91,6 +92,15 @@ class PanelApi(HomeAssistantCase):
         answer = await self.client.request('control', {'battery': False})
         self.assertEqual(answer['result'], {'ok': True})
         app.set_control.assert_called_once_with(battery=False)
+
+    async def test_switching_on_without_a_controllable_device_has_a_text_of_its_own(self):
+        _, app = self.controller()
+        app.set_control.side_effect = BackendError('no', reason='no_controllable_device')
+        answer = await self.client.request('control', {'battery': True})
+        self.assertEqual(answer['error']['code'], 'no_controllable_device')
+        for language in ('de', 'en', 'es'):
+            texts = json.loads((ROOT / 'custom_components/eos_energiezentrale/energy/i18n' / f'{language}.json').read_text(encoding='utf-8'))
+            self.assertIn('error.no_controllable_device', texts.get('messages', texts))
 
     async def test_rejected_input_names_reason_and_fields_but_never_the_submitted_values(self):
         coordinator, _ = self.controller()

@@ -2179,7 +2179,7 @@ class HomeAssistantRequirements(HomeAssistantCase):
         # The snapshot of the first poll carries the default layout with the values of today's tiles.
         snapshot = await self.poll(coordinator)
         self.assertEqual([item['id'] for item in snapshot['overview']['layout']],
-                         ['pv_today', 'grid', 'battery', 'savings', 'flow', 'plan'])
+                         ['pv_today', 'grid', 'battery', 'savings', 'check', 'flow', 'plan'])
         self.assertIn('savings:day:total', snapshot['overview']['values'])
         self.assertFalse((self.directory/'overview.json').exists())
         coordinator.data = {**snapshot, 'features': {'heat': True},
@@ -2194,7 +2194,8 @@ class HomeAssistantRequirements(HomeAssistantCase):
             self.assertEqual(result['values']['consumption:month:total'], {'available': True, 'kwh': 120.0, 'estimated': False})
             self.assertEqual(result['values']['savings:day:total']['eur'], 0.4)
             self.assertEqual([item['key'] for item in result['consumers']], ['total', 'house', 'heat'])
-            self.assertEqual(json.loads((self.directory/'overview.json').read_text(encoding='utf-8')), layout)
+            stored = {'version': 2, 'items': layout}
+            self.assertEqual(json.loads((self.directory/'overview.json').read_text(encoding='utf-8')), stored)
             # The panel sees the saved layout at once; the month report is reused.
             self.assertEqual(coordinator.data['overview']['layout'], layout)
             await self.invoke({'action': 'overview', 'values': {}})
@@ -2211,7 +2212,7 @@ class HomeAssistantRequirements(HomeAssistantCase):
                        {'preview': [{'id': 'unknown'}]}, {'layout': layout, 'preview': layout}):
             connection = await self.invoke({'action': 'overview', 'values': values})
             connection.send_error.assert_called_once()
-        self.assertEqual(json.loads((self.directory/'overview.json').read_text(encoding='utf-8')), layout)
+        self.assertEqual(json.loads((self.directory/'overview.json').read_text(encoding='utf-8')), stored)
 
     async def test_an_unreadable_start_page_layout_falls_back_to_the_default_and_is_logged(self):
         coordinator, _ = self.controller()

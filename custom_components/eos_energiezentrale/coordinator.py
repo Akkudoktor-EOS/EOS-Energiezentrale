@@ -24,6 +24,8 @@ from .bridge.profiles import ProfileService
 from .bridge.history import HistoryService
 from .bridge.measurement_check import MeasurementCheck
 from .bridge.overview import OverviewService
+from .bridge.plant_check import PlantCheck
+from .bridge.what_if import WhatIf
 from .bridge.weather_forecast import WeatherForecast
 from .bridge.write_monitor import WriteMonitorService
 from .energy.accounting.report_values import current_day_values
@@ -69,6 +71,8 @@ class EnergyCoordinator(DataUpdateCoordinator):
         self.appliances = ApplianceService(self)
         self.appliance_entries = ApplianceEntries(self)
         self.write_monitor = WriteMonitorService(self)
+        self.plant_check = PlantCheck(self)
+        self.what_if = WhatIf(self)
         self.eos_sync.take_over()
 
     def _tick(self):
@@ -156,6 +160,8 @@ class EnergyCoordinator(DataUpdateCoordinator):
         now = datetime.now(timezone.utc)
         retained = {key:self.data[key] for key in ('accounting', 'pv_today_kwh', 'pv_price_ct') if self.data and key in self.data}
         result = view_state({**retained, **data, 'measurement_check': self.measurement_check.view()}, now)
+        result['plant_check'] = self.plant_check.summary
+        result['what_if'] = self.what_if.summary
         measured = result.get('pv_today_kwh')
         result['pv_forecast_totals'] = [{**row, 'total_kwh':row['kwh'] + measured if index == 0
             and row.get('kwh') is not None and measured is not None else row.get('kwh'),
@@ -229,6 +235,8 @@ class EnergyCoordinator(DataUpdateCoordinator):
             self.appliances.schedule()
             self.measurement_check.schedule()
             self.write_monitor.schedule()
+            self.plant_check.schedule()
+            self.what_if.schedule()
             return result
 
     def vehicle_controllers(self):
@@ -377,6 +385,14 @@ class EnergyCoordinator(DataUpdateCoordinator):
         """Report of the write monitor for the panel."""
         return await self.write_monitor.async_request(values)
 
+    async def async_plant_check(self, values):
+        """The plant check for the panel; reading may start a new run in the background."""
+        return await self.plant_check.async_request(values)
+
+    async def async_what_if(self, values):
+        """What more solar, more storage or another tariff would bring; reading may start a calculation."""
+        return await self.what_if.async_request(values)
+
     async def async_appliance_change(self, identity, values, source):
         """A setting of one appliance changed through its entity; logged by name, never by value."""
         if source not in CHANGE_SOURCES:
@@ -436,6 +452,8 @@ class EnergyCoordinator(DataUpdateCoordinator):
         self.grid_observation.cancel()
         self.eos_sync.cancel()
         self.appliances.cancel()
+        self.plant_check.cancel()
+        self.what_if.cancel()
         if self.accounting.refresh_task and not self.accounting.refresh_task.done():
             self.accounting.refresh_task.cancel()
         async with self.work_lock:
