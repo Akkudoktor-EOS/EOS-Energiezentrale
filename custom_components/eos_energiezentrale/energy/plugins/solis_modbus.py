@@ -21,7 +21,7 @@ from math import floor, inf
 from time import monotonic
 from typing import NamedTuple
 
-from ._transport.falling import Falling
+from ._transport.falling import FALL_W, Falling
 from ._transport.modbus_device import connection_fields, refused, supply_alone
 from ._transport.modbus_late import (
     LATE_S, OFF, REFUSED_MOST_S, REFUSED_STEP_S, REPEAT_S, START, TRIES, FreeLimits, LateDevice,
@@ -87,7 +87,7 @@ COLD_W = 2000
 # How long the battery may not follow, as the measurements may be late: with a multiple of the power after a command
 # (the maker's documents disagree about the unit, W or 10 W), with more than was asked for or in the other direction, or
 # with next to nothing when it is to charge from the grid.
-PATIENCE_S = {'multiple': 10, 'excess': 90, 'idle': 180}
+PATIENCE_S = {'multiple': 10, 'excess': 150, 'idle': 180}
 EFFECT_MARGIN_W, EFFECT_SHARE, MULTIPLE = 300, .1, 3
 # Next to nothing is less than this share of the power asked for, and for a small one less than IDLE_W or half of it.
 IDLE_SHARE, IDLE_W = .2, 100
@@ -442,8 +442,10 @@ class SolisModbus(BatteryDriver):
             highest=inf if self.current.mode==SELF_USE else max(0,target)
             if not min(0,target)-margin<=watts<=highest+margin:
                 kind='excess'
-                # It rose to that with the order; a battery that is only slow to give way did not.
-                rose=abs(watts)>abs(self.before)+margin or self.deviation is not None and self.deviation[0]=='multiple'
+                # It rose to that with the order; a battery that is only slow to give way did not, even if its power
+                # swings.
+                rose=(abs(watts)>abs(self.before)+max(margin,FALL_W)
+                      or self.deviation is not None and self.deviation[0]=='multiple')
                 asked=[abs(order.watts) for order,since in self.orders.items() if monotonic()-since<=FOLLOWS_S]
                 if watts*target>0 and abs(watts)>MULTIPLE*max(asked+[abs(target)])+margin and rose: kind='multiple'
             elif self.charging and watts<max(IDLE_SHARE*target,min(IDLE_W,target/2)):

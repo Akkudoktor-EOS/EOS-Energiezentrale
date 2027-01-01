@@ -1387,6 +1387,53 @@ def test_a_battery_that_comes_down_slowly_follows_the_command(command, power, st
         assert driver.current is not None and not driver.failures
 
 
+def test_a_battery_that_comes_down_after_a_delay_follows_the_command():
+    with controlled(solar=0, house=2000) as (driver, server, advance):
+        driver.apply(CHARGE, {})
+        server.forced = 5000
+        advance(5)
+        for seconds in range(30, 690, 30):
+            server.forced = max(0, 5000 - 8 * max(0, seconds - 30))
+            run(driver, advance, REST, 30, 30)
+        assert driver.current is not None
+
+
+@pytest.mark.parametrize('command', [REST, BatteryCommand('grid_charge', 1000)])
+@pytest.mark.parametrize('step', [5, 30])
+def test_a_battery_that_does_not_come_down_ends_the_control_after_150_s(command, step):
+    with controlled(solar=0, house=2000) as (driver, server, advance):
+        driver.apply(CHARGE, {})
+        server.forced = 4000
+        advance(5)
+        driver.apply(command, {})
+        advance(step)
+        run(driver, advance, command, 150, step)
+        assert refusal(driver, command) == 'battery_not_following'
+
+
+@pytest.mark.parametrize('phase', [0, 5, 10, 15])
+def test_a_reading_that_swings_while_the_battery_comes_down_is_not_taken_for_a_wrong_unit(phase):
+    with controlled(solar=0, house=2000) as (driver, server, advance):
+        driver.apply(CHARGE, {})
+        server.forced = 5000
+        advance(5)
+        for seconds in range(0, 620, 5):
+            server.forced = max(1000, 5000 - 8 * seconds) + (200 if (seconds + phase) % 20 < 10 else -200)
+            run(driver, advance, BatteryCommand('grid_charge', 1000), 5)
+        assert driver.current is not None
+
+
+@pytest.mark.parametrize('since', [200, 230, 255])
+def test_a_rise_while_the_battery_comes_down_ends_the_control_at_once(since):
+    with controlled(solar=0, house=2000) as (driver, server, advance):
+        driver.apply(CHARGE, {})
+        with pytest.raises(ModbusError) as failure:
+            for seconds in range(0, 620, 5):
+                server.forced = 5000 - 8 * seconds if seconds < since else 5000
+                run(driver, advance, BatteryCommand('grid_charge', 1000), 5)
+        assert failure.value.reason == 'battery_not_following' and since < seconds <= since + 15
+
+
 @pytest.mark.parametrize('command', [REST, BatteryCommand('grid_charge', 1000)])
 @pytest.mark.parametrize('drop,swing', [(-2, 200), (0, 200), (0, 0), (1, 100)])
 def test_a_battery_that_hardly_comes_down_ends_the_control(command, drop, swing):

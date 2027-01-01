@@ -963,13 +963,14 @@ Wert aus dem Datenblatt eintragen. Die Größe des Akkus meldet der Wechselricht
   Befehl als fremd gelten.
 - Fassung von Remote Dispatch und Verbund prüft das Plugin vor dem ersten Befehl und immer dann, wenn es das Gerät nach einer
   Unterbrechung neu erkannt hat. Passt etwas nicht mehr, schreibt es nichts; eine laufende Vorgabe endet von selbst.
-- Folgt der Akku nicht, wiederholt das Plugin die Vorgabe und beendet nach 90 s die Fernsteuerung; die Steuerung schaltet sich ab
-  (`battery_not_following`). Das gilt für die falsche Richtung und für mehr als 300 W (bei großen Vorgaben 10 %) über der
-  Vorgabe, sofern das Gerät die Vorgabe anzeigt. Solange die Leistung sinkt (um je 500 W), wartet das Plugin weiter.
-  Weniger Leistung als erlaubt ist kein Fehler.
-- **Einheit der Vorgabe:** Das Solis-Protokoll nennt 10 W, die Entwicklerseite von Solis W. Das Plugin rechnet mit 10 W. Steigt die
-  Leistung nach einem Befehl auf mehr als das Dreifache der Vorgabe (und mindestens 300 W darüber), beendet es die Fernsteuerung mit
-  der dritten Messung, also nach etwa 15 s.
+- Folgt der Akku nicht, wiederholt das Plugin die Vorgabe und beendet nach 150 s die Fernsteuerung; die Steuerung
+  schaltet sich ab (`battery_not_following`). Das gilt für die falsche Richtung und für mehr als 300 W (bei großen
+  Vorgaben 10 %) über der Vorgabe, sofern das Gerät die Vorgabe anzeigt. Solange die Leistung sinkt (um je 500 W),
+  wartet das Plugin weiter. Weniger Leistung als erlaubt ist kein Fehler.
+- **Einheit der Vorgabe:** Das Solis-Protokoll nennt 10 W, die Entwicklerseite von Solis W. Das Plugin rechnet mit 10
+  W. Steigt die Leistung nach einem Befehl um mehr als 500 W und auf mehr als das Dreifache der Vorgabe (und
+  mindestens 300 W darüber), beendet es die Fernsteuerung mit der dritten Messung, also nach etwa 15 s. Sinkt sie nur
+  langsam von einem früheren höheren Wert, gilt das nicht, auch wenn sie dabei schwankt.
 - Nimmt der Akku gerade gar nichts an, etwa bei Kälte (größter Ladestrom 0 A, unter 95 % Ladestand), beginnt das Plugin kein
   Netzladen; es lädt, sobald er wieder etwas annimmt. Lädt der Akku beim Netzladen 180 s lang mit weniger als einem Fünftel der
   Vorgabe (unter 95 % Ladestand), hält die Steuerung den Ladestand. Bei Vorgaben unter 500 W zählt weniger als 100 W, bei Vorgaben
