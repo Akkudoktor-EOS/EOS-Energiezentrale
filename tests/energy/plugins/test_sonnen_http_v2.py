@@ -544,7 +544,7 @@ def test_control_tells_which_support_a_vehicle_needs():
     with sonnen(remote_control=True) as (driver, _):
         regulation = SimpleNamespace(
             config=SimpleNamespace(battery=driver, daily={'battery_min_soc': 5, 'battery_max_soc': 100}),
-            pv_support=SimpleNamespace(active=True, required_w=580))
+            pv_support=SimpleNamespace(active=True, required_w=580), grid_target=lambda command, order: None)
         assert Controller.battery_dispatch(regulation, FREE, {}).required_discharge_w == 580
 
 

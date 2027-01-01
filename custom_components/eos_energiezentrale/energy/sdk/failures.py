@@ -14,7 +14,8 @@ REASONS = frozenset({'unknown_fields', 'invalid_type', 'out_of_range', 'battery_
     'invalid_appliance', 'invalid_entity', 'entity_unavailable', 'entity_required', 'entity_in_use', 'window_too_short', 'appliance_running',
     'appliance_missing', 'too_many_appliances', 'appliances_unsupported', 'appliances_unreadable',
     'program_required', 'program_missing', 'release_missing', 'appliance_not_ready', 'power_on_unanswered',
-    'planning_failed', 'no_plan', 'run_timeout', 'goals_conflict', 'measurement_check_unconfirmed', 'eos_external_planning'})
+    'planning_failed', 'no_plan', 'run_timeout', 'goals_conflict', 'measurement_check_unconfirmed', 'eos_external_planning',
+    'no_controllable_device'})
 # Fixed causes of a failed Modbus request (_modbus_tcp.ModbusError.reason).
 TRANSPORT_REASONS = frozenset({'rejected', 'not_acknowledged', 'readback_mismatch', 'invalid_response', 'connection_closed'})
 # Fixed causes of a device state that forbids a command, found before anything is written
@@ -23,7 +24,10 @@ DEVICE_STATE_REASONS = frozenset({'device_identity', 'telemetry_missing', 'stora
                                   'power_limits_invalid', 'remote_block_unreadable', 'ess_service_missing',
                                   'storage_fault',
                                   'access_denied', 'read_only_device', 'automatic_mode_off', 'backup_reserve_full',
+                                  'limit_unit_missing', 'limit_range_unsuitable', 'protocol_unsupported',
                                   'limit_not_returnable'})
+# Those of them that already refuse the read; the source diagnostics of the panel name them.
+READ_REASONS = frozenset({'device_identity', 'protocol_unsupported'})
 # Those that can end on their own, e.g. a service of the device that starts late or a battery too cold: control
 # pauses with the cause as its notice and checks again, as for an unreachable device.
 AWAITED_REASONS = frozenset({'ess_service_missing', 'storage_fault', 'limit_not_returnable'})

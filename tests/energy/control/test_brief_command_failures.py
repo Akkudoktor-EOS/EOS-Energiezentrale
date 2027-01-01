@@ -81,6 +81,7 @@ def test_brief_device_failures():
     (ModbusError('block', reason='remote_block_unreadable'), 'remote_block_unreadable',
      'notice.runtime_remote_block_unreadable'),
     (ModbusError('stale', reason='telemetry_missing'), 'telemetry_missing', 'notice.runtime_telemetry_missing'),
+    (ModbusError('old', reason='protocol_unsupported'), 'protocol_unsupported', 'notice.runtime_protocol_unsupported'),
     (ModbusError('model', reason='device_identity'), 'device_identity', 'notice.runtime_device_identity'),
     (ModbusError('caps', reason='power_limits_invalid'), 'power_limits_invalid',
      'notice.runtime_power_limits_invalid'),
