@@ -1,7 +1,6 @@
 """Shared test helpers (release); no tests are defined here."""
 import base64
 from copy import deepcopy
-from urllib.error import HTTPError
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import pytest
@@ -34,10 +33,6 @@ class Repository:
         self.trees = {}
         self.comparison = 'ahead'
         self.comparison_commits = []
-        self.comparison_files = ['CHANGELOG.md']
-        self.branches = {'feature/releases':SOURCE}
-        self.concurrent_head = None
-        self.fail_dispatch = False
 
     def tag_commit(self, tag):
         return self.tags.get(tag)
@@ -49,27 +44,15 @@ class Repository:
             return next((row for row in reversed(self.releases) if not row['prerelease']),None)
         if path.startswith('/contents/'):
             parsed=urlsplit(path);ref=parse_qs(parsed.query)['ref'][0]
-            value=self.files.get((ref,unquote(parsed.path.removeprefix('/contents/'))))
+            path=unquote(parsed.path.removeprefix('/contents/'))
+            names=[name.removeprefix(path+'/') for commit,name in self.files if commit==ref and name.startswith(path+'/')]
+            if names:
+                return [{'type':'file','name':name} for name in sorted(names)]
+            value=self.files.get((ref,path))
             return {'type':'file','encoding':'base64','content':base64.b64encode(value.encode()).decode()} if value is not None else None
         if path.startswith('/compare/'):
             page = int(parse_qs(urlsplit(path).query).get('page', ['1'])[0])
-            return {'status':self.comparison, 'commits':self.comparison_commits[(page-1)*100:page*100],
-                    'files':[{'filename':name} for name in self.comparison_files]}
-        if path.startswith('/git/ref/heads/'):
-            return {'object':{'sha':self.branches[unquote(path.removeprefix('/git/ref/heads/'))]}}
-        if path.startswith('/git/refs/heads/') and method == 'PATCH':
-            branch = unquote(path.removeprefix('/git/refs/heads/'))
-            assert data['force'] is False
-            if self.concurrent_head:
-                self.branches[branch] = self.concurrent_head
-            if self.branches[branch] not in [row['sha'] for row in self.commits[data['sha']]['parents']]:
-                raise HTTPError(path, 422, 'Not a fast forward', {}, None)
-            self.branches[branch] = data['sha']
-            return {}
-        if path == '/actions/workflows/ci.yml/dispatches' and method == 'POST':
-            if self.fail_dispatch:
-                raise HTTPError(path, 503, 'Temporary dispatch failure', {}, None)
-            return None
+            return {'status':self.comparison, 'commits':self.comparison_commits[(page-1)*100:page*100]}
         if path == '/git/matching-refs/tags/v':
             return [{'ref':'refs/tags/'+tag,'object':{'sha':sha,'type':'commit'}} for tag,sha in self.tags.items()]
         if path == '/git/trees':
@@ -111,17 +94,3 @@ def plan(root, github, channel='dev', build='123', source=SOURCE, bump='minor'):
     # step patch is covered by its own tests.
     return release.build_plan(root,github,source,channel,build if channel != 'stable' else None,
                               'feature/releases' if channel=='dev' else 'main',today='2026-11-17',bump=bump)
-
-
-def branch_after_stable(project, notes=None):
-    github = Repository()
-    release.publish_build(github, plan(project, github, 'stable'))
-    source = 'd'*40
-    text = DRAFT.replace(release.render_notes(NOTES), release.render_notes(notes or {
-        **NOTES, 'Bugfixes':['- Fix the next problem.']}))
-    github.files[source, 'CHANGELOG.md'] = text
-    github.files[source, release.MANIFEST] = github.files[SOURCE, release.MANIFEST]
-    github.commits[source] = {'sha':source, 'tree':{'sha':'2'*40}, 'parents':[{'sha':SOURCE}]}
-    github.branches['feature/releases'] = source
-    github.writes.clear()
-    return github, source, text

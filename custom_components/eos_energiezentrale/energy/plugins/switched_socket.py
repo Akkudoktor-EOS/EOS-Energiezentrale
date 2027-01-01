@@ -84,7 +84,8 @@ class SwitchedSocket(WallboxDriver):
         # The step equals the fixed current: the only possible commands are this current or off.
         state = WallboxReading(watts, status, enabled, self.phase_count, self.amps, self.amps, self.amps,
                                instant(power.get("last_reported") or power.get("last_updated")),
-                               max_phases=self.phase_count, nominal_voltage=VOLTAGE)
+                               max_phases=self.phase_count, nominal_voltage=VOLTAGE,
+                               switched_off=switch == "off")
         if self.soc_entity:
             row = states.get(self.soc_entity, {})
             value = number(row.get("state")) if row.get("attributes", {}).get("unit_of_measurement") == "%" else None
