@@ -19,6 +19,7 @@ Its life sign is gone then; when that happens in more than every third cycle, th
 from math import floor
 from time import monotonic
 
+from ._transport.falling import Falling
 from ._transport.modbus_device import ModbusDevice, ModbusReadError, connection_fields, refused
 from ._transport.modbus_tcp import ModbusError
 from ..sdk import (
@@ -188,7 +189,7 @@ class SolarMaxModbus(BatteryDriver):
         self.sent=self.lapses=0
         self.sent_at=None
         # Since when the battery does not rest.
-        self.moving_since=None
+        self.moving_since,self.falling=None,Falling()
         # Since when there has been a life sign; only asked for while this plugin has none.
         self.unknown_since=None
         # How many commands in a row were a rest, whether the storage was read since the last one, whether it belongs to
@@ -211,7 +212,11 @@ class SolarMaxModbus(BatteryDriver):
         soc,battery=values.pop('battery_soc'),values.pop('battery')
         # A value that is missing says nothing about the battery.
         if not self.resting or battery is not None and abs(battery)<=EFFECT_MARGIN_W: self.moving_since=None
-        elif battery is not None and self.moving_since is None: self.moving_since=monotonic()
+        elif battery is not None and self.moving_since is None:
+            self.moving_since=monotonic()
+            self.falling.start(battery)
+        # Some storages take minutes to come to rest.
+        elif battery is not None and self.falling.goes_on(battery): self.moving_since=monotonic()
         charge,discharge,stamp=(None,)*3 if battery is None else (max(0,-battery),max(0,battery),now)
         return BatteryReading(soc,charge,discharge,None if soc is None else now,stamp,stamp,
                               {key:Measurement(value,None if value is None else now)

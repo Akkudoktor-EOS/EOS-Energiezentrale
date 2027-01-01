@@ -1374,6 +1374,7 @@ zwei Zustände: Der Speicher **regelt selbst** auf Eigenverbrauch, oder er **ruh
   die Freigabe sichtbar (`not_acknowledged`) und wird wiederholt. Erledigt ist sie erst, wenn das Gerät sie annimmt oder
   mehr als 60 Sekunden nach dem letzten Lebenszeichen keines mehr zeigt.
 - **Wirkung:** Bleibt die Akkuleistung beim Ruhen 150 s lang über 300 W, schaltet sich die Steuerung ebenfalls ab.
+  Solange die Leistung sinkt (um je 500 W), wartet das Plugin weiter.
 - **Warnung oder Fehler am Gerät** (Register 103): Das Plugin schreibt nichts, und die Steuerung pausiert. Endet die
   Störung, macht sie von selbst weiter; nach etwa 25 Minuten schaltet sie sich ab (`telemetry_missing`). Einen vom Verkäufer
   abgeschalteten Speicher schaltet es nicht wieder ein.

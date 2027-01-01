@@ -721,6 +721,30 @@ def test_a_battery_that_does_not_rest_is_reported(power, reported):
         assert rig.send(HOLD)
 
 
+@pytest.mark.parametrize('sign', [1, -1])
+@pytest.mark.parametrize('step', [10, 60])
+def test_a_battery_that_comes_to_rest_slowly_follows(sign, step):
+    with controlled(need=400) as rig:
+        rig.server.forced = sign * 5000
+        rig.send(HOLD)
+        for seconds in range(step, 5000 // 8, step):
+            rig.server.forced = sign * (5000 - 8 * seconds)
+            rig.wait(step, HOLD, step=step)
+        assert abs(rig.server.forced) <= 480 and rig.driver.resting
+
+
+@pytest.mark.parametrize('drop,swing', [(-2, 200), (0, 200), (0, 0), (1, 100)])
+def test_a_battery_that_hardly_comes_down_is_reported_in_time(drop, swing):
+    with controlled(need=400) as rig:
+        rig.server.forced = 5000
+        rig.send(HOLD)
+        with pytest.raises(ModbusError) as failure:
+            for seconds in range(10, 900, 10):
+                rig.server.forced = 5000 - drop * seconds + (swing if seconds % 20 else -swing)
+                rig.wait(10, HOLD)
+        assert failure.value.reason == 'readback_mismatch' and seconds <= plugin.EFFECT_S + 10
+
+
 def test_the_end_of_a_rest_does_not_fail_because_the_battery_does_not_rest():
     with controlled(need=600) as rig:
         rig.send(HOLD)
