@@ -36,11 +36,13 @@
         "description": "El lugar determina la previsión de sol y tiempo. El consumo anual indica a EOS cuánta electricidad necesita tu casa.",
         "data": {
           "location": "Ubicación",
-          "annual_kwh": "Consumo eléctrico al año (kWh)"
+          "annual_kwh": "Consumo eléctrico al año (kWh)",
+          "weather_provider": "Proveedor meteorológico de EOS"
         },
         "data_description": {
           "location": "¿Es correcto el punto del mapa? Entonces sigue.",
-          "annual_kwh": "Está en tu última factura anual. Si no lo sabes: unas 2500 para 2 personas, unas 4000 para 4."
+          "annual_kwh": "Está en tu última factura anual. Si no lo sabes: unas 2500 para 2 personas, unas 4000 para 4.",
+          "weather_provider": "EOS usa la ubicación indicada arriba para obtener la previsión. Elige Automático para un EOS nuevo o conserva el proveedor actual."
         }
       },
       "pv": {
@@ -3110,6 +3112,7 @@
       }
     },
     "error": {
+      "weather_provider_unavailable": "Este proveedor meteorológico no está disponible en el EOS conectado.",
       "cannot_connect": "EOS no responde. ¿Está EOS en marcha? ¿Termina la dirección en :8503?",
       "invalid_config": "Esto aún no encaja. Revisa los datos.",
       "victron_host": "Nombre de host / IP del GX: introduce un nombre de host o una dirección IP válidos, sin http://, ruta ni puerto.",
@@ -3338,11 +3341,13 @@
         "description": "El lugar determina la previsión de sol y tiempo. El consumo anual indica a EOS cuánta electricidad necesita tu casa.",
         "data": {
           "location": "Ubicación",
-          "annual_kwh": "Consumo eléctrico al año (kWh)"
+          "annual_kwh": "Consumo eléctrico al año (kWh)",
+          "weather_provider": "Proveedor meteorológico de EOS"
         },
         "data_description": {
           "location": "¿Es correcto el punto del mapa? Entonces sigue.",
-          "annual_kwh": "Está en tu última factura anual. Si no lo sabes: unas 2500 para 2 personas, unas 4000 para 4."
+          "annual_kwh": "Está en tu última factura anual. Si no lo sabes: unas 2500 para 2 personas, unas 4000 para 4.",
+          "weather_provider": "EOS usa la ubicación indicada arriba para obtener la previsión. Elige Automático para un EOS nuevo o conserva el proveedor actual."
         }
       },
       "pv": {
@@ -3602,6 +3607,7 @@
       }
     },
     "error": {
+      "weather_provider_unavailable": "Este proveedor meteorológico no está disponible en el EOS conectado.",
       "cannot_connect": "EOS no responde. ¿Está EOS en marcha? ¿Termina la dirección en :8503?",
       "influx_password_choice": "Una contraseña y una variable de entorno no pueden ir juntas. Vacía este campo para usar la contraseña introducida; si no, vale la variable.",
       "invalid_config": "Comprueba las URL, los límites y los parámetros del controlador",
@@ -4244,6 +4250,12 @@
     }
   },
   "selector": {
+    "weather_provider": {
+      "options": {
+        "keep": "Conservar {provider}",
+        "automatic": "Automático"
+      }
+    },
     "plugin_battery_generic_soc_scale": {
       "options": {
         "percent": "Porcentaje (0–100)",
